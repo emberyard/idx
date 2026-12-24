@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
@@ -6,22 +6,22 @@ import type { Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
-import { noteLeftChat } from './links';
+import { keepTab, lastTab } from './lastTab';
 import { WorkMoreButton } from './shell';
 import { setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
 import { NewChatScreen } from './screens/NewChat';
-import { ProjectsScreen } from './screens/Projects';
+import { ChatsScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { WorkScreen } from './screens/Work';
 import { HIT, useTheme } from './theme';
 
-/** Stack param list. `root` is Work; everything else is pushed on top of it (there is no tab bar). */
+/** Stack param list. `root` is the Inbox; the other two tabs and every page stand on it. */
 export type PhoneParams = {
   root: undefined;
-  projects: undefined;
+  chats: undefined;
   chat: { id: string; at?: { id: string; ts: number } };
   project: { id: string };
   'new-chat': { projectId?: string };
@@ -42,7 +42,7 @@ function useConn(): Connection {
 function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> | undefined): Route {
   const p = params as { id?: string; projectId?: string; summaryId?: string; path?: string; at?: { id: string; ts: number } } | undefined;
   if (name === 'chat' && p?.id) return { name: 'chat', id: p.id, ...(p.at ? { at: p.at } : {}) };
-  if (name === 'projects') return { name: 'projects' };
+  if (name === 'chats') return { name: 'chats' };
   if (name === 'project' && p?.id) return { name: 'project', id: p.id };
   if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
   if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId, ...(p.path ? { path: p.path } : {}) };
@@ -54,7 +54,7 @@ function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> |
 function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams[keyof PhoneParams] } {
   switch (route.name) {
     case 'chat': return { name: 'chat', params: { id: route.id, ...(route.at ? { at: route.at } : {}) } };
-    case 'projects': return { name: 'projects' };
+    case 'chats': return { name: 'chats' };
     case 'project': return { name: 'project', params: { id: route.id } };
     case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
     case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId, ...(route.path ? { path: route.path } : {}) } };
@@ -64,18 +64,15 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
   }
 }
 
-/** The pushed Projects list: the same large title as Work. */
-export const projectsOptions = (): NativeStackNavigationOptions => ({ ...largeOptions(PHONE_V2.copy.projects.title), ...TAB });
-
-/** A tab changes at once and has no back button: the tab bar is the way. */
-const TAB: NativeStackNavigationOptions = { animation: 'none', headerBackVisible: false };
+/** A tab changes at once, has no back button and no back swipe: the tab bar is the way. */
+const TAB: NativeStackNavigationOptions = { animation: 'none', headerBackVisible: false, gestureEnabled: false };
 /** From this iOS version the system draws its own edge effect under a see-through bar. */
 const GLASS_IOS = 26;
 /** How far from the left edge a back swipe may start. */
 const BACK_SWIPE_PT = HIT * 2;
 const glass = (): boolean => Number.parseInt(String(Platform.Version), 10) >= GLASS_IOS;
 
-/** The system header of Work, and of Work for one project: a large title that shrinks on scroll. */
+/** The system header of the Inbox, of Chats and of a project: a large title that shrinks on scroll. */
 export function largeOptions(title: string): NativeStackNavigationOptions {
   return {
     headerShown: true, headerLargeTitleEnabled: true, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false,
@@ -84,15 +81,19 @@ export function largeOptions(title: string): NativeStackNavigationOptions {
   };
 }
 
-/** ticket 1904: the root's header: the one ⋯ menu, and the system search field, out of sight until he pulls the list down. */
+/** ticket 1904: the Inbox's header: the one ⋯ menu. */
 export function workOptions(): NativeStackNavigationOptions {
+  return { ...largeOptions(PHONE_WORK.copy.title), headerRight: () => <WorkMoreButton /> };
+}
+
+/** Ticket 1942: Chats, with the system search field always in view. */
+export function chatsOptions(): NativeStackNavigationOptions {
   return {
-    ...largeOptions(PHONE_WORK.copy.title),
-    headerRight: () => <WorkMoreButton />,
+    ...largeOptions(GLOSSARY.chats), ...TAB,
     headerSearchBarOptions: {
-      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', hideWhenScrolling: true, autoCapitalize: 'none',
-      onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
-      onCancelButtonPress: () => useApp.setState({ inboxQuery: '' }),
+      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', hideWhenScrolling: false, autoCapitalize: 'none',
+      onChangeText: (e) => useApp.setState({ chatsQuery: e.nativeEvent.text }),
+      onCancelButtonPress: () => useApp.setState({ chatsQuery: '' }),
     },
   };
 }
@@ -111,8 +112,8 @@ const Stack = createNativeStackNavigator<PhoneParams>();
 function RootScreen() {
   return <WorkScreen conn={useConn()} />;
 }
-function ProjectsNav() {
-  return <ProjectsScreen conn={useConn()} />;
+function ChatsNav() {
+  return <ChatsScreen conn={useConn()} />;
 }
 function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
   return <ChatV2 id={route.params.id} at={route.params.at} conn={useConn()} />;
@@ -156,6 +157,12 @@ export function PhoneNav({ conn }: { conn: Connection }) {
     contentStyle: { backgroundColor: c.background },
   }), [c, name]);
 
+  // Ticket 1942: the app opens on the tab used last, over the Inbox. The stack is told at mount, the store right after.
+  const [start] = useState(lastTab);
+  useEffect(() => {
+    if (start !== 'inbox') useApp.setState({ route: { name: start }, history: [{ route: { name: 'inbox' }, tab: 'inbox' }] });
+  }, [start]);
+
   useEffect(() => {
     setNavDrivers({
       go: (route) => {
@@ -192,21 +199,23 @@ export function PhoneNav({ conn }: { conn: Connection }) {
     <Conn.Provider value={conn}>
       <NavigationContainer
         ref={navigationRef}
+        {...(start === 'inbox' ? {} : { initialState: { routes: [{ name: 'root' as const }, { name: start }] } })}
         onStateChange={(state) => {
           if (!state) return;
           const current = state.routes[state.index];
           if (!current) return;
           const route = routeOf(current.name, current.params as never);
           const history = state.routes.slice(0, state.index).map((r) => ({ route: routeOf(r.name, r.params as never), tab: useApp.getState().tab }));
-          const prev = useApp.getState().route;
-          if (prev.name === 'chat' && route.name === 'inbox') noteLeftChat(prev.id);
+          // A tab is the Inbox itself, or Chats or Settings standing on it (Settings opened from anywhere else is a page).
+          if (state.index === 0 && route.name === 'inbox') keepTab('inbox');
+          else if (state.index === 1 && (route.name === 'chats' || route.name === 'settings')) keepTab(route.name);
           useApp.setState({ route, history });
         }}
       >
         <Stack.Navigator initialRouteName="root" screenOptions={screenOptions}>
           <Stack.Screen name="root" component={RootScreen} options={workOptions()} />
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal', title: PHONE_WORK.copy.chat }} />
-          <Stack.Screen name="projects" component={ProjectsNav} options={projectsOptions()} />
+          <Stack.Screen name="chats" component={ChatsNav} options={chatsOptions()} />
           <Stack.Screen name="project" component={ProjectScreenNav} options={largeOptions('')} />
           {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />

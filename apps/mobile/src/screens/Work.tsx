@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, dayOf, denyNoteMessage, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
-import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, SIDEBAR_NAV } from '@idx/protocol/config';
+import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -26,28 +26,20 @@ import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sen
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadCards, loadHome, tidyFromInbox } from '../net';
 import { macLineOf } from '../macOnly';
+import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { openNewChat } from '../newChatOpen';
 import { TabBar } from '../TabBar';
-import { newChatPrefs } from '../newChatPrefs';
-import { ProbeLayer, layerIn, useProbe } from '../probe';
+import { useProbe } from '../probe';
 import { openReview, reviewed } from '../review';
 import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArmedAllow, sendTidy, UndoToast, useArmedAction } from '../safeAllow';
 import { usePr } from '../ship';
 import { go, NO_FILTER, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, statusWord, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, Press, Row, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
-import { MessageHits } from './MessageHits';
+import { Button, EmptyState, Icon, Loader, MacCard, Press, Row, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
 import { PutAwayFold } from './PutAway';
 
-/** Ticket 1375: the New chat field at the foot of the page, 52 pt. The toasts and the list's end stay above it. */
-const BAR_H = HIT + SPACE.sm;
-/** The most projects the New chat field's hold menu offers (most recently opened first). */
-const NEW_IN_MAX = 6;
-/** The fade above the New chat band: its height and the opacity of each step, top to bottom. */
-const FADE_H = SPACE.xl;
-const FADE_STEPS = [0.15, 0.35, 0.55, 0.75, 0.9] as const;
 /** Every action button on a row has at least this width, so the text beside it does not move when Review becomes Allow. */
 const ACTION_W = HIT * 2;
 const A = PHONE_REMOTE.app;
@@ -390,15 +382,13 @@ interface Part { id: Group; title: string; count: number; /** The chats of its d
 const NONE_OPEN: Readonly<Record<Group, boolean>> = { needs: false, review: false, working: false, earlier: false };
 
 /**
- * ticket 1904: the app's root, a queue he empties: what needs him, results to judge, what runs, then everything else. With `projectId` it is the same screen for
- * one project. A group with nothing in it is not drawn; a long one shows its first rows and says how many more there are. The title, search (pull down) and the
+ * ticket 1904: the Inbox, a queue he empties: what needs him, results to judge, what runs, then everything else. With `projectId` it is the same screen for
+ * one project. A group with nothing in it is not drawn; a long one shows its first rows and says how many more there are. The title and the
  * ⋯ menu are the system's header (`workOptions`); without the stack (tests, some pictures) the screen draws its own. It never says "nothing needs you" about
  * lists it does not have.
  */
 export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?: string | undefined }) {
   const viewport = useProbe('viewport', 'inbox-list', 'work');
-  const dock = useProbe('chrome', 'inbox-dock', PW.newChat, { strict: true });
-  const dockLayer = layerIn(useContext(ProbeLayer), 'inbox-dock');
   const { c } = useTheme();
   const root = projectId === undefined;
   const projects = useApp((x) => x.projects);
@@ -409,12 +399,9 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
   const state = useApp((x) => x.conn);
   const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
   const online = state === 'online';
-  const query = useApp((x) => (root ? x.inboxQuery : ''));
   const kind = useApp((x) => (root ? x.inboxFilter.kind : null));
-  const searching = query.trim() !== '';
   const front = useApp((x) => (root ? x.route.name === 'inbox' : x.route.name === 'project'));
   const hasChats = useApp((x) => Object.values(x.sessions).some((y) => !y.archived && y.kind !== 'shell'));
-  const [newIn, setNewIn] = useState(false);
   const [open, setOpen] = useState(NONE_OPEN);
   const [refreshing, setRefreshing] = useState(false);
   const [denyNote, setDenyNote] = useState<{ id: string; permissionId: string } | null>(null);
@@ -424,7 +411,7 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
   const bottomInset = root ? 0 : inset;
   const { note: undoNote, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
   useWorkReads(root ? conn : undefined);
-  const { lists, hold, release } = useWorkLists({ projectId, kind, query });
+  const { lists, hold, release } = useWorkLists({ projectId, kind });
 
   // The project's branch line: read when the Mac is there, and again each time it comes back.
   useEffect(() => { if (!root && conn && online) void loadCards(conn); }, [root, conn, online]);
@@ -493,16 +480,16 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
   const parts = useMemo((): Part[] => {
     const now = Date.now();
     const at = (id: string): string | undefined => placeOf(projects, id, !root);
-    const cap = <T,>(group: Group, rows: T[]): T[] => (searching ? (group === 'earlier' ? rows.slice(0, PHONE_WORK.found) : rows) : open[group] ? rows : rows.slice(0, PHONE_WORK.rows[group]));
+    const cap = <T,>(group: Group, rows: T[]): T[] => (open[group] ? rows : rows.slice(0, PHONE_WORK.rows[group]));
     const part = <T,>(id: Group, title: string, rows: T[], item: (r: T) => Item): Part => {
       const drawn = cap(id, rows).map(item);
       const more = rows.length - PHONE_WORK.rows[id];
-      const fold: Item[] = searching || more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : id === 'earlier' ? PW.seeAllOf(rows.length) : PW.more(more) }];
+      const fold: Item[] = more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : id === 'earlier' ? PW.seeAllOf(rows.length) : PW.more(more) }];
       return { id, title, count: rows.length, shown: drawn.map((x) => x.id), data: [...drawn, ...fold] };
     };
     const earlier = part('earlier', PW.earlier, lists.earlier, (x): Item => ({ t: 'earlier', id: x.id, place: at(x.projectId) }));
     // The whole list is long: a small line says where each day starts.
-    if (open.earlier && !searching) {
+    if (open.earlier) {
       let was = '';
       const by = new Map(lists.earlier.map((x) => [x.id, x.pinned ? PW.pinned : PW.days[dayOf(x.lastEventAt, now)]]));
       earlier.data = earlier.data.flatMap((x): Item[] => { const label = by.get(x.id); if (x.t !== 'earlier' || !label || label === was) return [x]; was = label; return [{ t: 'day', id: `day-${label}`, label }, x]; });
@@ -513,15 +500,15 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
       part('working', PW.working, lists.working, (r): Item => ({ t: 'working', id: r.session.id, helpers: r.helpers, place: at(r.projectId) })),
       earlier,
     ].filter((x) => x.data.length > 0);
-  }, [lists, projects, root, open, searching]);
+  }, [lists, projects, root, open]);
 
   // IDX-1256: a row that leaves (or arrives) moves the list in about 200 ms instead of jumping. Reduce Motion: no animation.
   const reduce = useReduceMotion();
-  const drawn = searching ? '' : parts.map((x) => x.shown.join(',')).join('|');
+  const drawn = parts.map((x) => x.shown.join(',')).join('|');
   const was = useRef(drawn);
   if (was.current !== drawn) {
     was.current = drawn;
-    if (!reduce && !searching) LayoutAnimation.configureNext(LayoutAnimation.create(LIST_MS, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
+    if (!reduce) LayoutAnimation.configureNext(LayoutAnimation.create(LIST_MS, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
   }
   const [down, setDown] = useState(false);
   const rest = useRef<number | null>(null);
@@ -549,13 +536,13 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
         {part.title}<T style={[TYPE.section, TYPE.num, { color: c['ink-3'] }]}>{`  ${part.count}`}</T>
       </T>
       {part.id === 'needs' ? <AllowAll ids={part.shown} online={online} /> : null}
-      {part.id === 'review' && part.count > 1 && !searching ? <TextButton align="flex-end" label={PW.clearAll} onPress={() => act.good(lists.review.map((r) => r.session.id))} testID="work-review-clear" /> : null}
+      {part.id === 'review' && part.count > 1 ? <TextButton align="flex-end" label={PW.clearAll} onPress={() => act.good(lists.review.map((r) => r.session.id))} testID="work-review-clear" /> : null}
     </View>
   );
 
   const project = root ? undefined : projects.find((p) => p.id === projectId);
   const total = parts.length + lists.putAway.length;
-  const narrowed = searching || !!kind;
+  const narrowed = !!kind;
   // A first-time person (the Mac answered and has no chats at all, archived ones aside): a welcome with New chat in the middle, and no field at the foot.
   const firstRun = root && loaded && online && !hasChats && !narrowed;
   // Nothing to answer, judge or follow: said once, in a line.
@@ -586,24 +573,13 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
   const foot = (
     <>
       {loaded && !firstRun ? <PutAwayFold items={lists.putAway} conn={conn} online={online} profiles={profiles} projectName={(p) => (p ? placeOf(projects, p.id, !root) : undefined)} /> : null}
-      {searching ? <MessageHits conn={conn} query={query} /> : null}
     </>
   );
 
-  // The field names the project the new chat starts in: this one, or the one New chat was last started with.
-  const recent = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `front`: back from New chat, where the last project may have changed
-  const target = useMemo(() => (root ? recent.find((p) => p.id === newChatPrefs().projectId) : project?.quick ? undefined : project), [root, recent, project, front]);
-  const into = root || !target ? {} : { projectId: target.id };
-  const newInItems: MenuItem[] = recent.slice(0, NEW_IN_MAX).map((p) => ({ id: p.id, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, testID: `new-in-${p.id}`, onPress: () => openNewChat({ projectId: p.id }) }));
-  const holdMenu = root && newInItems.length > 0;
   const showBar = !firstRun && state !== 'unpaired' && (root || project !== undefined);
-  // The band's real height (field, its padding, the home indicator), measured; before the first layout, the same sum worked out.
-  const [dockH, setDockH] = useState<number | null>(null);
-  const bandH = showBar ? dockH ?? SPACE.sm + BAR_H + Math.max(bottomInset, SPACE.md) : 0;
-  // The list ends a full fade plus a gap above the band, so its last row always scrolls fully clear of it.
+  const dock = useDockRoom(showBar, bottomInset);
   // The system header insets the list for the home indicator itself.
-  const listEnd = (showBar ? bandH + FADE_H + SPACE.lg : SPACE.lg + bottomInset) - bottomInset;
+  const listEnd = dock.listEnd - bottomInset;
   return (
     <Screen testID={root ? 'screen-inbox' : 'screen-project'} edges={['left', 'right']}>
       <View style={s.grow}>
@@ -616,34 +592,14 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
         onScroll={onScroll} scrollEventThrottle={32} {...(down ? { maintainVisibleContentPosition: KEEP_PLACE } : {})}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
       {/* The toasts float over the list, just above the New chat field, so a row never jumps while one is up. */}
-      <View style={[st.toasts, { bottom: (showBar ? bandH : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
+      <View style={[st.toasts, { bottom: (showBar ? dock.height : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
         <Toast variant="error" note={note} testID="inbox-note" />
         <UndoToast note={undoNote} onUndo={() => { cancel(); undoHidden(); }} testID="inbox-undo" />
       </View>
-      {showBar ? (
-        // The foot of the page, in the thumb zone: it looks like the message box and opens New chat with the keyboard up; the mic opens it recording.
-        <View ref={dock} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setDockH((cur) => (cur === h ? cur : h)); }}
-          style={[st.dock, { paddingBottom: Math.max(bottomInset, SPACE.md), backgroundColor: c.background }]} pointerEvents="box-none" testID="inbox-dock">
-          {/* A soft fade above the band (the page colour, steps of rising opacity; no gradient module): a row passing under it fades out instead of being sliced. */}
-          <View style={st.fade} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="inbox-dock-fade">
-            {FADE_STEPS.map((o) => <View key={o} style={[st.fadeStep, { backgroundColor: c.background, opacity: o }]} />)}
-          </View>
-          <ProbeLayer.Provider value={dockLayer}>
-            <View style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]}>
-              <Press onPress={() => openNewChat(into)} onLongPress={holdMenu ? () => setNewIn(true) : undefined} delayLongPress={350} testID="new-chat" label={target ? PW.newChatIn(target.name) : PW.newChat} hint={holdMenu ? I.newChatHint : undefined} hitSlop={0} style={st.barPress}>
-                <T style={[TYPE.body, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{target ? PW.newChatIn(target.name) : PW.newChat}</T>
-              </Press>
-              <Press onPress={() => openNewChat({ ...into, record: true })} testID="new-chat-voice" label={PW.speak} hitSlop={0} style={st.mic}>
-                <Icon name="mic" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
-              </Press>
-            </View>
-          </ProbeLayer.Provider>
-        </View>
-      ) : null}
+      {showBar ? <NewChatDock project={root ? undefined : project} inset={bottomInset} onHeight={dock.onHeight} /> : null}
       </View>
       {root ? <TabBar on="inbox" /> : null}
-      <MenuSheet visible={newIn} onClose={() => setNewIn(false)} testID="new-in-sheet" title={I.newChatIn} items={newInItems} />
       <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{APPROVAL_FLOW.copy.denyNote}</T>
         <Textarea value={denyText} onChangeText={setDenyText} placeholder={APPROVAL_FLOW.copy.denyNote} accessibilityLabel={APPROVAL_FLOW.copy.denyNote} testID="deny-note-field" />
@@ -679,13 +635,6 @@ const st = StyleSheet.create({
   /** The Mac line: quiet, one line, a full touch target tall, lined up with the title. */
   macLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%', minHeight: HIT - SPACE.md, paddingHorizontal: SPACE.lg, marginBottom: SPACE.xs },
   projectLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
-  /** The New chat field's band at the foot, in the page colour: the list ends above it (its bottom padding), so no row hides under it. */
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm },
-  fade: { position: 'absolute', left: 0, right: 0, top: -FADE_H, height: FADE_H },
-  fadeStep: { flex: 1 },
-  bar: { flexDirection: 'row', alignItems: 'center', minHeight: BAR_H, borderRadius: RADIUS.composer, borderWidth: HAIRLINE, paddingRight: SPACE.xs },
-  barPress: { flex: 1, minHeight: BAR_H, justifyContent: 'center', paddingLeft: SPACE.lg + SPACE.xs },
-  mic: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
   /** The first-run welcome, a clear step under the title. Not centred: the system counts the title's own room in the list's height, and the middle of that is too low. */
   listFirst: { flexGrow: 0, paddingTop: SPACE.xxl * 3 },
   filtered: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
