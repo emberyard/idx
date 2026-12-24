@@ -12,15 +12,24 @@ import { Peek, usePeek } from '../work/Peek';
 import { useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
 import { GroupHead, ROW_GRID } from './HomeRows';
 import { type DoneRow, finishedLine } from './inboxModel';
+import { useBackgroundCount } from '../chat/backgroundCount';
+import type { Verdict } from '../work/verdicts';
 
 const C = WORK_COLUMN.copy;
 const L = HOME_PAGE.copy.list;
+
+/** ticket 1960: the row's one line: what is wrong or asked (else what the answer said), and what still runs behind the chat. */
+function Outcome({ sessionId, verdict, said }: { sessionId: string; verdict: Verdict | undefined; said: string | null }) {
+  const running = useBackgroundCount(sessionId).running;
+  const text = [verdict?.line, running > 0 ? C.row.running(running) : null, verdict ? null : said].filter(Boolean).join(' \u00b7 ');
+  return text ? <Truncate text={text} className={cn('min-w-0 type-meta', verdict?.failed ? 'text-danger-text' : verdict?.first ? 'text-foreground' : 'text-muted-foreground')} data-testid="row-outcome" /> : null;
+}
 
 /**
  * ticket 1931: the finished results not yet judged, on the Inbox. Good takes one off the list (with Undo), Mark all takes them all, Go through
  * opens them one after another with the bar above the message box. Resting on a row opens a look at it.
  */
-export function ReviewGroup({ rows, done, now, activeKey }: { rows: readonly ReviewRow[]; /** The day's finished results, for the one line each row says. */ done: readonly DoneRow[]; now: number; activeKey: string | null }) {
+export function ReviewGroup({ rows, verdicts, done, now, activeKey }: { rows: readonly ReviewRow[]; verdicts: ReadonlyMap<string, Verdict>; /** The day's finished results, for the one line each row says. */ done: readonly DoneRow[]; now: number; activeKey: string | null }) {
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
   const column = useRef<HTMLElement>(null);
@@ -62,7 +71,7 @@ export function ReviewGroup({ rows, done, now, activeKey }: { rows: readonly Rev
                 <StatusGlyph kind="unread" label={C.review} />
                 <span className="flex min-w-0 items-center gap-2">
                   <Truncate text={name} className="min-w-0 text-sm text-foreground" data-testid="row-chat" />
-                  {line ? <Truncate text={finishedLine(line.result)} className="min-w-0 type-meta text-muted-foreground" data-testid="row-outcome" /> : null}
+                  <Outcome sessionId={id} verdict={verdicts.get(id)} said={line ? finishedLine(line.result) : null} />
                 </span>
                 <span data-col="project" className="flex min-w-0 type-meta text-muted-foreground"><Truncate text={placeOf(projects[r.projectId]) || HOME_PAGE.copy.noProject} /></span>
                 <span data-col="who" />

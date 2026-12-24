@@ -253,6 +253,11 @@ export function windowWord(id: string): string {
   return 'usage';
 }
 
+/** IDX-1958: the unpaused schedules due soon (the same window the Mac is kept awake for), or waiting for room. */
+export function dueSchedules<T extends { paused: boolean; nextAt: number | null; waitingRoom?: boolean | undefined }>(items: readonly T[], now: number): T[] {
+  return items.filter((i) => !i.paused && (i.waitingRoom === true || (i.nextAt !== null && i.nextAt >= now - SCHEDULES.graceMs && i.nextAt <= now + SCHEDULES.awakeAheadMs)));
+}
+
 export function scheduleTitle(prompt: string): string {
   const line = (prompt.trim().split('\n')[0] ?? '').trim();
   if (line.length === 0) return SCHEDULES.copy.untitled;

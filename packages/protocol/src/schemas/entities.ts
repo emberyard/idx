@@ -480,6 +480,8 @@ export const Session = z.object({
    * Ticket 1382: `last` = the chat's last activity before the restart (the stale window is measured from it); `held` = why it was not
    * carried on by itself (absent while it may still be, or once Continue ran). A chat with `held` shows under Needs you on the phone.
    */
+  /** ticket 1959: messages of this chat that did not go and wait for the person. Absent = none. */
+  unsent: z.number().int().positive().optional(),
   restartInterrupt: z.object({
     at: Timestamp, was: z.enum(['working', 'waiting']), last: Timestamp.optional(),
     held: z.enum(['off', 'stale', 'app-loop', 'chat-loop', 'stopped', 'metered', 'antigravity', 'terminal', 'no-resume', 'failed', 'limit']).optional(),

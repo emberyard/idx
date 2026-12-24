@@ -636,7 +636,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
-    changed: (items) => { deps.broadcast('limitResume.changed', { items }); repaintPaused?.(); refreshAwake?.(); },
+    changed: (items) => { deps.broadcast('limitResume.changed', { items }); attention.refresh(); repaintPaused?.(); refreshAwake?.(); },
   });
   // IDX-1113: the update centre's agent rows (real app only, like the CLI pre-flights: a test host never reaches for the machine's CLIs). Reads versions; runs only when asked.
   const agentUpdates = options.claudePreflight ? new AgentUpdatesService({
@@ -1696,6 +1696,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       atMac: () => macPresence.atMac(),
       // IDX-747 P6: the "hit a usage limit" alert only while Labs ▸ Phone usage is on.
       limitAlerts: () => labs.allows(PHONE_USAGE.labId),
+      limitedAccount: (id) => (sessionsRef?.atPlanLimit(id) ? snoozeStore.getSession(id)?.profileId : undefined),
       ...(options.phonePushTransport ? { transport: options.phonePushTransport } : {}),
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },

@@ -157,6 +157,7 @@ export const IPC_ARGS = {
   [IPC.dbRestore]: z.tuple([z.string().min(1).max(DB_SAFETY.nameMax)]),
   [IPC.updateCheck]: z.tuple([]),
   [IPC.updateInstall]: z.tuple([]).rest(z.object({ confirmed: z.literal(true) }).strict()),
+  [IPC.updateArm]: z.tuple([z.boolean()]),
   [IPC.updateSkip]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),
   [IPC.nightlyInfo]: z.tuple([]),

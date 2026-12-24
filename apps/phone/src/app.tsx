@@ -227,6 +227,8 @@ export function App({ conn }: { conn: Connection }) {
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pageshow', wake);
     window.addEventListener('online', wake);
+    // Ticket 1961: a page left in front hears nothing over a dead path; ping while it says "online".
+    const beat = window.setInterval(() => { if (usePhone.getState().conn === 'online') wake(); }, PHONE_REMOTE.app.keepaliveMs);
     const offTaps = listenForAlertTaps((hash) => { if (window.location.hash !== hash) window.location.hash = hash; });
     void registerServiceWorker();
     conn.start();
@@ -236,6 +238,7 @@ export function App({ conn }: { conn: Connection }) {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);
       window.removeEventListener('online', wake);
+      window.clearInterval(beat);
       conn.stop();
     };
   }, [conn]);
