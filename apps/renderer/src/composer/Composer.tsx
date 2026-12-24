@@ -3,7 +3,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
 import { SlotChat, SlotItem, SlotLines } from '../chat/slot/Slot';
@@ -33,6 +33,7 @@ import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { GrokSetupNotice } from '../grok/GrokSetupNotice';
 import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
+import { OtherSetupNotice } from './OtherSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate } from '../ui';
@@ -46,6 +47,7 @@ import { loadAttachments, saveAttachments, useAttachments } from './attachments'
 import { useBranchBadge } from '../chat/branchBadge';
 import { useHeldSend } from './useHeldSend';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
+import { HAND_BACK_EVENT, mergeWords, parkWords, type HandBack } from '../attachments/draftInsert';
 import { withWords } from '../attachments/draftInsert';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
@@ -59,11 +61,10 @@ import { ComposerPlus } from './ComposerPlus';
 import { DraftLimit } from '../accounts/LimitReached';
 import { ContextStrip } from './ContextStrip';
 
-import { ModePicker } from './Pickers';
+import { ModePicker, useAllowedModes } from './Pickers';
 import { SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
 import { PickerWords } from './pickers/PickerWords';
 import { SwitchNote } from './SwitchNote';
-import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
 import { searchPrompts } from './historySearch';
@@ -132,6 +133,8 @@ function takeDraft(store: IdxStore, key: string): SavedDraft | null {
   return saved;
 }
 
+const draftSig = (d: SavedDraft | null): string => (d && (d.text.trim() !== '' || d.attachments.length > 0) ? JSON.stringify([d.text, d.attachments]) : '');
+
 /**
  * Home and an empty sandbox are a fresh chat. ticket 149: a chat under way is asked, not only told to change code ("Describe
  * the change" read oddly in a sandbox chat about screenshots).
@@ -196,8 +199,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const pending = waitingCard !== undefined;
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   // ticket 1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
-  const enterSkips = waitingCard !== undefined && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion')
-    && SENDING.blocked.skipClis.includes(kind ?? '');
+  const canSkip = SENDING.blocked.skipClis.includes(kind ?? '');
+  const enterSkips = canSkip && waitingCard !== undefined && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion');
   /** ticket 77: the chat continues in a terminal tab: one writer at a time, so the composer waits for Return to chat. */
   const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
   const [returning, setReturning] = useState(false);
@@ -232,8 +235,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, [projectPrompts, promptSig, cleared, sessionId, idxStoreForDraft]);
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
-  const agentModes = useIdx((s) => s.agentModes);
-  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor, codex: draftCodex, kimi: draftKimi, opencode: draftOpenCode } = useChatAgent();
+  const allowedModes = useAllowedModes();
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
@@ -244,7 +246,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const key = sessionId ?? (coordinator ? COORDINATOR_DRAFT_KEY : projectId) ?? '';
   const draftKey = useRef(key);
   const initial = useRef<SavedDraft | null>(null);
-  if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
+  /** ticket 1969: per key, the draft as this box last read or wrote it. Two windows share a New chat draft: an unchanged box never writes over the other's words. */
+  const onDisk = useRef(new Map<string, string>());
+  const seeded = useRef(false);
+  // Read once: a box that began empty must not go on taking parked words during later renders, where nothing shows them.
+  if (!seeded.current) {
+    seeded.current = true;
+    onDisk.current.set(key, draftSig(draftMemory.get(key)));
+    initial.current = takeDraft(idxStoreForDraft, key);
+  }
+  const writeDraft = useCallback((at: string, d: SavedDraft, now = false) => {
+    const sig = draftSig(d);
+    if ((onDisk.current.get(at) ?? '') === sig) { if (now) draftMemory.flush(); return; }
+    onDisk.current.set(at, sig);
+    draftMemory.set(at, d, now);
+  }, []);
   // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
   // ticket 1884: `text` is the whole draft; a tagged chat's link sits at its end and the box shows only what is before it (`shown`).
@@ -268,6 +284,22 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const searchHits = useMemo(() => (search ? searchPrompts(prompts, text) : []), [search, prompts, text]);
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  /** ticket 1969: what the box's draft is. While history search is open the box holds the query and the draft waits in `search`. */
+  const boxDraft = useCallback(() => searchRef.current?.draft ?? encodeBox(shellRef.current, textRef.current), []);
+  /** Closes history search and puts the draft back (leaving the chat, or words arriving for it). */
+  const endSearch = useCallback(() => {
+    const open = searchRef.current;
+    if (!open) return;
+    searchRef.current = null;
+    setSearch(null);
+    const back = decodeBox(open.draft);
+    shellRef.current = back.shell;
+    textRef.current = tag(back.text);
+    setShell(back.shell);
+    setText(back.text);
+  }, [tag, setText]);
   /** ticket 46: Claude Code was not found for this place's last send (kept in the store: it outlives an unmount). */
   const claudeNotice = useIdx((s) => (s.claudeNotice && s.claudeNotice.key === (projectId ?? '') ? s.claudeNotice : null));
   /** Polish A: a calm heads-up, never a block: another chat in this folder is working at the same time. */
@@ -354,6 +386,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, [resetAttachments]);
   /** ticket 1917: the `draftBecame` marker this box already saw: each one is honoured once, at the switch it was made for. */
   const seenBecame = useRef(idxStoreForDraft.getState().draftBecame);
+  /** ticket 1969: set by a switch, so the effect below skips the one pass that still holds the previous chat's text. */
+  const switching = useRef(false);
   // Switching chats: park this chat's text and attachments, bring the next chat's back (before paint: no flash).
   useLayoutEffect(() => {
     const prev = draftKey.current;
@@ -365,10 +399,15 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (fresh && became && became.from === prev && became.to === key) {
       draftKey.current = key;
       draftMemory.set(prev, { text: '', attachments: [] }, true);
+      onDisk.current.set(key, draftSig(draftMemory.get(key)));
       return;
     }
-    draftMemory.set(prev, { text: encodeBox(shellRef.current, textRef.current), attachments: saveAttachments(attItemsRef.current) }, true);
+    writeDraft(prev, { text: boxDraft(), attachments: saveAttachments(attItemsRef.current) }, true);
+    searchRef.current = null;
+    setSearch(null);
+    switching.current = true;
     draftKey.current = key;
+    onDisk.current.set(key, draftSig(draftMemory.get(key)));
     const next = takeDraft(idxStoreForDraft, key);
     const box = decodeBox(next?.text ?? '');
     setText(blankless(box.text));
@@ -378,12 +417,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     resetAttachments(next ? loadAttachments(next.attachments) : []);
     setTrigger(null);
     setHist(HISTORY_IDLE);
-  }, [key, idxStoreForDraft, resetAttachments, attItemsRef, setText, tag]);
+  }, [key, idxStoreForDraft, resetAttachments, attItemsRef, setText, tag, writeDraft, boxDraft]);
   // Every change is written (debounced) so a relaunch, even a crash, finds it; unmount writes at once.
   useEffect(() => {
+    if (switching.current) { switching.current = false; return; }
     if (draftKey.current !== key) return;
-    draftMemory.set(key, { text: encodeBox(shell, text), attachments: saveAttachments(att.items) });
-  }, [key, text, shell, att.items]);
+    writeDraft(key, { text: search ? search.draft : encodeBox(shell, text), attachments: saveAttachments(att.items) });
+  }, [key, text, shell, att.items, search, writeDraft]);
   // ticket 705 O2: a draft's text (not a chat's) feeds the New chat suggestions under the box.
   useEffect(() => {
     if (sessionId || !focused) return;
@@ -395,11 +435,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const on = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== draftKey.current || sessionId) return;
       setText(''); textRef.current = '';
-      draftMemory.set(draftKey.current, { text: '', attachments: saveAttachments(attItemsRef.current) }, true);
+      writeDraft(draftKey.current, { text: '', attachments: saveAttachments(attItemsRef.current) }, true);
     };
     window.addEventListener(COMPOSER_CLEAR_EVENT, on);
     return () => window.removeEventListener(COMPOSER_CLEAR_EVENT, on);
-  }, [sessionId, attItemsRef]);
+  }, [sessionId, attItemsRef, writeDraft]);
   // ticket 1764: files sent here from another chat (or by a CLI) arrive for this key: the chips appear in this box at once.
   const addAttachments = att.add;
   useEffect(() => {
@@ -408,21 +448,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       if (d.key !== draftKey.current) return;
       addAttachments(loadAttachments(d.attachments));
       const words = d.text; // ticket 1962: asked from a popped-out window
-      if (words) editText((t) => withWords(t, words));
+      if (words) { endSearch(); editText((t) => withWords(t, words)); }
     };
     window.addEventListener(ATTACH_MOVE.draftEvent, on);
     return () => window.removeEventListener(ATTACH_MOVE.draftEvent, on);
-  }, [addAttachments, editText]);
+  }, [addAttachments, editText, endSearch]);
   useEffect(() => () => {
     const k = draftKey.current;
-    const value = encodeBox(shellRef.current, textRef.current);
-    draftMemory.set(k, { text: value, attachments: saveAttachments(attItemsRef.current) }, true);
+    const value = boxDraft();
+    writeDraft(k, { text: value, attachments: saveAttachments(attItemsRef.current) }, true);
     // Kept in the store too: a send that fails after the composer went away parks its prompt there (ticket 46).
     idxStoreForDraft.setState((s) => {
       const { [k]: _old, ...rest } = s.composerDrafts;
       return { composerDrafts: value.trim() ? { ...rest, [k]: value } : rest };
     });
-  }, [idxStoreForDraft, attItemsRef]);
+  }, [idxStoreForDraft, attItemsRef, writeDraft, boxDraft]);
 
   // ticket 1917: text parked for this box while it is on screen (a send from a box that is gone failed) appears at once.
   const parked = useIdx((s) => s.composerDrafts[key]);
@@ -431,9 +471,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (now === undefined || draftKey.current !== key) return;
     idxStore.setState((s) => { const { [key]: _taken, ...rest } = s.composerDrafts; return { composerDrafts: rest }; });
     const back = decodeBox(now);
+    endSearch();
     if (!textRef.current.trim()) setShell(back.shell);
     setText((typed) => (!typed.trim() ? blankless(back.text) : typed.includes(back.text) ? typed : `${back.text}\n${typed}`));
-  }, [parked, key, idxStore, setText]);
+  }, [parked, key, idxStore, setText, endSearch]);
 
   // ticket 1879: a quote from a reply goes above the caret's line; what is typed stays.
   const quoted = useIdx((s) => s.composerQuote);
@@ -456,22 +497,33 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     idxStore.setState({ composerPut: null });
     // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
     if (put.key === draftKey.current) {
+      endSearch();
       // ticket 1606: an Edit adds after what is typed (a blank line between) and is never dropped as a duplicate.
-      if (put.after) setText((now) => (now.trim() ? `${now.replace(/\s+$/, '')}\n\n${put.text}` : put.text));
-      else setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
+      setText((now) => mergeWords(now, put.text, put.after));
       for (const p of put.pasted ?? []) addPastedText(p);
       return;
     }
-    // Another chat is in front (or this one is not shown): park it for that chat's composer.
+    // Another chat is in front (or this one is not shown): kept for that chat's composer, and written now so a restart keeps it.
     // Parked drafts hold text only: a long paste goes back in its sent form there (it becomes a chip when that chat's box opens).
-    const parked = put.pasted?.length ? composeMessage(put.text, put.pasted.map((t) => ({ text: t }))) : put.text;
-    idxStore.setState((s) => {
-      const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
-      if (put.after) return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${now.replace(/\s+$/, '')}\n\n${parked}` : parked } };
-      if (now.includes(parked)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
-      return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${parked}\n${now}` : parked } };
-    });
-  }, [put, inColumn, idxStore, addPastedText]);
+    parkWords(idxStore, put.key, put.pasted?.length ? composeMessage(put.text, put.pasted.map((t) => ({ text: t }))) : put.text, put.after);
+  }, [put, inColumn, idxStore, addPastedText, endSearch, setText]);
+  // ticket 1969: a sent message's words and files handed back to this box (Retry, Edit, a failed send) arrive together.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<HandBack>).detail;
+      if (d.taken || d.key !== draftKey.current) return;
+      d.taken = true;
+      endSearch();
+      const next = mergeWords(textRef.current, d.text, d.after);
+      textRef.current = tag(next);
+      setText(next);
+      for (const p of d.pasted) addPastedText(p);
+      addAttachments(loadAttachments(d.attachments));
+      writeDraft(d.key, { text: encodeBox(shellRef.current, textRef.current), attachments: saveAttachments(attItemsRef.current) }, true);
+    };
+    window.addEventListener(HAND_BACK_EVENT, on);
+    return () => window.removeEventListener(HAND_BACK_EVENT, on);
+  }, [endSearch, tag, setText, addPastedText, addAttachments, writeDraft, attItemsRef]);
   // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
   const attach = useIdx((s) => s.composerAttach);
   const addPaths = att.addPaths;
@@ -763,6 +815,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       toast({ title: RENDERER.terminalCommand.typeThere(termCmd, copied) });
       return;
     }
+    // ticket 1969: only some agents can skip a card. For the others Send now with a card waiting is the ordinary send (the bar asks first).
+    if (mode === 'now' && pending && sessionId && !canSkip) mode = 'send';
     // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent. (Before the ticket 1407 switch below, so a Skip
     // reaches only a CLI that takes Send now.)
     if (mode === 'now' && midTurn && words.noNow !== undefined) {
@@ -799,6 +853,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // ticket 1868: the chat it was sent from (a draft that became a chat during this send is that chat).
     const became = idxStore.getState().draftBecame;
     const from = became && became !== becameBefore && became.from === key ? became.to : key;
+    if (mounted.current && draftKey.current === from) endSearch();
     if (!mounted.current || draftKey.current !== from) {
       // The box went away (e.g. Settings) or shows another chat: text and attachments wait for that chat's box.
       const saved = draftMemory.get(from);
@@ -937,8 +992,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (hitShortcut(e.nativeEvent, 'composer.cycleMode') && !e.nativeEvent.isComposing) {
-      const allowed = draftCodex ? codexPermissionModes(agentModes ?? undefined) : draftKimi || kimiChat ? kimiPermissionModes() : draftOpenCode || opencodeChat ? opencodePermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
-      const next = nextMode(mode, allowed);
+      const next = nextMode(mode, allowedModes);
       if (next) {
         e.preventDefault();
         void actions.setMode(next);
@@ -1083,10 +1137,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) };
     }
     if (claudeNotice && projectId) {
+      // ticket 1969: an agent with no card of its own is named for itself, never offered Claude's install.
+      if (claudeNotice.cli === 'kimi' || claudeNotice.cli === 'opencode') return setup(<OtherSetupNotice message={(claudeNotice.cli === 'kimi' ? KIMI_CLI : OPENCODE_CLI).notFoundMessage} onRetry={clearedAgain} />);
       const Notice = claudeNotice.cli === 'cursor' ? CursorSetupNotice : claudeNotice.cli === 'grok' ? GrokSetupNotice : claudeNotice.cli === 'gemini' ? GeminiSetupNotice : ClaudeSetupNotice;
       return setup(<Notice kind="missing" className="mb-2" detail={claudeNotice.detail} onRetry={clearedAgain} />);
     }
     if (!stoppedReason || working) return null;
+    if (stoppedReason === KIMI_CLI.notFoundMessage || stoppedReason === OPENCODE_CLI.notFoundMessage) return setup(<OtherSetupNotice message={stoppedReason} onRetry={again} />);
     if (stoppedReason === CLAUDE_CLI.notFoundMessage) return setup(<ClaudeSetupNotice kind="missing" className="mb-2" onRetry={again} />);
     if (stoppedReason === GROK_CLI.notFoundMessage) return setup(<GrokSetupNotice kind="missing" className="mb-2" onRetry={again} />);
     if (stoppedReason.includes(GROK_ERRORS.not_signed_in)) return setup(<GrokSetupNotice kind="signed-out" className="mb-2" retryLabel="I signed in, try again" onRetry={again} />);
@@ -1106,7 +1163,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {sessionId ? null : <DraftLimit />}
-      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
+      {choice !== null && pending ? <SendChoice canSkip={canSkip} question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}

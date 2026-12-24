@@ -9556,6 +9556,9 @@ export const CLI_READINESS = {
   notInstalledGroup: 'Not installed',
   notInstalledRowHint: (name: string): string => `${name} is not installed. Install…`,
   signedInRetry: 'I signed in, try again',
+  /** ticket 1969: the notice for an agent with no card of its own. */
+  setPath: 'Set path in Settings',
+  tryAgain: 'Try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
     cursorOldBuild: (version: string): string => `Cursor ${version} is an old build. Update it yourself: \`${CURSOR_CLI.updateCommand}\``,
@@ -10707,7 +10710,7 @@ export const LIFECYCLE = {
   closedWindowsMax: 10,
   /** Composer drafts are written to local storage this long after the last keystroke. */
   draftSaveDebounceMs: 400,
-  /** A saved draft or scroll position older than this is dropped at launch. */
+  /** A saved scroll position older than this is dropped at launch. Drafts never expire. */
   restoreMaxAgeMs: 30 * 24 * 60 * 60 * 1000,
   /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
   draftKeyPrefix: 'idx.draft.',
@@ -11534,6 +11537,9 @@ export const SEARCH = {
   perChatLimit: 500,
   /** ticket 1941: with no index, the message scan of a `perChat` search reads at most this many matching messages. */
   perChatScanRows: 5000,
+  /** ticket 1969: a hit in a chat another window shows: how often that window is asked to go to it, and for how long. */
+  revealRetryMs: 400,
+  revealWaitMs: 10_000,
   /** Characters of context kept on each side of the match in a hit's snippet. */
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */

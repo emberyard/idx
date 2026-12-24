@@ -1,4 +1,5 @@
 import { COMPOSER } from '#config';
+import { composeMessage } from '../composer/paste';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { draftMemory, type SavedAttachment } from '../store/restoreMemory';
 import type { IdxStore } from '../store/store';
@@ -36,4 +37,32 @@ export function addTextToDraft(store: IdxStore, key: string, text: string): void
   const parked = store.getState().composerDrafts[key];
   if (parked !== undefined) store.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: withWords(parked, text) } }));
   window.dispatchEvent(new CustomEvent(ATTACH_MOVE.draftEvent, { detail: { key, attachments: [], text } }));
+}
+
+export const HAND_BACK_EVENT = 'idx:draft-hand-back';
+/** ticket 1969: a sent message going back to its chat's box. `taken` is set by the box that shows that chat. */
+export interface HandBack { key: string; text: string; pasted: string[]; attachments: DraftAttachment[]; /** After what is typed (a blank line between); else before it, unless already there. */ after: boolean; taken?: boolean }
+
+export function mergeWords(now: string, words: string, after?: boolean): string {
+  if (!words.trim()) return now;
+  if (!now.trim()) return words;
+  if (after) return `${now.replace(/\s+$/, '')}\n\n${words}`;
+  return now.includes(words) ? now : `${words}\n${now}`;
+}
+
+/** ticket 1969: words for a box that is not on screen are written to its saved draft at once (they used to live in memory only). */
+export function parkWords(store: IdxStore, key: string, words: string, after?: boolean): void {
+  const saved = draftMemory.get(key);
+  const text = mergeWords(store.getState().composerDrafts[key] ?? saved?.text ?? '', words, after);
+  draftMemory.set(key, { text, attachments: saved?.attachments ?? [] }, true);
+  store.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: text } }));
+}
+
+/** ticket 1969: text and files go back to the same chat together, and are saved before the caller drops its bubble. Nothing is sent. */
+export function handBack(store: IdxStore, back: Omit<HandBack, 'taken'>): void {
+  const detail: HandBack = { ...back };
+  window.dispatchEvent(new CustomEvent(HAND_BACK_EVENT, { detail }));
+  if (detail.taken) return;
+  parkWords(store, back.key, back.pasted.length > 0 ? composeMessage(back.text, back.pasted.map((t) => ({ text: t }))) : back.text, back.after);
+  if (back.attachments.length > 0) addToDraft(back.key, back.attachments);
 }
