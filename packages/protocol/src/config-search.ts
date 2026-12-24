@@ -151,6 +151,8 @@ export const OUTPUTS = {
   previewBytes: 4 * 1024 * 1024,
   /** Characters of text kept so search can find the file after the original is gone. */
   excerptChars: 2_000,
+  /** ticket 1962: how long a burst of copied files is gathered before open pages are told once. */
+  changedAfterMs: 500,
   continueExcerpt: 1_200,
   /** Characters of a text file shown on the page; a longer one says it is cut. */
   previewChars: 400_000,

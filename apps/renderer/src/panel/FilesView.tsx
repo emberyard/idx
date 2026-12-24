@@ -4,7 +4,7 @@ import { withTimeout } from '../lib/withTimeout';
 import { ChevronRight, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { useViewShown } from './GroupSlot';
-import { poppedElsewhere } from '../store/selectors';
+import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -271,7 +271,9 @@ export function FilesView({ projectId }: { projectId: string }) {
   // ticket 7: a file popped out into its own window previews there only; a docked-back file is selected here once.
   const filePopped = useIdx((s) => (selected ? poppedElsewhere(s, { kind: 'file', projectId, ref: { path: selected } }) : null));
   // ticket 639: the panel header's Pop out acts on the file shown (the one-row ⋯ "File actions" is gone).
-  useRegisterPopOut('files', selected && filePopped === null ? () => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } }) : null);
+  // ticket 1962: the window remembers the chat in front, so a point or a question there still reaches its message box.
+  const askChat = useIdx(selectActiveSessionId);
+  useRegisterPopOut('files', selected && filePopped === null ? () => void actions.popOut({ kind: 'file', projectId, ref: { path: selected, ...(askChat ? { sessionId: askChat } : {}) } }) : null);
   const fileTarget = useIdx((s) => (s.fileTarget?.projectId === projectId ? s.fileTarget : null));
   useEffect(() => {
     if (!fileTarget) return undefined;

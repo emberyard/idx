@@ -142,6 +142,8 @@ export const events = {
   'ui.sidebarProjectsFold': z.object({ open: z.boolean(), projectIds: z.array(ProjectId).max(500).optional() }),
   /** IDX-1764: a CLI put pictures or files in this chat's message box (never sent); every window adds them to that chat's draft. */
   'ui.chatAttach': z.object({ projectId: ProjectId, sessionId: Id, paths: z.array(z.string().min(1)).min(1).max(20) }),
+  /** ticket 1962: a chat's files were copied or written again; an open Outputs page reads the list again. */
+  'outputs.changed': z.object({ at: z.number() }),
   /** The host asks the app to open or drive this project's browser. */
   'browser.drive': BrowserDriveEvent,
 } as const satisfies Record<string, z.ZodType>;

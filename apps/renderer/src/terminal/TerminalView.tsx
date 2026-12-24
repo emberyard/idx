@@ -70,6 +70,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   const [restored, setRestored] = useState<RestoredInfo | undefined>(undefined)
   const [rerunning, setRerunning] = useState(false)
   const [refused, setRefused] = useState<StartOverReason | null>(null)
+  // ticket 1962: a plain terminal whose shell ended (`exit`) says so and offers a new one; a chat's CLI and a command have their own way back.
+  const [ended, setEnded] = useState(false)
   const [startingOver, setStartingOver] = useState(false)
   const hasRecovery = recovery !== undefined
   const onExitRef = useRef(onExit)
@@ -107,6 +109,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
       setState({ kind: 'ready' })
     }
     setState({ kind: 'loading' })
+    setEnded(false)
     registry.attach(el, { ...openRef.current, terminalId }).then(
       (r) => {
         if (cancelled) { registry.detach(terminalId, r.lease); return }
@@ -121,7 +124,11 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           if (!cancelled) setState((s) => (s.kind === 'error' ? s : { kind: 'error', message: START_FAILURE.copy.terminalEnded, ended: true, gone: true }))
         })
         const offEnded = onExitRef.current ? registry.onExit?.(terminalId, () => onExitRef.current?.()) : undefined
-        offLink = () => { offReopen?.(); offGone?.(); offEnded?.() }
+        const launch = openRef.current.launch
+        const plain = !renderFailureRef.current && !onExitRef.current && (!launch || launch.type === 'shell')
+        const offShell = plain ? registry.onExit?.(terminalId, () => { if (!cancelled) setEnded(true) }) : undefined
+        if (plain && registry.exited?.(terminalId)) setEnded(true) // it ended while another tab was in front
+        offLink = () => { offReopen?.(); offGone?.(); offEnded?.(); offShell?.() }
         if (hasRecovery) offOutput = registry.onOutput?.(terminalId, (tail) => setRefused(startOverReason(tail)))
         // ticket 531: a chat's CLI that ends right after it was opened never started: the failure screen, with the CLI's own last words under Details.
         if (renderFailureRef.current && !r.restored) {
@@ -227,6 +234,18 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           </button>
         </div>
       )}
+      {state.kind === 'ready' && ended && visible ? (
+        <div role="group" aria-label={START_FAILURE.copy.terminalEnded} data-testid="terminal-ended" className="absolute right-2 top-2 flex items-center gap-2 rounded-md border border-border bg-background pl-2 text-xs text-muted-foreground">
+          <span>{START_FAILURE.copy.terminalEnded}</span>
+          <button
+            type="button"
+            className="h-control rounded-md px-2 text-foreground state-fill focus-ring"
+            onClick={() => { registry.invalidate?.(terminalId); setAttempt((a) => a + 1) }}
+          >
+            {START_FAILURE.copy.restart}
+          </button>
+        </div>
+      ) : null}
       {state.kind === 'loading' && (
         <div role="status" className="absolute inset-0 grid place-items-center text-xs text-muted-foreground">
           Starting terminal…

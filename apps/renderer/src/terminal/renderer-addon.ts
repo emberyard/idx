@@ -9,6 +9,8 @@ export interface RendererHandle {
    * doing anything in some atlas states (xterm.js issue 6238, present in addon-webgl 0.19.0).
    */
   rebuild(): void
+  /** ticket 1962: the terminal is shown again: take a WebGL slot again if it gave its own away (or never got one). */
+  resume?(): void
   /** True when the browser says the WebGL context is gone (or suspect), so the screen cannot be trusted until `rebuild()`. */
   lost(): boolean
   /** How many times the renderer was rebuilt (manual, triggered or after a context loss). */
@@ -20,6 +22,8 @@ export interface RendererLoaderOptions {
   make: () => WebglLike
   /** Asks the page whether this terminal's WebGL context is lost (`gl.isContextLost()`); absent = never suspect. */
   probe?: ((term: AddonHost) => boolean) | undefined
+  /** ticket 1962: is this terminal in the page? One that is not gives its WebGL slot to one that is; absent = slots are first come. */
+  onScreen?: ((term: AddonHost) => boolean) | undefined
   now?: (() => number) | undefined
   /** After a context-loss event: rebuild at most `maxAutoRebuilds` times per `autoRebuildWindowMs`, then stay on DOM. */
   maxAutoRebuilds: number
@@ -35,20 +39,33 @@ export function createRendererLoader(o: RendererLoaderOptions): (term: AddonHost
   const now = o.now ?? Date.now
   const maxAuto = o.maxAutoRebuilds
   const windowMs = o.autoRebuildWindowMs
+  /** The terminals holding a slot, with when each was last shown: the longest hidden one is parked first. */
+  const holders = new Set<{ term: AddonHost; shownAt: number; park: () => void }>()
+  let shown = 0
+  const reclaim = (): void => {
+    if (!o.onScreen) return
+    const hidden = [...holders].filter((h) => !o.onScreen!(h.term)).sort((a, b) => a.shownAt - b.shownAt)
+    hidden[0]?.park()
+  }
   return (term) => {
     let addon: WebglLike | null = null
     let released = false
     let rebuilds = 0
+    let gaveUp = false // the context kept being lost: this terminal stays on DOM until a Redraw
     const autoAt: number[] = []
+    const holder = { term, shownAt: ++shown, park: (): void => stop() }
     const stop = (): void => {
       const a = addon
       if (!a) return
       addon = null
       active--
+      holders.delete(holder)
       try { a.dispose() } catch { /* already gone */ } // xterm reverts to its DOM renderer
     }
     const start = (): void => {
-      if (released || addon || active >= o.maxWebgl) return
+      if (released || addon) return
+      if (active >= o.maxWebgl) reclaim()
+      if (active >= o.maxWebgl) return
       let a: WebglLike
       try {
         a = o.make()
@@ -58,12 +75,13 @@ export function createRendererLoader(o: RendererLoaderOptions): (term: AddonHost
       }
       addon = a
       active++
+      holders.add(holder)
       a.onContextLoss(() => {
         if (addon !== a) return
         stop()
         const t = now()
         while (autoAt.length > 0 && t - autoAt[0]! > windowMs) autoAt.shift()
-        if (!released && autoAt.length < maxAuto) { autoAt.push(t); rebuilds++; start() } // else: DOM for this terminal
+        if (!released && autoAt.length < maxAuto) { autoAt.push(t); rebuilds++; start() } else gaveUp = true // DOM for this terminal
         term.refresh(0, term.rows - 1)
       })
     }
@@ -72,9 +90,14 @@ export function createRendererLoader(o: RendererLoaderOptions): (term: AddonHost
       get mode() { return addon ? 'webgl' : 'dom' },
       get rebuilds() { return rebuilds },
       release: () => { released = true; stop() },
+      resume: () => {
+        holder.shownAt = ++shown
+        if (!gaveUp) start()
+      },
       rebuild: () => {
         if (released) return
         stop()
+        gaveUp = false
         rebuilds++
         start()
         term.refresh(0, term.rows - 1)

@@ -15,8 +15,9 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client, opts)));
     return loading;
   };
-  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'recover' | 'recoverVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onOutput' | 'onExit' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle' | 'whenReady' | 'sendShell' | 'onReopen' | 'onGone' | 'invalidate'> = {
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'recover' | 'recoverVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured' | 'focus' | 'find' | 'clearFind' | 'onFindResults' | 'onOutput' | 'onExit' | 'onViewport' | 'scrollToBottom' | 'clear' | 'paste' | 'restyle' | 'whenReady' | 'sendShell' | 'onReopen' | 'onGone' | 'invalidate' | 'exited'> = {
     has: (id) => real?.has(id) ?? false,
+    exited: (id) => real?.exited(id) ?? false,
     attach: async (container, p) => (await load()).attach(container, p),
     // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
     detach: (id, lease) => real?.detach(id, lease),
