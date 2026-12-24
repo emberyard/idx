@@ -132,6 +132,8 @@ export interface DriverMessage {
   queuePosition?: number | undefined;
   /** IDX-62: a subagent's own step; the Agent tool call it runs under. */
   parentToolUseId?: string | undefined;
+  /** IDX-1886: the CLI's own fields say this reply is not a usage limit, so its words are never read as one. Not stored. */
+  limitRuledOut?: boolean | undefined;
 }
 
 export type PermissionResolution = 'allow' | 'deny' | 'always' | 'cancelled';

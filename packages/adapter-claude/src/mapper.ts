@@ -4,6 +4,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, InitInfo, Part } from '@idx/protocol/driver';
 import { CHECKLIST, KEPT_RESULT, SCHEDULED_WORK } from '@idx/protocol/config';
+import { LIMIT_REPLY } from '@idx/protocol/config-limit-continue';
 import { ActivityMapper, type ActivityEvent } from './activity.js';
 
 export type MapperEvent =
@@ -118,6 +119,13 @@ export function keptResult(name: string | undefined, toolUseResult: unknown): un
   }
 }
 
+/** IDX-1886: see `LIMIT_REPLY`. Neither a model name nor a code (an older CLI) leaves it to the sentence rules. */
+function limitRuledOut(msg: SDKAssistantMessage): boolean {
+  if (msg.error !== undefined) return !LIMIT_REPLY.errorCodes.includes(msg.error);
+  const model: unknown = msg.message.model;
+  return typeof model === 'string' && model !== '' && model !== LIMIT_REPLY.cliModel;
+}
+
 /** ticket 271: the base64 images inside a tool result's content, in order. */
 export function resultImages(content: unknown): Array<{ mediaType: string; data: string }> {
   if (!Array.isArray(content)) return [];
@@ -228,7 +236,7 @@ export class TranscriptMapper {
     }
     if (added.length === 0) return [...events, ...extra];
     const prev: DriverMessage = this.#open ?? { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now() };
-    const next: DriverMessage = { ...prev, parts: [...prev.parts, ...added], partial: true };
+    const next: DriverMessage = { ...prev, parts: [...prev.parts, ...added], partial: true, ...(limitRuledOut(msg) ? { limitRuledOut: true } : {}) };
     this.#open = next;
     return [...events, { kind: 'message', message: next }, ...extra];
   }

@@ -4988,7 +4988,7 @@ export class SessionService {
     // ticket 1867: shown first, so a write that fails below never hides the message.
     this.emit(sessionId, { type: 'message', message: out });
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
-    if (!m.partial && !m.queued && m.role === 'assistant' && m.parentToolUseId === undefined) this.noteSpokenLimit(sessionId, out);
+    if (!m.partial && !m.queued && m.role === 'assistant' && m.parentToolUseId === undefined && m.limitRuledOut !== true) this.noteSpokenLimit(sessionId, out);
     this.noteStep(sessionId, m);
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
