@@ -319,6 +319,16 @@ export class OrchestrationService {
     if (rows.length > 0) this.d.changed(mainId);
   }
 
+  /** The person stopped or archived the lead: workers still waiting for a slot never start. Running ones are left to work. */
+  cancelQueued(mainId: string): void {
+    const rows = this.rows(mainId).filter((r) => r.session_id === null && r.finished_at === null && r.stopped === 0);
+    for (const r of rows) {
+      this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(this.d.now(), r.child_id);
+      this.forgetNews(r.child_id);
+    }
+    if (rows.length > 0) this.d.changed(mainId);
+  }
+
   private forgetNews(childId: string): void {
     this.news?.drop(childId, 'end');
     this.news?.drop(childId, 'needs');

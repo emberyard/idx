@@ -94,16 +94,16 @@ export class RestartService {
   // ---- marking ----
 
   /** Marks one chat (once). Returns true when it was newly marked. */
-  mark(session: Session, was: InterruptKind, last: number = session.lastEventAt): boolean {
+  mark(session: Session, was: InterruptKind, last: number = session.lastEventAt, endless = false): boolean {
     if (session.restartInterrupt) return false;
-    const mark = { at: this.p.now(), was, last };
+    const mark = { at: this.p.now(), was, last, ...(endless ? { endless: true as const } : {}) };
     if (!this.p.store.setRestartInterrupt(session.id, mark)) return false;
     this.keepCut(session.id);
     // A terminal chat shows its terminal, not the transcript: it gets the banner only (no row written into a store the CLI owns).
     if (!session.handoff) {
       const message: Message = {
         id: `restarted:${randomUUID()}`, sessionId: session.id, role: 'system', ts: mark.at,
-        parts: [{ type: 'notice', kind: 'restarted', title: RESTART_RESUME.copy.row, detail: was === 'waiting' ? RESTART_RESUME.copy.rowWaiting : RESTART_RESUME.copy.rowDetail, tone: 'info' }],
+        parts: [{ type: 'notice', kind: 'restarted', title: RESTART_RESUME.copy.row, detail: was === 'waiting' ? RESTART_RESUME.copy.rowWaiting : endless ? RESTART_RESUME.copy.rowEndless : RESTART_RESUME.copy.rowDetail, tone: 'info' }],
       };
       this.p.emitMessage(session.id, this.p.store.upsertMessage(message));
     }
@@ -125,12 +125,13 @@ export class RestartService {
       if (s.restartInterrupt) continue;
       const busy = s.status === 'working' || s.status === 'needs_you';
       // Ticket 1916: a finished reply with a helper or background job still running is cut off too: the restart ends them.
-      const holding = !busy && s.status !== 'error' && !s.handoff && parseCutTasks(this.p.store.ledgerGet(`${RESTART_RESUME.ledger.liveTasksPrefix}${s.id}`)).length > 0;
+      const held = !busy && s.status !== 'error' && !s.handoff ? parseCutTasks(this.p.store.ledgerGet(`${RESTART_RESUME.ledger.liveTasksPrefix}${s.id}`)) : [];
+      const holding = held.length > 0;
       const recent = now - s.lastEventAt <= RESTART_RESUME.transcriptWindowMs;
       if (!busy && !holding && !(opts.fromTranscript && recent && s.status !== 'error' && s.kind !== 'shell' && !s.handoff)) continue; // a terminal chat's rows are the CLI's own: status only
       const tail = !busy && opts.fromTranscript ? transcriptTail(this.p.store.listMessages(s.id, { limit: RESTART_RESUME.transcriptTailRows })) : 'complete';
       const kind = holding ? 'working' : classifyInterrupted({ session: s, pendingPermissions: s.status === 'needs_you' ? this.p.store.pendingPermissions(s.id).length : 0, tail, now });
-      if (kind && this.mark(s, kind, holding ? now : s.lastEventAt)) { marked++; if (this.isMain(s)) cut.push({ id: s.id, was: kind }); }
+      if (kind && this.mark(s, kind, holding ? now : s.lastEventAt, holding && held.every((t) => t.endless))) { marked++; if (this.isMain(s)) cut.push({ id: s.id, was: kind }); }
     }
     try { this.recordCutOff(cut, opts.fromTranscript); } catch (err) { this.p.log('recording the chats the restart cut off failed', err); }
     // IDX-1644: at launch nothing runs yet, so a live list of a chat that was not marked is left over from a crash: drop it.
@@ -278,6 +279,7 @@ export class RestartService {
       const m = s.restartInterrupt;
       if (!m) continue; // answered or working again: settled
       if (i.was === 'waiting') items.push({ sessionId: i.id, was: i.was, outcome: 'asking', ...t });
+      else if (m.endless) items.push({ sessionId: i.id, was: i.was, outcome: 'held', held: 'endless', ...t });
       else if (m.held) items.push({ sessionId: i.id, was: i.was, outcome: 'held', held: m.held, ...t });
       else items.push({ sessionId: i.id, was: i.was, outcome: 'pending', ...t });
     }
@@ -552,7 +554,8 @@ export class RestartService {
     await this.p.agentsKnown?.().catch(() => undefined);
     for (const s of this.p.store.listSessions({ includeArchived: false })) {
       // A reason kept from an earlier launch is weighed again (the loop may be over, the switch turned back on).
-      if (!s.restartInterrupt || s.restartInterrupt.was !== 'working' || s.kind === 'shell') continue;
+      // Ticket 1916: only servers or watchers were cut: waking the agent at every update would cost tokens for nothing. Continue stays.
+      if (!s.restartInterrupt || s.restartInterrupt.was !== 'working' || s.restartInterrupt.endless || s.kind === 'shell') continue;
       if (opts.only !== undefined && s.restartInterrupt.held !== opts.only) continue; // the stable re-check looks only at the chats the loop rule held
       const ability = restartAbility(s, { antigravity: this.p.isAntigravity(s) });
       if (ability.held) { this.hold(s, ability.held); continue; }

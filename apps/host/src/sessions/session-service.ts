@@ -199,6 +199,8 @@ export interface SessionServiceDeps extends HostDeps {
     statusChanged(sessionId: string, status: SessionStatus): void;
     /** True when this chat was started as a worker. After a restart the in-memory mark is gone, so a later launch asks this. */
     isChild?(sessionId: string): boolean;
+    /** The person stopped or archived this chat: its queued workers are cancelled. */
+    cancelQueued?(sessionId: string): void;
   } | undefined;
   /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
   readonly memory?: { schedule(sessionId: string): void } | undefined;
@@ -905,7 +907,7 @@ export class SessionService {
       sdkChanged: (sessionId) => {
         this.restart.noteLive(sessionId, this.jobs.snapshot()
           .filter((j) => j.sessionId === sessionId && j.kind === 'sdk' && j.proven)
-          .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt })));
+          .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt, ...(j.endless && !j.helper ? { endless: true as const } : {}) })));
       },
       adopted: (sessionId, task, state) => { this.restart.noteAdopted(sessionId, task, state); },
       isLive: (id) => this.isLive(id),
@@ -1155,6 +1157,18 @@ export class SessionService {
     }
   }
 
+  /** Ticket 1916: before a message runs in a chat whose copy was removed. A CLI still running from the old folder is stopped first. */
+  private async bringCopyBack(session: Session): Promise<void> {
+    if (this.live.has(session.id)) await this.stop(session.id);
+    try {
+      await this.copyGate(session);
+    } catch (err) {
+      // The chat's failed start offers "Start in the project folder instead".
+      this.apply(session.id, { type: 'launchFailed', error: launchError('Start', err) });
+      throw err;
+    }
+  }
+
   /** Read once: whether the hand-over resumed the earlier provider session. */
   takeHandoverNote(id: string): { resumed: boolean; fallback: boolean } | undefined {
     const note = this.handoverNotes.get(id);
@@ -1208,6 +1222,7 @@ export class SessionService {
     // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
     const { lastEventAt } = this.get(id);
     this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
+    this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: its `!` commands end with it
     await this.stop(id);
     this.apply(id, { type: 'archived' });
@@ -1557,7 +1572,7 @@ export class SessionService {
     // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
     await this.syncFromStore(id);
     // Ticket 1916: a CLI still running from a copy that has since been removed is restarted, so the launch below brings the copy back.
-    if (this.live.has(id) && this.deps.copyRemoved?.(id)) await this.stop(id);
+    if (this.deps.copyRemoved?.(id)) await this.bringCopyBack(session);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
     // IDX-1601: a start or resume still running is waited for first. The driver is registered before it is ready, so a second send (a retry, or
@@ -2381,6 +2396,7 @@ export class SessionService {
     const session = this.get(id);
     if (!redirect) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect) this.passing.stop(id); // IDX-1899
+    if (!redirect) this.deps.orchestration?.cancelQueued?.(id);
     if (!redirect && session.status === 'working') {
       this.apply(id, { type: 'stopAsked' });
       // Ticket 1382 (review K-1): the Stop survives a quit/crash before the turn's end is written, so a restart never carries this chat on.
@@ -3327,6 +3343,8 @@ export class SessionService {
    * (a send, the eager resume) joins the attempt that is running.
    */
   resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean } = {}): Promise<Session> {
+    // Ticket 1916: opening a chat never brings a removed copy back; a send, `!`, a terminal or the person's Retry does.
+    if (opts.restart !== true && this.deps.copyRemoved?.(id)) return Promise.resolve(this.get(id));
     const restart = opts.restart === true && this.launching.has(id) && this.store.getSession(id)?.status === 'error';
     const inFlight = this.resuming.get(id);
     if (inFlight && !restart) return inFlight;
@@ -4384,6 +4402,7 @@ export class SessionService {
     if (opts.force) this.returnForStop(id);
     if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
     if (opts.force) this.passing.stop(id); // IDX-1899: Stop chat ends the wait; closing a chat or its window does not
+    if (opts.force) this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
     if (opts.force) this.returnForStop(id); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };

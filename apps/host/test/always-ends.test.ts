@@ -48,6 +48,7 @@ describe('a worker always ends', () => {
     const h = workers();
     h.svc.ready();
     await h.task();
+    await vi.advanceTimersByTimeAsync(1);
     await h.task();
     expect(h.states()).toEqual(['working', 'queued']);
     h.turn('child1', 'idle');
@@ -157,6 +158,22 @@ describe('a restart with a helper still running', () => {
     } as unknown as ConstructorParameters<typeof RestartService>[0]);
     expect(svc.snapshot({ fromTranscript: false })).toBe(1);
     expect(marks[0]).toMatchObject({ was: 'working', last: 1000 });
+    expect(marks[0]).not.toHaveProperty('endless');
+    ledger.set(`${RESTART_RESUME.ledger.liveTasksPrefix}s1`, JSON.stringify([{ name: 'dev server', kind: 'job', startedAt: 1, endless: true }]));
+    svc.snapshot({ fromTranscript: false });
+    expect(marks.at(-1)).toMatchObject({ endless: true });
+  });
+});
+
+describe('stopping the lead', () => {
+  it('cancels its queued workers and leaves the running one', async () => {
+    const h = workers();
+    h.svc.ready();
+    await h.task();
+    await vi.advanceTimersByTimeAsync(1);
+    await h.task();
+    h.svc.cancelQueued('main');
+    expect(h.states()).toEqual(['working', 'stopped']);
   });
 });
 
