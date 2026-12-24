@@ -6,7 +6,7 @@
 export const PROJECT_CONTEXT = {
   copy: {
     where: (name: string, path: string): string => `You are working in the project "${name}" at ${path}.`,
-    sandbox: 'This is a scratch sandbox folder, separate from the person\'s other projects.',
+    sandbox: 'This is a scratch folder, separate from the person\'s other projects.',
     others: 'Other projects exist on this computer; only look at or touch them when the person asks.',
     /** Added to the descriptions of the app tools that can read across projects. */
     toolScope: 'In a chat this defaults to its own project; use allProjects or a projectId only when the person asks about other projects.',

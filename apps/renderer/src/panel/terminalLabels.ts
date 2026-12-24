@@ -17,7 +17,7 @@ function cliLabel(launch: TerminalTab['launch'], kindOf: (sessionId: string) => 
 export function terminalLabels(tabs: readonly TerminalTab[], projectName: string, kindOf: (sessionId: string) => string | undefined = () => undefined): string[] {
   const seen = new Map<string, number>();
   return tabs.map((t) => {
-    const name = cliLabel(t.launch, kindOf) ?? (projectName.trim() || 'Shell');
+    const name = cliLabel(t.launch, kindOf) ?? (projectName.trim() || 'Terminal');
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
     return n === 1 ? name : `${name} ${n}`;

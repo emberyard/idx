@@ -85,7 +85,7 @@ export function useDataPlan() { return usePlan(); }
 
 /** The words under Remove all data: what is never touched, and what the button does. */
 export const removalMore = (): string =>
-  `Not part of ${PRODUCT_NAME} data: Claude Code's own files (~/.claude), your project folders, sandboxes you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} quits ${PRODUCT_NAME} and deletes everything listed under Storage. Then drag ${PRODUCT_NAME} from Applications to the Bin.`;
+  `Not part of ${PRODUCT_NAME} data: Claude Code's own files (~/.claude), your project folders, scratch folders you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} quits ${PRODUCT_NAME} and deletes everything listed under Storage. Then drag ${PRODUCT_NAME} from Applications to the Bin.`;
 
 /** The destructive path: a dialog that lists exactly what goes, and only arms once the product name is typed. */
 export function RemoveAllData({ plan }: { plan: DataPlan }) {

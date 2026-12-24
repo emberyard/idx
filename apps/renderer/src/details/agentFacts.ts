@@ -19,7 +19,7 @@ export const isLaunchAck = (text: string | null | undefined): boolean => /\bagen
 /** The sub-agent's name (its type), what it was asked in a few words, and the prompt it was given. */
 export function agentIdentity(item: AgentItem): { type: string; description: string; prompt: string } {
   const { task, call } = item;
-  const type = task?.subagentType ?? field(call.input, 'subagent_type') ?? 'Subagent';
+  const type = task?.subagentType ?? field(call.input, 'subagent_type') ?? 'Helper';
   return {
     type: GENERIC_TYPES.has(type.trim().toLowerCase()) ? DETAILS.copy.agentName : type,
     description: task?.description || field(call.input, 'description') || '',

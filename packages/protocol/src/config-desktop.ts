@@ -150,7 +150,7 @@ export const DOCK_MENU = {
     pinned: 'Pinned',
     recent: 'Recent',
     newChat: 'New Chat',
-    newSandbox: 'New Sandbox',
+    newSandbox: 'New Scratch Folder',
     search: 'Search…',
     newWindow: 'New Window',
     yantra: 'Add Projects from Yantra…',
@@ -360,7 +360,7 @@ export const UPDATE_RESTART_SHEET = {
   },
   more: (n: number) => `and ${n} more`,
   /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
-  jobsStop: (n: number): string => (n === 1 ? '1 background job will stop' : `${n} background jobs will stop`),
+  jobsStop: (n: number): string => (n === 1 ? '1 background task will stop' : `${n} background tasks will stop`),
   /** Only when a chat is cut mid-step and does not go on by itself (the row says it otherwise). */
   afterOff: 'The ones that stop mid-step wait for you.',
   restartNow: 'Restart now',

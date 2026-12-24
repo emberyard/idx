@@ -48,11 +48,17 @@ describe('glossary (IDX-457)', () => {
     expect(GLOSSARY.chip.mode('Ask first', 'ask')).toBe('Ask first');
   });
 
-  it('the coordinators are the CEO and Team Leads, their chats Workers (IDX-1587)', () => {
-    expect(GLOSSARY.roles).toEqual({ owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'Worker', workers: 'Workers' });
+  it('the coordinators are the CEO and Team Leads, their chats helpers (IDX-1587)', () => {
+    expect(GLOSSARY.roles).toEqual({ owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'helper', workers: 'helpers' });
     const banned = (t: string) => GLOSSARY.banned.some((re) => re.test(t));
     for (const old of ['Master chat', 'Master \u00b7 all projects', 'Master \u00b7 site', 'Back to master', 'Couldn\'t reach the master', 'Master \u203a item']) expect(banned(old), old).toBe(true);
     for (const fine of ['Team Lead \u00b7 site', 'CEO', 'Back to Team Lead', 'Protected: main, master or the default branch.', 'Send working rules to chats']) expect(banned(fine), fine).toBe(false);
+  });
+
+  it('keeps the old words for one idea out (ticket 1945)', () => {
+    const banned = (t: string) => GLOSSARY.banned.some((re) => re.test(t));
+    for (const old of ["label: 'Home'", "'Ready for review'", '2 sub-agents finished', "'Background job'", "menu: 'Snooze'", 'Revert file', "labelShort: 'Shell'", "label: 'Activity'", 'New sandbox', 'Edits only', '2 more Claude logins']) expect(banned(old), old).toBe(true);
+    for (const fine of ["keys: ['Home', 'End']", 'your shell start-up file', 'To review', 'Activity comes from']) expect(banned(fine), fine).toBe(false);
   });
 
   it('names the account ideas once (IDX-292)', () => {

@@ -91,7 +91,7 @@ export function OpenNowDialog() {
   const finished = useMemo(() => (projectId ? finishedChats(facts as never, projectId) : []), [sessions, snoozes, attention, permissions, pendingArchive, active, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const panelTabs = useMemo(() => panelTerminals({ terminals: { [projectId ?? '']: termTabs } }, projectId ?? ''), [termTabs, projectId]);
   const projectName = project ? projectLabel(project) : '';
-  const labels = terminalLabels(panelTabs, projectName || 'Shell', (id) => sessions[id]?.kind);
+  const labels = terminalLabels(panelTabs, projectName || 'Terminal', (id) => sessions[id]?.kind);
   if (!projectId || !project) return null;
   const total = browser.length + panelTabs.length + servers.length + chats.length;
   const go = (fn: () => void) => { close(); fn(); };
