@@ -82,6 +82,7 @@ describe('chat results (IDX-674 P0)', () => {
     expect(r.detail).toEqual({
       happened: [], why: ['Fixed the crop because faces were cut off.'], notDone: ['Not done: the OG image.'], question: 'Should I change it?',
       checks: [{ id: 'tests', label: 'Tests', ok: true }],
+      unproven: [{ id: 'build', label: 'Build', state: 'unfinished', ok: false }],
     });
   });
 

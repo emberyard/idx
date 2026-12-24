@@ -65,7 +65,7 @@ async function run(args: string[], cwd: string, maxBuffer: number): Promise<{ co
 }
 
 /** Absolute, symlink-free path (the directory is resolved even when the file does not exist yet). */
-function canonical(p: string): string {
+export function canonical(p: string): string {
   const abs = resolve(p);
   try {
     return join(realpathSync(dirname(abs)), basename(abs));
@@ -202,6 +202,14 @@ export class TurnSnapshots {
     if (current) rmSync(current.dir, { recursive: true, force: true });
     const dir = join(this.sessionDir(sessionId), `${PENDING_PREFIX}${randomUUID()}`);
     this.pending.set(sessionId, { dir, before: new Map(), git: this.probeGit(cwd), blobs: 0 });
+  }
+
+  /** ticket 1918: the turn is over and reported no change: its copies are dropped, so a later revert never uses an old "before". */
+  drop(sessionId: string): void {
+    const current = this.pending.get(sessionId);
+    if (!current) return;
+    this.pending.delete(sessionId);
+    rmSync(current.dir, { recursive: true, force: true });
   }
 
   /** Resolves once the turn-start `git status` is recorded (tests; the first tool call is far later in practice). */

@@ -6,8 +6,7 @@ import type { YantraProject } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { YantraDataCard } from './YantraDataCard';
-import { openYantraPicker, resetYantraFoundForTests, YantraHomeButton, YantraPickerHost } from './YantraPicker';
+import { openYantraPicker, resetYantraFoundForTests, YantraPickerHost } from './YantraPicker';
 
 const C = YANTRA_IMPORT.copy;
 const NOW = Date.now();
@@ -70,15 +69,4 @@ describe('ticket 114 Pick projects from Yantra', () => {
     await waitFor(() => expect(client.calls.find((c) => c.method === 'yantra.add')?.params).toEqual({ paths: ['/y/sandboxes/google-sheets-1781', '/code/yt-metrics'] }));
   });
 
-  it('entry points show only when Yantra data is found', async () => {
-    const yes = host(true);
-    const a = renderWithIdx(<><YantraHomeButton /><YantraDataCard /></>, { client: yes });
-    expect(await screen.findAllByRole('button', { name: C.menu })).toHaveLength(2);
-    a.unmount();
-    resetYantraFoundForTests();
-    const no = host(false);
-    renderWithIdx(<><YantraHomeButton /><YantraDataCard /></>, { client: no });
-    await waitFor(() => expect(no.calls.some((c) => c.method === 'yantra.detect')).toBe(true));
-    expect(screen.queryByRole('button', { name: C.menu })).toBeNull();
-  });
 });

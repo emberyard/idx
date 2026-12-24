@@ -4,7 +4,7 @@ import { makePermission, makeSession } from '../test/fixtures';
 import { IdxProvider } from '../store/context';
 import { renderWithIdx } from '../test/render';
 import { PermissionCard } from './PermissionCard';
-import { stoppedAnswerText } from './stoppedAsk';
+import { stoppedAnswerText } from '@idx/protocol/decision-record';
 import { questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { makeProject } from '../test/fixtures';
 
@@ -16,7 +16,7 @@ const question = makePermission({
 const tool = makePermission({ id: 't1', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf dist' } });
 const stoppedState = (p = question) => ({ sessions: { s1: makeSession({ id: 's1', providerSessionId: 'prov' }) }, permissions: { s1: [p] }, live: {}, liveKnown: true });
 const liveState = (p = question) => ({ ...stoppedState(p), live: { s1: true as const } });
-const sends = (calls: { method: string; params: unknown }[]) => calls.filter((c) => c.method === 'session.send').map((c) => c.params as { text: string });
+const answers = (calls: { method: string; params: unknown }[]) => calls.filter((c) => c.method === 'session.answerPermission').map((c) => c.params as { decision: string; message?: string; answers?: Record<string, string> });
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
@@ -37,8 +37,8 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     expect(send).toHaveAttribute('aria-disabled', 'true'); // nothing chosen yet
     await user.click(screen.getByLabelText(/Disable it/));
     await user.click(send);
-    expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false); // never the dead path
-    expect(sends(client.calls)).toEqual([expect.objectContaining({ text: 'Re: your question "Token hook" — my answer: Disable it' })]);
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false); // ticket 1921: the host resumes and sends
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', answers: { 'Token hook': 'Disable it' } })]);
   });
   it('a new permission id still restores the choice when the question text matches', () => {
     saveAnswerDraft(questionDraftId('s1', ['Token hook']), [{ labels: ['Disable it'], other: false, otherText: '' }]);
@@ -62,34 +62,32 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     expect(screen.getByLabelText(/Disable it/)).toBeChecked();
     expect(screen.getByRole('button', { name: 'Resume and send answer' })).toBeEnabled();
   });
-  it('an approval on a stopped chat: Resume and allow / Resume and deny (no Always), sent as the verdict message', async () => {
+  it('an approval on a stopped chat: Resume and allow / Resume and deny (no Always), sent as the verdict', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
     expect(screen.queryByRole('button', { name: /Always allow/ })).toBeNull();
     await user.click(screen.getByTestId('approval-deny'));
     expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('Chat stopped');
     expect(document.querySelector('details')).toBeNull();
-    expect(sends(client.calls)[0]!.text).toMatch(/^Re: your request to .*rm -rf dist.* — I do not allow it\.$/);
+    expect(answers(client.calls)[0]!.decision).toBe('deny');
     fireEvent.keyDown(window, { key: '2' }); // 2 (Always) does nothing here
-    expect(sends(client.calls)).toHaveLength(1);
+    expect(answers(client.calls)).toHaveLength(1);
   });
   it('Deny and tell why: the reason box says Resume and send, and the reason goes along', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
     await user.click(screen.getByRole('button', { name: /Deny with a note/ }));
     await user.type(screen.getByRole('textbox', { name: /Tell Claude why/ }), 'archive it');
     await user.click(screen.getByRole('button', { name: /Resume and send/ }));
-    expect(sends(client.calls)[0]!.text).toContain('My reason:');
-    expect(sends(client.calls)[0]!.text).toContain('archive it');
+    expect(answers(client.calls)[0]!.message).toContain('archive it');
   });
 });
 
 describe('ticket 371: the answer text', () => {
   it('quotes the question; a plan; a denied plan with feedback; several questions', () => {
-    expect(stoppedAnswerText(question, 'allow', { answers: { 'Token hook': 'Disable it' } })).toBe('Re: your question "Token hook" — my answer: Disable it');
+    expect(stoppedAnswerText(question, 'allow', { answers: { 'Token hook': 'Disable it' } }, '')).toBe('Re: your question "Token hook" — my answer: Disable it');
     const plan = makePermission({ id: 'pl', sessionId: 's1', tool: 'ExitPlanMode', input: { plan: 'x' } });
-    expect(stoppedAnswerText(plan, 'allow', { mode: 'auto' })).toContain('approved, go ahead.');
-    expect(stoppedAnswerText(plan, 'deny', { message: 'use a Makefile' })).toContain('keep planning');
-    expect(stoppedAnswerText(plan, 'deny', { message: 'use a Makefile' })).toContain('use a Makefile');
-    expect(stoppedAnswerText(question, 'allow', { answers: { A: 'x', B: ['y', 'z'] } }).split('\n')).toEqual(['Re: your question "A" — my answer: x', 'Re: your question "B" — my answer: y, z']);
+    expect(stoppedAnswerText(plan, 'allow', { mode: 'auto' }, '')).toContain('approved, go ahead.');
+    expect(stoppedAnswerText(plan, 'deny', { message: 'use a Makefile' }, '')).toContain('keep planning');
+    expect(stoppedAnswerText(plan, 'deny', { message: 'use a Makefile' }, '')).toContain('use a Makefile');
+    expect(stoppedAnswerText(question, 'allow', { answers: { A: 'x', B: ['y', 'z'] } }, '').split('\n')).toEqual(['Re: your question "A" — my answer: x', 'Re: your question "B" — my answer: y, z']);
   });
 });
-

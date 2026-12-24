@@ -318,7 +318,7 @@ export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partia
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
     // IDX-698: a snoozed chat's reply waits for its wake-up (the Mac shows no dot for it either).
-    if (a.kind === 'done' && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
+    if (a.kind === 'done' && !a.seen && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }

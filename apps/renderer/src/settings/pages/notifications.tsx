@@ -2,7 +2,6 @@ import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { ATTENTION } from '#config';
 import { ChevronDown } from 'lucide-react';
 import { EmailRows } from '../EmailRows';
-import { WatchFailingRow, WatchStuckRow } from '../ObserverSettings';
 import { SpendDayMonthRows, SpendLimitRows } from '../SpendSettings';
 import { Button, DropdownMenu } from '../../ui';
 import { AdvancedFold, OpenListRow, Section, Sections, SettingRow, SwitchRow, useHomeValue, type Encoding } from '../row';
@@ -58,7 +57,6 @@ export function Notifications() {
         <SwitchRow k="notifyFinished" disabled={off} more={C.finishedHelp} />
         <SwitchRow k="notifySound" disabled={off} more={C.soundHelp} />
         <QuietHoursRow disabled={off} />
-        <WatchStuckRow />
         <SpendDayMonthRows />
       </Section>
       <AdvancedFold count={advancedCount('notifications')}>
@@ -67,7 +65,6 @@ export function Notifications() {
             {KIND_KEYS.map((k) => <SwitchRow key={k} k={k} disabled={off} />)}
           </OpenListRow>
         </Section>
-        <Section name="Watch alerts"><WatchFailingRow /></Section>
         <Section name="Spend alerts"><SpendLimitRows /></Section>
         <Section name="Email">
           <EmailRows />

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DriverMessage, DriverPermission, StartOptions } from '@idx/protocol/driver'
-import { GROK_CLI } from '@idx/protocol/config'
+import { GROK_CLI, INTERRUPT } from '@idx/protocol/config'
 import { GrokDriver, type GrokDeps } from './grok-driver.js'
 
 const FAKE = resolve(__dirname, '../../../scripts/live/fake-grok.mjs')
@@ -526,9 +526,14 @@ describe('GrokDriver over the fake CLI', () => {
     await t.d.start(t.opts({ mode: 'ask' }))
     const err = t.settle('error')
     void t.d.send({ text: '!permission rm -f probe-target.txt' }).catch(() => undefined)
+    void t.d.send({ text: 'queued behind it' }).catch(() => undefined)
     await err
     expect(t.failures.at(-1)).toMatchObject({ code: 'unsafe_config', message: GROK_CLI.unsafeModeText })
-    await vi.waitFor(() => expect(t.log().some((l) => l.event === 'cancel')).toBe(true))
+    // ticket 1922: the stop holds. The process ends, nothing queued is started, and the chat is not rewritten to "stopped by you".
+    await new Promise((ok) => setTimeout(ok, 300))
+    expect(t.d.status).toBe('error')
+    expect(JSON.stringify(t.messages)).not.toContain(INTERRUPT.copy.stoppedRow)
+    await expect(t.d.send({ text: 'x' })).rejects.toThrow(/not running/)
   })
 
   it('models: a listed model is applied, an unlisted one is refused out loud', async () => {
@@ -802,5 +807,27 @@ describe('fake grok guards (IDX-513)', () => {
       const t = await startWith('silent')
       expect(t.error).toBe('Grok closed right away without printing anything.')
     })
+  })
+})
+
+describe('ticket 1922', () => {
+  it('a failed turn with a message queued inside Grok ends the process, so Grok never runs it on its own', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const err = t.settle('error')
+    void t.d.send({ text: '!fail' })
+    void t.d.send({ text: 'queued behind it' })
+    await err
+    await expect(t.d.send({ text: 'x' })).rejects.toThrow(/not running/)
+  })
+
+  it('Stop chat keeps the reply that was streaming', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const streaming = new Promise<void>((ok) => t.d.events.on('delta', () => ok()))
+    void t.d.send({ text: '!slow' })
+    await streaming
+    await t.d.stop()
+    expect(t.messages.some((m) => m.role === 'assistant' && m.partial === false && m.parts.some((p) => p.type === 'text' && p.text !== ''))).toBe(true)
   })
 })

@@ -1,3 +1,5 @@
+import { chatAgentsOf, runningChatAgents } from '../chat/chatAgents';
+import { nestedUnder } from '../sidebar/nest';
 import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE, smartDisplayTitle } from '#config';
 import { naturalCompare, storedTitle } from '@idx/protocol/chat-facts';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
@@ -45,6 +47,10 @@ export const projectSessions = (sessions: Record<string, Session>, projectId: st
 // ticket 410: "waiting on you" is counted in `./needsYou` only (the selector); nothing here decides it.
 type Busy = 'needs_you' | 'working' | 'done' | null;
 let busySnap: { sessions: IdxState['sessions']; attention: IdxState['attention']; permissions: IdxState['permissions'] | undefined; pendingArchive: IdxState['pendingArchive']; hide: number; map: Map<string, Busy> } | null = null;
+/** ticket 1923: one meaning of "running" for every mark and count: a turn, or programs the chat started that still run. */
+export const isRunning = (s: Partial<Pick<IdxState, 'chatAgents'>>, x: Pick<Session, 'id' | 'status'>): boolean =>
+  x.status === 'working' || (s.chatAgents !== undefined && runningChatAgents(chatAgentsOf({ chatAgents: s.chatAgents }, x.id)).length > 0);
+
 export function isProjectBusy(s: IdxState, projectId: string): Busy {
   // One answer per project while sessions, attention, permissions and the archive-undo map are the same objects. A streamed token does not rescan.
   const hide = tryHideRev();
@@ -53,15 +59,15 @@ export function isProjectBusy(s: IdxState, projectId: string): Busy {
   }
   if (busySnap.map.has(projectId)) return busySnap.map.get(projectId) ?? null;
   const value: Busy = waitingCount(s, [projectId]) > 0 ? 'needs_you'
-    : ofProject(s.sessions, projectId).some((x) => x.status === 'working' && !isTryLane(x.id)) ? 'working'
-    : s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done'
+    : ofProject(s.sessions, projectId).some((x) => isRunning(s, x) && !isTryLane(x.id)) ? 'working'
+    : s.attention.some((a) => a.projectId === projectId && a.kind === 'done' && !a.seen) ? 'done'
     : null;
   busySnap.map.set(projectId, value);
   return value;
 }
 
 /** ticket 416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */
-export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boolean => s.attention.some((a) => a.sessionId === sessionId && a.kind === 'done');
+export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boolean => s.attention.some((a) => a.sessionId === sessionId && a.kind === 'done' && !a.seen);
 
 // ---- ticket 108/110: one kind of place. A project is a folder with chats; a sandbox is a project whose folder the app owns. ----
 
@@ -120,6 +126,8 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
   const newest = new Map<string, Session>();
   for (const x of Object.values(s.sessions)) {
     if (x.archived || s.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
+    // ticket 1923: a worker never names its lead's row (the row opens the chat it is titled by).
+    if (nestedUnder(x, s, { has: () => false }) !== null) continue;
     const cur = newest.get(x.projectId);
     if (!cur || activityAt(x) > activityAt(cur)) newest.set(x.projectId, x);
   }
@@ -493,7 +501,7 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
   const listed = rest.filter((x) => !isParked(x));
   // ticket 925: a chat with a reply you have not read is listed too: the project's tab and folded row show its dot, so the row carrying the same
   // dot must be on screen (it was past the cap, behind See more, and the tab lit up with nothing beside it).
-  const unread = new Set(s.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const unread = new Set(s.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId));
   const must = (x: Session) => x.id === current || calls(x) || unread.has(x.id) || opts.keep?.has(x.id) === true;
   let room = Math.max(0, opts.cap + (opts.extra ?? 0) - listed.filter(must).length);
   const active: Session[] = [];

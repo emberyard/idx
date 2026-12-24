@@ -35,7 +35,7 @@ export function requestDetail(input: unknown): string | undefined {
   return field(input, 'command', 'file_path', 'path', 'url', 'pattern', 'query');
 }
 
-export interface Question { question: string; header?: string; multiSelect: boolean; options: Array<{ label: string; description?: string }> }
+export interface Question { question: string; header?: string; multiSelect: boolean; options: Array<{ label: string; description?: string; preview?: string }> }
 
 /** AskUserQuestion's questions (the same shape the desktop card reads). */
 export function questionsOf(input: unknown): Question[] {
@@ -47,7 +47,7 @@ export function questionsOf(input: unknown): Question[] {
     if (typeof r.question !== 'string') return [];
     const options = Array.isArray(r.options)
       ? r.options.flatMap((o) => (typeof o === 'object' && o !== null && typeof (o as { label?: unknown }).label === 'string'
-        ? [{ label: (o as { label: string }).label, ...(typeof (o as { description?: unknown }).description === 'string' ? { description: (o as { description: string }).description } : {}) }]
+        ? [{ label: (o as { label: string }).label, ...(typeof (o as { description?: unknown }).description === 'string' ? { description: (o as { description: string }).description } : {}), ...(typeof (o as { preview?: unknown }).preview === 'string' ? { preview: (o as { preview: string }).preview } : {}) }]
         : []))
       : [];
     return [{ question: r.question, ...(typeof r.header === 'string' ? { header: r.header } : {}), multiSelect: r.multiSelect === true, options }];

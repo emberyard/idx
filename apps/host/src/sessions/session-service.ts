@@ -22,7 +22,7 @@ import { copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
@@ -35,7 +35,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
+import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, STOPPED_ASK, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, CHAT_LINKS, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -89,7 +89,7 @@ import { WorkerBatch } from './worker-batch.js';
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
   name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.terminalOnly ? { terminalOnly: true } : {}),
 }));
-import { TurnSnapshots } from './turn-snapshots.js';
+import { canonical, TurnSnapshots } from './turn-snapshots.js';
 import { ReviewService } from '../review/review-service.js';
 import type { ShipStore } from '../git/ship-store.js';
 import { shipHoldReason } from '../git/ship-hold.js';
@@ -114,7 +114,7 @@ import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { endedByRestartText, judgeJobFailure } from '@idx/protocol/job-failure';
 import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
-import { buildDecision, decisionKind, type DecisionWho } from '@idx/protocol/decision-record';
+import { buildDecision, decisionKind, type DecisionWho, fullNoteOf, stoppedAnswerText, typedBesidePicks, waitingLine } from '@idx/protocol/decision-record';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { answersOnlyAction } from '../compare/compare-rules.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
@@ -131,6 +131,7 @@ import type { LiveRecorder } from '../usage/live-record.js';
 import { endedWatches, scheduledJobs, type EndedWatch } from '@idx/protocol/scheduled';
 import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
 import { isPassingError } from '@idx/protocol/passing-retry';
+import { AGENT_EXIT } from '@idx/protocol/config-passing-retry';
 import { PassingRetry } from './passing-retry.js';
 import { noteModelAlias, seedModelAliases } from './model-alias-seen.js';
 import { lineToSend, toolStillOpen } from './limit-continue.js';
@@ -536,6 +537,15 @@ const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(er
 /** Protocol `UserInput` → contract `SendInput`. */
 /** IDX-1626: inside the host a send may carry the person's separate messages for an agent that takes one input per turn (never from an RPC). */
 type HostSendInput = UserInput & { bundle?: SendInput['bundle'] };
+/** `replaces`: the chat this one takes over from (handed over at `at`); it is archived once this one has taken its first message. */
+export interface Carried { text: string; images: string[]; replaces?: string | undefined; at?: number | undefined }
+const CARRIED_KEY = 'handover:carried:';
+/** The first message of a handed-over chat. The window that made the hand-over already quotes it (its first line names the old chat): not twice. */
+function withCarried(input: HostSendInput, carried: Carried): HostSendInput {
+  const images = [...new Set([...carried.images, ...(input.images ?? [])])];
+  const quoted = input.text.startsWith(carried.text.split('\n', 1)[0]!);
+  return { ...input, text: quoted ? input.text : `${carried.text}\n${input.text}`, ...(images.length > 0 ? { images } : {}) };
+}
 const toSendInput = (input: HostSendInput): SendInput => ({
   text: input.text,
   ...(input.bundle !== undefined ? { bundle: input.bundle } : {}),
@@ -588,6 +598,9 @@ const hasCatalog = (d: SessionDriver): d is SessionDriver & Catalog =>
 const hasModes = (d: SessionDriver): d is SessionDriver & { supportedModes(): Promise<string[]> } =>
   typeof (d as { supportedModes?: unknown }).supportedModes === 'function';
 
+/** ids of the question cards the host raises itself (`askPerson`). */
+const HOST_ASK_PREFIX = 'host-ask:';
+
 /** What a permission answer can carry besides the decision (IDX-64). */
 export interface AnswerExtra {
   message?: string | undefined;
@@ -626,7 +639,7 @@ export class SessionService {
   /** Ticket 1583: a chat was stored (the anonymous daily counts). */
   set whenCreated(fn: ((s: Session) => void) | undefined) { this.store.onCreated = fn; }
   /** Files a turn wrote: copy the ones that count as outputs. */
-  keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string }[]) => void) | undefined;
+  keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string; sent?: boolean }[]) => void) | undefined;
   private readonly store: SessionStore;
   /** One approval covers the workers a lead starts in the same reply. */
   private readonly workerBatch = new WorkerBatch();
@@ -982,6 +995,11 @@ export class SessionService {
   /** IDX-699: chats (any CLI, terminal chats too) that are Working now. A chat waiting on the person is not work. */
   workingCount(): number {
     return this.store.listSessions({}).filter((x) => x.status === 'working').length;
+  }
+
+  /** Carry-ons after a passing error and agents' own scheduled wakes that are still to come. */
+  dueLater(): number {
+    return this.passing.list().length + [...this.live.keys()].filter((id) => this.hasScheduledWork(id)).length;
   }
 
   /** IDX-699: background jobs running now (see BackgroundJobs.runningCount). */
@@ -1467,20 +1485,26 @@ export class SessionService {
       const messages = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });
       const text = lineToSend(this.get(id).kind, messages, toolStillOpen(messages));
       this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: PASSING_RETRY.copy.carried }] });
-      await this.send(id, { text });
+      // Ahead of what was queued behind the failed turn: that goes when this one ends.
+      this.noteAhead.add(id);
+      try { await this.sendAgain(id, text); } finally { this.noteAhead.delete(id); }
     },
-    changed: (items) => this.deps.broadcast('passingRetry.changed', { items }),
+    changed: (items) => { this.deps.broadcast('passingRetry.changed', { items }); this.deps.workChanged?.(); },
+    gaveUp: (id) => this.returnHeld(id, SENDING.returned.exited),
     read: () => this.store.ledgerGet(PASSING_RETRY.ledgerKey),
     write: (v) => { this.store.ledgerSet(PASSING_RETRY.ledgerKey, v); },
   });
 
-  /** IDX-1899: a turn just failed. Wait and carry on only for a busy service or a dropped network, with nothing of the person's waiting. */
-  private notePassingError(id: string, stopKind: string | undefined, hadQueued: boolean): void {
+  /** Chats whose agent ended while no turn ran: there is nothing to carry on. */
+  private readonly diedIdle = new Set<string>();
+
+  /** IDX-1899: a turn just failed. Wait and carry on only for a busy service, a dropped network or an agent that died mid-turn. */
+  private notePassingError(id: string, stopKind: string | undefined): void {
     const s = this.store.getSession(id);
     if (!s || s.status !== 'error') return;
     // ticket 1906: only the kind is kept, so the time chats stand still can be told by cause.
     this.deps.incident?.('turn-stopped', stopKind === 'refusal' ? 'stop.refusal' : this.atPlanLimit(id) ? 'stop.limit' : `stop.${failureClassOf({ message: s.lastError })}`, { sessionId: id, projectId: s.projectId });
-    if (s.kind === 'shell' || s.handoff || hadQueued || this.atPlanLimit(id)) return;
+    if (s.kind === 'shell' || s.handoff || this.atPlanLimit(id) || (this.diedIdle.delete(id) && AGENT_EXIT.test(s.lastError ?? ''))) return;
     if (this.deps.settings?.get().retryPassingErrors === false || !s.lastError || !isPassingError(s.lastError, stopKind, this.deps.now())) return;
     this.passing.failed(id, s.lastError);
   }
@@ -1505,7 +1529,7 @@ export class SessionService {
   askPerson(id: string, spec: { question: string; header: string; options: Array<{ label: string; description: string }>; onAnswer: (picked: string | null) => void | Promise<void> }): string {
     const before = this.get(id);
     const permission: Permission = {
-      id: `host-ask:${newId()}`, sessionId: id, tool: 'AskUserQuestion', ts: this.deps.now(), isQuestion: true, allowAlways: false, defaultToNo: false,
+      id: `${HOST_ASK_PREFIX}${newId()}`, sessionId: id, tool: 'AskUserQuestion', ts: this.deps.now(), isQuestion: true, allowAlways: false, defaultToNo: false,
       input: { questions: [{ question: spec.question, header: spec.header, multiSelect: false, options: spec.options }] },
     };
     this.store.insertPermission(permission);
@@ -1549,11 +1573,49 @@ export class SessionService {
       ran = true;
       // IDX-1883: owed before the send, so a turn that starts (or ends) inside it is counted; a send that fails owes nothing.
       if (person) this.deps.finish?.owe(id);
-      return this.deliver(id, input, opts.context).catch((err: unknown) => { if (person) this.deps.finish?.forget(id); throw err; });
+      // A command (`/model`) stays a command: the carried conversation waits for the first real message.
+      const carried = input.text.trimStart().startsWith('/') ? undefined : this.takeCarried(id);
+      return this.deliver(id, carried ? withCarried(input, carried) : input, opts.context).then(async (result) => {
+        if (carried?.replaces) await this.retireReplaced(carried.replaces, carried.at ?? 0).catch((err: unknown) => this.deps.log(`chat ${carried.replaces} not archived after its hand-over`, err));
+        return result;
+      }, (err: unknown) => {
+        if (carried) this.keepCarried(id, carried);
+        if (person) this.deps.finish?.forget(id);
+        throw err;
+      });
     });
     if (!ran) this.personNext.delete(id);
     else if (person) this.passing.reset(id); // IDX-1899: the person's own message ends a wait and starts the count again
     return sent;
+  }
+
+  /** A line the app sends by itself. When it repeats a message the CLI refused (`lineToSend`), that message's pictures go with it. */
+  sendAgain(id: string, text: string): Promise<{ messageId: string; saved?: false }> {
+    const last = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows })
+      .findLast((m) => m.role === 'user' && m.parentToolUseId === undefined && m.queued !== true && m.parts.some((p) => p.type === 'text'));
+    const prompt = last?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+    const images = prompt && (text === prompt || text.startsWith(`${prompt}\n\n`)) ? last!.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) : [];
+    return this.send(id, { text, ...(images.length > 0 ? { images } : {}) });
+  }
+
+  /** A hand-over's quoted conversation and pictures, kept in the database: a reload, an update or a send from the phone still carries it. */
+  keepCarried(id: string, carried: Carried): void {
+    this.store.ledgerSet(`${CARRIED_KEY}${id}`, JSON.stringify(carried));
+  }
+
+  /** The old chat of a "continue in another agent". It stays when the person has used it again since, or it is busy. */
+  private async retireReplaced(id: string, since: number): Promise<void> {
+    const old = this.store.getSession(id);
+    if (!old || old.archived || old.status === 'working' || old.status === 'needs_you') return;
+    if (this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows }).some((m) => m.role === 'user' && m.ts > since)) return;
+    await this.archive(id);
+  }
+
+  private takeCarried(id: string): Carried | undefined {
+    const raw = this.store.ledgerGet(`${CARRIED_KEY}${id}`);
+    if (raw === undefined) return undefined;
+    this.store.ledgerSet(`${CARRIED_KEY}${id}`, undefined);
+    return JSON.parse(raw) as Carried;
   }
 
   private async deliver(id: string, input: HostSendInput, extra?: string): Promise<{ messageId: string; saved?: false }> {
@@ -1633,7 +1695,12 @@ export class SessionService {
     if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
     // ticket 1915: the person took a cut-off chat over, so it is not carried on after their queued message.
     if (driver.midTurnInput !== true && waiting && cutNote !== undefined) this.restart.clear(id);
-    if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, extra ? { ...input, text: `${input.text}\n\n${extra}` } : input);
+    if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) {
+      const held = this.holdMessage(id, extra ? { ...input, text: `${input.text}\n\n${extra}` } : input);
+      // Held behind rows kept for a carry-on while nothing runs: no turn will end to send them, so send now, oldest first.
+      if (!busy && !this.handing.has(id)) { this.passing.cancel(id); void this.dispatchHeld(id); }
+      return held;
+    }
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
     if (redirecting) this.holdDispatch.add(id);
     try {
@@ -1938,7 +2005,8 @@ export class SessionService {
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
   private async dispatchHeld(id: string): Promise<void> {
     if (this.store.getSession(id)?.handoff) { await this.deliverToTerminal(id); return; } // IDX-1662: the terminal holds the chat
-    if (this.dispatching.has(id) || this.holdDispatch.has(id)) return;
+    // A carry-on is coming or going out: it goes first, and what is held follows its turn.
+    if (this.dispatching.has(id) || this.holdDispatch.has(id) || this.noteAhead.has(id) || this.passing.isWaiting(id)) return;
     const driver = this.usableDriver(id);
     if (this.store.outboxQueued(id, 'host').length === 0 || !driver) return;
     this.dispatching.add(id);
@@ -2047,7 +2115,7 @@ export class SessionService {
   }
 
   /** ticket 1878: true when the turn that just ran was refused for a plan limit. */
-  private atPlanLimit(sessionId: string): boolean {
+  atPlanLimit(sessionId: string): boolean {
     const profileId = this.store.getSession(sessionId)?.profileId;
     return profileId !== undefined && this.recentRejectedLimit(sessionId, profileId);
   }
@@ -2088,10 +2156,11 @@ export class SessionService {
   }
 
   /** IDX-199: everything still waiting for this chat never arrived (its agent went away): give it all back. */
-  private returnQueued(sessionId: string, reason: string): void {
+  private returnQueued(sessionId: string, reason: string, keepHeld = false): void {
     // ticket 1878: a turn that failed on a plan limit pauses for that reason, so a reset can send what waited.
     const why = reason === SENDING.returned.exited && this.atPlanLimit(sessionId) ? SENDING.returned.limit : reason;
     for (const e of this.store.outboxQueued(sessionId)) {
+      if (keepHeld && e.heldBy === 'host') continue;
       if (!this.store.outboxReturn(e.id, why)) continue;
       this.giveBack(sessionId, e.id);
     }
@@ -2206,7 +2275,7 @@ export class SessionService {
     // ticket 1878: a Stop pauses what waited, in the chat (`interrupt` does it). Nothing is taken out here.
     if (then === 'stop') {
       const count = this.store.outboxQueued(id).length;
-      await this.interrupt(id);
+      await this.interrupt(id, false, true);
       return { count };
     }
     const driver = this.usableDriver(id);
@@ -2438,7 +2507,11 @@ export class SessionService {
    */
   private readonly promptSeq = new Map<string, number>();
 
-  async interrupt(id: string, redirect = false): Promise<void> {
+  /**
+   * `keepHelpers` = the person's own Stop on the Mac: background agents run on, each with its own Stop (and Stop chat ends them all).
+   * Every other Stop (a limit or time cap, a coordinator, the phone, which has no per-helper Stop) ends them too.
+   */
+  async interrupt(id: string, redirect = false, keepHelpers = false): Promise<void> {
     const session = this.get(id);
     if (!redirect) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect) this.passing.stop(id); // IDX-1899
@@ -2467,6 +2540,10 @@ export class SessionService {
     if (!redirect) this.apply(id, { type: 'compactionChanged', on: false }); // IDX-1843: a Stop ends the compaction too
     const seq = this.promptSeq.get(id); // IDX-665: before the cancel: a CLI may start its next queued prompt during it
     await (redirect ? driver.interrupt({ redirect: true }) : driver.interrupt());
+    // ticket 1921: the CLI now spares background agents on a Stop (`perTaskStopAffordance`), so a Stop of everything stops them here.
+    if (!redirect && !keepHelpers && isClaude(driver)) {
+      for (const taskId of this.jobs.agentTasks(id)) await driver.stopTask(taskId).catch((err: unknown) => this.deps.log(`stopping a helper of ${id} failed`, err));
+    }
     // IDX-946: Claude too (it was left out because the guard began with Grok): a Stop its CLI never answers cannot leave the chat Working.
     if (!redirect && session.status === 'working' && session.kind !== 'shell') this.armStopGuard(id, seq);
   }
@@ -2528,10 +2605,25 @@ export class SessionService {
       const entry = this.live.get(s.id);
       if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) continue;
       this.deps.log(`session ${s.id}: ${WORKING_WATCHDOG.logNote}`);
+      const stopped = this.facts(s.id).stopAsked || entry?.paused === true;
       this.endStuckWorking(s.id, 'sweep');
+      if (!stopped) this.guard(s.id, 'lost turn end', () => this.noteLostTurn(s.id));
       out.push(s.id);
     }
     return out;
+  }
+
+  /**
+   * ticket 1921: a turn's end was lost and nobody stopped it. With a reply after the last message and no tool still open it finished
+   * (New reply); else it was cut off, which the person must see.
+   */
+  private noteLostTurn(id: string): void {
+    const rows = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });
+    const asked = rows.map((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text')).lastIndexOf(true);
+    const replied = rows.slice(asked + 1).some((m) => m.role === 'assistant' && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+    if (replied && !toolStillOpen(rows)) { this.deps.attention.raise(this.get(id), 'done'); return; }
+    this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: WORKING_WATCHDOG.cutOff }] });
+    this.apply(id, { type: 'sendFailed', error: WORKING_WATCHDOG.cutOff });
   }
 
   /**
@@ -2689,7 +2781,19 @@ export class SessionService {
     const permission = this.store.getPermission(permissionId);
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
-    if (this.hostAsks.has(permissionId)) return this.answerHostAsk(id, permissionId, decision, extra);
+    if (this.hostAsks.has(permissionId)) {
+      const out = this.answerHostAsk(id, permissionId, decision, extra);
+      this.carryWords(id, permission, decision, extra, true);
+      return out;
+    }
+    // ticket 1921: a host question whose callback died with the last run of the app: nothing to run, and the card says so.
+    if (permissionId.startsWith(HOST_ASK_PREFIX)) {
+      const done = this.onPermissionResolved(id, permissionId, 'cancelled')!;
+      this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: STOPPED_ASK.copy.hostAskLost.title, detail: STOPPED_ASK.copy.hostAskLost.detail }] });
+      return done;
+    }
+    // ticket 1921: the chat's process is gone and a PERSON answered (window or phone): start it again and send the answer as a message.
+    if ((extra.via === 'mac' || extra.via === 'phone' || extra.via === 'sidebar') && !this.usableDriver(id)) return this.answerStopped(id, permission, decision, extra);
     const driver = this.requireLive(id);
     this.decisionBy.set(permissionId, extra);
     if (extra.via === 'sidebar') { try { this.deps.approvals?.answeredFromSidebar?.(permissionId); } catch (err) { this.deps.log(`approvals sidebar note failed for ${id}`, err); } }
@@ -2711,12 +2815,68 @@ export class SessionService {
     if (decision === 'allow' && extra.mode) {
       if (extra.mode === 'bypass' && this.get(id).permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
       this.update(id, { permissionMode: extra.mode });
+      // ticket 1921: Claude switches itself with the allow; every other CLI has to be told.
+      if (this.get(id).kind !== 'claude') await driver.setMode(extra.mode).catch((err: unknown) => this.deps.log(`mode switch after a plan approval failed for ${id}`, err));
     }
     // The driver normally echoes `permissionResolved`; resolve here too in case it does not. The record is written there, once.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     this.decisionBy.delete(permissionId);
     if (!resolved) throw notFound('permission', permissionId);
+    this.carryWords(id, permission, decision, extra, this.get(id).kind === 'claude');
     return resolved;
+  }
+
+  /**
+   * ticket 1921: words the card took that the agent's own answer channel dropped (only Claude reads a deny's note; Cursor takes option ids
+   * only) go as the next message. `heardNote` = the agent got the deny note with the answer.
+   */
+  private carryWords(id: string, permission: Permission, decision: PermissionDecision, extra: AnswerExtra, heardNote: boolean): void {
+    if (extra.rule !== undefined || extra.via === 'away') return;
+    const hostAsk = permission.id.startsWith(HOST_ASK_PREFIX);
+    const words = decision === 'deny' ? (!heardNote || hostAsk ? fullNoteOf(extra.message) : undefined)
+      : !hostAsk && this.get(id).kind === 'cursor' && extra.answers ? typedBesidePicks(permission.input, extra.answers) : undefined;
+    if (words === undefined) return;
+    if (extra.via !== 'agent') this.expectPerson(id);
+    void this.send(id, { text: words, clientId: `card-note:${permission.id}` }).catch((err: unknown) => {
+      this.deps.log(`card note for ${id} was not delivered`, err);
+      this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: STOPPED_ASK.copy.noteLost, detail: words }] });
+    });
+  }
+
+  /** ticket 1921: requests being answered through a resume: the resume must not close them as dead. */
+  private readonly answering = new Set<string>();
+
+  /**
+   * ticket 371, on the host since ticket 1921 (so the Mac and both phones share it): the request died with its process. The chat is resumed
+   * and the answer goes as the next message with the request quoted. The card stays as it was if the message does not go.
+   */
+  private async answerStopped(id: string, permission: Permission, decision: PermissionDecision, extra: AnswerExtra): Promise<Permission> {
+    const session = this.get(id);
+    if (session.archived) throw conflict('Session is archived');
+    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    // Resuming closes every other waiting request: the message names them, so the agent knows they are still open.
+    const others = this.store.pendingPermissions(id).filter((p) => p.id !== permission.id && !p.id.startsWith(HOST_ASK_PREFIX));
+    const text = [
+      stoppedAnswerText(permission, decision, extra, this.askedOf(permission)),
+      ...(others.length > 0 ? [STOPPED_ASK.text.stillWaiting(others.map((p) => waitingLine(p, this.askedOf(p))))] : []),
+    ].join('\n');
+    this.answering.add(permission.id);
+    try {
+      if (decision === 'allow' && extra.mode) {
+        if (extra.mode === 'bypass' && session.permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
+        this.update(id, { permissionMode: extra.mode });
+      }
+      this.expectPerson(id);
+      await this.send(id, { text, clientId: `card-answer:${permission.id}` });
+      this.decisionBy.set(permission.id, extra);
+      const resolution = permission.elicitation === undefined ? decision : extra.elicitation?.action === 'accept' ? 'allow' : extra.elicitation?.action === 'cancel' ? 'cancelled' : 'deny';
+      const done = this.onPermissionResolved(id, permission.id, resolution);
+      this.decisionBy.delete(permission.id);
+      if (!done) throw notFound('permission', permission.id);
+      return done;
+    } finally {
+      this.answering.delete(permission.id);
+    }
   }
 
   /** IDX-1546: who answered each request still being answered (set before the CLI can echo the result), read once when it resolves. */
@@ -2998,7 +3158,24 @@ export class SessionService {
     return { projectId: s.projectId, title: s.title, roots: [...roots] };
   }
 
-  private noteOutputs(sessionId: string, files: readonly { path: string }[]): void {
+  /** SendUserFile calls waiting for their result, by call id. */
+  private readonly sending = new Map<string, readonly string[]>();
+
+  /** ticket 1918: every file the agent sent is kept as an output once the send worked, wherever it lives (a scratch folder too). */
+  private noteSentFiles(sessionId: string, message: Message): void {
+    for (const p of message.parts) {
+      if (p.type === 'tool_use' && p.name === CHAT_LINKS.sendFileTool) {
+        const files = (p.input as { files?: unknown } | null | undefined)?.files;
+        if (Array.isArray(files)) this.sending.set(p.id, files.filter((f): f is string => typeof f === 'string' && f !== ''));
+      } else if (p.type === 'tool_result' && this.sending.has(p.id)) {
+        const files = this.sending.get(p.id)!;
+        this.sending.delete(p.id);
+        if (!p.isError) this.noteOutputs(sessionId, files.map((path) => ({ path, sent: true })));
+      }
+    }
+  }
+
+  private noteOutputs(sessionId: string, files: readonly { path: string; sent?: boolean }[]): void {
     if (!this.keepOutputs || files.length === 0) return;
     const where = this.folderOf(sessionId);
     if (!where) return;
@@ -3010,16 +3187,18 @@ export class SessionService {
   async diff(sessionId: string, messageId: string): Promise<FileDiff[]> {
     const session = this.get(sessionId);
     const diffs = await this.snapshots.diff(sessionId, messageId, this.cwdFor(session));
-    if (diffs === null) throw notFound('diff', messageId);
-    return diffs;
+    const summary = this.store.getMessage(messageId);
+    const found = summary?.sessionId === sessionId ? await this.review.foundFiles({ id: session.id, projectId: session.projectId, cwd: this.cwdFor(session) }, summary.ts, diffs ?? []) : [];
+    if (diffs === null && found.length === 0) throw notFound('diff', messageId);
+    return [...(diffs ?? []), ...found];
   }
 
   /**
    * Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. IDX-1166: `scope: 'commit'`
    * reverts against the last commit instead; `hunkHash` refuses a diff that changed; the answer carries the token that undoes it.
    */
-  async revert(sessionId: string, messageId: string, path: string, hunk?: number, opts: { scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined } = {}): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
-    return this.review.revert({ sessionId, messageId, path, hunk, scope: opts.scope, hunkHash: opts.hunkHash });
+  async revert(sessionId: string, messageId: string, path: string, hunk?: number, opts: { scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined; nowHash?: string | undefined } = {}): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+    return this.review.revert({ sessionId, messageId, path, hunk, scope: opts.scope, hunkHash: opts.hunkHash, nowHash: opts.nowHash });
   }
 
   /** IDX-1166: the chat is deleted for good: its turn copies, undo copies, marks, comments and note go. (Chats are only archived today; nothing calls this yet.) */
@@ -3040,6 +3219,25 @@ export class SessionService {
     try { await this.turnSnaps.before(session.projectId, this.cwdFor(session), reason, session.id); } catch (err) { this.deps.log(`snapshot before ${reason} failed`, err); }
   }
 
+  /**
+   * ticket 1918: how the chat's files stand now, for a hand-off: what still differs from before the chat, what was put back, and what was
+   * undone or rewound in it. Lines of plain words; none when there is nothing to say.
+   */
+  async fileState(sessionId: string): Promise<string[]> {
+    const P = CHAT_FORK.copy.pack.state;
+    const list = (paths: readonly string[]): string => `${paths.slice(0, CHAT_FORK.filesMax).join(', ')}${paths.length > CHAT_FORK.filesMax ? ` and ${paths.length - CHAT_FORK.filesMax} more` : ''}`;
+    const lines: string[] = [];
+    let now: { differs: string[]; back: string[] } | null = null;
+    try { now = await this.review.againstStart(sessionId); } catch (err) { this.deps.log(`state of the files for ${sessionId} not read`, err); }
+    if (now && now.differs.length > 0) lines.push(P.differs(list(now.differs)));
+    if (now && now.back.length > 0) lines.push(P.back(list(now.back)));
+    const done = this.store.listMessages(sessionId, { limit: LINE_WHY.scanMessages }).flatMap((m) => m.parts.flatMap((p) => (m.role === 'system' && p.type === 'notice' && p.kind === 'rewind' ? [p.title] : [])));
+    if (done.length > 0) lines.push(P.done(done.slice(-P.doneMax).join('; ')));
+    const note = this.review.pendingNote(sessionId);
+    if (note) lines.push(note.text);
+    return lines.length > 0 ? [`## ${P.head}`, ...lines] : [];
+  }
+
   /** The prompt as plain words: its text parts, shortened. */
   private quotePrompt(message: Message, chars: number): string {
     const prompt = plainChatText(message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ')).replace(/\s+/g, ' ').trim();
@@ -3052,17 +3250,46 @@ export class SessionService {
       .filter((m) => m.role === 'user' && !m.parentToolUseId && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
   }
 
-  private ownMessage(sessionId: string, messageId: string): Message {
-    const message = this.store.getMessage(messageId);
-    if (!message || message.sessionId !== sessionId || message.role !== 'user') throw notFound('prompt', messageId);
+  /**
+   * The prompt of a turn. The reply's file chip and end card name the turn's summary row (ticket 1918): it stands for the prompt of the turn
+   * it closed, which is what the turn's snapshots are filed under.
+   */
+  private promptFor(session: Session, messageId: string): Message {
+    let message = this.store.getMessage(messageId);
+    if (message?.sessionId === session.id && message.role === 'system') {
+      const at = message.ts;
+      const turn = this.turnSnaps.turnsOf(this.turnOwner(session)).filter((t) => t.startedAt <= at).at(-1);
+      message = turn ? this.store.getMessage(turn.messageId) : undefined;
+    }
+    if (!message || message.sessionId !== session.id || message.role !== 'user') throw notFound('prompt', messageId);
     return message;
+  }
+
+  /** ticket 1918: the files the chat's own edit tools reported between this prompt and the next, as paths in its folder. */
+  private writtenByTurn(session: Session, prompt: Message): Set<string> {
+    const next = this.promptsOf(session.id).find((m) => m.ts > prompt.ts);
+    const out = new Set<string>();
+    for (const m of this.store.filesChangedMessages(session.id)) {
+      if (m.ts < prompt.ts || (next && m.ts >= next.ts)) continue;
+      for (const p of m.parts) {
+        if (p.type !== 'files_changed' || p.source === 'snapshot') continue;
+        for (const f of p.files) if (!f.found) out.add(this.inFolder(session, f.path));
+      }
+    }
+    return out;
+  }
+
+  /** A reported path as the snapshots name it (relative to the chat's folder, links resolved). */
+  private inFolder(session: Session, path: string): string {
+    const root = canonical(this.cwdFor(session));
+    return relative(root, canonical(resolve(root, path))).split(sep).join('/');
   }
 
   /** What "Undo this turn" would change, each file with whether it was changed again since (and by which turn). */
   async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
     const session = this.get(sessionId);
-    this.ownMessage(sessionId, messageId);
-    const plan = await this.turnSnaps.plan(this.turnOwner(session), messageId);
+    const prompt = this.promptFor(session, messageId);
+    const plan = await this.turnSnaps.plan(this.turnOwner(session), prompt.id, this.writtenByTurn(session, prompt));
     const prompts = new Map<string, Message[]>();
     const files = plan.files.map((f) => {
       const by = f.changedBy;
@@ -3073,14 +3300,15 @@ export class SessionService {
       const other = by.sessionId === sessionId ? undefined : this.store.getSession(by.sessionId)?.title ?? 'another chat';
       return { ...f, changedBy: { ...by, ...(at >= 0 ? { turn: at + 1, prompt: this.quotePrompt(list[at]!, SNAPSHOTS.undo.promptChars) } : {}), ...(other ? { chat: other } : {}) } };
     });
-    return { ...plan, files };
+    // The window asked about `messageId` (it may be the summary row): answer under that name.
+    return { ...plan, messageId, files };
   }
 
   /** What undoing the turn does to one file (a diff; read-only). */
   async snapshotFileDiff(sessionId: string, messageId: string, path: string): Promise<SnapshotFileDiff> {
     const session = this.get(sessionId);
-    this.ownMessage(sessionId, messageId);
-    try { return await this.turnSnaps.fileDiff(this.turnOwner(session), messageId, this.relativeIn(session, path)); } catch (err) { throw conflict(errorMessage(err)); }
+    const prompt = this.promptFor(session, messageId);
+    try { return await this.turnSnaps.fileDiff(this.turnOwner(session), prompt.id, this.relativeIn(session, path)); } catch (err) { throw conflict(errorMessage(err)); }
   }
 
   /** A path as the snapshots know it: relative to the chat's folder (the Diff panel may send an absolute one). Never outside it. */
@@ -3093,24 +3321,25 @@ export class SessionService {
 
   async snapshotRestore(sessionId: string, messageId: string, paths: readonly string[]): Promise<SnapshotRestoreResult> {
     const session = this.get(sessionId);
-    const message = this.ownMessage(sessionId, messageId);
+    const message = this.promptFor(session, messageId);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(SNAPSHOTS.copy.working);
     let r: SnapshotRestoreResult;
-    try { r = await this.turnSnaps.restore(this.turnOwner(session), messageId, paths.map((p) => this.relativeIn(session, p))); } catch (err) { throw conflict(errorMessage(err)); }
+    try { r = await this.turnSnaps.restore(this.turnOwner(session), message.id, paths.map((p) => this.relativeIn(session, p))); } catch (err) { throw conflict(errorMessage(err)); }
     if (r.files > 0) {
       const quote = this.quotePrompt(message, REWIND.quoteChars) || 'an earlier prompt';
       this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeTitle(quote), r.files);
+      this.review.noteTurnBack(sessionId, r.undoId, [...r.written, ...r.deleted], quote);
     }
-    return r;
+    return { ...r, messageId };
   }
 
   /** IDX-684: the turn that last changed a line of a turn's diff. Read-only; no model, nothing leaves the Mac. */
   async lineWhy(sessionId: string, messageId: string, path: string, side: 'new' | 'old', line: number): Promise<LineWhy> {
     const session = this.get(sessionId);
-    this.ownMessage(sessionId, messageId);
+    const prompt_ = this.promptFor(session, messageId);
     const none: LineWhy = { kind: 'none', at: null, turn: null, commit: null };
     const rel = this.relativeIn(session, path);
-    const raw = await this.turnSnaps.whyLine(this.turnOwner(session), messageId, rel, side, line);
+    const raw = await this.turnSnaps.whyLine(this.turnOwner(session), prompt_.id, rel, side, line);
     if (raw.kind === 'off') return { ...none, kind: 'off' };
     if (raw.kind === 'none') return none;
     if (raw.kind === 'outside') return { kind: 'outside', at: raw.at, turn: null, commit: null };
@@ -3142,9 +3371,11 @@ export class SessionService {
     const session = this.get(sessionId);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(SNAPSHOTS.copy.working);
     let r: SnapshotRestoreResult;
-    try { r = await this.turnSnaps.undo(this.turnOwner(session), messageId, undoId); } catch (err) { throw conflict(errorMessage(err)); }
+    const prompt = this.promptFor(session, messageId);
+    try { r = await this.turnSnaps.undo(this.turnOwner(session), prompt.id, undoId); } catch (err) { throw conflict(errorMessage(err)); }
     this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeUndoTitle, r.files);
-    return r;
+    if (r.files > 0) this.review.noteTurnAgain(sessionId, r.undoId, undoId, [...r.written, ...r.deleted]);
+    return { ...r, messageId };
   }
 
   /** Ticket 625: the setup command's output, as a closed Worked row. */
@@ -3261,6 +3492,9 @@ export class SessionService {
     // Ticket 1647: the account changes FIRST, so a start that begins from now on uses the new sign-in. A start already running
     // was resolved for the old account: wait for it, then stop that CLI. (Before, the account changed after the stop, so a
     // start or resume racing in that gap launched the old account's CLI and the resume below joined it.)
+    // Queued for the old account's CLI, which is about to stop: the new one never hears of it, so it goes back now (paused, at a limit).
+    this.returnQueued(id, this.atPlanLimit(id) ? SENDING.returned.exited : SENDING.returned.stopped);
+    this.live.get(id)?.driver.takeQueued?.();
     this.noteMove(id, profileId);
     this.update(id, { profileId });
     await Promise.allSettled([this.launching.get(id), this.resuming.get(id)]);
@@ -3388,7 +3622,7 @@ export class SessionService {
    * is ended and a fresh one starts, so Retry is never swallowed by a start that began before the person fixed anything. Anything else
    * (a send, the eager resume) joins the attempt that is running.
    */
-  resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean } = {}): Promise<Session> {
+  resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean; /** ticket 1921: nobody asked (eager resume): an error stays on screen. */ automatic?: boolean } = {}): Promise<Session> {
     // Ticket 1916: opening a chat never brings a removed copy back; a send, `!`, a terminal or the person's Retry does.
     if (opts.restart !== true && this.deps.copyRemoved?.(id)) return Promise.resolve(this.get(id));
     const restart = opts.restart === true && this.launching.has(id) && this.store.getSession(id)?.status === 'error';
@@ -3408,7 +3642,7 @@ export class SessionService {
     await waiting?.catch(() => undefined); // a resume that was waiting on it has finished with its failure
   }
 
-  private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
+  private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean; automatic?: boolean }): Promise<Session> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: a chat held by a terminal is not started by IDX (eager resume skips it quietly; anything else says why).
@@ -3446,6 +3680,7 @@ export class SessionService {
     }
     const entry = this.live.get(id);
     if (entry) { entry.paused = false; this.emitLive(id); }
+    if (opts.automatic && session.status === 'error') return this.get(id);
     return this.apply(id, { type: 'chatResumed', was: session.status, hadPending }).session;
   }
 
@@ -3528,6 +3763,19 @@ export class SessionService {
   dismissRestartCutOff(sessionId?: string): void { this.restart.dismissCutOff(sessionId); }
 
   /** IDX-422: drop the mark without sending anything. */
+  /**
+   * ticket 1921: the person pressed Dismiss on the chat's Needs you row. A chat held after a restart stops asking (its Continue stays), and
+   * a dismissed error owes no "finished" notice.
+   */
+  dismissed(id: string): void {
+    this.passing.drop(id); // IDX-1899: the person dealt with the error
+    const s = this.store.getSession(id);
+    if (!s) return;
+    if (s.status === 'error') this.deps.finish?.forget(id);
+    if (s.restartInterrupt?.held === undefined || s.restartInterrupt.seen) return;
+    if (this.store.setRestartInterrupt(id, { ...s.restartInterrupt, seen: true })) this.emit(id, { type: 'session', session: this.get(id) });
+  }
+
   dismissRestart(id: string): void {
     this.get(id);
     this.restart.dismiss(id);
@@ -3792,7 +4040,7 @@ export class SessionService {
     if (session.kind !== 'claude') throw invalid('Start over is for Claude chats');
     if (session.archived) throw conflict('Session is archived');
     const entry = this.live.get(id);
-    if (entry && !entry.paused) await this.stop(id);
+    if (entry && !entry.paused) { this.returnForStop(id); await this.stop(id); }
     const providerSessionId = randomUUID();
     this.deps.log(`start over: chat ${id} gets a new provider session id (old ${session.providerSessionId ?? 'none'} left unused)`);
     this.store.setTranscriptMark(id, undefined);
@@ -3993,6 +4241,21 @@ export class SessionService {
     return { ...base, provider: 'claude', code, conversation, terminalFallback: false };
   }
 
+  /** ticket 1918: of `files`, those changed outside this chat since the prompt: by hand or a command between its turns, or by another chat. */
+  private async changedOutside(session: Session, message: Message, files: readonly string[]): Promise<string[]> {
+    const mine = files.map((f) => this.inFolder(session, f));
+    const elsewhere = await this.turnSnaps.changedBetweenTurns(this.turnOwner(session), message.id);
+    const folder = canonical(this.cwdFor(session));
+    for (const other of this.list({ includeArchived: true })) {
+      if (other.id === session.id || other.projectId !== session.projectId || other.lastEventAt < message.ts || canonical(this.cwdFor(other)) !== folder) continue;
+      for (const m of this.store.filesChangedMessages(other.id)) {
+        if (m.ts < message.ts) continue;
+        for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.found && p.source !== 'snapshot') elsewhere.add(this.inFolder(other, f.path));
+      }
+    }
+    return mine.filter((f) => elsewhere.has(f));
+  }
+
   private async rewindCodePlan(session: Session, message: Message): Promise<RewindPlan['code']> {
     const none = { filesChanged: [] as string[], insertions: 0, deletions: 0 };
     const off = (reason: string): RewindPlan['code'] => ({ available: false, reason, ...none });
@@ -4042,10 +4305,18 @@ export class SessionService {
     if (wantCode) {
       const plan = await this.rewindCodePlan(session, message);
       if (!plan.available) throw conflict(plan.reason ?? REWIND.copy.noCheckpoint);
-      await this.snapshotBefore(session, 'before-rewind'); // IDX-625
+      // ticket 1918: the CLI's restore does not look for newer work, so it is looked for here first.
+      const newer = await this.changedOutside(session, message, plan.filesChanged);
+      if (newer.length > 0) throw conflict(REWIND.copy.newer(newer));
+      let before: string | null = null;
+      try { before = (await this.turnSnaps.before(session.projectId, this.cwdFor(session), 'before-rewind', session.id))?.id ?? null; } catch (err) { this.deps.log('snapshot before rewind failed', err); } // IDX-625
       const r = await (this.requireLive(id) as ClaudeSessionDriver).rewindFiles(message.checkpointId!);
       if (!r.canRewind) throw conflict(/no file checkpoint/i.test(r.error ?? '') ? REWIND.copy.swept : (r.error ?? REWIND.copy.swept));
       filesRestored = r.filesChanged.length;
+      if (before) {
+        try { await this.turnSnaps.recordRestore(this.turnOwner(session), message.id, before, r.filesChanged.map((f) => this.inFolder(session, f))); } catch (err) { this.deps.log('rewind could not be recorded for undo', err); }
+      }
+      if (!wantChat && filesRestored > 0) this.review.noteTurnBack(id, `rewind:${messageId}`, r.filesChanged, this.quotePrompt(message, REWIND.quoteChars) || 'an earlier prompt');
     }
     const quote = prompt.length > REWIND.quoteChars ? `${prompt.slice(0, REWIND.quoteChars).trimEnd()}…` : prompt || 'an earlier prompt';
     const when = new Date(this.deps.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -4090,6 +4361,7 @@ export class SessionService {
     this.store.settleCopiedRuns(TASK_ENDS.notInFork, this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
+      await this.deps.prepareCopy?.(session, { shareFrom: source.id }); // the same folder as the chat it comes from
       await this.launch(session, o.fresh ? { kind: 'start' } : { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
     } catch (err) {
       return this.apply(session.id, { type: 'launchFailed', error: launchError('Fork', err) }).session;
@@ -4108,7 +4380,7 @@ export class SessionService {
     const worker = async (): Promise<void> => {
       while (next < candidates.length) {
         const i = next++;
-        out[i] = await this.resume(candidates[i]!.id, { quietIfCliMissing: true });
+        out[i] = await this.resume(candidates[i]!.id, { quietIfCliMissing: true, automatic: true });
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
@@ -4526,9 +4798,6 @@ export class SessionService {
     return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0);
   }
 
-  /** ticket 1480: job keys already raised as Needs you (a job asks once; a later one in the same chat asks again). */
-  private readonly watchRaised = new Set<string>();
-
   /** ticket 1480: a chat's watches that ended without the agent saying so (CLI gone, repeating job expired, wake never ran). */
   endedWatchesOf(id: string): EndedWatch[] {
     const s = this.store.getSession(id);
@@ -4548,11 +4817,13 @@ export class SessionService {
       try {
         if (s.archived || s.kind !== 'claude' || s.status === 'working' || s.lastEventAt < now - SCHEDULED_WORK.watch.lookbackMs) continue;
         if (!this.store.busyReady(s.id)) continue; // IDX-1900: a big chat is read in the background first; the next tick looks again
-        const ended = this.endedWatchesOf(s.id).filter((e) => !this.watchRaised.has(`${s.id}:${e.job.key}`));
+        // ticket 1921: a job asks once, also across restarts (a later one in the same chat asks again).
+        const raised = new Set((this.store.ledgerGet(`${SCHEDULED_WORK.watch.ledgerPrefix}${s.id}`) ?? '').split('\n').filter(Boolean));
+        const ended = this.endedWatchesOf(s.id).filter((e) => !raised.has(e.job.key));
         const first = ended[0];
         if (!first) continue;
         if (!this.deps.attention.raise(s, 'error', SCHEDULED_WORK.copy.ended[first.reason])) continue;
-        for (const e of ended) this.watchRaised.add(`${s.id}:${e.job.key}`);
+        this.store.ledgerSet(`${SCHEDULED_WORK.watch.ledgerPrefix}${s.id}`, [...raised, ...ended.map((e) => e.job.key)].join('\n'));
         this.deps.log(`session ${s.id}: a scheduled watch ended (${first.reason}); asked the person`);
       } catch (err) { this.deps.log('watch guard failed for one chat', err); }
     }
@@ -4998,11 +5269,12 @@ export class SessionService {
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
         // IDX-1899: looked at before the queued messages go back to the box (a waiting message of the person's means they decide what is next).
-        if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind, this.store.outboxQueued(sessionId).length > 0);
+        if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind);
         // Only a turn that ran and ended well starts the count again: a CLI that reports idle while it starts must not.
         else if ((st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you')) this.passing.reset(sessionId);
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
-        if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited);
+        // With a carry-on coming, what IDX itself holds stays queued and goes after it.
+        if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited, this.passing.isWaiting(sessionId));
         else if (st.status !== 'working' && st.status !== 'needs_you' && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
@@ -5011,6 +5283,7 @@ export class SessionService {
           this.partials.clear(sessionId);
           this.workerBatch.endTurn(sessionId);
           const ended = this.turnSnaps.endTurn(sessionId);
+          this.snapshots.drop(sessionId);
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
           if (ended) void ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)).catch((err: unknown) => this.deps.log(`files of the turn for ${sessionId} dropped`, err));
         }
@@ -5047,6 +5320,7 @@ export class SessionService {
         this.setPhone(sessionId, { status: 'off' });
       }),
       on('failure', (f) => {
+        if (this.store.getSession(sessionId)?.status === 'working') this.diedIdle.delete(sessionId); else this.diedIdle.add(sessionId);
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
         this.deps.incident?.('send-failed', `failure.${failureClassOf(f)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });
@@ -5333,11 +5607,26 @@ export class SessionService {
     if (!session || session.archived) return;
     const prompt = this.store.getMessage(promptId);
     const since = prompt?.ts ?? 0;
-    if (this.store.filesChangedMessages(sessionId).some((m) => m.ts >= since && !m.parts.some((p) => p.type === 'files_changed' && p.source === 'snapshot'))) return; // the CLI reported them
     const files = await this.review.snapshotFiles(sessionId, promptId);
     if (!files) return;
     if (this.store.getMessage(`turn:snap:${promptId}`)) return;
-    const part: Part = { type: 'files_changed', files, source: 'snapshot' };
+    // ticket 1918: with another chat (or you) possibly writing in the folder, what the disk shows is not counted as this chat's.
+    const shared = this.turnSnaps.alone(this.turnOwner(session), promptId) ? {} : { shared: true };
+    // What the CLI reported covers its edit tools only; the rest the folder shows is added to the turn's list, marked `found`.
+    const said = this.store.filesChangedMessages(sessionId).filter((m) => m.ts >= since);
+    const last = said.at(-1);
+    if (last) {
+      const cwd = this.cwdFor(session);
+      const key = (path: string): string => canonical(resolve(cwd, path));
+      const known = new Set(said.flatMap((m) => m.parts.flatMap((p) => (p.type === 'files_changed' ? p.files.map((f) => key(f.path)) : []))));
+      const more = files.filter((f) => !known.has(key(f.path))).map((f) => ({ ...f, found: true, ...shared }));
+      if (more.length === 0) return;
+      const parts = last.parts.map((p) => (p.type === 'files_changed' ? { ...p, files: [...p.files, ...more] } : p));
+      this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...last, parts }) });
+      this.noteOutputs(sessionId, more.map((f) => ({ path: f.path })));
+      return;
+    }
+    const part: Part = { type: 'files_changed', files: files.map((f) => ({ ...f, ...shared })), source: 'snapshot' };
     const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
     this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
@@ -5365,14 +5654,17 @@ export class SessionService {
       return;
     }
     this.turnSnaps.activity(sessionId);
+    this.noteSentFiles(sessionId, message);
     if (message.role === 'assistant' && message.parts.some((p) => p.type === 'tool_use' && SNAPSHOTS.editTools.includes(p.name))) this.noteEdit(sessionId);
     const part = message.parts.find((p) => p.type === 'files_changed');
     if (!part || part.type !== 'files_changed' || part.diff === true) return;
     this.noteOutputs(sessionId, part.files.map((f) => ({ path: f.path })));
     void this.snapshots.finishTurn(sessionId, message.id, part.files.map((f) => f.path)).then((ok) => {
       if (!ok) return;
-      const parts = message.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
-      const updated = this.store.upsertMessage({ ...message, parts });
+      // Read again: the files found on disk may have joined the list since (ticket 1918).
+      const current = this.store.getMessage(message.id) ?? message;
+      const parts = current.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
+      const updated = this.store.upsertMessage({ ...current, parts });
       this.emit(sessionId, { type: 'message', message: updated });
     }).catch((err: unknown) => this.deps.log(`turn diff for ${sessionId} failed`, err));
   }
@@ -5401,6 +5693,7 @@ export class SessionService {
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
       ...(p.autoModeUnchecked === true ? { autoModeUnchecked: true } : {}),
+      ...(p.worker ? { worker: p.worker } : {}),
     };
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
@@ -5666,7 +5959,8 @@ export class SessionService {
   private expirePendingPermissions(id: string): boolean {
     const pending = this.store.pendingPermissions(id);
     for (const p of pending) {
-      this.hostAsks.delete(p.id);
+      // ticket 1921: a host question belongs to the app, not to the old process; an answer being sent right now is closed by its sender.
+      if (this.hostAsks.has(p.id) || this.answering.has(p.id)) continue;
       this.askedInput.delete(p.id);
       this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
       this.noteDecision(id, p, 'cancelled', undefined);

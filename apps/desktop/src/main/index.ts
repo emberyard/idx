@@ -10,6 +10,7 @@ import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } f
 import { randomBytes, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { NIGHTLY_CHANNEL, type NightlyInfo, ATTENTION, BROWSER, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
@@ -894,7 +895,8 @@ async function main(): Promise<void> {
     notify: showNotification,
     withdraw: withdrawNotification,
     delivered: deliveredNotifications,
-    viewing: () => windows.viewing(),
+    // ticket 1921: a window in front with nobody at the Mac is not being looked at.
+    viewing: () => (powerMonitor.getSystemIdleTime() * 1000 > TIME_LEDGER.idleLimitMs ? null : windows.viewing()),
     prefs: () => host.notifyPrefs(),
     windowIds: () => windows.describe().map((w) => w.id),
     bounce: () => bounceDock(ATTENTION.bounce),

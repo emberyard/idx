@@ -147,7 +147,8 @@ describe('IDX-403 AttentionService.raise (background jobs)', () => {
     // A next turn that itself fails keeps an error item, but not the job's line.
     attention.sync({ ...s, status: 'working' }, false);
     attention.sync({ ...s, status: 'error' }, false, 'error');
-    expect(attention.list()[0]).toMatchObject({ kind: 'error', summary: 'Background job failed: a' });
+    expect(attention.list()[0]).toMatchObject({ kind: 'error' });
+    expect(attention.list()[0]).not.toHaveProperty('summary'); // ticket 1921: a new item, so it notifies
   });
 
   it('a finished job is only the quiet done mark: never over another item, never while the chat works', () => {
