@@ -1,4 +1,3 @@
-import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { keysFor } from '#config';
 import { cn } from '../lib/cn';
@@ -7,9 +6,6 @@ import { warmChat } from '../store/chatWarm';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { Button, Kbd, Tooltip } from '../ui';
 import { useReadingWidth } from '../lib/readingWidth';
-import { lastSummaryId } from '../chat/MeasuredChip';
-import { fixRequestFor } from '../chat/proof';
-import { useAnswerResult } from '../chat/VerdictRows';
 import { nextReview, useReview } from './review';
 import { useReviewRows } from './useReviewRows';
 import { useWorkColumn } from './columnOn';
@@ -36,16 +32,13 @@ function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
   const rows = useReviewRows();
   const sent = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const later = useReview((s) => s.later);
-  // ticket 1918: after a failed or outdated check the main button writes the fix request in the box; it sends nothing.
-  const turn = useIdx((s) => lastSummaryId(s.messages[sessionId]));
-  const fix = fixRequestFor(useAnswerResult(sessionId, turn).result?.detail);
   const others = rows.filter((r) => r.session.id !== sessionId);
   const rest = others.length;
   const ahead = others.filter((r) => !later.includes(r.session.id)).length;
   // ticket 1905: the result Good, next opens is read while this one is looked at.
   const next = nextReview(rows, useReview((s) => s.held), later)?.session.id ?? null;
   useEffect(() => { if (next) warmChat(client, store, next); }, [client, store, next]);
-  if (rest === 0 && (pass === 0 || sent) && !fix) return null;
+  if (rest === 0 && (pass === 0 || sent)) return null;
   const keys = keysFor('review.next');
   const last = rest === 0;
   return (
@@ -60,9 +53,6 @@ function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
         <Tooltip label={last ? C.goodLastHelp : sent ? C.nextHelp : C.goodHelp}>
           <Button size="sm" variant="secondary" data-testid="review-next" onClick={() => actions.reviewNext()}>{last ? C.goodLast : sent ? C.next : C.good}{keys ? <Kbd keys={keys} /> : null}</Button>
         </Tooltip>
-        {fix && !sent ? (
-          <Tooltip label={CALM_SCREEN.copy.fixHelp}><Button size="sm" variant="primary" data-testid="review-fix" onClick={() => actions.mentionInComposer(fix.text)}>{fix.button}</Button></Tooltip>
-        ) : null}
       </div>
     </div>
   );

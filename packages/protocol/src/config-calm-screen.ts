@@ -55,16 +55,12 @@ export const CALM_SCREEN = {
     notDone: 'Not done',
     /** ticket 1918: a check that ran and proves nothing now, and a change nothing checked. */
     noCheck: 'No check ran',
-    /** ticket 1918: the block over the last finished answer (what the app saw, then what the agent says) and the walk's fix button. */
+    /** ticket 1918: the block over the last finished answer (what the app saw, then what the agent says) and its fix button. */
     saw: `${PRODUCT_NAME} saw`,
     agentSays: 'The agent says',
     itAsks: 'It asks',
     passed: 'passed',
     failed: 'failed',
-    checksPassed: 'Checks passed',
-    checksUnfinished: 'Checks not finished',
-    checksUnknown: 'Check result not known',
-    noCheckLine: 'No tests, types or build were run',
     filesChanged: (n: number): string => count(n, 'file changed', 'files changed'),
     fixFailed: 'Put the error in the box',
     fixFailedText: (names: string): string => `${names} failed in your last run. Fix the cause, then run it again.`,
