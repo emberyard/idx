@@ -110,11 +110,13 @@ describe('IDX-1356 R4-11: the advert dies with the host', () => {
     return pred();
   };
 
-  it('a SIGKILLed host leaves no stand-in responder behind (watchdog on the host's pipe)', async () => {
+  it('a SIGKILLed host leaves no stand-in responder behind (watchdog on the host pipe)', async () => {
     const marker = `idx-advert-standin-${process.pid}-${Date.now()}`;
-    // The responder stand-in (`sleep`). A dead host's end of the pipe is closed by the kernel: closing it here is the same thing.
-    const watched = spawnWatched('/bin/sleep', ['300', marker]);
-    expect(await until(() => pidsOf(marker).length > 0)).toBe(true);
+    // A responder stand-in that lives until it is ended. A dead host's end of the pipe is closed by the kernel: closing it here is the same thing.
+    const watched = spawnWatched(process.execPath, ['-e', 'setInterval(() => {}, 1000)', marker]);
+    expect(await until(() => pidsOf(marker).length > 1)).toBe(true); // the shell and the responder
+    await new Promise((r) => setTimeout(r, 300));
+    expect(pidsOf(marker).length).toBeGreaterThan(1); // it stays while the pipe is open
     watched.stdin!.destroy();
     expect(await until(() => pidsOf(marker).length === 0, 5000)).toBe(true);
     expect(await until(() => !alive(watched.pid!), 3000)).toBe(true);
