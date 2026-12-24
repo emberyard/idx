@@ -1,6 +1,6 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
 import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
-import { APP_DATA_REASON, appDataLine, judgeSegment, judgeTool, namesAppData, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
+import { APP_DATA_REASON, appDataLine, fileJudgements, judgeSegment, judgeTool, namesAppData, normalize, payloadWords, secretSend, shipsName, splitCommand, stripPrefixes, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
 import { isHelpOnly, splitSteps, wordsOf } from './command-steps.js';
 
 /**
@@ -99,12 +99,24 @@ function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): Bypass
     return { held: false, ruleId: 'bash.pending', level: 'caution', reason: 'The command is not shown yet', learnable: false, pendingCommand: true };
   }
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
-  const j = judgeTool(rawTool, rawInput, ctx);
+  // Every file a write tool names is its own step, so a held one is never hidden behind another.
+  if ((APPROVALS.writeTools as readonly string[]).includes(tool)) {
+    for (const each of fileJudgements(input, ctx)) {
+      const v = toolVerdict(rawTool, tool, input, each, ctx);
+      if (stopAt(v, ctx)) return v;
+    }
+    return allowed(judgeTool(rawTool, rawInput, ctx));
+  }
+  return toolVerdict(rawTool, tool, input, judgeTool(rawTool, rawInput, ctx), ctx);
+}
+
+/** The held-or-allowed reading of one judgement of a tool that is not a shell line. */
+function toolVerdict(rawTool: string, tool: string, input: Record<string, unknown>, j: Judgement, ctx: WalkContext): BypassVerdict {
   // The person's own "Always ask for this kind" comes first (IDX-1406 review: it must also cover app data).
   if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
   // IDX-1334 / IDX-1406: IDX's own data (its connection file, secrets key, database) is its own kind, held only when the person chose it.
   if (j.ruleId === 'app.data') return held('app-data', `${tool} app data`, j.reason, j);
-  const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
+  const path = j.path ?? (typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : typeof input.notebook_path === 'string' ? input.notebook_path : '');
   if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
   if (j.ruleId === 'write.outside') return held('write-outside', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
   if (j.ruleId === 'delete.outside') return held('delete-outside', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
@@ -344,9 +356,8 @@ const RUNS_STDIN = /^((ba|z|da|k)?sh|fish|python[\d.]*|node|perl|ruby|php|osascr
 /** `$( … )` / back-ticks / `<( … )` whose output is a download or decoded text. */
 const FETCHED_SUB = /(?:\$\(|`|<\()[^`)]*\b(?:curl|wget|base64\s+(?:-d|-D|--decode)|xxd\s+-r)\b/;
 const headWords = (text: string): string[] => {
-  let w = wordsOf(text).words;
-  while (w.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!)) w = w.slice(1);
-  while (w.length > 0 && ['sudo', 'doas', 'env', 'exec', 'command', 'nohup', 'time'].includes(w[0]!)) { w = w.slice(1); while (w.length > 0 && (isFlag(w[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!))) w = w.slice(1); }
+  let w = stripPrefixes(wordsOf(text).words);
+  while (w[0] === 'sudo' || w[0] === 'doas') { w = w.slice(1); while (w.length > 0 && isFlag(w[0]!)) w = w.slice(1); w = stripPrefixes(w); }
   return w;
 };
 const produces = (w: readonly string[]): boolean => {
@@ -441,7 +452,8 @@ function lineVerdicts(command: string, ctx: WalkContext): BypassVerdict[] {
     const v = h.interpreter ? inlineCodeVerdict(h.interpreter, ['-c', h.body], ctx) : null;
     if (v) out.push(v);
   }
-  const cred = credentialIn(command, ctx);
+  // A key named only to connect (`scp -i KEY`, `curl --cert F`) is not sent.
+  const cred = credentialIn(splitCommand(command).segments.map((s) => [...payloadWords(s.words), ...s.redirects].join(' ')).join('\n'), ctx);
   const envDump = /(?:^|[;&|(]\s*)(?:env|printenv|set)\s*(?:\||>)/.test(command);
   if (ctx.askSecrets !== false && (cred || envDump) && SENDS.test(command) && !onlyOwnHosts(command, cred)) {
     const what = cred ?? 'environment (it holds your keys)';
@@ -497,7 +509,7 @@ export function heldShellSteps(command: string, ctx: BypassContext): { text: str
   return out;
 }
 
-const PID_TOKEN = /^(\d+|%\d+|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|"?\$[A-Za-z_][A-Za-z0-9_]*"?)$/;
+const PID_TOKEN = /^(\d+|%\d+|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$!|\$\{!\}|"?\$[A-Za-z_][A-Za-z0-9_]*"?)$/;
 
 /** Join words that a naive split broke inside `$( … )` or backticks (`$(cat` + `file)` → `$(cat file)`). */
 function groupSubs(words: readonly string[]): string[] {
@@ -607,18 +619,6 @@ export function substitutions(command: string): string[] {
   return out;
 }
 
-/** Leading `NAME=value`, `env`, `time`, `nohup`, `command`, `exec`, `nice`, `caffeinate` (and their flags) do not change what runs. */
-function stripPrefixes(words: string[]): string[] {
-  const w = [...words];
-  while (w.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!)) w.shift();
-  while (w.length > 0 && ['env', 'time', 'nohup', 'command', 'exec', 'nice', 'caffeinate', 'timeout', 'gtimeout'].includes(base(w[0]!))) {
-    const was = base(w.shift()!);
-    while (w.length > 0 && (isFlag(w[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!))) w.shift();
-    if ((was === 'timeout' || was === 'gtimeout') && w.length > 0 && /^\d/.test(w[0]!)) w.shift();
-  }
-  return w;
-}
-
 const positionals = (words: readonly string[], valueFlags: readonly string[] = []): string[] => {
   const out: string[] = [];
   for (let i = 0; i < words.length; i++) {
@@ -691,7 +691,9 @@ function segmentVerdict(seg: Segment, ctx: WalkContext, depth: number): BypassVe
   if (script) return held('publish', `${cmd} ${script}`, `${cmd} ${script}: runs a release or deploy script`, { ruleId: 'publish', level: 'serious' });
   // IDX-916: `mv ~/Documents /tmp/x` removes it from where it was; `tee ~/notes.txt` / `truncate` empty a file outside the project.
   if (cmd === 'mv') {
-    const src = pos.slice(0, -1).find((p) => { const z = zoneOf(p, ctx); return z === 'home' || z === 'outside' || z === 'dotfile'; });
+    // Into the project it is only a move: nothing is deleted and the file is right there.
+    const into = zoneOf(pos.at(-1) ?? '', ctx) === 'project';
+    const src = pos.slice(0, -1).find((p) => { const z = zoneOf(p, ctx); return z === 'dotfile' || (!into && (z === 'home' || z === 'outside')); });
     if (src) return held('delete-outside', `mv ${shortPath(src, ctx)}`, `Moves ${src} away from where it was (outside the project)`, { ruleId: 'delete.outside', level: 'serious' });
   }
   if ((cmd === 'tee' && !rest.some((w) => w === '-a' || w === '--append')) || cmd === 'truncate') {
@@ -775,7 +777,7 @@ function projectListing(ctx: WalkContext): boolean {
 
 /** IDX-916: the name of a release / publish / deploy script a task runner starts, or ''. */
 function releaseScript(cmd: string, pos: readonly string[]): string {
-  const named = (w: string | undefined): boolean => w !== undefined && new RegExp(C.releaseScripts).test(w);
+  const named = (w: string | undefined): boolean => w !== undefined && shipsName(w);
   if (['make', 'gmake', 'just', 'task', 'rake'].includes(cmd)) return pos.find(named) ?? '';
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(cmd)) {
     if ((pos[0] === 'run' || pos[0] === 'run-script') && named(pos[1])) return `run ${pos[1]}`;
@@ -827,7 +829,7 @@ function gitVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null
   const what = del && !force ? 'Deletes a branch on the remote' : 'Force-push overwrites history';
   const fj = { ruleId: 'force-push', level: 'serious' as ApprovalLevel };
   if (args.includes('--mirror') || args.includes('--all')) return held('force-push', `git push ${args.includes('--mirror') ? '--mirror' : '--all --force'}`, `${what} on every branch`, fj);
-  if (refs.length === 0) return held('force-push', 'git push --force (current branch)', `${what}; no branch is named, so it may be main`, fj);
+  if (refs.every((r) => r.replace(/^\+/, '') === 'HEAD')) return held('force-push', 'git push --force (current branch)', `${what}; no branch is named, so it may be main`, fj);
   for (const r of refs) {
     const dst = (r.includes(':') ? r.slice(r.indexOf(':') + 1) : r).replace(/^\+/, '').replace(/^refs\/heads\//, '');
     if (dst === '' || (C.protectedBranches as readonly string[]).includes(dst)) {
