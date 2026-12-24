@@ -1,11 +1,10 @@
-import { useCardShown } from './useCardShown';
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
@@ -55,8 +54,15 @@ import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
 import { JobsChip } from './JobsChip';
 import { LinkedChatsChip } from './LinkedChats';
-import { MeasuredChip, lastSummaryId } from './MeasuredChip';
-import { ChatStatusPill, usePillState } from './ChatStatusPill';
+import { lastSummaryId } from './MeasuredChip';
+import { startFreshWithNotes } from './RecapCard';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { limitTextTone } from '../ui';
+import { HeaderBranch } from '../composer/ContextStrip';
+import { useHostUi } from '../host/hostSession';
+import { useLimitChip } from '../usage/useLimitChip';
+import { useModelLabel } from '../composer/switcher/ModelSwitcher';
+import { chatCli as agentOf } from '../store/profiles';
 import { HistoryButtons } from './HistoryButtons';
 import { isBlocker } from '../store/turn';
 import { useTurn } from '../store/useTurn';
@@ -119,19 +125,30 @@ function SlotClaim() {
 }
 
 /**
- * The turn tag owns the age clock, so a tick does not re-measure the title. ticket 1183 (R2A2): after the title the header says at most two things (the
- * CLI, then ONE of: the status pill, or the come-back flag when no pill is shown).
+ * The turn tag owns the age clock, so a tick does not re-measure the title. It draws only what has no other home: Not sure for a terminal chat
+ * that reports nothing, and the person's own come-back flag.
  */
-function HeaderTurn({ sessionId, hidden, column, className, compact }: { sessionId: string | null; hidden: boolean; column: boolean; className?: string | undefined; compact: boolean }) {
+function HeaderTurn({ sessionId, hidden, className, compact }: { sessionId: string | null; hidden: boolean; className?: string | undefined; compact: boolean }) {
   const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
   const turn = useTurn(sessionId, now);
-  const pill = usePillState(sessionId);
-  // ticket 1183 (R2A2): a narrow header drops the come-back flag, never the status pill: Needs you, Failed and Limit are the reason to look at the chat, at every width (they were gone at 1280 and 1024).
+  return hidden ? null : <TurnTag info={turn} variant="header" now={now} className={className} compact={compact} />;
+}
+
+/** A terminal or Antigravity chat has no message box, so near a plan limit its model word stands here, amber, with what is left in its hover. */
+function NearLimitWord({ sessionId }: { sessionId: string }) {
+  const profiles = useIdx((s) => s.profiles);
+  const session = useIdx((s) => s.sessions[sessionId]);
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  const limit = useLimitChip(agentOf(profiles, session, draftProfileId).profile, session?.model ?? null);
+  return limit && (limit.low || limit.reached) ? <NearLimitName hover={limit.hover} reached={limit.reached} /> : null;
+}
+
+function NearLimitName({ hover, reached }: { hover: string; reached: boolean }) {
+  const label = useModelLabel();
   return (
-    <>
-      {column ? null : <ChatStatusPill sessionId={sessionId} className={className} />}
-      {hidden || (pill && !column) ? null : <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} pilled={!column} />}
-    </>
+    <Tooltip label={hover}>
+      <span tabIndex={0} data-testid="header-near-limit" aria-label={`${label}. ${hover}`} className={cn('focus-ring shrink-0 rounded-sm px-1 text-xs', limitTextTone(reached ? 'reached' : 'near'))}>{label}</span>
+    </Tooltip>
   );
 }
 
@@ -201,7 +218,6 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const headerNow = useNow(RENDERER.ageTickMs);
   const turn = useTurn(sessionId, headerNow);
   const focused = useChatFocused();
-  const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
@@ -298,9 +314,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const barW = useElementWidth(barRef);
   // ticket 1832: the linked and jobs chips keep their word unless the header itself is narrow. In the bar that is the bar's width (the slot row is only the name's room, so it read narrow at any window size).
   const factsCompact = inBar ? barW !== null && barW < LAYOUT.headerPhoneLabelMinWidth : rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth;
-  const cardShown = useCardShown(sessionId || null);
-  const workedShown = inBar ? barW === null || barW >= TOP_BAR.measuredFrom : rowW === null || rowW >= TOP_BAR.measuredFromRow;
   const branch = useBranchBadge(sessionId || 'none');
+  const machine = useHostUi((s) => (s.remote ? s.label : null));
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
   // Ticket 1259: the header reads strings and counts from the messages, never the list itself, so a streamed text token does not redraw it.
@@ -404,6 +419,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           description: 'Terminal with Remote Control', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),
         // ticket 375: only while nothing has been said in it and it is not running.
         ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: START_OVER.copy.menuHint, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
+        { kind: 'item', id: 'start-fresh', label: CALM_SCREEN.copy.startFresh, icon: NotebookPen, disabled: nothingSaid, onSelect: () => void startFreshWithNotes(client, actions, store, sessionId) } satisfies MenuEntry,
         // R3-07: the message box no longer has a terminal icon. This opens a terminal tab in the right panel and leaves the chat in place.
         { kind: 'item', id: 'open-terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: () => { void actions.openTerminal(); } },
         ...(rules && rules.channel !== 'none' ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, icon: ScrollText,
@@ -459,22 +475,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     <>
       {/* ticket 1771: everything but the name sits in ONE right group, left to right: the turn tag, anything that needs you, the checklist and
           context, the Worked text, then the Chat | Terminal switch. In the top bar the panel buttons and the three dots follow it. */}
-      <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
-      {multi && !focused && pendingHere > 0 ? (
-        // Icon and count only: a column header is crowded, and the title must keep its room.
-        <Tooltip label="This chat is waiting on you" className="shrink-0">
-          <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} aria-description="This chat is waiting on you" className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')}>
-            <ShieldAlert aria-hidden />{pendingHere}
-          </span>
-        </Tooltip>
-      ) : null}
+      <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
+      {chatTerm || agyChat ? <NearLimitWord sessionId={sessionId} /> : null}
       {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
           chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
           totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
           "processed", never shown as if it were the context size. */}
-      {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
-      {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
-      {usage && metered && !inBar ? (
+      {usage && metered ? (
         <Tooltip label={usageTitle}>
           <span data-testid="session-usage" className={cn(chip, 'tabular-nums')} aria-description={usageTitle}>
             {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
@@ -493,16 +500,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         <ContextMeter sessionId={sessionId} showChip={false} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
         {/* ticket 626 / ticket 1176 (H1): "cache warm ~Nm" moved into the meter button's hover text (ChatHeaderMeter). */}
       </span>
-      {/* ticket 1570: the chat's measured total as one quiet chip after the switch; nothing measured, or a narrow header: nothing. */}
-      {/* ticket 1816: the chats this one continues or is continued by, one quiet chip (replaces the two lines that were in the conversation). */}
-      {/* ticket 1832: the chat's facts (linked, jobs, time) read as one quiet group on the left of a thin divider; the view switch and the panel buttons are the other group. */}
+      {/* The chats this one continues or is continued by, and, for a terminal chat (it has no live line), the background tasks it runs. */}
       <span data-testid="header-facts" className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden after:ml-1.5 after:mr-1 after:h-4 after:w-px after:bg-border', noDrag)}>
         {sessionId ? <LinkedChatsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
-        {sessionId && !cardShown ? <JobsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
-        {!workedShown || cardShown ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
+        {chatTerm || agyChat ? <JobsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
       </span>
-      {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
+      {/* Fixed slot. This control stays: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
       {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
           Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
       {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
@@ -564,13 +567,15 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         )}
         {sessionId ? <ChatIdCard open={cardOpen && !editing} onOpenChange={setCardOpen} anchorRef={titleRef} sessionId={sessionId} resume={resume}
           onCopyId={() => void copyText(sessionId, 'Chat ID')} onCopyResume={() => { if (resume) void copyText(resume, 'Resume command'); }} onRename={() => setEditing(true)} /> : null}
+        {!editing ? <HeaderBranch sessionId={sessionId} compact={factsCompact} className={noDrag} /> : null}
+        {machine ? <span data-testid="header-machine" className="flex min-w-0 shrink-[2] items-center gap-1 text-xs text-muted-foreground"><Server aria-hidden className="size-icon-sm shrink-0" /><Truncate text={machine} /></span> : null}
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
       </div>
       {/* ticket 1587: one click from a worker the master started back to the master chat. */}
       {crumb ? (
         <Button size="sm" variant="quiet" data-master-back className={cn('shrink-0', noDrag)} onClick={() => void actions.openChat(session!.projectId, crumb.masterId)}><ChevronLeft aria-hidden />{MASTER_CHAT.master.copy.backToMaster}</Button>
       ) : null}
-      {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
+      {/* After the title: the branch (and the machine when it is not this Mac). No status, jobs or time chips: the thread and its live line say those. */}
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       {/* ticket 1771: the top bar owns the right group (its panel buttons and ⋯ are there); in a column, pop-out or embedded header it is drawn here. */}

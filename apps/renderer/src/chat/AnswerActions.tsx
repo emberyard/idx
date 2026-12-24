@@ -10,6 +10,9 @@ import { useSessionActions } from '../store/sessionActions';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 import type { Answer } from './timeline';
 import { TurnFooter } from './TurnFooter';
+import { useMovedUndo } from './ResultBlock';
+import { REVIEW } from '@idx/protocol/config-review';
+import { RotateCcw } from 'lucide-react';
 
 /**
  * The row under a finished answer: Copy (markdown) and a More menu holding Retry (sends the prompt again as a new turn; ticket 1940),
@@ -31,11 +34,13 @@ export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended
   };
   const lessonsOn = lessons.allows({ projectId: session?.projectId ?? null });
   const hideRetry = failed && latest;
+  const undoFiles = useMovedUndo((s) => (answer.changed ? s.open[answer.changed.messageId] : undefined));
   // The token line under answers (Settings ▸ General) holds the row open; without it an earlier answer's buttons float in the turn gap.
   const footerShown = usePrefs((p) => p.showTurnUsage) && !useSimpler() && answer.usage !== undefined;
   const more: MenuEntry[] = [
     ...(answer.promptId && !hideRetry ? [{ kind: 'item', id: 'retry', label: 'Retry', icon: RotateCw, disabled: working, ...(working ? { tooltip: 'Wait for this reply to end' } : {}),
       onSelect: () => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); } } satisfies MenuEntry] : []),
+    ...(undoFiles ? [{ kind: 'item', id: 'undo-files', label: REVIEW.copy.card.undoFiles, icon: RotateCcw, onSelect: undoFiles } satisfies MenuEntry] : []),
     ...(lessonsOn ? [{ kind: 'item', id: 'lesson', label: LESSONS.copy.saveAs, icon: BookmarkPlus, tooltip: LESSONS.copy.saveTip,
       onSelect: () => openSaveLesson({ sessionId, projectId: session?.projectId ?? null, cli: session?.kind ?? null, fix: answer.markdown, promptId: answer.promptId }) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'remember', label: APP_MEMORY.copy.remember, icon: BookOpen, onSelect: () => actions.openRemember({ text: answer.markdown, sessionId, messageId: answer.promptId ?? null, projectId: session?.projectId ?? null, agent: session?.kind ?? null, title: session?.title ?? null }) },

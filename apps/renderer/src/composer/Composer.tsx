@@ -1,11 +1,9 @@
-import { useCalmScreen } from '../store/calmScreen';
-import { useCardShown } from '../chat/useCardShown';
 import { QuestionDockSlot } from '../chat/questionDock';
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
@@ -21,7 +19,7 @@ import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { useCliReadiness } from '../home/cliReadinessStore';
 import { type FormEvent, type KeyboardEvent, lazy, memo, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
+import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
@@ -58,13 +56,11 @@ import { ContextStrip } from './ContextStrip';
 import { ModePicker } from './Pickers';
 import { SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
 import { PickerWords } from './pickers/PickerWords';
-import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
 import { searchPrompts } from './historySearch';
-import { latestContext } from '../chat/timeline';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { ContextRing } from './ContextRing';
 import { usePrefs, tuned } from '../theme/prefs';
@@ -76,7 +72,7 @@ import { parseQuestions } from '../chat/toolSteps';
 import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
-import { pickersFit, useHintFits } from './toolbarFit';
+import { useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, unknownCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -154,9 +150,9 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
 const HighRiskArrivalsMemo = memo(HighRiskArrivals);
 const SpendBannerMemo = memo(SpendBanner);
 const ContextRingMemo = memo(ContextRing);
+const ContextStripMemo = memo(ContextStrip);
 const ModePickerMemo = memo(ModePicker);
 const SwitchTrayMemo = memo(SwitchTray);
-const ContextStripMemo = memo(ContextStrip);
 const ComposerPlusMemo = memo(ComposerPlus);
 const ChecklistChipMemo = memo(ChecklistChip);
 const RunningTrayMemo = memo(RunningTray);
@@ -204,14 +200,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const messageCount = useIdx((s) => (sessionId ? s.messages[sessionId]?.length ?? 0 : 0));
   const promptSig = useIdx((s) => historySig(sessionId ? s.messages[sessionId] : undefined));
   const idxStoreForDraft = useIdxStore();
-  const contextPct = useIdx((s) => {
-    if (!sessionId) return null;
-    const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
-    return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
-  });
-  // ticket 1259 (owner issue 8): the ring is the one always-visible context readout (the header no longer carries a meter chip). It steps aside
-  // only where the status cluster's meter chip shows the warn state instead: a window with no header, at the warn level.
-  const ringYields = contextPct !== null && !headerShown && contextPct >= AGENT_ACTIVITY.contextWarnPercent && windowKind !== 'view';
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
   const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
@@ -326,15 +314,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const hintFits = useHintFits(hintRow);
   const modelChip = useRef<HTMLButtonElement>(null);
   const compact = useNarrowerThan(hintRow, LAYOUT.composerCompactMaxWidth);
-  // ticket 1707: narrow, the four picker words merge into one chip and the figures above the box into one meter.
-  const fit = pickersFit(useElementWidth(hintRow), COMPOSER_PICKERS);
-  // ticket 1727: the strip stays while a message is queued (the queue tray it made room for is gone).
-  // ticket 1877: a chat with a summary card has no strip above the box; the card holds what it said.
-  const calm = useCalmScreen();
-  const cardShown = useCardShown(sessionId);
-  // A helper that needs the person keeps its line here: nothing that asks is ever only in the card.
+  // A helper that needs the person keeps its line here; everything else that runs is the thread's one live line.
   const { counts: rosterCounts } = useChatRoster(sessionId ?? '');
-  const stripShown = !shell && !coordinator && !cardShown;
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
@@ -1154,14 +1135,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={shown} takeText={() => editText('')} focusComposer={() => box.current?.focus()} />
       {/* ticket 1655: in a short window (under RENDERER.shortWindowPx high) the job line and Next step share ONE strip, so the stack above the box takes one row, not two. */}
-      {sessionId && !shell && shortWindow ? (
+      {sessionId && !shell && shortWindow && (rosterCounts.needs > 0 || steps.length > 0) ? (
         <div data-testid="compact-strip" className="flex min-w-0 items-center gap-2 [&:empty]:hidden [&>:only-child]:w-full">
-          <StatusLine sessionId={sessionId} inline />
+          {rosterCounts.needs > 0 ? <StatusLine sessionId={sessionId} inline /> : null}
           {steps.length > 0 ? nextStepChips(true) : null}
         </div>
-      ) : sessionId && !shell && (!cardShown || rosterCounts.needs > 0) ? <StatusLine sessionId={sessionId} /> : null}
-      {/* v5: a started chat without a card keeps its strip (project, where it runs, branch) attached above the box; a new chat has its place line under it (below). */}
-      {stripShown && sessionId ? <ContextStripMemo sessionId={sessionId} figures={fit.figures} /> : null}
+      ) : sessionId && !shell && rosterCounts.needs > 0 ? <StatusLine sessionId={sessionId} /> : null}
       <div
         className={cn(
           'composer-surface relative flex flex-col transition-quick',
@@ -1293,16 +1272,16 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
             <span data-slot="plus" className="contents"><ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} /></span>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden">{calm ? <ModeWhenChanged /> : <ModePickerMemo />}</div>
+            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden"><ModeWhenChanged /></div>
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
           <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
-            {/* ticket 1707: the context figure lives in the folder row above the box; the ring stays here only while that row is hidden. */}
-            {!ringYields && !stripShown && !cardShown ? <ContextRingMemo sessionId={sessionId} /> : null}
-            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged={fit.merged || calm} calm={calm} />}
+            {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
+            <ContextRingMemo sessionId={sessionId} />
+            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged calm />}
             {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { editText(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">
@@ -1344,7 +1323,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         </div>
       </div>
-        {stripShown && !sessionId ? <ContextStripMemo sessionId={null} /> : null}
+        {/* A draft says where it will run, under the box. */}
+        {!sessionId && !shell && !coordinator ? <ContextStripMemo /> : null}
         <div className="hidden" data-composer-palette />
       </form>
     </div>

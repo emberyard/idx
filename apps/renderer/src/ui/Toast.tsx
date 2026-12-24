@@ -272,11 +272,11 @@ export function ToastViewport() {
   const shortCorner = winHeight < RENDERER.shortWindowPx && (!defaultAbove || centredComposer);
   // Under a centred composer the corner stops below it (a taller toast is clipped, never laid over Send).
   const belowComposer = centredComposer && composerSlot ? Math.round(composerSlot.getBoundingClientRect().bottom) : 0;
-  // ticket 1899: with room beside the box (where the At a glance card stands, and beside a centred column) the stack takes the chat's bottom right corner, below the card:
+  // ticket 1899: with room beside the box (beside a centred column) the stack takes the chat's bottom right corner:
   // it covers neither the text nor the box. The room is measured, so an open side panel is never covered.
   const gap = Number.parseFloat(size.spacing) * 3;
   const besideRoom = defaultAbove ? defaultAbove.beside - 2 * gap : 0;
-  const topStyle = defaultAbove && besideRoom >= CALM_SCREEN.card.width
+  const topStyle = defaultAbove && besideRoom >= CALM_SCREEN.toastBesideMinPx
     ? { top: 'auto', bottom: 'calc(var(--spacing) * 3)', right: tipRight(defaultAbove.edge + gap, nativeLeft), maxWidth: besideRoom, maxHeight: 'calc(100vh - var(--idx-size-topbar) - var(--spacing) * 6)' }
     : shortCorner
     ? { ...style, top: 'auto', bottom: 'calc(var(--spacing) * 3)', ...(belowComposer > 0 ? { maxHeight: `calc(100vh - ${belowComposer}px - var(--spacing) * 4)` } : {}) }

@@ -1,7 +1,7 @@
 /**
  * IDX-1707: the composer toolbar is the same for every harness: on the left "+" and Mode; on the right four picker words in one quiet
- * group, "Harness · Account · Model · Effort", each opening its own picker; then the mic and Send (or "Open in terminal"). The figures
- * (context used, plan left, week) sit in the folder row above the box. Words, limits and widths for all of it live here.
+ * group, "Harness · Account · Model · Effort", each opening its own picker; then the mic and Send (or "Open in terminal"). Context and plan limits
+ * are the context ring's popover (composer/ContextRing). Words, limits and widths for all of it live here.
  * Its own file so parallel work on config.ts does not collide. Browser-safe: no node built-ins.
  */
 
@@ -13,10 +13,8 @@ export const COMPOSER_SLOTS = ['plus', 'mode', 'harness', 'account', 'model', 'e
 export type ComposerSlot = (typeof COMPOSER_SLOTS)[number];
 
 export const COMPOSER_PICKERS = {
-  /** Composer row width (px) at or below which the four words merge into one chip and the figures into one meter (about a 760 px box). */
+  /** Composer row width (px) at or below which the four words merge into one chip (about a 760 px box). */
   mergeMaxPx: 732,
-  /** Folder row width (px) below which the figures drop their words ("92% left · 2h 10m" stays, "context" and "Week" go to the hover). */
-  shortFiguresMaxPx: 860,
   /** The Harness picker shows a search field from this many harnesses up. */
   harnessSearchFrom: 7,
   /** Harness rows listed before the rest fold into one "N more" row. */
@@ -100,26 +98,5 @@ export const COMPOSER_PICKERS = {
     notReported: 'Venice price and privacy: not reported',
     /** Venice's note on the uncensored mark. */
     uncensoredHover: 'Uncensored: Venice applies minimal content filtering to this model. The model\'s maker may still filter.',
-  },
-  figures: {
-    label: 'Context and limits',
-    context: (pct: number): string => `${pct}% context`,
-    contextShort: (pct: number): string => `${pct}%`,
-    contextHover: (pct: number): string => `${pct}% of the context window used`,
-    /** ticket 1754: one convention, LEFT, with the window named: "5-hour 35% left \u00b7 resets Thu 03:10". The countdown is in the hover. */
-    plan: (win: string, left: number, clock: string | undefined): string => `${win} ${left}% left${clock ? ` \u00b7 resets ${clock}` : ''}`,
-    planShort: (win: string, left: number): string => `${win} ${left}% left`,
-    planHover: (win: string, left: number, countdown: string | undefined, clock: string | undefined): string => `${win}: ${left}% left${clock ? `, resets ${clock}` : ''}${countdown ? ` (in ${countdown})` : ''}`,
-    planReached: (reset: string | undefined): string => `Limit reached${reset ? ` \u00b7 ${reset}` : ''}`,
-    week: (win: string, left: number, clock: string | undefined): string => `${win} ${left}% left${clock ? ` \u00b7 resets ${clock}` : ''}`,
-    weekShort: (win: string, left: number): string => `${win} ${left}% left`,
-    weekHover: (win: string, left: number, countdown: string | undefined, clock: string | undefined): string => `${win}: ${left}% left${clock ? `, resets ${clock}` : ''}${countdown ? ` (in ${countdown})` : ''}`,
-    /** A figure the harness did not report: named, dimmed, never 0. */
-    notReported: (what: string, cli: string): string => `${what}: not reported by ${cli}`,
-    notReadYet: (what: string): string => `${what}: not read yet`,
-    billedPerToken: 'Billed per token',
-    what: { context: 'Context', plan: 'Plan', week: 'Week' },
-    cardRows: { context: 'Context used', plan: 'Plan left', week: 'Week' },
-    meterAria: (summary: string): string => `Context and limits: ${summary}`,
   },
 } as const;

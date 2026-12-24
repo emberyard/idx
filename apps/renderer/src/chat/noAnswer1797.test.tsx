@@ -8,7 +8,6 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NoAnswerCard } from './NoAnswerCard';
 import { noAnswerOf } from './noAnswer';
-import { queueOf } from './queueOrder';
 
 /**
  * Ticket 1797 (owner, 16 Dec): a working Claude chat with a long cloud-browser step running and 8 links queued under it said "No answer yet.
@@ -74,24 +73,6 @@ describe('ticket 1797 the card', () => {
   it('still shows the line for a delivered message nobody answered', () => {
     renderWithIdx(<NoAnswerCard sessionId="s1" />, { client: createFakeHost({}), state: state([m('u2', 'user', text('and the profiles?'), Date.now() - NO_ANSWER.silentMs - 1_000, { delivered: true })]) });
     expect(screen.getByTestId('no-answer').dataset.noAnswer).toBe('silent');
-  });
-});
-
-describe('ticket 1797 queued to delivered: order, no duplicates, numbering while the line drains', () => {
-  it('each delivery replaces its queued copy, keeps the typed order and the "N of M" line counts down', () => {
-    let list: Message[] = [delivered, thinking, bash, sniffRunning, ...queued];
-    expect(queueOf(list).map((q) => q.id)).toEqual(queued.map((q) => q.id));
-    const at = T + 457_000; // the CLI read them all within 100 ms, 10 ms apart (owner's rows)
-    queued.forEach((q, i) => {
-      const { queued: _q, queuedAs: _a, heldBy: _h, ...rest } = q as Message & { heldBy?: string };
-      list = upsertMessage(list, { ...rest, ts: at + i * 10, delivered: true } as Message);
-      const line = queueOf(list).map((x) => x.id);
-      expect(line).toEqual(queued.slice(i + 1).map((x) => x.id)); // the rest stay in order: 1 of (7 - i) is the next one
-      expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
-    });
-    const users = list.filter((x) => x.role === 'user' && x.id.startsWith('q')).map((x) => x.id);
-    expect(users).toEqual(queued.map((q) => q.id));
-    expect(list.filter((x) => x.role === 'user')).toHaveLength(9);
   });
 });
 

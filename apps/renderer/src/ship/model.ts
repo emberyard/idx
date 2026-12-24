@@ -116,16 +116,6 @@ export function chipWord(pr: PrInfo, checks: readonly PrCheck[]): { hover: strin
   return { hover: C.chip.short.none, short: C.chip.short.none, glyph: null };
 }
 
-/** Card head state (the part of `data-state` that does not depend on git). */
-export type HeadKind = 'changed' | 'large' | 'partly-reverted' | 'undone' | 'unknown';
-export function headKind(f: { files: number; lines: number; reverted: number; undone: boolean; unknown: boolean }): HeadKind {
-  if (f.unknown) return 'unknown';
-  if (f.undone) return 'undone';
-  if (f.reverted > 0) return 'partly-reverted';
-  if (f.files > REVIEW.largeFiles || f.lines > REVIEW.largeLines) return 'large';
-  return 'changed';
-}
-
 /** The two exact commands a push and pull request run (shown before the second press). */
 export function shipCommands(p: { head: string; base: string; title: string; draft: boolean; pushed: boolean }): string[] {
   const q = (s: string): string => `"${s.replace(/(["\\$`])/g, '\\$1')}"`;

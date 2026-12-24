@@ -59,7 +59,7 @@ const lookAt = (path: string): Look => ({ of: path, mode: 'preview', version: nu
 
 const typing = (t: Element | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 /** The control in the chat that opened a file keeps the focus after a click: the arrows go to the file then too. */
-const OPENERS = '[data-sent-file],[data-sent-image],[data-facts-made],[data-detail-chip]';
+const OPENERS = '[data-sent-file],[data-sent-image],[data-made],[data-detail-chip]';
 
 /**
  * tickets 263-266, 1899: one file an agent wrote, edited, sent or named, as large as the panel allows, under one toolbar that is the same for every

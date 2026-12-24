@@ -135,7 +135,7 @@ export function AntigravityStart() {
         {/* ticket 1707: the same row as the message box: +, Mode, the four picker words, the mic; "Open in terminal" stands where Send is. */}
         <StartToolbar onOpen={start} busy={busy} />
       </div>
-      <div className="pt-2"><ContextStrip sessionId={null} /></div>
+      <div className="pt-2"><ContextStrip /></div>
       {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}
       {busy ? <p role="status" className="px-6 pt-2 type-meta text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}
       <p className="px-6 pt-2 type-meta text-muted-foreground">

@@ -318,14 +318,6 @@ export interface Actions {
   resumePaused(sessionId: string, messageId?: string): Promise<boolean>;
   /** ticket 689: Send now on one message already queued with Send (the running step moves to the background; nothing is stopped). */
   promoteQueued(sessionId: string, messageId: string): Promise<boolean>;
-  /** ticket 1407: a message queued behind a one-question card becomes that question's answer (taken back from the queue first, so it is read once). */
-  answerWithQueued(sessionId: string, messageId: string): Promise<boolean>;
-  /**
-   * ticket 340: put the chat's queued messages in `order` (the ids as shown, the wanted order). Only ever called by a person's gesture (buttons,
-   * the handle's keys, drag). Resolves the queue's new ids in order (the agent's own queue gets new ids for messages that moved), or null when
-   * nothing changed or it failed (a toast says why). A message the agent read meanwhile is said so and left where it was.
-   */
-  reorderQueued(sessionId: string, order: readonly string[]): Promise<string[] | null>;
   /** ticket 77: the chat continues here again (its terminal tab closes; the terminal's turns are read back). */
   returnToChat(sessionId: string): Promise<void>;
   /** ticket 77: after a terminal branched the chat, continue the chat's own branch (a new chat). */
@@ -2668,36 +2660,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       return true;
     },
-    async answerWithQueued(sessionId, messageId) {
-      const asked = focusAsk(); // ticket 1882
-      const card = get().permissions[sessionId]?.[0];
-      const q = card && (card.isQuestion === true || card.tool === 'AskUserQuestion') ? parseQuestions(card.input) : [];
-      const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
-      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
-      if (!card || q.length !== 1 || !text || (msg?.parts.some((p) => p.type !== 'text') ?? false) || isChatStopped(get(), sessionId)) { toast({ title: SENDING.blocked.answerFailed, tone: 'warning' }); return false; }
-      let cancelled = false;
-      try {
-        cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
-      } catch (e) {
-        fail(SENDING.blocked.answerFailed)(e);
-        return false;
-      }
-      // Too late: the agent already has the message, so it is not also sent as the answer (never twice).
-      if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
-      set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
-      const only = q[0]!;
-      try {
-        await client.call('session.answerPermission', { sessionId, permissionId: card.id, decision: 'allow', answers: { [only.question]: only.multiSelect ? [text] : text } });
-        clearAnswerDraft(card.id);
-        clearQuestionDrafts(sessionId);
-        return true;
-      } catch {
-        // Answered elsewhere meanwhile, or the chat stopped: the message was already taken back, so its text goes to the message box, never lost.
-        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
-        toast({ title: SENDING.blocked.answerFailed, description: SENDING.blocked.answerBack, tone: 'warning' });
-        return false;
-      }
-    },
     async promoteQueued(sessionId, messageId) {
       try {
         const r = await client.call('session.promoteQueued', { sessionId, messageId });
@@ -2706,16 +2668,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } catch (e) {
         fail(SENDING.queuedNow.failed)(e);
         return false;
-      }
-    },
-    async reorderQueued(sessionId, order) {
-      try {
-        const r = await client.call('session.reorderQueued', { sessionId, order: [...order] });
-        if (r.read.length > 0) toast({ title: SENDING.queue.alreadyRead(r.read.length), tone: 'warning' });
-        return r.order;
-      } catch (e) {
-        fail(SENDING.queue.couldNot)(e);
-        return null;
       }
     },
     async openOutsideChat(chat, opts) {

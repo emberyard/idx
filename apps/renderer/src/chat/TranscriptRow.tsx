@@ -1,7 +1,7 @@
 import { COPY_MESSAGE, UNACTED_TURN, APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { CircleAlert, Ellipsis, X } from 'lucide-react';
-import { memo, useContext, useMemo, useRef, useState } from 'react';
+import { memo, useContext, useMemo, useRef, useState, type ReactElement } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { Button, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, Tooltip, Truncate, useFold, type MenuEntry } from '../ui';
@@ -284,6 +284,11 @@ function PromptMenu({ sessionId, promptId, text, editable, onEdit }: { sessionId
   );
 }
 
+/** A message sent from the phone says so when the pointer rests on it. */
+function PhoneHover({ on, children }: { on: boolean; children: ReactElement<Record<string, unknown>> }) {
+  return on ? <Tooltip bare describe={false} label={PROVENANCE.copy.sentFrom(PROVENANCE.copy.phone)}>{children}</Tooltip> : children;
+}
+
 /**
  * A prompt the agent has read: the bubble and nothing under it. ticket 149: prompts sent back to back (queued while Claude worked, answered
  * together) sit close as one group.
@@ -303,16 +308,18 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
     <div data-reveal-group="" data-user-row data-prompt-id={item.id} className={cn(PROMPT_ROW_CLASS, enter && 'animate-message-in')}>
       <div className={PROMPT_COLUMN_CLASS}>
         {item.agentNote ? <AgentNoteLine note={item.agentNote} /> : null}
-        <div data-bubble data-testid="user-message" className={PROMPT_BUBBLE_CLASS} {...(item.via === 'phone' ? { 'data-origin': item.via, 'aria-description': PROVENANCE.copy.sentFrom(PROVENANCE.copy.phone) } : {})}>
-          {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
-            <>
-              <NotInEarlier><PromptMenu sessionId={sessionId} promptId={item.id} text={item.text} editable={editable} onEdit={() => setEditing(true)} /></NotInEarlier>
-              {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
-              {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={shownText} />}
-              <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
-            </>
-          )}
-        </div>
+        <PhoneHover on={item.via === 'phone'}>
+          <div data-bubble data-testid="user-message" className={PROMPT_BUBBLE_CLASS} {...(item.via === 'phone' ? { 'data-origin': item.via, 'aria-description': PROVENANCE.copy.sentFrom(PROVENANCE.copy.phone) } : {})}>
+            {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
+              <>
+                <NotInEarlier><PromptMenu sessionId={sessionId} promptId={item.id} text={item.text} editable={editable} onEdit={() => setEditing(true)} /></NotInEarlier>
+                {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
+                {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={shownText} />}
+                <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
+              </>
+            )}
+          </div>
+        </PhoneHover>
       </div>
     </div>
   );
