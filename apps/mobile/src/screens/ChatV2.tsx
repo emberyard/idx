@@ -21,6 +21,7 @@ import { ShipCard, useChatPr, useChatResult } from '../chat/ShipCard';
 import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
 import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ToolCard } from '../chat/ToolCard';
+import { useToolOutputCaller } from '../chat/toolOutput';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
@@ -102,6 +103,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [sending, setSending] = useState(false);
   const attach = useAttachments({ call: (m, p) => conn.call(m, { ...p, deviceId: 'self' }), sessionId: id });
   const [attachOpen, setAttachOpen] = useState(false);
+  useToolOutputCaller(conn);
   const pictureCtx = useMemo(() => ({ sessionId: id, call: (p: SessionImageParams) => conn.call('session.image', p) }), [conn, id]);
   // IDX-1884: a chip for a chat this phone's list does not hold asks the Mac once (archived chats too).
   const chatLookup = useMemo(() => ({ key: conn, all: () => conn.call('session.list', { includeArchived: true }) }), [conn]);

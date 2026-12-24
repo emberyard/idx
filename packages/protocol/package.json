@@ -40,6 +40,7 @@
     "./config-phone-find": { "@idx/source": "./src/config-phone-find.ts", "types": "./dist/config-phone-find.d.ts", "default": "./dist/config-phone-find.js" },
     "./config-phone-updates": { "@idx/source": "./src/config-phone-updates.ts", "types": "./dist/config-phone-updates.d.ts", "default": "./dist/config-phone-updates.js" },
     "./config-phone-web": { "@idx/source": "./src/config-phone-web.ts", "types": "./dist/config-phone-web.d.ts", "default": "./dist/config-phone-web.js" },
+    "./config-phone-output": { "@idx/source": "./src/config-phone-output.ts", "types": "./dist/config-phone-output.d.ts", "default": "./dist/config-phone-output.js" },
     "./config-phone-words": { "@idx/source": "./src/config-phone-words.ts", "types": "./dist/config-phone-words.d.ts", "default": "./dist/config-phone-words.js" },
     "./config-home": { "@idx/source": "./src/config-home.ts", "types": "./dist/config-home.d.ts", "default": "./dist/config-home.js" },
     "./config-project-context": { "@idx/source": "./src/config-project-context.ts", "types": "./dist/config-project-context.d.ts", "default": "./dist/config-project-context.js" },

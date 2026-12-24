@@ -5,6 +5,7 @@ export * from './yantra-import.js';
 export * from './trust.js';
 export * from './voice.js';
 export * from './phone-attach.js';
+export * from './phone-output.js';
 export * from './safety.js';
 export * from './project-card.js';
 export * from './sync-check.js';

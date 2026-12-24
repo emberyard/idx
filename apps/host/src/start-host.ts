@@ -128,6 +128,7 @@ import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LinksService } from './links/links-service.js';
 import { VoiceService } from './voice/voice-service.js';
 import { PhoneAttachments, imagePreview } from './phone/attachments.js';
+import { toolOutput } from './phone/tool-output.js';
 import { localTranscriber } from './voice/local-whisper.js';
 import { assemblyaiTranscriber } from './voice/assemblyai.js';
 import { ShipStore } from './git/ship-store.js';
@@ -1691,6 +1692,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   server.handle('phone.attachment.put', (p) => phonePictures.put(p));
   server.handle('session.image', (p) => imagePreview({ storeDir: imageStore, message: (sid, mid) => sessions.messageOf(sid, mid), log }, p));
+  server.handle('session.toolOutput', (p) => toolOutput((sid, mid) => sessions.messageOf(sid, mid), p));
   server.handle('phone.stepUp.start', (p) => phone.startStepUp(p.deviceId, p.action, p.target));
   server.handle('phone.forgetSelf', (p) => phone.forgetSelf(p.deviceId));
   server.handle('phone.alerts.get', (p) => phone.push.get(p.deviceId));
