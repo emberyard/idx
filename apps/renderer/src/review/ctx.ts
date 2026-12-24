@@ -11,6 +11,8 @@ export interface BodyCtx {
   scope: ChangesScope;
   /** Whole chat: nothing is reverted or accepted there. */
   readOnly: boolean;
+  /** ticket 1934: Accept works, Revert is not offered (a diff read from snapshots). */
+  noRevert?: boolean;
   /** Whitespace hidden: hunk indexes differ, so per-hunk Revert and Accept are off. */
   whitespaceHidden: boolean;
   chatFiles: ReadonlySet<string>;

@@ -97,7 +97,8 @@ describe('end of chat suggestions', () => {
       client,
       state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } },
     });
-    expect(await screen.findByTestId('memory-suggestion-sg1')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: APP_MEMORY.copy.toRemember(1) }));
+    expect(screen.getByTestId('memory-suggestion-sg1')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: APP_MEMORY.copy.accept }));
     expect(client.calls.find((c) => c.method === 'memory.decide')?.params).toMatchObject({ sessionId: 's1', accept: ['sg1'], reject: [], scope: 'project' });
   });
