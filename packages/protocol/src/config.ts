@@ -14432,9 +14432,9 @@ export const OBSERVABILITY = {
       older: (name: string, n: string) => `${name} (older, ${n})`,
     },
   },
-  /** Per-day aggregates in the host database; never content. */
+  /** Per-day aggregates in the host database; never content. Ten years: a few small rows a day, kept for looking back. */
   metrics: {
-    retentionDays: 90,
+    retentionDays: 3650,
     weekDays: 7,
     /** Tool and model names are stored as keys; anything else (or longer) becomes `other`. */
     namePattern: /^[A-Za-z0-9._:@/-]{1,80}$/,
