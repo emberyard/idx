@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { agentLineFor, bypassFlag, freshReadAccount, has, imagePreviewParams, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutgoingMessage, type OutPicture, type SessionImageParams } from '@idx/phone-core';
+import { agentLineFor, bypassFlag, freshReadAccount, has, imagePreviewParams, lastSentByPerson, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutgoingMessage, type OutPicture, type SessionImageParams } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -162,7 +162,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   /** The last message again, its pictures with it. When a picture cannot be read back nothing is sent: the agent would answer to half a message. */
   const retry = useCallback(() => {
     if (retryBusy.current) return;
-    const last = useApp.getState().chats[id]?.messages.findLast((m) => m.role === 'user' && !m.queued);
+    const last = lastSentByPerson(useApp.getState().chats[id]?.messages ?? []);
     if (!last) return;
     const text = last.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
     retryBusy.current = true;
@@ -177,7 +177,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
           await file.write(got.data, { encoding: 'base64' });
           pictures.push({ uri: file.uri });
         }
-        const r = sendMessage(id, { text, pictures });
+        const r = sendMessage(id, { text, pictures, once: true });
         if (!r.ok && r.message) setError(r.message);
       } catch {
         setError(W.picturesGone);
@@ -188,7 +188,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
     })();
   }, [conn, id]);
   const askFix = useCallback(() => {
-    const r = sendMessage(id, { text: C.askFixText });
+    const r = sendMessage(id, { text: C.askFixText, once: true });
     setError(r.ok ? null : r.message || null);
   }, [id]);
   const box = useRef<ChatBoxApi | null>(null);

@@ -96,7 +96,7 @@ export function taskLabel(p: { purpose?: string | undefined; description?: strin
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
 export type ThreadItem =
-  | { key: string; kind: 'user'; text: string; /** IDX-1166: line comments this message carries, and the note put in front of it after a revert. */ comments?: { label: string; items: readonly PhoneReviewComment[] }; agentNote?: { label: string; note: string }; files?: readonly { name: string; mark?: string }[]; /** IDX-1113: the pictures the message carries, shown from the Mac's preview. */ pictures?: readonly { index: number; name: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true; /** Still waiting to send. Painted after the live step. */ queued?: true; /** ticket 1878: never read; stays in its place with its actions. */ paused?: { reason: string; resumeAt?: number | undefined } }
+  | { key: string; kind: 'user'; text: string; /** IDX-1166: line comments this message carries, and the note put in front of it after a revert. */ comments?: { label: string; items: readonly PhoneReviewComment[] }; agentNote?: { label: string; note: string }; files?: readonly { name: string; mark?: string }[]; /** IDX-1113: the pictures the message carries, shown from the Mac's preview. */ pictures?: readonly { index: number; name: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true; /** Still waiting to send. Painted after the live step. */ queued?: true; /** ticket 1956: who holds it while it waits. */ heldBy?: 'cli' | 'host'; /** ticket 1878: never read; stays in its place with its actions. */ paused?: { reason: string; resumeAt?: number | undefined } }
   | { key: string; kind: 'agent'; pieces: RowPiece[] }
   | { key: string; kind: 'stream'; text: string }
   | { key: string; kind: 'working' };
@@ -119,6 +119,10 @@ export function continuePieceKey(items: readonly ThreadItem[], ready: boolean): 
  * the step that started it, with its state and result.
  */
 export const mainRows = <M extends Pick<Message, 'parentToolUseId'>>(messages: readonly M[]): M[] => messages.filter((m) => m.parentToolUseId === undefined);
+
+/** Ticket 1961: what Retry sends again: the person's newest message that the agent was given. A queued or paused one still waits to be sent. */
+export const lastSentByPerson = <M extends Pick<Message, 'role' | 'queued' | 'paused' | 'parentToolUseId'>>(messages: readonly M[]): M | undefined =>
+  mainRows(messages).findLast((m) => m.role === 'user' && !m.queued && !m.paused);
 
 /** The rows a virtualised thread paints. Tool-result messages are skipped (they live on the step). */
 const userRow = new WeakMap<Message, ThreadItem>();
@@ -158,7 +162,7 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
       const comments = reviewCommentsOf(m);
       const agentNote = agentNoteOf(m);
       if (text || files.length > 0 || pictures.length > 0 || note?.type === 'notice' || agentNote) {
-        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(comments ? { comments } : {}), ...(agentNote ? { agentNote } : {}), ...(files.length > 0 ? { files } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}), ...(m.queued ? { queued: true as const } : {}), ...(m.paused ? { paused: m.paused } : {}) };
+        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(comments ? { comments } : {}), ...(agentNote ? { agentNote } : {}), ...(files.length > 0 ? { files } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}), ...(m.queued ? { queued: true as const, ...(m.heldBy ? { heldBy: m.heldBy } : {}) } : {}), ...(m.paused ? { paused: m.paused } : {}) };
         userRow.set(m, item);
         items.push(item);
       }

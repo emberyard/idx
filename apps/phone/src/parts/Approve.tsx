@@ -111,6 +111,13 @@ const pendingAllows = createPendingAllows((item) => {
   allowSender(item);
 });
 
+/** Ticket 1961: an Allow dropped inside its Undo time never went: the card says so and offers Try again. */
+function dropArmedAllows(): void {
+  for (const item of pendingAllows.list()) markAnswerUnsent(item.requestId, { decision: 'allow' });
+  pendingAllows.dropAll();
+  bumpAllows();
+}
+
 export function setAllowSender(send: (item: AllowSend) => void): void {
   allowSender = send;
 }
@@ -186,7 +193,7 @@ export function PendingAllowToasts({ host = false, only }: { host?: boolean; onl
     if (!host) return undefined;
     addAllowHost(1);
     const tick = setInterval(() => { if (pendingAllows.list().length > 0) bumpAllows(); }, ALLOW_ALL_SAFE.tickMs);
-    const hide = () => { pendingAllows.dropAll(); bumpAllows(); };
+    const hide = () => dropArmedAllows();
     window.addEventListener('pagehide', hide);
     return () => {
       addAllowHost(-1);
@@ -225,7 +232,7 @@ export function PendingAllowHost() {
     });
   }, [conn]);
   useEffect(() => {
-    if (prev.current === 'online' && state !== 'online') { pendingAllows.dropAll(); bumpAllows(); }
+    if (prev.current === 'online' && state !== 'online') dropArmedAllows();
     prev.current = state;
   }, [state]);
   return <PendingAllowToasts host />;

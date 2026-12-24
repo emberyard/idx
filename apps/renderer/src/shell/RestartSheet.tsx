@@ -5,7 +5,7 @@ import { preload } from '../host/preload';
 import { useClientOr, useIdxStoreOr } from '../store/context';
 import { restartFacts } from './restartFacts';
 import { Button, Loader, Popover } from '../ui';
-import { checkChats, closeSheet, disarmUpdate, keepsRunning, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
+import { checkChats, closeSheet, keepsRunning, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
 
 const S = UPDATE_RESTART_SHEET;
 
@@ -17,8 +17,8 @@ async function installNow(): Promise<void> {
 
 /**
  * ticket 1558: what "Restart to Update" opens. It is on screen in the same frame as the click ("Checking chats…"), then lists the chats that are
- * working or waiting. Cancel has the focus and is the answer to Esc; nothing here installs by itself except "Update when they finish", which the
- * person armed with a click and can cancel. Mounted once per window.
+ * working or waiting. Cancel has the focus and is the answer to Esc; nothing here installs by itself. ("When they finish" is held in main.)
+ * Mounted once per window.
  */
 export function RestartSheet() {
   const client = useClientOr();
@@ -50,29 +50,9 @@ export function RestartSheet() {
     return () => { live = false; };
   }, [asking, s.run, client]);
 
-  // "Update when they finish": ask the host again and again; install only on a clear "nobody working, nobody waiting". No answer keeps waiting.
-  useEffect(() => {
-    if (!s.armed || !client) return;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async (): Promise<void> => {
-      // ticket 1926: only a chat's work holds it. A terminal or `!` command may never end; the card says it will stop.
-      const chats = (await checkChats(client))?.filter((c) => !c.command) ?? null;
-      if (!live) return;
-      if (chats !== null && chats.length === 0) {
-        disarmUpdate();
-        try { await preload().update.install({ confirmed: true }); } catch { /* the update stays ready; the button offers it again */ }
-        return;
-      }
-      timer = setTimeout(() => { void tick(); }, chats === null ? S.armedRetryMs : S.armedPollMs);
-    };
-    void tick();
-    return () => { live = false; clearTimeout(timer); };
-  }, [s.armed, client]);
-
   const open = s.stage !== 'closed' && !s.inCard;
   return (
-    <Popover open={open} onOpenChange={(o) => { if (!o) closeSheet(); }} anchorRef={anchor} label={S.label} side="bottom" align="end" focus={s.quiet ? 'stay' : 'in'} initialFocusRef={cancel} className="w-96 max-w-[calc(100vw-1rem)]">
+    <Popover open={open} onOpenChange={(o) => { if (!o) closeSheet(); }} anchorRef={anchor} label={S.label} side="bottom" align="end" initialFocusRef={cancel} className="w-96 max-w-[calc(100vw-1rem)]">
       <div className="p-3"><RestartQuestion cancelRef={cancel} /></div>
     </Popover>
   );
@@ -110,7 +90,7 @@ export function RestartQuestion({ cancelRef }: { cancelRef?: RefObject<HTMLButto
           </ul>
           {jobsUnnamed ? <p data-testid="restart-sheet-jobs" className="type-meta text-muted-foreground">{S.jobsStop(s.jobsStop)}</p> : null}
           {s.keeps.length > 0 ? <p data-testid="restart-sheet-keeps" className="type-meta text-muted-foreground">{QUIT_GUARD.keepsRunning(s.keeps.length)}</p> : null}
-          {s.chats.some((c) => !c.waiting && !c.cut && !c.scheduled && !c.command && c.after === 'stops') ? <p data-testid="restart-sheet-after" className="type-meta text-muted-foreground">{S.afterOff}</p> : null}
+          {s.chats.some((c) => !c.waiting && !c.cut && !c.scheduled && !c.due && !c.command && c.after === 'stops') ? <p data-testid="restart-sheet-after" className="type-meta text-muted-foreground">{S.afterOff}</p> : null}
         </>
       ) : null}
       {s.stage === 'unknown' ? (

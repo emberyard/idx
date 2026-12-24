@@ -64,7 +64,6 @@ export function forgetHost(store: IdxStore): void {
     profiles: [],
     views: {},
     terminals: {},
-    queued: {},
     view: 'home',
     boot: LOADING,
     connection: 'connecting',

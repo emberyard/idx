@@ -22,10 +22,11 @@ interface ReviewState {
   going: string | null;
   /** ticket 1931: the person is going through results they started from the Inbox: only then does the bar show. */
   walking: boolean;
+  unsent: readonly string[];
   /** A result just opened from the list: the chat shows its last request at the top once. */
   landing: { sessionId: string; nonce: number } | null;
 }
-export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, later: [], going: null, walking: false, landing: null }));
+export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, later: [], going: null, walking: false, unsent: [], landing: null }));
 
 type Facts = Pick<IdxState, 'sessions' | 'projects' | 'attention' | 'permissions' | 'pendingArchive' | 'snoozes'>;
 const NONE: { has(id: string): boolean } = { has: () => false };
@@ -64,6 +65,19 @@ export function nextReview(rows: readonly ReviewRow[], held: ReviewState['held']
 export function landOn(sessionId: string): void {
   useReview.setState((r) => ({ landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } }));
 }
+
+/** A result opened from outside (a notification, the Dock): its arrival does not start the count over. */
+export function keepWalk(sessionId: string): void {
+  if (useReview.getState().held?.sessionId !== sessionId) useReview.setState({ going: sessionId });
+}
+
+/** ticket 1960: the chats whose box holds words or files not sent yet (written by the message box). */
+export function noteUnsent(sessionId: string, unsent: boolean): void {
+  useReview.setState((r) => ({ unsent: unsent ? [...r.unsent.filter((x) => x !== sessionId), sessionId] : r.unsent.filter((x) => x !== sessionId) }));
+}
+
+/** The bar asks the chat's message box to send what it holds and move on. */
+export const SEND_NEXT_EVENT = 'idx:review-send';
 
 /** The chat in front changed (or its unread mark did). */
 export function noteFront(front: string | null, unreadAt: number | null): void {

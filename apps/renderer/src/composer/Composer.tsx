@@ -37,6 +37,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate } from '../ui';
 import { isQuickChat } from '../store/selectors';
+import { noteUnsent, SEND_NEXT_EVENT } from '../work/review';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
@@ -45,6 +46,7 @@ import { loadAttachments, saveAttachments, useAttachments } from './attachments'
 import { useBranchBadge } from '../chat/branchBadge';
 import { useHeldSend } from './useHeldSend';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
+import { withWords } from '../attachments/draftInsert';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
@@ -304,7 +306,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     wasPending.current = pending;
   }, [pending, focused]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
-  const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES) : 0));
+  const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES, s.sessions[sessionId]?.kind) : 0));
   const requestStop = useRequestStop();
   const sessionActions = useSessionActions();
   const askStop = useStopNow();
@@ -402,13 +404,15 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const addAttachments = att.add;
   useEffect(() => {
     const on = (e: Event) => {
-      const d = (e as CustomEvent<{ key: string; attachments: SavedAttachment[] }>).detail;
+      const d = (e as CustomEvent<{ key: string; attachments: SavedAttachment[]; text?: string }>).detail;
       if (d.key !== draftKey.current) return;
       addAttachments(loadAttachments(d.attachments));
+      const words = d.text; // ticket 1962: asked from a popped-out window
+      if (words) editText((t) => withWords(t, words));
     };
     window.addEventListener(ATTACH_MOVE.draftEvent, on);
     return () => window.removeEventListener(ATTACH_MOVE.draftEvent, on);
-  }, [addAttachments]);
+  }, [addAttachments, editText]);
   useEffect(() => () => {
     const k = draftKey.current;
     const value = encodeBox(shellRef.current, textRef.current);
@@ -814,6 +818,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   /** ticket 1879: send and start the next chat (the key, and its row in the command list). */
   const sendAndNew = () => void submit(midTurn ? 'queue' : 'send', false, false, true);
   useShortcuts({ 'composer.sendAndNew': sendAndNew }, focused);
+  // ticket 1960: the review bar knows the box holds something, and its "Send, next" sends it from here.
+  const unsent = !shell && (text.trim() !== '' || att.items.length > 0);
+  useEffect(() => {
+    if (!sessionId || !unsent) return undefined;
+    noteUnsent(sessionId, true);
+    return () => noteUnsent(sessionId, false);
+  }, [sessionId, unsent]);
+  const sendNext = useRef(sendAndNew);
+  sendNext.current = sendAndNew;
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail !== sessionId) return; e.stopImmediatePropagation(); /* one box sends, once */ sendNext.current(); };
+    window.addEventListener(SEND_NEXT_EVENT, on);
+    return () => window.removeEventListener(SEND_NEXT_EVENT, on);
+  }, [sessionId]);
 
   /** ticket 199: a question with exactly one question can take the typed text as its answer. */
   const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;

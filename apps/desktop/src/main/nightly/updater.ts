@@ -53,6 +53,7 @@ export function createNightlyUpdater(d: NightlyUpdaterDeps) {
 
   return {
     getStatus,
+    canInstall: (): boolean => ready() !== null,
     checkNow,
     check: (): void => { checkNow(); },
     // IDX-1636: the click is logged; `confirmed` = the window's own guard already asked (no native box); a script that cannot start is shown on the card, never silent.

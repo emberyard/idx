@@ -17,6 +17,10 @@ export const PANES_DRIVE = {
   help: "Open a page in this project's browser, go back or forward, reload, read the visible text, click an element, or type into a field. The page loads in the background and never comes forward by itself. Click and type need a CSS selector.",
   waitMs: 8_000,
   pollMs: 50,
+  /** ticket 1962: how long a page is given to load before the call goes on. Well under `waitMs`, which the host is timing. */
+  settleMs: 5_000,
+  /** ticket 1962: after this long nothing is clicked or typed any more, so an action never happens after the agent was told it failed. */
+  actByMs: 7_000,
   /** Isolated world for the read, click and type scripts. Not the page's own JavaScript, and not the annotate world. */
   worldId: 917,
   urlMax: 2_000,
@@ -41,6 +45,9 @@ export const PANES_DRIVE = {
     notField: 'That element is not a text field.',
     noAnswer: 'The page did not answer.',
     timedOut: 'The browser did not answer in time.',
+    stillLoading: 'The page is still loading.',
+    tooSlow: 'The page is still loading. Nothing was clicked or typed.',
+    unsure: 'The page did not answer in time. It may have acted. Read the page before trying again.',
   },
 } as const;
 

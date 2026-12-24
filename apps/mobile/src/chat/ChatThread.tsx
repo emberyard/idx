@@ -120,6 +120,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const before = useRef<ReadonlyMap<string, ChatRow>>(new Map());
   const asks = first !== undefined;
   // Some agents write the raw error as their last words: the failed line says it plainly, once.
+  const kind = useApp((x) => x.sessions[id]?.kind);
   const stopRaw = useApp((x) => (failed ? x.sessions[id]?.lastError : undefined)) ?? '';
   const { rows, live, failedWith } = useMemo(() => {
     const partial = new Set(messages.flatMap((m) => (m.partial ? [m.id] : [])));
@@ -483,7 +484,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const footer = (
     <View>
       {above.map(bubble)}
-      <QueuedRows items={waiting} off={off} onNow={working ? sendNow : undefined} onEdit={edit} onRemove={remove} />
+      <QueuedRows items={waiting} kind={kind} off={off} onNow={working ? sendNow : undefined} onEdit={edit} onRemove={remove} />
       {below.map(bubble)}
       {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
     </View>

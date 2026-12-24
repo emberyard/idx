@@ -82,6 +82,9 @@ export class ApprovalService {
   readonly #focus = new Map<string, { focused: boolean; sessionId: string | null }>();
   readonly #timers = new Map<string, unknown>();
   readonly #awayTimers = new Map<string, unknown>();
+  /** When a paired phone last read or acted on a chat: the person is on it there, so Answer for me waits again. */
+  readonly #phoneLooked = new Map<string, number>();
+  phoneLooked(sessionId: string): void { this.#phoneLooked.set(sessionId, this.d.now()); }
   readonly #t: NonNullable<ApprovalDeps['timers']>;
 
   constructor(private readonly d: ApprovalDeps) {
@@ -123,6 +126,10 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info || !(this.d.awayAllowed?.(info.projectId) ?? false)) return; // switched off (or the chat is gone) while it waited
     if (!this.away()) { this.#awayTimer(sessionId, permission, kind, AWAY_ANSWER.recheckMs); return; }
+    // Opened on the phone: the whole wait starts again from the phone's last look.
+    const wait = (this.d.settings.get().approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes) * AWAY_ANSWER.minuteMs;
+    const left = (this.#phoneLooked.get(sessionId) ?? -Infinity) + wait - this.d.now();
+    if (left > 0) { this.#awayTimer(sessionId, permission, kind, left); return; }
     const a = awayAnswers(permission.input);
     const pick = a ? { extra: { answers: a.answers }, what: a.what } : null;
     if (!pick || !this.d.answerAway) return;
@@ -354,6 +361,14 @@ export class ApprovalService {
     const offered = add(s.approvalBypassOffered ?? {}, projectId, key);
     // Called as a method: SettingsService.set reads `this`.
     this.d.settings.set({ approvalBypassOffered: offered, ...(accept ? { approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key) } : {}) });
+  }
+
+  /** ticket 1956: may an "Always allow" answer this one? Not in Bypass (what reaches a card there is held), not held, not high risk. */
+  mayRepeat(sessionId: string, tool: string, input: unknown): boolean {
+    const info = this.d.session(sessionId);
+    if (!info || info.mode === 'bypass') return false;
+    if (this.#shipHold(sessionId, tool, input) !== null || this.#selfKill(tool, input, sessionId) !== null) return false;
+    return this.judge(tool, input, info.cwd).level !== 'serious';
   }
 
   plan(sessionId: string, permission: { id: string; tool: string; input: unknown; autoModeUnchecked?: boolean | undefined }): { autoAllowAt?: number } {

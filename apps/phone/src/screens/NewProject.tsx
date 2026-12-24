@@ -42,7 +42,7 @@ export function NewProject() {
     try {
       const p = await make();
       onProject(p);
-      go({ name: 'project', id: p.id }, true);
+      go({ name: 'new-chat', projectId: p.id }, true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);

@@ -215,7 +215,7 @@ describe('approvals: no write without an IDX approval', () => {
       second = server.commandApproval('c2', 'rm -rf build')
     })
     await until('first card', () => ev.permissions.length === 1)
-    expect(ev.permissions[0]).toMatchObject({ tool: 'Bash', input: { command: 'git status' }, toolUseId: 'c1', allowAlways: false, isQuestion: false })
+    expect(ev.permissions[0]).toMatchObject({ tool: 'Bash', input: { command: 'git status' }, toolUseId: 'c1', allowAlways: true, isQuestion: false })
     expect(d.status).toBe('needs_you')
     expect(answered(server)).toEqual([]) // nothing answered until the person does
     d.answerPermission(ev.permissions[0]!.id, { decision: 'allow' })
@@ -227,12 +227,12 @@ describe('approvals: no write without an IDX approval', () => {
     expect(JSON.stringify(server.received)).not.toContain('applyNetworkPolicyAmendment')
   })
 
-  it('"Always" is not offered, and an Always answer is a plain accept (never acceptForSession: Codex would stop asking)', async () => {
+  it('"Always" is offered (the host remembers it), and an Always answer is a plain accept (never acceptForSession: Codex would stop asking)', async () => {
     const { server, d, ev } = make()
     await start(d)
     await turn(d, server, async (id) => { server.turnStarted(id); void server.commandApproval('c1', 'npm test') })
     await until('card', () => ev.permissions.length === 1)
-    expect(ev.permissions[0]!.allowAlways).toBe(false)
+    expect(ev.permissions[0]!.allowAlways).toBe(true)
     d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
     await until('answer', () => answered(server).length === 1)
     expect(answered(server)[0]).toEqual({ decision: 'accept' })

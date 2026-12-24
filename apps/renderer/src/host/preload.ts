@@ -36,7 +36,7 @@ export type UpdateStatus =
   /** `skipped`: the user chose "Skip this version"; `checking`: a user check is running; `error`: it failed (this update is still ready). */
   /** `notes`: the update's one or two headline changes, shown before restarting. */
   /** `applyError`: Restart was clicked but the update did not install (Nightly); the reason in plain words. */
-  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string; restartOnly?: boolean; /** ticket 1838: working chats keep running through this restart. */ keepsChats?: boolean }
+  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string; restartOnly?: boolean; /** ticket 1838: working chats keep running through this restart. */ keepsChats?: boolean; /** ticket 1958: "When they finish" was chosen. */ waiting?: boolean; /** ticket 1958: the app is being replaced now. */ installing?: boolean; /** ticket 1958: what "When they finish" still waits for. */ why?: string }
   | { state: 'error'; message: string; version?: string; failedAt?: number };
 
 /** ticket 731: `seq` / `rev` come from main on a pushed state; `rev` / `seenSeq` go to main on a change (see store/adoptEcho.ts). */
@@ -254,6 +254,8 @@ export interface IdxPreload {
     check(): Promise<void>;
     /** Resolves when the restart was declined (chats running) or failed; on success the app quits first. */
     install(opts?: { confirmed: true }): Promise<void>;
+    /** ticket 1958: "When they finish" (true) or its Cancel (false); main holds it and reports `waiting`. */
+    arm(on: boolean): Promise<void>;
     /** ticket 226: "Skip this version": the ready update stops asking until an even newer one appears. */
     skip(): Promise<void>;
     /** the status right now (a window opened after the download must still offer "Restart to update"). */
@@ -283,8 +285,8 @@ export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
     case 'current': return { state: 'none', version: s.version, checkedAt: s.checkedAt };
     case 'available': return { state: 'available', version: s.version, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
     case 'downloading': return { state: 'downloading', version: s.version, percent: s.percent, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
-    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.keepsChats ? { keepsChats: true } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }), ...(s.applyError ? { applyError: s.applyError } : {}), ...(s.restartOnly ? { restartOnly: true } : {}) };
-    case 'installing': return { state: 'ready', version: s.version };
+    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.keepsChats ? { keepsChats: true } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }), ...(s.applyError ? { applyError: s.applyError } : {}), ...(s.restartOnly ? { restartOnly: true } : {}), ...(s.waiting ? { waiting: true } : {}), ...(s.why ? { why: s.why } : {}) };
+    case 'installing': return { state: 'ready', version: s.version, installing: true };
     case 'error': return { state: 'error', message: s.message, ...(s.version === undefined ? {} : { version: s.version }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }) };
   }
 }
@@ -456,6 +458,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     update: {
       check: () => b.update.check(),
       install: (opts) => b.update.install(opts),
+      arm: (on) => b.update.arm(on),
       skip: () => b.update.skip(),
       getStatus: async () => updateFromBridge(await b.update.getStatus()),
       onStatus: (cb) => b.update.onStatus((s) => cb(updateFromBridge(s))),

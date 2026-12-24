@@ -1,10 +1,11 @@
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
+import { dueSchedules, scheduleTitle } from '@idx/protocol/config-schedules';
 import { jobsARestartCuts, keepsRunningLabels, restartCuts, type RunItem } from '@idx/protocol/run-watch';
 import type { KeepAwakeWork } from '@idx/protocol/config';
 import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
-import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
+import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName, type ScheduleItem } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
@@ -86,6 +87,10 @@ export interface HostApi {
   /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
   /** `scheduled` (IDX-1885): also name chats that only hold a scheduled job. The quit and restart dialogs ask for it. */
   activeChatLabels(opts?: { scheduled?: boolean }): Promise<string[]>;
+  /** IDX-1958: terminal and "!" commands a restart would end (`restart.preview`). */
+  commandTitles(): Promise<string[]>;
+  /** IDX-1958: titles of the app's own schedules due soon; `oneOff` = only the ones that run once. */
+  dueScheduleTitles(opts?: { oneOff?: boolean }): Promise<string[]>;
   /** ticket 1863: of the tracked background jobs, how many a restart would cut (detached ones keep running). */
   cutJobCount(tracked: number): Promise<number>;
   /** IDX-422: ask the host to write the run-state snapshot (marks every working or waiting chat) just before quit / restart. */
@@ -487,6 +492,17 @@ export class HostConnection implements HostApi {
    * with helpers or background jobs still running. The quit guard and the updater both ask this one answer. A failed or empty-shaped answer from the
    * host's running list throws, so the callers read it as "could not check", never as "nothing is running". A Run watch that is switched Off adds nothing.
    */
+  async dueScheduleTitles(opts: { oneOff?: boolean } = {}): Promise<string[]> {
+    const answer = await this.call('schedules.list', {});
+    if (!isObj(answer) || !Array.isArray(answer['items'])) throw new Error('schedules.list gave no list');
+    const items = answer['items'] as ScheduleItem[];
+    return dueSchedules(items, Date.now()).filter((i) => opts.oneOff !== true || i.cadence.kind === 'once').map((i) => scheduleTitle(i.prompt));
+  }
+  async commandTitles(): Promise<string[]> {
+    const r = await this.call('restart.preview', {});
+    if (!isObj(r) || !Array.isArray(r['commands'])) throw new Error('restart.preview gave no list');
+    return r['commands'].flatMap((c) => (isObj(c) && typeof c['command'] === 'string' ? [c['command']] : []));
+  }
   async activeChatLabels(opts: { scheduled?: boolean } = {}): Promise<string[]> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     const run = await this.call('running.list', {});

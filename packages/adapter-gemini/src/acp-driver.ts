@@ -8,7 +8,6 @@ import { resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/p
 import { buildBundle } from '@idx/protocol/send-bundle'
 import { ACP_TURN, CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS, refusalMessage, safeModelId } from '@idx/protocol/config'
 import { agentPathInside } from '@idx/protocol/safe-path'
-import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -98,7 +97,7 @@ interface Turn {
    */
   ambient?: { silent: boolean; timer: ReturnType<typeof setTimeout> | undefined; resolve: () => void } | undefined
 }
-interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; resolve(o: AcpPermissionOutcome): void }
 
 /**
  * IDX-38: Gemini CLI over the Agent Client Protocol (`gemini --acp`). Implements the shared SessionDriver contract,
@@ -144,10 +143,8 @@ export class GeminiAcpDriver implements SessionDriver {
   /** IDX-238: the tools of the turn that just ended, so a late `tool_call_update` still finds its call. */
   #prevTools = new Map<string, AcpToolCall>()
   /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
-  /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
-  #alwaysAllowed = new AlwaysAllowMemory()
   #shipHold: ((tool: string, input: unknown) => string | null) | undefined
-  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from an auto-approve rule. */
   setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
   #shipHeld(tool: string, input: unknown): boolean {
     if (!this.#shipHold) return false
@@ -242,7 +239,6 @@ export class GeminiAcpDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.remember(p.tool, p.command)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -528,7 +524,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+    if (!this.#shipHeld(name, input) && (this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
       // IDX-1417: emulated Accept edits (untrusted folder) covers edits inside the chat folder only, like the other ACP drivers.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
@@ -539,7 +535,7 @@ export class GeminiAcpDriver implements SessionDriver {
       allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, tool, command, resolve })
+      this.#permissions.set(id, { options: req.options, resolve })
       this.events.emit('permission', permission)
       // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
       if (this.#permissions.has(id)) this.#setStatus('needs_you')

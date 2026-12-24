@@ -153,7 +153,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   // ticket 1328: the card title uses the card's width: the full first message when the short name was cut, two lines before it is cut here.
   const label = sessionLabel(session);
   const cardTitle = session.titleFull && /(…|\.\.\.)$/.test(label) ? session.titleFull : label;
-  const stated = waiting.attention?.summary ?? plainStop(session.lastError);
+  const stated = waiting.attention?.summary ?? (session.restartInterrupt?.held === 'terminal' ? HOME_PAGE.copy.list.askTerminal : plainStop(session.lastError));
   // A failed background job that needs the person has its own three choices (the item carries the job it is about).
   const failedJob = kind === 'error' ? waiting.attention?.jobId : undefined;
   const jobActs = useJobFailureActions(sessionId, failedJob ?? '', waiting.attention?.jobName ?? stated);
@@ -234,7 +234,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
             </div>
           )}
           {limitStop ? <LimitLine sessionId={sessionId} lastError={session.lastError} /> : (kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className="line-clamp-2 text-sm text-foreground">{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
-          {kind === 'terminal' && waiting.cause === 'question' ? (
+          {kind === 'terminal' && waiting.cause === 'question' && !session.handoff ? (
             <div className="mt-1 flex items-center gap-2">
               <Input data-testid="inbox-reply" aria-label="Reply" placeholder="Reply…" value={reply} size="sm" className="min-w-0 flex-1"
                 onChange={(e) => setReply(e.target.value)}

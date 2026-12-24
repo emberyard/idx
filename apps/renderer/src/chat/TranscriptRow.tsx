@@ -142,7 +142,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     : item.queuedAs === 'now' ? words.state.sentNow
     : waitingStep !== null ? QUEUED_WORD
     : words.state.sent;
-  const why = waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)} ${SENDING.state.waitingStepHint}` : waitingCard ? '' : words.whyQueued;
+  const why = waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)} ${words.noNow === undefined ? SENDING.state.waitingStepHint : ''}` : waitingCard ? '' : words.whyQueued;
   const title = [state === QUEUED_WORD ? '' : state, why].filter(Boolean).join('\n');
   const sendNow = () => {
     setBusy(true);
@@ -165,7 +165,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       </div>
       <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
         <span data-reveal="" className="flex items-center gap-1 transition-quick">
-          {behindCard || waitingStep !== null ? (
+          {behindCard || (waitingStep !== null && words.noNow === undefined) ? (
             <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{behindCard ? (questionCard ? SENDING.blocked.dontAnswer : SENDING.blocked.skipCard) : SENDING.queuedNow.label}</Button></Tooltip>
           ) : null}
           {words.withdrawable || item.heldBy === 'host' ? (
