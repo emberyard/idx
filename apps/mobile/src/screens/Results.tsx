@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { cardsFromResults, unreadIds, type Connection, type ResultCard } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { back, go, useApp } from '../store';
 import { SPACE } from '../theme';
 import { ConnectionLine, Screen, ago } from '../ui';
@@ -21,6 +22,7 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const online = useApp((x) => x.conn === 'online');
+  const native = useApp((x) => x.nativeChrome);
   const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
   const finished = useMemo(() => Object.values(sessions)
     .filter((x) => !x.archived && x.kind !== 'shell' && x.status !== 'working')
@@ -58,12 +60,12 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
   const shown = finished.filter((x) => cards[x.id]);
   const projectOf = (pid: string) => projects.find((p) => p.id === pid);
   return (
-    <Screen testID="screen-results">
-      <NavBar title={N.results} onBack={back} backLabel={A.back} />
-      <ConnectionLine />
-      <ScrollView ref={viewport} testID="results-list" contentContainerStyle={st.list}
+    <Screen testID="screen-results" edges={native ? ['left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+      {native ? null : <NavBar title={N.results} onBack={back} backLabel={A.back} />}
+      <ScrollView ref={viewport} testID="results-list" contentContainerStyle={st.list} contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}>
-        {shown.length === 0 && failed ? <EmptyState title={N.resultsFailed} hint={N.resultsFailedHint} testID="results-error" />
+        <ConnectionLine />
+        {shown.length === 0 && failed ? <EmptyState title={N.resultsFailed} hint={N.resultsFailedHint} actionLabel={PHONE_INBOX.result.retry} onAction={() => void load()} testID="results-error" />
           : shown.length === 0 && !loaded && online && finished.length > 0 ? <Skeleton testID="results-loading" rows={4} />
           : shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
           <Section first>
@@ -74,7 +76,7 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
               const isNew = unread.has(x.id);
               return (
                 <Row key={x.id} testID={`result-${x.id}`} first={i === 0} kind={x.kind} eyebrow={p && !p.quick ? p.name : GLOSSARY.noProject} age={ago(card.at)}
-                  title={x.title || GLOSSARY.newChat} strong={isNew} detailLines={4}
+                  title={x.title || GLOSSARY.newChat} strong={isNew} detailLines={PHONE_INBOX.resultLines}
                   flag={isNew ? A.newReply : undefined} detail={[card.summary ?? N.summaryMissing, files].filter(Boolean).join('\n')} onPress={() => go({ name: 'result', id: x.id })} />
               );
             })}

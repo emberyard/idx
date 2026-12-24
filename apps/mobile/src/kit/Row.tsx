@@ -1,7 +1,7 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { limitTone, limitWords } from './LimitBar';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
@@ -10,6 +10,7 @@ import { MenuSheet, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
 import { Badge } from './Chip';
 import { Loader } from './Surfaces';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { useProbe } from '../probe';
 
 /**
@@ -22,6 +23,8 @@ export type RowVariant = (typeof ROW_VARIANTS)[number];
 export const ROW_SIZES = { md: 56, lg: 64 } as const;
 /** The status column before a chat title (a spinner, a dot). */
 const LEAD = SPACE.lg;
+/** The agent mark's column on a chat row. */
+const MARK_COL = SPACE.lg + SPACE.xs;
 
 /** One breath of the working rail, in and out (ms). */
 const BREATH_MS = 2400;
@@ -93,6 +96,8 @@ export interface RowProps {
  */
 export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu, icon, gauge, macLine }: RowProps) {
   const { c } = useTheme();
+  // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
+  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
   // IDX-1256: one status mark per row, in a fixed 16 pt column before the title: working spins, needs you and failed are dots in
   // their status colour, an unread reply is a dot in the link blue. Done and idle draw nothing.
@@ -149,19 +154,26 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
       {trailing}
     </>
   );
-  // IDX-1113 look pass (phone drawing): a chat row is the agent's mark (20 pt), the title (17, medium), ONE status line (14, coloured only for state) and the state at
-  // the far right (amber dot with a halo, red dot, the spinner, or nothing). No card, no divider, no rail.
+  // Ticket 1899: a chat row is the agent's mark, ONE line for the title and ONE quiet line under it (project, time, the state in words),
+  // coloured only in its state words. No card, no divider, no rail. A longer preview (the Results list) gets its own lines under that.
   const chat = variant === 'list' && kind !== undefined;
-  const statusText = detailTone === 'needs' || detailTone === 'error' || detailTone === 'running' ? (detail ?? eyebrow ?? '') : [eyebrow, detail, age].filter(Boolean).join(' \u00b7 ');
-  const statusColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c['foreground-strong'] : c['ink-3'];
+  const preview = detailLines > 2;
+  const stateWords = preview ? '' : detail ?? '';
+  const quiet = [eyebrow, age].filter(Boolean).join(' \u00b7 ');
+  const stateColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c['foreground-strong'] : c['ink-3'];
+  const lines = large ? 2 : 1;
   const chatBody = (
     <>
       <View style={st.markCol} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{kind && isBrandIcon(kind === 'shell' ? 'terminal' : kind) ? <BrandMark id={kind === 'shell' ? 'terminal' : kind} size={20} /> : null}</View>
       <View style={st.chatMain}>
-        <T style={[TYPE.rowTitle, MEDIUM, { color: c['foreground-strong'] }, strong || detailTone === 'new' ? SEMIBOLD : null]} numberOfLines={2} cutOk>{title}</T>
-        {statusText ? <T style={[TYPE.secondary, detailTone === 'running' ? TYPE.num : null, { color: statusColor }]} numberOfLines={1} cutOk>{markText(statusText, detailMark, c['foreground-strong'])}</T> : null}
-        {macLine ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} numberOfLines={1} testID={`${testID}-mac`}>{macLine}</T> : null}
-        {footer ? <View>{footer}</View> : null}
+        <T style={[TYPE.rowTitle, MEDIUM, { color: c['foreground-strong'] }, strong || detailTone === 'new' ? SEMIBOLD : null]} numberOfLines={lines} cutOk>{title}</T>
+        {quiet || stateWords ? (
+          <T style={[TYPE.secondary, TYPE.num, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>
+            {quiet}{quiet && stateWords ? ' \u00b7 ' : ''}{stateWords ? <T style={[TYPE.secondary, { color: stateColor }]}>{markText(stateWords, detailMark, c['foreground-strong'])}</T> : null}
+          </T>
+        ) : null}
+        {preview && detail ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
+        {macLine ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} numberOfLines={lines} cutOk testID={`${testID}-mac`}>{macLine}</T> : null}
       </View>
       {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}><Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.short}</T></View> : null}
       <View style={st.stateCol} testID={detailTone === 'new' ? `${testID}-unread` : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -174,7 +186,9 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
   const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
   const rowStyle = chat ? st.chatRow : trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   const shown = chat ? chatBody : body;
-  if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{shown}</View>;
+  // Ticket 1899: a chat row's buttons and chips sit under the row, on the text's left edge, outside its press (VoiceOver reaches each one).
+  const under = chat && footer ? <View style={st.chatFooter}>{footer}</View> : null;
+  if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{shown}</View>{under}</View>;
   const pressable = (
     <Pressable ref={probe} accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => { tapHaptic(); setMenuOpen(true); } : undefined} testID={testID}
       {...(menu && menu.length > 0 ? { accessibilityActions: [{ name: 'longpress' }, ...menu.map((m) => ({ name: m.id, label: m.title }))], onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const a = e.nativeEvent.actionName; if (a === 'longpress') setMenuOpen(true); else menu.find((m) => m.id === a)?.onPress(); } } : null)}
@@ -182,10 +196,11 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
       {shown}
     </Pressable>
   );
-  if (!menu || menu.length === 0) return pressable;
+  if (!menu || menu.length === 0) return under ? <View>{pressable}{under}</View> : pressable;
   return (
     <View>
       {pressable}
+      {under}
       <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} {...(title ? { title } : {})} items={menu} testID={`${testID}-menu`} />
     </View>
   );
@@ -249,9 +264,11 @@ const st = StyleSheet.create({
   rail: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
   /** The project gives way to what is waiting when both do not fit. */
   eyebrow: { flexShrink: 1, maxWidth: '50%' },
-  chatRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md + SPACE.xs / 2, minHeight: 62, paddingVertical: SPACE.sm + SPACE.xs / 4, paddingHorizontal: SPACE.xl },
-  markCol: { width: SPACE.lg + SPACE.xs + SPACE.xs / 2, alignItems: 'center', justifyContent: 'center' },
-  chatMain: { flex: 1, minWidth: 0 },
+  chatRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
+  /** The mark's column and the gap, so what sits under a chat row starts where its title does. */
+  chatFooter: { marginTop: -SPACE.xs, marginBottom: SPACE.md, paddingLeft: SPACE.lg + MARK_COL + SPACE.md, paddingRight: SPACE.lg },
+  markCol: { width: MARK_COL, alignItems: 'center', justifyContent: 'center' },
+  chatMain: { flex: 1, minWidth: 0, gap: SPACE.xs / 2 },
   stateCol: { width: SPACE.lg, alignItems: 'center', justifyContent: 'center' },
   stateDot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.sm },
   halo: { shadowOpacity: 0.9, shadowRadius: SPACE.xs, shadowOffset: { width: 0, height: 0 } },
