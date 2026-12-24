@@ -4,7 +4,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { noteLeftChat } from './links';
 import { InboxMoreButton } from './shell';
@@ -117,7 +117,9 @@ function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
   return <ChatV2 id={route.params.id} conn={useConn()} />;
 }
 /** A project's page. It opens with its own "New chat in <project>" row, so it has no second floating New chat button. */
-function ProjectScreenNav({ route }: { route: { params: PhoneParams['project'] } }) {
+function ProjectScreenNav({ route, navigation }: { route: { params: PhoneParams['project'] }; navigation: { setOptions: (o: NativeStackNavigationOptions) => void } }) {
+  const name = useApp((s) => { const p = s.projects.find((x) => x.id === route.params.id); return p ? (p.quick ? GLOSSARY.chats : p.name) : ''; });
+  useEffect(() => { navigation.setOptions({ title: name }); }, [navigation, name]);
   return <ProjectDetail id={route.params.id} conn={useConn()} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
@@ -162,7 +164,12 @@ export function PhoneNav({ conn }: { conn: Connection }) {
       go: (route) => {
         if (!navigationRef.isReady()) return false;
         const next = paramsOf(route);
-        if (next.name === 'root') navigationRef.navigate('root');
+        if (next.name === 'root') { navigationRef.navigate('root'); return true; }
+        // Ticket 1899: another chat (or project, result) goes ON TOP, so Back returns to this one. A second tap finds it already there.
+        const current = navigationRef.getCurrentRoute();
+        const open = (current?.params as { id?: string } | undefined)?.id;
+        const wanted = (next.params as { id?: string } | undefined)?.id;
+        if (current?.name === next.name && open !== wanted) navigationRef.dispatch(StackActions.push(next.name, next.params));
         else navigationRef.navigate(next.name as 'chat', next.params as PhoneParams['chat']);
         return true;
       },
@@ -204,14 +211,14 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="root" component={RootScreen} options={inboxOptions()} />
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal' }} />
           <Stack.Screen name="projects" component={ProjectsNav} options={projectsOptions()} />
-          <Stack.Screen name="project" component={ProjectScreenNav} />
+          <Stack.Screen name="project" component={ProjectScreenNav} options={pushedOptions('')} />
           {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
-          <Stack.Screen name="changes" component={ChangesNav} />
+          <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
           <Stack.Screen name="results" component={ResultsNav} options={pushedOptions(PHONE_REMOTE.native.copy.results)} />
           <Stack.Screen name="result" component={ResultNav} options={pushedOptions(PHONE_REMOTE.app.result)} />
-          <Stack.Screen name="usage" component={UsageNav} />
-          <Stack.Screen name="settings" component={SettingsNav} />
+          <Stack.Screen name="usage" component={UsageNav} options={pushedOptions(PHONE_USAGE.copy.title)} />
+          <Stack.Screen name="settings" component={SettingsNav} options={pushedOptions(PHONE_REMOTE.v2.settings.title)} />
         </Stack.Navigator>
       </NavigationContainer>
     </Conn.Provider>

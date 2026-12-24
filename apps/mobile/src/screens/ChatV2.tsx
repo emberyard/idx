@@ -94,10 +94,11 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   const landscapeAsking = win.width > win.height && win.height <= LOW_WINDOW && !!first;
 
   // ---- What the Mac is asked while the chat is open ----------------------------------------------------------------------------
+  const covered = useApp((x) => x.route.name === 'chat' && x.route.id !== id);
   useEffect(() => {
-    if (!online || !unread) return;
+    if (!online || !unread || covered) return;
     void conn.call('attention.dismiss', { sessionId: id }).then(() => useApp.setState((x) => ({ attention: afterOpen(x.attention, id) })), () => undefined);
-  }, [conn, id, online, unread]);
+  }, [conn, id, online, unread, covered]);
   // IDX-1689: the CLI's own list for this chat's account (with the badges that mark a billed Cursor model).
   const [modelRows, setModelRows] = useState<{ models: ModelInfo[]; loading: boolean } | undefined>(undefined);
   const profileId = session?.profileId;

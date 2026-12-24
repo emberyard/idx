@@ -23,7 +23,7 @@ export function AttachStrip({ items, notice, onRemove }: { items: readonly Attac
           ))}
         </ScrollView>
       ) : null}
-      {failed?.error || notice ? <T style={[TYPE.meta, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="attach-error">{failed?.error ?? notice}</T> : null}
+      {failed?.error || notice ? <T style={[TYPE.meta, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="attach-error">{failed?.error ? ATTACH.copy.failed(items.indexOf(failed) + 1, failed.error) : notice}</T> : null}
     </View>
   );
 }

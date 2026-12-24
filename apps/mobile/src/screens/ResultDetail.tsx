@@ -4,6 +4,7 @@ import { nextAction, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
@@ -38,21 +39,27 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   const native = useApp((x) => x.nativeChrome);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const state = useApp((x) => x.conn);
+  const online = state === 'online';
+  // A result already on screen stays while it is read again.
   const load = useCallback(() => {
     setFailed(false);
-    setResult(undefined);
-    void conn.call('session.result', { id, detail: true }).then((r) => { if (live.current) setResult(r); }, () => { if (live.current) { setFailed(true); setResult(null); } });
+    setResult((cur) => cur ?? undefined);
+    void conn.call('session.result', { id, detail: true }).then((r) => { if (live.current) setResult(r); }, () => { if (live.current) { setFailed(true); setResult((cur) => cur ?? null); } });
   }, [conn, id]);
-  useEffect(() => { load(); }, [load]);
+  // Read when the Mac is there, and again each time it comes back.
+  useEffect(() => { if (online) load(); }, [load, online]);
 
   const title = session?.title || GLOSSARY.newChat;
   const edges = native ? (['left', 'right', 'bottom'] as const) : (['top', 'left', 'right', 'bottom'] as const);
   const bar = native ? null : <NavBar title={A.result} onBack={back} backLabel={A.back} />;
-  if (result === undefined) {
+  // While the Mac is being reached this is loading, not a failure.
+  if (result === undefined || (!result && !online && state !== 'offline')) {
     return (
       <Screen testID="screen-result" edges={[...edges]}>
         {bar}
-        <Skeleton testID="result-loading" />
+        <ConnectionLine />
+        {state === 'offline' ? <EmptyState title={PHONE_NATIVE.inbox.offlineTitle} testID="result-offline" /> : <Skeleton testID="result-loading" />}
       </Screen>
     );
   }
