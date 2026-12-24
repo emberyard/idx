@@ -402,6 +402,8 @@ export const REVIEW = {
       prClosed: (n: number): string => `PR #${n} closed`,
       commit: 'Commit…',
       pushAndOpenPr: 'Push and open PR…',
+      /** The same button while an open pull request takes the push. */
+      push: 'Push…',
       openPullRequest: 'Open pull request…',
       openPr: 'Open PR',
       sendFailure: 'Send failure to agent',
@@ -453,6 +455,15 @@ export const REVIEW = {
     turnFellBack: 'No line-by-line view of this reply. Showing the changes since the last commit.',
     turnNotSavedWhy: 'This reply did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
     revertRefused: 'Changed since this reply. Revert it in Since last commit, or by hand.',
+    /** ticket 1934: a diff read from snapshots has no per-file copies to revert from. */
+    revertByDiscard: 'To put these files back, use Discard changes under the reply.',
+    /** ticket 1934: Retry under a reply that changed files. */
+    retry: {
+      keeps: 'Retry (files it changed stay changed)',
+      back: 'Put files back and retry',
+      asIs: 'Retry as they are',
+      blocked: 'Not every file can be safely put back, so nothing was changed or sent. Use Discard changes to choose, then Retry.',
+    },
     /** IDX-1166 lane B: the other reasons a revert writes nothing. */
     revertErrors: {
       stale: 'The changes were updated since you looked at them. Reload them and try again.',
@@ -559,6 +570,9 @@ export const REVIEW = {
     ship: {
       push: 'Push and open PR',
       openPr: 'Open PR',
+      /** An open pull request already takes this branch: only the push runs. */
+      pushToPr: (n: number): string => `Push to PR #${n}`,
+      prHasBranch: (n: number): string => `PR #${n} already has this branch.`,
       sends: (repo: string): string => `This sends to ${repo} on GitHub:`,
       allowThis: 'Allow this?',
       draft: 'Open as draft',

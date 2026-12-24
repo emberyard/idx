@@ -197,11 +197,24 @@ export class PrService {
     });
     const remote = await this.d.runner.git(repo.folder, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${head}`]);
     const pushed = remote.code === 0 && remote.stdout.trim() === repo.head;
+    const open = await this.openFor(repo.folder, this.d.store.get(sessionId)?.prNumber ?? null, head);
     const token = this.d.plans.issue(sessionId, 'pr', fingerprint, { visibility: vis, repo: String(info.nameWithOwner ?? ''), defaultBranch, pushed });
     return {
       repo: String(info.nameWithOwner ?? ''), visibility: vis, url: remoteUrl, base, bases, head, pushed, commits, title, body, key,
-      draft: this.setting(draftKey(s.projectId)) === '1', token,
+      draft: this.setting(draftKey(s.projectId)) === '1', token, ...(open ? { openPr: open.info.number } : {}),
     };
+  }
+
+  /**
+   * ticket 1934: the open pull request a push of `head` goes to. The one stored for the chat counts only when it is for this branch (a
+   * shared folder may have moved on); else the branch's own open one. Null = a new one is opened.
+   */
+  private async openFor(folder: string, stored: number | null, head: string): Promise<PrView | null> {
+    if (stored === null) return null;
+    const known = await this.view(folder, stored);
+    if (known?.info.state === 'OPEN' && known.branch === head) return known;
+    const own = await this.view(folder, null);
+    return own?.info.state === 'OPEN' && own.branch === head ? own : null;
   }
 
   // ---- pr.create ----------------------------------------------------------------------------------------------------------------
@@ -221,14 +234,13 @@ export class PrService {
     // 3. A public repository is High risk: the owner passed Review and the hold.
     const decision = shipDecision('open-pr', { 'public-repo': plan.data.visibility === 'public' });
     if (decision.hold && p.confirmPublic !== true) throw conflict(SHIP_HOST.copy.publicNeeded);
-    // 4. The title carries a ticket key unless the owner chose to open without one. IDX never makes one up.
-    if (p.allowNoKey !== true && !SHIP_HOST.keyAtStart.test(p.title)) throw conflict(SHIP_HOST.copy.keyNeeded);
+    const row = this.d.store.get(p.sessionId);
+    const open = await this.openFor(repo.folder, row?.prNumber ?? null, head);
+    // 4. A new pull request's title carries a ticket key unless the owner chose to open without one. IDX never makes one up.
+    if (open === null && p.allowNoKey !== true && !SHIP_HOST.keyAtStart.test(p.title)) throw conflict(SHIP_HOST.copy.keyNeeded);
     if (p.base === head) throw invalid(SHIP_HOST.copy.noCommits);
 
     const run = this.d.runner;
-    const row = this.d.store.get(p.sessionId);
-    const known = row?.prNumber != null ? await this.view(repo.folder, row.prNumber) : null;
-    const open = known !== null && known.info.state === 'OPEN' ? known : null;
     let info: PrInfo;
     const createArgs = ['pr', 'create', '--base', p.base, '--head', head, '--title', p.title, '--body-file', '-', ...(p.draft ? ['--draft'] : [])];
     try {
