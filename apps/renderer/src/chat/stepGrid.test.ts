@@ -12,8 +12,9 @@ describe('step grid classes', () => {
     for (const c of classes) expect(src).toContain(c);
   });
 
-  it('the open list is a quiet guide line, 12 px in, rows 4 px apart; output starts on the label column', () => {
-    expect(STEP_GRID.indent.split(' ')).toEqual(expect.arrayContaining(['border-l', 'border-border', 'pl-3', 'gap-1']));
+  it('the open list is flat (ticket 1899: no guide line); output starts on the label column', () => {
+    expect(STEP_GRID.indent.split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-col', '-mx-2']));
+    expect(STEP_GRID.indent).not.toMatch(/border-l/);
     // Row inset (px-2, the kit's sm Button inset, 8) + icon (16) + gap (8) = 32 px = ml-8.
     expect(STEP_GRID.row).toContain('px-2');
     expect(STEP_GRID.row).toContain('gap-2');

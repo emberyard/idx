@@ -26,7 +26,7 @@ function marks(status: SessionStatus): { pulses: number; live: number; spinners:
   });
   const out = {
     pulses: container.querySelectorAll('.animate-pulse-status').length,
-    live: container.querySelectorAll('[data-work-label][data-live]').length,
+    live: container.querySelectorAll('[data-turn-fold="live"]').length, // ticket 1877: the running turn's one line
     // The thread's moving mark is the live status line or the running step itself (the app shows one of them: the line steps aside while
     // the steps are open; jsdom has no fold scope, so both render here). Nothing else in the thread turns.
     spinners: [...container.querySelectorAll('[data-loader-mark=moving]')].filter((e) => !e.closest('[data-testid="live-status"], [data-tool-step][data-status=running]')).length,
@@ -51,7 +51,7 @@ describe('working marks in the thread (IDX-942)', () => {
   it('a finished, stopped or failed chat with an unfinished work row shows nothing live and nothing moving', () => {
     for (const st of ['idle', 'done', 'error'] as const) expect(marks(st)).toEqual({ pulses: 0, live: 0, spinners: 0 });
   });
-  it('while a turn runs only the current (last) turn is live, and its label does not pulse', () => {
+  it('while a turn runs only the current (last) turn is live, and it does not pulse', () => {
     expect(marks('working')).toEqual({ pulses: 0, live: 1, spinners: 0 });
   });
 });

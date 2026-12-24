@@ -160,8 +160,8 @@ describe('IDX-1600 the Work list (the one list of agents)', () => {
   it('IDX-1574: the tab counts the running agents; the finished ones are one flat list; the header line says the same count', () => {
     renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(reply()) });
     expect(document.querySelector('[data-info-background]')).toHaveAttribute('data-helpers', '2');
-    // Needs you first, then the working one, then Finished (3) as ONE flat list (no fold to open).
-    expect(rowIds()).toEqual(['n', 'w', 's', 'f', 'd']);
+    // Needs you first, then the working one, then Finished (3) as ONE flat list (no fold to open), the failed one on top (ticket 1937).
+    expect(rowIds()).toEqual(['n', 'w', 'f', 's', 'd']);
     expect(document.querySelector('[data-bg-finished]')).toHaveAttribute('data-bg-finished', '3');
     expect(document.querySelector('[data-info-background]')).toHaveTextContent('2 helpers working · 1 needs you');
     expect(document.querySelector('[data-roster-fold]')).toBeNull();

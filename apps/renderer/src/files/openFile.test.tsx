@@ -1,4 +1,5 @@
 import { FILE_ERRORS, FILE_OPEN } from '#config';
+import { VIEWER } from '@idx/protocol/config-viewer';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,17 +33,19 @@ const deps = (over: Partial<FileOpenDeps> = {}): FileOpenDeps => ({ actions: act
 
 beforeEach(() => {
   resetDetailsMemoryForTests();
-  // IDX-1183 UX-38: the default home of a file is Files; the older cases in this file are about Details, so they pin it (the default has its own case below).
+  // ticket 1899: the default home of a file is the viewer in Opened (Details). The pin is written out so the older cases do not depend on the default.
   act(() => { usePrefs.getState().update({ ...DEFAULT_PREFS, openPins: { file: 'details' } }); useFileLine.setState({ at: null }); });
 });
 
-describe('IDX-1183 UX-38: a file from an answer opens in Files', () => {
-  it('with no pin, a click on a project file selects it in the Files tab at its line (not Details, not the system app)', () => {
+describe('ticket 1899: a file from an answer opens in the one viewer', () => {
+  it('with no pin, a click on a project file opens it in Opened at its line (not the Files tab, not the system app)', () => {
     act(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
     const d = deps();
     expect(openFile(d, { abs: `${ROOT}/src/cart.ts`, line: 7 })).toBe('idx');
-    expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/cart.ts', 7);
-    expect(d.actions.openPanel).not.toHaveBeenCalledWith('details');
+    expect(d.actions.openPanel).toHaveBeenCalledWith('details');
+    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/cart.ts` });
+    expect(useFileLine.getState().at).toMatchObject({ line: 7 });
+    expect(d.actions.openFileInPanel).not.toHaveBeenCalled();
     expect(pm().openInEditor).not.toHaveBeenCalled();
   });
 });
@@ -96,13 +99,15 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
     openFile(d, { abs: '/tmp/x.md' });
     expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(2);
   });
-  describe('ticket 510: HTML and files outside the project open in the Browser panel, with or without a chat', () => {
-    const cases: [string, string, 'details' | 'files' | 'browser'][] = [
-      ['HTML inside the project', `${ROOT}/out/report.html`, 'browser'],
-      ['HTML outside the project', '/Users/r/Library/Caches/lab-cache/videx/research/coverage.html', 'browser'],
-      ['non-HTML outside the project', '/Users/r/elsewhere/notes.json', 'browser'],
-      ['text outside the project', '/Users/r/elsewhere/log.txt', 'browser'],
-      ['non-HTML inside the project', `${ROOT}/src/a.ts`, 'files'],
+  describe('ticket 510 / 1899: what the viewer can read opens in Details; a source file outside the project opens in the Browser panel', () => {
+    // [name, path, with a chat, with no chat]
+    const cases: [string, string, 'details' | 'browser', 'files' | 'browser'][] = [
+      ['HTML inside the project', `${ROOT}/out/report.html`, 'details', 'browser'],
+      ['HTML outside the project', '/Users/r/Library/Caches/lab-cache/videx/research/coverage.html', 'details', 'browser'],
+      ['readable data outside the project', '/Users/r/elsewhere/notes.json', 'details', 'browser'],
+      ['text outside the project', '/Users/r/elsewhere/log.txt', 'details', 'browser'],
+      ['source code outside the project', '/Users/r/elsewhere/lib.rs', 'browser', 'browser'],
+      ['source code inside the project', `${ROOT}/src/a.ts`, 'details', 'files'],
     ];
     it.each(cases)('with a chat: %s', (_n, abs, where) => {
       const d = deps();
@@ -134,15 +139,15 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: '/Users/r/shots/a.png' });
       expect(d.actions.openUrlInPanel).not.toHaveBeenCalled();
     });
-    it.each(cases)('with no chat: %s', (_n, abs, where) => {
+    it.each(cases)('with no chat: %s', (_n, abs, _withChat, where) => {
       const d = deps({ chat: null });
       openFile(d, { abs });
       if (where === 'browser') expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`, expect.toBeOneOf([null, expect.any(String)]));
       else expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/a.ts', undefined);
     });
-    it('the right-click "Open in the app" row and ⌘-click keep their ways (app row -> Browser panel for HTML, ⌘-click -> editor)', () => {
+    it('the right-click "Open in the app" row and ⌘-click keep their ways (app row -> Browser panel for source outside the project, ⌘-click -> editor)', () => {
       const d = deps();
-      const abs = '/Users/r/out/coverage.html';
+      const abs = '/Users/r/out/build.rs';
       const row = fileMenu(d, { abs }).find((e) => e.kind === 'item' && e.id === 'file-open-idx');
       if (!row || row.kind !== 'item') throw new Error('no app row');
       row.onSelect();
@@ -151,23 +156,24 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       expect(pm().openInEditor).toHaveBeenCalledWith(abs, expect.anything());
       expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);
     });
-    it('IDX-917: Details reads an outside markdown note through the desktop and shows it rendered, with a Raw tab', async () => {
+    it('IDX-917: Details reads an outside markdown note through the desktop and shows it rendered, with its source one press away', async () => {
       const abs = '/Users/r/elsewhere/notes.md';
-      vi.mocked(pm().readMarkdown).mockResolvedValueOnce({ kind: 'text', text: '# Findings\n\n| a | b |\n|---|---|\n| 1 | 2 |\n' });
+      vi.mocked(pm().readMarkdown).mockResolvedValue({ kind: 'text', text: '# Findings\n\n| a | b |\n|---|---|\n| 1 | 2 |\n' });
       const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><FileView path={abs} root={ROOT} timeline={[]} /></ChatLinksProvider>, { state: state(), client: createFakeHost({}) });
       expect(await screen.findByRole('heading', { name: 'Findings' })).toBeInTheDocument();
       expect(screen.getByRole('table')).toBeInTheDocument();
       expect(pm().readMarkdown).toHaveBeenCalledWith(abs);
-      expect(screen.getByTestId('file-path')).toHaveTextContent('notes.md'); // ticket 1338: the path line (full path in its tooltip)
-      await user.click(screen.getByRole('tab', { name: 'Raw' }));
+      expect(screen.getByTestId('file-view')).toHaveAttribute('data-path', abs); // ticket 1899: the toolbar's facts carry the full path in their tooltip
+      await user.click(screen.getByRole('button', { name: VIEWER.copy.source }));
       await waitFor(() => expect(screen.getByTestId('file-view').textContent).toContain('# Findings'));
     });
-    it('Details of an outside file leads with Open in Browser tab, which opens the file there', async () => {
-      const abs = '/Users/r/elsewhere/notes.md';
+    it('Details of an outside file the viewer cannot read leads with Open in Browser tab, which opens the file there', async () => {
+      const abs = '/Users/r/elsewhere/lib.rs';
       const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><FileView path={abs} root={ROOT} timeline={[]} /></ChatLinksProvider>, { state: state(), client: createFakeHost({}) });
       await screen.findByText(/outside the project/i);
       await user.click(screen.getByRole('button', { name: /Open in Browser tab/ }));
-      expect(pm().browser.newTab).toHaveBeenCalledWith('p1', `file://${abs}`);
+      // a page opened for a chat goes through openTab, so it is listed as that chat's helper
+      await waitFor(() => expect(pm().browser.openTab).toHaveBeenCalledWith('p1', `file://${abs}`));
     });
   });
   describe('IDX-523: a pinned place', () => {
@@ -178,10 +184,10 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/a.ts', 4);
       expect(d.actions.openPanel).not.toHaveBeenCalled();
     });
-    it('a pin never moves a web page, or a file the Files tab cannot read', () => {
+    it('a pin never moves a file the Files tab cannot read (outside the project)', () => {
       act(() => usePrefs.getState().update({ openPins: { file: 'files' } }));
       const d = deps();
-      openFile(d, { abs: `${ROOT}/out/page.html` });
+      openFile(d, { abs: '/Users/r/elsewhere/lib.rs' });
       expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);
       openFile(d, { abs: '/Users/r/shots/a.png' }); // outside the project: Details shows it
       expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: '/Users/r/shots/a.png' });
@@ -191,7 +197,8 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       act(() => usePrefs.getState().update({ openPins: { file: 'terminal', page: 'files' } as never }));
       const d = deps();
       openFile(d, { abs: `${ROOT}/a.ts` });
-      expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'a.ts', undefined); // the home tab (Files)
+      expect(d.actions.openPanel).toHaveBeenCalledWith('details'); // the home tab (Opened)
+      expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/a.ts` });
     });
   });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
@@ -242,7 +249,6 @@ describe('ticket 365: the surfaces use it', () => {
     const client = createFakeHost({ 'files.read': () => { throw Object.assign(new Error('Invalid params'), { data: { fileError: 'not-found' } }); } });
     const { user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state({ rightPanel: { open: true, tab: 'details' as const } }), client });
     expect(await screen.findByText(FILE_ERRORS.copy['not-found'])).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: FILE_ERRORS.retry })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: FILE_ERRORS.revealNearest }));
     expect(pm().revealInFinder).toHaveBeenCalledWith(`${ROOT}/gone.md`);
     expect(screen.getAllByRole('button', { name: FILE_OPEN.copy.copyPath }).length).toBeGreaterThan(0);
@@ -253,8 +259,8 @@ describe('ticket 365: the surfaces use it', () => {
     const { container } = renderWithIdx(<FileView path={`${ROOT}/docs/a.md`} root={ROOT} timeline={[]} />, { state: state(), client });
     const v = await screen.findByTestId('file-view');
     await waitFor(() => expect(v).toHaveAttribute('data-mode', 'source'));
-    expect(v.className).toContain('min-h-full');
-    expect(within(container).getByRole('tab', { name: 'Raw' })).toBeInTheDocument();
+    expect(v.className).toContain('flex-1');
+    expect(within(container).getByRole('button', { name: VIEWER.copy.preview })).toBeInTheDocument();
   });
 });
 

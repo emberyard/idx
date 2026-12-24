@@ -22,7 +22,7 @@ const tree = [
 ];
 
 describe('why a file did not open (ticket 1780)', () => {
-  it.each(['not-found', 'no-permission', 'timeout', 'outside-project', 'not-a-file'] as const)('%s gets its own sentence and Retry', async (reason) => {
+  it.each(['no-permission', 'timeout', 'outside-project', 'not-a-file'] as const)('%s gets its own sentence and Retry', async (reason) => {
     let fail = true;
     const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => (fail ? Promise.reject(hostError(reason)) : { kind: 'text', text: 'ok' }) });
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
@@ -32,17 +32,29 @@ describe('why a file did not open (ticket 1780)', () => {
     expect(screen.getByText(FILE_ERRORS.copy[reason])).toBeInTheDocument();
     expect(screen.queryByText(/moved or deleted after/)).toBeNull();
     // Reveal (nearest folder) is only for a file that is gone.
-    expect(screen.queryByTestId('file-reveal-nearest') !== null).toBe(reason === 'not-found');
+    expect(screen.queryByTestId('file-reveal-nearest')).toBeNull();
     fail = false;
     await user.click(screen.getByTestId('file-retry'));
     await waitFor(() => expect(screen.queryByTestId('file-failed')).toBeNull());
   });
+  it('not-found gets its own sentence and Reveal, no Retry: the viewer watches the disk (ticket 1899)', async () => {
+    const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => Promise.reject(hostError('not-found')) });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    await user.click(await screen.findByRole('treeitem', { name: /^a\.txt/ }));
+    expect(await screen.findByTestId('file-gone')).toBeInTheDocument();
+    expect(screen.getByText(FILE_ERRORS.copy['not-found'])).toBeInTheDocument();
+    expect(screen.getByTestId('file-reveal-nearest')).toBeInTheDocument();
+    expect(screen.queryByTestId('file-retry')).toBeNull();
+  });
   it('a failed call that is not a file reason says it could not be opened, with Retry', async () => {
-    const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => Promise.reject(new Error('socket closed')) });
+    let fail = true;
+    const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => (fail ? Promise.reject(new Error('socket closed')) : { kind: 'text', text: 'ok' }) });
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: /^a\.txt/ }));
     expect(await screen.findByText(FILE_ERRORS.copy.unknown)).toBeInTheDocument();
-    expect(screen.getByTestId('file-retry')).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText(FILE_ERRORS.copy.unknown)).toBeNull());
   });
 });
 
@@ -63,7 +75,8 @@ describe('a big file opens in part (ticket 1781)', () => {
     const line = await screen.findByTestId('file-partial');
     expect(line.textContent).toContain('Showing the first 512 KB of 5 MB');
     await user.click(screen.getByTestId('file-load-more'));
-    await waitFor(() => expect(calls).toEqual([undefined, FILES.partialBytes + FILES.loadMoreBytes]));
+    // the first part may be read twice (on open, then once the file's time stamp is known); Load more asks once, for more
+    await waitFor(() => expect(calls.filter((c) => c !== undefined)).toEqual([FILES.partialBytes + FILES.loadMoreBytes]));
   });
   it('a whole file shows no part line', async () => {
     const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => ({ kind: 'text', text: 'x' }) });

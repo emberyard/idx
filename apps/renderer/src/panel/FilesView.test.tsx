@@ -1,4 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
+import { VIEWER } from '@idx/protocol/config-viewer';
 import { FILES_PANEL, LAYOUT } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -32,11 +33,11 @@ describe('FilesView', () => {
     await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
     expect(await screen.findByTestId('file-view')).toHaveAttribute('data-kind', 'markdown');
     await user.click(screen.getByTestId('file-open-in'));
-    for (const name of ['Default app', 'Reveal in Finder', 'Copy path']) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    for (const name of ['Open with default app', 'Reveal in Finder', 'Copy path']) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Copy path' }));
     expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md');
   });
-  it('a file this chat wrote shows Changes beside Preview and Raw', async () => {
+  it('a file this chat wrote offers its source and what changed', async () => {
     const abs = '/work/idx/README.md';
     const messages = [
       makeMessage({ id: 'u1', role: 'user', parts: [textPart('write')], ts: 1 }),
@@ -52,7 +53,11 @@ describe('FilesView', () => {
     } });
     await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
     const view = await screen.findByTestId('file-view');
-    expect(within(view).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Preview', 'Raw', 'Changes']);
+    // ticket 1899: one toolbar; Raw is the source button, Changes is in the versions menu
+    expect(within(view).getByRole('button', { name: VIEWER.copy.source })).toBeInTheDocument();
+    await user.click(within(view).getByTestId('file-versions'));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: VIEWER.copy.whatChanged }));
+    expect(screen.getByTestId('file-changes')).toBeInTheDocument();
   });
   it('loading → error → retry', async () => {
     let fail = true;
@@ -82,12 +87,12 @@ describe('FilesView', () => {
     await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
     expect(await screen.findByRole('heading', { name: 'IDX' }, { timeout: LAZY_RENDER_TIMEOUT_MS })).toBeInTheDocument();
     await user.click(screen.getByRole('treeitem', { name: 'shot.png' }));
-    expect(await screen.findByRole('img', { name: 'Preview of shot.png' })).toHaveAttribute('src', 'idx-file://local/work/idx/shot.png');
+    expect(await screen.findByRole('img', { name: 'Preview of shot.png' })).toHaveAttribute('src', expect.stringMatching(/^idx-file:\/\/local\/work\/idx\/shot\.png\?v=/)); // ticket 1899: ?v= redraws a changed file
     await user.click(screen.getByTestId('file-open-in'));
     await user.click(await screen.findByRole('menuitem', { name: 'Reveal in Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/shot.png');
     await user.click(screen.getByTestId('file-open-in'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Default app' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Open with default app' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'default');
     const before = client.calls.filter((c) => c.method === 'files.tree').length;
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
@@ -254,11 +259,16 @@ describe('ticket 1247 r2: Files is an explorer', () => {
     const client = createFakeHost({ 'files.tree': () => [{ name: 'a.ts', path: 'a.ts', kind: 'file' as const }], 'files.read': () => ({ kind: 'text', text: 'const a = 1;' }) });
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'a.ts' }));
-    const wrap = await screen.findByTestId('file-wrap');
-    expect(wrap).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByTestId('file-view');
+    // ticket 1899: Wrap is a row of the one menu
+    await user.click(screen.getByTestId('file-open-in'));
+    const wrap = await screen.findByRole('menuitemcheckbox', { name: VIEWER.copy.wrap });
+    expect(wrap).toHaveAttribute('aria-checked', 'true');
     await user.click(wrap);
-    expect(wrap).toHaveAttribute('aria-pressed', 'false');
     expect(localStorage.getItem('idx:files:wrap')).toBe('0');
+    await user.click(screen.getByTestId('file-open-in'));
+    expect(await screen.findByRole('menuitemcheckbox', { name: VIEWER.copy.wrap })).toHaveAttribute('aria-checked', 'false');
+    await user.keyboard('{Escape}');
     expect(screen.getAllByTestId('file-open-in')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Reveal in Finder' })).toBeNull();
   });

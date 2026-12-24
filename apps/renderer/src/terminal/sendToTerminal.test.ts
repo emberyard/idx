@@ -23,7 +23,7 @@ function setup(o: { tabs?: Array<string | { id: string; launch?: unknown; restor
   const whenReady = vi.fn(async () => o.ready ?? true);
   const deps: SendDeps = {
     store, actions: { openTerminal, closeTerminal } as never,
-    registry: { has: (id: string) => (o.mounted ?? [...(o.tabs ?? []).map((t) => (typeof t === 'string' ? t : t.id)), ...(o.drawer ? [o.drawer] : [])]).includes(id), front: () => o.front ?? null, whenReady, sendShell },
+    registry: { has: (id: string) => (o.mounted ?? [...(o.tabs ?? []).map((t) => (typeof t === 'string' ? t : t.id)), ...(o.drawer ? [o.drawer] : [])]).includes(id), front: () => o.front ?? null, exited: () => false, whenReady, sendShell },
     client: { call: vi.fn(async (_m: string, p: { terminalId: string }) => ({ command: (o.busy ?? []).includes(p.terminalId) ? 'npm run dev' : null })) } as never,
   };
   return { deps, store, openTerminal, closeTerminal, sendShell, whenReady };

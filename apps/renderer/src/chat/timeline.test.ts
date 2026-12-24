@@ -106,7 +106,7 @@ it('marks the last prose of a finished turn as the answer (with its prompt); a l
   ];
   const done = buildTimeline(m, false).filter((i) => i.kind === 'text');
   // IDX-661: "first" is what the agent said before its step: in the flow, never part of the answer.
-  expect(done.map((i) => (i.kind === 'text' ? i.answer : null))).toEqual([undefined, undefined, { markdown: 'Part one.\n\nPart two.', promptId: 'u1' }]);
+  expect(done.map((i) => (i.kind === 'text' ? i.answer : null))).toEqual([undefined, undefined, { markdown: 'Part one.\n\nPart two.', promptId: 'u1', steps: expect.any(Array) }]); // ticket 1949: the turn's steps ride on the answer
   expect(done[0]).toMatchObject({ text: 'first', interim: true });
   expect(buildTimeline(m, true).some((i) => i.kind === 'text' && i.answer)).toBe(false);
 });

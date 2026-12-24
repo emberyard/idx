@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { TURN_ACTUALS } from '#config';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
@@ -29,6 +30,8 @@ const state = (messages: Message[], metered: boolean) => ({
   },
 });
 const workLabel = () => document.querySelector('[data-work-label]')!;
+/** ticket 1940: cost and what was expected are the hover text of the turn's one line. */
+const line = () => document.querySelector('[data-turn-fold]')!;
 
 describe('IDX-693 actuals on the Worked line', () => {
   it('an expectation the agent wrote is set against IDX\'s clock for the whole turn; over 25% is marked', () => {
@@ -39,38 +42,37 @@ describe('IDX-693 actuals on the Worked line', () => {
     expect(ok).toMatchObject({ expected: { label: '3–4 min', over: false } });
   });
 
-  it('shows "expected …" on the row, with IDX\'s measured time in the hover text', () => {
+  it('marks "over" on the line, with what was expected and IDX\'s measured time in the hover text', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(turn('Expected: about 1 minute.', 192_000), false));
     const note = document.querySelector('[data-expected]')!;
     expect(note.getAttribute('data-expected')).toBe('over');
-    expect(note.textContent).toBe('expected about 1 minute (over)'); // IDX-739: a chip, not a trailing phrase
-    expect(note.getAttribute('aria-description')).toContain('IDX measured 3m 12s, more than 25% over');
-    expect(note).not.toHaveAttribute('title');
-    // The finished line says what the turn did, then its time, in one string.
-    expect(workLabel().textContent).toBe('Ran 1 command · 3m 12s');
+    expect(note.textContent).toBe(' · over');
+    expect(line().getAttribute('aria-description')).toContain('about 1 minute');
+    expect(line().getAttribute('aria-description')).toContain('IDX measured 3m 12s, more than 25% over');
+    expect(line()).not.toHaveAttribute('title');
+    expect(workLabel().textContent).toBe('Worked 3m 12s · 1 step · over');
   });
 
-  it('IDX-739: the "Expected:" line is not shown in the reply (the chip carries it); the other words and the stored text stay', () => {
+  it('IDX-739: the "Expected:" line is not shown in the reply (the line\'s hover carries it); the other words and the stored text stay', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(turn('Checking the build.\nExpected: about 1 minute.\nStarting now.', 192_000), false));
+    fireEvent.click(line()); // ticket 1877: what the agent said before its step is inside the turn's line
     const text = document.body.textContent ?? '';
     expect(text).toContain('Checking the build.');
     expect(text).toContain('Starting now.');
     expect(document.querySelector('[data-interim]')?.textContent).not.toMatch(/Expected:/);
-    expect(document.querySelector('[data-expected]')?.textContent).toBe('expected about 1 minute (over)');
+    expect(line().getAttribute('aria-description')).toContain('about 1 minute');
     // display only: the message the host stored still holds the line
     expect(turn('Checking the build.\nExpected: about 1 minute.\nStarting now.', 192_000)[1]!.parts[0]).toMatchObject({ text: expect.stringContaining('Expected: about 1 minute.') });
   });
 
-  it('IDX-739: a reply that is only the "Expected:" line leaves no empty block, and the chip shows while the turn still runs', () => {
+  it('IDX-739: a reply that is only the "Expected:" line leaves no empty block, and the expectation is on the line\'s hover while the turn still runs', () => {
     const live = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 10 }),
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Expected: 3-4 min'), tool], ts: 11 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...state(live, false).state, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'acct', status: 'working' }) } } });
     expect(document.querySelector('[data-interim]')).toBeNull();
-    const chip = document.querySelector('[data-expected]');
-    expect(chip?.getAttribute('data-expected')).toBe('running');
-    expect(chip?.textContent).toBe('expected 3-4 min');
+    expect(line().getAttribute('aria-description')).toBe(TURN_ACTUALS.expected.titleLive('3-4 min'));
   });
 
   it('no "Expected" line in the turn: no note (IDX never invents an expectation to compare against)', () => {
@@ -78,12 +80,12 @@ describe('IDX-693 actuals on the Worked line', () => {
     expect(document.querySelector('[data-expected]')).toBeNull();
   });
 
-  it('the cost shows on the Worked line for a metered account only (on a plan a dollar figure reads like a bill)', () => {
+  it('the cost is on the Worked line\'s hover for a metered account only (on a plan a dollar figure reads like a bill)', () => {
     const { unmount } = renderWithIdx(<Transcript sessionId="s1" />, state(turn('Checking.', 192_000), true));
-    expect(document.querySelector('[data-turn-cost]')?.textContent).toBe(' · ≈ $0.42');
+    expect(line().getAttribute('aria-description')).toContain('≈ $0.42');
     unmount();
     renderWithIdx(<Transcript sessionId="s1" />, state(turn('Checking.', 192_000), false));
-    expect(document.querySelector('[data-turn-cost]')).toBeNull();
+    expect(line().getAttribute('aria-description') ?? '').not.toContain('$');
     expect(screen.queryByText(/\$0\.42/)).toBeNull();
   });
 });

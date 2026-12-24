@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useWorkOpen } from '../agentruns/agentsMemory';
 import type { Message, OrchBoard, OrchRow } from '../host/rpc';
 import { useAccountMeta } from '../accounts/meta';
+import { detailsMemory } from '../details/detailsMemory';
 import { usePrefs } from '../theme/prefs';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -78,7 +79,7 @@ const more = (): Message[] => [...reply(),
 const part = (id: string) => document.querySelector(`[data-overview-part="${id}"]`);
 
 describe('ticket 1725: Overview', () => {
-  it('opens first, lists what the chat made, its helpers with counts, and says what it does not keep; no zero is printed', async () => {
+  it('opens first, lists what the chat made, its helpers with counts; no zero is printed', async () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base(more()) });
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     const made = part('made')!;
@@ -88,17 +89,18 @@ describe('ticket 1725: Overview', () => {
     const counts = helpers.querySelector('[data-overview-counts]')!.textContent!;
     expect(counts).toMatch(/1 running/);
     expect(counts).toMatch(/2 done/);
-    expect(counts).toMatch(/1 background job\b/);
+    expect(counts).toMatch(/1 background task\b/);
     expect(counts).not.toMatch(/failed|\b0\b/);
     expect(part('chats')).toBeNull();
-    expect(document.querySelector('[data-overview-notkept]')).not.toBeNull();
   });
 
-  it('a made file opens in Details; a helper row opens its row in Work; Show all goes to Outputs and Work', async () => {
+  it('a made file opens in Details; a helper row opens its row in Work; Show all lists every file in place', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base(more()) });
     await user.click(document.querySelector('[data-overview-more="outputs"]')!);
-    expect(screen.getByRole('tab', { name: 'Outputs' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(document.querySelectorAll('[data-overview-output]').length).toBe(5);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(document.querySelector('[data-overview-output]')!);
+    expect(detailsMemory.get('s1').active?.kind).toBe('file');
     const helper = document.querySelector('[data-overview-helper]') as HTMLElement;
     const key = helper.getAttribute('data-overview-helper')!;
     await user.click(helper);

@@ -41,7 +41,7 @@ const done = (marked: boolean) => [{ sessionId: 's1', projectId: 'p1', kind: 'do
 
 describe('a chat marked unread', () => {
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
-  const dismissed = (calls: { method: string }[]) => calls.filter((c) => c.method === 'attention.dismiss').length;
+  const dismissed = (calls: { method: string }[]) => calls.filter((c) => c.method === 'attention.seen').length;
   it('stays unread while it stays in front, and is read the next time it is opened', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     vi.useFakeTimers();

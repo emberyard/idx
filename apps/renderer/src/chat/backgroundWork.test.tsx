@@ -33,7 +33,7 @@ describe('ticket 393: Background work', () => {
     const msgs = state([task()]).messages.s1;
     expect(jobTitle(task(), msgs)).toBe('Upload the raw files');
     expect(jobTitle(task({ toolUseId: 'nope', description: 'ffmpeg -i a.mov \\\n  b.mp4' }), msgs)).toBe('ffmpeg -i a.mov \\');
-    expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background job');
+    expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background task');
   });
   it('IDX-1404: the starting call is not loaded (older than the newest page): the sentence kept on the task names the row, never "ls $D" / "done"', async () => {
     const BG = 'D="$HOME/x/map"; while true; do ls $D | wc -l; sleep 60; done';
@@ -50,10 +50,10 @@ describe('ticket 393: Background work', () => {
   it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
     const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
     // ticket 1605: a file-writing fragment or a trailing echo never names a job.
-    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('Background job');
+    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('Background task');
     expect(named('cd /Users/someone/work && python3 /Users/someone/work/pull2.py')).toBe('pull2 · someone');
     expect(named('export A=1; python3 ~/scripts/run.py --all')).toBe('run · all');
-    expect(named('make build && echo "a && b"')).toBe('Background job');
+    expect(named('make build && echo "a && b"')).toBe('Background task');
     expect(named('Upload the raw files')).toBe('Upload the raw files');
     expect(named('cd /a/b')).toBe('cd b');
   });
@@ -190,7 +190,7 @@ describe('ticket 393: Background work', () => {
     const x = screen.getByTestId('bgboth').querySelector('[data-bg-job="detached-x-0"]') as HTMLElement;
     expect(x).toHaveAttribute('data-bg-detached');
     expect(x.querySelector('[data-bg-name]')).toHaveTextContent('pull2');
-    expect(tipOf(x.querySelector('[data-bg-name]')!)).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
+    expect(tipOf(x.querySelector('[data-bg-name]')!)).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a command/);
     expect(within(x).getByRole('button', { name: /Stop pull2/ })).toBeInTheDocument();
     const y = screen.getByTestId('bgboth').querySelector('[data-bg-job="detached-y-0"]') as HTMLElement;
     expect(within(y).queryByRole('button', { name: /Stop/ })).toBeNull();

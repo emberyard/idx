@@ -123,7 +123,7 @@ describe('BrowserView', () => {
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', '/Users/me/site/index.html');
   });
 
-  it('IDX-87: one address field: the start page has none of its own; the toolbar one has the caret on open', () => {
+  it('IDX-87 / ticket 1954: one address field: the start page has none of its own; opening the panel leaves the caret, a new tab takes it', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url: '', title: '' })])));
     const start = screen.getByTestId('browser-start');
@@ -131,7 +131,9 @@ describe('BrowserView', () => {
     expect(start.querySelector('input, form')).toBeNull();
     const address = screen.getByRole('textbox', { name: 'Address' });
     expect(address).toHaveAttribute('placeholder', 'Search or enter address');
-    expect(address).toHaveFocus();
+    expect(address).not.toHaveFocus();
+    act(() => push(state([tab({ id: 't2', url: '', title: '' })])));
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveFocus();
   });
 
   it('IDX-527 (was IDX-306 wrap): the toolbar stays on one row in a narrow panel; the address field shrinks instead and keeps a small minimum', () => {

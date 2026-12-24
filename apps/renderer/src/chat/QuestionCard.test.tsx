@@ -23,35 +23,36 @@ const count = () => screen.getByTestId('question-count');
 const next = (user: { click: (e: Element) => Promise<void> }) => user.click(screen.getByTestId('question-next'));
 
 describe('question card steps (ticket 1582)', () => {
-  it('ticket 1813: the hint line is always visible, says the keys, and offers typing below for a single question', () => {
+  it('ticket 1899: no hint line; the keys are the hover text of Submit / Next, with typing below offered for a single question', async () => {
     const one = renderWithIdx(<PermissionCard permission={card('s1k', [four[3]])} active />);
-    const hint = screen.getByTestId('question-keys');
-    expect(hint).toHaveTextContent('↑↓ choose · ↵ answer · Esc skip');
-    expect(hint).toHaveTextContent('or type below');
-    expect(hint).not.toHaveAttribute('data-key-hint');
+    expect(screen.queryByTestId('question-keys')).toBeNull();
+    await one.user.hover(screen.getByTestId('question-submit'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('↑↓ choose · ↵ answer · Esc skip · or type below');
     one.unmount();
-    renderWithIdx(<PermissionCard permission={card('s1k2')} active />);
-    expect(screen.getByTestId('question-keys')).not.toHaveTextContent('or type below');
+    const many = renderWithIdx(<PermissionCard permission={card('s1k2')} active />);
+    await many.user.hover(screen.getByTestId('question-next'));
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent('↑↓ choose · ↵ answer · Esc skip');
+    expect(tip).not.toHaveTextContent('or type below');
   });
-  it('ticket 1813: only the highlighted row shows its description, and the arrow keys move the highlight', () => {
+  it('ticket 1899: every option shows its description, and the arrow keys move the highlight', () => {
     renderWithIdx(<PermissionCard permission={card('s1hl', [four[0]])} active />);
     arm();
     const row = (label: string) => document.querySelector<HTMLElement>(`[data-option="${label}"]`)!;
     const described = () => Array.from(document.querySelectorAll('[data-option-description]')).map((d) => d.textContent);
-    // The recommended row starts highlighted; its description is the only one on screen.
+    // The recommended row starts highlighted.
     expect(row('Own page (Recommended)')).toHaveAttribute('data-highlighted', 'true');
-    expect(described()).toEqual(['Roomy']);
+    expect(described()).toEqual(['Compact', 'Roomy']);
     fireEvent.keyDown(window, { key: 'ArrowUp' });
     expect(row('Sidebar only')).toHaveAttribute('data-highlighted', 'true');
-    expect(described()).toEqual(['Compact']);
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(row('Both')).toHaveAttribute('data-highlighted', 'true');
-    expect(described()).toEqual([]); // "Both" has no description
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(document.querySelector('[data-option="other"]')).toHaveAttribute('data-highlighted', 'true');
     fireEvent.keyDown(window, { key: 'ArrowDown' }); // wraps to the top
     expect(row('Sidebar only')).toHaveAttribute('data-highlighted', 'true');
+    expect(described()).toEqual(['Compact', 'Roomy']);
     // The number chip sits on the left of every row, before the label.
     expect(row('Sidebar only').firstElementChild).toHaveAttribute('data-option-number');
   });
@@ -272,13 +273,13 @@ describe('question card steps (ticket 1582)', () => {
     expect(document.querySelectorAll('[data-review-row]')).toHaveLength(2);
   });
 
-  it('a long question is one line with the full text in its title; long options wrap (no truncate, no negative margins)', () => {
+  it('a long question is whole (ticket 1899); long options wrap (no truncate, no negative margins)', () => {
     const long = 'A very long question '.repeat(12);
     renderWithIdx(<PermissionCard permission={card('s1n', [{ question: long, header: 'x', multiSelect: false, options: [opt('Option '.repeat(30), 'Description '.repeat(30)), opt('B')] }])} active />);
     const root = document.querySelector<HTMLElement>('[data-card-body]')!;
     expect(root.innerHTML).not.toMatch(/-mx-|-ml-|truncate/);
     const lead = document.querySelector<HTMLElement>('[data-question-lead]')!;
-    expect(lead.querySelector('[data-kit=truncate]')?.className).toContain('line-clamp-1');
+    expect(lead.querySelector('[data-kit=truncate]')).toBeNull();
     expect(lead).toHaveTextContent(long.trim());
   });
 });

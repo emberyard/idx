@@ -10,6 +10,7 @@ import { DetailsView } from './DetailsView';
 import { detailsMemory, resetDetailsMemoryForTests } from './detailsMemory';
 import { parseItemRef } from './itemRef';
 import { firstLine } from './agentFacts';
+import { WorkTab } from '../info/WorkTab';
 import { useWorkOpen } from '../agentruns/agentsMemory';
 
 const ref = (id: string) => ({ kind: 'agent' as const, id });
@@ -128,11 +129,11 @@ describe('IDX-1259: the reply\'s agents block and the Agents group', () => {
     expect(row).toHaveAttribute('data-run-state', 'stopped');
     expect(row.querySelector('[data-run-line]')).toHaveTextContent('out of context');
   });
-  it('IDX-342: a running row shows the model-written progress line, follows the next one, and falls back to the step when none comes (Gemini)', () => {
+  it('IDX-342: a running row in Work shows the model-written progress line, follows the next one, and falls back to the step when none comes (Gemini)', () => {
     const task = (summary?: string): Message => makeMessage({ id: 'task:a', role: 'system', parts: [{ type: 'task', taskId: 'a', toolUseId: 'toolu_A', taskType: 'local_agent', description: 'Map callers', status: 'running', background: false, startedAt: 1, ...(summary ? { summary } : {}) }], ts: 21 });
     const base = turn(1, true);
-    const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([...base, task()], { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', providerSessionId: 'prov' }) } }) });
-    const chip = () => document.querySelector('[data-run-row="toolu_A"]') as HTMLElement;
+    const { store } = renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: state([...base, task()], { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', providerSessionId: 'prov' }) } }) });
+    const chip = () => document.querySelector('[data-roster-row="toolu_A"]') as HTMLElement; // ticket 1877: a running helper is listed in Work, not in the thread
     expect(chip()).toHaveTextContent('Using Bash'); // no summary: the step, silently
     const put = (m: Message) => act(() => { store.setState((st) => ({ messages: { ...st.messages, s1: [...st.messages.s1!.filter((x) => x.id !== 'task:a'), { ...m, sessionId: 's1' }] } })); });
     put(task('Checking the login tests'));

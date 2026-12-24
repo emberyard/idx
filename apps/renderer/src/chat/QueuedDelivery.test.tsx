@@ -37,6 +37,8 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, queued('please also add captions', T0 - 5_000)]) });
     const work = screen.getByRole('button', { name: /steps?/ });
     if (work.getAttribute('aria-expanded') !== 'true') fireEvent.click(work);
+    const run = document.querySelector<HTMLElement>('[data-work-head] button[aria-expanded="false"]');
+    if (run) fireEvent.click(run); // ticket 1895: a run still going keeps its own fold
     expect(document.querySelector('[data-steps]')?.className ?? '').not.toMatch(/absolute|overflow-y-auto/);
     const steps = document.querySelector('[data-steps]');
     const queuedRow = document.querySelector('[data-queued]');
