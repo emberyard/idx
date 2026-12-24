@@ -3354,8 +3354,8 @@ export const INFO_TABS_LAYOUT = {
   /** ticket 1899: tabs that are now a part of another one; a window that remembers the old one opens where it went. */
   moved: { outputs: 'overview' } as Readonly<Record<string, InfoTabId>>,
   /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows).
-   * ticket 1948: 50, so the five tabs (34 to 56 px of word) stand in the default 300 px column with no More. */
-  tabMinPx: 50,
+   * ticket 1948: 46, so the five tabs (33 to 58 px of word at 13 px) stand in the default 300 px column with no More. */
+  tabMinPx: 46,
   copy: {
     more: 'More',
     moreLabel: 'More tabs',

@@ -55,7 +55,7 @@ import { scrollParent } from './useHistoryPaging';
 function hasAnswerActions(it: { kind: string }): boolean {
   return it.kind === 'text' && (it as { answer?: unknown }).answer !== undefined;
 }
-const INSIDE_TURN = new Set<string>(['turn-fold', 'work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice']);
+const INSIDE_TURN = new Set<string>(['turn-fold', 'work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice', 'shown']);
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);

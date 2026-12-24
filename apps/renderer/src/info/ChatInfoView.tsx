@@ -168,8 +168,8 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   return (
     <section data-info-tabs className="pt-1.5">
       <div onContextMenu={onContextMenu}>
-        <div ref={setStripEl} data-info-strip className="flex min-w-0 items-center gap-1">
-          <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="min-w-0 gap-0 [&_[role=tab]]:px-1"
+        <div ref={setStripEl} data-info-strip className="-mx-1 flex min-w-0 items-center gap-1">
+          <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="min-w-0 gap-0 [&_[role=tab]]:px-1 [&_[role=tab]]:type-meta"
             items={fit.visible.map(({ id: t }) => ({ value: t as InfoTab, label: label(t as InfoTab), testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
           {fit.overflow.length > 0 ? (
             <Button size="sm" variant="quiet" data-strip-tail data-info-more aria-haspopup="menu" aria-label={L.moreLabel} className="shrink-0" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'more' }); }}>{L.more}<ChevronDown aria-hidden /></Button>

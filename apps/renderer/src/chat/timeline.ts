@@ -273,23 +273,6 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
         const findings = p.type === 'tool_use' ? shownReports.get(p.id) : undefined;
         if (p.type === 'tool_use' && findings) items.push({ kind: 'findings', id: `findings-${p.id}`, findings });
       }
-      // ticket 1948: what the agent (or a helper it started here) asked the person to look at: one line each, the newest of a repeat.
-      for (const { part: p } of workParts.slice(s.from, s.to)) {
-        if (p.type !== 'tool_use') continue;
-        const calls = [{ id: p.id, name: p.name, input: p.input, result: results.get(p.id) }];
-        if (isAgentCall(p, side)) {
-          for (const e of workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))))) {
-            if (e.kind === 'tool') calls.push({ id: e.call.id, name: e.call.name, input: e.call.input, result: e.call.output === null ? undefined : { type: 'tool_result', id: e.call.id, output: e.call.output, isError: e.call.isError } });
-          }
-        }
-        for (const c of calls) {
-          const shown = shownOf(c.name, c.input, c.result);
-          if (!shown) continue;
-          const at = items.findIndex((i) => i.kind === 'shown' && shownKey(i.shown) === shownKey(shown));
-          if (at >= 0) items.splice(at, 1);
-          items.push({ kind: 'shown', id: `shown-${c.id}`, shown });
-        }
-      }
       workParts.slice(s.from, s.to).forEach(notice);
       const say = says[k];
       if (say) items.push({ kind: 'text', id: say.id, text: say.text, streaming: false, interim: true });
@@ -318,6 +301,24 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   }
   const last = items.at(-1);
   if (live && last?.kind === 'text' && last.interim !== true) last.streaming = true;
+  // ticket 1948: under the answer, one line for each thing the agent (or a helper it started here) wants seen, the newest of a repeat.
+  const shownLines = new Map<string, Extract<TimelineItem, { kind: 'shown' }>>();
+  const resultOf = new Map(parts.flatMap(({ part }) => (part.type === 'tool_result' && part.streaming !== true ? [[part.id, part] as const] : [])));
+  for (const { part: p } of parts) {
+    if (p.type !== 'tool_use') continue;
+    const inner = isAgentCall(p, side) ? workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts })))) : [];
+    const calls = [
+      { id: p.id, name: p.name, input: p.input, result: resultOf.get(p.id) },
+      ...inner.flatMap((e) => (e.kind === 'tool' && e.call.output !== null ? [{ id: e.call.id, name: e.call.name, input: e.call.input, result: { output: e.call.output, isError: e.call.isError } }] : [])),
+    ];
+    for (const c of calls) {
+      const shown = shownOf(c.name, c.input, c.result);
+      if (!shown) continue;
+      shownLines.delete(shownKey(shown));
+      shownLines.set(shownKey(shown), { kind: 'shown', id: `shown-${c.id}`, shown });
+    }
+  }
+  items.push(...shownLines.values());
   // ticket 380: files Claude sent come under the text that introduces them (the turn's last text); with no text they stay under the work row.
   const sent = items.flatMap((i) => (i.kind === 'work' ? sentCalls(i.entries) : []));
   const lastText = finals.at(-1);
