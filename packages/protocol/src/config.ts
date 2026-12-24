@@ -14467,9 +14467,9 @@ export const OBSERVABILITY = {
       older: (name: string, n: string) => `${name} (older, ${n})`,
     },
   },
-  /** Per-day aggregates in the host database; never content. */
+  /** Per-day aggregates in the host database; never content. Ten years: a few small rows a day, kept for looking back. */
   metrics: {
-    retentionDays: 90,
+    retentionDays: 3650,
     weekDays: 7,
     /** Tool and model names are stored as keys; anything else (or longer) becomes `other`. */
     namePattern: /^[A-Za-z0-9._:@/-]{1,80}$/,
@@ -14684,8 +14684,8 @@ export const USAGE_SAMPLES = {
   readTimeoutMs: 30 * 1000,
   /** An identical figure for the same window is stored once per this long. */
   dedupeMs: 60 * 1000,
-  /** Samples older than this are pruned. */
-  keepDays: 90,
+  /** Samples older than this are pruned: ten years, so past weeks can be audited (about 45,000 small rows in the first two months). */
+  keepDays: 3650,
   listMax: 2000,
   /** A failed reading's message is cut to this long in the log. */
   logMax: 200,
