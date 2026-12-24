@@ -8,8 +8,8 @@ import { preload } from '../host/preload';
  * Settings > General.
  */
 export function useKeepAwake(): { chats: number; jobs: number; why: string } | null {
-  const [note, setNote] = useState<{ holding: boolean; chats: number; jobs: number } | null>(null);
+  const [note, setNote] = useState<{ holding: boolean; chats: number; jobs: number; waiting?: number | undefined } | null>(null);
   useEffect(() => preload().onKeepAwake(setNote), []);
   if (!note?.holding) return null;
-  return { chats: note.chats, jobs: note.jobs, why: KEEP_AWAKE.copy.indicatorTitle(note.chats, note.jobs) };
+  return { chats: note.chats, jobs: note.jobs, why: KEEP_AWAKE.copy.indicatorTitle(note.chats, note.jobs, note.waiting) };
 }

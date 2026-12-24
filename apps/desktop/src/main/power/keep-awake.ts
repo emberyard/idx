@@ -48,7 +48,7 @@ export class KeepAwakeController {
   update(work: KeepAwakeWork): void {
     this.work = work;
     if (this.leaseTimer !== null) { this.clear(this.leaseTimer); this.leaseTimer = null; }
-    if (work.chats + work.jobs + (work.held ?? 0) > 0 || work.phone === true) this.leaseTimer = this.set(() => { this.leaseTimer = null; this.d.log('info', 'keep-awake: nothing heard from the host; letting go'); this.hostGone(); }, KEEP_AWAKE.leaseMs);
+    if (work.chats + work.jobs + (work.waiting ?? 0) + (work.held ?? 0) > 0 || work.phone === true) this.leaseTimer = this.set(() => { this.leaseTimer = null; this.d.log('info', 'keep-awake: nothing heard from the host; letting go'); this.hostGone(); }, KEEP_AWAKE.leaseMs);
     this.evaluate();
   }
 
@@ -57,7 +57,7 @@ export class KeepAwakeController {
 
   /** The host is gone (socket closed, process exited): nothing is running that needs the Mac awake. */
   hostGone(): void {
-    this.work = { ...this.work, chats: 0, jobs: 0, held: 0, phone: false };
+    this.work = { ...this.work, chats: 0, jobs: 0, waiting: 0, held: 0, phone: false };
     if (this.leaseTimer !== null) { this.clear(this.leaseTimer); this.leaseTimer = null; }
     this.evaluate(true);
   }
@@ -87,7 +87,7 @@ export class KeepAwakeController {
 
   /** `now`: no grace (the host is gone, so the idle report that would start one will never come). */
   private evaluate(now = false): void {
-    const working = this.work.chats + this.work.jobs > 0;
+    const working = this.work.chats + this.work.jobs + (this.work.waiting ?? 0) > 0;
     // IDX-1265: a chat the person keeps awake on purpose holds whatever the mode and the power source (their explicit choice, for that chat).
     const held = (this.work.held ?? 0) > 0;
     if (held || (working && this.allowed()) || this.phoneWants()) {
@@ -132,10 +132,11 @@ export class KeepAwakeController {
 
   private emit(): void {
     // IDX-1185: a hold that is only for the phone is not "chats are working", so the windows' indicator stays quiet for it.
-    const onlyPhone = this.id !== null && this.phoneWants() && this.graceTimer === null && (this.work.held ?? 0) === 0 && !(this.work.chats + this.work.jobs > 0 && this.allowed());
-    const note: KeepAwakeNote = { holding: this.id !== null && !onlyPhone, chats: this.work.chats, jobs: this.work.jobs };
+    const onlyPhone = this.id !== null && this.phoneWants() && this.graceTimer === null && (this.work.held ?? 0) === 0 && !(this.work.chats + this.work.jobs + (this.work.waiting ?? 0) > 0 && this.allowed());
+    const waiting = this.work.waiting ?? 0;
+    const note: KeepAwakeNote = { holding: this.id !== null && !onlyPhone, chats: this.work.chats, jobs: this.work.jobs, ...(waiting > 0 ? { waiting } : {}) };
     const l = this.lastNote;
-    const changed = l.holding !== note.holding || l.chats !== note.chats || l.jobs !== note.jobs;
+    const changed = l.holding !== note.holding || l.chats !== note.chats || l.jobs !== note.jobs || l.waiting !== note.waiting;
     this.lastNote = note;
     if (changed || note.holding) this.d.notify(note);
   }
