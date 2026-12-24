@@ -72,6 +72,8 @@ export function WorkNeeds() {
   const [answering, setAnswering] = useState<string | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const peek = usePeek();
+  const retryAt = useIdx((s) => s.retryAt);
   const entry = answering !== null && answering !== front ? list.find((e) => e.sessionId === answering) : undefined;
   const close = (): void => {
     if (answering !== null && view !== 'home') useAnswered.getState().clear(answering);
@@ -89,9 +91,10 @@ export function WorkNeeds() {
           const name = sessionLabel(e.session);
           const where = place(projects[e.projectId]);
           const kind = needsKind(e.waiting, fetched);
-          const ask = needsAsk(e.waiting, kind, e.waiting.attention?.summary ?? e.session.lastError ?? null).replace(/\s+/g, ' ');
+          // ticket 1899: the host carries on by itself after a passing error; the row says so instead of the error.
+          const ask = retryAt[e.sessionId] !== undefined ? C.carryingOn : needsAsk(e.waiting, kind, e.waiting.attention?.summary ?? e.session.lastError ?? null).replace(/\s+/g, ' ');
           return (
-            <li key={e.sessionId} data-work-row={e.sessionId} className="relative">
+            <li key={e.sessionId} data-work-row={e.sessionId} className="relative" {...(kind === 'error' && e.sessionId !== front ? peek.row({ sessionId: e.sessionId, projectId: e.projectId, kind: 'failed', startedAt: e.since }) : {})}>
               <PeekAnchor />
               <Row variant="list" size="lg" selected={e.sessionId === front} title={name} titleFull={[name, where, ask].filter(Boolean).join(' \u00b7 ')} description={ask || where}
                 onClick={(ev: MouseEvent<HTMLElement>) => { if (inline(e)) { anchor.current = ev.currentTarget.closest('li')?.querySelector<HTMLElement>('[data-peek-anchor]') ?? ev.currentTarget; setAnswering(e.sessionId); } else go(e); }}
@@ -104,6 +107,7 @@ export function WorkNeeds() {
           );
         })}
       </Group>
+      <Peek peek={peek} />
       <Popover open={entry !== undefined} onOpenChange={(o) => { if (!o) close(); }} anchorRef={anchor} label={entry ? N.answerPanel(sessionLabel(entry.session)) : N.label} initialFocusRef={body} className="w-96">
         <div ref={body} tabIndex={-1} data-testid="next-up-answer" className="p-1 outline-none">
           {entry ? <AnswerCard entry={entry} kind={needsKind(entry.waiting, fetched)} onOpen={() => { close(); go(entry); }} /> : null}

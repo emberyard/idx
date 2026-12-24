@@ -65,13 +65,13 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
  * ticket 1899: after a turn that already ran a tool or wrote text, Continue carries on from there and "Send again" (the whole message, from the
  * start) is the second button. Otherwise Retry, as before. `lastPromptId` is the message that started the turn, not a later "Continue".
  */
-function useTurn(sessionId: string): { lastPromptId: string | null; worked: boolean } {
+export function useTurn(sessionId: string): { lastPromptId: string | null; worked: boolean } {
   const lastPromptId = useIdx((s) => { const m = s.messages[sessionId] ?? EMPTY_MESSAGES; return (turnPrompt(m) ?? m.findLast((x) => x.role === 'user'))?.id ?? null; });
   const worked = useIdx((s) => turnDidWork(s.messages[sessionId] ?? EMPTY_MESSAGES));
   return { lastPromptId, worked };
 }
 
-function ContinueButton({ sessionId, variant }: { sessionId: string; variant: 'primary' | 'ghost' }) {
+export function ContinueButton({ sessionId, variant }: { sessionId: string; variant: 'primary' | 'ghost' }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   return (
@@ -144,7 +144,7 @@ export function useSignInCheck(profileId: string | undefined, active: boolean, m
  * Ticket 1774: Retry sends once per click. The button stays busy (disabled) until that send is settled, so a burst of clicks is one
  * resend, never several copies queued behind each other.
  */
-function useRetry(sessionId: string, lastPromptId: string | null): { retry(): void; busy: boolean } {
+export function useRetry(sessionId: string, lastPromptId: string | null): { retry(): void; busy: boolean } {
   const actions = useActions();
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
