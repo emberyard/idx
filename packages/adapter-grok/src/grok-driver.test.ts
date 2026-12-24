@@ -804,3 +804,25 @@ describe('fake grok guards (IDX-513)', () => {
     })
   })
 })
+
+describe('ticket 1922', () => {
+  it('a failed turn with a message queued inside Grok ends the process, so Grok never runs it on its own', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const err = t.settle('error')
+    void t.d.send({ text: '!fail' })
+    void t.d.send({ text: 'queued behind it' })
+    await err
+    await expect(t.d.send({ text: 'x' })).rejects.toThrow(/not running/)
+  })
+
+  it('Stop chat keeps the reply that was streaming', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const streaming = new Promise<void>((ok) => t.d.events.on('delta', () => ok()))
+    void t.d.send({ text: '!slow' })
+    await streaming
+    await t.d.stop()
+    expect(t.messages.some((m) => m.role === 'assistant' && m.partial === false && m.parts.some((p) => p.type === 'text' && p.text !== ''))).toBe(true)
+  })
+})
