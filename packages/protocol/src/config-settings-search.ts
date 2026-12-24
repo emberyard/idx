@@ -34,7 +34,7 @@ export const PALETTE_VIEW = {
   typedCaps: { Chats: 8, Projects: 5, Commands: 6, Settings: 4, Messages: 5, 'Past chats': 4, Archive: 4, 'From terminal': 4 },
   copy: {
     filters: 'Show',
-    kinds: { all: 'All', chats: 'Chats', projects: 'Projects', commands: 'Commands', elsewhere: 'Started elsewhere' } as Readonly<Record<PaletteKind, string>>,
+    kinds: { all: 'All', chats: 'Chats', projects: 'Projects', commands: 'Commands', elsewhere: 'Outside' } as Readonly<Record<PaletteKind, string>>,
     /** The tooltip of a filter: how to reach it from the box. */
     kindKeys: 'Tab moves to the next filter',
     /** The heading of the chats an empty box shows. */

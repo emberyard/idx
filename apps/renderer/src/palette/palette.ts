@@ -1,4 +1,4 @@
-import { DAY_MS, OUTSIDE_CHATS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
+import { DAY_MS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
 import { fuzzyScore } from '../lib/fuzzy';
@@ -166,11 +166,8 @@ const withMarks = (i: PaletteItem, query: string): PaletteItem => {
 };
 
 const core = (s: string): string => s.trim().replace(/(\u2026|\.\.\.)$/, '').trim();
-/**
- * ticket 1327: a group whose name on screen is not its id. Chats an agent saved outside the app are "Chats started elsewhere", the words Settings
- * uses for the same thing ("From terminal" named one of five sources and matched no setting).
- */
-export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { 'From terminal': OUTSIDE_CHATS.copy.settingName };
+/** A group whose name on screen is not its id: chats an agent saved outside the app are "Outside", the word All chats uses (ticket 1954). */
+export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { 'From terminal': PALETTE_VIEW.copy.kinds.elsewhere, 'Past chats': PALETTE_VIEW.copy.kinds.elsewhere };
 /** ticket 935: the heading a row is drawn under (its own `heading`, else its group's name on screen). */
 export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? GROUP_HEADINGS[i.group] ?? i.group;
 
