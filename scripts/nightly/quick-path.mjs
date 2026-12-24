@@ -38,8 +38,9 @@ export function designatedRequirement(r) {
   return (`${r?.stdout ?? ''}\n${r?.stderr ?? ''}`.match(/designated => (.*)/) ?? [])[1];
 }
 
-export const DEBOUNCE_MS = 3 * 60_000;
-export const MAX_WAIT_MS = 20 * 60_000;
+// ticket 1903: a build takes about a minute and a half now, so it waits for that long of quiet, never more than ten minutes in all.
+export const DEBOUNCE_MS = 90_000;
+export const MAX_WAIT_MS = 10 * 60_000;
 
 /**
  * @param {{ now: number, tipAt: number, oldestUnbuiltAt?: number | null }} x  epoch ms
@@ -52,7 +53,7 @@ export function decideBuild({ now, tipAt, oldestUnbuiltAt }) {
   if (oldestAge >= MAX_WAIT_MS) return { build: true, why: `oldest unbuilt commit is ${Math.round(oldestAge / 60_000)} min old (cap ${MAX_WAIT_MS / 60_000} min)`, waitMs: 0 };
   if (tipAge >= DEBOUNCE_MS) return { build: true, why: `dev has been still for ${Math.round(tipAge / 60_000)} min`, waitMs: 0 };
   const waitMs = Math.min(DEBOUNCE_MS - tipAge, MAX_WAIT_MS - oldestAge);
-  return { build: false, why: `dev moved ${Math.round(tipAge / 1000)} s ago; building after ${DEBOUNCE_MS / 60_000} min of quiet`, waitMs };
+  return { build: false, why: `dev moved ${Math.round(tipAge / 1000)} s ago; building after ${Math.round(DEBOUNCE_MS / 1000)} s of quiet`, waitMs };
 }
 
 // Markdown counts as neutral only in docs/ or at the repo root: some .md files ship in the app (for example
