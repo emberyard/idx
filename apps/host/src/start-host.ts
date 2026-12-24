@@ -1866,6 +1866,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     relaunch: (id) => subsystemE.terminals.rerun(id, true, true), // IDX-1652
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
+    runningCommands: (held) => subsystemE.terminals.runningCommands(held),
     acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), lineOpen: (id) => subsystemE.terminals.lineOpen(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
   });
   // IDX-458: Grok chats over ACP, wherever a real CLI runs (the fake-driver host has no Grok).

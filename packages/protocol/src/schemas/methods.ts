@@ -756,6 +756,8 @@ export const methods = {
   'session.restartCarriedOn': { params: Empty, result: z.object({ sessionIds: z.array(Id), at: z.number() }).nullable() },
   /** IDX-1765: the main chats the last restart cut off and what happened to each (read only). */
   'restart.cutOff': { params: Empty, result: RestartCutOff },
+  /** ticket 1926: what a restart now would do: each working chat (`carries` by itself, `tab` when its terminal tab is shown, `stops`), and the terminal and `!` commands it ends. */
+  'restart.preview': { params: Empty, result: z.object({ chats: z.array(z.object({ sessionId: Id, after: z.enum(['carries', 'tab', 'stops']) })), commands: z.array(z.object({ id: Id, command: z.string(), projectId: Id })) }) },
   /** IDX-1765: remove one row (or, with no id, the whole list) from that list. Stored; nothing is sent to any chat. */
   'restart.cutOffDismiss': { params: z.object({ sessionId: Id.optional() }), result: Ok },
   /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
