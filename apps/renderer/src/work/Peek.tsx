@@ -1,6 +1,9 @@
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { RENDERER } from '#config';
-import { type FocusEvent, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type PointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseExpectation } from '@idx/protocol/measured';
+import { spokenSummary } from '@idx/protocol/spoken';
+import type { Message } from '../host/rpc';
 import { useNow } from '../lib/useNow';
 import { formatElapsed } from '../lib/format';
 import { liveStepOf } from '../inbox/liveStep';
@@ -116,22 +119,34 @@ function Running({ sessionId, now }: { sessionId: string; now: number }) {
   const store = useIdxStore();
   useWorkingMessages([sessionId]);
   const step = liveStepOf(store.getState(), sessionId, now);
-  const asked = useIdx((s) => {
-    const list = s.messages[sessionId] ?? [];
-    for (let i = list.length - 1; i >= 0; i--) {
-      const m = list[i]!;
-      if (m.role !== 'user') continue;
-      const t = m.parts.find((p) => p.type === 'text');
-      if (t && t.type === 'text' && t.text.trim()) return t.text.trim();
-    }
-    return '';
-  });
+  const list = useIdx((s) => s.messages[sessionId]);
+  const facts = useMemo(() => runningFacts(list ?? []), [list]);
+  const figures = [facts.steps > 0 ? C.steps(facts.steps) : '', facts.expected ? C.expected(facts.expected) : ''].filter(Boolean).join(' \u00b7 ');
   return (
     <>
-      {asked ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.asked}: </span>{asked}</p> : null}
-      <p data-peek-step className="type-ui line-clamp-2 break-words text-muted-foreground">{step ?? WORK_COLUMN.copy.working}</p>
+      {facts.asked ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.asked}: </span>{facts.asked}</p> : null}
+      {facts.said ? <p data-peek-last className="type-ui line-clamp-4 break-words text-foreground"><span className="text-muted-foreground">{C.lastSaid}: </span>{facts.said}</p> : null}
+      <p data-peek-step className="type-meta line-clamp-2 break-words tabular-nums text-muted-foreground">{[step ?? WORK_COLUMN.copy.working, figures].filter(Boolean).join(' \u00b7 ')}</p>
     </>
   );
+}
+
+/** Where a running chat stands, from its own rows: what was asked, the last thing it said, its steps so far and the time it expected to need. Pure. */
+export function runningFacts(list: readonly Message[]): { asked: string; said: string; steps: number; expected: string | null } {
+  let said = '';
+  let steps = 0;
+  let expected: string | null = null;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!;
+    const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+    if (m.role === 'user' && text) return { asked: text, said, steps, expected };
+    if (m.role !== 'assistant') continue;
+    steps += m.parts.filter((p) => p.type === 'tool_use').length;
+    if (!text) continue;
+    if (!said) said = spokenSummary(text) ?? '';
+    expected = parseExpectation(text)?.label ?? expected;
+  }
+  return { asked: '', said, steps, expected };
 }
 
 /** One line to that chat, sent as the person (the same `session.send` as its own message box); it works on while you stay where you are. */
