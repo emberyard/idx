@@ -196,6 +196,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('activity.go'),
         sc('attention.next'),
         sc('attention.prev'),
+        sc('review.next'),
         sep,
         sc('project.prev'),
         sc('project.next'),
