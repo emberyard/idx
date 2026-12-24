@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Alert, Keyboard, Share, StyleSheet } from 'react-native';
+import { ActionSheetIOS, Alert, Keyboard, Share, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -149,7 +149,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByText(/## Shipped/)).toBeNull();
     expect(screen.getAllByTestId('code-block').length).toBeGreaterThan(0);
     expect(screen.getByText('echo hi')).toBeTruthy();
-    await act(async () => { fireEvent(screen.getAllByTestId('msg-agent-text-menu')[0]!, 'pressAction', { nativeEvent: { event: 'share' } }); });
+    jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((o, pick) => pick(o.options.indexOf(PHONE_CHAT_V2.copy.share)));
+    await act(async () => { fireEvent(screen.getAllByTestId('msg-agent-text')[0]!, 'longPress'); });
     expect(share).toHaveBeenCalledWith({ message: answer });
     await fireEvent.press(screen.getByTestId('tool-fold-toggle'));
     await fireEvent.press(screen.getByTestId('tool-b'));

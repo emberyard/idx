@@ -108,15 +108,14 @@ export function menuAccess(items: readonly MenuItem[]) {
   };
 }
 
-/**
- * The one command menu on the phone: the system's own. It opens on a tap (a "..." button) or a long press (a row, a message) on what it wraps.
- * With no items the child stands as it is (in a `View` when the wrapper carries layout).
+/*
+ * The system's own menu is a native button that takes every touch on what it covers: a control inside it never hears a tap. So it is used two ways
+ * only. `PressMenu` wraps something that only draws, and a tap opens it. `HeldMenu` lies empty inside a control, and a long press opens it.
  */
-export function PressMenu({ items, children, testID, title, longPress, style, hitSlop }: {
-  items: readonly MenuItem[]; children: ReactNode; testID: string; title?: string | undefined; longPress?: boolean; style?: StyleProp<ViewStyle>;
-  hitSlop?: { top: number; bottom: number; left: number; right: number } | undefined;
-}) {
-  if (items.length === 0) return style ? <View style={style}>{children}</View> : <>{children}</>;
+type Slop = { top: number; bottom: number; left: number; right: number };
+interface NativeProps { items: readonly MenuItem[]; children: ReactNode; testID: string; title?: string | undefined; longPress?: boolean; style?: StyleProp<ViewStyle>; hitSlop?: Slop | undefined }
+
+function SystemMenu({ items, children, testID, title, longPress, style, hitSlop }: NativeProps) {
   return (
     <MenuView testID={testID} actions={itemActions(items)} shouldOpenOnLongPress={!!longPress} {...(title ? { title } : {})} {...(style ? { style } : {})} {...(hitSlop ? { hitSlop } : {})}
       onPressAction={({ nativeEvent }) => { const item = items.find((x) => x.id === nativeEvent.event); if (!item || item.disabled) return; tapHaptic(); item.onPress(); }}>
@@ -126,26 +125,46 @@ export function PressMenu({ items, children, testID, title, longPress, style, hi
 }
 
 /**
- * Commands for a thing no menu can wrap (a path inside a line of text): the system's own action sheet, with the thing as its title.
+ * The commands of a "..." or "+": a tap opens them. The child only draws (nothing in it can be pressed).
+ * With no items the child stands as it is (in a `View` when the wrapper carries layout).
  */
-export function commandSheet(title: string, items: readonly Pick<MenuItem, 'id' | 'title' | 'onPress'>[]): void {
-  const cancel = PHONE_WEB.copy.chatMenu.cancel;
-  tapHaptic();
-  if (Platform.OS !== 'ios') { Alert.alert(title, undefined, [...items.map((i) => ({ text: i.title, onPress: i.onPress })), { text: cancel, style: 'cancel' as const }]); return; }
-  ActionSheetIOS.showActionSheetWithOptions({ title, options: [...items.map((i) => i.title), cancel], cancelButtonIndex: items.length }, (at) => items[at]?.onPress());
+export function PressMenu({ items, children, testID, title, style }: Pick<NativeProps, 'items' | 'children' | 'testID' | 'title' | 'style'>) {
+  if (items.length === 0) return style ? <View style={style}>{children}</View> : <>{children}</>;
+  return <SystemMenu items={items} testID={testID} title={title} style={style}>{children}</SystemMenu>;
 }
 
 /**
- * IDX-1113: the long-press menu of one piece of text (a paragraph, a list, a heading). Never wrap a table or a code block in it: a long press
+ * The long-press commands of a control (a row, Send): the LAST child of its `Pressable`, filling it. A tap on it still reaches the control around it.
+ * The control sets `onLongPress={heldOnly}` and `menuAccess(items)`; nothing else pressable may lie under this.
+ */
+export function HeldMenu({ items, testID, title, hitSlop }: Pick<NativeProps, 'items' | 'testID' | 'title' | 'hitSlop'>) {
+  if (items.length === 0) return null;
+  return (
+    <SystemMenu items={items} longPress testID={testID} title={title} style={StyleSheet.absoluteFill} hitSlop={hitSlop}>
+      <View style={StyleSheet.absoluteFill} />
+    </SystemMenu>
+  );
+}
+
+/**
+ * Commands for text (a paragraph, or a path inside it), where a system menu would take the taps of its links: the system's own action sheet.
+ */
+export function commandSheet(title: string | undefined, items: readonly Pick<MenuItem, 'id' | 'title' | 'onPress'>[]): void {
+  const cancel = PHONE_WEB.copy.chatMenu.cancel;
+  tapHaptic();
+  if (Platform.OS !== 'ios') { Alert.alert(title ?? '', undefined, [...items.map((i) => ({ text: i.title, onPress: i.onPress })), { text: cancel, style: 'cancel' as const }]); return; }
+  ActionSheetIOS.showActionSheetWithOptions({ ...(title ? { title } : {}), options: [...items.map((i) => i.title), cancel], cancelButtonIndex: items.length }, (at) => items[at]?.onPress());
+}
+
+/**
+ * IDX-1113: the long-press commands of one piece of text (a paragraph, a list, a heading). Never wrap a table or a code block in it: a long press
  * around a sideways scroll swallowed the scroll.
  */
 export function MenuArea({ items, children, testID = 'msg-agent-text' }: { items: readonly MenuItem[]; children: ReactNode; testID?: string }) {
   return (
-    <PressMenu items={items} longPress testID={`${testID}-menu`}>
-      <Pressable testID={testID} onLongPress={heldOnly} {...menuAccess(items)}>
-        {children}
-      </Pressable>
-    </PressMenu>
+    <Pressable testID={testID} onLongPress={() => commandSheet(undefined, items)} {...menuAccess(items)}>
+      {children}
+    </Pressable>
   );
 }
 

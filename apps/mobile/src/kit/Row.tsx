@@ -6,7 +6,7 @@ import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Chevron, Icon, IconTile, T, type IconName } from './base';
-import { PressMenu, heldOnly, menuAccess, type MenuItem } from './ContextMenu';
+import { HeldMenu, heldOnly, menuAccess, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
 import { Badge } from './Chip';
 import { Loader } from './Surfaces';
@@ -164,12 +164,11 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   return (
     <View>
       <View style={[below ? null : st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
-        <PressMenu items={m.items} longPress testID={`${testID}-menu`} style={below ? undefined : st.chatHold} hitSlop={reach}>
-          <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
-            onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={reach} style={[below ? st.chatRow : st.chatPress, st.chatPad, tall, trailing && !below ? st.chatPressNarrow : null]}>
-            {text}{end}
-          </Pressable>
-        </PressMenu>
+        <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
+          onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={reach} style={[below ? st.chatRow : st.chatPress, st.chatPad, tall, trailing && !below ? st.chatPressNarrow : null]}>
+          {text}{end}
+          <HeldMenu items={m.items} testID={`${testID}-menu`} hitSlop={reach} />
+        </Pressable>
         {trailing ? <View style={below ? st.chatActionBelow : st.chatAction} pointerEvents="box-none">{trailing}</View> : null}
       </View>
       {under}
@@ -239,13 +238,13 @@ function PlainRow({ title = '', eyebrow, age, detail, detailTone, detailLines = 
   const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
   const rowStyle = trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
-  const pressable = (
+  return (
     <Pressable ref={probe} accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} {...m.props} testID={testID}
       style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.pressed } : null]}>
       {body}
+      <HeldMenu items={m.items} testID={`${testID}-menu`} />
     </Pressable>
   );
-  return <PressMenu items={m.items} longPress testID={`${testID}-menu`}>{pressable}</PressMenu>;
 }
 
 /** A row that only informs (no press, no chevron). A branch name is one of these. */
@@ -308,8 +307,7 @@ const st = StyleSheet.create({
   eyebrow: { flexShrink: 1, maxWidth: '50%' },
   chatRow: { flexDirection: 'row', alignItems: 'center' },
   chatPad: { minHeight: ROW_SIZES.lg, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg, gap: SPACE.md },
-  chatHold: { flex: 1, minWidth: 0 },
-  chatPress: { flexGrow: 1, flexDirection: 'row', alignItems: 'center' },
+  chatPress: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   chatTall: { paddingVertical: SPACE.md },
   /** The text ends 12 pt before the action at the right. */
   chatPressNarrow: { paddingRight: SPACE.md },

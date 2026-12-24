@@ -4,7 +4,7 @@ import { SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Project } from '@idx/protocol/schemas';
-import { Icon, Press, PressMenu, T, menuAccess, type MenuItem } from './kit';
+import { HeldMenu, Icon, Press, T, menuAccess, type MenuItem } from './kit';
 import { openNewChat } from './newChatOpen';
 import { newChatPrefs } from './newChatPrefs';
 import { ProbeLayer, layerIn, useProbe } from './probe';
@@ -57,11 +57,10 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
         </View>
         <ProbeLayer.Provider value={layer}>
           <View style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <PressMenu items={held} longPress title={I.newChatIn} testID="new-in-menu" style={st.barWrap}>
-              <Press onPress={() => openNewChat(into)} {...(held.length > 0 ? { onLongPress: () => undefined, ...menuAccess(held) } : {})} testID="new-chat" label={target ? PW.newChatIn(target.name) : PW.newChat} hint={held.length > 0 ? I.newChatHint : undefined} hitSlop={0} style={st.barPress}>
-                <T style={[TYPE.body, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{target ? PW.newChatIn(target.name) : PW.newChat}</T>
-              </Press>
-            </PressMenu>
+            <Press onPress={() => openNewChat(into)} {...(held.length > 0 ? { onLongPress: () => undefined, ...menuAccess(held) } : {})} testID="new-chat" label={target ? PW.newChatIn(target.name) : PW.newChat} hint={held.length > 0 ? I.newChatHint : undefined} hitSlop={0} style={st.barPress}>
+              <T style={[TYPE.body, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{target ? PW.newChatIn(target.name) : PW.newChat}</T>
+              <HeldMenu items={held} title={I.newChatIn} testID="new-in-menu" />
+            </Press>
             <Press onPress={() => openNewChat({ ...into, record: true })} testID="new-chat-voice" label={PW.speak} hitSlop={0} style={st.mic}>
               <Icon name="mic" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
             </Press>
@@ -77,7 +76,6 @@ const st = StyleSheet.create({
   fade: { position: 'absolute', left: 0, right: 0, top: -FADE_H, height: FADE_H },
   fadeStep: { flex: 1 },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: BAR_H, borderRadius: RADIUS.composer, borderWidth: HAIRLINE, paddingRight: SPACE.xs },
-  barWrap: { flex: 1 },
-  barPress: { flexGrow: 1, minHeight: BAR_H, justifyContent: 'center', paddingLeft: SPACE.lg + SPACE.xs },
+  barPress: { flex: 1, minHeight: BAR_H, justifyContent: 'center', paddingLeft: SPACE.lg + SPACE.xs },
   mic: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
 });

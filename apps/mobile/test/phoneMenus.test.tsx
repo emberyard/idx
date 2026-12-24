@@ -1,12 +1,12 @@
 // ticket 1952: the phone's system menus, the one sheet top, and the two ways on for a waiting message.
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ThreadItem } from '@idx/phone-core';
 import { openAnswer, setAnswerSheet, useAnswer } from '../src/answer';
 import { QueuedRows } from '../src/chat/ChatRows';
-import { PressMenu, Sheet } from '../src/kit';
+import { PressMenu, Row, Sheet } from '../src/kit';
 
 const frame = { frame: { x: 0, y: 0, width: 375, height: 667 }, insets: { top: 20, left: 0, right: 0, bottom: 0 } };
 const wrap = (node: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{node}</SafeAreaProvider>;
@@ -30,6 +30,14 @@ describe('phone menus', () => {
     await act(async () => { fireEvent(screen.getByTestId('m'), 'pressAction', { nativeEvent: { event: 'b' } }); });
     expect(run).toHaveBeenCalledTimes(1);
     expect(off).not.toHaveBeenCalled();
+  });
+
+  it('a long-press menu lies inside its row, so a tap still reaches the row', async () => {
+    const open = jest.fn();
+    await render(wrap(<Row testID="r" kind="claude" title="A chat" onPress={open} menu={[{ id: 'a', title: 'A', onPress: () => undefined }]} />));
+    expect(within(screen.getByTestId('r')).getByTestId('r-menu')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('r-menu'));
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('every sheet has a title with Close, and Back instead on an inner page', async () => {
