@@ -27,6 +27,27 @@ const SAVE_AFTER_MS = PHONE_CONNECTION.savedChats.saveAfterMs;
 const connectionFor = (given: Connection | undefined): Connection | null => given ?? liveConnection();
 
 /**
+ * ticket 1904: a finger is down on a chat's row: its saved copy is read and the Mac is asked now, about 100 ms before the page starts to slide in, so none
+ * of it runs during the slide. The page uses that same read. Safe to call for a tap that becomes a scroll: a chat already read since is not read again.
+ */
+const WARM_MS = 2000;
+let warm: { id: string; at: number; read: Promise<void> } | null = null;
+export function warmChat(chatId: string): void {
+  if (warm?.id === chatId && Date.now() - warm.at < WARM_MS) return;
+  restoreChat(chatId);
+  const c = liveConnection();
+  if (c?.state !== 'online') return;
+  const read = loadChat(c, chatId);
+  read.catch(() => undefined);
+  warm = { id: chatId, at: Date.now(), read };
+}
+function readNow(c: Connection, chatId: string): Promise<void> {
+  const w = warm;
+  warm = null;
+  return w?.id === chatId && Date.now() - w.at < WARM_MS ? w.read : loadChat(c, chatId);
+}
+
+/**
  * Ticket 1899: loads a chat and keeps it fresh: the saved copy in the first frame, then ONE read when the chat opens and one per reconnect
  * or return to the front. A screen that uses this must not call `loadChat` itself for those. `given` = the screen's own connection.
  */
@@ -47,7 +68,7 @@ export function useChatLoad(chatId: string, given?: Connection): ChatLoad {
     if (!c) return;
     const mine = (turn.current += 1);
     setFailed(false);
-    void loadChat(c, chatId).then(
+    void readNow(c, chatId).then(
       // A moment later, so writing the copy never holds up the rows being drawn.
       () => { if (mine === turn.current) { const mac = openStoreOf(); setTimeout(() => saveChat(chatId, mac), SAVE_AFTER_MS); } },
       () => { if (mine === turn.current) setFailed(true); },

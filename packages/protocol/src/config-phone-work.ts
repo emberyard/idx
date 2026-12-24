@@ -17,6 +17,10 @@ export const PHONE_WORK = {
   found: 50,
   /** Bar above the message box (pt). */
   barHeight: 44,
+  /** "Send now" and "Stop and send" mean this moment: a message that could not leave within this time (ms) goes the ordinary way. */
+  deliveryFreshMs: 60_000,
+  /** Lines of one "Not done" sentence and of the question in the verdict card before a tap shows all of it. */
+  verdictLines: 2,
   copy: {
     title: 'Work',
     needs: W.needs, review: W.review, working: W.working, helpers: W.helpers, more: W.more, fewer: W.fewer, nothing: W.nothing, clearAll: W.clearAll,
@@ -36,7 +40,8 @@ export const PHONE_WORK = {
     newChatIn: (project: string): string => `New chat in ${project}`,
     newChat: 'New chat',
     speak: 'Speak a new chat',
-    verdict: { title: 'This result', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes' },
+    verdict: { title: 'This result', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes', showAll: 'Show all of it' },
+    steps: 'Steps so far', chat: 'This chat', allowAsk: (what: string): string => `Allow: ${what}`,
     answer: { of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
       /** What the sheet says once he has answered. It stays open; the next request opens only with a tap. */
       said: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answer sent', skip: 'Skipped', plan: 'Plan approved', keep: 'Keeps planning', again: 'Sent again', fix: 'Asked it to fix', carryOn: 'Carries on' },
@@ -56,7 +61,7 @@ export const PHONE_WORK = {
       failed: 'The new chat did not start. Your words are kept in New chat.',
     },
     limits: 'Limits',
-    send: { hold: 'More ways to send', now: 'Send now', stop: 'Stop and send' },
-    changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', looked: 'Looked at' },
+    send: { notTaken: 'That message is still in line on your Mac: this agent does not give it back.', hold: 'More ways to send', now: 'Send now', nowHelp: 'The agent reads it at once. A step that runs is not stopped.', stop: 'Stop and send', stopHelp: 'Stops what runs now, then the agent reads it.' },
+    changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', looked: 'Looked at', selected: (n: number): string => (n === 1 ? '1 line selected' : `${n} lines selected`), clear: 'Clear', hint: 'Tap a line to ask about it' },
   },
 } as const;
