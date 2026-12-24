@@ -1,3 +1,4 @@
+import { isWorkColumn } from '../work/columnOn';
 import { showDiskNotice } from '../obs/diskNotice';
 import { removeOutgoing } from './outgoing';
 import { showHealthNotice } from '../obs/healthNotice';
@@ -573,7 +574,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // null on a window with projects = it was on Home: it restores to Home with its tabs.
     const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
     // ticket 1163: a main window opens on the Inbox (the restored tab stays selected in the sidebar). A project's own window and a pop-out keep opening on their chat.
-    const inboxLaunch = !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
+    // ticket 1903: with the work column on, what Home lists stands in the sidebar already: the window opens where it was left, else on New chat (a first start keeps Home's welcome).
+    const inboxLaunch = (!isWorkColumn() || projects.length === 0) && !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
     set({
       projects: { ...Object.fromEntries(projects.map((p) => [p.id, p])), ...newer },
       attention: came.attention !== was.attention ? came.attention : attention,
