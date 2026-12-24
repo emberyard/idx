@@ -898,8 +898,10 @@ export class SessionService {
       terminals: () => {
         const t = this.terminals;
         if (!t?.write || !t.rerun || !t.listen) return undefined;
-        return { has: (id) => t.has(id), restoredPending: (id) => t.restoredPending?.(id) ?? false, rerun: (id) => t.rerun!(id), write: (id, d) => t.write!(id, d), listen: (id, cb) => t.listen!(id, cb) };
+        return { has: (id) => t.has(id), atShellPrompt: async (id) => await t.atShellPrompt?.(id) ?? null, restoredPending: (id) => t.restoredPending?.(id) ?? false, rerun: (id) => t.rerun!(id), write: (id, d) => t.write!(id, d), listen: (id, cb) => t.listen!(id, cb) };
       },
+      // ticket 1932: the note started a turn: a held phone message waits for the CLI's next Stop.
+      noteTyped: (sessionId) => { this.terminalReady.delete(sessionId); },
       isAntigravity: (s) => this.isAntigravity(s),
       meteredQuiet: (s) => this.meteredQuiet(s),
       agentGone: (s) => this.agentGoneFor(s),
@@ -1914,6 +1916,8 @@ export class SessionService {
     // Just typed: the CLI's own 'working' hook may not have arrived yet; a second message waits for it (or for the settle time).
     const left = (this.terminalTypedAt.get(session.id) ?? -Infinity) + CHAT_SYNC.phoneTerminal.settleMs - this.deps.now();
     if (left > 0) { this.scheduleTerminalDelivery(session.id, left); return false; }
+    // ticket 1932: the restart note is being typed into this tab: two texts at once would be sent as one prompt.
+    if (this.restart.typing(terminalId)) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs); return false; }
     // IDX-1675: a half-typed line is open (a person's keys, since their last Enter / Ctrl-C / Ctrl-U): held however long it has been quiet, and checked again later.
     if (this.terminals?.lineOpen?.(terminalId)) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs); return false; }
     // A person typed in this tab a moment ago: their line may be open. Held; checked again when the quiet time is over. IDX never clears their line.
@@ -3923,19 +3927,20 @@ export class SessionService {
       switch (signal.kind) {
         case 'session':
           if (signal.source === 'compact') return; // the same CLI, mid-turn: not a fresh prompt
+          const moved = s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId;
+          const owner = moved ? this.store.findByProviderSession(signal.providerSessionId) : undefined;
+          // ticket 1932: the tab shows another chat's conversation: nothing is typed there until it is back on this one's.
+          if (owner && owner.id !== s.id) { this.restart.cliGone(terminalId); this.terminalReady.delete(s.id); return; }
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
           this.restart.terminalReady(s.id, terminalId);
           // `/clear` (or a fork) in the terminal starts another conversation: the chat follows it, so a later Resume
           // or Return to chat opens what the terminal shows now, never the stale id (Yantra's resume bug).
           // ticket 1932: `/resume` moves the tab to an existing conversation: followed from where it stands now, so its history is not new.
-          if (s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId) {
-            const owner = this.store.findByProviderSession(signal.providerSessionId);
-            if (!owner || owner.id === s.id) {
-              if (signal.source === 'clear' || signal.source === 'fork') {
-                this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
-                this.update(s.id, { providerSessionId: signal.providerSessionId });
-              } else void this.followResumed(s.id, signal.providerSessionId);
-            }
+          if (moved) {
+            if (signal.source === 'clear' || signal.source === 'fork') {
+              this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+              this.update(s.id, { providerSessionId: signal.providerSessionId });
+            } else void this.followResumed(s.id, signal.providerSessionId);
           }
           this.terminalReady.add(s.id); void this.deliverToTerminal(s.id); // IDX-1662: SessionStart = a fresh prompt; a phone message held while the CLI started goes now
           return;
