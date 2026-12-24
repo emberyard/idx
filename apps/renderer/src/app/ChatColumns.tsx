@@ -7,7 +7,7 @@ import { columnPlan } from '../shell/layout';
 import { CHAT_DRAG_MIME, getDraggedChat } from '../store/columns';
 import { selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { ChatScopeProvider } from '../store/chatScope';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { IconButton, ResizeHandle } from '../ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -76,6 +76,17 @@ export function ChatColumns() {
   const row = multi && width ? planRow(width - GROUPS.gapPx * (cols.slots.length - 1), needs, cols.focus, opts, cols.weights) : null;
   const owners = liveOwners(layouts, cols.focus);
   const chatTitles = useIdx(useShallow((s) => cols.slots.map((c) => (c ? s.sessions[c]?.title ?? '' : ''))));
+  // ticket 1917: a column keeps its key when its new-chat page becomes the chat its first send made, so the message box is not rebuilt
+  // (what is typed meanwhile, and a failed first message, stay in it). Any other change of chat is a new key.
+  const store = useIdxStore();
+  const keyed = useRef(new Map<number, { chat: string | null; key: string }>());
+  const columnKey = (slot: number): string => {
+    const chat = cols.slots[slot] ?? null;
+    const was = keyed.current.get(slot);
+    const key = was && (was.chat === chat || (was.chat === null && chat === store.getState().draftBecame?.to)) ? was.key : chat ?? `draft-${slot}`;
+    keyed.current.set(slot, { chat, key });
+    return key;
+  };
 
   // A divider drag works from the widths at its start (no compounding).
   const frozen = useRef<number[]>([]);
@@ -90,7 +101,7 @@ export function ChatColumns() {
       {shown.map((slot, k) => {
         const g = row?.groups[slot];
         return (
-          <ErrorBoundary key={cols.slots[slot] ?? `draft-${slot}`} label="This chat">
+          <ErrorBoundary key={columnKey(slot)} label="This chat">
             <ChatGroup slot={slot} chat={cols.slots[slot] ?? null} count={shown.length} focused={slot === cols.focus}
               width={g?.width ?? null} chatWidth={g?.chat ?? null} panesWidth={g?.panes ?? 0} paneCols={g?.cols ?? 0} owners={owners} chatTitles={chatTitles}
               divider={multi && g && k < shown.length - 1 ? (
