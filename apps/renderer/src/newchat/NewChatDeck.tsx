@@ -1,13 +1,11 @@
-import { HomeBoard } from './HomeBoard';
+import { PermissionsOffer, usePermissionsOffer } from '../settings/Permissions';
 
 /**
- * Design v5: under the New chat box there is ONE section, Recent. No task starters and no "Start in" folder chips: the folder is chosen in the strip
- * above the message box, and a task is typed.
+ * ticket 1953: New chat is a heading, the box and the place line. Under them stands only a first-run question from the app itself
+ * (macOS permissions), never floating over the page.
  */
 export function NewChatDeck() {
-  return (
-    <div data-new-chat-deck className="flex w-full flex-col">
-      <HomeBoard />
-    </div>
-  );
+  const offer = usePermissionsOffer();
+  if (!offer.show) return null;
+  return <div data-new-chat-deck className="mx-auto w-full max-w-(--home-board-max) px-(--home-board-gutter) pt-8"><PermissionsOffer offer={offer} /></div>;
 }

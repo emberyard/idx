@@ -1269,7 +1269,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
             {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
             <ContextRingMemo sessionId={sessionId} />
-            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged calm />}
+            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} />}
             {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { editText(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">

@@ -161,8 +161,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     // The usage icon's dot: an account near its plan limit (it will soon wait on you).
     /^usage\/lowLimit\.tsx$/,
     // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
-    /^newchat\/HomeBoard\.tsx$/,
-    // Settings ▸ Phone: a pairing not seen for weeks waits on you to keep or remove it (its key can still connect).
+      // Settings ▸ Phone: a pairing not seen for weeks waits on you to keep or remove it (its key can still connect).
     /^settings\/Devices\.tsx$/,
     // Settings covers the window: its header's "N need you" is amber because chats wait on you.
     /^settings\/SettingsView\.tsx$/,

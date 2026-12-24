@@ -5,7 +5,6 @@ import { type ClipboardEvent, type KeyboardEvent, useCallback, useEffect, useRef
 import { AttachmentStrip } from '../composer/AttachmentStrip';
 import { loadAttachments, saveAttachments, useAttachments } from '../composer/attachments';
 import { useHeldSend } from '../composer/useHeldSend';
-import { usePickers } from '../composer/pickers/pickerState';
 import { PickerWords } from '../composer/pickers/PickerWords';
 import { SwitchTray, switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { preload } from '../host/preload';
@@ -103,7 +102,6 @@ export function QuickEntry() {
 
   /** Nothing said or opened last time is there next time. */
   const closeLists = (): void => {
-    usePickers.getState().close();
     useSwitcher.getState().close();
     for (const t of useToasts.getState().items) useToasts.getState().dismiss(t.id);
   };
@@ -228,7 +226,7 @@ export function QuickEntry() {
               <span className="truncate">{project ? projectLabel(project) : PROJECTS_PAGE.noProject}</span>
             </Button>
           )} />
-          <PickerWords scope={scope} modelAnchor={modelWord} merged={false} brief />
+          <PickerWords scope={scope} modelAnchor={modelWord} />
           <SwitchTray scope={scope} anchorRef={modelWord} typed="" takeText={() => undefined} focusComposer={toBox} />
           <Button data-testid="quick-send" size="sm" variant={empty ? 'secondary' : 'primary'} disabled={empty || note?.kind === 'busy'} onClick={() => void send()} className="ml-auto shrink-0">{C.send}</Button>
         </div>

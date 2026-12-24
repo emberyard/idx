@@ -1,4 +1,4 @@
-import { agentAccountName, CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes , AGENT_FEATURES, APPROVAL_CONTROL, CLI_FEATURES } from '#config';
+import { agentAccountName, CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, TRUST, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes , AGENT_FEATURES, APPROVAL_CONTROL, CLI_FEATURES } from '#config';
 import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
@@ -287,7 +287,6 @@ export function ModePicker() {
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
   const source = !hasChat && !antigravity ? resolveMode(projectId, agent).source : null;
-  void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const seen = usePrefs((p) => p.runWithoutAskingSeen);
   const moreInMenu = usePrefs((p) => p.moreModesInMenu);
@@ -334,7 +333,8 @@ export function ModePicker() {
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;
   // ticket 1406: Auto and Don't ask are in the menu only with the Advanced switch on; a chat already on one shows that row, checked, with the note.
-  const extra = moreInMenu ? PERMISSION_MODES.filter((m) => isExtra(m.id) && offered(m.id)).map(modeRow) : [];
+  const isSecond = (id: string) => (MODE_MENU.second as readonly string[]).includes(id);
+  const extra = PERMISSION_MODES.filter((m) => (isSecond(m.id) || (moreInMenu && isExtra(m.id))) && offered(m.id)).map(modeRow);
   const current = !moreInMenu && isExtra(mode) ? PERMISSION_MODES.filter((m) => m.id === mode).map(modeRow) : [];
   return (
     <>
@@ -356,6 +356,8 @@ export function ModePicker() {
           })),
           // Where the app's mode does not cover every command, the menu says so plainly (never a silent gap).
           ...askGapRows(chatAgent, mode, claudeAllowRules),
+          // ticket 793, 1953: whether new chats in this project start in the mode picked here.
+          ...(projectId && !alwaysBypass && !antigravity ? [{ kind: 'separator', id: 'remember-sep' } as MenuEntry, { kind: 'item', id: 'remember', label: TRUST.rememberChoice, checked: rememberOn, onSelect: () => usePrefs.getState().update({ rememberModeChoice: !rememberOn }) } as MenuEntry] : []),
           // ticket 734: agy reads its mode flag at launch, so a running terminal keeps its mode until the next start or resume.
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
