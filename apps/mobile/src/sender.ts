@@ -151,14 +151,16 @@ function takeOldOutbox(): void {
  * Takes a message from the box. `ok: true` = it is kept and goes by itself, whichever screen is open: clear the box. `ok: false` = it
  * was NOT taken: leave the text in the box and show `message` (empty for an empty message).
  */
-export function sendMessage(chatId: string, input: { text: string; pictures?: readonly OutPicture[]; delivery?: SendDelivery; replaces?: Replaced }): SendResult {
+export function sendMessage(chatId: string, input: { text: string; pictures?: readonly OutPicture[]; delivery?: SendDelivery; replaces?: Replaced; once?: boolean }): SendResult {
   // Each picture is copied next to the queue: the file the picker made is in a folder iOS clears.
   const pictures = (input.pictures ?? []).map((p): OutPicture => {
     const name = `${PICTURES}/${newClientId()}.jpg`;
     try { keepFile(p.uri, name); return { ...p, uri: name }; } catch { return { ...p }; }
   });
-  const r = queue.add(chatId, { text: input.text, pictures, delivery: input.delivery, replaces: input.replaces });
-  if (!r.ok) for (const p of pictures) if (p.uri.startsWith(`${PICTURES}/`)) dropKept(p.uri);
+  const r = queue.add(chatId, { text: input.text, pictures, delivery: input.delivery, replaces: input.replaces, once: input.once });
+  // Copies no waiting message holds: refused, or it was already on its way.
+  const held = r.ok ? queue.items().find((m) => m.clientId === r.clientId) : undefined;
+  for (const p of pictures) if (p.uri.startsWith(`${PICTURES}/`) && !held?.pictures.some((x) => x.uri === p.uri)) dropKept(p.uri);
   // ticket 1904: answering a result judges it. With the Mac away the mark stays until the message is there (a new turn clears it).
   const conn = liveConnection();
   if (r.ok && conn?.state === 'online') reviewed(conn, chatId);

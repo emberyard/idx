@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
-import { GLOSSARY } from '@idx/protocol/config';
+import { GLOSSARY, SEARCH } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Session, SessionSearchHit } from '@idx/protocol/schemas';
 import { searchMessages, type MessageSearch } from '../net';
@@ -59,7 +59,7 @@ export function MessageHits({ conn, query, named = false }: { conn?: Connection 
       {shownRows.map((h) => {
         const chat = sessions[h.sessionId] ?? others[h.sessionId];
         const label = h.past ? W.hitKind.past : h.source === 'memory' ? W.hitKind.memory : h.source === 'output' ? W.hitKind.output : chat?.archived ? W.hitKind.archived : null;
-        const prefix = label ? `${label} \u00b7 ` : '';
+        const prefix = [h.close ? SEARCH.copy.closeMatch : null, label].filter(Boolean).map((w) => `${w} \u00b7 `).join('');
         // Only a line of a chat has a place to open at.
         const at = h.source && h.source !== 'chat' ? {} : { at: { id: h.messageId, ts: h.ts } };
         return <Row key={`${h.sessionId}:${h.messageId}`} {...(h.past ? {} : { onPress: () => go({ name: 'chat', id: h.sessionId, ...at }) })} testID={`hit-${h.sessionId}`} {...(chat ? { kind: chat.kind } : {})} title={chat?.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={`${prefix}${h.snippet}`} detailMark={q} detailLines={SNIPPET_LINES} />;

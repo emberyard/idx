@@ -132,7 +132,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
         {/* IDX-1256: the ask is one raised box (the chat's message box); the suggestions sit right under it. */}
         <div className="composer-box newchat-box">
-          <Textarea bare aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
+          <Textarea bare aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} autoFocus />
         </div>
         <div className="chips newchat-templates" data-testid="sheet-templates" role="group" aria-label={N.templates}>
           {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText((cur) => (cur.trim() === '' ? t.text : `${cur.trimEnd()}\n${t.text}`))}>{t.label}</Chip>)}
