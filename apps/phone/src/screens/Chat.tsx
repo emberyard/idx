@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { RpcNote } from '../parts/RpcNote';
-import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, canTakeBackQueued, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
@@ -543,10 +543,10 @@ export function ChatScreen({ id }: { id: string }) {
             {queuedNotes.map((m) => (
               <div key={m.id} className="will-send-item">
                 <MessageView m={m} results={results} sessionId={id} />
-                <div className="will-send-actions">
+                {canTakeBackQueued(m.heldBy, session?.kind) ? <div className="will-send-actions">
                   <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = textOfParts(m); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
                   <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
-                </div>
+                </div> : null}
               </div>
             ))}
             {waiting.map((m) => (

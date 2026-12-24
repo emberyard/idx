@@ -11,6 +11,7 @@ import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { promptTaken, MessageRecords } from './message-record.js';
+import { alwaysAllowed, moreThanAnEdit, rememberAlways } from '../approvals/always-memory.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -317,7 +318,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'answeredFromSidebar' | 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'answeredFromSidebar' | 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure' | 'mayRepeat'>>) | undefined;
   /**
    * An answers-only run. `allow` and `refuse` are answered here, before Run without asking.
    * `ask` and null follow the chat's own mode. Absent outside that feature.
@@ -2324,9 +2325,12 @@ export class SessionService {
     }
   }
 
-  /** Ticket 1869: a row already shown as sent that the agent never took (the person stopped first): it moves from the chat to the message box. */
-  private returnShown(sessionId: string, m: { id: string; text: string; images: string[] }): void {
-    if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason: SENDING.returned.stopped, createdAt: this.deps.now() })) return;
+  /** Tickets 1869 / 1956: a steered message the agent never took (the person stopped first) pauses in the chat, queued or already stored. */
+  private returnShown(sessionId: string, m: { id: string; text: string; images: string[]; maybeRead?: boolean | undefined }): void {
+    if (this.stopping) return; // the app is closing: it stays queued, and the next start decides (carry on, or pause)
+    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : SENDING.returned.stopped;
+    if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason, createdAt: this.deps.now() })
+      && !this.store.outboxReturn(m.id, reason)) return;
     this.giveBack(sessionId, m.id);
   }
 
@@ -3058,6 +3062,7 @@ export class SessionService {
       : decision === 'allow'
         ? { decision, ...(extra.answers ? { answers: extra.answers } : {}), ...(extra.mode ? { mode: extra.mode } : {}) }
         : { decision });
+    if (decision === 'always' && this.get(id).kind !== 'claude') rememberAlways(this.store, id, permission);
     if (decision === 'allow' && extra.mode) {
       if (extra.mode === 'bypass' && this.get(id).permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
       this.update(id, { permissionMode: extra.mode });
@@ -6022,6 +6027,8 @@ export class SessionService {
       ...(p.autoModeUnchecked === true ? { autoModeUnchecked: true } : {}),
       ...(p.worker ? { worker: p.worker } : {}),
     };
+    // ticket 1956: no "Always allow Edit" on a card that deletes or moves. A card held in Run without asking keeps its own held key.
+    if (permission.allowAlways && moreThanAnEdit(permission.tool, permission.input) && this.get(sessionId).permissionMode !== 'bypass') permission.allowAlways = false;
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     if (permission.elicitation === undefined && isWorkerStartTool(permission.tool)) {
@@ -6079,6 +6086,11 @@ export class SessionService {
       void this.answerPermission(sessionId, permission.id, 'allow', extra).catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
       return;
     }
+    // ticket 1956: what the person said to always allow in this chat is answered Allow once here. No card, no row.
+    if (this.allowedBefore(sessionId, permission)) {
+      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`always-allow answer failed for ${sessionId}`, err));
+      return;
+    }
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
@@ -6088,6 +6100,20 @@ export class SessionService {
     this.apply(sessionId, { type: 'permissionAsked', run });
     // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
     try { if (permission.elicitation === undefined) this.deps.approvals?.watchAway?.(sessionId, permission); } catch (err) { this.deps.log(`approvals away watch failed for ${sessionId}`, err); }
+  }
+
+  /** ticket 1956. Claude keeps its own rules; a question, plan or form is never answered from memory. Any failure shows the card. */
+  private allowedBefore(sessionId: string, permission: Permission): boolean {
+    if (!permission.allowAlways || permission.isQuestion === true || permission.elicitation !== undefined) return false;
+    try {
+      const session = this.get(sessionId);
+      if (session.kind === 'claude') return false;
+      if (this.deps.approvals?.mayRepeat?.(sessionId, permission.tool, permission.input) === false) return false;
+      return alwaysAllowed(this.store, sessionId, session.kind, this.cwdFor(session), permission);
+    } catch (err) {
+      this.deps.log(`always-allow check failed for ${sessionId}`, err);
+      return false;
+    }
   }
 
   /**

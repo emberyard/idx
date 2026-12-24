@@ -20,7 +20,7 @@ export function useRequestStop(): (sessionId: string) => void {
   return useCallback((sessionId) => {
     const st = store.getState();
     if (st.sessions[sessionId]?.status !== 'working') return;
-    if (queuedMessages(st.messages[sessionId] ?? EMPTY_MESSAGES).length > 0) {
+    if (queuedMessages(st.messages[sessionId] ?? EMPTY_MESSAGES, st.sessions[sessionId]?.kind).length > 0) {
       void sa.sendQueuedNow(sessionId);
       return;
     }
