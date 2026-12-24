@@ -45,7 +45,8 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
   const recent = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `route`: see above
   const target = useMemo(() => (project ? (project.quick ? undefined : project) : recent.find((p) => p.id === newChatPrefs().projectId)), [project, recent, route]);
-  const into = project && target ? { projectId: target.id } : {};
+  // Ticket 1970: the no-project page says no project, never the one used last.
+  const into = project ? { projectId: target ? target.id : null } : {};
   const items: MenuItem[] = recent.slice(0, NEW_IN_MAX).map((p) => ({ id: `new-in-${p.id}`, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, onPress: () => openNewChat({ projectId: p.id }) }));
   const held = !project && items.length > 0 ? items : [];
   return (

@@ -27,6 +27,30 @@ export function openPhoneStore(origin: string): void {
 /** The Mac whose folder is open, or null. */
 export const openStoreOf = (): string | null => open?.origin ?? null;
 
+/** Which Mac a folder is of, written when its pairing is dropped to pair again. */
+const MAC = 'mac.json';
+
+/** Ticket 1970: notes on the open folder which Mac it is, by the ids its pairing carries. */
+export function markPhoneStore(ids: readonly string[]): void {
+  if (!open || ids.length === 0) return;
+  try { writeKept(MAC, JSON.stringify(ids)); } catch { /* the same address still finds it */ }
+}
+
+/** The same Mac paired again at another address: the folder kept for it, with what was typed and not sent, comes with it. */
+export function adoptPhoneStore(origin: string, ids: readonly string[]): void {
+  try {
+    const root = new Directory(Paths.document, ROOT);
+    if (ids.length === 0 || folderOf(origin).exists || !root.exists) return;
+    for (const d of root.list()) {
+      if (!(d instanceof Directory)) continue;
+      const mark = new File(d, MAC);
+      if (!mark.exists) continue;
+      const was = JSON.parse(mark.textSync()) as unknown;
+      if (Array.isArray(was) && was.some((x) => ids.includes(x as string))) { d.rename(fileSafe(origin)); return; }
+    }
+  } catch { /* nothing adopted: the old folder stays as it is */ }
+}
+
 /** Nothing is written after this: a late save must not bring a deleted folder back. */
 export function closePhoneStore(): void { open = null; }
 
