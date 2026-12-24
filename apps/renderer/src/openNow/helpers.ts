@@ -1,5 +1,5 @@
 import { CLOSE_MANY } from '#config';
-import { type BrowserTab, preload } from '../host/preload';
+import { type BrowserTab, type DevServer, preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { labs } from '../store/labs';
 import { useCloseMany } from './state';
@@ -35,11 +35,30 @@ export async function runningTerminals(client: Pick<HostClient, 'call'>, ids: re
 }
 
 /**
+ * The project's dev servers as of now. Asking makes main scan again when its list is old, and it only says so when the list
+ * changed: so wait for that word, at most a set time, then read the list.
+ */
+async function freshServers(projectId: string): Promise<DevServer[]> {
+  const browser = preload().browser;
+  let off: (() => void) | undefined;
+  let done: () => void = () => undefined;
+  const changed = new Promise<void>((resolve) => { done = resolve; });
+  try {
+    off = browser.onDevServers(projectId, () => done());
+    await browser.devServers(projectId);
+    const timer = window.setTimeout(done, CLOSE_MANY.serverScanWaitMs);
+    await changed;
+    window.clearTimeout(timer);
+    return await browser.devServers(projectId);
+  } catch { return []; } finally { off?.(); }
+}
+
+/**
  * Ask to close everything a project has open: Browser tabs, panel terminals and dev servers. False when nothing is open.
  * `local` false (a window on another machine): this Mac's servers are not that project's, so none are listed.
  */
 export async function askCloseAll(client: Pick<HostClient, 'call'>, projectId: string, terminals: readonly string[], local: boolean): Promise<boolean> {
-  const [tabs, found] = await Promise.all([openTabs(projectId), local ? preload().browser.devServers(projectId).catch(() => []) : []]);
+  const [tabs, found] = await Promise.all([openTabs(projectId), local ? freshServers(projectId) : []]);
   // One Stop per program: a server on two ports is one process.
   const servers = [...new Map(found.map((s) => [s.pid, { pid: s.pid, port: s.port }])).values()];
   if (tabs.length + terminals.length + servers.length === 0) return false;

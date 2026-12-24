@@ -70,7 +70,7 @@ describe('ticket 598: close many with a count', () => {
 describe('ticket 598: Close all', () => {
   it('confirms once, then closes tabs and panel terminals and stops each dev server once', async () => {
     bm().onState.mockImplementation(((_p: string, cb: (s: unknown) => void) => { cb({ tabs: [{ id: 'b1', url: 'https://a/' }] }); return () => undefined; }) as never);
-    bm().devServers.mockResolvedValueOnce([{ url: 'http://localhost:5173', port: 5173, pid: 7, process: 'node' }, { url: 'http://localhost:5174', port: 5174, pid: 7, process: 'node' }]);
+    bm().devServers.mockResolvedValue([{ url: 'http://localhost:5173', port: 5173, pid: 7, process: 'node' }, { url: 'http://localhost:5174', port: 5174, pid: 7, process: 'node' }]);
     bm().stopDevServer.mockResolvedValue({ ok: true });
     const client = createFakeHost({ 'terminal.foreground': (() => ({ command: null })) as never });
     const { store, user } = renderWithIdx(<><CloseManyDialog /><ToastViewport /></>, { client, state: state() as never });

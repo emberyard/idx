@@ -5110,6 +5110,8 @@ export const CLOSE_MANY = {
   labId: 'chats.close-helpers',
   /** How long to wait for a project's Browser panel to say which tabs it has before treating it as having none. */
   stateWaitMs: 500,
+  /** Close all: how long to wait for a fresh look at the project's dev servers before asking. */
+  serverScanWaitMs: 1500,
   /** A chat counts as "finished" when it is not working, not waiting on you, not pinned, not put away and not the one in front. */
   copy: {
     menuCloseAll: 'Close all',
