@@ -42,7 +42,7 @@ function QuietHoursRow({ disabled }: { disabled: boolean }) {
 }
 
 /**
- * Notifications: Notify when a chat needs me · finishes · Sound · Quiet hours, then behind More settings: what notifies · spend limits · email.
+ * Notifications: Notify when a chat needs me · finishes · Sound · Quiet hours · spend limits (always in view), then behind More settings: what notifies · email.
  * Phone alerts are on Phone only.
  */
 export function Notifications() {
@@ -57,13 +57,13 @@ export function Notifications() {
         <SwitchRow k="notifySound" disabled={off} more={C.soundHelp} />
         <QuietHoursRow disabled={off} />
       </Section>
+      <Section name="Spend alerts"><SpendRows /></Section>
       <AdvancedFold>
         <Section name="What notifies">
           <OpenListRow name="notify-kinds" label="What notifies" help="Approvals, questions, failures, limits and helpers waiting." keys={KIND_KEYS}>
             {KIND_KEYS.map((k) => <SwitchRow key={k} k={k} disabled={off} />)}
           </OpenListRow>
         </Section>
-        <Section name="Spend alerts"><SpendRows /></Section>
         <Section name="Email">
           <EmailRows />
           <SwitchRow k="emailIncludeSaid" testId="email-include-said" />
