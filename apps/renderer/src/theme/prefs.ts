@@ -282,7 +282,7 @@ export interface Prefs {
   putAwayArchived: number | null;
   /** ticket 737: when this Mac first ran with Simpler layout on; the one-click way back shows for SIMPLER.wayBackDays after it. */
   simplerSeenAt: number | null;
-  /** ticket 1877: when this Mac first showed the calmer screen; the one-click way back shows for CALM_SCREEN.wayBackDays after it. */
+  /** ticket 1877: when this Mac first showed the calmer screen. Kept as stored; nothing reads it. */
   calmSeenAt: number | null;
   /** ticket 737: the one line under each chat row (Simpler layout). null = on (the default); false = off. */
   rowLine: boolean | null;

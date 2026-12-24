@@ -5,8 +5,6 @@
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const CALM_SCREEN = {
-  /** The finished Labs id (config.ts FINISHED_LABS). */
-  labId: 'ui.calm-screen',
   /** A later passing run of one of these clears an earlier failed one it covers; `test` counts after a package manager. */
   testRunners: ['vitest', 'jest', 'pytest'],
   packageManagers: ['pnpm', 'npm', 'yarn'],

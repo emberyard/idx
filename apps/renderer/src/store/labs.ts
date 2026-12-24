@@ -39,12 +39,6 @@ export function useLab(id: string): LabHandle {
   return handle(row ? { features: [row] } : null, id);
 }
 
-/** The only layout. There is no old-layout switch. */
-export const isSimpler = (): boolean => true;
-export function useSimpler(): boolean { return true; }
-/** Kept so older tests compile. The layout cannot be turned off. */
-export function setSimplerForTest(_on: boolean | null): void { /* no second layout */ }
-
 let client: Pick<HostClient, 'call'> | null = null;
 const apply = (snapshot: LabsSnapshot): void => { useLabsStore.setState({ snapshot, load: 'ready' }); };
 

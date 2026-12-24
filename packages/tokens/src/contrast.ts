@@ -230,7 +230,7 @@ export const PAIRS: readonly Pair[] = [
   T('button focus ring (full strength) on selected sidebar row', 'ring', ['sidebar', 'grain', 'sidebar-row-active'], 'ui'),
   // A primary button's ring sits one gap outside its fill (ring-offset), so the fill never has to carry it.
   T('primary button focus ring on window (offset clear of the fill)', 'ring', ['background'], 'ui'),
-  T('phone web `success` text on a card (styles.css, ResultDetail.tsx)', 'success', ['card']),
+  T('phone web `success` text on a card (styles.css)', 'success', ['card']),
   T('tooltip text', 'background', ['foreground']),
   // Menus, palette, kbd
   T('menu item', 'foreground', pop),

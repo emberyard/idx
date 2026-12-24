@@ -16,7 +16,7 @@ import { waitCauseOf } from '../store/needsYou';
 import { usePrefs } from '../theme/prefs';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { lastShellBlock } from './shellRun';
-import { isSimpler, labs } from '../store/labs';
+import { labs } from '../store/labs';
 
 /*
  * ticket 529 (ticket 523 audit finding 5): THE chat-actions builder. One function turns a chat's state into the list of actions the chat
@@ -58,8 +58,6 @@ export interface ChatFacts {
   parked?: boolean;
   /** ticket 698: the chat is snoozed (in the "N snoozed" fold until its time or its reply). */
   chatSnoozed?: boolean;
-  /** ticket 737: Labs ▸ Simpler layout is on: one Put away / Bring back replaces park, snooze, come back and mark handled. Absent = off. */
-  simpler?: boolean;
   /** ticket 460 A3: Labs ▸ Chat memory record allows this chat's project (Fork to another CLI is offered). */
   forkToCli?: boolean;
   /** ticket 1587 (rename): a CEO or Team Lead chat that carries the person's own name (Use the default name is offered). */
@@ -174,7 +172,6 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     flagged: turn?.flagged === true, turn: turn?.turn ?? null, turnCause: turn?.cause ?? null,
     parked: usePrefs.getState().parked[sessionId] !== undefined,
     chatSnoozed: st.snoozes[sessionId] !== undefined,
-    simpler: isSimpler(),
     errorWaiting: waitCauseOf(st, session) === 'error',
     ...(noAside === null ? {} : { asideReason: noAside }),
     waiting: waitCauseOf(st, session) !== null, unread: isUnread(st, sessionId),

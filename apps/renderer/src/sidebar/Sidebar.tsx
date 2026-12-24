@@ -1,4 +1,3 @@
-import { useCalmScreen } from '../store/calmScreen';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
@@ -61,7 +60,6 @@ import { NewChatIcon } from '../ui/icons';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
-  const calm = useCalmScreen(); // ticket 1877: titles-first rows (styles.css)
   const inFront = useIdx(thisProjectId);
   // ticket 564: a chat with no project (or New chat) has no project in front, but it must not rearrange the projects: the one that was in
   // front stays "This project" (open, same fold state for everyone else) until another project takes its place or it leaves the window.
@@ -94,7 +92,7 @@ export function Sidebar() {
   return (
     <SidebarHold.Provider value={hold}>
       <IdleRunsFeeder />
-      <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'} data-calm={calm || undefined}
+      <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'} data-calm
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col pr-2 pl-3 pt-2">

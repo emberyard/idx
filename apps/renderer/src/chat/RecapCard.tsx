@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, ATTENTION_STATE, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
+import { AGENT_CHOICE_LABEL, ATTENTION_STATE, RECAP, REOPEN_COST, SIMPLER } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import type { Session } from '../host/rpc';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,7 +6,6 @@ import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { HostClient } from '../host/rpc';
 import type { IdxStore } from '../store/store';
-import { useLab, useSimpler } from '../store/labs';
 import { useTurn } from '../store/useTurn';
 import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
@@ -50,10 +49,10 @@ export async function startFreshWithNotes(client: HostClient, actions: Actions, 
  * ticket 925: the State line in the one status vocabulary (store/needsYou.ts via the turn): Needs you only for a real approval or question,
  * Error for an error, Finished for a finished reply (never "Needs you · Claude finished"); a chat with nothing pending gets no line.
  */
-export function recapState(turn: TurnInfo | null | undefined, simpler: boolean): string | null {
+export function recapState(turn: TurnInfo | null | undefined): string | null {
   if (!turn) return null;
   if (turn.cause === 'error') return `${ATTENTION_STATE.reasons.error.word} · ${turn.text}`;
-  if (isBlocker(turn)) return `${(simpler ? SIMPLER.copy.turnLabel : TURN.label).you} · ${turn.text}`;
+  if (isBlocker(turn)) return `${SIMPLER.copy.turnLabel.you} · ${turn.text}`;
   if (turn.cause === 'finished') return RECAP.copy.finished;
   if (turn.turn === 'idle') return null;
   return turn.text;
@@ -86,8 +85,6 @@ export function RecapFacts({ sessionId }: { sessionId: string }) {
   const [factsFor, setFactsFor] = useState<{ id: string; facts: ChatRecap } | null>(null);
   const facts = factsFor?.id === sessionId ? factsFor.facts : null;
   const turn = useTurn(sessionId);
-  const lab = useLab(REOPEN_COST.labId);
-  const simpler = useSimpler();
   useEffect(() => {
     if (!show || facts) return;
     let live = true;
@@ -97,9 +94,9 @@ export function RecapFacts({ sessionId }: { sessionId: string }) {
   const view = useMemo(() => (facts ? recapView(facts) : null), [facts]);
   if (!show || !facts || !view || !session) return null;
   const cli = AGENT_CHOICE_LABEL[session.kind === 'shell' ? 'claude' : session.kind];
-  const hint = simpler || lab.allows({ projectId: session.projectId }) ? costHint(facts, idleMs, cli) : null;
+  const hint = costHint(facts, idleMs, cli);
   const rows = recapLines(view, { changed: changedDetail(facts) });
-  const lead = recapLead(recapState(turn, simpler));
+  const lead = recapLead(recapState(turn));
   return (
     <section aria-label={C.title} data-recap-card={sessionId} className="flex flex-col pb-3">
       <div className="flex items-baseline gap-2 pb-1">
