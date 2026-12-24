@@ -15,6 +15,8 @@ export async function mayQuit(d: {
   timeoutMs?: number;
   /** IDX-1604: detached jobs and agents that keep running after the quit (counted, never asked about on their own). A failure reads as none. */
   keeps?: () => Promise<string[]>;
+  /** IDX-1958: the app's own schedules due soon, one title each: a quit means they do not run. A failure reads as none. */
+  due?: () => Promise<string[]>;
   /** IDX-48: the same guard before "Restart to Update" explains a restart instead of a quit. */
   detail?: string;
 }): Promise<boolean> {
@@ -24,13 +26,16 @@ export async function mayQuit(d: {
   const titles = await Promise.race([d.working().catch(() => null), timeout]);
   clearTimeout(timer);
   if (titles === null) return d.ask(QUIT_GUARD.unknownMessage, [QUIT_GUARD.unknownDetail, '', d.detail ?? QUIT_GUARD.detail].join('\n'));
-  if (titles.length === 0) return true;
-  const listed = titles.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
-  const more = titles.length - listed.length;
+  const due = await (d.due?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]);
+  const rows = [...titles, ...due.map(QUIT_GUARD.dueRow)];
+  if (rows.length === 0) return true;
+  const listed = rows.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
+  const more = rows.length - listed.length;
   const keeps = await (d.keeps?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]);
   const keepsBlock = keeps.length === 0 ? [] : ['', QUIT_GUARD.keepsRunning(keeps.length)];
-  const detail = [...listed, ...(more > 0 ? [`and ${more} more`] : []), ...keepsBlock, '', d.detail ?? QUIT_GUARD.detail].join('\n');
-  return d.ask(QUIT_GUARD.message(titles.length), detail);
+  const last = titles.length === 0 ? QUIT_GUARD.dueDetail : d.detail ?? QUIT_GUARD.detail;
+  const detail = [...listed, ...(more > 0 ? [`and ${more} more`] : []), ...keepsBlock, '', last].join('\n');
+  return d.ask(titles.length === 0 ? QUIT_GUARD.dueMessage : QUIT_GUARD.message(titles.length), detail);
 }
 
 /**

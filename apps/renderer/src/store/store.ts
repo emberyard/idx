@@ -156,7 +156,6 @@ export interface IdxState {
   modelsAccount: string | null;
   /** ticket 98: the agent's own session mode ids for that account (Gemini ACP availableModes); null = not reported. */
   agentModes: string[] | null;
-  queued: Record<string, QueuedPrompt[]>;
   terminals: Record<string, TerminalTab[]>;
   draft: Draft;
   sidebarOpen: boolean;
@@ -348,7 +347,6 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     models: [],
     modelsAccount: null,
     agentModes: null,
-    queued: {},
     terminals: {},
     draft: { model: null, mode: 'ask', profileId: null },
     sidebarOpen: true,

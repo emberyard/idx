@@ -121,6 +121,8 @@ export type SignInCheck = 'checking' | 'signed-in' | 'signed-out' | 'unknown';
  */
 export function useSignInCheck(profileId: string | undefined, active: boolean, message: string): SignInCheck | null {
   const client = useClient();
+  // IDX-1958: a sign-in terminal that ends bumps this, so the card looks again by itself.
+  const signedAgain = useIdx((st) => st.claudeCheckNonce);
   const [state, setState] = useState<SignInCheck | null>(active ? 'checking' : null);
   useEffect(() => {
     if (!active || !profileId) { setState(active ? 'unknown' : null); return; }
@@ -131,7 +133,7 @@ export function useSignInCheck(profileId: string | undefined, active: boolean, m
       () => { if (live) setState('unknown'); },
     );
     return () => { live = false; };
-  }, [client, profileId, active, message]);
+  }, [client, profileId, active, message, signedAgain]);
   useCatchUp('sign-in-check', async () => {
     if (!active || !profileId) return;
     const st = await client.call('account.status', { id: profileId, patient: true });
@@ -183,6 +185,13 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const otherSignIn = SIGN_IN_SWITCH.refused.test(message);
   const kind: 'refusal' | 'othersignin' | 'gone' | 'signin' | 'plain' = refused ? 'refusal' : otherSignIn ? 'othersignin' : goneText ? 'gone' : signInText ? 'signin' : 'plain';
   const signIn = useSignInCheck(profileId, kind === 'signin', message);
+  const [asked, setAsked] = useState(false);
+  // IDX-1958: the card signs in itself; Settings only when the chat's account is gone.
+  const signInHere = () => {
+    if (!profileId) { actions.openSettings('profiles'); return; }
+    setAsked(true);
+    void actions.signInAccount(profileId);
+  };
   const described = describeStopError(message, { gatewayHost });
   const command = kind === 'plain' ? described.command : null;
   // The agent's own words stay behind Details when the card says the checked answer instead.
@@ -190,7 +199,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const reason = kind === 'othersignin' ? `${SIGN_IN_SWITCH.title}. ${SIGN_IN_SWITCH.reason}`
     : signIn === null ? described.reason
     : signIn === 'checking' ? SIGN_IN_STOP.copy.checking(accountName)
-    : signIn === 'signed-in' ? SIGN_IN_STOP.copy.stillSignedIn(accountName)
+    : signIn === 'signed-in' ? (asked ? SIGN_IN_STOP.copy.signedInNow(accountName) : SIGN_IN_STOP.copy.stillSignedIn(accountName))
     : signIn === 'signed-out' ? SIGN_IN_STOP.copy.signedOut(accountName)
     : SIGN_IN_STOP.copy.couldNotCheck(accountName);
   const retryable = !refused && stopIsRetryable(message);
@@ -223,7 +232,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
               <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>
             ) : signIn === 'signed-out' ? (
               <>
-                <Button size="sm" variant="primary" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.signIn}</Button>
+                <Button size="sm" variant="primary" data-testid="stop-sign-in" onClick={signInHere}>{SIGN_IN_STOP.copy.signIn}</Button>
                 {worked ? <ContinueButton sessionId={sessionId} variant="ghost" /> : null}
                 <Tooltip label={retryHint}><Button size="sm" variant="secondary" data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
                   <RotateCw aria-hidden />{retryWord}

@@ -124,6 +124,7 @@ export interface RendererLike {
   rebuild?(): void
   lost?(): boolean
   readonly mode?: 'webgl' | 'dom'
+  resume?(): void
   readonly rebuilds?: number
 }
 /** ticket 462: why a terminal was repainted (shown in `inspect` for live checks). */
@@ -295,6 +296,9 @@ export class TerminalRegistry {
   }
 
   has(id: string): boolean { return this.#entries.has(id) }
+
+  /** ticket 1962: its process ended, so nothing typed reaches anything. `invalidate` and a new `attach` start it again. */
+  exited(id: string): boolean { return this.#entries.get(id)?.exited === true }
 
   /** ticket 304: the terminal in front: last focused or attached, still on screen in this window; else any that is. */
   front(): string | null {
@@ -499,7 +503,7 @@ export class TerminalRegistry {
    */
   sendShell(id: string, text: string, run: boolean): 'sent' | 'no-shell' | 'no-bracketed' {
     const e = this.#entries.get(id)
-    if (!e?.ready) return 'no-shell'
+    if (!e?.ready || e.exited) return 'no-shell'
     const payload = shellPayload(text, { run, bracketed: e.term.modes?.bracketedPasteMode === true })
     if (payload === null) return text.trim() === '' ? 'no-shell' : 'no-bracketed'
     this.#send(id, payload)
@@ -710,6 +714,7 @@ export class TerminalRegistry {
       e.cleanup.push(() => r.release())
       this.#watchShown(e)
     } else {
+      e.renderer?.resume?.() // ticket 1962: a hidden terminal may have given its WebGL slot away
       this.#repaint(e, 'attach', false) // glyphs rasterized for the old surface (Yantra review §1 item 9); a lost context is rebuilt
     }
     e.lease = this.#nextLease++

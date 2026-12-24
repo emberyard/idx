@@ -95,7 +95,9 @@ export interface SendQueue {
   /** Every message not yet a row of its chat, oldest first. A new array on each change. */
   items(): readonly OutgoingMessage[];
   /** `was` only for a message kept before this queue: its id, when it was first tried (at the earliest) and when it was typed. */
-  add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined; delivery?: SendDelivery | undefined; replaces?: Replaced | undefined }, was?: { clientId?: string | undefined; triedAt?: number | undefined; at?: number | undefined }): SendResult;
+  add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined; delivery?: SendDelivery | undefined; replaces?: Replaced | undefined;
+    /** Ticket 1961, for Retry and Ask to fix: the same words already on their way here are that message. A refused one is tried again. */
+    once?: boolean | undefined }, was?: { clientId?: string | undefined; triedAt?: number | undefined; at?: number | undefined }): SendResult;
   retry(clientId: string): void;
   /**
    * Takes a message off this phone. Null = it is on its way or there. One whose try was cut (`triedAt`) may be on the Mac already: the
@@ -285,6 +287,11 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
       // A second tap on the same waiting message is the same wish.
       const same = input.replaces === undefined ? undefined : items.find((m) => m.replaces?.id === input.replaces!.id);
       if (same) return { ok: true, clientId: same.clientId };
+      const held = input.once ? items.find((m) => m.chatId === chatId && m.text === text && m.pictures.length === pictures.length) : undefined;
+      if (held) {
+        if (held.state === 'failed') this.retry(held.clientId);
+        return { ok: true, clientId: held.clientId };
+      }
       if (waiting(chatId) >= OUTBOX_QUEUE_MAX) return { ok: false, reason: 'full', message: S.copy.full(OUTBOX_QUEUE_MAX) };
       const at = was?.at ?? now();
       const m: Kept = { clientId: was?.clientId ?? newId(), chatId, text, pictures: pictures.map((p) => ({ ...p })), at, state: 'queued', ...(was?.triedAt !== undefined ? { triedAt: was.triedAt } : {}), ...(input.delivery ? { delivery: input.delivery } : {}), ...(input.replaces ? { replaces: input.replaces } : {}), putAt: Object.fromEntries(pictures.filter((p) => p.id).map((p) => [p.uri, now()])) };

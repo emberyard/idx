@@ -40,6 +40,7 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
   const loadWebgl = createRendererLoader({
     maxWebgl: TERMINAL.maxWebglContexts,
     make: () => new WebglAddon(),
+    onScreen: (term) => (term as unknown as { element?: HTMLElement }).element?.isConnected === true,
     probe: (term) => webglContextLost((term as unknown as { element?: HTMLElement }).element),
     maxAutoRebuilds: TERMINAL.recovery.maxAutoRebuilds,
     autoRebuildWindowMs: TERMINAL.recovery.autoRebuildWindowMs,

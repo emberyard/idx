@@ -107,6 +107,8 @@ export const DRAG_DROP_GRACE_MS = 150;
 export const UPDATE_CHECK_DELAY_MS = 5_000;
 export const UPDATE_PERIODIC_CHECK_MS = 4 * 60 * 60 * 1000;
 export const UPDATE_INSTALL_DELAY_MS = 3_000;
+/** IDX-1958: "When they finish" holds while a window is in front and the person typed or clicked in the last this many seconds. */
+export const UPDATE_ARMED_QUIET_S = 60;
 /** ticket 1926: the installer's own fetch and check of the update, while everything still runs. Generous: a failure here costs nothing. */
 export const UPDATE_STAGE_TIMEOUT_MS = 10 * 60_000;
 /** ticket 1926: the app is still here this long after asking to install, with its engine stopped: start it again. */
@@ -359,6 +361,8 @@ export const UPDATE_RESTART_SHEET = {
     return `${helpersJobsWords(helpers, jobs)} ${helpers + jobs === 1 ? 'stops' : 'stop'}`;
   },
   more: (n: number) => `and ${n} more`,
+  /** IDX-1958: a schedule made in the app that is due soon; it is one row. */
+  stateDue: 'Scheduled and due soon. It waits for the app to reopen.',
   /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
   jobsStop: (n: number): string => (n === 1 ? '1 background task will stop' : `${n} background tasks will stop`),
   /** Only when a chat is cut mid-step and does not go on by itself (the row says it otherwise). */
@@ -383,6 +387,11 @@ export const UPDATE_READY = {
   nothing: 'Nothing is running.',
   restartNow: 'Restart now',
   whenFinish: 'When they finish',
+  /** IDX-1958: the wish is held and nothing is left to wait for: the person is typing. */
+  quiet: 'Restarts at the next quiet moment.',
+  /** IDX-1958: what a held restart still waits for, named. Restart now lists all of it. */
+  held: (what: readonly string[]): string => `Waiting for ${what[0]}${what.length > 1 ? ` and ${what.length - 1} more` : ''}.`,
+  cannotCheck: 'Could not check what is running. Trying again.',
   /** IDX-1735: folds the card away; the footer icon brings it back. */
   later: 'Later',
   /** IDX-1735: local-storage key holding the build the person put off (this window's prefs). */
@@ -426,6 +435,12 @@ export const QUIT_GUARD = {
   stateWaiting: 'waiting for you',
   /** IDX-1885: a chat that only holds a scheduled job. */
   stateScheduled: 'waiting for a scheduled job',
+  /** IDX-1958: a quit with nothing working, but a schedule made in the app is due soon. */
+  dueMessage: 'A scheduled job is due soon.',
+  dueDetail: 'It runs only while the app is open.',
+  dueRow: (title: string): string => `${title} (scheduled, due soon)`,
+  /** IDX-1958: a terminal or "!" command a held restart waits for; a long one is cut to `commandMax` characters. */
+  commandRow: (command: string): string => `${command.length > 40 ? `${command.slice(0, 40)}\u2026` : command} (terminal command)`,
   unknownMessage: 'IDX could not check whether chats are running.',
   unknownDetail: 'A chat may be working or waiting for you. Quitting stops it midway.',
   /** IDX-1644: a chat that is idle but still has helpers or background jobs running; a quit or restart cuts them. */

@@ -34,6 +34,8 @@ interface OutputRow {
 }
 
 export class OutputsService {
+  private told: ReturnType<typeof setTimeout> | undefined;
+
   constructor(private readonly d: {
     db: Db;
     dataDir: string;
@@ -43,6 +45,8 @@ export class OutputsService {
     opener?: ((path: string) => Promise<void>) | undefined;
     /** IDX-1420: the chat's folders now, so a click re-checks that the file is still inside them. Unknown = open the kept copy. */
     folderOf?: ((sessionId: string) => { roots: string[] } | undefined) | undefined;
+    /** ticket 1962: the list changed. Said once for a burst of files. */
+    changed?: (() => void) | undefined;
   }) {}
 
   /** Copy each allowed file that sits inside one of `roots`. Never throws. */
@@ -300,11 +304,17 @@ export class OutputsService {
       VALUES (@id, @session_id, @project_id, @chat_title, @source_path, @name, @kind, @bytes, @copy_path, @excerpt, @source_mtime, @created_at)
       ON CONFLICT(session_id, source_path) DO UPDATE SET
         chat_title = excluded.chat_title, name = excluded.name, kind = excluded.kind, bytes = excluded.bytes,
-        copy_path = excluded.copy_path, excerpt = excluded.excerpt, source_mtime = excluded.source_mtime`)
+        copy_path = excluded.copy_path, excerpt = excluded.excerpt, source_mtime = excluded.source_mtime,
+        -- ticket 1962: a file written again is the newest one; copying an unchanged file again keeps its date.
+        created_at = CASE WHEN source_mtime IS excluded.source_mtime THEN created_at ELSE excluded.created_at END`)
       .run({
         id, session_id: sessionId, project_id: projectId, chat_title: title.slice(0, 200), source_path: abs, name: basename(abs),
         kind, bytes: st.size, copy_path: copy, excerpt, source_mtime: st.mtimeMs, created_at: this.d.now(),
       });
+    if (this.told === undefined && this.d.changed) {
+      this.told = setTimeout(() => { this.told = undefined; this.d.changed?.(); }, OUTPUTS.changedAfterMs);
+      this.told.unref?.();
+    }
   }
 }
 

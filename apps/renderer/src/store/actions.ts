@@ -1,3 +1,4 @@
+import { startSignIn } from '../accounts/signin';
 import { draftPartsOf } from '../composer/paste';
 import { stashPush } from '../composer/stash';
 import { useAnswered } from '../inbox/answered';
@@ -41,6 +42,8 @@ import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab, noMessageBoxReason } from '../chat/chatTerminalTab';
 import { copyText } from '../lib/clipboard';
+import { VIEWER } from '@idx/protocol/config-viewer';
+import { askOwner, viewOwner } from '../attachments/viewAsk';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { listFor, modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
@@ -448,7 +451,7 @@ export interface Actions {
   /** ticket 1903: open a finished result to look at it (its last request lands at the top). */
   reviewOpen(projectId: string, sessionId: string): void;
   /** ticket 1903: the result in front is reviewed (`later`: it stays in the list): open the next finished one. */
-  reviewNext(opts?: { later?: boolean }): void;
+  reviewNext(opts?: { later?: boolean; /** The follow-up in the box has just been sent. */ sent?: boolean }): void;
   /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
   dismissAttention(sessionId: string): Promise<void>;
   /** ticket 1879: the chat gets its New reply mark again, in every window, until it is opened next. */
@@ -1017,6 +1020,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> =>
     openLaunchTab({ type: 'command', file, args: [...args] });
   const openLaunchTab = async (launch: NonNullable<TerminalTab['launch']>): Promise<string | null> => {
+    // ticket 1958: a popped-out window has no terminal panel, so a tab here would never start. Accounts has its own sign-in terminal.
+    if (get().windowKind === 'view') {
+      if (launch.type === 'account-login') startSignIn(client, { id: launch.accountId }, launch.logout ? 'logout' : 'login');
+      api.openSettings('profiles');
+      return null;
+    }
     // Home has no project to host a terminal: a throwaway sandbox does (a quick chat, archived like any idle one).
     const projectId = get().activeProjectId ?? await sandboxFromHome("Couldn't open a terminal");
     if (!projectId) return null;
@@ -1168,7 +1177,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (sid) rememberUsed(s.sessions[sid]); // the next draft starts with what was just sent with
         // ticket 1903: while walking finished results, the change is sent and the next result comes to the front instead of a new chat.
         const { held, walking } = useReview.getState();
-        if (walking && sid && held?.sessionId === sid && nextReview(reviewRows(s, held), held)) { api.reviewNext(); return; }
+        // ticket 1960: on the last result it sends and stays; a walk never ends in a new chat.
+        if (walking && sid && held?.sessionId === sid) { if (nextReview(reviewRows(s, held), held)) api.reviewNext({ sent: true }); return; }
         if (!project || isQuickChat(project)) openNewChat(); else void newSession();
       },
     };
@@ -2515,6 +2525,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     revealHere: ({ sessionId, messageId, ts, term }) => showInTranscript(sessionId, messageId, ts, term),
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
     attachToComposer: (paths, skipped = 0) => {
+      const owner = viewOwner(get()); // ticket 1962: the window that holds the chat decides whether it has a box
+      if (owner) { void askOwner({ ...owner, paths }).then((why) => { if (why) toast({ title: why, tone: 'warning' }); }); return; }
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); return; }
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 } }));
@@ -2532,6 +2544,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       setTimeout(() => set((s) => ({ composerQuote: { key: sessionId, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })), 0);
     },
     mentionInComposer: (text) => {
+      const owner = viewOwner(get()); // ticket 1962: a popped-out file or changes window fills the box of the chat it came from
+      if (owner) {
+        void askOwner({ ...owner, text }).then((why) => {
+          if (!why) { toast({ title: VIEWER.copy.askAdded, tone: 'success' }); return; }
+          toast({ title: why, tone: 'warning' });
+          void copyText(text, 'Note');
+        });
+        return;
+      }
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
@@ -3125,16 +3146,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       void api.openChat(projectId, sessionId);
     },
     reviewNext(opts) {
-      const { held, later } = useReview.getState();
+      const { held, later, unsent } = useReview.getState();
+      // ticket 1960: with words still in the box, moving on never marks the result reviewed: it stays in To review.
+      const keep = opts?.later === true || (opts?.sent !== true && held !== null && unsent.includes(held.sessionId));
       const to = nextReview(reviewRows(get(), held), held);
       if (held) {
-        if (opts?.later) void api.markUnread(held.sessionId);
+        if (keep) void api.markUnread(held.sessionId);
         else if (get().attention.some((a) => a.sessionId === held.sessionId && a.kind === 'done')) void api.dismissAttention(held.sessionId);
       }
       if (to) {
         // Only results put off are left: they are gone through again, counted from one.
         if (later.includes(to.session.id)) useReview.setState((r) => ({ pass: later.length > 1 ? -1 : r.pass, later: [] }));
-        if (held && opts?.later) useReview.setState((r) => ({ later: [...r.later, held.sessionId] }));
+        if (held && keep) useReview.setState((r) => ({ later: [...r.later, held.sessionId] }));
         api.reviewOpen(to.projectId, to.session.id);
         return;
       }

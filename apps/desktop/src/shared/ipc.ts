@@ -94,6 +94,7 @@ export const IPC = {
   dbRestore: 'idx:db:restore',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
+  updateArm: 'idx:update:arm',
   updateSkip: 'idx:update:skip',
   updateGetStatus: 'idx:update:get-status',
   /** IDX-708: Install previous version. */

@@ -2,7 +2,7 @@ import type { TakeResult } from './attachments.js';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { StepUpTarget } from './step-up.js';
 import { terminalSendRefusal, type TerminalFacts } from './terminal-send.js';
-import { phoneModelRefusal, type PhoneModelRow, type PhoneModelWhy } from '@idx/protocol/phone-model';
+import { cursorModelBilled, phoneModelRefusal, type PhoneModelRow, type PhoneModelWhy } from '@idx/protocol/phone-model';
 import { PHONE_REMOTE, SEND_LATENCY, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
@@ -104,6 +104,18 @@ function bypassGate(mode: unknown, target: StepUpTarget | null, projectId: strin
 }
 
 /**
+ * A new chat may not start on a billed Cursor model (its account is not marked as billed, the model is). Only a model named by the phone is
+ * judged here, from the account's remembered list. With no name the host never applies a billed remembered model (`rememberedModel`).
+ */
+async function newChatModelRefusal(kind: string, profileId: unknown, model: unknown, ctx: GuardContext): Promise<string | null> {
+  if (kind !== 'cursor' || typeof model !== 'string' || model === '') return null;
+  const models = typeof profileId === 'string' && ctx.modelChange ? await ctx.modelChange.models(profileId).catch(() => [] as PhoneModelRow[]) : [];
+  const row = models.find((m) => m.value === model);
+  if (!row) return GUARD_COPY.model.unlisted;
+  return cursorModelBilled(row.description) ? GUARD_COPY.model.billed : null;
+}
+
+/**
  * IDX-624: what a phone may ask the host to do. Only `PHONE_REMOTE.methods`; and inside those, nothing a phone should not
  * decide: Bypass only after its confirmation (IDX-679), no Don't ask / Auto, no terminal chats, no first use of a billed account, no Mac file paths (pictures,
  * folders outside the offered list). Returns the params to forward (defaults filled in), or why it was refused.
@@ -130,6 +142,8 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         if (!acct || acct.provider !== p.kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
         if (acct.metered) return refuse(GUARD_COPY.metered);
       }
+      const billed = await newChatModelRefusal(p.kind, p.profileId, p.model, ctx);
+      if (billed) return refuse(billed);
       const projectId = typeof p.projectId === 'string' ? p.projectId : null;
       const gate = bypassGate(p.permissionMode, projectId === null ? null : { action: 'create', target: projectId }, projectId, p, ctx);
       if (!gate.ok) return refuse(gate.message);
@@ -233,6 +247,8 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         if (!acct || acct.provider !== kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
         if (acct.metered) return refuse(GUARD_COPY.metered);
       }
+      const billed = await newChatModelRefusal(kind, p.profileId, p.model, ctx);
+      if (billed) return refuse(billed);
       return {
         ok: true,
         params: {

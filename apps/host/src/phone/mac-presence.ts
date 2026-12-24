@@ -49,13 +49,6 @@ export class MacPresence {
     return l !== null && !l.sample.locked && !l.sample.asleep && l.at - l.sample.idleMs > ts;
   }
 
-  /** IDX-957: the IDX window is in front right now (a fresh sample says so). Emails about chats stay quiet then. */
-  appFocused(): boolean {
-    const l = this.last;
-    if (!l || this.now() - l.at > Q.staleMs) return false;
-    return l.sample.appFocused === true && !l.sample.locked && !l.sample.asleep;
-  }
-
   /** IDX-1356: the Mac app is running (desktop main reported within `withinMs`; it reports every 15 s while open). */
   appRunning(withinMs: number): boolean {
     const l = this.last;

@@ -6,7 +6,6 @@ import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { unreadablePictures } from '@idx/protocol'
 import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
 import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS, refusalMessage, safeModelId, STEP_ROWS } from '@idx/protocol/config'
-import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import {
   acpMcpServers,
@@ -81,7 +80,7 @@ interface Turn {
   /** IDX-561: usage carried on `turn_completed` when the `session/prompt` result itself is lost. */
   noticeMeta?: AcpPromptResult['_meta'] | undefined
 }
-interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; resolve(o: AcpPermissionOutcome): void }
 
 /** Grok's three real permission modes, as the CLI names them in `x.ai/yolo_mode_changed`. */
 const CANONICAL: Record<IdxPermissionMode, 'ask' | 'auto' | 'always-approve'> = {
@@ -145,10 +144,8 @@ export class GrokDriver implements SessionDriver {
   #totalTokens = 0
   #totalCost = 0
   #costReported = false
-  /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
-  #alwaysAllowed = new AlwaysAllowMemory()
   #shipHold: ((tool: string, input: unknown) => string | null) | undefined
-  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from an auto-approve rule. */
   setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
   #shipHeld(tool: string, input: unknown): boolean {
     if (!this.#shipHold) return false
@@ -270,7 +267,6 @@ export class GrokDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.remember(p.tool, p.command)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -583,7 +579,7 @@ export class GrokDriver implements SessionDriver {
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+    if (!this.#shipHeld(name, input) && this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))) {
       // IDX-1417: Edits-only covers an edit inside the chat folder only; anything outside it or sensitive is a card.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
@@ -594,7 +590,7 @@ export class GrokDriver implements SessionDriver {
       allowAlways: true, defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, tool, command, resolve })
+      this.#permissions.set(id, { options: req.options, resolve })
       this.events.emit('permission', permission)
       // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
       if (this.#permissions.has(id)) this.#setStatus('needs_you')

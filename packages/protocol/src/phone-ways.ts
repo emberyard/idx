@@ -100,6 +100,9 @@ export function orderedOrigins(primary: string, extra: readonly string[] = []): 
   return all.map((o, i) => ({ o, i })).sort((a, b) => rank[wayOf(a.o)] - rank[wayOf(b.o)] || a.i - b.i).map((x) => x.o);
 }
 
+/** Unencrypted http to a home address: the one kind of address that shows a phone's token to whoever answers or listens there. */
+export const isPlainHome = (origin: string): boolean => origin.startsWith('http://') && wayOf(origin) === 'home';
+
 export const WAY_COPY = {
   home: 'On home network',
   mac: 'Mac not reachable',

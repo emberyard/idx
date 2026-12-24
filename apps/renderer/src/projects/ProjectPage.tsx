@@ -10,7 +10,7 @@ import { glyphFor } from '../sidebar/status';
 import { useActions, useIdx } from '../store/context';
 import { useWaitingChats } from '../store/useWaiting';
 import { useTryHideRev } from '../compare/tryHide';
-import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
+import { isRunning, projectChats, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Kbd, MiddleText, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { shortPath } from '../browse/Browser';
@@ -33,6 +33,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
   // What waits on you comes from the one Needs you source, never from a chat's own status.
   const waiting = useWaitingChats();
   const waitingIds = useMemo(() => new Set(waiting.map((w) => w.sessionId)), [waiting]);
+  const chatAgents = useIdx((s) => s.chatAgents);
   const hideRev = useTryHideRev();
   const chats = useMemo(() => projectChats({ sessions, pendingArchive }, projectId), [sessions, pendingArchive, projectId, hideRev]);
   const shown = chats.slice(0, P.chatsMax);
@@ -77,7 +78,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
         {chats.length === 0 ? <p className="type-meta text-muted-foreground">{P.noChats}</p> : (
           <ul className="-mx-2 flex flex-col">
             {shown.map((c) => {
-              const busy = waitingIds.has(c.id) ? 'needs_you' : c.status === 'working' ? 'working' : null;
+              const busy = waitingIds.has(c.id) ? 'needs_you' : isRunning({ chatAgents }, c) ? 'working' : null;
               const worst = busy === 'needs_you' ? worstRisk(permissions[c.id]) : null;
               const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(c.status, false, c.lastError);
               const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;

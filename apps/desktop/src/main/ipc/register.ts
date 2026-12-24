@@ -42,7 +42,7 @@ export interface IpcDeps {
   /** IDX-65 "Open in Chrome" (`open -a`), falling back to the default browser. */
   openInChrome?(url: string): Promise<void>;
   captureFullTab?(tabId: string): Promise<string | null>;
-  updater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'>;
+  updater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> & { arm(on: boolean): void };
   showProjectMenu(windowId: string, projectId: string): void;
   /**
    * IDX-104: "New chat in this project" asked from another window: the window holding the project starts it. `fresh` =
@@ -343,6 +343,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   // A check from About / Retry is the user's: it runs even when an update is ready, and answers in the status (no dialog).
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check({ manual: true, quiet: true }); });
   handle(IPC.updateInstall, (e, args) => { who(e); return d.updater.install(args[0]?.confirmed === true ? { confirmed: true } : undefined); });
+  handle(IPC.updateArm, (e, args) => { who(e); d.updater.arm(args[0]); });
   handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
   const nightly = d.nightly;
