@@ -1,11 +1,10 @@
 import { CHAT_TERMINAL, TOP_BAR } from '#config';
-import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
-import { installResizeObserver } from '../test/resizeObserver';
 import { AppShell } from '../shell/AppShell';
 import { TopBar } from '../shell/TopBar';
 import { SessionHeader } from './SessionHeader';
@@ -25,17 +24,14 @@ const host = () => {
   return client;
 };
 const ui = <AppShell topBar={<TopBar />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />;
-let ro: ReturnType<typeof installResizeObserver> | null = null;
-afterEach(() => { ro?.restore(); ro = null; });
 
 describe('ticket 1771: the chat header in the top bar', () => {
-  it('holds the Worked text, then the Chat | Terminal switch, in the right group; the name stays on the left alone', async () => {
+  it('holds the Chat | Terminal switch, then the panel buttons, in the right group; the name stays on the left alone', async () => {
     mockMatchMedia(() => true);
     renderWithIdx(ui, { client: host(), state: base });
     const right = await screen.findByTestId('header-right');
-    const chip = await within(right).findByTestId('chat-measured');
     const sw = within(right).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
-    expect(chip.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Worked first, then the switch
+    expect(within(right).queryByTestId('chat-measured')).toBeNull(); // ticket 1944: the time is in Details, not the header
     const panels = within(right).getByTestId('panel-toggles');
     expect(sw.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // then the panel buttons
     const more = within(right).getByRole('button', { name: 'More chat actions' });
@@ -48,36 +44,17 @@ describe('ticket 1771: the chat header in the top bar', () => {
     expect(left.querySelector('button:not([data-testid=header-title])')).toBeNull();
   });
 
-  it('a narrow bar drops the Worked text first; the switch and the name stay', async () => {
-    ro = installResizeObserver();
-    mockMatchMedia(() => true);
-    renderWithIdx(ui, { client: host(), state: base });
-    const bar = screen.getByRole('banner');
-    await screen.findByTestId('chat-measured');
-    ro.resizeAll(TOP_BAR.measuredFrom + 100, (el) => el === bar);
-    expect(screen.getByTestId('chat-measured')).toBeInTheDocument();
-    ro.resizeAll(TOP_BAR.measuredFrom - 1, (el) => el === bar);
-    await waitFor(() => expect(screen.queryByTestId('chat-measured')).toBeNull());
-    expect(within(screen.getByTestId('header-right')).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel })).toBeInTheDocument();
-    expect(screen.getByTestId('header-title')).toBeInTheDocument();
-  });
-
   it('the Worked text goes before the panel names do (the width that drops it is above the one that drops them)', () => {
     expect(TOP_BAR.measuredFrom).toBeGreaterThan(TOP_BAR.panelLabelsFrom);
   });
 });
 
 describe('ticket 1832: the header right side is one calm row', () => {
-  it('the time is quiet text with the full sentence in the hover; the chat facts group sits before the switch; Chat | Terminal is flat', async () => {
+  it('the chat facts group sits before the switch; Chat | Terminal is flat', async () => {
     mockMatchMedia(() => true);
     renderWithIdx(ui, { client: host(), state: base });
     const right = await screen.findByTestId('header-right');
-    const chip = await within(right).findByTestId('chat-measured');
-    expect(chip.textContent).toBe('1m 5s \u00b7 3 steps');
-    expect(chip.textContent).not.toMatch(/Worked/);
-    expect(chip.getAttribute('aria-description')).toMatch(/^Worked 1m 5s \u00b7 3 steps/);
     const facts = within(right).getByTestId('header-facts');
-    expect(facts.contains(chip)).toBe(true);
     const sw = within(right).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
     expect(facts.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(sw.getAttribute('data-look')).toBe('flat');
@@ -87,12 +64,10 @@ describe('ticket 1832: the header right side is one calm row', () => {
 });
 
 describe('ticket 1771: a header that is not in the bar (column, pop-out)', () => {
-  it('draws the same right group: Worked text, then the switch, then ⋯', async () => {
+  it('draws the same right group: the switch, then ⋯', async () => {
     renderWithIdx(<SessionHeader />, { client: host(), state: base });
     const right = screen.getByTestId('header-right');
-    const chip = await within(right).findByTestId('chat-measured');
     const sw = within(right).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
-    expect(chip.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(sw.compareDocumentPosition(within(right).getByRole('button', { name: 'More chat actions' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('header-title').closest('[data-testid=header-right]')).toBeNull();
   });

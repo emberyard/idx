@@ -27,7 +27,7 @@ afterEach(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
 
 describe('IDX-293: Same as last time (actions)', () => {
   const claudeSession = (p: { projectId: string; kind: string }, id = 'n1') => makeSession({ id, projectId: p.projectId, kind: p.kind as 'claude' });
-  it('a project last used in Terminal opens its next new chat as a terminal; switching back makes the next one a chat', async () => {
+  it('a project last used in Terminal opens its next new chat as a terminal; picking Chat on a draft makes the next one a chat', async () => {
     const client = createFakeHost({ 'session.create': (p) => claudeSession(p), 'session.returnToChat': () => makeSession({ id: 'n1', projectId: 'p1' }) });
     const store = createIdxStore('w1', base);
     const actions = createActions(client, store);
@@ -42,6 +42,9 @@ describe('IDX-293: Same as last time (actions)', () => {
     await actions.startClaudeTerminal();
     expect(client.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ deferStart: true });
     await actions.returnToChat('n1');
+    expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'terminal' }); // ticket 1893: looking at a started chat is no choice for new ones
+    store.setState({ activeSessionByProject: {}, activeProjectId: 'p1' });
+    actions.switchDraftToChat();
     expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'chat' });
     const before = client.calls.filter((c) => c.method === 'session.create').length;
     store.setState({ activeSessionByProject: {} });
@@ -56,7 +59,7 @@ describe('IDX-293: Same as last time (actions)', () => {
     setProjectSurface('p1', 'last');
     expect(surfaceForProject('p1')).toBe('terminal');
   });
-  it('a Gemini chat never follows the rule and never changes the memory', async () => {
+  it('a Gemini chat never follows the rule; how it was started is remembered like any agent (ticket 1893)', async () => {
     rememberSurface('p1', 'terminal');
     const gem = makeProfile({ id: 'gem', provider: 'gemini' });
     const client = createFakeHost({ 'session.create': (p) => claudeSession(p, 'g1') });
@@ -65,7 +68,7 @@ describe('IDX-293: Same as last time (actions)', () => {
     await actions.newSession();
     await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(client.calls.find((c) => c.method === 'session.create')?.params).not.toHaveProperty('deferStart');
-    expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'terminal' });
+    expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'chat' });
     actions.dispose();
   });
 });

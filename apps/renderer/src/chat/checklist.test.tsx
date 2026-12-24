@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeSession } from '../test/fixtures';
@@ -74,7 +75,8 @@ describe('ticket 243: the chip and the rail', () => {
     const { user, store } = renderWithIdx(<ChecklistChip sessionId="s1" />, { state: state(m) });
     await user.click(screen.getByTestId('checklist-chip'));
     await user.click(within(screen.getByRole('dialog', { name: 'Checklist of this chat' })).getByRole('button', { name: 'Open in Details' }));
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Opened is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('opened');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Checklist of this chat' })).toBeNull());
   });
   it('no chip until the agent makes a list', () => {

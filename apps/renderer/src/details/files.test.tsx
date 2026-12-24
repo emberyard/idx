@@ -37,7 +37,7 @@ const view = (files: Record<string, FileContent | Error>, messages: Message[] = 
 
 describe('ticket 263: a file opens in Details with Preview, Source and Changes', () => {
   it('a file outside the project, a deleted file, a binary and a large file each say so calmly', async () => {
-    openFile('/Users/r/elsewhere/notes.md');
+    openFile('/Users/r/elsewhere/lib.rs'); // ticket 1899: notes and data outside the project are read now; source code is not
     const a = view({});
     expect(await screen.findByText(DETAILS.file.copy.outside)).toBeInTheDocument();
     a.unmount();

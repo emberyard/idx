@@ -149,14 +149,14 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(await within(card).findByRole('heading', { name: 'Plan: add hello.sh' }, { timeout: 5000 })).toBeInTheDocument();
     expect(card).toHaveTextContent('FINAL-LINE');
     expect(card).not.toHaveTextContent('{"plan"');
-    expect(within(card).getByRole('button', { name: /Approve and switch to Edits only/ })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Approve and switch to Allow edits/ })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Approve and switch to Ask first/ })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Keep planning \(tell Claude what to change\)/ })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: /Always/ })).toBeNull();
   });
   it('approve choices allow and switch the mode (accept-edits / ask), by click or keys 1 and 2', async () => {
     const { user, client, unmount } = renderWithIdx(<PermissionCard permission={plan} active />);
-    await user.click(screen.getByRole('button', { name: /Approve and switch to Edits only/ }));
+    await user.click(screen.getByRole('button', { name: /Approve and switch to Allow edits/ }));
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'accept-edits' }]);
     unmount();
     const r2 = renderWithIdx(<PermissionCard permission={plan} active />);
@@ -192,7 +192,7 @@ describe('plan approval (ExitPlanMode)', () => {
     const { client } = renderWithIdx(<PermissionCard permission={plan} active />);
     const names = within(screen.getByRole('group', { name: 'Plan approval' })).getAllByRole('button').map((b) => b.textContent);
     expect(names[0]).toMatch(/^Approve and switch to Auto/);
-    expect(names[1]).toMatch(/^Approve and switch to Edits only/);
+    expect(names[1]).toMatch(/^Approve and switch to Allow edits/);
     arm();
     fireEvent.keyDown(window, { key: '1' });
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'auto' }]);
@@ -243,7 +243,7 @@ describe('AskUserQuestion', () => {
   ];
   const q = makePermission({ id: 'q1', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, allowAlways: false, input: { questions } });
 
-  it('ticket 1813: a docked card with an amber dot, "Claude asks" and the question as a one-line title', () => {
+  it('ticket 1813: a docked card with an amber dot, "Claude asks" and the question, whole, as the title', () => {
     renderWithIdx(<PermissionCard permission={q} active />);
     const card = screen.getByRole('group', { name: 'Question' });
     expect(card).toHaveAttribute('data-stripe', 'ask');
@@ -251,7 +251,7 @@ describe('AskUserQuestion', () => {
     expect(card.querySelector('[data-attn-dot]')).not.toBeNull();
     expect(card.querySelector('[data-card-kind]')).toHaveTextContent('Claude asks');
     const title = card.querySelector('[data-headline]')!;
-    expect(title.querySelector('[data-kit=truncate]')?.className).toMatch(/line-clamp-1/);
+    expect(title.querySelector('[data-kit=truncate]')).toBeNull(); // ticket 1899: never cut
     expect(title).toHaveTextContent('Which format?');
   });
   it('has no "Always allow" and no Deny; it can be skipped with a note', async () => {
