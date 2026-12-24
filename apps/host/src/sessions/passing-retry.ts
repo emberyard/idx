@@ -9,7 +9,7 @@ export interface PassingRetryDeps {
   carryOn: (sessionId: string) => Promise<unknown>;
   changed: (items: Array<{ sessionId: string; at: number }>) => void;
   /** No carry-on is coming after all: what was held for it goes back to the person. */
-  gaveUp: (sessionId: string) => void;
+  gaveUp: (sessionId: string, byPerson?: boolean) => void;
   /** ticket 1915: the waits, kept over a restart. `write(undefined)` forgets them. */
   read: () => string | undefined;
   write: (value: string | undefined) => void;
@@ -26,6 +26,8 @@ interface Waiting { at: number; error: string; timer: ReturnType<typeof setTimeo
 export class PassingRetry {
   private readonly waiting = new Map<string, Waiting>();
   private readonly tries = new Map<string, number>();
+  /** ticket 1972: Continue is being sent right now. */
+  private readonly sending = new Set<string>();
   /** Chats the person stopped: the error a Stop can end in is never retried. */
   private readonly stopped = new Set<string>();
 
@@ -36,6 +38,9 @@ export class PassingRetry {
   }
 
   isWaiting(sessionId: string): boolean { return this.waiting.has(sessionId); }
+
+  /** A wait is running, or its Continue is on the way. */
+  isCarrying(sessionId: string): boolean { return this.waiting.has(sessionId) || this.sending.has(sessionId); }
 
   /** A turn failed with a passing error. */
   failed(sessionId: string, error: string): void {
@@ -70,7 +75,10 @@ export class PassingRetry {
     try {
       if (!this.d.stillWanted(sessionId, w.error)) { this.d.gaveUp(sessionId); return; }
       this.tries.set(sessionId, (this.tries.get(sessionId) ?? 0) + 1);
-      void this.d.carryOn(sessionId).catch((e: unknown) => { this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`); this.d.gaveUp(sessionId); });
+      this.sending.add(sessionId);
+      void this.d.carryOn(sessionId)
+        .catch((e: unknown) => { this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`); this.d.gaveUp(sessionId); })
+        .finally(() => this.sending.delete(sessionId));
     } catch (e) { this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`); }
   }
 
@@ -78,7 +86,7 @@ export class PassingRetry {
   drop(sessionId: string): void {
     if (!this.waiting.has(sessionId)) return;
     this.cancel(sessionId);
-    this.d.gaveUp(sessionId);
+    this.d.gaveUp(sessionId, true);
   }
 
   /** End the wait without a word (a turn running again, a Stop, a reset). */

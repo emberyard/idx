@@ -5,6 +5,7 @@ import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '..
 import { createActions } from './actions';
 import { addOutgoing, adoptFailedOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, visibleOutgoing, type OutgoingMap, type Outgoing } from './outgoing';
 import { createIdxStore } from './store';
+import { draftMemory } from './restoreMemory';
 
 const out = (o: Partial<Outgoing> = {}): Outgoing => ({ id: 'o1', text: 'hello', attachments: [], mode: 'send', at: 1_000_000, state: 'sending', cli: 'Claude', starting: false, ...o });
 const user = (id: string, text: string, ts: number, extra = {}) => makeMessage({ id, sessionId: 's1', role: 'user', parts: [textPart(text)], ts, ...extra });
@@ -114,8 +115,8 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     actions.editOutgoing('s1', o!.id);
     const s = store.getState();
     expect(s.outgoing['s1']).toBeUndefined();
-    expect(s.composerPut).toMatchObject({ key: 's1', text: 'fix me' });
-    expect(s.composerAttach).toMatchObject({ paths: ['/tmp/b.png'] });
+    expect(draftMemory.get('s1')?.text).toBe('fix me');
+    expect(draftMemory.get('s1')?.attachments.map((a) => (a.kind === 'text' ? '' : a.path))).toEqual(['/tmp/b.png']);
   });
 });
 

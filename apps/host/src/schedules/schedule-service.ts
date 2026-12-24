@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { MODELS } from '@idx/protocol/config';
+import { stricterMode } from '@idx/protocol/config-control';
 import { overThreshold, type GateAccount } from '@idx/protocol/config-orchestration';
 import {
   SCHEDULES, cadenceError, fireDecision, nextFire, scheduleTitle, windowWord,
@@ -58,6 +59,7 @@ export interface ScheduleChat {
   projectId: string;
   lastError?: string | undefined;
   lastEventAt?: number | undefined;
+  permissionMode?: PermissionMode | undefined;
   /** A restart cut its turn off (`held`: it will not carry on by itself). */
   cutOff?: { at: number; held: boolean } | undefined;
   /** The person pressed Stop on the last turn. */
@@ -93,6 +95,12 @@ export interface ScheduleDeps {
   create: (p: { projectId: string; kind: SessionKind; profileId: string; title: string; permissionMode: PermissionMode; meteredConsent: true; asPicked: true }) => Promise<ScheduleChat>;
   send: (id: string, text: string) => Promise<unknown>;
   interrupt: (id: string) => Promise<unknown>;
+  /** ticket 1972: brings a remembered chat down to the schedule's mode; never raises it. */
+  lowerMode?: ((id: string, mode: PermissionMode) => Promise<unknown>) | undefined;
+  /** ticket 1972: the app will carry this chat on by itself (a passing error or a limit reset). */
+  carryingOn?: ((id: string) => boolean) | undefined;
+  /** ticket 1972: a passing error is being retried, so the run is not over. A limit reset can be days away and does not count. */
+  retrying?: ((id: string) => boolean) | undefined;
   /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
   roomFor?: (() => number) | undefined;
   compare?: ((p: CompareStartParams) => Promise<{ lanes: { sessionId: string }[] }>) | undefined;
@@ -134,6 +142,8 @@ function readIds(json: string): string[] {
 export class ScheduleService {
   /** ticket 1919: due schedules held because this Mac is full; they start on a later tick, not counted as missed. */
   private readonly waitingRoom = new Set<string>();
+  /** ticket 1972: due 'same chat' schedules held while their chat is busy. Not waiting for room, and not "due soon". */
+  private readonly waitingChat = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
   private startedAt: number | null = null;
@@ -241,7 +251,12 @@ export class ScheduleService {
     const nextAt = this.initialNext(cadence, existing, now);
     const id = existing?.id ?? randomUUID();
     const created = existing?.created_at ?? now;
+    // ticket 1972: another agent or account, or a freer mode, is a new chat: a run uses what the schedule says now, and a chat
+    // the person held back is never raised in place.
+    const freshChat = existing !== undefined && (existing.kind !== draft.kind || existing.profile_id !== profileId
+      || (existing.permission_mode !== draft.permissionMode && stricterMode(existing.permission_mode, draft.permissionMode) === existing.permission_mode));
     if (existing) {
+      if (freshChat) this.d.db.prepare('UPDATE work_schedules SET session_id = NULL WHERE id = ?').run(id);
       this.d.db.prepare(`UPDATE work_schedules SET project_id = ?, prompt = ?, kind = ?, profile_id = ?, permission_mode = ?, allow_without_asking = ?, cadence_json = ?, where_chat = ?, skip_if_running = ?, stop_after_min = ?, pause_near_limit = ?, catch_up = ?, shape = ?, try_count = ?, worker_count = ?, next_at = ?, updated_at = ? WHERE id = ?`)
         .run(draft.projectId, prompt, draft.kind, profileId, draft.permissionMode, allow ? 1 : 0, JSON.stringify(cadence), where, draft.skipIfRunning ? 1 : 0, draft.stopAfterMinutes, draft.pauseNearLimit ? 1 : 0, draft.catchUp ? 1 : 0, draft.shape, tryCount, workerCount, nextAt, now, id);
     } else {
@@ -299,14 +314,25 @@ export class ScheduleService {
       const cadence = readCadence(row.cadence_json);
       if (!cadence) continue;
       const decision = fireDecision({ nextAt: row.next_at, now: this.d.now(), catchUp: row.catch_up === 1, cadence });
-      if (decision.action === 'wait') { this.waitingRoom.delete(row.id); continue; }
-      const run = decision.action === 'run' || this.waitingRoom.has(row.id);
+      if (decision.action === 'wait') { this.waitingRoom.delete(row.id); this.waitingChat.delete(row.id); continue; }
+      const run = decision.action === 'run' || this.waitingRoom.has(row.id) || this.waitingChat.has(row.id);
+      // ticket 1972: a 'same chat' run never goes into a turn under way, a question, or a chat the app is about to carry on.
+      if (run && row.shape === 'one' && row.where_chat === 'same' && row.session_id && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
+        const chat = this.d.session(row.session_id);
+        if (chat && !chat.archived && (chat.status === 'working' || chat.status === 'needs_you' || this.d.carryingOn?.(chat.id) === true)) {
+          this.waitingRoom.delete(row.id);
+          this.waitingChat.add(row.id);
+          continue;
+        }
+      }
       // A try queues its own runs. A run that the open-run rule below would skip is skipped, not held.
       if (run && row.shape !== 'try' && this.d.roomFor !== undefined && this.d.roomFor() <= 0 && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
+        this.waitingChat.delete(row.id);
         this.waitingRoom.add(row.id);
         continue;
       }
       this.waitingRoom.delete(row.id);
+      this.waitingChat.delete(row.id);
       this.setNext(row.id, decision.nextAt);
       if (!run && decision.action === 'skip') {
         this.insertRun(row.id, 'skipped', decision.reason, [], false);
@@ -359,6 +385,8 @@ export class ScheduleService {
       sessionId = made.id;
       if (row.where_chat === 'same') this.remember(row.id, made.id);
       if (made.status === 'error') return this.insertRun(row.id, 'failed', made.lastError || SCHEDULES.copy.runFailed, [made.id], false);
+    } else {
+      await this.d.lowerMode?.(existing.id, mode);
     }
     await this.d.send(sessionId!, row.prompt);
     if (row.where_chat === 'same') this.remember(row.id, sessionId!);
@@ -415,7 +443,10 @@ export class ScheduleService {
         const row = this.row(run.schedule_id);
         if (alert && row) this.tell(row, alert, reason ?? SCHEDULES.copy.runFailed, ids[0] ?? null);
       };
-      if (is('error')) end('failed', SCHEDULES.copy.chatFailed); // the chat's own failure notice tells
+      // ticket 1972: a run the app is retrying is not over: not failed or done, and 'Stop after' still holds. A wait for a limit
+      // reset ends the run as before: nothing is running, so later runs are not skipped and the wait is not stopped.
+      if (!is('needs_you') && !is('working') && chats.some((c) => this.d.retrying?.(c.id) === true)) this.touch(run.id, 'running', run.reason, ids);
+      else if (is('error')) end('failed', SCHEDULES.copy.chatFailed); // the chat's own failure notice tells
       else if (is('needs_you')) this.touch(run.id, 'needs_you', run.reason, ids);
       else if (is('working') || this.queuedWorkers(ids) > 0 || now - run.started_at < SCHEDULES.settleMs
         || chats.some((c) => now - (c.lastEventAt ?? 0) < SCHEDULES.settleMs)) this.touch(run.id, 'running', run.reason, ids);
@@ -576,6 +607,7 @@ export class ScheduleService {
       updatedAt: row.updated_at,
       needsYou: this.needsYou(row),
       ...(this.waitingRoom.has(row.id) ? { waitingRoom: true } : {}),
+      ...(this.waitingChat.has(row.id) ? { waitingChat: true } : {}),
     };
   }
 

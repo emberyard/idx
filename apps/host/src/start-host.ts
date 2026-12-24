@@ -625,6 +625,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let resetForResume: ((profileId: string) => number | undefined) | null = null;
   // A wait is armed only when the continue policy chooses to wait. The old switch no longer arms one by itself.
   const arming = { current: false };
+  let resumeRoom: (() => number) | null = null; // ticket 1972: the machine-wide room, known once chats are up
   let repaintPaused: (() => void) | null = null;
   let refreshAwake: (() => void) | null = null;
   const limitResume = new LimitResumeService({
@@ -635,7 +636,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     agentGone: (s) => s.kind !== 'shell' && s.kind !== 'acp' && agentCannotRun(s.kind),
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
+    metered: (s) => { try { return profiles.isMetered(s.profileId); } catch { return false; } },
     resetFor: (profileId) => resetForResume?.(profileId),
+    roomFor: () => resumeRoom?.() ?? LIMIT_CARD.resume.perCheck,
     changed: (items) => { deps.broadcast('limitResume.changed', { items }); attention.refresh(); repaintPaused?.(); refreshAwake?.(); },
   });
   // IDX-1113: the update centre's agent rows (real app only, like the CLI pre-flights: a test host never reaches for the machine's CLIs). Reads versions; runs only when asked.
@@ -1438,6 +1441,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     stuck: (list) => deps.broadcast('supervisor.stuck', list),
   });
   supervisor.start();
+  attention.retrying = (id) => sessions.passing.isWaiting(id);
   const schedules = new ScheduleService({
     db, now, log, roomFor,
     tryN: (projectId) => labs.allows(TRY_N_WAYS.labId, { projectId }),
@@ -1450,7 +1454,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try {
         const s = sessions.get(id);
         return {
-          id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError, lastEventAt: s.lastEventAt,
+          id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError, lastEventAt: s.lastEventAt, permissionMode: s.permissionMode,
           ...(s.restartInterrupt?.was === 'working' ? { cutOff: { at: s.restartInterrupt.at, held: s.restartInterrupt.held !== undefined } } : {}),
           youStopped: s.status === 'idle' && stoppedByUser(sessions.messages(id, { limit: 20 }).messages),
         };
@@ -1462,6 +1466,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     notify: (n) => deps.broadcast('schedules.notice', n),
     stopWorkers: (id) => orchestration.stopAll(id),
     interrupt: (id) => sessions.interrupt(id),
+    lowerMode: (id, mode) => sessions.lowerMode(id, mode),
+    carryingOn: (id) => sessions.carryingOn(id),
+    retrying: (id) => sessions.passing.isCarrying(id),
     compare: async (p) => { const run = await compare.start(p); for (const lane of run.lanes) sessions.personAsked(lane.sessionId); return run; },
     delegate: (p) => orchestration.delegate(p),
   });
@@ -1974,6 +1981,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   admission.add(() => orchestration.runningChildren(ORCHESTRATION.machineMax).map((c) => c.sessionId));
   admission.add(() => compare.runningAgents());
   admission.add(() => schedules.runningAgents());
+  admission.add(() => limitResume.running());
+  resumeRoom = roomFor;
   // Room can open with nothing of the queue's own finishing (the person's chat ends a turn, memory frees): look again now and then.
   // (The worker queue has its own timer and schedules their own tick.)
   const roomCheck = setInterval(() => { void compare.pump().catch((err: unknown) => log('try queue failed', err)); }, CHAT_PROCESSES.budget.refreshMs);

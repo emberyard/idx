@@ -21,7 +21,9 @@ function read<T>(prefix: string, key: string): T | null {
     const raw = storage()?.getItem(prefix + key);
     if (!raw) return null;
     const e = JSON.parse(raw) as Entry<T>;
-    if (typeof e?.at !== 'number' || Date.now() - e.at > LIFECYCLE.restoreMaxAgeMs) { storage()?.removeItem(prefix + key); return null; }
+    // ticket 1969: a draft is the person's own words and never expires; only scroll places do.
+    const stale = prefix !== LIFECYCLE.draftKeyPrefix && Date.now() - (e?.at ?? 0) > LIFECYCLE.restoreMaxAgeMs;
+    if (typeof e?.at !== 'number' || stale) { storage()?.removeItem(prefix + key); return null; }
     return e.v;
   } catch {
     return null;
@@ -88,6 +90,15 @@ export const draftMemory = {
     if (p) return (p.v as SavedDraft | null) ?? null;
     const d = read<SavedDraft>(LIFECYCLE.draftKeyPrefix, key);
     return d && typeof d.text === 'string' && Array.isArray(d.attachments) ? d : null;
+  },
+  /** Was the saved draft written within `restoreMaxAgeMs`? null = there is none. An old draft is kept, but no longer counts as activity. */
+  recent(key: string): boolean | null {
+    if (draftMemory.get(key) === null) return null;
+    if (drafts.peek(key)) return true;
+    try {
+      const at = (JSON.parse(storage()?.getItem(LIFECYCLE.draftKeyPrefix + key) ?? 'null') as Entry<SavedDraft> | null)?.at;
+      return typeof at === 'number' && Date.now() - at <= LIFECYCLE.restoreMaxAgeMs;
+    } catch { return null; }
   },
   /** `now` writes at once (switching chats, unmount); otherwise after the debounce. */
   set(key: string, d: SavedDraft, now = false): void { drafts.write(key, emptyDraft(d) ? null : d, now); },

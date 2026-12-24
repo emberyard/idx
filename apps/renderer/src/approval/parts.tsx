@@ -9,6 +9,7 @@ import { Button, Fold, Kbd, Textarea, Tooltip } from '../ui';
 import { agentOfSession } from '../ui/CliMark';
 import { useIdx } from '../store/context';
 import { useStoppedChat } from '../chat/stoppedAsk';
+import { clearTyped, hasTyped, typedId, useTypedText } from '../store/typedDrafts';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
 import { CHANGED_FILES } from '#config';
@@ -31,6 +32,9 @@ export function KeyHint({ keys, tone = 'default' }: { keys: string; tone?: 'defa
 }
 export const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 
+/** The open note box of one request, if any. */
+export const noteBox = (permissionId: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-reason-box="${typedId.why(permissionId)}"]`);
+
 /** Window keys while this card is the active one. The handler sees each key; typing in a field is ignored. */
 export function useCardKeys(active: boolean, id: string, onKey: (e: KeyboardEvent) => boolean, deps: readonly unknown[]) {
   const ref = useRef(onKey);
@@ -45,6 +49,13 @@ export function useCardKeys(active: boolean, id: string, onKey: (e: KeyboardEven
       // Typing in a field is not an answer; a focused radio / checkbox (after a click on an option) still takes 1/2/3.
       const choice = e.target instanceof HTMLInputElement && (e.target.type === 'radio' || e.target.type === 'checkbox');
       if (e.metaKey || e.ctrlKey || e.altKey || (isEditableTarget(e.target) && !choice)) return;
+      // ticket 1971: a note box that came back has its words but not the keyboard. While it is open no key answers the card (the person
+      // may be typing on into it); Enter and Esc go to the box, where they do what it says.
+      const box = noteBox(id);
+      if (box) {
+        if ((e.key === 'Enter' || e.key === 'Escape') && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) { e.preventDefault(); box.querySelector('textarea')?.focus(); }
+        return;
+      }
       if (ref.current(e)) e.preventDefault();
     };
     window.addEventListener('keydown', h);
@@ -58,26 +69,30 @@ export const denyMessage = (reason: string): string => `${PERMISSION_ANSWER.deny
  * A short text box under a card: Enter sends, Shift+Enter is a new line, Esc closes it. Used for "Deny with a note…", a question's
  * "Don't answer" and "Keep planning". Its label names the chat's own CLI (`agentName`), never a fixed one.
  */
-export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, allowEmpty = false }: {
-  label: string; placeholder: string; submitLabel: string; onSubmit: (text: string) => void; onClose: () => void; allowEmpty?: boolean;
+export function ReasonBox({ draftId, label, placeholder, submitLabel, onSubmit, onClose, allowEmpty = false }: {
+  /** Where the words are kept until they are sent or cancelled (ticket 1971). */
+  draftId: string; label: string; placeholder: string; submitLabel: string; onSubmit: (text: string) => void; onClose: () => void; allowEmpty?: boolean;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useTypedText(draftId);
+  // A box that comes back with its words takes no keyboard; only the one the person just opened does.
+  const [restored] = useState(() => hasTyped(draftId));
   const ref = useRef<HTMLTextAreaElement>(null);
   const id = useId();
-  useEffect(() => { ref.current?.focus(); }, []);
+  useEffect(() => { if (!restored) ref.current?.focus(); }, [restored]);
+  const close = () => { clearTyped(draftId); onClose(); };
   const send = () => { if (allowEmpty || text.trim() !== '') onSubmit(text); };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   };
   return (
-    <div data-reason-box className="mt-3 flex flex-col gap-2">
+    <div data-reason-box={draftId} className="mt-3 flex flex-col gap-2">
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
       <Textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
       <div className="flex gap-2">
         <Button size="sm" variant="primary" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
-        <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
+        <Button size="sm" variant="ghost" onClick={close}>Cancel <Kbd keys="esc" /></Button>
       </div>
     </div>
   );
