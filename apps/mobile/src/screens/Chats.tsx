@@ -197,7 +197,8 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
     <Screen testID="screen-chats" edges={['left', 'right']}>
       <View style={st.grow}>
         <ScrollView ref={viewport} style={st.grow} testID="chats-list" contentContainerStyle={[st.list, { paddingBottom: query ? SPACE.lg + inset : dock.listEnd }]} contentInsetAdjustmentBehavior="automatic"
-          automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          // Ticket 1955: the keyboard inset clamps the offset without counting the header's inset, which put the first results under the search field.
+          automaticallyAdjustKeyboardInsets scrollToOverflowEnabled keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="chats-refresh" /> : undefined}>
           <MacLine />
           {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void unpairMac(origin); }} onOpen={() => go({ name: 'settings' })} />}
