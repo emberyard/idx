@@ -1,14 +1,18 @@
 import { shortcutInfo } from '#config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { useEffect, useRef, useState } from 'react';
+import { SlotItem } from '../chat/slot/Slot';
+import { cn } from '../lib/cn';
+import { useReadingWidth } from '../lib/readingWidth';
 import { EMPTY_PERMISSIONS } from '../store/store';
 import { useActions, useIdx } from '../store/context';
 import { useNeedsYouList } from '../store/attention';
 import { sessionLabel } from '../store/selectors';
-import { Button, Card, Kbd, Truncate } from '../ui';
+import { Button, Kbd, Truncate } from '../ui';
 
 /**
- * ticket 1163: where the approval card was, once the chat's last request is answered and another chat still waits: one row, "Next: <chat>
+ * ticket 1163, 1949: in the slot above the message box, where the request was, once the chat's last request is answered and another chat still waits: one row, "Next: <chat>
  * needs you", how many more, and Open (⌘⇧U), or (ticket 1889) "Back to <chat>" when nothing else waits. It never opens by itself (same rule as the phone's NextWaiting). Shown only after an
  * answer was given here, never just because other chats wait.
  */
@@ -16,6 +20,7 @@ export function NextWaitingRow({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const pending = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).length);
   const list = useNeedsYouList();
+  const width = useReadingWidth();
   const [answered, setAnswered] = useState(false);
   // ticket 1889: the chat left to answer this one, offered once nothing else waits.
   const cameFrom = useIdx((s) => (s.cameFrom && s.cameFrom.sessionId !== sessionId ? s.cameFrom : null));
@@ -32,9 +37,11 @@ export function NextWaitingRow({ sessionId }: { sessionId: string }) {
     if (!cameFrom || !back || back.archived) return null;
     const words = APPROVAL_FLOW.copy.backTo(sessionLabel(back));
     return (
-      <Card variant="raised" size="sm" data-testid="next-waiting" role="status" className="flex min-w-0 items-center justify-end gap-2">
-        <Button size="sm" variant="secondary" data-testid="next-waiting-back" className="min-w-0" onClick={() => void actions.openChat(cameFrom.projectId, cameFrom.sessionId)}><Truncate text={words} className="min-w-0" /></Button>
-      </Card>
+      <SlotItem rank="next" line={CALM_SCREEN.slot.next}>
+        <div data-testid="next-waiting" role="status" className={cn('mx-auto flex w-full min-w-0 items-center justify-end gap-2 px-gutter pb-2', width)}>
+          <Button size="sm" variant="secondary" data-testid="next-waiting-back" className="min-w-0" onClick={() => void actions.openChat(cameFrom.projectId, cameFrom.sessionId)}><Truncate text={words} className="min-w-0" /></Button>
+        </div>
+      </SlotItem>
     );
   }
   // The same order as ⌘⇧U: the next one after this chat in the oldest-first list, else the first.
@@ -44,10 +51,12 @@ export function NextWaitingRow({ sessionId }: { sessionId: string }) {
   const keys = shortcutInfo('attention.next').keys[0] ?? '';
   const line = APPROVAL_FLOW.copy.nextLine(sessionLabel(next.session));
   return (
-    <Card variant="raised" size="sm" data-testid="next-waiting" role="status" className="flex min-w-0 items-center gap-2">
-      <Truncate text={line} className="flex-1 text-sm text-foreground" />
-      {more > 0 ? <span data-testid="next-waiting-more" className="shrink-0 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.more(more)}</span> : null}
-      <Button size="sm" variant="secondary" data-testid="next-waiting-open" onClick={() => actions.jumpToNextAttention()}>{APPROVAL_FLOW.copy.open} <Kbd keys={keys} /></Button>
-    </Card>
+    <SlotItem rank="next" line={CALM_SCREEN.slot.next}>
+      <div data-testid="next-waiting" role="status" className={cn('mx-auto flex w-full min-w-0 items-center gap-2 px-gutter pb-2', width)}>
+        <Truncate text={line} className="min-w-0 flex-1 pl-3 type-meta text-foreground" />
+        {more > 0 ? <span data-testid="next-waiting-more" className="shrink-0 type-meta text-muted-foreground">{APPROVAL_FLOW.copy.more(more)}</span> : null}
+        <Button size="sm" variant="secondary" data-testid="next-waiting-open" onClick={() => actions.jumpToNextAttention()}>{APPROVAL_FLOW.copy.open} <Kbd keys={keys} /></Button>
+      </div>
+    </SlotItem>
   );
 }

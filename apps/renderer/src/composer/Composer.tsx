@@ -3,8 +3,11 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
+import { RequestDockSlot } from '../chat/questionDock';
+import { SlotChat, SlotItem, SlotLines } from '../chat/slot/Slot';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
@@ -17,7 +20,7 @@ import { openCompare } from '../compare/CompareDialog';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { useCliReadiness } from '../home/cliReadinessStore';
-import { type FormEvent, type KeyboardEvent, lazy, memo, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, lazy, memo, type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -32,8 +35,8 @@ import { GrokSetupNotice } from '../grok/GrokSetupNotice';
 import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip, Truncate } from '../ui';
-import { isQuickChat, otherChatWorking } from '../store/selectors';
+import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate } from '../ui';
+import { isQuickChat } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
@@ -89,7 +92,6 @@ import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
 import { StatusLine } from './StatusLine';
 import { useChatRoster } from '../agentruns/useRoster';
-import { useWindowSize } from '../lib/useWindowSize';
 import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
 
 /** ticket 1884: the chips' parser and marks load only once the box may name a chat. */
@@ -170,6 +172,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // ticket 217: with chat columns every column has a composer; the store-wide nudges (focus, insert, attach) are for the focused one.
   const focused = useChatFocused();
   const inColumn = useChatScope() !== null;
+  const slotChat = useContext(SlotChat);
   // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
   const simplerHeader = useSimpler();
   const headerShown = usePrefs((p) => p.sessionHeader) || simplerHeader;
@@ -265,7 +268,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   /** ticket 46: Claude Code was not found for this place's last send (kept in the store: it outlives an unmount). */
   const claudeNotice = useIdx((s) => (s.claudeNotice && s.claudeNotice.key === (projectId ?? '') ? s.claudeNotice : null));
   /** Polish A: a calm heads-up, never a block: another chat in this folder is working at the same time. */
-  const concurrent = useIdx((s) => otherChatWorking(s, s.activeProjectId, sessionId));
   /** The session stopped (status error): its reason, which used to exist only in the database. */
   const stoppedReason = useIdx((s) => (sessionId && s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? null : null));
   const mounted = useRef(true);
@@ -279,9 +281,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const nextStepsLab = useLab(NEXT_STEPS.labId);
   const stepsRaw = useIdx((s) => (sessionId ? s.nextSteps[sessionId] : undefined));
   const steps = sessionId && stepsRaw && !midTurn && !shell && text === '' && nextStepsLab.allows({ projectId }) ? stepsRaw.slice(0, NEXT_STEPS.maxChips) : [];
-  // ticket 1655: a short window folds the job line and Next step into one strip (see below).
-  const shortWindow = useWindowSize().height < RENDERER.shortWindowPx;
-  const nextStepChips = (inline: boolean) => <NextStepChips inline={inline} steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} />;
+  const nextStepChips = () => <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} />;
   // ticket 909: a suggestion put in the box is unread text. The first Enter on it, unedited, only shows a note; the second sends.
   const [suggested, setSuggested] = useState<{ text: string; held: boolean } | null>(null);
   const takeStep = (t: string): void => { setText(t); textRef.current = t; setSuggested({ text: t, held: false }); focusBox(); };
@@ -836,7 +836,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // Answer the card first: the text stays; the keyboard goes to the card (it takes 1 / 2 / 3), and comes back here once it is answered.
     setChoice(null);
-    const card = sessionId ? document.querySelector<HTMLElement>(`[data-permission-card="${sessionId}"]`) : null;
+    const card = sessionId ? [...document.querySelectorAll<HTMLElement>(`[data-permission-card="${sessionId}"]`)].find((c) => !c.closest('[hidden]')) : undefined;
     if (card) { card.scrollIntoView({ block: 'nearest' }); card.focus({ preventScroll: true }); } else focusBox();
   };
 
@@ -1040,15 +1040,16 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     void submit(midTurn ? 'queue' : 'send');
   };
 
-  return (
-    <div className={cn('mx-auto w-full', coordinator ? 'pb-2' : cn('px-gutter pb-4', readingWidth))}>
-      <HighRiskArrivalsMemo />
-      {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
-      {sessionId && agentGone ? (
-        <AgentStateLine profileId={accountId} />
-      ) : !sessionId && allOff ? (
-        <AllAgentsOffLine />
-      ) : handedOff && sessionId ? (
+  // ticket 1949: what stops a send here, with its one button. One at a time; it stands in the slot above the box.
+  const S = CALM_SCREEN.slot;
+  const again = () => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); };
+  const clearedAgain = () => { idxStore.setState({ claudeNotice: null }); again(); };
+  const setup = (node: ReactNode) => ({ order: 1, line: S.setup, node });
+  const blocker: { order: number; line: string; node: ReactNode } | null = (() => {
+    if (sessionId && agentGone) return { order: 1, line: S.agentOff, node: <AgentStateLine profileId={accountId} /> };
+    if (!sessionId && allOff) return { order: 1, line: S.agentOff, node: <AllAgentsOffLine /> };
+    if (handedOff && sessionId) {
+      return { order: 2, line: S.handoff, node: (
         <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
           <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
           <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{CHAT_SYNC.bannerTitle}</span> · {CHAT_SYNC.bannerDetail}</span>
@@ -1057,55 +1058,47 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {CHAT_SYNC.returnLabel}
           </Button>
         </div>
-      ) : claudeNotice && projectId ? (
-        claudeNotice.cli === 'cursor'
-          ? <CursorSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
-              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : claudeNotice.cli === 'grok'
-          ? <GrokSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
-              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : claudeNotice.cli === 'gemini'
-          ? <GeminiSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
-              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
-              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-      ) : concurrent && !inColumn ? (
-        <p role="status" data-testid="concurrent-hint" className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-          <StatusGlyph kind="working" label="Working" />{LIFECYCLE.concurrentHint}
-        </p>
-      ) : stoppedReason && !working ? (
-        stoppedReason === CLAUDE_CLI.notFoundMessage
-          ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : stoppedReason === GROK_CLI.notFoundMessage
-          ? <GrokSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : stoppedReason.includes(GROK_ERRORS.not_signed_in)
-          ? <GrokSetupNotice kind="signed-out" className="mb-2" retryLabel="I signed in, try again" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : stoppedReason === CURSOR_CLI.notFoundMessage
-          ? <CursorSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : stoppedReason.includes(CURSOR_CLI.signedOutLead)
-          ? <CursorSetupNotice kind="signed-out" className="mb-2" retryLabel={CLI_READINESS.signedInRetry} onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : stoppedReason.includes(CURSOR_CLI.updateMarker) && cursorBuildIsOld(cursorVersionFromHint(stoppedReason))
-          ? <CursorSetupNotice kind="old-build" version={cursorVersionFromHint(stoppedReason)} className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : stoppedReason === GEMINI_CLI.notFoundMessage
-          ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : sessionId && messageCount === 0
-          ? <StartFailure sessionId={sessionId} message={stoppedReason} surface="chat" onRetry={() => { void actions.retrySession(); }} />
-          // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
-          : null
-      ) : null}
+      ) };
+    }
+    if (claudeNotice && projectId) {
+      const Notice = claudeNotice.cli === 'cursor' ? CursorSetupNotice : claudeNotice.cli === 'grok' ? GrokSetupNotice : claudeNotice.cli === 'gemini' ? GeminiSetupNotice : ClaudeSetupNotice;
+      return setup(<Notice kind="missing" className="mb-2" detail={claudeNotice.detail} onRetry={clearedAgain} />);
+    }
+    if (!stoppedReason || working) return null;
+    if (stoppedReason === CLAUDE_CLI.notFoundMessage) return setup(<ClaudeSetupNotice kind="missing" className="mb-2" onRetry={again} />);
+    if (stoppedReason === GROK_CLI.notFoundMessage) return setup(<GrokSetupNotice kind="missing" className="mb-2" onRetry={again} />);
+    if (stoppedReason.includes(GROK_ERRORS.not_signed_in)) return setup(<GrokSetupNotice kind="signed-out" className="mb-2" retryLabel="I signed in, try again" onRetry={again} />);
+    if (stoppedReason === CURSOR_CLI.notFoundMessage) return setup(<CursorSetupNotice kind="missing" className="mb-2" onRetry={again} />);
+    if (stoppedReason.includes(CURSOR_CLI.signedOutLead)) return setup(<CursorSetupNotice kind="signed-out" className="mb-2" retryLabel={CLI_READINESS.signedInRetry} onRetry={again} />);
+    if (stoppedReason.includes(CURSOR_CLI.updateMarker) && cursorBuildIsOld(cursorVersionFromHint(stoppedReason))) return setup(<CursorSetupNotice kind="old-build" version={cursorVersionFromHint(stoppedReason)} className="mb-2" onRetry={again} />);
+    if (stoppedReason === GEMINI_CLI.notFoundMessage) return setup(<GeminiSetupNotice kind="missing" className="mb-2" onRetry={again} />);
+    // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
+    if (sessionId && messageCount === 0) return { order: 0, line: S.start, node: <StartFailure sessionId={sessionId} message={stoppedReason} surface="chat" onRetry={() => { void actions.retrySession(); }} /> };
+    return null;
+  })();
+
+  return (
+    <div className={cn('mx-auto w-full', coordinator ? 'pb-2' : cn('px-gutter pb-4', readingWidth))}>
+      {slotChat !== null ? <SlotLines chat={slotChat} /> : null}
+      <HighRiskArrivalsMemo sessionId={sessionId} />
+      {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
       {suggested && suggested.held && text === suggested.text ? <p role="status" data-testid="next-step-review" className="mb-2 px-1 text-xs text-muted-foreground">{NEXT_STEPS.copy.reviewNote}</p> : null}
-      {steps.length > 0 && sessionId && !shortWindow ? nextStepChips(false) : null}
+      {steps.length > 0 && sessionId ? nextStepChips() : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
       <ContextReviewAboveSend draftText={shown} setDraftText={(t) => editText(t)} sessionId={sessionId} projectId={projectId} refreshKey={messageCount} />
       {explaining && shell ? (
-        <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
-          onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
+        <SlotItem rank="opened" order={2} line={CALM_SCREEN.slot.shell}>
+          <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
+            onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
+        </SlotItem>
       ) : null}
+      {sessionId && !shell && rosterCounts.needs > 0 ? <SlotItem rank="request" order={4} line={CALM_SCREEN.slot.helper}><StatusLine sessionId={sessionId} /></SlotItem> : null}
+      {sessionId ? <RequestDockSlot sessionId={sessionId} /> : null}
       <form
         aria-label="Composer"
         data-testid="composer"
@@ -1134,13 +1127,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={shown} takeText={() => editText('')} focusComposer={() => box.current?.focus()} />
-      {/* ticket 1655: in a short window (under RENDERER.shortWindowPx high) the job line and Next step share ONE strip, so the stack above the box takes one row, not two. */}
-      {sessionId && !shell && shortWindow && (rosterCounts.needs > 0 || steps.length > 0) ? (
-        <div data-testid="compact-strip" className="flex min-w-0 items-center gap-2 [&:empty]:hidden [&>:only-child]:w-full">
-          {rosterCounts.needs > 0 ? <StatusLine sessionId={sessionId} inline /> : null}
-          {steps.length > 0 ? nextStepChips(true) : null}
-        </div>
-      ) : sessionId && !shell && rosterCounts.needs > 0 ? <StatusLine sessionId={sessionId} /> : null}
       <div
         className={cn(
           'composer-surface relative flex flex-col transition-quick',

@@ -10678,8 +10678,6 @@ export const LIFECYCLE = {
   scrollKeyPrefix: 'idx.scroll.',
   /** Host start: the process list read to find a previous host's orphaned Claude CLIs is capped at this many bytes. */
   orphanScanMaxBytes: 16 * 1024 * 1024,
-  /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */
-  concurrentHint: 'Another chat is also working in this folder',
 } as const;
 
 /**
@@ -12919,8 +12917,8 @@ export const SNAPSHOTS = {
   copy: {
     /** ticket 1918: a file the turn's own edit tools did not write. It starts unticked. */
     unsure: 'not from its edits: a command, another chat or you',
-    title: 'Undo this reply',
-    restore: 'Undo this reply',
+    title: 'Undo this turn',
+    restore: 'Undo this turn',
     restoreDetail: `Puts the files this reply changed back to how they were before it, whichever agent or command changed them. Files changed since stay as they are. ${PRODUCT_NAME} saves the current state first, so you can undo the undo.`,
     taken: (time: string) => `Before this reply: ${time}`,
     checking: 'Checking the files…',
@@ -16886,20 +16884,6 @@ export const RECAP = {
     idleFor: (age: string) => `Idle ${age}`,
     /** ticket 925: a finished reply, quiet: Needs you is only for an approval, a question, an error or a limit. */
     finished: 'Finished',
-    continue: 'Continue here',
-    /** Plain words for the hand-off: a new chat whose box holds notes from this one (nothing is sent until Enter). */
-    fresh: 'Start fresh with notes',
-    done: 'Done with this',
-    freshHelp: 'Opens a new chat in this project on the same agent, with notes from this chat (your asks, the last reply, files changed and a link back) in the box. Nothing is sent until you press Enter.',
-    archiveHint: 'Archive. Restore it from All chats ▸ Archived.',
-    doneHelp: 'Archives the chat. Restore it from All chats ▸ Archived. Nothing is deleted.',
-    continueHelp: 'Hides this card; the chat goes on as it is.',
-    settingLabel: 'Chat recap',
-    settingHelp: 'Opening a chat that has been idle for a while shows where it stands: whose turn it is, how long it has been idle, the files it changed, the ticket or pull request it names and how big it has grown. Rules only, no model.',
-    minutesLabel: 'Show it after this many idle minutes',
-    minutesHelp: 'A chat idle for less than this opens without the card.',
-    invalid: (min: number, max: number) => `A whole number from ${min} to ${max}.`,
-    reset: 'Reset',
     handoff: {
       heading: 'Hand-off from an earlier chat. Continue the work below; the old chat is kept.',
       from: (title: string, id: string) => `Earlier chat: “${title}” (${PRODUCT_NAME} chat id ${id}).`,

@@ -14,6 +14,8 @@ export interface ChatMenuExtras {
   copy?: MenuEntry[];
   /** More rows under More ▸ (header: background jobs, context, rules, MCP, phone, start over, open-as, closing help, Open in). */
   more?: MenuEntry[];
+  /** ticket 1949: Start fresh with notes stands in the ... menu itself, under This chat. */
+  notes?: MenuEntry[];
   /** Sidebar: Move to top / up / down. */
   order?: MenuEntry[];
   /** ticket 1166: Commit… and Open pull request… (`shipMenuEntries`), after the frequent rows. */
@@ -61,7 +63,7 @@ export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtra
   const copyRows = [...chatMenuEntries(acts, ['copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'], x.markdown ? { copyMarkdown: x.markdown } : {}), ...(x.copy ?? [])];
   const copyGroup: MenuEntry[] = copyRows.length > 0 ? [{ kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copyRows, onSelect: () => undefined }] : [];
   return oneLine([
-    ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'markUnread', 'fork'), ...copyGroup, ...pick('archive')]),
+    ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'markUnread', 'fork'), ...copyGroup, ...(x.notes ?? []), ...pick('archive')]),
     // ticket 1899: the header draws Chat | Terminal as its own switch, a hand's width from this menu, so only a sidebar row offers it here.
     ...group('view', CHAT_MENU.groups.view, x.surface === 'header' ? pick('popOut', 'dockBack', 'goToWindow') : pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
     ...group('work', CHAT_MENU.groups.work, pick('sideQuestion', 'dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
@@ -78,7 +80,7 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   const copy = [...pick('copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'), ...(x.copy ?? [])];
   if (x.surface === 'header' || x.surface === 'sidebar') {
     // ticket 1476: Show terminal / Show chat (⌥⌘.) is a top row: under More ▸ the owner could not find how to run a chat in its terminal.
-    const more = [...pick('runShell'), ...(x.more ?? [])];
+    const more = [...(x.notes ?? []), ...pick('runShell'), ...(x.more ?? [])];
     const top = x.surface === 'header' ? pick('rename', 'pin', 'markUnread', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'markUnread', 'showTerminal', 'showChat', 'archive', 'popOut');
     const buried = tidyChatMenu([
       ...pick('sideQuestion', 'openColumn', 'useDefaultName', 'bringBack', ...(x.surface === 'sidebar' ? (['fork', 'forkTo', 'continueElsewhere'] as const) : (['forkTo', 'continueElsewhere'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
@@ -103,7 +105,7 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },
     ...(x.order && x.order.length > 0 ? [sep('sep-move'), ...x.order] : []),
     sep('sep-more'),
-    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])], onSelect: () => undefined },
+    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('showTerminal', 'showChat', 'runShell'), ...(x.notes ?? []), ...(x.more ?? [])], onSelect: () => undefined },
     ...(x.extra ?? []),
     sep('sep-end'),
     ...pick('dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []), 'archive'),

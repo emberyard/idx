@@ -87,7 +87,7 @@ interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown in the answer's result block. */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean }; /** ticket 1918: how the turn's checks ended, by the same rules as the Mac. */ checks?: TurnChecks }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown in the answer's result block. */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean }; /** ticket 1918: how the turn's checks ended, by the same rules as the Mac. */ checks?: TurnChecks; /** ticket 1949: the turn's steps and helpers, so its result block lists what it made and nothing leaves an older reply. */ steps?: readonly TimelineItem[] }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -327,6 +327,8 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
     const ran = turnChecks(runsFromRows(turn.parts.map((x) => ({ parts: [x.part], ts: x.ts }))));
     if (ran.checks.length > 0 || ran.unproven.length > 0) final.answer.checks = ran;
+    const steps = items.filter((i) => i.kind === 'work' || i.kind === 'agent');
+    if (steps.length > 0) final.answer.steps = steps;
     // ticket 1798: the turn's changed files ride on the answer (its result block, ticket 1918); the files row then draws nothing.
     const fr = items.findLast((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
     if (fr && fr.files.length > 0) { final.answer.changed = { messageId: fr.messageId, files: fr.files, diff: fr.diff }; fr.inAnswer = true; }
