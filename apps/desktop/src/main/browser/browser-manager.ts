@@ -195,14 +195,17 @@ export class BrowserManager {
   private startUrl = '';
   setPrefs(p: { searchUrl: string; startUrl: string }): void { this.searchTemplate = p.searchUrl; this.startUrl = p.startUrl; }
 
-  /** A new tab: on the start page unless given an address. */
-  openTab(projectId: string, input?: string): string {
+  /** ticket 1948: the page an agent opened last in each project (behind the person's own tab). Gone once the person picks a tab. */
+  private readonly agentTab = new Map<string, string>();
+
+  /** A new tab: on the start page unless given an address. `front: false` opens it behind the tab the person is on. */
+  openTab(projectId: string, input?: string, front = true): string {
     partitionFor(projectId); // validates the id
     // IDX-657: an address this project already has open goes to that tab (a chat links the same report after every update);
     // a local file is read again, since an agent may have rewritten it. A new empty tab is always new.
     const same = input !== undefined && input.trim() !== '' && !hasBlockedScheme(input) ? this.tabWithUrl(projectId, normalizeAddress(input, this.searchTemplate, this.d.homeDir)) : null;
     if (same) {
-      this.activate(same.id);
+      if (front) this.activate(same.id);
       if (/^file:/i.test(same.url)) {
         // An error page is still that file: the next open reads it again (the file may exist now).
         if (same.view) same.view.reload();
@@ -215,7 +218,8 @@ export class BrowserManager {
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);
     if (input !== undefined && input.trim() !== '') this.navigate(id, input);
     else if (this.startUrl !== '') this.navigate(id, this.startUrl); // IDX-527: a new tab opens the start page setting (Chrome-like)
-    this.activate(id);
+    if (front) this.activate(id);
+    else { this.sync(projectId); this.emit(projectId); }
     this.persist();
     return id;
   }
@@ -245,6 +249,7 @@ export class BrowserManager {
   activate(tabId: string): void {
     const t = this.tabs.get(tabId);
     if (!t) return;
+    this.agentTab.delete(t.projectId);
     this.active.set(t.projectId, tabId);
     this.sync(t.projectId);
     this.emit(t.projectId);
@@ -408,11 +413,13 @@ export class BrowserManager {
       if (req.op === 'open') {
         if (!req.url) return fail(PANES_DRIVE.copy.needUrl);
         let id: string;
-        try { id = this.openTab(req.projectId, req.url); } catch { return fail(PANES_DRIVE.copy.noProject); }
+        // ticket 1948: the person's tab stays in front. A project with no tab and no panel on screen has nothing to replace.
+        try { id = this.openTab(req.projectId, req.url, !this.active.has(req.projectId) && !this.placement.has(req.projectId)); } catch { return fail(PANES_DRIVE.copy.noProject); }
         const t = this.tabs.get(id);
         if (!t) return fail(PANES_DRIVE.copy.noTab);
         if (t.error?.kind === 'blocked') return fail(PANES_DRIVE.copy.blocked, { tabId: id, url: t.error.url });
         if (t.error?.kind === 'unsupported') return fail(PANES_DRIVE.copy.unsupported, { tabId: id, url: t.error.url });
+        this.agentTab.set(req.projectId, id);
         const view = this.drivenView(t);
         await this.settle(view);
         return this.told(req.id, t);
@@ -453,7 +460,10 @@ export class BrowserManager {
 
   private drivenView(t: Tab): ViewHandle {
     t.drivenAt = Date.now();
-    return this.liveView(t);
+    const view = this.liveView(t);
+    // ticket 1948: a page never shown has no size of its own; give the agent a desktop window to read and click in.
+    if (!t.shown && !this.attached.has(t.id)) view.setBounds(BROWSER.driveViewport, null);
+    return view;
   }
 
   /**
@@ -489,6 +499,8 @@ export class BrowserManager {
       const t = this.tabs.get(tabId);
       return t && t.projectId === projectId ? t : undefined;
     }
+    const driven = this.tabs.get(this.agentTab.get(projectId) ?? '');
+    if (driven) return driven;
     const id = this.active.get(projectId);
     return id ? this.tabs.get(id) : undefined;
   }
@@ -716,7 +728,14 @@ export class BrowserManager {
     const view = this.d.createView(partitionFor(projectId), {
       onChange: () => { this.emit(projectId); this.persist(); },
       // Defence in depth: the native handler already filters, but a page may only ever open http(s) tabs.
-      onOpenUrl: (url) => { if (!isPageOpenableUrl(url)) return; this.openTab(projectId, url); if (this.isViewer(t.id)) this.d.showBrowser?.(projectId); },
+      onOpenUrl: (url) => {
+        if (!isPageOpenableUrl(url)) return;
+        const viewer = this.isViewer(t.id);
+        // A page behind the person's own tab (an agent's) opens its links behind it too.
+        const id = this.openTab(projectId, url, viewer || this.active.get(projectId) === t.id);
+        if (this.agentTab.get(projectId) === t.id) this.agentTab.set(projectId, id);
+        if (viewer) this.d.showBrowser?.(projectId);
+      },
       onNavigated: (url) => { if (!/^chrome-error:/i.test(url)) this.noteVisit(t, url); },
       onLoadStart: () => { if (t.error) { t.error = null; this.sync(projectId); this.emit(projectId); } },
       onLoadFailed: (code, description, url) => {

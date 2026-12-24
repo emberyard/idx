@@ -5,6 +5,7 @@ import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_R
 import { FINDINGS } from '@idx/protocol/config-findings';
 import { quietGoal } from '@idx/protocol/config-goal';
 import { type Finding, readFindings } from './findings';
+import { type Shown, shownKey, shownOf } from '../details/shownItems';
 import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
@@ -60,6 +61,8 @@ export type TimelineItem =
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** IDX-1888: a code review's findings, outside the steps fold. */
   | { kind: 'findings'; id: string; findings: Finding[] }
+  /** ticket 1948: a file or page the agent wants seen, with its Open button; outside the steps fold. */
+  | { kind: 'shown'; id: string; shown: Shown }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
@@ -269,6 +272,23 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
       for (const { part: p } of workParts.slice(s.from, s.to)) {
         const findings = p.type === 'tool_use' ? shownReports.get(p.id) : undefined;
         if (p.type === 'tool_use' && findings) items.push({ kind: 'findings', id: `findings-${p.id}`, findings });
+      }
+      // ticket 1948: what the agent (or a helper it started here) asked the person to look at: one line each, the newest of a repeat.
+      for (const { part: p } of workParts.slice(s.from, s.to)) {
+        if (p.type !== 'tool_use') continue;
+        const calls = [{ id: p.id, name: p.name, input: p.input, result: results.get(p.id) }];
+        if (isAgentCall(p, side)) {
+          for (const e of workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))))) {
+            if (e.kind === 'tool') calls.push({ id: e.call.id, name: e.call.name, input: e.call.input, result: e.call.output === null ? undefined : { type: 'tool_result', id: e.call.id, output: e.call.output, isError: e.call.isError } });
+          }
+        }
+        for (const c of calls) {
+          const shown = shownOf(c.name, c.input, c.result);
+          if (!shown) continue;
+          const at = items.findIndex((i) => i.kind === 'shown' && shownKey(i.shown) === shownKey(shown));
+          if (at >= 0) items.splice(at, 1);
+          items.push({ kind: 'shown', id: `shown-${c.id}`, shown });
+        }
       }
       workParts.slice(s.from, s.to).forEach(notice);
       const say = says[k];

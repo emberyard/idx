@@ -66,7 +66,6 @@ export interface CliBridgeDeps {
   /** ticket 1879: may answer with what the app did (switched, or only a notice). No answer = switched. */
   reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void | Promise<OpenChatOutcome>) | undefined;
   /** Ticket 1789: show a path of a project in its Files panel on the Mac (an event each window answers); opens and changes nothing. */
-  showFile?: ((p: { projectId: string; path: string; dir: boolean }) => void) | undefined;
   /** Ticket 1791: fold or unfold the sidebar's project rows in every window (an event; nothing is stored). */
   foldProjects?: ((p: { open: boolean; projectIds?: string[] | undefined }) => void) | undefined;
   /** IDX-1764: put stored files in a chat's message box (an event each window answers); never sends. */
@@ -1830,9 +1829,8 @@ export class CliBridge {
     try { siblings = await this.rpc()('files.tree', { root, dir: path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '', depth: 1 }); } catch (e) { throw this.fileFailure(e); }
     const entry = siblings.entries.find((e) => e.path === path);
     if (!siblings.truncated && !entry) throw new ControlError('not_found', FILE_ERRORS.copy['not-found']);
-    if (!this.d.showFile) throw new ControlError('failed', FILES.tools.copy.notWired);
-    this.d.showFile({ projectId: id, path, dir: entry?.kind === 'dir' });
-    return { shown: true, projectId: id, path, note: FILES.tools.copy.shown };
+    // ticket 1948: nothing opens by itself. The window draws an Open button under this answer from these fields.
+    return { projectId: id, path, dir: entry?.kind === 'dir', note: FILES.tools.copy.offered };
   }
 
   private async callerProject(caller: string | undefined): Promise<string | null> {

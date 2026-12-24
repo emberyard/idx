@@ -25,12 +25,13 @@ import { ContextTab } from './ContextTab';
 import { type InfoTab, hiddenTabs, hideInfoTab, moveInfoTab, shownTabs, showInfoTab, useInfoTab } from './infoTab';
 import { OverviewTab } from './OverviewTab';
 import { limitIsReached } from './shared';
+import { ToolsPart } from './ToolsTab';
 import { UsageTab } from './UsageTab';
 import { WorkTab } from './WorkTab';
 
 /**
- * ticket 1265, ticket 1600: the chat's Details column. Above, only what needs the person; below, FOUR FLAT TABS, one open at a time
- * (remembered per window): Overview, Work, Usage, Context. No fold sits inside a fold anywhere in it, and a list shows at most one
+ * ticket 1265, ticket 1600: the chat's Details column. Above, only what needs the person; below, FIVE FLAT TABS, one open at a time
+ * (remembered per window): Overview, Helpers, Context, Usage, Tools. No fold sits inside a fold anywhere in it, and a list shows at most one
  * "Show all (N)" link for its tail. Every number is reported by the CLI or the host; a CLI that reports less says so.
  */
 export function ChatInfoView() {
@@ -112,8 +113,8 @@ function TopLine({ sessionId }: { sessionId: string }) {
 // ---------------------------------------------------------------- Tabs
 
 /**
- * The four tabs, in the person's order (right-click a tab: Move left, Move right, Hide this tab; "Show hidden tabs" brings one back). A master
- * chat shows its own Work column (the master panel), so its Work tab is left out here; Work cannot be hidden while something in it needs you.
+ * The five tabs, in the person's order (right-click a tab: Move left, Move right, Hide this tab; "Show hidden tabs" brings one back). A master
+ * chat shows its own Work column (the master panel), so its Helpers tab is left out here; Helpers cannot be hidden while something in it needs you.
  */
 function InfoTabs({ sessionId }: { sessionId: string }) {
   const session = useIdx((s) => s.sessions[sessionId]);
@@ -183,6 +184,7 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
         {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={set} />
           : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
           : tab === 'usage' ? <UsageTab sessionId={sessionId} />
+          : tab === 'tools' ? <ToolsPart sessionId={sessionId} />
           : <ContextTab sessionId={sessionId} />}
       </div>
     </section>

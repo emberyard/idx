@@ -14,7 +14,7 @@ export const PANES_ASK = {
 export const PANES_DRIVE = {
   tool: 'idx_browser',
   title: 'Drive the browser',
-  help: "Open a page in this project's browser, go back or forward, reload, read the visible text, click an element, or type into a field. The page opens in the app. Click and type need a CSS selector.",
+  help: "Open a page in this project's browser, go back or forward, reload, read the visible text, click an element, or type into a field. The page loads in the background; the chat gets a button to open it. Click and type need a CSS selector.",
   waitMs: 8_000,
   pollMs: 50,
   /** Isolated world for the read, click and type scripts. Not the page's own JavaScript, and not the annotate world. */
