@@ -62,6 +62,7 @@ import { conflict, invalid, notFound } from '../errors.js';
 import { SideQuestions } from './side-questions.js';
 import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
 import type { SideAnswer, SideExchange } from '@idx/protocol/driver';
+import { isSlashCommand } from '@idx/protocol/driver';
 import { leanLaunch } from './lean-worker.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
@@ -137,7 +138,7 @@ import { noteModelAlias, seedModelAliases } from './model-alias-seen.js';
 import { lineToSend, toolStillOpen } from './limit-continue.js';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNT_REFUSED, ACP_TURN, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { hideSecrets } from '@idx/protocol/secret-mask';
 import { hidePermission } from './hide-records.js';
@@ -1573,7 +1574,7 @@ export class SessionService {
       // IDX-1883: owed before the send, so a turn that starts (or ends) inside it is counted; a send that fails owes nothing.
       if (person) this.deps.finish?.owe(id);
       // A command (`/model`) stays a command: the carried conversation waits for the first real message.
-      const carried = input.text.trimStart().startsWith('/') ? undefined : this.takeCarried(id);
+      const carried = isSlashCommand(input.text) ? undefined : this.takeCarried(id);
       return this.deliver(id, carried ? withCarried(input, carried) : input, opts.context).then(async (result) => {
         if (carried?.replaces) await this.retireReplaced(carried.replaces, carried.at ?? 0).catch((err: unknown) => this.deps.log(`chat ${carried.replaces} not archived after its hand-over`, err));
         return result;
@@ -1669,6 +1670,7 @@ export class SessionService {
     }
     const driver = this.requireLive(id);
     this.touch(id);
+    this.stoppers.delete(id); // a stop asked for before this message can no longer name a row of its turn
     this.lastPrompt.delete(id); // ticket 1865: only a message of this send or later can be the one a refusal left unsent
     this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${id}`, undefined);
     // ticket 1915: a person who writes to a cut-off chat before it was carried on: the note goes with their message, and what was already
@@ -1708,24 +1710,27 @@ export class SessionService {
       if (byPerson || input.via === 'phone') this.personPrompt.add(id);
       this.noteOwnPrompt(id, input.text);
       this.wakeKeys.delete(id); // IDX-650: turns the CLI runs on its own after this message get a divider of their own
-      const shellContext = this.takeShellContext(id, driver);
+      // A Claude slash command goes alone (the driver sends nothing hidden with it), so nothing is taken or marked as handed over: it
+      // goes with the next ordinary message.
+      const alone = session.kind === 'claude' && isSlashCommand(input.text);
+      const shellContext = alone ? null : this.takeShellContext(id, driver);
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
       // Notes the app keeps. Claude already has them in the system prompt. Everyone else who can take context gets them once, here.
       const mem = first ? this.memoryFor(session) : null;
       const memText = mem && mem.channel === 'preface' && driver.acceptsContext === true && mem.text !== '' ? mem.text : undefined;
-      const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
+      const measured = alone ? undefined : this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
       // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
-      const note = this.review.pendingNote(id);
+      const note = alone ? null : this.review.pendingNote(id);
       const noteInContext = note !== null && driver.acceptsContext === true;
       // IDX-1587: a master chat on another agent gets its instructions once, hidden, with the first message (it cannot be limited to reading there).
       // IDX-1836: where the chat is, once and hidden, for the CLIs without a system-prompt channel (Claude gets it at launch).
       const whereText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.projectContext(session) : undefined;
       const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
       // IDX-1608: the brief of a fresh start goes first, once, hidden (the chat shows only what the person typed; the divider row shows the brief).
-      const freshBrief = this.deps.fresh?.takeBrief(id);
-      const context = [cutNote, whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined, driver.acceptsContext === true ? extra : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const freshBrief = alone ? undefined : this.deps.fresh?.takeBrief(id);
+      const context = alone ? '' : [cutNote, whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined, driver.acceptsContext === true ? extra : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(extra && driver.acceptsContext !== true ? { ...input, text: `${input.text}\n\n${extra}` } : input);
       this.handing.add(id);
       const sent = await this.records.handOver(() => driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) }));
@@ -1737,7 +1742,7 @@ export class SessionService {
         this.rememberGiven(id, session.kind, handed);
       }
       shellContext?.commit();
-      this.restart.clear(id); // IDX-422: a new message ends the interruption mark
+      if (!alone || cutNote === undefined) this.restart.clear(id); // IDX-422: a new message ends the interruption mark
       this.deps.metrics?.count(`prompts.${session.kind}`);
       if (first) this.titleFromFirstPrompt(id, input.text, input.images);
       this.labeler.schedule(id);
@@ -2017,11 +2022,12 @@ export class SessionService {
       // The row stays until the agent has the message, so a refusal hands it back in its original order.
       this.emit(id, { type: 'message_removed', messageId: next.id });
       try {
-        const shellContext = this.takeShellContext(id, driver);
+        const alone = this.get(id).kind === 'claude' && isSlashCommand(next.text);
+        const shellContext = alone ? null : this.takeShellContext(id, driver);
         // IDX-1166: the note after a revert goes in front of this message, as it would have in front of a direct send.
-        const note = this.review.pendingNote(id);
+        const note = alone ? null : this.review.pendingNote(id);
         const noteInContext = note !== null && driver.acceptsContext === true;
-        const context = [this.measuredLine(id, driver), shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+        const context = [alone ? undefined : this.measuredLine(id, driver), shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
         // Live chat 4 Nov 2026: a held message sent here was never known as IDX's own, so its turn came back as "Updated from terminal".
         this.noteOwnPrompt(id, next.text);
         const sent = await this.records.dispatch(id, next, () => driver.send({ text: note !== null && !noteInContext ? `${note.text}\n\n${next.text}` : next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) }));
@@ -2510,9 +2516,11 @@ export class SessionService {
    * `keepHelpers` = the person's own Stop on the Mac: background agents run on, each with its own Stop (and Stop chat ends them all).
    * Every other Stop (a limit or time cap, a coordinator, the phone, which has no per-helper Stop) ends them too.
    */
-  async interrupt(id: string, redirect = false, keepHelpers = false): Promise<void> {
+  async interrupt(id: string, redirect = false, keepHelpers = false, byChat?: string): Promise<void> {
     const session = this.get(id);
-    if (!redirect) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
+    // `byChat` = another chat's tool stopped it: the row names that chat, and the person is still owed the "finished" notice.
+    if (!redirect) this.noteStopper(id, byChat);
+    if (!redirect && byChat === undefined) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect) this.passing.stop(id); // IDX-1899
     if (!redirect) this.deps.orchestration?.cancelQueued?.(id);
     if (!redirect && session.status === 'working') {
@@ -2732,6 +2740,23 @@ export class SessionService {
     this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
+  /** Which chat asked for the stop whose row is not written yet; absent = the person's own. */
+  private readonly stoppers = new Map<string, string>();
+
+  private noteStopper(id: string, byChat: string | undefined): void {
+    const from = byChat === undefined ? undefined : this.store.getSession(byChat);
+    if (byChat === undefined) this.stoppers.delete(id);
+    else this.stoppers.set(id, from?.masterName ?? from?.title ?? byChat);
+  }
+
+  /** The stop rows (the driver's or ours) name the chat that asked, when one did. */
+  private stopWords<T extends Message['parts']>(id: string, parts: T): T {
+    const by = this.stoppers.get(id);
+    if (by === undefined || !parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) return parts;
+    this.stoppers.delete(id);
+    return parts.map((p) => (p.type === 'notice' && p.kind === 'stopped' ? { ...p, title: INTERRUPT.copy.stoppedByChat(by) } : p)) as T;
+  }
+
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
   private noteStopped(id: string, at?: number): void {
     const ts = at ?? this.deps.now();
@@ -2743,7 +2768,7 @@ export class SessionService {
       if (m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) return;
       if (m.role === 'user' && !m.queued) break;
     }
-    const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
+    const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: this.stopWords(id, [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }]) };
     this.emit(id, { type: 'message', message: this.saveMessage(message) });
   }
 
@@ -3663,8 +3688,13 @@ export class SessionService {
     const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined || this.isAntigravity(session))
       ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
       : { kind: 'start' };
+    // DeepSeek Harness cannot reopen a chat: with its process gone it starts a new one, and the chat says so. A process still running
+    // (the last turn failed) is kept, context and all.
+    const fresh = from.kind === 'resume' && session.kind === 'dsh' && this.live.get(id)?.driver.running !== true;
+    if (fresh && opts.quietIfCliMissing) return session; // no eager start: a send makes it
     try {
-      await this.launch(session, from);
+      await this.launch(session, fresh ? { kind: 'start' } : from);
+      if (fresh) this.addRow(id, { id: randomUUID(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: ACP_TURN.copy.startsFresh(AGENT_CHOICE_LABEL.dsh), tone: 'warning' }] });
       this.deps.afterLaunch?.(this.get(id));
     } catch (err) {
       // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
@@ -4714,8 +4744,9 @@ export class SessionService {
    * Settings ▸ Diagnostics "Stop", and a chat closed with ⌘W (`force` false: a busy chat keeps running and stops once
    * idle). The conversation is kept; the next message resumes it.
    */
-  async release(id: string, opts: { force?: boolean } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
+  async release(id: string, opts: { force?: boolean; byChat?: string } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
     this.get(id);
+    if (opts.force) this.noteStopper(id, opts.byChat);
     // IDX-1866: Stop chat pauses every waiting message, before the first wait, so nothing held can be sent on its own.
     if (opts.force) this.returnForStop(id);
     if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
@@ -4730,6 +4761,7 @@ export class SessionService {
     await this.quietStop(id, opts.force ? 'stopped from Diagnostics' : 'chat closed');
     // A message sent while the old CLI was ending started a new one: that one's state stands.
     if (working && !this.live.has(id)) this.apply(id, { type: 'chatClosed' });
+    if (working && opts.byChat !== undefined) this.noteStopped(id);
     return { stopped: true };
   }
 
@@ -5363,7 +5395,7 @@ export class SessionService {
 
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
   private onMessage(sessionId: string, raw: DriverMessage, launchedAs?: string): void {
-    const m: DriverMessage = { ...raw, parts: this.store.hider.parts(raw.parts) }; // ticket 1909: also for a step still running, which is shown but not stored
+    const m: DriverMessage = { ...raw, parts: this.stopWords(sessionId, this.store.hider.parts(raw.parts)) }; // ticket 1909: also for a step still running, which is shown but not stored
     // ticket 823: the prompt this send created says it came from the phone.
     const fromPhone = m.role === 'user' && !m.partial && this.phonePrompt.delete(sessionId);
     // ticket 1758: the person's own words are marked (a queued one keeps the mark when the CLI delivers it).
@@ -6103,7 +6135,7 @@ export class SessionService {
         if (this.store.getTranscriptMark(id) !== before) return;
       }
       const dir = this.cwdFor(session);
-      const mark = await transcriptMark(session.providerSessionId, { dir, known: this.store.getTranscriptMark(id), fns: this.deps.claudeSessions });
+      const mark = await transcriptMark(session.providerSessionId, { dir, known: this.store.getTranscriptMark(id), fns: await this.transcriptFns(session) });
       if (mark) this.store.setTranscriptMark(id, mark);
       // Rahul (13 Oct): nothing is ever silently not saved. A finished turn with no transcript on disk = Claude Code
       // is not persisting this chat: say so in the chat, once.
@@ -6163,7 +6195,7 @@ export class SessionService {
       const dir = this.cwdFor(session);
       const now = this.deps.now();
       if (session.kind === 'claude') {
-        const h = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(this.deps.claudeSessions ? { fns: this.deps.claudeSessions } : {}) });
+        const h = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, fns: await this.transcriptFns(session) });
         return { available: true, messages: h.messages };
       }
       if (session.kind === 'grok') {
