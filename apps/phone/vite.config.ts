@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { build, defaultClientConditions, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { PRODUCT_NAME } from '../../packages/protocol/src/config.ts';
-import { MAX_WORKERS } from '../../scripts/test/max-workers.mjs';
+import { WORKERS } from '../../scripts/test/max-workers.mjs';
 
 /**
  * IDX-624: the Home Screen bits made at build time (nothing generated is committed): the web app manifest (name from
@@ -58,7 +58,7 @@ export default defineConfig({
   // iOS 16.4+ Safari (Home Screen web apps get Web Push from 16.4).
   build: { outDir: 'dist', target: 'safari16', assetsDir: 'assets' },
   test: {
-    maxWorkers: MAX_WORKERS,
+    ...WORKERS,
     globalSetup: [new URL('../../scripts/test/run-tmpdir.ts', import.meta.url).pathname],
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],

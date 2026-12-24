@@ -1,1 +1,1 @@
-export declare const MAX_WORKERS: number | undefined;
+export declare const WORKERS: { maxWorkers?: number };
