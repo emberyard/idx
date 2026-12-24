@@ -4,7 +4,7 @@
 // binary, SDK 0.3.296, behind a local fake API: `priority: 'next'` waits for the running tool and is read in the SAME turn;
 // `priority: 'now'` cuts a reply being written at once, but lets a running tool finish; a pending approval is dismissed
 // (never approved); an interrupt kills the running tool). Prompts: `!long` (a tool call that runs $FAKE_TOOL_MS, default
-// 6000), `!stream` (a reply written over $FAKE_STREAM_MS, default 8000), `!ask` (a Bash approval the user must answer),
+// 6000), `!stream` (a reply written over $FAKE_STREAM_MS, default 8000), `!ask [command]` (a Bash approval the user must answer),
 // `!silent:<ms>` (one step that returns at once, then the agent says nothing for that long with no tool open);
 // anything else answers at once. Ticket 347 adds `!agents` (three parallel sub-agents that start together, show a progress line and
 // end at 3, 6 and 9 s; then the parent answers) and `!bg` (a background shell that starts, the turn answers and ends at once, and the shell
@@ -207,7 +207,7 @@ function startTurn(m) {
       assistant([{ type: 'text', text: `asked: ${answer?.behavior ?? 'cancelled'}; read ${t.folded.length} message(s)` }]);
       end('done', 'done');
     });
-    send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'sudo rm -rf /tmp/x' }, tool_use_id: `toolu_${id}` } });
+    send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: prompt.slice(4).trim() || 'sudo rm -rf /tmp/x' }, tool_use_id: `toolu_${id}` } });
   } else {
     const reply = `fake reply to: ${prompt.slice(0, 40)}`;
     assistant([{ type: 'text', text: reply }]);
