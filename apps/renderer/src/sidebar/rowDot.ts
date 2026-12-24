@@ -34,7 +34,8 @@ export function rowDot(f: RowDotFacts): RowDot {
   if (f.status === 'error' && isLimitText(f.lastError)) return { kind: 'limit', label: CHAT_PILL.label.limit, blocker: f.attn.state === 'needs_you' };
   if (f.attn.state === 'needs_you') {
     const kind = f.attn.reason === 'approve' && f.riskGlyph ? f.riskGlyph : look.glyph;
-    return { kind, label: base.label, blocker: true };
+    // ticket 1954: the status word was passed as idle above, so say Needs you here (the mark read "Nothing running"); a failed chat keeps Failed.
+    return { kind, label: f.status === 'error' ? base.label : ATTENTION_STATE.states.needs_you.word, blocker: true };
   }
   // ticket 755: only the Needs you rule (attn above, from store/needsYou.ts) makes a row a blocker. A status left behind with nothing to act on
   // (a needs_you with no request, an error you already dismissed) is not counted anywhere, so its row is not loud either: an error keeps
