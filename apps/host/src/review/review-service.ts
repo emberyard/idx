@@ -100,6 +100,10 @@ export class ReviewService {
   // ---- session.changes ----------------------------------------------------------------------------------------------------------
 
   async changes(p: SessionChangesParams): Promise<SessionChangesResult> {
+    return { ...(await this.changesOf(p)), folder: this.host.session(p.sessionId).cwd };
+  }
+
+  private async changesOf(p: SessionChangesParams): Promise<SessionChangesResult> {
     const s = this.host.session(p.sessionId);
     const ws = p.ignoreWhitespace === true;
     const summaries = this.host.filesChanged(p.sessionId); // ticket 1936: one scan of the chat per call
@@ -332,6 +336,8 @@ export class ReviewService {
     const entry = (await statusEntries(info.top)).find((e) => e.path === top);
     if (!entry) throw notFound('changed file', rel);
     if (entry.kind === 'conflict') throw invalid(E.cannotRevert(rel));
+    // ticket 1934: writing the file back leaves the index as it is, so a staged change would still go into the next commit.
+    if (entry.staged) throw conflict(E.stagedInGit);
     const hunkWanted = hunk !== undefined || hunkHash !== undefined;
     // ticket 1918: the file must still be what the diff on screen was drawn from, or newer work would be overwritten.
     if (seen !== undefined && !hunkWanted && nowHashOf(abs) !== seen) throw conflict(E.stale);
@@ -339,7 +345,6 @@ export class ReviewService {
     let detail: RevertDetail;
     if (entry.kind === 'untracked' || entry.kind === 'added') {
       if (hunkWanted) throw invalid(E.untrackedWhole(rel));
-      if (entry.kind === 'added') throw conflict(E.stagedInGit);
       // A rename is two files: the new one goes away (its bytes are git's own, so nothing of the owner's is lost) and the old one comes back.
       const old = await this.renameSource(info.top, folder, entry.path, readNow(abs));
       if (!old) {

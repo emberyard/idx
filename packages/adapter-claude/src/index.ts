@@ -6,4 +6,4 @@ export { listClaudeSessions, loadClaudeHistory, compactSummaryText, latestCompac
 export type { QueryFn, QueryHandle, QueryRuntimeExtras, SessionStoreFns } from './transport.js';
 export { claudeTitleCall, type TitleCallInput } from './title-call.js';
 export { probeClaudeAccount, probeClaudeModels, probeClaudeUsage, toModelOption, type ModelProbeInput } from './model-probe.js';
-export { realSessionFns } from './transport.js';
+export { realSessionFns, scopedSessionFns } from './transport.js';

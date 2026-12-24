@@ -72,7 +72,8 @@ export function ShipAction({ sessionId, state, fixSends }: { sessionId: string; 
   const { sheet, fixSentAt } = useShipUi(sessionId);
   // While a sheet is open it carries the one confirming button; a second primary in the footer would compete with it.
   if (state.action === null || run === null || sheet !== null) return null;
-  const word = state.action === 'send-failure' ? (run.drafts > 0 ? C.card.sendAll(run.drafts) : fixSentAt !== null ? C.card.fixRunning : ACTION_WORD['send-failure']) : ACTION_WORD[state.action];
+  const word = state.action === 'send-failure' ? (run.drafts > 0 ? C.card.sendAll(run.drafts) : fixSentAt !== null ? C.card.fixRunning : ACTION_WORD['send-failure'])
+    : state.action === 'push-pr' && state.pr?.state === 'OPEN' ? C.card.push : ACTION_WORD[state.action];
   return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action {...(state.action === 'send-failure' && fixSentAt !== null ? { 'data-fix-running': '' } : {})} onClick={run}>{word}</Button>;
 }
 
@@ -130,10 +131,11 @@ function RerunConfirm({ sessionId, runIds }: { sessionId: string; runIds: string
 
 /** The sheet or confirm that is open for this chat. Rendered by the ship bar (Changes view) or, when none is on screen, under the latest card. */
 export function ShipSheets({ sessionId, fixSends, runIds }: { sessionId: string; fixSends: number; runIds: string[] }) {
-  const { sheet, planNonce, notice } = useShipUi(sessionId);
+  // ticket 1934: a sheet is not keyed by the plan: a refused plan is read again under what the owner typed and ticked.
+  const { sheet, notice } = useShipUi(sessionId);
   const note = notice ? <p data-testid="ship-notice" role="status" className="mb-2 text-sm text-foreground">{notice}</p> : null;
-  if (sheet === 'commit') return <>{note}<CommitSheet key={planNonce} sessionId={sessionId} /></>;
-  if (sheet === 'ship') return <>{note}<ShipSheet key={planNonce} sessionId={sessionId} /></>;
+  if (sheet === 'commit') return <>{note}<CommitSheet sessionId={sessionId} /></>;
+  if (sheet === 'ship') return <>{note}<ShipSheet sessionId={sessionId} /></>;
   if (sheet === 'fix') return <FixConfirm sessionId={sessionId} fixSends={fixSends} />;
   if (sheet === 'rerun') return <RerunConfirm sessionId={sessionId} runIds={runIds} />;
   return null;

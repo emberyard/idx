@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { withoutHiddenContext } from '@idx/protocol/cli-markup'
 import { CHAT_SYNC } from '@idx/protocol/config'
 import type { DriverMessage, Part } from '@idx/protocol/driver'
 import { grokDisplayName } from './grok-map.js'
@@ -47,7 +48,7 @@ export function parseGrokHistory(text: string): GrokRecord[] {
       if (typeof r.prompt_index !== 'number' || r.synthetic_reason !== undefined) continue
       const raw = textOf(r.content)
       const m = QUERY.exec(raw)
-      const t = (m ? m[1]! : raw).trim()
+      const t = withoutHiddenContext((m ? m[1]! : raw).trim()).trim()
       if (t) out.push({ id, type: 'user', content: t })
     } else if (r.type === 'assistant') {
       const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = []

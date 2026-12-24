@@ -31,6 +31,7 @@ import { InAppGuide } from '../guide/InAppGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
+import { RetryAsk } from '../chat/RetryAsk';
 import { CloseProjectDialog, MoveProjectDialog } from '../shell/closeProjectConfirm';
 /**
  * The window keeps its drag strip and traffic-light inset. The service failure fills the rest with one next step, tries again by itself
@@ -372,6 +373,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <StopChatDialogs />
       <SnoozePicker />
       <ForkToCli />
+      <RetryAsk />
       <CloseProjectDialog />
       <MoveProjectDialog />
       <YantraPickerHost />
