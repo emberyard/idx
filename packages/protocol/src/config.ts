@@ -11204,6 +11204,9 @@ export const CHAT_STOP = {
  * (off|cooldown|on) and `fast_mode_disabled_reason`; `initializationResult().available_output_styles` lists the styles.
  * Every control below is shown only where the CLI says the model supports it.
  */
+/** ticket 1269, ticket 1917: the chats whose only chat option is a thinking effort. Antigravity is a Gemini-kind chat, checked apart. */
+export const EFFORT_ONLY_KINDS: readonly string[] = ['codex', 'opencode', 'dsh'];
+
 export const CHAT_OPTIONS = {
   effortLevels: [
     { id: 'low', label: 'Low', help: 'Quickest. Fewest tokens.' },
