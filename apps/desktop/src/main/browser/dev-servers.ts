@@ -160,7 +160,7 @@ export interface ScannerDeps {
 }
 
 /** One scan: listeners → attributed → HTTP-verified, grouped by project. */
-export async function scanDevServers(d: ScannerDeps, known: ReadonlyMap<string, DevServer> = new Map(), chatPids: ReadonlyMap<number, string> | null = null): Promise<Map<string, DevServer[]>> {
+export async function scanDevServers(d: ScannerDeps, known: ReadonlyMap<string, DevServer> = new Map(), chatPids: ReadonlyMap<number, string> | null = null, misses?: ProbeMisses, now = Date.now()): Promise<Map<string, DevServer[]>> {
   const projects = d.projects();
   const result = new Map<string, DevServer[]>(projects.map((p) => [p.id, []]));
   if (projects.length === 0) return result;
@@ -175,9 +175,18 @@ export async function scanDevServers(d: ScannerDeps, known: ReadonlyMap<string, 
   // A server verified before and still listening (same pid) is not probed again: a slow server never flaps.
   const keyOf = (c: Candidate) => `${c.projectId}:${c.port}:${c.pid}`;
   const scheme = await Promise.all(cands.map(async (c) => {
-    const k = known.get(keyOf(c));
-    return k ? (k.url.startsWith('https:') ? 'https' : 'http') : d.probe(c.port);
+    const key = keyOf(c);
+    const k = known.get(key);
+    if (k) return k.url.startsWith('https:') ? 'https' : 'http';
+    // A listener that did not answer HTTP (a database, say) is asked again later and later, never on every scan.
+    const miss = misses?.get(key);
+    if (miss && now < miss.until) return null;
+    const got = await d.probe(c.port);
+    if (got) misses?.delete(key);
+    else misses?.set(key, { tries: (miss?.tries ?? 0) + 1, until: now + Math.min(DEV_SERVER.probeRetryMs * 2 ** (miss?.tries ?? 0), DEV_SERVER.probeRetryMaxMs) });
+    return got;
   }));
+  if (misses) { const live = new Set(cands.map(keyOf)); for (const key of [...misses.keys()]) if (!live.has(key)) misses.delete(key); }
   cands.forEach((c, i) => {
     const s = scheme[i];
     if (!s) return;
@@ -190,22 +199,37 @@ export async function scanDevServers(d: ScannerDeps, known: ReadonlyMap<string, 
 const sameList = (a: DevServer[] | undefined, b: DevServer[]): boolean =>
   !!a && a.length === b.length && a.every((s, i) => s.port === b[i]!.port && s.pid === b[i]!.pid && s.chatId === b[i]!.chatId && s.leaked === b[i]!.leaked);
 
-/** Polls while any window watches; emits a project's list only when it changed (live start/stop). */
+/** Listeners that did not answer HTTP, and when to ask them again (key: project, port, pid). */
+export type ProbeMisses = Map<string, { tries: number; until: number }>;
+
+/**
+ * Scans often only while a window is showing the list (`watch`), and seldom otherwise (enough to learn which chat
+ * started a server while that chat is still alive). Emits a project's list only when it changed (live start/stop).
+ */
 export class DevServerScanner {
   private last = new Map<string, DevServer[]>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
-  /** A tick that arrived while one was running, run once that one finishes (a stop must not be dropped). */
+  /** A tick asked for while one was running (after a Stop), run once that one finishes. The schedule never sets it. */
   private again = false;
   /** stop() during a scan: do not start the follow-up tick. */
   private closed = false;
   /** IDX-735: the chat that started a server (by pid), remembered after the chat's process is gone, so the server can be flagged. */
   private origin = new Map<number, string>();
   private liveChats = new Set<string>();
+  private misses: ProbeMisses = new Map();
+  private scannedAt = 0;
 
-  constructor(private readonly d: ScannerDeps, private readonly intervalMs: number) {}
+  constructor(private readonly d: ScannerDeps, private readonly intervalMs: number, private readonly idleMs = intervalMs) {}
 
   current(projectId: string): DevServer[] { return this.last.get(projectId) ?? []; }
+
+  /** A window is showing this project's list (it asks again while it does): scan now if the last one is old. */
+  watch(projectId: string): DevServer[] {
+    // A little under the interval, so the window's own timer jitter never skips a turn.
+    if (!this.running && Date.now() - this.scannedAt >= this.intervalMs * 0.8) void this.tick();
+    return this.current(projectId);
+  }
 
   /** IDX-735: Stop on a listed server; the list is refreshed right after so the row goes away at once. */
   async stopServer(projectId: string, pid: number, deps: StopDeps): Promise<StopDevServerResult> {
@@ -218,7 +242,8 @@ export class DevServerScanner {
     this.closed = false;
     if (this.timer) return;
     void this.tick();
-    this.timer = setInterval(() => void this.tick(), this.intervalMs);
+    // A scan still running when the next is due is simply that one: never queue another behind it.
+    this.timer = setInterval(() => { if (!this.running) void this.tick(); }, this.idleMs);
     this.timer.unref?.();
   }
 
@@ -232,11 +257,13 @@ export class DevServerScanner {
     if (this.closed) return;
     if (this.running) { this.again = true; return; }
     this.running = true;
+    this.scannedAt = Date.now();
     try {
       const known = new Map<string, DevServer>();
       for (const [pid, list] of this.last) for (const s of list) known.set(`${pid}:${s.port}:${s.pid}`, s);
-      const chatPids = this.d.chatPids ? await this.d.chatPids().catch(() => null) : null;
-      const next = await scanDevServers(this.d, known, chatPids);
+      // Asking the host runs `ps` there, so not with no project open.
+      const chatPids = this.d.chatPids && this.d.projects().length > 0 ? await this.d.chatPids().catch(() => null) : null;
+      const next = await scanDevServers(this.d, known, chatPids, this.misses);
       if (chatPids) this.liveChats = new Set(chatPids.values());
       const still = new Set<number>();
       for (const [projectId, list] of next) {

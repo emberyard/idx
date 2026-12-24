@@ -1278,12 +1278,13 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(delegated.at(-1)).not.toHaveProperty('model');
   });
 
-  it('IDX-1821: a lead keeps at most liveWorkersPerLead workers alive; finished ones do not count; one more is refused in words', async () => {
+  it('ticket 1916: workers over the limit wait; only a full queue is refused, in words', async () => {
     on(r, 'orchestrate');
     const live = (n: number, state: OrchRow['state']): void => { for (let i = 0; i < n; i++) workers.push({ childId: `x${state}${i}`, sessionId: undefined, mainId: 's3', task: 't', cli: 'claude', profileId: 'personal', model: null, state, createdAt: 1, startedAt: 2, finishedAt: null, lastLine: '' }); };
-    live(3, 'done'); live(ORCH_MCP.liveWorkersPerLead - 1, 'working');
-    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'last one', accountId: 'personal' }));
-    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'one too many', accountId: 'personal' }), 'conflict')).toBe(ORCH_MCP.tooManyWorkers(ORCH_MCP.liveWorkersPerLead));
+    live(3, 'done'); live(8, 'working'); live(ORCH_MCP.queuedWorkersPerLead - 1, 'queued');
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'waits', accountId: 'personal' }));
+    live(1, 'needs_you'); workers.push({ ...workers[0]!, childId: 'last-queued', state: 'queued' });
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'one too many', accountId: 'personal' }), 'conflict')).toContain('waiting for a slot');
   });
 
   it('idx_worker_bring_in: own workers only; returns the merged files, or the conflicting ones with nothing merged; idx_workers says where the work is', async () => {

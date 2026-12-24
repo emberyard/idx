@@ -193,7 +193,13 @@ export const BROWSER_EMIT_COALESCE_MS = 60;
  * (Claude Code plugin workers such as the claude-mem viewer on :37701) are never a project's dev server.
  */
 export const DEV_SERVER = {
+  /** While a window shows the list. */
   scanIntervalMs: 3_000,
+  /** With no window showing it. */
+  idleScanIntervalMs: 30_000,
+  /** A listener that does not answer HTTP is asked again after this, doubling up to the max. */
+  probeRetryMs: 3_000,
+  probeRetryMaxMs: 60_000,
   execTimeoutMs: 2_500,
   probeTimeoutMs: 2_000,
   maxAncestors: 4,

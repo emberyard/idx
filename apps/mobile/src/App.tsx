@@ -22,7 +22,7 @@ import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
 import { applyLink, cameToFront, clearAutoSkip, listsAreFresh, subscribeLinks, updateKind } from './links';
-import { answersLinkBack, dropHeldAnswers, isAnswering, sendHeldAnswers } from './safeAllow';
+import { answersLinkBack, dropHeldAnswers, isAnswering, restoreAnswers, sendHeldAnswers } from './safeAllow';
 import { useNightlyUpdates } from './nightly/updates';
 import { useRefind } from './find/refind';
 import { AnswerSheet } from './chat/AnswerSheet';
@@ -158,6 +158,7 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
     });
     setLiveConnection(conn);
     conn.start();
+    restoreAnswers(conn);
     return () => {
       for (const off of offs) off();
       sub.remove();

@@ -21,6 +21,8 @@ export const ORCHESTRATION = {
   /** The board's refresh while open, and how often the host looks for stuck children. */
   boardRefreshMs: 15_000,
   stuckCheckMs: MIN,
+  /** A worker idle this long, with no turn started since, has ended (Send now and a paused process pass through idle for a moment). */
+  idleSettleMs: 5_000,
   /** Limits on stored and shown text. */
   taskMax: 4000,
   titleChars: 60,
@@ -77,6 +79,7 @@ export const ORCHESTRATION = {
     // The summary card that lands in the main chat.
     cardTitle: (state: string, task: string) => `Worker ${state.toLowerCase()}: ${task}`,
     cardNoText: 'The worker finished without a final message.',
+    cardStoppedNoText: 'It stopped before it answered.',
     cardFiles: (n: number) => (n === 1 ? '1 file changed' : `${n} files changed`),
     cardFilesNone: 'No files changed',
     cardBranch: (b: string) => `Branch ${b}`,
@@ -168,7 +171,7 @@ export function quotaGate(accounts: readonly GateAccount[], wanted: string, opts
 }
 
 /** A board row's state from facts the host holds. Needs you beats everything but a finished child; Stuck is a working child silent too long. */
-export function childState(f: { queued: boolean; stopped: boolean; finished: 'done' | 'failed' | null; status: string | null; lastEventAt: number; now: number }): ChildState {
+export function childState(f: { queued: boolean; stopped: boolean; finished: 'done' | 'failed' | 'stopped' | null; status: string | null; lastEventAt: number; now: number }): ChildState {
   if (f.stopped) return 'stopped';
   if (f.finished) return f.finished;
   if (f.queued) return 'queued';

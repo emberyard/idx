@@ -15,7 +15,7 @@ const cut = (s: string): string => (s.length > NAME_MAX ? `${s.slice(0, NAME_MAX
 const base = (p: string): string => p.replace(/\/+$/, '').split('/').pop() ?? '';
 /** Folder names that say nothing about what is inside: the folder above is used. */
 const VAGUE = /^(site|dist|build|out|public|www|web|tmp|src|app|server|scripts?|bin|studio-preview)$/i;
-const DEV = /\b(?:vite|next|astro|nuxt|remix|webpack(?:-dev-server)?|parcel|http-server|live-server)\b/;
+const DEV = /\b(?:vite|next|astro|nuxt|remix|webpack(?:-dev-server)?|parcel|http-server|live-server|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|preview))\b/;
 
 /** The last telling piece of a folder path, or null (the home folder and a bare drive are not names). */
 function folderWord(path: string | null | undefined, home: string | undefined): string | null {

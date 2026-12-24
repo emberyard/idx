@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DEV_SERVER } from '@idx/protocol/config-desktop';
 import { type DevServer, preload } from '../host/preload';
 import { hostClient, useHostUi } from '../host/hostSession';
 
@@ -30,7 +31,9 @@ export function useDevServers(projectId: string): DevServer[] {
     }
     void preload().browser.devServers(projectId).then((s) => { if (live && !pushed) setServers(s); });
     const off = preload().browser.onDevServers(projectId, (s) => { pushed = true; setServers(s); });
-    return () => { live = false; off(); };
+    // Main scans often only while someone is asking: keep asking while the list is on screen. Changes arrive as events.
+    const asking = window.setInterval(() => { if (document.visibilityState !== 'hidden') void preload().browser.devServers(projectId); }, DEV_SERVER.scanIntervalMs);
+    return () => { live = false; off(); window.clearInterval(asking); };
   }, [projectId, remote]);
   return servers;
 }
