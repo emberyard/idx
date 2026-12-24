@@ -1,11 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { FlatList, Keyboard, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { chatRows, has, mainRows, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
-import { openAnswer } from '../answer';
 import type { ChatLoad } from '../chatLoad';
 import { draftOf, setDraft } from '../drafts';
 import { sendMessage, useOutgoing } from '../sender';
@@ -41,6 +40,7 @@ const VERDICT: Drawn = { key: 'verdict', kind: 'verdict' };
 const PAD_END = SPACE.xl;
 /** The most of the screen's height the request's words and command take above the box before they scroll; the answers stay below. */
 const ASK_SHARE = 0.36;
+const ASK_SHARE_TYPING = 0.14;
 
 /**
  * A result opens with his request just under the title row: this much of the room above it belongs to the row before (there only once the older rows have
@@ -205,9 +205,6 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => { frame.current = null; if (stick.current && !handling.current) toEnd(false); });
   }, [toEnd]);
-
-  /** Review on the bar (the keyboard is up): the Answer sheet, with the whole request. */
-  const review = useCallback(() => { Keyboard.dismiss(); openAnswer(id); }, [id]);
 
   // Open: hidden until the end (or his request) is on screen, then the older rows.
   const landing = useRef(false);
@@ -501,13 +498,13 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
-  const bar = <WalkBar id={id} conn={conn} first={first} asking={keyboardUp} onReview={review} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
-  // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. With the keyboard up there is no room
-  // for it: the one line (`bar`) stands for it.
+  const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
+  // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
+  // (the card holds what is being typed, and a held Allow's Undo): it only gets shorter.
   const win = useWindowDimensions();
-  const ask = first && !keyboardUp ? (
+  const ask = first ? (
     <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={cardLaid}>
-      <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * ASK_SHARE)} />
+      <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
     </View>
   ) : null;
   if (nothing && load.state === 'failed') {

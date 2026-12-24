@@ -1,6 +1,6 @@
-import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentRef } from 'react';
 import { reportMeasure } from '../truncation';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import {
   allowStep,
   alwaysAllowOffered,
@@ -421,11 +421,14 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     );
   }
   const top = <>{head}{heading}{body}</>;
+  // The keyboard shortened the card while he types in a question's own field (its last thing): that end stays on screen.
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const showField = () => { if (qs.length > 0 && Keyboard.isVisible?.()) scroller.current?.scrollToEnd({ animated: false }); };
   const sheetUp = confirm !== null || holdPreview !== undefined;
   return (
     <View style={shot || onSheetClose ? st.shotOnly : null}>
       <StripeCard stripe={sheet ? undefined : stripe} flat={!!sheet} testID="permission">
-        {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
+        {cap ? <ScrollView ref={scroller} onLayout={showField} style={{ maxHeight: cap, flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
         {sheetUp ? null : footer}
         {sheetUp ? null : <PendingAllowToast />}
         {offline}

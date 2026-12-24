@@ -33,6 +33,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const { c } = useTheme();
   const state = useApp((x) => x.conn);
   const native = useApp((x) => x.nativeChrome);
+  const tab = useApp((x) => (x.history?.length ?? 0) <= 1);
   const host = useApp((x) => x.hosts?.[0] ?? null);
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
@@ -129,7 +130,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact icon="info" label={S.appVersion} value={APP_VERSION} testID="app-version" first />
         </Section>
       </ScrollView>
-      <TabBar on="settings" />
+      {tab ? <TabBar on="settings" /> : null}
     </Screen>
   );
 }

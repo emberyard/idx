@@ -214,7 +214,11 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
           <Stack.Screen name="usage" component={UsageNav} options={pushedOptions(PHONE_USAGE.copy.title)} />
-          <Stack.Screen name="settings" component={SettingsNav} options={{ ...pushedOptions(PHONE_REMOTE.v2.settings.title), ...TAB }} />
+          <Stack.Screen name="settings" component={SettingsNav} options={({ navigation }) => {
+            // A tab only when it stands on the Inbox; opened from a project (its Mac card) it is a page, with its Back.
+            const { routes, index } = navigation.getState();
+            return { ...pushedOptions(PHONE_REMOTE.v2.settings.title), ...(routes[index - 1]?.name === 'root' ? TAB : null) };
+          }} />
         </Stack.Navigator>
       </NavigationContainer>
     </Conn.Provider>

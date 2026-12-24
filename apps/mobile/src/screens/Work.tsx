@@ -22,8 +22,7 @@ import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
 import { Sheet } from '../chat/Sheet';
 import { useDrafts } from '../drafts';
-import { removeOutgoing, retryOutgoing, sendMessage, sendQueue, useWaitsForMac } from '../sender';
-import { hushSilent, useSilentWatch } from '../silent';
+import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadCards, loadHome, tidyFromInbox } from '../net';
 import { macLineOf } from '../macOnly';
@@ -197,9 +196,6 @@ interface Acts {
   denyNote: (id: string, p: Permission) => void;
   /** A question's option, tapped on its row. */
   choose: (id: string, p: Permission, question: string, label: string) => void;
-  /** A silent chat: one short message asking where it is. */
-  check: (id: string) => void;
-  stop: (id: string) => void;
   carryOn: (id: string) => void;
   putAway: (id: string) => void;
   archive: (id: string) => void;
@@ -220,20 +216,19 @@ function useGauge(id: string): LimitBar | undefined {
 /**
  * A chat that waits on him: its title, what it asks (amber) with the project and the age, the command where there is one, and under them the next steps,
  * on the right where the thumb is: Deny and Allow (only when the whole command fits its line; Low behind Undo), the options of a short question, Send for
- * a message that did not go, Check on it for a silent chat, else Review or Answer. A tap anywhere else opens the whole of it.
+ * a message that did not go, else Review or Answer. A tap anywhere else opens the whole of it.
  * Swipe left: Deny, behind Undo. Swipe right: Later, which moves it to the end of the group.
  */
 const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, online, act }: { id: string; kind: Attention['kind']; since: number; summary: string | undefined; why: string | undefined; place: string | undefined; online: boolean; act: Acts }) {
   const { c } = useTheme();
-  const now = useClock(PHONE_WORK.ageMs);
+  useClock(PHONE_WORK.ageMs);
   const session = useApp((x) => x.sessions[id]);
   const p = useApp((x) => x.waiting[id]);
   const unsent = useSyncExternalStore(sendQueue.subscribe, () => (why === 'send' ? sendQueue.items().find((m) => m.chatId === id && m.state === 'failed') : undefined));
   const [measured, setMeasured] = useState<{ text: string; lines: number } | null>(null);
   const error = kind === 'error';
-  const quiet = why === 'quiet';
-  // A message not sent and a silent turn have no request: nothing is read and nothing is answered for them.
-  const stalled = quiet || why === 'send';
+  // A message not sent has no request: nothing is read and nothing is answered for it.
+  const stalled = why === 'send';
   const risk = error || stalled ? null : riskKind(p);
   const command = !error && !stalled && p && risk !== 'question' && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
   const step = error || stalled ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
@@ -245,7 +240,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const question = risk === 'question' && p ? (p.elicitation ? ND.form : questionsOf(p.input)[0]?.question ?? ND.question) : null;
   // A terminal chat stopped at a prompt on the Mac: no request is stored for it, so there is nothing to read here or to answer.
   const terminal = !stalled && !p && !!session.handoff?.terminalId && (kind === 'permission' || kind === 'question');
-  const what = quiet ? STALL.silent(elapsedText(now - since)) : why === 'send' ? STALL.unsent
+  const what = why === 'send' ? STALL.unsent
     : terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
       : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
@@ -275,11 +270,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const act1 = (testID: string, label: string, run: () => void, o: { primary?: boolean; off?: boolean; spoken?: string } = {}) => (
     <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
   );
-  const steps = quiet ? [
-    act1(`row-wait-${id}`, STALL.wait, () => hushSilent(id), { spoken: `${STALL.wait}: ${title}. ${STALL.waitHint}` }),
-    act1(`row-stop-${id}`, STALL.stop, () => act.stop(id), { off: !online }),
-    act1(`row-check-${id}`, STALL.checkOn, () => act.check(id), { primary: true, off: !online }),
-  ] : why === 'send' && unsent ? [
+  const steps = why === 'send' && unsent ? [
     act1(`row-discard-${id}`, STALL.discard, () => { removeOutgoing(unsent.clientId); }),
     act1(`row-open-${id}`, STALL.edit, open),
     // The same message under the same id: the Mac answers a repeat with the one it has.
@@ -293,7 +284,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
       ];
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }} left={deniable ? { word: B.deny, run: () => act.deny(id, deniable) } : undefined}>
-      <Row testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={quiet ? undefined : ago(since)} line={line} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, quiet ? undefined : ago(since)].filter(Boolean).join(', ')} />
+      <Row testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });
@@ -434,7 +425,6 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
   const bottomInset = root ? 0 : inset;
   const { note: undoNote, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
   useWorkReads(root ? conn : undefined);
-  useSilentWatch(root ? conn : undefined);
   const { lists, hold, release } = useWorkLists({ projectId, kind, query });
 
   // The project's branch line: read when the Mac is there, and again each time it comes back.
@@ -475,12 +465,6 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
       choose: (id, p, question, label) => {
         arm(PW.answerAsk(label), () => { if (conn) sendAnswer(conn, { sessionId: id, permissionId: p.id, decision: 'allow', answers: { [question]: label } }, (now) => asked(now) === asked(p)); }, { key: p.id, chatId: id });
       },
-      check: (id) => {
-        hushSilent(id);
-        const r = sendMessage(id, { text: STALL.checkMessage });
-        if (!r.ok && r.message) useApp.setState({ inboxNote: r.message });
-      },
-      stop: (id) => { conn?.call('session.interrupt', { id }).then(() => hushSilent(id), () => useApp.setState({ inboxNote: STALL.failed })); },
       // Ticket 1382: Continue on a chat a restart cut off (the Mac sends its one restart note; nothing is answered for you).
       carryOn: (id) => {
         if (!conn) return;
