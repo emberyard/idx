@@ -181,7 +181,8 @@ export function next(state: TurnState, event: TurnEvent): TurnAnswer {
       return owned(event.run, { state: { ...answer.state, stopAsked: false }, effects: [{ type: 'clearStopMarker' }, ...answer.effects] });
     }
     case 'turnBlocked': return owned(event.run, reported(to('needs_you', { attention: event.attention })));
-    case 'turnEnded': return reported(to(event.outcome, { attention: event.attention }));
+    // ticket 1906: a process that goes away after a failed turn reports idle; that says nothing new. The failure stays until the chat works again or the person acts.
+    case 'turnEnded': return event.outcome === 'idle' && s === 'error' ? note(state, { compacting: false }) : reported(to(event.outcome, { attention: event.attention }));
     case 'turnFailed': {
       const answer = reported(to('error', { attention: event.attention, error: event.error, stop: event.stop }));
       return { ...answer, state: { ...answer.state, failedRun: event.run } };
@@ -190,7 +191,7 @@ export function next(state: TurnState, event: TurnEvent): TurnAnswer {
       const answer = to('error', { attention: 'error', error: event.error });
       return { ...answer, state: { ...answer.state, failedRun: event.run } };
     }
-    case 'processPaused': return to('idle', {}, { ...state, compacting: false });
+    case 'processPaused': return s === 'error' ? note(state, { compacting: false }) : to('idle', {}, { ...state, compacting: false });
     case 'permissionAsked': return owned(event.run, to('needs_you', { attention: 'permission' }));
     case 'compactionChanged': return note(state, { compacting: event.on });
 
