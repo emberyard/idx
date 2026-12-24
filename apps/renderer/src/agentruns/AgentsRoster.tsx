@@ -3,7 +3,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import type { ModelInfo } from '../host/rpc';
 import { modelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
-import { formatDuration, formatTokens } from '../lib/format';
+import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { WorkerActions, useWorkers } from '../orchestration/LeadStrip';
 import { Button, EmptyState, StopConfirm, Truncate, useStopConfirm } from '../ui';
@@ -46,6 +46,7 @@ export function Facts({ e, at, inline = false }: { e: RosterEntry; at: number; i
     <div className="flex flex-wrap gap-x-3.5 gap-y-1 type-meta text-muted-foreground" data-roster-facts>
       <span data-roster-steps>{e.steps !== null ? P.steps(e.steps) : P.stepsNone}</span>
       <span data-roster-tokens>{tokens}</span>
+      {e.estUsd !== undefined ? <span data-roster-cost>{P.estimate(formatUsd(e.estUsd))}</span> : null}
       {inline ? null : <span data-roster-ran>{ran}</span>}
       {active ? <span data-roster-last>{e.lastActivityAt !== null ? P.lastActivity(ageOf(Math.max(0, at - e.lastActivityAt))) : P.lastActivityNone}</span> : null}
     </div>

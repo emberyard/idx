@@ -431,6 +431,7 @@ export function registerCoreHandlers(
     return s.lastingUsage.health();
   });
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId, p.reason) ?? Promise.resolve([]));
+  server.handle('usage.helpers', (p) => s.lastingUsage?.helpers(p.chatId) ?? []);
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
   server.handle('usage.activity', (p) => {
     if (p.scope === 'mac' && s.macActivity) { s.macActivity.ensureStarted(); return s.macActivity.query(p); }
@@ -632,7 +633,7 @@ export function registerCoreHandlers(
   server.handle('compare.start', (p) => needCompare().start(p));
   server.handle('compare.get', (p) => needCompare().get(p.id));
   server.handle('compare.runTests', (p) => needCompare().runTests(p.id, p.n));
-  server.handle('compare.keep', (p) => needCompare().keep(p.id, p.n));
+  server.handle('compare.keep', (p) => needCompare().keep(p.id, p.n, p.asUncommitted));
   server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
   server.handle('compare.steer', (p) => needCompare().steer(p.id, p.n, p.text));
   server.handle('compare.stop', (p) => needCompare().stop(p.id, p.n));

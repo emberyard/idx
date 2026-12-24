@@ -9,7 +9,7 @@ import type { RestartCutOff, MethodParams, MethodResult, WorkCounts, WorkCountsR
  */
 import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow, AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
 export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
-import type { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageHelperRow, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
@@ -434,6 +434,7 @@ export interface RpcMap {
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string; reason?: 'details' }; result: UsageRecheckRow[] };
   'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: UsageSample[] };
+  'usage.helpers': { params: { chatId: string }; result: UsageHelperRow[] };
   'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number; messagesPath?: string; messageRows?: number } };

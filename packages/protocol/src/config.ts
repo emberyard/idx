@@ -12287,6 +12287,7 @@ export const STEP_ROWS = {
     helpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} working`,
     needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
+    failed: (n: number): string => `${n} failed`,
     open: 'Open',
     openLabel: 'Open the Work list',
     /** IDX-1643: the reply has ended but helpers or background jobs of this chat still run. Calm words, never amber; the first helper is named by its current step. */
@@ -13405,6 +13406,8 @@ export const AGENT_RUNS = {
     /** Tokens in and out as the CLI reported them; a side it did not report says so (never 0). */
     tokens: (inn: string | null, out: string | null): string => `${inn !== null ? `${inn} in` : 'Not reported in'} \u00b7 ${out !== null ? `${out} out` : 'Not reported out'}`,
     tokensTotal: (n: string): string => `${n} tokens`,
+    /** What a helper cost, worked out from list prices: an estimate, not a bill. */
+    estimate: (usd: string): string => `about ${usd}`,
     running: (d: string): string => `Running ${d}`,
     ran: (d: string): string => `Ran ${d}`,
     timeNone: 'Time not reported',
@@ -13739,6 +13742,8 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 }
 
 export const ACCOUNTS = {
+  /** New chat reuses a good sign-in answer this long instead of asking the agent again. */
+  homeStatusFreshMs: 5 * 60_000,
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
@@ -16580,9 +16585,9 @@ export const WORKING_RULES = {
         'Think in different directions before you plan: alternatives, what can run at once, and which wait is longest.',
         '- Before planning, list every independent part. Never plan as one straight line.',
         '- Start the longest wait first (build, test run, download, remote job).',
-        '- Run independent work at the same time: parallel tool calls, subagents, test shards, separate directories or modules. Ten 10-minute jobs should take about 10 minutes, not 100.',
-        '- Prove the approach on 1-2 items first, in sequence, to avoid waste. Once proven, scale out wide.',
-        '- Never wait idle: while something runs, start another thread.',
+        '- Run independent reads and lookups at the same time, with parallel tool calls.',
+        '- This runs on a person’s own computer: one build or test run at a time. Start more agents or test shards only when asked, or when the task clearly cannot be done well without them.',
+        '- While something long runs, get on with what the task still needs. Never start work nobody asked for.',
         '- Do not parallelise steps with real dependencies or shared state.',
         '- Say what ran in parallel, and what could not and why.',
         '- Name the faster option and what it costs (money, quota, risk).',

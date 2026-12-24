@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { FinishNotices } from './attention/finish-notices.js';
-import { accessSync, chmodSync, constants, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
 import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
@@ -1144,7 +1144,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Try N ways. Constructing it does nothing. A winner comes back through the same bring-in a worker uses.
   const compare = new CompareService({
     db, now, log, root: paths.root, labs, projects, roomFor,
-    copies: { bringIn: (id, lead) => copies!.bringIn(id, lead), remove: (id) => copies!.remove(id) },
+    copies: { bringIn: (id, lead, opts) => copies!.bringIn(id, lead, opts), remove: (id) => copies!.remove(id) },
     sessions: {
       create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
       interrupt: (id) => sessions.interrupt(id),
@@ -1206,6 +1206,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return false;
     }).map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
+    readLive: (id) => sessions.liveUsage(id),
     readCli: async (id) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(id)]?.agent;
       const s = settings.get();
@@ -1222,7 +1223,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         }
         return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'No usage windows were reported.' };
       };
-      if (agent === 'antigravity') return s.readAgyUsage === false ? { error: USAGE_READERS.agy.tooOld } : toInfo(await readAgyUsage());
+      if (agent === 'antigravity') {
+        if (s.readAgyUsage === false) return { error: USAGE_READERS.agy.tooOld };
+        // An added account is its own HOME: read its sign-in, never the default one's. No saved sign-in there = not reported.
+        const home = (await profiles.resolveLaunch(id, { prepare: false }).catch(() => undefined))?.env.HOME;
+        if (home && !existsSync(join(home, ANTIGRAVITY.tokenFileRelative))) return { error: USAGE_READERS.notRead };
+        return toInfo(await readAgyUsage(home ? { home } : undefined));
+      }
       if (agent === 'grok') {
         if (s.readGrokUsage === false) return { error: USAGE_READERS.grok.reason };
         const folder = profiles.kind(id) === 'grok-home' ? profiles.folder(id) : undefined;
@@ -1825,7 +1832,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       leadOn: (id) => orchestration.leadOn(id),
       delegate: (p) => orchestration.delegate(p), pickOrder: () => orchestration.pickOrder(), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id), leadRead: (id) => orchestration.leadRead(id),
-      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text, attach) => orchestration.note(id, text, attach),
+      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text, attach) => orchestration.note(id, text, attach, true),
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
