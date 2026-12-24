@@ -74,7 +74,7 @@ function Coverage({ data }: { data: UsageLedgerActivity }) {
 }
 
 /**
- * ticket 1602: the Usage tab. Four numbers (output tokens first, cost last and said to be a list-price estimate on a plan), one table with a switch
+ * ticket 1602: what was used. Four numbers (output tokens first, cost last and said to be a list-price estimate on a plan), one table with a switch
  * for what it adds up by, and the replies-per-day chart under it. It always shows the last figures: a later answer replaces them, a failed one
  * leaves them with one line.
  */

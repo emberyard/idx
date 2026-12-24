@@ -1,10 +1,10 @@
 import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
-import { ACTIVITY_TABS, type ActivityTabId } from '@idx/protocol/config-activity-tabs';
+import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import { CalendarClock, Clock, DollarSign, Gauge } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, PageHeader, Segmented, Tabs, toast, type MenuEntry } from '../ui';
+import { Button, Dialog, DropdownMenu, EmptyState, Fold, IconButton, Kbd, PageHeader, Segmented, toast, type MenuEntry } from '../ui';
 import { usePageColumn } from '../shell/pageFrame';
 import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
@@ -21,11 +21,11 @@ import { MoreIcon, NewChatIcon } from '../ui/icons';
 const A = USAGE_ACTIVITY;
 const H = A.page.copy;
 const M = MAC_ACTIVITY.copy;
+const S = ACTIVITY_TABS.sections;
 
 /**
- * ticket 1165 (wave 4): Activity, one place for plan limits and their resets, what things cost and which chats cost it, scheduled tasks, and where the
- * time went. It replaces Settings > Usage, the Activity panel and the time view. Limits come first and ignore the range (they are live); the range
- * (remembered per window) drives Cost and Time. Each region loads and fails on its own, so one slow or failing call never blanks another.
+ * ticket 1950: Usage, one page. Plan limits come first and ignore the range (they are live); then what was used, with its range (remembered per
+ * window); then Time, folded, over the same range. Each region loads and fails on its own, so one slow or failing call never blanks another.
  */
 export function ActivityPage() {
   const { ref: columnRef, max } = usePageColumn<HTMLDivElement>();
@@ -39,16 +39,19 @@ export function ActivityPage() {
   const [reads, setReads] = useState(false);
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  // ticket 1602: three tabs; the open one is remembered. ⌘K / "Time" links open the Time tab.
-  const [tab, setTab] = useState<ActivityTabId>(() => loadTab());
-  const pick = (t: ActivityTabId): void => { setTab(t); saveTab(t); };
+  const [timeOpen, setTimeOpen] = useState(region === 'time');
   const { busy, run } = useRecheck();
   useEffect(() => { saveFilters(filters); }, [filters]);
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
   const reload = (): void => { setAnchor(Date.now()); setNonce((n) => n + 1); };
 
-  // "Time" from the palette, the old time view's links and Settings search: open the Time tab.
-  useEffect(() => { if (region === 'time') pick('time'); }, [region]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Time" from the palette and Settings search: open the Time fold and bring it into view.
+  useEffect(() => {
+    if (region !== 'time') return;
+    setTimeOpen(true);
+    const frame = requestAnimationFrame(() => timeRef.current?.scrollIntoView?.({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [region]);
 
   // Ticket 1526: whole-Mac scope. The first ask starts the host's index of saved chats; while it reads, the page shows its progress and re-asks for
   // the figures when the count moves (never blocking the page). Labs off = nothing is read, and the page says so.
@@ -115,10 +118,8 @@ export function ActivityPage() {
   const refreshNow = (): void => { void run().then(reload); reload(); };
   // ticket 1183 r2: the page header is the title, the range and one menu; the period stepper and Refresh live in the menu.
   const entries: MenuEntry[] = [
-    ...(tab === 'limits' ? [] : [
-      { kind: 'item', id: 'earlier', label: H.stepBack, disabled: !steppable, onSelect: stepBack },
-      { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
-    ] satisfies MenuEntry[]),
+    { kind: 'item', id: 'earlier', label: H.stepBack, disabled: !steppable, onSelect: stepBack },
+    { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
     { kind: 'item', id: 'refresh', label: H.refresh, disabled: busy !== null, onSelect: refreshNow },
     { kind: 'separator', id: 's0' },
     { kind: 'item', id: 'csv', label: H.menu.csv, onSelect: () => exportActivity('csv') },
@@ -139,22 +140,30 @@ export function ActivityPage() {
         <Button look="text" variant="quiet" size="sm" data-testid="activity-open-scheduled" className="gap-1 text-muted-foreground" onClick={() => actions.openScheduled()}>
           <CalendarClock aria-hidden />{SCHEDULES.copy.title}
         </Button>
-        {/* ticket 1899: a control stands only on the tab it changes. Limits are live (no period, no scope); Time has a period and is only this app's. */}
-        {tab === 'usage' ? <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} /> : null}
-        {tab === 'limits' ? null : <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />}
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><MoreIcon /></IconButton>} />
-       </>}
-        tabs={<Tabs variant="underline" label={ACTIVITY_TABS.tabsLabel} idBase="activity" value={tab} onValueChange={pick} items={ACTIVITY_TABS.tabs.map((t) => ({ value: t.id, label: t.label, testId: `activity-tab-${t.id}` }))} />} />
+       </>} />
       </div>
-      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className="mx-auto flex w-full min-w-0 flex-col gap-8 px-page-gutter pt-6 pb-12">
-        {/* ticket 1602: the explainer lines above the numbers are gone; only the Whole Mac notes (what it covers, how far the reading has got) stay, because they change what the numbers mean. */}
-        {mac && tab === 'usage' ? <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
-        {nothing && !(mac && (macStatus?.total ?? 0) > 0) && tab === 'usage' ? <ActivityTeach /> : null}
-        <div role="tabpanel" id={`activity-panel-${tab}`} aria-labelledby={`activity-tab-${tab}`} data-testid={`activity-panel-${tab}`}>
-          {tab === 'usage' ? <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null} />
-            : tab === 'limits' ? <LimitsTab nonce={nonce} />
-              : <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />}
-        </div>
+      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className="mx-auto flex w-full min-w-0 flex-col gap-10 px-page-gutter pt-6 pb-12">
+        <section aria-label={S.limits} data-testid="activity-section-limits" className="min-w-0">
+          <LimitsTab nonce={nonce} title={S.limits} />
+        </section>
+        <section aria-label={S.use} data-testid="activity-section-use" className="flex min-w-0 flex-col gap-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="mr-auto card-title text-foreground">{S.use}</h2>
+            <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
+            <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
+          </div>
+          {/* ticket 1602: only the Whole Mac notes (what it covers, how far the reading has got) stay above the numbers, because they change what the numbers mean. */}
+          {mac ? <div data-testid="activity-scope" className="-mb-2 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
+          {nothing && !(mac && (macStatus?.total ?? 0) > 0) ? <ActivityTeach /> : null}
+          <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null} />
+        </section>
+        <section ref={timeRef} aria-label={S.time} data-testid="activity-section-time" className="min-w-0 scroll-mt-4">
+          <Fold label={S.time} memory={{ value: timeOpen, set: setTimeOpen }}>
+            {/* Drawn only while open: it asks the host again on every heartbeat. */}
+            {timeOpen ? <div className="pt-3"><TimeRegion from={time.from} to={time.to} nonce={nonce} /></div> : null}
+          </Fold>
+        </section>
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
@@ -163,15 +172,6 @@ export function ActivityPage() {
     </div>
   );
 }
-
-/** The open tab is remembered in this window (local storage); an unknown value falls back to the default tab. */
-export function loadTab(): ActivityTabId {
-  try {
-    const v = window.localStorage.getItem(ACTIVITY_TABS.storageKey);
-    return ACTIVITY_TABS.tabs.some((t) => t.id === v) ? (v as ActivityTabId) : ACTIVITY_TABS.defaultTab;
-  } catch { return ACTIVITY_TABS.defaultTab; }
-}
-function saveTab(t: ActivityTabId): void { try { window.localStorage.setItem(ACTIVITY_TABS.storageKey, t); } catch { /* a convenience only */ } }
 
 /** Ticket 1526: what the Whole Mac scope covers, how far the reading has got, and what is not reported (words from MAC_ACTIVITY.copy). */
 function MacScope({ status }: { status: MacActivityStatus | null }) {

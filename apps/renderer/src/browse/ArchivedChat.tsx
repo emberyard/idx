@@ -85,11 +85,11 @@ function Reader({ target }: { target: ArchivedRead }) {
 
   const where = data?.project ? (isQuickChat(data.project) ? ALL_CHATS.copy.noProject : projectLabel(data.project)) : '';
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) actions.closeArchivedChat(); }} title={data ? sessionLabel(data.session) : R.loading} closeLabel="Close" className="max-w-dialog-wide">
+    <Dialog open onOpenChange={(o) => { if (!o) actions.closeArchivedChat(); }} title={data ? sessionLabel(data.session) : failed ? R.failed : R.loading} closeLabel="Close" className="max-w-dialog-wide">
       <div data-testid="archived-chat" className="flex min-h-0 flex-1 flex-col">
         {where ? <p className="px-4 pt-1 type-meta text-muted-foreground">{where}</p> : null}
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-border px-4 py-3" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
-          {failed ? <p role="status" className="py-2 type-ui text-error-foreground">{R.failed} <Button size="sm" variant="quiet" onClick={() => setTries((n) => n + 1)}>{R.retry}</Button></p> : null}
+          {failed ? <p role="status" className="py-2 type-ui text-error-foreground">{data ? `${R.failed} ` : null}<Button size="sm" variant="quiet" onClick={() => setTries((n) => n + 1)}>{R.retry}</Button></p> : null}
           {!data && !failed ? <p role="status" className="py-6 type-ui text-muted-foreground">{R.loading}</p> : null}
           {data && items.length === 0 ? <p className="py-6 type-ui text-muted-foreground">{R.empty}</p> : null}
           {data?.more ? <div className="pb-2 text-center"><Button size="sm" variant="quiet" onClick={earlier}>{R.earlier}</Button></div> : null}

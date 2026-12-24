@@ -43,7 +43,7 @@ export const QUICK_ENTRY = {
     failedTitle: 'A chat was not started',
     failedBody: 'Your words are kept in Quick entry.',
     work: 'What is going on',
-    row: (group: string, count: number, title: string): string => `${group}, ${count}: open ${title}`,
+    row: (group: string, count: number | null, title: string): string => `${group}${count === null ? '' : `, ${count}`}: open ${title}`,
     settings: {
       label: 'Quick entry',
       help: 'Opens a small box over any app. Enter starts a chat in the background.',

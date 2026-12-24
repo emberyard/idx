@@ -55,7 +55,6 @@ function NavItem({ icon, label, keys, current, onClick, testId, roving, strong =
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 import { usePhonePaired } from '../shell/usePhonePaired';
-import { RunningFooterLine } from '../runwatch/RunningOnMac';
 import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
 import { LimitDot, useBuildLabel, useLowestAccount } from '../usage/lowLimit';
 import { NewChatIcon } from '../ui/icons';
@@ -134,8 +133,6 @@ export function Sidebar() {
         <ArchiveCounts />
         {/* ticket 1113: the update centre's progress line above the footer; the round button is in the footer row. */}
         <StatusUpdateSlot />
-        {/* ticket 1792: one quiet line while background programs your chats started are running; nothing at zero. */}
-        <RunningFooterLine />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
         {/* The foot is one row of icons: Activity (its near-limit dot) and Settings, the phone until one is paired; at the right the update button when one is ready.

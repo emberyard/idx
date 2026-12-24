@@ -1,5 +1,5 @@
 import { act, screen, within } from '@testing-library/react';
-import { keysFor, NEEDS_YOU } from '#config';
+import { keysFor, TOP_BAR } from '#config';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useNeedsYouSurfaces } from '../app/useNeedsYouSurfaces';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -144,24 +144,10 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(5);
   });
 
-  it('with the sidebar hidden on a wide window the sidebar toggle carries the one count; with it docked there is no second count', () => {
-    const hidden = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
-    expect(screen.queryByTestId('needs-you-count')).toBeNull();
-    const badge = screen.getByTestId('sidebar-toggle-badge');
-    expect(badge).toHaveTextContent('5');
-    expect(screen.getByRole('button', { name: new RegExp(`Toggle sidebar. ${NEEDS_YOU.count(5)}`) })).toBeInTheDocument();
-    hidden.unmount();
-    renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: true } });
+  it('ticket 1950: the sidebar toggle carries no count, with the sidebar hidden or docked', () => {
+    renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
     expect(screen.queryByTestId('sidebar-toggle-badge')).toBeNull();
-  });
-
-  it('N9-96-06: when the only waiting item is a failure, the sidebar-toggle count (sidebar hidden) reads as an error, not as a request', () => {
-    const onlyFailed = { ...world, paletteOpen: false, sidebarOpen: false, permissions: {}, snoozes: {}, attention: [attention[2]!], sessions: { err: sessions.err, idle: sessions.idle } };
-    renderWithIdx(ui, { state: onlyFailed });
-    const badge = screen.getByTestId('sidebar-toggle-badge');
-    expect(badge).toHaveAttribute('data-tone', 'danger');
-    expect(badge).toHaveTextContent('1');
-    expect(screen.getByRole('button', { name: /Toggle sidebar\. 1 needs you, 1 failed/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TOP_BAR.copy.toggleSidebar })).toBeInTheDocument();
   });
 
   it('N9-96-06: the Inbox count follows the waiting list down to one failed chat, and then reads as an error (red, with the alert mark)', () => {

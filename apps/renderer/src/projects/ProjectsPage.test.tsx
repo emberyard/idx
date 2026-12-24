@@ -1,7 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, PROJECTS_PAGE } from '#config';
-import { InboxPage } from '../inbox/InboxPage';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
@@ -62,32 +61,12 @@ describe('Projects page (ticket 1165)', () => {
     expect(rowsOf()[0]!.querySelector('[data-project-path]')).not.toBeNull();
   });
 
-  it('Needs you and Working columns: counts per project in words, hidden at 0', () => {
+  it('the Working column counts per project in words and is hidden at 0; nothing counts what needs you (ticket 1950)', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    const [p1, p2, p3] = rowsOf();
-    expect(within(p2!).getByTestId('projects-col-needs')).toHaveTextContent('3 need you');
+    const [p1, , p3] = rowsOf();
     expect(within(p1!).getByTestId('projects-col-working')).toHaveTextContent('2 working');
-    expect(within(p1!).queryByTestId('projects-col-needs')).toBeNull();
-    expect(within(p3!).queryByTestId('projects-col-needs')).toBeNull();
     expect(within(p3!).queryByTestId('projects-col-working')).toBeNull();
-    expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 need you · 2 working');
-    expect(within(p2!).getByLabelText(PROJECTS_PAGE.needsCount(3))).toBeInTheDocument();
-  });
-
-  it('projects-col-needs equals the Inbox Needs you list for the same seeded data (one source)', async () => {
-    const inbox = renderWithIdx(<InboxPage />, { state: { ...state, view: 'home' } });
-    const perProject = new Map<string, number>();
-    for (const row of await screen.findAllByTestId('home-needs-row')) {
-      const pid = (state.sessions as Record<string, { projectId: string }>)[row.getAttribute('data-session')!]!.projectId;
-      perProject.set(pid, (perProject.get(pid) ?? 0) + 1);
-    }
-    inbox.unmount();
-    expect([...perProject.entries()]).toEqual([['p2', 3]]);
-    renderWithIdx(<ProjectsPage />, { state });
-    for (const r of rowsOf()) {
-      const id = r.getAttribute('data-projects-row')!;
-      expect(Number(within(r).queryByTestId('projects-col-needs')?.getAttribute('data-count') ?? 0)).toBe(perProject.get(id) ?? 0);
-    }
+    expect(screen.queryByTestId('projects-col-needs')).toBeNull();
   });
 
   it('a row shows New chat and Pin on hover; ⋯ has the spec menu; Open in new window uses the host', async () => {
