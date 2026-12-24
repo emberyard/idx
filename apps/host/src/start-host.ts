@@ -636,6 +636,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     agentGone: (s) => s.kind !== 'shell' && s.kind !== 'acp' && agentCannotRun(s.kind),
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
+    metered: (s) => { try { return profiles.isMetered(s.profileId); } catch { return false; } },
     resetFor: (profileId) => resetForResume?.(profileId),
     roomFor: () => resumeRoom?.() ?? LIMIT_CARD.resume.perCheck,
     changed: (items) => { deps.broadcast('limitResume.changed', { items }); attention.refresh(); repaintPaused?.(); refreshAwake?.(); },
@@ -1467,6 +1468,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     interrupt: (id) => sessions.interrupt(id),
     lowerMode: (id, mode) => sessions.lowerMode(id, mode),
     carryingOn: (id) => sessions.carryingOn(id),
+    retrying: (id) => sessions.passing.isCarrying(id),
     compare: async (p) => { const run = await compare.start(p); for (const lane of run.lanes) sessions.personAsked(lane.sessionId); return run; },
     delegate: (p) => orchestration.delegate(p),
   });

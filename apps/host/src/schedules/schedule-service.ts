@@ -99,6 +99,8 @@ export interface ScheduleDeps {
   lowerMode?: ((id: string, mode: PermissionMode) => Promise<unknown>) | undefined;
   /** ticket 1972: the app will carry this chat on by itself (a passing error or a limit reset). */
   carryingOn?: ((id: string) => boolean) | undefined;
+  /** ticket 1972: a passing error is being retried, so the run is not over. A limit reset can be days away and does not count. */
+  retrying?: ((id: string) => boolean) | undefined;
   /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
   roomFor?: (() => number) | undefined;
   compare?: ((p: CompareStartParams) => Promise<{ lanes: { sessionId: string }[] }>) | undefined;
@@ -140,6 +142,8 @@ function readIds(json: string): string[] {
 export class ScheduleService {
   /** ticket 1919: due schedules held because this Mac is full; they start on a later tick, not counted as missed. */
   private readonly waitingRoom = new Set<string>();
+  /** ticket 1972: due 'same chat' schedules held while their chat is busy. Not waiting for room, and not "due soon". */
+  private readonly waitingChat = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
   private startedAt: number | null = null;
@@ -310,22 +314,25 @@ export class ScheduleService {
       const cadence = readCadence(row.cadence_json);
       if (!cadence) continue;
       const decision = fireDecision({ nextAt: row.next_at, now: this.d.now(), catchUp: row.catch_up === 1, cadence });
-      if (decision.action === 'wait') { this.waitingRoom.delete(row.id); continue; }
-      const run = decision.action === 'run' || this.waitingRoom.has(row.id);
-      // A try queues its own runs. A run that the open-run rule below would skip is skipped, not held.
-      if (run && row.shape !== 'try' && this.d.roomFor !== undefined && this.d.roomFor() <= 0 && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
-        this.waitingRoom.add(row.id);
-        continue;
-      }
+      if (decision.action === 'wait') { this.waitingRoom.delete(row.id); this.waitingChat.delete(row.id); continue; }
+      const run = decision.action === 'run' || this.waitingRoom.has(row.id) || this.waitingChat.has(row.id);
       // ticket 1972: a 'same chat' run never goes into a turn under way, a question, or a chat the app is about to carry on.
       if (run && row.shape === 'one' && row.where_chat === 'same' && row.session_id && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
         const chat = this.d.session(row.session_id);
         if (chat && !chat.archived && (chat.status === 'working' || chat.status === 'needs_you' || this.d.carryingOn?.(chat.id) === true)) {
-          this.waitingRoom.add(row.id);
+          this.waitingRoom.delete(row.id);
+          this.waitingChat.add(row.id);
           continue;
         }
       }
+      // A try queues its own runs. A run that the open-run rule below would skip is skipped, not held.
+      if (run && row.shape !== 'try' && this.d.roomFor !== undefined && this.d.roomFor() <= 0 && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
+        this.waitingChat.delete(row.id);
+        this.waitingRoom.add(row.id);
+        continue;
+      }
       this.waitingRoom.delete(row.id);
+      this.waitingChat.delete(row.id);
       this.setNext(row.id, decision.nextAt);
       if (!run && decision.action === 'skip') {
         this.insertRun(row.id, 'skipped', decision.reason, [], false);
@@ -436,8 +443,9 @@ export class ScheduleService {
         const row = this.row(run.schedule_id);
         if (alert && row) this.tell(row, alert, reason ?? SCHEDULES.copy.runFailed, ids[0] ?? null);
       };
-      // ticket 1972: a run the app will carry on is not over: not failed or done, and 'Stop after' still holds.
-      if (!is('needs_you') && !is('working') && chats.some((c) => this.d.carryingOn?.(c.id) === true)) this.touch(run.id, 'running', run.reason, ids);
+      // ticket 1972: a run the app is retrying is not over: not failed or done, and 'Stop after' still holds. A wait for a limit
+      // reset ends the run as before: nothing is running, so later runs are not skipped and the wait is not stopped.
+      if (!is('needs_you') && !is('working') && chats.some((c) => this.d.retrying?.(c.id) === true)) this.touch(run.id, 'running', run.reason, ids);
       else if (is('error')) end('failed', SCHEDULES.copy.chatFailed); // the chat's own failure notice tells
       else if (is('needs_you')) this.touch(run.id, 'needs_you', run.reason, ids);
       else if (is('working') || this.queuedWorkers(ids) > 0 || now - run.started_at < SCHEDULES.settleMs
@@ -599,6 +607,7 @@ export class ScheduleService {
       updatedAt: row.updated_at,
       needsYou: this.needsYou(row),
       ...(this.waitingRoom.has(row.id) ? { waitingRoom: true } : {}),
+      ...(this.waitingChat.has(row.id) ? { waitingChat: true } : {}),
     };
   }
 
