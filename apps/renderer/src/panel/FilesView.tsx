@@ -386,8 +386,8 @@ export function FilesView({ projectId }: { projectId: string }) {
     <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1"
       // ticket 1786: ⌘F with the focus in the Files panel goes to its filter (the chat's find stands down there).
       onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); focusFilter(); } }}>
-      {/* The Files group's tab is the folder it shows. */}
-      {root ? <GroupTabs><span data-group-tab="files" className="inline-flex h-7 min-w-0 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground"><span className="truncate">{root.split('/').filter(Boolean).at(-1) ?? root}</span></span></GroupTabs> : null}
+      {/* The Files group's header names the folder it shows (ticket 1899: plain words, nothing to press). */}
+      {root ? <GroupTabs><span data-group-tab="files" className="inline-flex min-w-0 items-center type-meta text-muted-foreground"><span className="truncate">{root.split('/').filter(Boolean).at(-1) ?? root}</span></span></GroupTabs> : null}
       <div hidden={previewOnly} data-testid="files-tree-column" data-tree-full={treeFull || undefined}
         style={treeOnly || treeFull ? undefined : { width: treeW, maxWidth: `calc(100% - ${FILES_PANEL.tree.previewMin}px)` }}
         className={cn('relative flex flex-col', treeOnly || treeFull ? 'min-w-0 flex-1' : 'shrink-0 border-r border-border')}>

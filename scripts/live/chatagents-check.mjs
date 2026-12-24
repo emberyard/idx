@@ -77,7 +77,7 @@ const facts = async () => { await openFolds(); return M.eval(`(() => {
   const txt = (e) => (e?.innerText ?? '').replace(/\\s+/g, ' ').trim();
   const rows = [...document.querySelectorAll('[data-bg-region] [data-chat-agent]')].map((r) => ({ pid: r.getAttribute('data-chat-agent'), state: r.getAttribute('data-chat-agent-state'), text: txt(r) }));
   const side = [...document.querySelectorAll('[data-chat-row]')].find((r) => /Lead: overnight lanes/.test(r.innerText));
-  return { status: txt(document.querySelector('[data-info-status]')), count: txt(document.querySelector('[data-info-background]')), rows, strip: txt(document.querySelector('[data-bg-summary]')), side: side ? (side.getAttribute('aria-label') || '') + ' ' + txt(side) + ' ' + [...side.querySelectorAll('[aria-label],[title]')].map((e) => e.getAttribute('aria-label') || e.getAttribute('title')).join(' ') : null };
+  return { status: txt(document.querySelector('[data-info-status]')), count: txt(document.querySelector('[data-info-background]')), behind: ((e) => (e ? Number(e.dataset.helpers) + Number(e.dataset.running) : null))(document.querySelector('[data-info-background]')), rows, strip: txt(document.querySelector('[data-bg-summary]')), side: side ? (side.getAttribute('aria-label') || '') + ' ' + txt(side) + ' ' + [...side.querySelectorAll('[aria-label],[title]')].map((e) => e.getAttribute('aria-label') || e.getAttribute('title')).join(' ') : null };
 })()`); };
 
 try {
@@ -136,7 +136,7 @@ try {
   writeFileSync(join(OUT, 'facts-running.json'), JSON.stringify(f1, null, 2));
   check('1 the Background work block lists the three programs, each with its state', f1.rows.length === 3 && f1.rows.every((r) => r.state === 'working'), f1.rows);
   check('1 a lane row names its prompt start, its last status line and offers Open log and Stop…', f1.rows.some((r) => /Security audit of the host/.test(r.text) && /issues so far|of 31 files|apps\/host/.test(r.text) && /Open log/.test(r.text) && /Stop/.test(r.text)), f1.rows);
-  check('2 the top line says 3 agents working, not Ready / Nothing needs you', /3 agents working/.test(f1.status) && !/Nothing needs you/.test(f1.status), f1.status);
+  check('2 Details counts 3 helpers and jobs, and never says Nothing needs you', f1.behind === 3 && !/Nothing needs you/.test(f1.status), f1);
   check('3 the background strip counts them', /3 running/.test(f1.strip), f1.strip);
   // ticket 1600: Details > Work header is the roster line, the same function and words as the status line above the message box.
   check('3 Details shows the roster line (one count, the words of the status line)', f1.count.length > 0, f1.count);
@@ -183,7 +183,7 @@ try {
   else await until('fix lane finished', async () => (await facts()).rows.some((r) => r.state === 'finished'), 40000).catch(() => undefined);
   const f2 = await facts();
   writeFileSync(join(OUT, 'facts-finished.json'), JSON.stringify(f2, null, 2));
-  check('4 a lane that wrote DONE and exited reads Finished; the others still work', f2.rows.filter((r) => r.state === 'finished').length === 1 && f2.rows.filter((r) => r.state === 'working').length === 2 && /2 agents working/.test(f2.status), f2);
+  check('4 a lane that wrote DONE and exited reads Finished; the others still work', f2.rows.filter((r) => r.state === 'finished').length === 1 && f2.rows.filter((r) => r.state === 'working').length === 2 && f2.behind === 2, f2);
   await shotAll('finished', [[2576, 1449]]);
 
   if (!BEFORE) {
@@ -203,7 +203,7 @@ try {
     await until('job ended in Details', async () => (await facts()).rows.some((r) => r.pid === String(jobPid) && r.state === 'ended'), 40000).catch(() => undefined);
     const f3 = await facts();
     writeFileSync(join(OUT, 'facts-stopped.json'), JSON.stringify(f3, null, 2));
-    check('4 the stopped job reads Ended; 1 agent working', f3.rows.some((r) => r.pid === String(jobPid) && r.state === 'ended') && /1 agent working/.test(f3.status), f3);
+    check('4 the stopped job reads Ended; 1 still runs', f3.rows.some((r) => r.pid === String(jobPid) && r.state === 'ended') && f3.behind === 1, f3);
     await shotAll('stopped', [[2576, 1449]]);
   }
 } catch (err) {

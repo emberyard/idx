@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision } from '../host/rpc';
 import { useActions } from '../store/context';
-import { Badge, Button, Input, Kbd, Truncate } from '../ui';
+import { Badge, Button, Input, Kbd, Tooltip } from '../ui';
 import { type Question, parseQuestions } from './toolSteps';
 import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
@@ -15,7 +15,8 @@ import { useAgentName, ReasonBox, denyMessage, useCardKeys } from '../approval/p
 
 /*
  * ticket 1813: the card is docked on the message box (drawn into its slot, see questionDock.tsx): header, one-line title, numbered rows where only the
- * highlighted row shows its description, a quiet hint line. Behaviour below is ticket 1582's: the question card (the agent's AskUserQuestion request) asks ONE question at a time: "Question 2 of 4" with progress dots,
+ * highlighted row is filled. ticket 1899: the question is whole, every option shows its description and the keys are said in the
+ * hover text of Next / Submit (no hint line). Behaviour below is ticket 1582's: the question card (the agent's AskUserQuestion request) asks ONE question at a time: "Question 2 of 4" with progress dots,
  * Back and Next, then a review step that lists every answer with an Edit link; Submit lives only there. A request with one question is
  * the same card with no dots and no review step. Keys follow the standing rule (ticket 384): number keys and Enter act only when nothing
  * else has focus and not in the first APPROVALS.armMs; the card never moves focus off the message box.
@@ -81,7 +82,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     for (const id of draftIds) saveAnswerDraft(id, picks);
   }, [permission.id, picks, total]);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
-  // ticket 1813: the highlighted row of each question (arrow keys move it; only it shows its description). Default: the chosen row, else the recommended one, else the first.
+  // ticket 1813: the highlighted row of each question (arrow keys move it). Default: the chosen row, else the recommended one, else the first.
   const [hi, setHi] = useState<Record<number, number>>({});
   const dock = useQuestionDock(permission.sessionId);
   const [reason, setReason] = useState(false);
@@ -176,6 +177,8 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     : total > 1 ? 'Submit answers' : 'Submit answer';
   const showsSubmit = review || lastStep;
   const C = QUESTION_STEPS.copy;
+  // ticket 1899: the keys are the hover text of Next / Submit, not a line of the card.
+  const keysHint = [q?.multiSelect ? C.hintKeysMulti : C.hintKeys, total <= 1 ? C.hintType : ''].filter(Boolean).join(' · ');
   const dots = total > 1 ? (
     <span data-testid="question-dots" aria-hidden className="inline-flex items-center gap-1.5">
       {Array.from({ length: total + 1 }, (_, i) => (
@@ -193,7 +196,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
         {total > 1 ? <span className="ml-auto flex shrink-0 items-center gap-3"><span data-testid="question-count">{review ? C.reviewTitle : C.stepOf(step + 1, total)}</span>{dots}</span> : null}
       </header>
       {!review && q ? (
-        <h3 data-question-lead data-headline className="section-title flex min-w-0 items-baseline gap-2 px-2"><Truncate text={q.question} />{q.multiSelect ? <span className="shrink-0 text-xs font-normal text-muted-foreground">{C.chooseAny}</span> : null}</h3>
+        <h3 data-question-lead data-headline className="section-title flex min-w-0 items-baseline gap-2 px-2"><span data-question-text className="min-w-0 break-words">{q.question}</span>{q.multiSelect ? <span className="shrink-0 text-xs font-normal text-muted-foreground">{C.chooseAny}</span> : null}</h3>
       ) : null}
       <div data-card-body className="flex max-h-[min(24rem,40dvh)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
         {review ? (
@@ -223,7 +226,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
                     <div className="min-w-0 flex-1">
                       <span className="break-words font-medium text-foreground">{shownLabel(o.label)}</span>
                       {rec ? <Badge data-recommended className="ml-2 align-middle font-normal">{C.recommended}</Badge> : null}
-                      {on && o.description ? <p data-option-description className="mt-0.5 break-words text-xs text-muted-foreground">{o.description}</p> : null}
+                      {o.description ? <p data-option-description className="mt-0.5 break-words type-meta text-muted-foreground">{o.description}</p> : null}
                     </div>
                   </div>
                 );
@@ -267,15 +270,13 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
         {total > 1 && step > 0 ? <Button size="sm" variant="secondary" data-testid="question-back" onClick={() => go(step - 1)}>{C.back}</Button> : null}
         {!reason ? <Button size="sm" variant="quiet" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          {showsSubmit
-            ? <Button key="submit" size="sm" variant="primary" data-testid="question-submit" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, () => (review ? submit() : advance(false)))}>{submitLabel}</Button>
-            : <Button key="next" size="sm" variant="primary" data-testid="question-next" onClick={guardKeyboard(armed, () => advance(false))}>{C.next}</Button>}
+          <Tooltip label={keysHint}>
+            {showsSubmit
+              ? <Button key="submit" size="sm" variant="primary" data-testid="question-submit" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, () => (review ? submit() : advance(false)))}>{submitLabel}</Button>
+              : <Button key="next" size="sm" variant="primary" data-testid="question-next" onClick={guardKeyboard(armed, () => advance(false))}>{C.next}</Button>}
+          </Tooltip>
         </span>
       </div>
-      <p data-testid="question-keys" className="flex min-w-0 items-center justify-between gap-3 px-2 type-meta text-subtle-foreground">
-        <span className="min-w-0 truncate">{q?.multiSelect ? C.hintKeysMulti : C.hintKeys}</span>
-        {total <= 1 ? <span className="shrink-0">{C.hintType}</span> : null}
-      </p>
     </div>
   );
   return dock ? createPortal(card, dock) : card;

@@ -91,26 +91,29 @@ export function SettingRow({ k, label, mark, help, more, changed = false, defaul
   const moreId = useId();
   const hasHelp = Boolean(w.help) || Boolean(error) || Boolean(legacyHelp);
   const dangerOn = marked(k, danger);
+  // Split rows keep the help in the label's own column, so the control centres against both; a stacked row keeps it under the control.
+  const helpLines = legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div>
+    : hasHelp && !legacyHelp ? (
+      <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
+        <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
+        {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
+      </p>
+    ) : null;
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-row-stacked-by-choice={stackProp ? '' : undefined} data-changed={changed || undefined} data-danger={dangerOn || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
       data-reveal-group="" className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-separator px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
         stack ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
-        <span>{w.label}</span>
+        <span className="font-medium">{w.label}</span>
         {mark ? <span className="ml-2 inline-flex align-middle empty:hidden">{mark}</span> : null}
         {dangerOn ? <span data-danger-mark className="ml-2 type-meta text-danger-text">{SETTINGS_LOOK.copy.danger}</span> : null}
         {changed ? <ChangedDot def={defaultLabel} /> : null}
+        {stack ? null : helpLines}
       </div>
       {onReset ? <ResetSlot changed={changed} label={w.label} onReset={onReset} /> : <span />}
       {children ? <div className={cn('flex min-w-0 items-center justify-end gap-2', stack && 'col-span-2 justify-start')}>{children}</div> : null}
-      {legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
-      {hasHelp && !legacyHelp ? (
-        <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
-          <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
-          {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
-        </p>
-      ) : null}
+      {stack ? helpLines : null}
       {open && (more ?? w.more) ? <div id={moreId} className="col-span-full pt-1 type-meta text-muted-foreground">{typeof (more ?? w.more) === 'string' ? <InlineCode text={(more ?? w.more) as string} /> : (more ?? w.more)}</div> : null}
       {below ? <div className="col-span-full pt-2">{below}</div> : null}
     </div>
@@ -376,7 +379,7 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
 }
 
 /**
- * A titled block: a heading (13/18, 500, muted). Sections sit 32 apart. The rows sit on the dialog surface, flush with
+ * A titled block: a heading (the card title role: it leads the rows under it). Sections sit 32 apart. The rows sit on the dialog surface, flush with
  * the heading (no inner inset, no card fill). Each row's hairline is the divider. An optional menu at the heading's
  * right edge holds the section's resets. `name` is what a deep link and a search result scroll to. `bare` keeps a gap
  * for blocks that are already their own cards.
@@ -391,7 +394,7 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
   return (
     <section data-settings-section={name} aria-label={label} className="flex flex-col gap-2">
       <div className={cn('flex h-7 items-center justify-between gap-2', !showHeading && !menu?.length && 'hidden')}>
-        {showHeading ? <span className="flex min-w-0 items-center gap-2"><h2 data-settings-section-title className="group-label text-muted-foreground">{label}</h2>{mark}</span> : <span />}
+        {showHeading ? <span className="flex min-w-0 items-center gap-2"><h2 data-settings-section-title className="card-title">{label}</h2>{mark}</span> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
