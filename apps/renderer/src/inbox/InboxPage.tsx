@@ -180,7 +180,7 @@ function NeedsGroup({ list, extras, fetched, now, activeKey, keysLive, onCopied,
   for (const e of entries) {
     const kind = needsKind(e.waiting, fetched);
     const isOpen = openIds.has(e.sessionId);
-    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} onToggle={() => toggle(e.sessionId)} />);
+    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} primary={e.sessionId === focusId} onToggle={() => toggle(e.sessionId)} />);
     if (isOpen) items.push(
       <ul key={`card:${e.sessionId}`} data-testid="home-answer-card" className="flex flex-col px-2 pb-3">
         <NeedsRow entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
