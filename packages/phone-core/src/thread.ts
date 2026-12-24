@@ -6,6 +6,7 @@ import type { Message } from '@idx/protocol/schemas';
 import { stepTitle } from './steps.ts';
 import type { ToolCardData } from './chatv2.ts';
 import { agentNoteOf, reviewCommentsOf, type PhoneReviewComment } from './ship.ts';
+import { turnDidWork, turnPrompt } from '@idx/protocol/passing-retry';
 
 /** IDX-807: pure chat behaviour shared by the native screens (scroll, folds, errors, model names, the send queue). */
 
@@ -339,13 +340,6 @@ export function isReachabilityError(raw: string): boolean {
   return friendlyRpc(raw).text === C.copy.macUnreachable;
 }
 
-/** Append a message to send later. A blank or a full queue is left as it is. */
-export function queueSend(queue: readonly string[], text: string): readonly string[] {
-  const t = text.trim();
-  if (!t || queue.length >= C.queueMax) return queue;
-  return [...queue, t];
-}
-
 /** The name a person reads, and the shorter chip. Unknown id stays the id. No id uses the fallback. */
 export function modelLabel(id: string | undefined, names: Readonly<Record<string, string>>, unknown: string, max: number = C.modelChipChars): { full: string; chip: string } {
   // One format: the Mac's display name; a bare alias with no name ("opus") is capitalised, and the default reads as the default.
@@ -371,3 +365,9 @@ export function longChatFixture(count = 300): Message[] {
   }
   return out;
 }
+
+/**
+ * After a failed run: had the agent already done something? Then the way on is Continue, and the whole message again only on a second tap.
+ * The phone holds one page of the chat, so a prompt that is not in it counts as work done (a long turn is exactly that case).
+ */
+export const runDidWork = (messages: readonly Message[]): boolean => !turnPrompt(messages) || turnDidWork(messages);

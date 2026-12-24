@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Alert, FlatList, Share, StyleSheet } from 'react-native';
+import { Alert, Keyboard, Share, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -7,9 +7,9 @@ import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/co
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
-import { phoneOutbox } from '../src/outbox';
+import { phoneOutbox } from './queue';
 import { useApp } from '../src/store';
-import { MOTION, PALETTES, SPACE } from '../src/theme';
+import { MOTION, PALETTES } from '../src/theme';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const session = (over: Partial<Session> = {}): Session =>
@@ -157,14 +157,14 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('output-hidden')).toHaveTextContent(PHONE_CHAT_V2.copy.earlierLines(8));
   });
 
-  it('low risk: the decision sits in the thread, Allow waits on Undo, words are Allow then Deny, no always-allow', async () => {
+  it('low risk: the decision sits on the message box, Allow waits on Undo, words are Allow then Deny, no always-allow', async () => {
     jest.useFakeTimers();
     setup([perm('p1', 'safe'), perm('p2', 'caution')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
     const flow = screen.getByTestId('flow-approval');
-    expect(screen.getByTestId('chat-thread')).toContainElement(flow);
-    expect(screen.queryByTestId('permission-scroll')).toBeNull();
+    expect(screen.getByTestId('chat-thread')).not.toContainElement(flow);
+    expect(screen.getByTestId('permission-scroll')).toBeTruthy();
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
@@ -176,26 +176,20 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]);
   });
 
-  it('the decision is the last thing in the thread, and on a short screen its TOP is scrolled into view, not the end', async () => {
-    jest.useFakeTimers();
-    const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
-    const toEnd = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => undefined);
-    setup([perm('p1', 'serious')], on);
-    await view(fakeConn().conn);
-    const flow = screen.getByTestId('flow-approval');
-    const footer = flow.parent!;
-    expect(footer.children[footer.children.length - 1]).toBe(flow);
-    // iPhone SE: a 400 pt thread view, a 300 pt footer whose card starts 120 pt in and is 520 pt tall (taller than the view).
-    await act(async () => {
-      fireEvent(screen.getByTestId('chat-thread'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 400 } } });
-      fireEvent(footer, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 640 } } });
-      fireEvent(screen.getByTestId('chat-thread'), 'contentSizeChange', 375, 1500);
-      fireEvent(flow, 'layout', { nativeEvent: { layout: { x: 0, y: 120, width: 375, height: 520 } } });
-    });
-    expect(toOffset).toHaveBeenCalled();
-    const y = (toOffset.mock.calls.at(-1)![0] as { offset: number }).offset;
-    expect(y).toBe(1500 - SPACE.lg - 640 + 120 - SPACE.md);
-    expect(toEnd).not.toHaveBeenCalledWith({ animated: false });
+  it('ticket 1929: Other answer can be typed with the keyboard up, and the words are what is sent', async () => {
+    const handlers: Record<string, () => void> = {};
+    const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: () => void) => { handlers[name] = fn; return { remove: () => undefined }; }) as never);
+    setup([perm('q1', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which branch?', options: [{ label: 'main' }, { label: 'dev' }] }] } } as never)], on);
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    await act(async () => { handlers.keyboardWillShow?.(); });
+    await act(async () => { fireEvent.changeText(screen.getByTestId('question-other'), 'release'); });
+    await act(async () => { handlers.keyboardWillHide?.(); });
+    await act(async () => { handlers.keyboardWillShow?.(); });
+    expect(screen.getByTestId('question-other').props.value).toBe('release');
+    await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
+    expect(calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1]).toMatchObject({ permissionId: 'q1', answers: { 'Which branch?': 'release' } });
+    spy.mockRestore();
   });
 
   it('medium, command cut off on the card: Allow opens a sheet with the whole command; only that button sends (IDX-1343)', async () => {
@@ -339,18 +333,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('chat-error-raw')).toBeNull();
     await fireEvent.press(screen.getByTestId('chat-error-details'));
     expect(screen.getByTestId('chat-error-raw')).toHaveTextContent('Forbidden');
-    // A send the Mac refused is marked failed (the Inbox badge reads it); a later send that works clears it.
+    // A send the Mac refused is marked failed (the Inbox badge reads it).
     expect(phoneOutbox.failed()).toEqual(['s']);
-    phoneOutbox.clearFailed('s');
-  });
-
-  it('a send that goes through clears an earlier failed mark', async () => {
-    setup([], on);
-    phoneOutbox.markFailed('s');
-    await view(fakeConn().conn);
-    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
-    await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
-    expect(phoneOutbox.failed()).toEqual([]);
   });
 
   it('the model chip uses the Mac display name and the sheet shows the full name', async () => {

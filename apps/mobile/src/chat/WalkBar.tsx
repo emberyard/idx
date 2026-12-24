@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
-import { nextWaiting, questionsOf, reviewRows, type Connection, type ToolCardData } from '@idx/phone-core';
+import { nextWaiting, reviewRows, type Connection, type ToolCardData } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
-import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Message, Permission } from '@idx/protocol/schemas';
 import { Button, Loader, Press, Sheet, StopButton, T } from '../kit';
@@ -11,7 +10,6 @@ import { reviewNext, useReview } from '../review';
 import { swap, useApp } from '../store';
 import { HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { cardTitle } from './Approval';
 import { workingParts } from './ChatRows';
 import { ToolCard } from './ToolCard';
 
@@ -22,31 +20,19 @@ const SWIPE_PT = HIT;
 export interface WalkBarProps {
   id: string; conn: Connection;
   /** The request that waits in this chat. */ first: Permission | undefined;
-  /** It is scrolled out of sight, or the keyboard is up: this line stands for it. */ asking: boolean; onReview: () => void;
   working: boolean; stopping: boolean; onStop: () => void;
   messages: readonly Message[]; /** This turn's steps since its last text. */ cards: readonly ToolCardData[];
 }
 
 /**
- * ticket 1904: the one line above the message box. Exactly one of these, first match wins: this chat waits on him; it works (its step, its time and Stop, also
+ * ticket 1904: the one line above the message box. None while this chat waits on him; else, first match wins: it works (its step, its time and Stop, also
  * while he types or reads further up); a finished result is being judged ("2 of 7 to review", Later, Good, next); another chat waits. Nothing to say, no line.
  */
 export function WalkBar(p: WalkBarProps) {
   const held = useReview((x) => x.held?.sessionId === p.id);
-  if (p.first) return p.asking ? <Asks p={p.first} onReview={p.onReview} /> : null;
+  if (p.first) return null; // the request itself stands on the message box
   if (p.working) return <Works {...p} held={held} />;
   return <Quiet id={p.id} conn={p.conn} held={held} />;
-}
-
-function Asks({ p, onReview }: { p: Permission; onReview: () => void }) {
-  const { c } = useTheme();
-  const text = p.isQuestion ? questionsOf(p.input)[0]?.question ?? cardTitle(p) : p.tool === 'ExitPlanMode' ? cardTitle(p) : W.allowAsk(cardTitle(p));
-  return (
-    <View style={st.bar} testID="bar-asks">
-      <T style={[TYPE.secondary, MEDIUM, s.grow, { color: c['attn-text'] }]} numberOfLines={2} cutOk testID="bar-asks-text">{text}</T>
-      <Button variant="primary" label={p.isQuestion ? PHONE_WORDS.buttons.answer : PHONE_WORDS.buttons.review} accessibilityHint={text} onPress={onReview} testID="bar-review" style={st.keep} />
-    </View>
-  );
 }
 
 /** It keeps its own clock, so nothing else is drawn each second. A tap opens this turn's steps. */
