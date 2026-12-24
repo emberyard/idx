@@ -15,6 +15,7 @@ import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFoc
 import { scrollParent } from './useHistoryPaging';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { useAgentName, AutoAllowNote, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
+import { hasTyped, typedId } from '../store/typedDrafts';
 
 // ticket 1163: the small parts moved to approval/parts.tsx and the danger rules to chat/risk.ts; they stay importable from here.
 export { AutoAllowNote, HeldLine, ReasonBox, RiskLine, StoppedNote };
@@ -141,7 +142,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
   const answer = useAnswer(permission);
   const agent = useAgent(permission.sessionId);
   const firstRef = useRef<HTMLButtonElement>(null);
-  const [keep, setKeep] = useState(false);
+  const [keep, setKeep] = useState(() => hasTyped(typedId.why(permission.id)));
   const plan = str(permission.input, 'plan') ?? '';
   const claudeDefault = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const choices = planChoices(autoModeAvailable(permission.suggestions, claudeDefault));
@@ -178,7 +179,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
       </div>
       <StoppedNote sessionId={permission.sessionId} />
       {keep ? (
-        <ReasonBox label={`What should ${agent} change in the plan?`} placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
+        <ReasonBox draftId={typedId.why(permission.id)} label={`What should ${agent} change in the plan?`} placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
           onSubmit={(t) => answer('deny', { message: t.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${t.trim()}` : PERMISSION_ANSWER.keepPlanning })}
           onClose={() => { setKeep(false); refocusCard(firstRef.current); }} />
       ) : null}

@@ -9,16 +9,21 @@ import { create } from 'zustand';
 export const SLOT_RANK = { opened: 0, request: 1, blocker: 2, next: 3, quiet: 4 } as const;
 export type SlotRank = keyof typeof SLOT_RANK;
 
-export interface SlotEntry { /** Rank then order within it: smaller wins. */ at: number; line: string }
+export interface SlotEntry { /** Rank then order within it: smaller wins. */ at: number; line: string; /** When it first registered (set by putSlot). */ seq?: number }
 export type SlotEntries = Readonly<Record<string, SlotEntry>>;
 
 export const slotAt = (rank: SlotRank, order = 0): number => SLOT_RANK[rank] * 100 + order;
 
-/** The one drawn: what the person pressed Show on, else the best rank, the first registered among equals. */
+/** Among the things the person just opened, the newest wins, whatever their order. */
+const justOpened = (at: number): boolean => at < SLOT_RANK.request * 100;
+const beats = (a: SlotEntry, b: SlotEntry): boolean => (justOpened(a.at) && justOpened(b.at) ? (a.seq ?? Infinity) > (b.seq ?? Infinity) : a.at < b.at);
+let registered = 0;
+
+/** The one drawn: what the person pressed Show on, else the newest of what they just opened, else the best rank, the first registered among equals. */
 export function slotWinner(entries: SlotEntries, picked: string | undefined): string | undefined {
   if (picked !== undefined && entries[picked]) return picked;
   let best: string | undefined;
-  for (const [key, e] of Object.entries(entries)) if (best === undefined || e.at < entries[best]!.at) best = key;
+  for (const [key, e] of Object.entries(entries)) if (best === undefined || beats(e, entries[best]!)) best = key;
   return best;
 }
 
@@ -37,8 +42,9 @@ export function putSlot(chat: string, key: string, entry: SlotEntry): void {
     if (old && old.at === entry.at && old.line === entry.line) return s;
     // Something new that outranks what was asked for takes the place again.
     const shown = s.picked[chat] === undefined ? undefined : before[s.picked[chat]!];
-    const picked = !old && shown && entry.at < shown.at ? without(s.picked, chat) : s.picked;
-    return { chats: { ...s.chats, [chat]: { ...before, [key]: entry } }, picked };
+    const next: SlotEntry = { ...entry, seq: old?.seq ?? ++registered };
+    const picked = !old && shown && beats(next, shown) ? without(s.picked, chat) : s.picked;
+    return { chats: { ...s.chats, [chat]: { ...before, [key]: next } }, picked };
   });
 }
 

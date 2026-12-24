@@ -1,12 +1,14 @@
 import { startSignIn } from '../accounts/signin';
 import { draftPartsOf } from '../composer/paste';
+import { handBack, hasRoom } from '../attachments/draftInsert';
+import { basename } from '../lib/fileUrl';
 import { stashPush } from '../composer/stash';
 import { useAnswered } from '../inbox/answered';
 import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
+import { COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -32,6 +34,8 @@ import { checkChats } from '../shell/restartSheetState';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
+import { markAnsweredHere, unmarkAnsweredHere } from './answeredHere';
+import { clearTyped, typedId } from './typedDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
 import { isSummaryHit } from '../browse/allChats';
@@ -44,7 +48,7 @@ import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned }
 import { chatTerminalTab, noMessageBoxReason } from '../chat/chatTerminalTab';
 import { copyText } from '../lib/clipboard';
 import { VIEWER } from '@idx/protocol/config-viewer';
-import { askOwner, viewOwner } from '../attachments/viewAsk';
+import { askOwner, viewOwner, revealElsewhere } from '../attachments/viewAsk';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { listFor, modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
@@ -296,7 +300,8 @@ export interface Actions {
   /** Slice 4: the Home box. The first send makes the app-level master from the Home pickers and opens it; later ones send to it and open it. */
   askAppMaster(text: string, attachments?: AttachmentRef[]): Promise<SendResult>;
   /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
-  placeNewChat(projectId: string | null): void;
+  /** `ownWords`: the box choosing keeps its own words (Quick entry): no other box's draft moves and no window comes forward. */
+  placeNewChat(projectId: string | null, opts?: { ownWords?: boolean }): void;
   /**
    * ticket 104: another window asked for a new chat in `projectId`, which this window holds: once this window has booted,
    * the project comes to the front with a new chat and the caret in its composer.
@@ -578,10 +583,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }));
     if (inSend === 0) toast({ title: missingWords(cli), ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
-  /** A sent message back into the box as it was typed: the text as text, each long paste as its chip again. */
-  const putBack = (key: string, sent: string, nonce: number | undefined, after = false) => {
+  /** A sent message back into its chat's box as it was typed: the text as text, each long paste as its chip again, its files with it. */
+  const giveBack = (key: string, sent: string, files: readonly AttachmentRef[], after = false): boolean => {
     const { text, pasted } = draftPartsOf(sent);
-    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}), ...(after ? { after: true } : {}) };
+    return handBack(store, { key, text, pasted, after, attachments: files.map((f) => ({ kind: f.kind, path: f.path, name: basename(f.path) })) });
   };
   /** The words that name a no-project chat's folder: what was typed, else the start of the first paste (never the whole expanded message). */
   const namingWords = (sent: string): string => { const { text, pasted } = draftPartsOf(sent); return text.trim() ? text : (pasted[0] ?? sent); };
@@ -1197,12 +1202,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     } else if (key.startsWith('moveon:')) {
       const lost = list.find((o) => o.id === move.id)!;
-      set((s) => ({
-        outgoing: removeOutgoing(s.outgoing, key, lost.id),
-        composerPut: putBack(place, lost.text, s.composerPut?.nonce, true),
-        ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
-      }));
-      toast({ title: SEND_AND_NEW.notStarted, description: [reason.description, SEND_AND_NEW.backInBox].filter(Boolean).join(' '), tone: 'error' });
+      const back = giveBack(place, lost.text, lost.attachments, true);
+      // No room in the box for its files: the bubble moves to the draft it was typed in, where it can be seen and retried.
+      set((s) => ({ outgoing: back ? removeOutgoing(s.outgoing, key, lost.id) : moveOutgoing(s.outgoing, key, place, lost.id) }));
+      toast({ title: SEND_AND_NEW.notStarted, description: [reason.description, back ? SEND_AND_NEW.backInBox : COMPOSER.handBackFull].filter(Boolean).join(' '), tone: 'error' });
     }
     return { sent: false, cliMissing: false, kept: true };
   };
@@ -1801,9 +1804,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await beginInProject(projectId);
     },
     /** The In chip: a project, or no project. Nothing is created until the first send. */
-    placeNewChat(projectId: string | null) {
+    placeNewChat(projectId: string | null, opts?: { ownWords?: boolean }) {
       // The draft moves with what the pickers show (CLI, model, mode): choosing a place never changes them.
       const keep = chipsOf(get().draft);
+      if (opts?.ownWords) {
+        if (projectId) openedDrafts.add(projectId);
+        set((s) => ({
+          activeProjectId: projectId, homeIn: projectId, view: 'chat' as const,
+          ...(projectId ? { activeSessionByProject: { ...s.activeSessionByProject, [projectId]: null } } : {}),
+          windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, projectId),
+          draft: { ...s.draft, ...landDraft(s, projectId, keep) },
+        }));
+        return;
+      }
       const move = () => moveTypedDraft(get().activeProjectId ?? '', projectId ?? '');
       if (projectId) {
         if (get().windowProjectIds.includes(projectId)) { move(); void beginInProject(projectId, keep); return; }
@@ -2516,8 +2529,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!knownLive(projectId, sessionId) && (await readIfArchived({ projectId, sessionId, messageId, ts }))) return;
       // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
       const popped = poppedSession(get(), projectId, sessionId);
-      if (popped) { void preload().views.focus(popped.id); return; }
-      if (!(await placeHere(projectId, sessionId))) return;
+      // ticket 1969: the window that has the chat comes forward AND goes to the message.
+      const elsewhere = (): void => revealElsewhere({ projectId, sessionId, messageId, ts, term });
+      if (popped) { void preload().views.focus(popped.id); elsewhere(); return; }
+      if (!(await placeHere(projectId, sessionId))) { elsewhere(); return; }
       // ticket 1933: the chat the person was in, so words found here can be quoted there.
       const from = selectActiveSessionId(get());
       void openProject(projectId);
@@ -2630,12 +2645,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (!r.sent) {
             // Signed out / CLI missing took the bubble off the screen: its text AND its pictures and files go back to the box.
             if (r.kept !== true) {
-              const lost = cur;
-              set((s) => ({
-                composerPut: putBack(at, lost.text, s.composerPut?.nonce),
-                composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1),
-                ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
-              }));
+              // A draft that moved on has no box of its own: its words go to the draft they were typed in.
+              const home = at.startsWith('moveon:') ? cur.place ?? '' : at;
+              if (!giveBack(home, cur.text, cur.attachments)) {
+                const kept: Outgoing = { ...cur, state: 'failed' };
+                set((s) => ({ outgoing: addOutgoing(s.outgoing, home, kept) }));
+                toast({ title: COMPOSER.handBackFull, tone: 'warning' });
+              }
+              set((s) => ({ composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
             }
             return r;
           }
@@ -2652,12 +2669,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     editOutgoing(key, id) {
       const out = get().outgoing[key]?.find((o) => o.id === id);
       if (!out) return;
-      set((s) => ({
-        outgoing: removeOutgoing(s.outgoing, key, id),
-        composerPut: putBack(key, out.text, s.composerPut?.nonce, true),
-        composerFocus: s.composerFocus + 1,
-        ...(out.attachments.length > 0 ? { composerAttach: { paths: out.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
-      }));
+      if (!giveBack(key, out.text, out.attachments, true)) { toast({ title: COMPOSER.handBackFull, tone: 'warning' }); return; }
+      set((s) => ({ outgoing: removeOutgoing(s.outgoing, key, id), composerFocus: s.composerFocus + 1 }));
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
     async returnToChat(sessionId) {
@@ -2721,6 +2734,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const paths = msg?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
       // Nothing to put back (this window does not hold the message): it stays queued rather than being taken out and lost.
       if (edit && text.trim() === '' && paths.length === 0) { toast({ title: SENDING.withdraw.nothingToEdit, tone: 'warning' }); return false; }
+      const files = paths.map((path) => ({ path, kind: 'image' as const, name: basename(path) }));
+      // No room in the box for its pictures: it stays queued.
+      if (edit && !hasRoom(draftMemory.get(sessionId)?.attachments ?? [], files)) { toast({ title: COMPOSER.handBackFull, tone: 'warning' }); return false; }
       let cancelled = false;
       try {
         cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
@@ -2734,11 +2750,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (edit) {
         try {
           // After what is already typed, with a blank line between; the pictures are added to the box's own.
-          set((s) => ({
-            composerPut: putBack(sessionId, text, s.composerPut?.nonce, true),
-            composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1),
-            ...(paths.length > 0 ? { composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
-          }));
+          if (!giveBack(sessionId, text, files, true)) throw new Error(COMPOSER.handBackFull);
+          set((s) => ({ composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
         } catch {
           // Putting it back failed: it is queued again, never dropped.
           await sendNow(sessionId, text, paths.map((path) => ({ path, kind: 'image' as const })));
@@ -2844,15 +2857,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // message (the request quoted). The card's own choices stay if that fails.
       const stopped = permission !== undefined && !permissionId.startsWith('host-ask:') && isChatStopped(st, sessionId);
       if (stopped) bumpSending(sessionId, 1);
+      markAnsweredHere(permissionId);
       try {
         await client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra });
         clearAnswerDraft(permissionId);
         clearQuestionDrafts(sessionId);
+        clearTyped(typedId.why(permissionId));
+        clearTyped(typedId.form(permissionId));
         if (stopped) toast({ title: STOPPED_ASK.copy.sent, description: STOPPED_ASK.copy.sentDetail, tone: 'success' });
         return true;
       } catch (e) {
         // Nothing was answered: no row may go on to say it was.
         useAnswered.getState().clear(sessionId);
+        unmarkAnsweredHere(permissionId);
         if (stopped) toast({ title: STOPPED_ASK.copy.failed, description: `${e instanceof Error ? e.message : String(e)} ${STOPPED_ASK.copy.failedDetail}`, tone: 'error' });
         else fail("Answer wasn't delivered")(e);
         return false;

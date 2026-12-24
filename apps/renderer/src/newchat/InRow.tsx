@@ -21,7 +21,7 @@ export function useDraftBranch(): string | null {
  * searchable), No project, and Add folder.
  * `trigger` draws whatever opens it (the place chip, or the context strip above the message box).
  */
-export function ProjectMenu({ trigger, side, canAdd = true }: { trigger: (p: Record<string, unknown>) => ReactNode; side?: 'top' | 'bottom'; /** ticket 1908: Quick entry only chooses. */ canAdd?: boolean }) {
+export function ProjectMenu({ trigger, side, canAdd = true, onPick }: { trigger: (p: Record<string, unknown>) => ReactNode; side?: 'top' | 'bottom'; /** ticket 1908: Quick entry only chooses. */ canAdd?: boolean; /** ticket 1969: a box with its own words places only itself. */ onPick?: (projectId: string | null) => void }) {
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
@@ -34,7 +34,8 @@ export function ProjectMenu({ trigger, side, canAdd = true }: { trigger: (p: Rec
   }, [here, projects, fre]);
   // The store moves what is typed and the picked CLI, model and mode with the draft.
   const pick = (projectId: string | null) => {
-    actions.placeNewChat(projectId);
+    if (onPick) onPick(projectId);
+    else actions.placeNewChat(projectId);
   };
   return (
     <DropdownMenu label={PROJECTS_PAGE.inAria} {...(side ? { side } : {})} entries={[

@@ -115,7 +115,7 @@ function stateClass(state: ScheduleRunState): string {
 /** When it runs next and how the last run ended. */
 function rowLine(item: ScheduleItem, last: ScheduleRunState | undefined): string {
   const when = describeCadence(item.cadence);
-  const next = item.nextAt === null ? C.notScheduled : item.paused || item.cadence.kind === 'once' ? null : C.next(formatOnce(item.nextAt));
+  const next = item.nextAt === null ? C.notScheduled : item.paused || item.waitingChat || item.cadence.kind === 'once' ? null : C.next(formatOnce(item.nextAt));
   return [when, next, last ? C.last(C.states[last]) : null].filter(Boolean).join(' · ');
 }
 
@@ -329,7 +329,7 @@ export function ScheduledPage() {
               size="lg"
               title={scheduleTitle(item.prompt)}
               description={rowLine(item, snap.runs.find((r) => r.scheduleId === item.id)?.state)}
-              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : item.waitingRoom ? <span>{WAITING_FOR_ROOM}</span> : undefined}
+              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : item.waitingRoom ? <span>{WAITING_FOR_ROOM}</span> : item.waitingChat ? <span>{C.waitingChat}</span> : undefined}
               selected={selected === item.id}
               testId={`schedule-row-${item.id}`}
               onClick={() => pick(item.id)}

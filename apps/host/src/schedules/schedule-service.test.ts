@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { SCHEDULES } from '@idx/protocol/config-schedules';
+import { SCHEDULES, dueSchedules } from '@idx/protocol/config-schedules';
 import { RpcError } from '@idx/protocol/rpc';
 import type { ScheduleDraft } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -26,7 +26,7 @@ interface Harness {
 const open: Db[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
 
-function harness(start = at(2026, 11, 20, 8, 0)): Harness {
+function harness(start = at(2026, 11, 20, 8, 0), extra: Partial<ScheduleDeps> = {}): Harness {
   const db = openDatabase(':memory:');
   open.push(db);
   let now = start;
@@ -69,7 +69,7 @@ function harness(start = at(2026, 11, 20, 8, 0)): Harness {
     },
   };
   return {
-    db, svc: new ScheduleService(deps), created, sent, interrupted, compared, delegated, sessions, accounts, flags,
+    db, svc: new ScheduleService({ ...deps, ...extra }), created, sent, interrupted, compared, delegated, sessions, accounts, flags,
     setNow: (n) => { now = n; },
     advance: (ms) => { now += ms; },
   };
@@ -310,5 +310,40 @@ describe('ticket 1919: a due run waits for room on the Mac', () => {
     expect(h.sent).toHaveLength(1);
     expect(h.svc.list().items[0]!.waitingRoom).toBeUndefined();
     expect(h.svc.list().runs.map((r) => r.state)).toEqual(['running']);
+  });
+});
+
+// ticket 1972: a busy chat is not a full Mac, and a wait for a limit reset is not a run still going.
+describe('ticket 1972 holds', () => {
+  it('holds for its busy chat without saying the Mac is full or due soon, then runs once', async () => {
+    const h = harness();
+    const item = h.svc.save(draft({ where: 'same', catchUp: false, skipIfRunning: false }));
+    h.setNow(item.nextAt!);
+    await h.svc.tick();
+    h.sessions.get('s1')!.status = 'needs_you';
+    h.setNow(h.svc.list().items[0]!.nextAt!);
+    await h.svc.tick();
+    h.advance(3 * 86_400_000);
+    await h.svc.tick();
+    const held = h.svc.list().items[0]!;
+    expect(held.waitingChat).toBe(true);
+    expect(held.waitingRoom).toBeUndefined();
+    expect(dueSchedules([held], at(2026, 11, 23, 9, 0) + SCHEDULES.graceMs * 2)).toEqual([]);
+    h.sessions.get('s1')!.status = 'idle';
+    await h.svc.tick();
+    expect(h.sent).toHaveLength(2);
+    expect(h.svc.list().items[0]!.waitingChat).toBeUndefined();
+  });
+
+  it('a run whose chat waits for a limit reset ends, so later runs are not skipped', async () => {
+    const h = harness(undefined, { carryingOn: () => true, retrying: () => false });
+    const item = h.svc.save(draft());
+    h.setNow(item.nextAt!);
+    await h.svc.tick();
+    h.sessions.get('s1')!.status = 'error';
+    h.advance(86_400_000);
+    await h.svc.tick();
+    expect(h.created).toHaveLength(2);
+    expect(h.svc.list().runs.filter((r) => r.state === 'skipped')).toHaveLength(0);
   });
 });

@@ -45,6 +45,8 @@ interface Budget {
   skipped: string[];
   seen: number;
   capped: boolean;
+  /** A copy that is made again: what its branch or its kept files already hold is never written over. */
+  onlyMissing?: boolean;
 }
 
 async function patternsFrom(source: string, projectPath: string | undefined): Promise<readonly string[]> {
@@ -72,6 +74,7 @@ async function copyOne(source: string, dest: string, rel: string, budget: Budget
   const src = join(source, rel);
   const st = await kindOf(src);
   if (st !== 'file') return;
+  if (budget.onlyMissing && (await kindOf(join(dest, rel))) !== 'missing') return;
   let size = 0;
   try { size = (await lstat(src)).size; } catch { return; }
   if (size > budget.max - budget.used) { budget.skipped.push(rel); return; }
@@ -167,4 +170,11 @@ export async function seedCopy(git: SeedGit, source: string, dest: string, opts?
     ? W.seed.overCap(budget.skipped.length, byteText(budget.max), budget.skipped)
     : budget.capped ? W.seed.tooMany : null;
   return { copied: [...copied], warning };
+}
+
+/** ticket 1968: a copy made again gets the listed files (`.env`, the include file's lines) it does not have. Nothing else from the folder. */
+export async function seedIncluded(source: string, dest: string): Promise<void> {
+  const patterns = await patternsFrom(source, source);
+  const budget: Budget = { used: 0, max: W.seed.maxBytes, skipped: [], seen: 0, capped: false, onlyMissing: true };
+  await walkDir(source, dest, '', patterns, budget, new Set(), true, 0);
 }
