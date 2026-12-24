@@ -80,6 +80,7 @@ import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
+import { Admission } from './proc/admission.js';
 import { ResourceBudget, chatSlots, countedTabs, shouldWarnLowMemory, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
@@ -1079,8 +1080,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   copies.startSweep();
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const memoryItems = new MemoryItems(db, now);
+  // ticket 1919: one admission rule for the agents the app starts by itself. The person's own sends never ask it.
+  const admission = new Admission({
+    slots: () => lifecycle.maxLive(),
+    pressure: () => budget.current().pressure,
+    busy: () => sessions.liveChats().filter((c) => c.busy).map((c) => c.id),
+  });
+  const roomFor = (): number => admission.free();
   const orchestration = new OrchestrationService({
-    db, now, log,
+    db, now, log, roomFor,
     lab: () => ({ on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: workersCap(settings.get().workersAtOnce) }),
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
@@ -1123,7 +1131,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   orchestrationRef = orchestration;
   // Try N ways. Constructing it does nothing. A winner comes back through the same bring-in a worker uses.
   const compare = new CompareService({
-    db, now, log, root: paths.root, labs, projects,
+    db, now, log, root: paths.root, labs, projects, roomFor,
     copies: { bringIn: (id, lead) => copies!.bringIn(id, lead), remove: (id) => copies!.remove(id) },
     sessions: {
       create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
@@ -1401,7 +1409,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   supervisor.start();
   const schedules = new ScheduleService({
-    db, now, log,
+    db, now, log, roomFor,
     tryN: (projectId) => labs.allows(TRY_N_WAYS.labId, { projectId }),
     lead: () => labs.allows(ORCHESTRATION.labId),
     accounts: () => gateAccounts(),
@@ -1928,6 +1936,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('schedules', () => { schedules.start(); }, undefined);
+  admission.add(() => orchestration.runningChildren(ORCHESTRATION.machineMax).map((c) => c.sessionId));
+  admission.add(() => compare.runningAgents());
+  admission.add(() => schedules.runningAgents());
+  // Room can open with nothing of the queue's own finishing (the person's chat ends a turn, memory frees): look again now and then.
+  // (The worker queue has its own timer and schedules their own tick.)
+  const roomCheck = setInterval(() => { void compare.pump().catch((err: unknown) => log('try queue failed', err)); }, CHAT_PROCESSES.budget.refreshMs);
+  roomCheck.unref?.();
   phase('work list', () => { work.start(); }, undefined); // IDX-1587: seeds what is already true (no update for it), then looks again for Stuck on a timer
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll
@@ -2046,6 +2061,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         await subsystemE.dispose();
         await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
         childRegistry.stop();
+        clearInterval(roomCheck);
         budget.stop();
         await server.close();
         disk.stop();
