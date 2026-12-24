@@ -15,3 +15,15 @@ export function showDiskNotice(n: EventMap['disk.low'], open: () => void, now: n
   const c = DISK_SPACE.copy;
   toast({ title: c.title(n.freeBytes, n.level === 'very-low'), description: c.body(n.appBytes, n.parts), tone: 'warning', action: { label: c.open, onClick: open } });
 }
+
+const ARCHIVE_KEY = 'idx.archiveFullTold';
+
+/** ticket 1933: the chat-file copies stopped at their size limit: said once per limit, in the window in use. Nothing is deleted. */
+export function showArchiveFull(n: EventMap['usage.archiveFull'], open: () => void): void {
+  if (typeof document !== 'undefined' && !document.hasFocus()) return;
+  try {
+    if (localStorage.getItem(ARCHIVE_KEY) === String(n.capBytes)) return;
+    localStorage.setItem(ARCHIVE_KEY, String(n.capBytes));
+  } catch { return; }
+  toast({ title: n.line, tone: 'warning', action: { label: DISK_SPACE.copy.changeLimit, onClick: open } });
+}

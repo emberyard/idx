@@ -23,7 +23,7 @@ export const DISK_SPACE = {
   /** Top-level names in the data folder, in plain words. Anything else is "other files". */
   folders: {
     sandboxes: 'sandboxes', 'usage-archive': 'saved chat files', backups: 'backups', snapshots: 'undo snapshots',
-    screenshots: 'screenshots', worktrees: 'chat copies', 'idx.db': 'chats database', 'idx.db-wal': 'chats database',
+    screenshots: 'screenshots', 'chat-copies': 'chat copies', 'try-n-ways': 'chat copies', outputs: 'files your chats made', 'idx.db': 'chats database', 'idx.db-wal': 'chats database',
   } as Readonly<Record<string, string>>,
   otherFolder: 'other files',
   copy: {

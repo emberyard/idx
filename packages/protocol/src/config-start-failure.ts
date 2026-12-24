@@ -137,6 +137,8 @@ export const COPY_FAILURE = {
   unknown: 'git refused to make it',
   /** The first line of the failure, which `classifyStartFailure` reads as `no-copy`. */
   message: (why: string): string => `This chat's own copy of the project could not be made: ${why}.`,
+  /** ticket 1933: the line in the chat when its removed copy was made again. */
+  restoredNote: 'This chat\'s own copy of the project had been removed. It is back from its branch; installed packages may need installing again.',
   /** The line in the chat once the person chose the project folder for it. */
   inFolderNote: 'This chat works in the project folder, not in its own copy.',
 } as const;

@@ -1287,6 +1287,8 @@ export const SENDING = {
     /** IDX-839: a Stop from anywhere (phone, a chat's tools) is a real stop: what IDX held is not sent after it. */
     stopped: 'The reply was stopped before the agent read this message.',
     limit: 'A usage limit was reached before the agent read this message.',
+    /** ticket 1932: what IDX held is never sent by itself after the chat moved to its terminal. */
+    terminal: 'The chat moved to the terminal before the agent read this message.',
     /** ticket 1915: nothing proves it was read or not. */
     unsure: 'IDX closed and cannot tell whether the agent read this message.',
   },
@@ -1451,6 +1453,8 @@ export const CHAT_SYNC = {
     notClaude: (agent: string): string => `${agent} in a terminal cannot take messages from a phone. Return the chat to the chat view on the Mac, then send again.`,
   },
   composerPlaceholder: 'Continuing in terminal',
+  /** ticket 1932: Claude left its terminal tab (exit, crash) while a turn or a question was open. */
+  terminalStopped: 'Claude stopped in the terminal before it finished.',
   /** Marker copy (renderer): `Updated from terminal · N new messages`. */
   markerPrefix: 'Updated from terminal',
   /** agy keeps conversations encrypted (agy 1.3.3: conversations/<id>.pb, ~8 bits/byte), so only the change is known. */
@@ -7110,7 +7114,11 @@ export const CLAUDE_HOOKS = {
   // IDX-416: PermissionRequest / Elicitation are the CLI's own "about to ask you" events (earlier and surer than the Notification
   // that follows ~6 s later); PreToolUse says a tool is starting (a turn resumed after a prompt, a long tool). Verified against
   // https://code.claude.com/docs/en/hooks on 22 Oct 2026.
-  events: ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'Elicitation', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure'],
+  events: ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'Elicitation', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd'],
+  /** ticket 1932: events Claude Code does not run HTTP hooks for (command and mcp_tool only, docs read 24 Dec 2026): posted with curl instead. */
+  commandEvents: ['SessionStart'] as readonly string[],
+  /** ticket 1932: SessionEnd reasons after which the same CLI carries on (`/clear`, `/resume`). */
+  endStaysReasons: ['clear', 'resume'] as readonly string[],
   /** Claude Code waits on an HTTP hook: a dead host costs at most this per event. */
   timeoutSec: 2,
   /** A Stop event carries the whole last answer. */
@@ -7695,6 +7703,9 @@ export const QUOTE = {
   button: 'Quote',
   menuLabel: 'Selected text',
   menuQuote: 'Quote in message',
+  /** ticket 1933: after a search result, into the box of the chat the search was made from. */
+  back: 'Quote where you were',
+  noBox: 'That chat has no message box here',
   menuCopy: 'Copy',
   copied: 'selection',
   nothing: 'Select text in a reply first',
@@ -11467,10 +11478,13 @@ export const SEARCH = {
   debounceMs: 150,
   /** The palette says it is searching only when the host has not answered within this time. */
   searchingAfterMs: 200,
-  /** Opening a message hit highlights its row this long. */
-  revealHighlightMs: 2000,
-  /** Opening a hit loads at most this many older history pages to reach it. */
-  revealMaxPages: 50,
+  /** ticket 1933: opening a hit loads older history, this many messages at a time, at most `revealMaxPages` times, to reach it. */
+  revealPageSize: 500,
+  revealMaxPages: 80,
+  /** ticket 1933: at most this many matching lines of one chat in a result list, so one long chat cannot fill it. */
+  hitsPerChat: 2,
+  /** ticket 1933: words a dictated phrase carries that say nothing about what is wanted; a close match leaves them out. */
+  fillerWords: ['a', 'an', 'the', 'that', 'this', 'these', 'those', 'you', 'your', 'i', 'me', 'my', 'we', 'our', 'it', 'is', 'was', 'were', 'be', 'been', 'do', 'did', 'does', 'made', 'make', 'for', 'of', 'to', 'in', 'on', 'at', 'with', 'about', 'from', 'and', 'or', 'but', 'so', 'one', 'some', 'thing', 'where', 'what', 'which', 'who', 'when', 'how', 'can', 'could', 'would', 'should', 'had', 'has', 'have', 'there', 'then', 'please'],
   /**
    * IDX-700: the search index (SQLite FTS5 in the host database, never leaves the Mac). It holds user and assistant TEXT only
    * (never tool output), for every chat including archived ones, filled once in the background and then by database triggers.
@@ -11513,7 +11527,12 @@ export const SEARCH = {
      * IDX-1497: what a search matches, in plain words (read from `matchExpression` and the index above: every word, any order, the last
      * word also as the start of a word, case and accents ignored; past chats from other apps match any of the words). Shown while typing.
      */
-    howItMatches: 'Finds messages and replies that have all your words, in any order. The last word can be the start of a word.',
+    howItMatches: 'Finds messages and replies that have all your words, in any order. The last word can be the start of a word. If none have them all, close matches are shown.',
+    /** ticket 1933: on a row that has only some of the words. */
+    closeMatch: 'Close match',
+    /** ticket 1933: a result whose message could not be loaded. */
+    notReached: 'That message is too far back to jump to',
+    notReachedHint: 'The chat is open. Copy the chat as Markdown to read the old part.',
     /** IDX-1497: what is never searched (said where a search finds nothing). */
     notSearched: 'Not searched: what tools printed, such as command output and file contents.',
     noTerm: 'Add a word to search for.',
@@ -11548,6 +11567,20 @@ export function matchExpression(text: string): string | null {
   const words = text.match(/[\p{L}\p{N}_]+/gu);
   if (!words || words.length === 0) return null;
   return words.map((w, i) => `"${w}"${i === words.length - 1 ? '*' : ''}`).join(' ');
+}
+
+/**
+ * ticket 1933: the second try when no message has every word. Filler words are left out and, with three or more words left, one of them may
+ * be missing. Null when that would ask the same question as `matchExpression`, or there is nothing left to ask.
+ */
+export function looseMatchExpression(text: string): string | null {
+  const all = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const filler = new Set<string>(SEARCH.fillerWords);
+  const words = all.filter((w) => !filler.has(w.toLowerCase())).slice(0, 8);
+  if (words.length === 0 || (words.length < 3 && words.length === all.length)) return null;
+  const quoted = words.map((w) => `"${w}"*`);
+  if (words.length < 3) return quoted.join(' ');
+  return quoted.map((_, skip) => `(${quoted.filter((__, i) => i !== skip).join(' ')})`).join(' OR ');
 }
 
 
@@ -12811,7 +12844,7 @@ export const REWIND = {
 /**
  * IDX-625 P1: turn snapshots. A private git store per project in IDX's data folder (`GIT_DIR` there, `GIT_WORK_TREE` = the
  * project folder), so nothing is written into the folder. A snapshot is taken when a turn starts and ends (every CLI), and
- * before IDX itself changes files (Diff revert, Rewind, a restore, a sandbox delete). Files over `maxFileBytes`, `.env`
+ * before IDX itself changes files (Diff revert, Rewind, a restore). Files over `maxFileBytes`, `.env`
  * files and the folder's own gitignored files are left out. Behind Settings ▸ Chats ▸ Beta features ▸ Turn snapshots (`labId`).
  */
 export const SNAPSHOTS = {
@@ -15195,7 +15228,7 @@ export const DANGER_DIALOGS = {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
-    deleteLost: () => `The sandbox's folder below is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    deleteLost: () => `The sandbox's folder below goes to the Mac's Trash, where you can get it back until you empty it. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
     removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
