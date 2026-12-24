@@ -50,6 +50,16 @@ export function hitLine(h: SessionSearchHit): { text: string; marks: ReadonlyArr
   return { text: `${lead}${h.snippet}`, marks: marks.map(([at, n]) => [at + lead.length, n] as const) };
 }
 
+/** The one smart-title summary row of a chat in the search index: it is no message, so there is no place in the chat to jump to. */
+export const isSummaryHit = (h: Pick<SessionSearchHit, 'messageId'>): boolean => h.messageId.startsWith('smart:');
+
+/** Every word typed is in the chat's name: the person is opening the chat, not looking for a line in it. It opens where they left it. */
+export function titleHas(query: string, title: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const t = title.toLowerCase();
+  return words.length > 0 && words.every((w) => t.includes(w));
+}
+
 /** A row is one line, so the text before the first marked word is shortened until the word shows. Pure. */
 function fromMatch(line: { text: string; marks: ReadonlyArray<readonly [number, number]> }): { text: string; marks: ReadonlyArray<readonly [number, number]> } {
   const cut = (line.marks[0]?.[0] ?? 0) - ALL_CHATS.matchLeadChars;
@@ -66,7 +76,9 @@ export function withMatches(items: readonly AllChatItem[], hits: readonly Sessio
   for (const h of hits) {
     if (h.memoryId || h.outputId || h.source === 'memory' || h.source === 'output') continue;
     const id = h.outside ? `outside:${h.outside.nativeId}` : h.past ? `outside:${h.past.id}` : h.sessionId;
-    if (!found.has(id)) found.set(id, h);
+    const had = found.get(id);
+    // A line that was really said beats the summary row: it is the one a jump can reach.
+    if (!had || (isSummaryHit(had) && !isSummaryHit(h))) found.set(id, h);
   }
   const out = items.map((c) => {
     // A chat with no project archived as a whole is one row for all its chats.

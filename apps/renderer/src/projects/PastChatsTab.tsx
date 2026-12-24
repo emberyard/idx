@@ -150,15 +150,15 @@ function FolderGroup({ group, now, projects, projectByFolder, onResume, onRead, 
  * never changes a CLI's files. Resume follows the reader's rules: a chat held here opens, a Claude/Gemini/Grok/Cursor chat in a project is imported there,
  * one in a folder that is not a project adds the folder first, and a Codex chat is read-only (said on its row; there is no Resume).
  */
-export function PastChatsTab() {
+export function PastChatsTab({ initialQuery = '', onQueryChange }: { initialQuery?: string; onQueryChange?(words: string): void }) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
   const projects = useIdx((s) => s.projects);
   const now = useNow(RECALL.page.clockMs);
   const [status, setStatus] = useState<RecallStatus | null>(null);
-  const [query, setQuery] = useState('');
-  const [typed, setTyped] = useState('');
+  const [query, setQuery] = useState(initialQuery.trim());
+  const [typed, setTyped] = useState(initialQuery);
   const [cli, setCli] = useState<CliFilter>('all');
   const [folder, setFolder] = useState<{ path: string; name: string; exact?: boolean } | null>(null);
   const [view, setViewState] = useState<View>(readView);
@@ -175,6 +175,8 @@ export function PastChatsTab() {
   const byFolder = useMemo(() => projectsByFolder(projects), [projects]);
 
   useEffect(() => { const t = setTimeout(() => setQuery(typed.trim()), P.debounceMs); return () => clearTimeout(t); }, [typed]);
+  // The words are the page's: they stay when the tab changes or the page is left.
+  useEffect(() => { onQueryChange?.(typed); }, [typed, onQueryChange]);
 
   const refreshStatus = useCallback(() => client.call('recall.status', {}).then(setStatus, () => undefined), [client]);
   useEffect(() => { void refreshStatus(); }, [refreshStatus]);

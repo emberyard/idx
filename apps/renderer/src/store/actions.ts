@@ -38,6 +38,7 @@ import { markAnsweredHere, unmarkAnsweredHere } from './answeredHere';
 import { clearTyped, typedId } from './typedDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
+import { isSummaryHit } from '../browse/allChats';
 import { loadMessages, loadSessions, loadUntilMessage, profilesPatch } from './hydrate';
 import { agentOf, bypassConfirmed, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryChips, chipsOf, type DraftChips } from './draftCarry';
@@ -2523,6 +2524,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (get().columnFit !== fit) set({ columnFit: fit });
     },
     async revealMessage({ projectId, sessionId, messageId, ts, term }) {
+      // A hit on the chat's summary row is no message: the chat opens as it was, with no "too far back" warning.
+      if (isSummaryHit({ messageId })) return api.openChat(projectId, sessionId);
       if (!knownLive(projectId, sessionId) && (await readIfArchived({ projectId, sessionId, messageId, ts }))) return;
       // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
       const popped = poppedSession(get(), projectId, sessionId);

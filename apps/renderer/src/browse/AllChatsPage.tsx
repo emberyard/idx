@@ -25,7 +25,9 @@ import { useTryHideRev } from '../compare/tryHide';
 import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { PastChatsTab } from '../projects/PastChatsTab';
 import { ChatRowMenu } from './RowMenus';
-import { type AllChatItem, filterCounts, liveItems, listChats, plainPreview, toArchivedItem, toOutsideItem, withMatches } from './allChats';
+import { type AllChatItem, filterCounts, liveItems, listChats, plainPreview, titleHas, toArchivedItem, toOutsideItem, withMatches } from './allChats';
+import { fullTitle } from '../palette/palette';
+import type { IdxStore } from '../store/store';
 import { outsideCount, useOutsideIndexLoaded } from './outside';
 import { dayLines, firstChat, stepChat, type ListLine } from './dayLines';
 
@@ -59,6 +61,12 @@ function useOutsideChats(path: string | null, on: boolean): { items: AllChatItem
 }
 
 const NO_ENTRIES: readonly ArchiveEntry[] = [];
+
+const canPick = (c: AllChatItem): boolean => !c.archived?.viaProject;
+
+/** What the page showed when it was last left, per window: coming back (without new words or a filter) shows the same. */
+interface Kept { scope: string; query: string; filter: AllChatsFilter; activeId: string | null }
+const keptPages = new WeakMap<IdxStore, Kept>();
 
 /**
  * ticket 1941: the words typed, searched in what was said: the message search of ⌘K (`session.search`), asked after a short pause. ticket 1946: an
@@ -197,12 +205,16 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const waitingList = useWaitingChats();
   const waitingKey = waitingList.map((w) => w.sessionId).join('\n');
   const waiting = useMemo(() => new Set(waitingKey ? waitingKey.split('\n') : []), [waitingKey]);
+  const store = useIdxStore();
   const startQuery = useIdx((s) => s.chatsStartQuery);
-  const [query, setQuery] = useState(startQuery);
   const startFilter = useIdx((s) => s.chatsStartFilter);
-  const [filter, setFilter] = useState<AllChatsFilter>(startFilter ?? 'all');
+  const scopeKey = `${projectId ?? ''}:${noProject}`;
+  const [kept] = useState(() => { const k = keptPages.get(store); return !startQuery && startFilter === null && k?.scope === scopeKey ? k : null; });
+  const [query, setQuery] = useState(kept?.query ?? startQuery);
+  const [filter, setFilter] = useState<AllChatsFilter>(kept?.filter ?? startFilter ?? 'all');
   // ticket 1923: the highlight is a chat, not a row number, and no chat changes place under the pointer while agents write.
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(kept?.activeId ?? null);
+  keptPages.set(store, { scope: scopeKey, query, filter, activeId });
   const listEl = useRef<HTMLDivElement>(null);
   const held = useSidebarHold(listEl);
   const sortedAt = useRef(new Map<string, number>());
@@ -233,6 +245,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   // ticket 1946: archived chats are part of the list, after all the others.
   const archiveData = useArchive();
   const archive = archiveData.data?.entries ?? NO_ENTRIES;
+  const inArchived = archiveData.data?.inArchivedProjects ?? NO_ENTRIES;
   const idleDays = archiveData.data?.idleDays ?? 0;
   const only = useMemo(() => (noProject ? [
     ...Object.values(projects).filter((p) => isQuickChat(p)).map((p) => p.id),
@@ -241,10 +254,10 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const search = useMessageHits(query, scopeId, only);
   const archivedRows = useMemo(() => {
     const listed = new Set(live.map((c) => c.id));
-    return archive
+    return [...archive, ...inArchived]
       .filter((e) => (e.kind === 'session' || e.group === 'Chats') && !listed.has(e.id) && (scopeId === null || e.projectId === scopeId) && (!only || only.includes(e.projectId)))
       .map((e) => toArchivedItem(e, profiles, idleDays));
-  }, [archive, live, scopeId, only, profiles, idleDays]);
+  }, [archive, inArchived, live, scopeId, only, profiles, idleDays]);
   const searched = useMemo(() => {
     const rows = [...all, ...archivedRows];
     return search.hits.length === 0 ? rows : withMatches(rows, search.hits, projects, !noProject);
@@ -259,6 +272,13 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const linesRef = useRef(lines);
   linesRef.current = lines;
   const select = useCallback((i: number): void => { const l = linesRef.current[i]; if (l?.t === 'chat') setActiveId(l.c.id); }, []);
+  // Back on the page: bring the kept row into view, once it is listed (message hits and archived chats arrive a moment later).
+  const toShow = useRef(kept?.activeId ?? null);
+  useEffect(() => {
+    if (!toShow.current || toShow.current !== activeId || found < 0) return;
+    toShow.current = null;
+    handle.current?.scrollToIndex(found);
+  }, [found, activeId]);
 
   const ops = useArchiveOps();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -274,14 +294,19 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const pick = useCallback((c: AllChatItem) => setPicked((p) => { const n = new Set(p); if (!n.delete(c.id)) n.add(c.id); return n; }), []);
   // Only what is on screen is ever restored: a pick the words no longer show is not counted.
   const picking = filter === 'archived';
-  const chosen = picking ? list.filter((c) => picked.has(c.id)) : [];
-  const allPicked = list.length > 0 && chosen.length === list.length;
+  // ticket 1973: a chat that is out of sight only because its project is archived is restored one at a time: it brings the whole project back.
+  const pickable = picking ? list.filter(canPick) : [];
+  const chosen = pickable.filter((c) => picked.has(c.id));
+  const allPicked = pickable.length > 0 && chosen.length === pickable.length;
 
   const open = useCallback((idx: number) => {
     const line = lines[idx];
     if (!line || line.t !== 'chat') return;
     const c = line.c;
-    const h = c.match?.hit;
+    const last = keptPages.get(store);
+    if (last) keptPages.set(store, { ...last, activeId: c.id });
+    // A chat named by the words opens where it was left; only words that are not in its name jump to the line.
+    const h = c.match && (c.kind === 'outside' || !titleHas(query, fullTitle(c.title, c.session?.preview))) ? c.match.hit : undefined;
     // ticket 1946: an archived chat is read, never restored by looking at it.
     if (c.archived) { void (h && c.session && !h.messageId.startsWith('past:') ? actions.revealMessage({ projectId: c.archived.projectId, sessionId: c.session.id, messageId: h.messageId, ts: h.ts }) : actions.openChat(c.archived.projectId, c.session?.id)); return; }
     // ticket 1941: a chat found by what was said opens at that message, like ⌘K.
@@ -290,7 +315,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
     if (h && c.project && !h.messageId.startsWith('past:')) { void actions.revealMessage({ projectId: c.project.id, sessionId: c.id, messageId: h.messageId, ts: h.ts, term: query.trim() }); return; }
     if (c.hit) { openPastChat(c.hit.id, c.hit.seq, ''); return; }
     if (c.project) void actions.openChat(c.project.id, c.id);
-  }, [lines, actions, query]);
+  }, [lines, actions, query, store]);
   const move = useCallback((i: number) => { select(i); handle.current?.scrollToIndex(i); }, [select]);
   const hover = select;
 
@@ -332,13 +357,13 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
       </div>
       {saved ? null : index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>
         : outsideOn && (outside.loading && outside.items.length === 0) ? <p role="status" className="type-caption text-muted-foreground">{C.outsideLoading}</p> : null}
-      {picking && list.length > 0 ? (
+      {pickable.length > 0 ? (
         <div className="flex items-center gap-3 px-3" data-testid="all-chats-bulk">
-          <label className="flex items-center gap-1.5 type-meta text-muted-foreground"><Check checked={allPicked} aria-label={C.selectAll} onChange={() => setPicked(allPicked ? new Set() : new Set(list.map((c) => c.id)))} />{C.selectAll}</label>
+          <label className="flex items-center gap-1.5 type-meta text-muted-foreground"><Check checked={allPicked} aria-label={C.selectAll} onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((c) => c.id)))} />{C.selectAll}</label>
           {chosen.length > 0 ? <Button size="sm" variant="secondary" disabled={restoring} onClick={() => void restore(chosen)}>{C.restoreSelected(chosen.length)}</Button> : null}
         </div>
       ) : null}
-      {saved ? <PastChatsTab /> : <div className="flex min-h-0 min-w-0 flex-1 gap-5">
+      {saved ? <PastChatsTab initialQuery={query} onQueryChange={setQuery} /> : <div className="flex min-h-0 min-w-0 flex-1 gap-5">
       <div ref={listEl} className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
         <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-3 type-caption text-muted-foreground">
           <span className="w-4 shrink-0" /><span className="w-5 shrink-0" />
@@ -358,7 +383,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
                 <Truncate text={l.title} className="type-ui font-medium text-foreground" />
                 <span className="shrink-0 type-meta text-muted-foreground">{C.groupCount(l.count)}</span>
               </div>
-            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} showProject={scopeId === null && !noProject} onRestore={restoreOne} restoring={restoring} picked={picking ? picked.has(l.c.id) : null} onPick={pick} />} />
+            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} showProject={scopeId === null && !noProject} onRestore={restoreOne} restoring={restoring} picked={picking && canPick(l.c) ? picked.has(l.c.id) : null} onPick={pick} />} />
         )}
         <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>

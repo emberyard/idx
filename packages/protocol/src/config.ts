@@ -6107,6 +6107,8 @@ export const ARCHIVE_PAGE = {
   deletedProject: (name: string) => `${name} · deleted project`,
   chatsKept: 'Its chats are kept. All chats lists them with the archived ones.',
   restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
+  /** ticket 1973: restoring a chat of an archived project. */
+  projectsBack: (names: readonly string[]) => (names.length === 1 ? `The project ${names[0]} came back too.` : `These projects came back too: ${names.join(', ')}.`),
 } as const;
 
 export const LIST_CAPS = {

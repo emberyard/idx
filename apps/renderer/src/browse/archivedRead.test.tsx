@@ -40,7 +40,7 @@ describe('ticket 1946 archived chats are read, never restored', () => {
     const open = makeSession({ id: 'c1', projectId: 'p1', title: 'Live chat' });
     const { user, store } = renderWithIdx(<AllChatsPage />, { client, state: { recentLoad: { status: 'ready', error: null }, projects: { p1: live }, sessions: { c1: open }, chatsStartFilter: null } });
     const list = () => screen.getByRole('listbox', { name: 'All chats' });
-    await waitFor(() => expect([...list().querySelectorAll('[data-all-chat]')].map((e) => e.getAttribute('data-all-chat'))).toEqual(['c1', 'a1']));
+    await waitFor(() => expect([...list().querySelectorAll('[data-all-chat]')].map((e) => e.getAttribute('data-all-chat'))).toEqual(['c1', 'a1', 'a2']));
     const row = list().querySelector<HTMLElement>('[data-all-chat="a1"]')!;
     expect(row).toHaveTextContent('Archived');
     await user.type(screen.getByRole('searchbox'), 'quokka');
