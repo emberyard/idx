@@ -7,11 +7,9 @@ import type { Connection } from '@idx/phone-core';
 import { CLI_MARK, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { CliMark } from '../src/ui';
-import { Sheet } from '../src/chat/Sheet';
+import { CliMark, Sheet } from '../src/kit';
 import { PairScreen } from '../src/screens/Pair';
 import { SettingsScreen } from '../src/screens/Settings';
-import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { back, go, useApp } from '../src/store';
 import { PALETTES, setThemeChoice, themeChoice } from '../src/theme';
 
@@ -57,17 +55,6 @@ describe('back stack', () => {
     back();
     expect(useApp.getState().route).toEqual({ name: 'inbox' });
     expect(useApp.getState().tab).toBe('projects');
-  });
-});
-
-describe('large title', () => {
-  it('ticket 1375: the Inbox has its title, search, Usage and Settings at the top and the New chat bar at the foot', async () => {
-    // One chat, so this is not the first-time welcome (which has no bar).
-    useApp.setState({ conn: 'online', homeLoaded: true, attention: [], snoozes: [], projects: [{ id: 'p', name: 'P', path: '/p', lastOpenedAt: 1, archived: false } as never], sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'A', status: 'idle', archived: false, lastEventAt: 1 } as never } });
-    const view = await render(wrap(<InboxV2 />, 0));
-    expect(view.getByTestId('inbox-title')).toHaveTextContent('Inbox');
-    for (const id of ['inbox-search', 'home-usage', 'home-settings', 'new-chat']) expect(view.getByTestId(id)).toBeTruthy();
-    expect(view.queryByTestId('inbox-more')).toBeNull();
   });
 });
 

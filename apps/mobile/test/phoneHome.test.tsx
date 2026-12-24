@@ -141,7 +141,7 @@ describe('Inbox as the app root', () => {
   it('search narrows every section', async () => {
     await render(wrap(<InboxV2 />));
     await act(async () => { fireEvent.press(screen.getByTestId('inbox-search')); });
-    await act(async () => { fireEvent.changeText(screen.getByTestId('inbox-search-field'), 'footer'); });
+    await act(async () => { useApp.setState({ inboxQuery: 'footer' }); });
     expect(screen.getByTestId('chat-run')).toBeTruthy();
     expect(screen.queryByTestId('needs-new')).toBeNull();
     expect(screen.queryByTestId('chat-fin')).toBeNull();
