@@ -113,7 +113,7 @@ describe('a usage limit continues the work', () => {
     expect(blob(env, s.id)).not.toContain('echo:');
   });
 
-  it('lets the second chat ask when the first already took the only fallback account', async () => {
+  it('moves every chat that hit the same reset onto the fallback account', async () => {
     const box: { steps: LimitStep[] } = { steps: [] };
     const env = open({ limitSettings: () => ({ limitContinueMode: 'auto', limitFallbackByProject: { [env.projectId]: box.steps } }) });
     const work = await env.profiles.create('claude-subscription', 'Work');
@@ -124,9 +124,7 @@ describe('a usage limit continues the work', () => {
     await env.sessions.send(b.id, { text: '!limit claude' });
     await env.limitContinue!.flush();
     expect(env.sessions.get(a.id).profileId).toBe(work.id);
-    expect(env.sessions.get(b.id).profileId).toBe('personal');
-    expect(titles(env, b.id)).toContain(LIMIT_CONTINUE_COPY.claimed('Work'));
-    expect(titles(env, b.id)).toContain(LIMIT_CONTINUE_COPY.waitingForYou);
+    expect(env.sessions.get(b.id).profileId).toBe(work.id);
   });
 
   it('says a tool was still running and still continues', async () => {
@@ -174,7 +172,7 @@ describe('a usage limit continues the work', () => {
     await env.limitContinue!.flush();
     expect(env.sessions.get(s.id).profileId).toBe('personal');
     expect(titles(env, s.id)).toContain(LIMIT_CONTINUE_COPY.unattended);
-    expect(titles(env, s.id)).toContain(LIMIT_CONTINUE_COPY.waitingForYou);
+    expect(titles(env, s.id).join('\n')).toMatch(/Waiting until/);
   });
 
   it('does not switch or wait for extra usage', async () => {
