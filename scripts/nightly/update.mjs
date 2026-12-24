@@ -135,7 +135,7 @@ function usage(sha) {
   if (a.focused) return { running: true, busy: true, why: 'a Nightly window is in front' };
   const idle = Date.now() - a.lastFocusedAt;
   if (idle < IDLE_MS) return { running: true, busy: true, why: `Nightly was in front ${Math.round(idle / 1000)} s ago` };
-  return { running: true, busy: false, why: `Nightly is open but idle for ${Math.round(idle / 60_000)} min with nothing running` };
+  return { running: true, busy: false, why: `Nightly is open but idle for ${Math.round(idle / 60_000)} min with ${a.chats > 0 || a.jobs > 0 ? 'its running chats staying up through the update' : 'nothing running'}` };
 }
 /** U-5: the Apple-event quit and whether macOS delivered it (a denied Automation permission or a timeout is its own reason). */
 function requestQuit() {

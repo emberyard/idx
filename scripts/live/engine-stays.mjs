@@ -10,7 +10,7 @@
 //      nothing marked interrupted, and a next message reaches the same agent process.
 //   D  a real quit with nothing running leaves no engine and no agent.
 //   E  left running with no app, the engine ends by itself after the last work is done.
-// An unpackaged run has no app bundle to replace, so the copy of the app and the swap are not covered here (docs/design/engine-stays.md says how they were proven).
+// An unpackaged run has no app bundle to replace, so the copy of the app and the swap are not covered here (docs/design/engine-stays.md, "How it was proven").
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';

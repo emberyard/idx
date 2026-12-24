@@ -45,5 +45,9 @@ If the copy fails, the engine runs from the app and stops with it, as today.
 - Nightly update or restart: if the builds fit, the chats keep running and nothing is asked. The updater may then swap while chats work. It still never swaps while a window is in front.
 - Always stops the engine: roll back, bring my data over, restore a backup, and the stable updater (it cannot see the new build's message shape before installing).
 
+## How it was proven
+- `pnpm live:enginestays` (13 checks, unpackaged): quit and reopen mid-turn, same engine, one agent start, one prompt, one reply.
+- By hand with two packaged builds in a scratch home folder, and the real update script with only its git, quit and open steps replaced (24 Dec): a build that does not fit waited for the chat; one that fits was swapped in mid-turn with no question; the new app used the same engine; the turn ended once; the older engine was then replaced and its copy removed.
+
 ## Turning it off
 The switch acts on the next quit: an engine already running from a copy is stopped by it. Off is the command, the pipes and the quit of before.
