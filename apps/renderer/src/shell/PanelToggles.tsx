@@ -1,6 +1,6 @@
 import { CHAT_INFO, keysFor, PANEL_MENU, TOP_BAR } from '#config';
 import { useChatRoster } from '../agentruns/useRoster';
-import { Bot, ClipboardList, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, PanelRight, Server, SquareTerminal } from 'lucide-react';
+import { Bot, ClipboardList, FolderTree, Globe, ListChecks, type LucideIcon, PanelRight, Server, SquareTerminal } from 'lucide-react';
 import { useActions, useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
@@ -20,7 +20,7 @@ import { useMasterHere } from '../master/useMaster';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, files: FolderTree, browser: Globe, terminal: SquareTerminal };
-const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab | 'diff', string>;
+const KEY = { info: 'panel.info', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
 
 /** ticket 1570: the width of the header this group sits in, by layout (not a window breakpoint): words from `TOP_BAR.panelLabelsFrom`; unknown reads as roomy. */
 function useHeaderWidth(ref: React.RefObject<HTMLElement | null>): number | null {
@@ -39,7 +39,7 @@ function useHeaderWidth(ref: React.RefObject<HTMLElement | null>): number | null
 }
 
 /**
- * ticket 1600: the panels the four named buttons do not cover (Changes, Work, the coordinator's work list in a narrow window, This Mac), as rows of
+ * ticket 1600: the panels the four named buttons do not cover (Work, the coordinator's work list in a narrow window, This Mac), as rows of
  * the chat's ... menu under its Panels group. The separate More button is gone; this is the one place those panels are opened from the header.
  */
 export function usePanelMenu(): { entries(): MenuEntry[] } {
@@ -60,11 +60,11 @@ export function usePanelMenu(): { entries(): MenuEntry[] } {
   const setHostOpen = useHostUi((s) => s.setOpen);
   const toggle = (t: string, on: boolean): void => { if (on) panes.close(t as never); else panes.open(t as never); };
   const on = (t: string): boolean => open && hasPane(panes.layout, t as never);
-  const entry = (t: 'diff' | 'agents' | 'work', icon: LucideIcon, onSelect: () => void, lit: boolean): MenuEntry => (
-    { kind: 'item', id: `more-${t}`, label: t === 'agents' ? CHAT_INFO.tabs.work : PANEL_MENU.tabLabel[t], description: TOP_BAR.panelMore.what[t] ?? '', icon, checked: lit, ...(t === 'diff' ? { keys: keysFor(KEY.diff) } : {}), onSelect });
+  const entry = (t: 'agents' | 'work', icon: LucideIcon, onSelect: () => void, lit: boolean): MenuEntry => (
+    { kind: 'item', id: `more-${t}`, label: t === 'agents' ? CHAT_INFO.tabs.work : PANEL_MENU.tabLabel[t], description: TOP_BAR.panelMore.what[t] ?? '', icon, checked: lit, onSelect });
   const workOpen = open && hasPane(panes.layout, 'info') && useInfoTab.getState().tab === 'work';
   const entries = (): MenuEntry[] => {
-    const list: MenuEntry[] = [entry('diff', FileDiff, () => toggle('diff', on('diff')), on('diff'))];
+    const list: MenuEntry[] = [];
     // The Agents panel is the Work tab now: the same list, opened in Details.
     if (counts.total > 0 && chat) list.push(entry('agents', Bot, () => openWork(actions, chat), workOpen));
     if (master.master && !master.draft && width < MASTER_CHAT.master.panel.minWindow) list.push(entry('work', ClipboardList, () => toggle('work', on('work')), on('work')));
@@ -76,7 +76,7 @@ export function usePanelMenu(): { entries(): MenuEntry[] } {
 
 /**
  * ticket 1259 / ticket 1570: what you can open beside the chat, named. Four buttons (`TOP_BAR.panelToggles`) with a word each while the header is wide
- * (an icon with the name on hover when it is narrow), each opens its pane or closes it when it is open. ticket 1600: the rest (Changes, Work, This Mac)
+ * (an icon with the name on hover when it is narrow), each opens its pane or closes it when it is open. ticket 1600: the rest (Work, This Mac)
  * are the Panels group of the chat's ... menu (`usePanelMenu`); there is no second menu here. Needs you is the only count: an amber dot before the word and the count in normal text on Details. The
  * Agents running count is not shown in the header.
  */

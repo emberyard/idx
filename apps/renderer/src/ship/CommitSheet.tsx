@@ -1,6 +1,5 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { CommitPlan, CommitPlanFile, SecretFinding } from '@idx/protocol/schemas';
-import { CircleAlert, ShieldAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -13,6 +12,7 @@ import { once, useReleaseOnce } from './useOnce';
 import { branchSlug } from './model';
 import { AutoText } from './AutoText';
 import { DiffCounts } from './DiffCounts';
+import { ErrorIcon, RiskIcon } from '../ui/icons';
 
 const S = REVIEW.copy.sheet;
 
@@ -26,7 +26,7 @@ function Tags({ f, secret }: { f: CommitPlanFile; secret: boolean }) {
   if (f.untracked) t.push(REVIEW.copy.untracked);
   return (
     <>
-      {secret ? <span data-testid="commit-secret-mark" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-danger-text"><CircleAlert aria-hidden className="size-icon-sm" />{S.secretWord}</span> : null}
+      {secret ? <span data-testid="commit-secret-mark" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-danger-text"><ErrorIcon aria-hidden className="size-icon-sm" />{S.secretWord}</span> : null}
       {t.length > 0 ? <span data-testid="commit-tag" className="min-w-0 max-w-[40%] truncate font-sans type-caption text-muted-foreground">{t.join(' · ')}</span> : null}
     </>
   );
@@ -133,7 +133,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
         <h3 className="card-title">{SHIP_UI.commitSheet}</h3>
         <Tooltip bare label={branchLine}>
         <span data-testid="commit-branch-line" data-protected={protectedBranch || undefined} className={cn('inline-flex min-w-0 items-center gap-1 type-meta', protectedBranch ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-          {protectedBranch ? <ShieldAlert aria-hidden className="size-icon-sm shrink-0" /> : null}<span className="truncate">{branchLine}</span>
+          {protectedBranch ? <RiskIcon aria-hidden className="size-icon-sm shrink-0" /> : null}<span className="truncate">{branchLine}</span>
         </span>
         </Tooltip>
       </div>
@@ -180,7 +180,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
 
       {findings.length > 0 ? (
         <div data-testid="commit-secrets" role="alert" className="rounded-md bg-danger-surface p-3">
-          <p className="flex items-center gap-1.5 text-sm font-medium text-danger-text"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{S.secretsTitle}</p>
+          <p className="flex items-center gap-1.5 text-sm font-medium text-danger-text"><ErrorIcon aria-hidden className="size-icon-sm shrink-0" />{S.secretsTitle}</p>
           <ul className="mt-1 flex flex-col gap-0.5 type-code text-foreground">
             {findings.map((f, i) => <li key={`${f.path}:${f.line}:${i}`} data-testid="commit-secret">{S.secretLine(f.path, f.line, f.kind, f.match)}</li>)}
           </ul>

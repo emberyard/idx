@@ -67,7 +67,7 @@ function Line({ testId, session, extra, children, className }: { testId: string;
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
-export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, open, onToggle }: { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; open: boolean; onToggle(): void }) {
+export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, open, primary = false, onToggle }: { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; open: boolean; /** ticket 1938: the page's one filled button (the keyboard row, else the first). */ primary?: boolean; onToggle(): void }) {
   const actions = useActions();
   const project = useIdx((s) => s.projects[entry.projectId]);
   const root = useRef<HTMLLIElement>(null);
@@ -85,7 +85,7 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
           <Tooltip bare label={new Date(entry.since).toLocaleString()}><time data-testid="row-age" dateTime={new Date(entry.since).toISOString()}>{formatAge(Math.max(0, now - entry.since))}</time></Tooltip>
         </Cell>
         <span className="flex items-center justify-end gap-2">
-          {kind === 'quiet' || kind === 'unsent' ? <StallActions entry={entry} /> : <Button size="sm" variant={open ? 'secondary' : 'primary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : L.answer}</Button>}
+          {kind === 'quiet' || kind === 'unsent' ? <StallActions entry={entry} /> : <Button size="sm" variant={primary && !open ? 'primary' : 'secondary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : L.answer}</Button>}
           <Button size="sm" variant="secondary" data-testid="home-open" onClick={() => void actions.openChat(entry.projectId, entry.sessionId)}>{L.open}</Button>
         </span>
       </Line>

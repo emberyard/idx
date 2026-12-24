@@ -1,3 +1,4 @@
+import { paneKey, useFilesView } from '../panes/paneStore';
 import { DETAILS } from '#config';
 import { useCallback } from 'react';
 import type { Actions } from '../store/actions';
@@ -55,7 +56,9 @@ export function useDetails(chat: string | null) {
   const actions = useActions();
   const store = useIdxStore();
   const details = useChatDetails(chat);
-  const showing = useIdx((s) => s.rightPanel.open && s.rightPanel.tab === 'details');
+  const onFiles = useIdx((s) => s.rightPanel.open && s.rightPanel.tab === 'files');
+  const view = useFilesView(useIdx(paneKey));
+  const showing = onFiles && view === 'opened';
 
   const open = useCallback((ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse') => {
     if (!chat) return;

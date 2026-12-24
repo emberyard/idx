@@ -462,7 +462,7 @@ export const chatAgentsMap = (items: readonly ChatAgentProc[]): Record<string, C
 
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
-  const openActive = (): void => set((s) => ({ view: 'chats', chatsFor: null, chatsNoProject: false, chatsStartFilter: 'needsYou', chatsOpened: s.chatsOpened + 1 }));
+  const openActive = (): void => set((s) => ({ view: 'chats', chatsFor: null, chatsNoProject: false, chatsStartFilter: null, chatsStartQuery: '', chatsOpened: s.chatsOpened + 1 }));
   foldMemory.sweep();
   detailsMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.

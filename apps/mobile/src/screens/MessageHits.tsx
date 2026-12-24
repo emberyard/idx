@@ -26,8 +26,8 @@ export function chatHits(hits: readonly SessionSearchHit[]): SessionSearchHit[] 
   return [...seen.values()];
 }
 
-/** IDX-1817 N11: message-text search on Chats, asked of the Mac (`session.search`) after a short pause. Titles still match on the phone; `skip` = the chats already listed by name. */
-export function MessageHits({ conn, query, skip = [] }: { conn?: Connection | undefined; query: string; skip?: readonly string[] }) {
+/** IDX-1817 N11: message-text search on Chats, asked of the Mac (`session.search`) after a short pause. Titles still match on the phone; a chat listed by name (`named`) still gets its hit, which opens at that message. */
+export function MessageHits({ conn, query, named = false }: { conn?: Connection | undefined; query: string; named?: boolean }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
   const sessions = useApp((x) => x.sessions);
@@ -40,7 +40,7 @@ export function MessageHits({ conn, query, skip = [] }: { conn?: Connection | un
     return () => { live = false; clearTimeout(t); };
   }, [conn, online, q]);
   const done = res && res.q === q ? res.r : null;
-  const rows = done?.ok ? chatHits(done.hits).filter((h) => !skip.includes(h.sessionId)) : [];
+  const rows = done?.ok ? chatHits(done.hits) : [];
   // Ticket 1920: a hit in a chat the list does not hold is in an archived one: the Mac is asked for those once.
   const [others, setOthers] = useState<Readonly<Record<string, Session>>>({});
   const missing = rows.some((h) => !h.past && !sessions[h.sessionId] && !others[h.sessionId]);
@@ -65,7 +65,7 @@ export function MessageHits({ conn, query, skip = [] }: { conn?: Connection | un
         return <Row key={`${h.sessionId}:${h.messageId}`} {...(h.past ? {} : { onPress: () => go({ name: 'chat', id: h.sessionId, ...at }) })} testID={`hit-${h.sessionId}`} {...(chat ? { kind: chat.kind } : {})} title={chat?.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={`${prefix}${h.snippet}`} detailMark={q} detailLines={SNIPPET_LINES} />;
       })}
       {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
-      {done?.ok && shownRows.length === 0 && skip.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
+      {done?.ok && shownRows.length === 0 && !named && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
     </View>
   );
 }

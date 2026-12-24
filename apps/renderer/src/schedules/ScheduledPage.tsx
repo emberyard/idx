@@ -306,11 +306,11 @@ export function ScheduledPage() {
   return (
     <div ref={columnRef} data-testid="scheduled-page" data-page-column style={{ maxWidth: max }} className="mx-auto flex h-0 min-h-0 w-full flex-1 flex-col gap-4 px-page-gutter pt-8 pb-4">
       <PageHeader testId="scheduled-header" title={C.title} description={C.subtitle}
-        actions={snap && snap.items.length > 0 ? <Button data-testid="schedule-new" onClick={startNew}>{C.new}</Button> : null} />
+        actions={snap && snap.items.length > 0 ? <Button variant={showEditor ? 'secondary' : 'primary'} data-testid="schedule-new" onClick={startNew}>{C.new}</Button> : null} />
       {problem ? <Notice variant="error" title={C.loadFailed} action={<Button size="sm" variant="secondary" onClick={() => void reload()}>{C.tryAgain}</Button>}>{problem}</Notice> : null}
       {/* ticket 1350: nothing yet is one kit empty state across the card (not a line in each pane), with the one action that fills it. */}
       {!snap && problem ? null : snap && snap.items.length === 0 && !showEditor ? (
-        <EmptyState variant="page" testId="scheduled-empty" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button size="sm" onClick={startNew}>{C.new}</Button>} />
+        <EmptyState variant="page" testId="scheduled-empty" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button variant="primary" size="sm" onClick={startNew}>{C.new}</Button>} />
       ) : (
       <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
         <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-border">
@@ -484,7 +484,7 @@ export function ScheduledPage() {
               {saved?.pauseReason ? <Notice variant="action">{saved.pauseReason}</Notice> : null}
               {error ? <Notice variant="error">{error}</Notice> : null}
               <div className="flex flex-wrap items-center gap-2">
-                <Button data-testid="schedule-save" disabled={!canSave} onClick={() => void save()}>{C.save}</Button>
+                <Button variant="primary" data-testid="schedule-save" disabled={!canSave} onClick={() => void save()}>{C.save}</Button>
                 {saved ? (
                   <>
                     <Button variant="secondary" data-testid="schedule-run-now" disabled={busy} onClick={() => void runNow()}>{C.runNow}</Button>

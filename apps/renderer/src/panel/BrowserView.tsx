@@ -5,9 +5,7 @@ import { ANNOTATE, BROWSER_ATTACH, BROWSER_LOAD, formatPageContext, BROWSER_THRO
 import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
-import {
-  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PictureInPicture2, Plus, RotateCw, Square, TriangleAlert, X,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bug, Crosshair, FileText, PictureInPicture2, Plus, Square, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -41,6 +39,7 @@ import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
 import { moveFocus } from '../ui/focusPolicy';
+import { MoreIcon, RetryIcon, WarnIcon } from '../ui/icons';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
 const TAB_MIME = 'application/x-idx-browser-tab';
@@ -390,8 +389,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   );
   const stripNode = (
     <>
-        {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
-        <div ref={stripRef} hidden={kind === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto" {...tabClose.stripProps}>
+        <div ref={stripRef} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto" {...tabClose.stripProps}>
         <PaneTabList label={bar.tabs} onActivate={(id) => api.selectTab(projectId, id)}>
           {tabStrip.visible.map((t, i) => (
             <PaneTab key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
@@ -423,8 +421,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
               closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} onClose={() => closeOne(t)} width={tabWidths?.[i]} />
           ))}
         </PaneTabList>
-          {kind === 'sites' ? allTabs(tabStrip.overflow.length > 0, compact) : null}
-          {kind === 'sites' ? tabClose.more : null}
+          {allTabs(tabStrip.overflow.length > 0, compact)}
+          {tabClose.more}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
     </>
@@ -432,15 +430,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
       {onlyTab ? null : tabClose.overlay}
-      {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
+      {onlyTab ? null : kind === 'reports' ? (
+        // ticket 1930: Reports is a view of Files: no tab row, only the All tabs list its key opens.
+        allTabs(false)
+      ) : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
         // The tab row is always shown: one page is still a tab, with New tab beside it.
-        <div data-testid="browser-tabrow" hidden={reportsOnly || undefined} className="flex items-center gap-2 px-2 pt-2">
-        {kind === 'sites' ? null : (
-          // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
-          <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
-        )}
-        {stripNode}
-        </div>
+        <div data-testid="browser-tabrow" className="flex items-center gap-2 px-2 pt-2">{stripNode}</div>
       )}
       <form hidden={reportsOnly || undefined} className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
         <Tooltip label={bar.back} keys={keysFor('browser.back')}>
@@ -457,7 +452,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
           <Tooltip label={bar.reloadHint} keys={keysFor('browser.reload')}>
             <IconButton label={bar.reload} size="sm" variant="quiet" disabled={!page}
               onClick={(e) => { if (!active) return; if (e.shiftKey) cmd({ type: 'hardReload' }); else api.reloadTab(active.id); }}>
-              <RotateCw />
+              <RetryIcon />
             </IconButton>
           </Tooltip>
         )}
@@ -466,7 +461,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
           <Tooltip bare label={BROWSER_LOAD.labelHelp[tag]}>
           <span data-address-tag={tag} aria-description={BROWSER_LOAD.labelHelp[tag]}
             className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-overlay-hover text-foreground' : 'bg-hover text-muted-foreground')}>
-            {tag === 'insecure' ? <TriangleAlert aria-hidden className="mr-0.5 inline size-icon-sm align-text-bottom" /> : null}{BROWSER_LOAD.labels[tag]}
+            {tag === 'insecure' ? <WarnIcon aria-hidden className="mr-0.5 inline size-icon-sm align-text-bottom" /> : null}{BROWSER_LOAD.labels[tag]}
           </span>
           </Tooltip>
         ) : null}
@@ -511,7 +506,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
             </Tooltip>
           )} />
         <DropdownMenu label={bar.more} align="end" openOn="first" entries={more}
-          trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="quiet" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
+          trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="quiet" disabled={!active}><MoreIcon /></IconButton></Tooltip>} />
         {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
       </form>
       {active?.device ? <BrowserDeviceBar device={active.device} onChange={(d) => cmd({ type: 'device', device: d })} /> : null}
@@ -538,7 +533,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
               action={(
                 <div className="flex gap-2">
                   <Button size="sm" variant="secondary" onClick={() => void preload().views.focus(popped.id)}>Go there</Button>
-                  <Button size="sm" onClick={() => void actions.dockBack(popped.id)}>Dock back</Button>
+                  <Button variant="primary" size="sm" onClick={() => void actions.dockBack(popped.id)}>Dock back</Button>
                 </div>
               )} />
           </div>

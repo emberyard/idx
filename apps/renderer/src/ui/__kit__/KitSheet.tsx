@@ -61,7 +61,7 @@ function ButtonStates() {
       <Line name="sizes">
         {(['md', 'sm', 'xs'] as const).flatMap((s) => VARIANTS.map((v) => <Cell key={`${s}${v}`} label={`${v} ${s}`}><Button variant={v} size={s}>Label</Button></Cell>))}
       </Line>
-      <Line name="with a key"><Cell label="primary"><Button>Send<Kbd keys="cmd+return" size="sm" tone="on-primary" /></Button></Cell><Cell label="secondary"><Button variant="secondary">Cancel<Kbd keys="escape" size="sm" /></Button></Cell></Line>
+      <Line name="with a key"><Cell label="primary"><Button variant="primary">Send<Kbd keys="cmd+return" size="sm" tone="on-primary" /></Button></Cell><Cell label="secondary"><Button variant="secondary">Cancel<Kbd keys="escape" size="sm" /></Button></Cell></Line>
     </Block>
   );
 }

@@ -37,6 +37,7 @@ export function useChanges(q: ChangesQuery): ChangesState {
   const key = keyOf(q);
   const [state, setState] = useState<{ key: string; data: SessionChangesResult | null; error: string | null; busy: boolean }>({ key, data: null, error: null, busy: true });
   const seq = useRef(0);
+  const inFlight = useRef(false);
   const qRef = useRef(q);
   qRef.current = q;
   const load = useCallback(() => {
@@ -44,21 +45,23 @@ export function useChanges(q: ChangesQuery): ChangesState {
     if (!cur.sessionId) return;
     const mine = ++seq.current;
     const k = keyOf(cur);
+    inFlight.current = true;
     setState((s) => ({ key: k, data: s.key === k ? s.data : null, error: null, busy: true }));
     withTimeout(client.call('session.changes', {
       sessionId: cur.sessionId, scope: cur.scope,
       ...(cur.scope === 'turn' && cur.messageId ? { messageId: cur.messageId } : {}),
       ...(cur.ignoreWhitespace ? { ignoreWhitespace: true } : {}),
     }), PANES.loadTimeoutMs, PANES.copy.tooSlow).then(
-      (data) => { if (seq.current === mine) setState({ key: k, data, error: null, busy: false }); },
-      (e: unknown) => { if (seq.current === mine) setState({ key: k, data: null, error: errorMessage(e), busy: false }); },
+      (data) => { if (seq.current === mine) { inFlight.current = false; setState({ key: k, data, error: null, busy: false }); } },
+      (e: unknown) => { if (seq.current === mine) { inFlight.current = false; setState({ key: k, data: null, error: errorMessage(e), busy: false }); } },
     );
   }, [client]);
   useEffect(() => { load(); }, [load, key, q.ignoreWhitespace, q.refreshToken]);
   useCatchUp('chat-changes', load);
   useEffect(() => {
     if (!q.running || !q.visible) return;
-    const id = window.setInterval(load, REVIEW.refreshMs);
+    // A read slower than the tick is left to land: a new one would throw its answer away, so a slow diff never showed.
+    const id = window.setInterval(() => { if (!inFlight.current) load(); }, REVIEW.refreshMs);
     return () => window.clearInterval(id);
   }, [q.running, q.visible, load]);
   const mine = state.key === key;

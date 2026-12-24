@@ -7,12 +7,11 @@ import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { keepTab, lastTab } from './lastTab';
-import { WorkMoreButton } from './shell';
 import { setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
 import { NewChatScreen } from './screens/NewChat';
-import { ChatsScreen } from './screens/Chats';
+import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { WorkScreen } from './screens/Work';
@@ -81,9 +80,9 @@ export function largeOptions(title: string): NativeStackNavigationOptions {
   };
 }
 
-/** ticket 1904: the Inbox's header: the one ⋯ menu. */
+/** ticket 1904: the Inbox's header: its title only (ticket 1943: the agent filter went). */
 export function workOptions(): NativeStackNavigationOptions {
-  return { ...largeOptions(PHONE_WORK.copy.title), headerRight: () => <WorkMoreButton /> };
+  return largeOptions(PHONE_WORK.copy.title);
 }
 
 /** Ticket 1942: Chats, with the system search field always in view. */
@@ -118,11 +117,11 @@ function ChatsNav() {
 function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
   return <ChatV2 id={route.params.id} at={route.params.at} conn={useConn()} />;
 }
-/** ticket 1904: a project's page is Work for that project. */
+/** A project's page: its chats. */
 function ProjectScreenNav({ route, navigation }: { route: { params: PhoneParams['project'] }; navigation: { setOptions: (o: NativeStackNavigationOptions) => void } }) {
   const name = useApp((s) => { const p = s.projects.find((x) => x.id === route.params.id); return p ? (p.quick ? GLOSSARY.chats : p.name) : ''; });
   useEffect(() => { navigation.setOptions({ title: name }); }, [navigation, name]);
-  return <WorkScreen conn={useConn()} projectId={route.params.id} />;
+  return <ProjectScreen conn={useConn()} projectId={route.params.id} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
   return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;

@@ -19,7 +19,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Check, CheckCheck, CircleCheck, Loader2, MessageSquarePlus, TriangleAlert, X } from 'lucide-react';
+import { Check, CheckCheck, CircleCheck, Loader2, X } from 'lucide-react';
 import { Button, Card, EmptyState, Kbd, PageHeader, Row } from '../ui';
 import { LaunchNotes } from './LaunchNotes';
 import { formatAge } from '../lib/format';
@@ -46,6 +46,7 @@ import { usePendingRequests } from './usePendingRequests';
 import { WorkingRow } from './WorkingRow';
 import { useArrivals, useListFlip } from './listMotion';
 import { useWorkingMessages } from './useWorkingMessages';
+import { NewChatIcon, WarnIcon } from '../ui/icons';
 
 const C = HOME_PAGE.copy;
 
@@ -179,7 +180,7 @@ function NeedsGroup({ list, extras, fetched, now, activeKey, keysLive, onCopied,
   for (const e of entries) {
     const kind = needsKind(e.waiting, fetched);
     const isOpen = openIds.has(e.sessionId);
-    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} onToggle={() => toggle(e.sessionId)} />);
+    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} primary={e.sessionId === focusId} onToggle={() => toggle(e.sessionId)} />);
     if (isOpen) items.push(
       <ul key={`card:${e.sessionId}`} data-testid="home-answer-card" className="flex flex-col px-2 pb-3">
         <NeedsRow entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
@@ -262,18 +263,18 @@ function CalmEmpty() {
   // ticket 1259 (large display): what the page holds, one next step, and beside them a small Inbox in use (invented rows), not a lone line in a field.
   return (
     <div data-testid="home-next" data-home-next={kind} className="flex min-h-0 flex-1 flex-col">
-      <EmptyState variant="page" icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+      <EmptyState variant="page" icon={kind === 'first' ? NewChatIcon : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
         benefits={C.calm.explain.map((x) => ({ icon: EXPLAIN_ICON[x.id], text: `${x.word}: ${x.line}` }))}
         action={kind === 'first'
-          ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
+          ? <Button variant="primary" data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
           : kind === 'closed'
-            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
-            : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
+            ? <Button variant="primary" data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+            : <Button variant="primary" data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
 }
 
-const EXPLAIN_ICON = { needs: TriangleAlert, working: Loader2, done: CheckCheck } as const;
+const EXPLAIN_ICON = { needs: WarnIcon, working: Loader2, done: CheckCheck } as const;
 
 /** Queued workers and workers that need you. A missing method is an empty list. */
 function useWaitingWorkers(): WorkerStamp[] {

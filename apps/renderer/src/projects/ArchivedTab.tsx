@@ -1,6 +1,6 @@
 import { ACTION_COPY, ARCHIVE_PAGE, DANGER_DIALOGS, LIST_CAPS, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
 import { folderShown } from '@idx/protocol/config';
-import { Archive as ArchiveIcon, ArrowDown, ArrowUp, Ellipsis, MessageSquare, Search } from 'lucide-react';
+import { Archive as ArchiveIcon, ArrowDown, ArrowUp, MessageSquare, Search } from 'lucide-react';
 import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -14,6 +14,7 @@ import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
 import { useArchive, useArchiveOps } from '../archive/useArchive';
+import { MoreIcon } from '../ui/icons';
 
 /** One grid for the whole table (rows are subgrids), so every row's columns line up; Name takes the free width. */
 const TABLE_COLUMNS = 'auto minmax(12rem,1fr) auto minmax(5rem,10rem) auto minmax(6rem,12rem) auto';
@@ -77,7 +78,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
             </label>
           ) : null}
           {chosen.length > 0 ? (
-            <Button size="sm" disabled={busy} onClick={() => void restore(chosen)}>Restore {chosen.length === 1 ? 'selected' : `${chosen.length} selected`}</Button>
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => void restore(chosen)}>Restore {chosen.length === 1 ? 'selected' : `${chosen.length} selected`}</Button>
           ) : null}
         </div>
         <p className="px-1 text-xs text-muted-foreground" data-testid="projects-archive-rule">
@@ -147,7 +148,7 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
         <Button size="sm" variant="secondary" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
         {deletable ? (
           <DropdownMenu label={label} align="end" entries={entries}
-            trigger={(p) => <IconButton {...p} label={label} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={label} size="sm" variant="quiet"><MoreIcon /></IconButton>} />
         ) : <span aria-hidden className="size-control-sm shrink-0" />}
       </span>
     </div>

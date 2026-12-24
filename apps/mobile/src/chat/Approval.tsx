@@ -26,6 +26,7 @@ import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/co
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Permission } from '@idx/protocol/schemas';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { hasAnswerSheet, openAnswer } from '../answer';
 import { asked } from '../net';
@@ -180,7 +181,7 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
   const step = Math.min(mine.step, n);
   const cur = qs[Math.min(step, n - 1)]!;
   const last = n === 1 || step === n - 1;
-  const skip = <Button size={size} variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={o.onSkip} testID={APPROVAL_TEST_IDS.questionSkip} />;
+  const skip = <Button size={size} variant="secondary" label={PHONE_WORK.copy.answer.decline} disabled={off} onPress={o.onSkip} testID={APPROVAL_TEST_IDS.questionSkip} />;
   const back = <Button size={size} variant="secondary" label={P.questionBack} disabled={off} onPress={() => set((x) => ({ step: Math.max(0, x.step - 1) }))} testID="question-back" />;
   if (n > 1 && step >= n) {
     return {
@@ -233,7 +234,7 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
       </View>
     ),
     actions: n === 1 ? (
-      <AnswerRow labels={[APPROVAL_FLOW.copy.skip, PHONE_WORDS.buttons.sendAnswer]}>
+      <AnswerRow labels={[PHONE_WORK.copy.answer.decline, PHONE_WORDS.buttons.sendAnswer]}>
         {skip}
         <Button size={size} variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off || !answered(cur)} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} />
       </AnswerRow>

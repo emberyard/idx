@@ -60,6 +60,8 @@ export interface SearchLinesArgs {
   until?: number | undefined;
   /** Set and empty: nothing matches. Omit: every chat is eligible. */
   allow?: ReadonlyArray<{ cli: string; nativeId: string }> | undefined;
+  /** ticket 1941: one line of every matching chat, up to `SEARCH.perChatLimit`, without the lines around it. */
+  perChat?: boolean | undefined;
 }
 
 interface LineRow {
@@ -495,7 +497,7 @@ export class RecallIndex {
     const match = p.match ?? matchExpression(p.query);
     if (!match) return [];
     if (p.allow && p.allow.length === 0) return [];
-    const limit = Math.max(1, Math.min(p.limit, 100));
+    const limit = Math.max(1, Math.min(p.limit, p.perChat ? SEARCH.perChatLimit : 100));
     // ticket 1933: a sub-agent's own transcript is not something the person said or was told.
     const where: string[] = ['msg_fts MATCH @match', 'c.agent = 0'];
     const args: Record<string, string | number> = { match, cap: RECALL.search.candidateRows };
@@ -527,8 +529,12 @@ export class RecallIndex {
     let rows: LineRow[];
     try {
       // ticket 1933: ranked first, then at most `hitsPerChat` lines of each chat, so one long chat cannot take every row.
-      const ranked = this.db.prepare(`SELECT m.id AS id, m.chat AS chat FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
-        WHERE ${where.join(' AND ')} ORDER BY bm25(msg_fts) LIMIT @cap`).all(args) as { id: number; chat: number }[];
+      const from = `FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat WHERE ${where.join(' AND ')}`;
+      const { cap, ...filters } = args;
+      const ranked = (p.perChat
+        ? this.db.prepare(`WITH r AS MATERIALIZED (SELECT m.id AS id, m.chat AS chat, bm25(msg_fts) AS score ${from})
+            SELECT id, chat, min(score) AS score FROM r GROUP BY chat ORDER BY score LIMIT @limit`).all({ ...filters, limit })
+        : this.db.prepare(`SELECT m.id AS id, m.chat AS chat ${from} ORDER BY bm25(msg_fts) LIMIT @cap`).all({ ...filters, cap: cap! })) as { id: number; chat: number }[];
       const per = new Map<number, number>();
       const picked: number[] = [];
       for (const x of ranked) {
@@ -542,7 +548,7 @@ export class RecallIndex {
           c.title AS title, c.custom_title AS custom_title, c.first_prompt AS first_prompt,
           snippet(msg_fts, 0, char(1), char(2), '…', @tokens) AS snip
         FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
-        WHERE msg_fts MATCH @match AND msg_fts.rowid = @id`);
+        WHERE msg_fts MATCH @match AND msg_fts.rowid = CAST(@id AS INTEGER)`);
       rows = picked.map((id) => one.get({ match, tokens: LIBRARY.lines.snippetTokens, id }) as LineRow);
     } catch { return []; }
     const neigh = this.db.prepare('SELECT text FROM msg WHERE chat = ? AND seq = ?');
@@ -551,8 +557,8 @@ export class RecallIndex {
       const marked = marks(scrubSecrets(r.snip));
       const first = marked.matches[0] ?? (marked.snippet.length > 0 ? [0, 1] as [number, number] : undefined);
       if (!first || first[1] <= 0) continue;
-      const before = neigh.get(r.chat, r.seq - 1) as { text: string } | undefined;
-      const after = neigh.get(r.chat, r.seq + 1) as { text: string } | undefined;
+      const before = p.perChat ? undefined : neigh.get(r.chat, r.seq - 1) as { text: string } | undefined;
+      const after = p.perChat ? undefined : neigh.get(r.chat, r.seq + 1) as { text: string } | undefined;
       out.push({
         chatId: String(r.chat), cli: r.cli, nativeId: r.native_id, folder: r.folder,
         title: chatTitle({ custom_title: r.custom_title, title: r.title, first_prompt: r.first_prompt }),

@@ -13,7 +13,7 @@ const AREA_TARGET: Record<'panel' | 'strip', string[]> = {
     // Pane groups: the Terminal group's own tab panels.
     '[data-close-pane="panel"] [id^="terminal-panel-"]:not([hidden]) textarea',
     '[data-close-pane="panel"] [data-browser-tab] [role="tab"][aria-selected="true"]',
-    '[data-close-pane="panel"] [role="tabpanel"] [role="tab"][aria-selected="true"]',
+    '[data-close-pane="panel"] [role="tabpanel"] [role="tab"][aria-selected="true"]:not([data-files-view])',
   ],
   strip: ['[data-close-pane="strip"] [role="tab"][aria-selected="true"]', '[data-close-pane="strip"] [role="tab"]'],
 };
@@ -21,7 +21,7 @@ const AREA_TARGET: Record<'panel' | 'strip', string[]> = {
 /** The tab in front of the panel (of group `kind`): the one a ⌘W is about to close. */
 export function frontPanelTab(kind?: string | null): HTMLElement | null {
   const scope = kind ? `[data-close-pane="panel"] [data-pane="${CSS.escape(kind)}"]` : '[data-close-pane="panel"]';
-  return document.querySelector<HTMLElement>(`${scope} [role="tab"][aria-selected="true"]`);
+  return document.querySelector<HTMLElement>(`${scope} [role="tab"][aria-selected="true"]:not([data-files-view])`);
 }
 
 /**

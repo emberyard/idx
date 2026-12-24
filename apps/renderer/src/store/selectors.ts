@@ -529,18 +529,7 @@ export function browseProjects(infos: readonly ProjectInfo[], filter: string, so
     : (a, b) => b.lastAt - a.lastAt || byName(a, b));
 }
 
-/** ticket 1178: true when the chat in front has a turn the host can diff (its files-changed part is marked `diff: true`). */
-export function selectChatHasChanges(s: IdxState): boolean {
-  const id = selectActiveSessionId(s);
-  const messages = id ? s.messages[id] : undefined;
-  return !!messages && messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.diff === true));
-}
-
-/** The Changes tab of a chat with no file changes has nothing to show, working or finished: the panel stays closed unless the person opened it for this chat. */
+/** Is the right panel on screen. */
 export function selectPanelOpen(s: IdxState): boolean {
-  if (!s.rightPanel.open) return false;
-  if (s.rightPanel.tab !== 'diff' || s.diffTarget) return true;
-  const id = selectActiveSessionId(s);
-  if (!id || s.panelAsked === id) return true;
-  return selectChatHasChanges(s);
+  return s.rightPanel.open;
 }

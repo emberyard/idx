@@ -1,6 +1,6 @@
 import { APP_MEMORY, BACKGROUND_REPLY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo, TAB_CLOSE } from '#config';
 import { useMemoryShown } from './memoryShown';
-import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, FileVideo, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
+import { Bot, BookOpen, Copy, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, FileVideo, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -55,6 +55,7 @@ import { projectRelative } from '../chat/paths';
 import { str, toolSummary, toolTitle } from '../chat/toolSteps';
 import { focusDetailsHeader, useDetails } from './useDetails';
 import { detailsMemory } from './detailsMemory';
+import { MoreIcon } from '../ui/icons';
 
 const K = {
   next: shortcutInfo('details.next').keys, prev: shortcutInfo('details.prev').keys,
@@ -365,7 +366,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
           ) : null}
           <span ref={moreAnchor} data-strip-tail className="flex shrink-0">
             <Tooltip label={DETAILS.copy.more}>
-              <IconButton label={DETAILS.copy.more} size="sm" variant="quiet" aria-haspopup="menu" aria-expanded={moreOpen} data-testid="details-more" onClick={() => setMoreOpen(true)}><Ellipsis /></IconButton>
+              <IconButton label={DETAILS.copy.more} size="sm" variant="quiet" aria-haspopup="menu" aria-expanded={moreOpen} data-testid="details-more" onClick={() => setMoreOpen(true)}><MoreIcon /></IconButton>
             </Tooltip>
           </span>
           {moreOpen ? <DropdownMenu label={DETAILS.copy.more} entries={closing.length > 0 ? [...closing, { kind: 'separator', id: 'closing-sep' }, ...moreEntries] : moreEntries} anchorRef={moreAnchor} open onOpenChange={(o) => { if (!o) setMoreOpen(false); }} /> : null}
@@ -406,5 +407,5 @@ export function DetailsView({ projectId }: { projectId: string }) {
 /** ticket 1247 r2: the empty Opened tab's one action: the project's files, where most things to read are. */
 function BrowseFilesButton() {
   const actions = useActions();
-  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files')}>{PANEL_EMPTY.opened.action}</Button>;
+  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files', 'files')}>{PANEL_EMPTY.opened.action}</Button>;
 }

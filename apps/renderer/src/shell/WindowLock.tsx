@@ -32,7 +32,7 @@ export function UnlockPrompt() {
       description={`This window is locked to its project. Unlock it to bring ${name} in; you can lock it again any time.`}>
       <div className="flex justify-end gap-2 p-4 pt-2">
         <Button variant="secondary" onClick={() => actions.askUnlock(null)}>Cancel</Button>
-        <Button onClick={() => { if (projectId) void actions.unlockAndMove(projectId); }}>Unlock and move</Button>
+        <Button variant="primary" onClick={() => { if (projectId) void actions.unlockAndMove(projectId); }}>Unlock and move</Button>
       </div>
     </Dialog>
   );

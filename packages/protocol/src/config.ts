@@ -2847,7 +2847,7 @@ export const TOP_BAR = {
     label: 'More',
     aria: 'More panels and where this chat runs',
     menuLabel: 'More panels',
-    what: { diff: 'What this chat changed in files', agents: 'Helpers and their chats', work: 'Who is working for this chat', info: 'This chat at a glance', files: 'The project folder', browser: 'Web pages and dev servers', terminal: 'A terminal beside the chat' } as Readonly<Record<string, string>>,
+    what: { agents: 'Helpers and their chats', work: 'Who is working for this chat', info: 'This chat at a glance', files: 'Files, changes and reports', browser: 'Web pages and dev servers', terminal: 'A terminal beside the chat' } as Readonly<Record<string, string>>,
     hostLine: 'Where this chat runs',
     needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
   },
@@ -2987,6 +2987,8 @@ export const PANEL_MENU = {
    */
   /** IDX-1403: the drag handle on the Details column's left edge. */
   resizeDetails: 'Resize Details',
+  /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
+  filesViews: 'Views of Files',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Helpers', work: 'Helpers' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents', 'work'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
@@ -3030,6 +3032,8 @@ export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
  */
 export const PANES = {
   storageKey: 'idx.paneLayout.v1',
+  /** ticket 1930: the view Files shows, per chat, on this Mac. */
+  filesViewKey: 'idx.filesView.v1',
   /** The sizes the person dragged, per chat (the panes' width and each group's share), on this Mac. */
   sizesKey: 'idx.paneSizes.v1',
   /** The chat column never goes under this width (CSS px). */
@@ -3049,6 +3053,8 @@ export const PANES = {
   areaShare: 0.4,
   /** IDX-1467 (P2): Files alone, undragged and showing only its tree, is as wide as its longest shown row plus this (CSS px), within the panel's bounds and never wider than the default. */
   filesFitPadPx: 16,
+  /** ticket 1930: and never narrower than the four view names in its header need. */
+  filesViewsMinPx: 400,
   /** The Browser's share against another group, until dragged. */
   bigShare: 1.5,
   /** A group's header height (CSS px). */
@@ -5279,9 +5285,8 @@ export const CHAT_LIST = {
  * filters, sort, select many and act on them. Chats are never deleted here (only archived, as everywhere else).
  */
 export const ALL_CHATS = {
-  /** The filters across the top, in order. `active` = working or waiting on you. */
-  /** ticket 1580: the page's filters, as the approved mock has them. */
-  filters: ['all', 'app', 'outside', 'needsYou', 'pinned'] as const,
+  /** ticket 1580: the page's filters. */
+  filters: ['all', 'app', 'outside', 'pinned'] as const,
   /**
    * IDX-1264 Settled: a chat settles by itself when it is finished and quiet: nothing running, nothing waiting on you, no reply you have not read, not
    * pinned, flagged, snoozed or in front, and idle for `settleIdleMs` (or its own pull request merged and it stayed quiet `settleMergedQuietMs`). It leaves
@@ -5301,20 +5306,27 @@ export const ALL_CHATS = {
   /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
   previewMessages: 6,
   previewDelayMs: 120,
-  /** Message search (the search index) joins in from this many characters, after this pause (ms). */
+  /** Message search (the search index) joins in after this pause (ms), with at most this many matching lines. */
   contentSearchDelayMs: 200,
-  contentSearchLimit: 200,
+  /** An older host ignores `perChat` and answers with at most this many lines. */
+  contentSearchLimit: 100,
+  /** ticket 1941: characters of the matching line kept before its first marked word, so the word is never cut off the row. */
+  matchLeadChars: 24,
   /** Keys of the list (the shortcut table owns the app-wide ones). */
   keys: { selectAll: 'mod+a' },
   copy: {
     title: 'All chats',
+    cut: (n: number): string => `Only the best ${n} matching chats are listed. Add a word.`,
+    archivedMatch: (names: string[], n: number): string => `Also in Archive: ${names.map((t) => `\u201c${t}\u201d`).join(', ')}${n > names.length ? ` and ${n - names.length} more` : ''}.`,
+    openArchive: 'Open Archive',
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
-    filters: { all: 'All', app: 'In the app', outside: 'Outside', needsYou: 'Needs you', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'needsYou' | 'pinned', string>>,
+    filters: { all: 'All', app: 'In the app', outside: 'Outside', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'pinned', string>>,
     /** ticket 1580: the table's columns, the two places a chat can start, and the row actions. */
     /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
     columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
     where: { app: 'In the app', outside: 'Outside' },
     /** ticket 1790: the group headings of the list (by last activity) and the preview pane beside it. */
+    groupCount: (n: number): string => (n === 1 ? '1 chat' : `${n} chats`),
     groupTitles: { today: 'Today', yesterday: 'Yesterday', week: 'This week', older: 'Older' } as Readonly<Record<'today' | 'yesterday' | 'week' | 'older', string>>,
     preview: {
       label: 'Chat preview',
@@ -5340,7 +5352,9 @@ export const ALL_CHATS = {
     sorts: { recent: 'Recent', name: 'Name', project: 'Project' } as Readonly<Record<'recent' | 'name' | 'project', string>>,
     sortLabel: 'Sort chats',
     sortBy: 'Sort',
-    search: 'Search titles and what they did',
+    search: 'Search chats and what was said',
+    /** ticket 1941: the host did not answer the message search: only titles and summaries were matched. */
+    searchFailed: 'Message text was not searched. Only titles and summaries were.',
     anyProject: 'Every project',
     projectLabel: 'Project',
     anyCli: 'Every agent',
@@ -11477,6 +11491,12 @@ export const SEARCH = {
   maxQueryChars: 200,
   defaultLimit: 20,
   maxLimit: 100,
+  /** ticket 1941: All chats asks for one row per chat (`perChat`); at most this many chats, and the page says when it was cut. */
+  perChatLimit: 500,
+  /** ticket 1941: with no index, the message scan of a `perChat` search reads at most this many matching messages. */
+  perChatScanRows: 5000,
+  /** ticket 1941: how many archived chats All chats names when the words are found in them. */
+  archivedNamed: 3,
   /** Characters of context kept on each side of the match in a hit's snippet. */
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */

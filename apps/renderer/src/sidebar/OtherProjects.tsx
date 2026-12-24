@@ -3,7 +3,7 @@ import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
+import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -26,6 +26,7 @@ import { useNeedsYouList } from '../store/attention';
 import { isQuickChat } from '../store/selectors';
 import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
+import { MoreIcon } from '../ui/icons';
 
 /**
  * ticket 415 OPEN PROJECTS (was "Other projects"): exactly the projects open in this window, in the SAME order as the project tab strip
@@ -251,7 +252,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpen
       <ParkOldChats open={parkOpen} onOpenChange={setParkOpen} />
       {/* ticket 617: always there (sorts and Park chats not used for… apply with no other project open too). */}
       <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
-        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="quiet" data-testid="projects-head-menu"><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="quiet" data-testid="projects-head-menu"><MoreIcon /></IconButton>} />
     </div>
   );
 }

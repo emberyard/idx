@@ -75,7 +75,7 @@ export function OutputsPage() {
       <PageHeader testId="outputs-header" title={OUTPUTS.copy.title} description={place} />
       <SearchField value={query} onValueChange={setQuery} label={OUTPUTS.copy.search} placeholder={OUTPUTS.copy.search} />
       {/* ticket 1350: the grouping only shows when there is something to group; a list that loads is a skeleton shaped like it. */}
-      {load.status === 'ready' && load.files.length > 0 ? <Tabs variant="segmented" idBase="outputs-group" label={OUTPUTS.copy.title} value={by} onValueChange={setBy}
+      {load.status === 'ready' && load.files.length > 0 ? <Tabs label={OUTPUTS.copy.title} value={by} onValueChange={setBy}
         items={[{ value: 'chat', label: OUTPUTS.copy.byChat, testId: 'outputs-by-chat' }, { value: 'type', label: OUTPUTS.copy.byType, testId: 'outputs-by-type' }]} /> : null}
       {load.status === 'loading' ? <SkeletonList rows={6} rowClassName="h-10" label={OUTPUTS.copy.loading} /> : null}
       {load.status === 'failed' ? (
@@ -113,7 +113,7 @@ export function OutputsPage() {
             {current ? (
               <div className="flex flex-wrap items-center gap-2 border-t border-border p-3">
                 {chat ? (
-                  <Button size="sm" data-testid="outputs-go-to-chat" onClick={() => void (madeBy ? actions.revealMessage({ projectId: chat.projectId, sessionId: chat.id, ...madeBy }) : actions.openChat(chat.projectId, chat.id))}>{OUTPUTS.copy.goToChat}</Button>
+                  <Button variant="primary" size="sm" data-testid="outputs-go-to-chat" onClick={() => void (madeBy ? actions.revealMessage({ projectId: chat.projectId, sessionId: chat.id, ...madeBy }) : actions.openChat(chat.projectId, chat.id))}>{OUTPUTS.copy.goToChat}</Button>
                 ) : null}
                 <Button size="sm" variant={chat ? 'secondary' : 'primary'} data-testid="outputs-continue" onClick={() => void actions.continueFromOutput(current.id)}>{OUTPUTS.copy.continue}</Button>
                 <Button size="sm" variant="secondary" data-testid="outputs-open" onClick={() => void client.call('output.open', { id: current.id }).catch(fail)}>{OUTPUTS.copy.open}</Button>

@@ -152,7 +152,7 @@ export function MeteredConfirm({ account, open, onCancel, onConfirm }: { account
       </div>
       <div className="flex justify-end gap-2 p-4">
         <Button ref={cancel} variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button onClick={onConfirm}>{ACCOUNTS.copy.meteredConfirm}</Button>
+        <Button variant="primary" onClick={onConfirm}>{ACCOUNTS.copy.meteredConfirm}</Button>
       </div>
     </Dialog>
   );

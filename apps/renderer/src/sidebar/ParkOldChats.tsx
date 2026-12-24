@@ -52,7 +52,7 @@ export function ParkOldChats({ open, onOpenChange }: { open: boolean; onOpenChan
         ) : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{C.cancel}</Button>
-          <Button ref={confirm} data-park-confirm disabled={list.length === 0} onClick={() => { const ids = list.map((x) => x.id); void archiveMany(client, ids, CLOSE_MANY.copy.archivedMany(ids.length)); onOpenChange(false); }}>{C.parkConfirm(list.length)}</Button>
+          <Button variant="primary" ref={confirm} data-park-confirm disabled={list.length === 0} onClick={() => { const ids = list.map((x) => x.id); void archiveMany(client, ids, CLOSE_MANY.copy.archivedMany(ids.length)); onOpenChange(false); }}>{C.parkConfirm(list.length)}</Button>
         </div>
       </div>
     </Dialog>

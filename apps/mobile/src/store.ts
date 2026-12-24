@@ -23,9 +23,6 @@ const today = (r: Route | OldRoute): Route => (r.name === 'results' ? { name: 'i
 /** Where Back returns: the screen and the tab that were showing. */
 export interface Place { route: Route; tab: Tab }
 
-/** What the Work screen's filter has picked: one agent, or all. */
-export interface InboxFilter { kind: string | null }
-export const NO_FILTER: InboxFilter = { kind: null };
 
 export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
@@ -66,8 +63,6 @@ export interface AppState extends CoreState {
   v2: boolean;
   /** Not drawn (the route says which tab is up). Kept so `go` and `back` keep their saved places. */
   tab: Tab;
-  /** The Work screen's filter: one CLI (null = all). Lives here so the navigation bar's menu and the list agree. */
-  inboxFilter: InboxFilter;
   /** ticket 746: the oldest waiting request of each chat that needs you (its risk chip). A swipe never allows it. */
   waiting: Record<string, Permission>;
   /** A one-line result of the last swipe (shown above the Inbox, cleared on the next action). */
@@ -80,7 +75,7 @@ export interface AppState extends CoreState {
   chatsQuery: string;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '' }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '' }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
@@ -214,7 +209,7 @@ export const onProjectRemoved = (id: string): void => {
 };
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', offlineSince: null }); };
+export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', offlineSince: null }); };
 
 /**
  * IDX-942: half-streamed text kept across a refresh only while it is still being written. A reply that finished while the phone was away
