@@ -26,7 +26,7 @@ function world(reply: string | null = 'Done the thing. More detail here.') {
   return {
     w, run, turn, status,
     send: () => f.owe('s1'),
-    open: () => { w.unread = false; if (w.status === 'done') status('idle'); },
+    open: () => { w.unread = false; },
     restart: () => { f = make(); w.status = 'idle'; w.helpers = false; w.jobs = false; },
     get f() { return f; },
   };

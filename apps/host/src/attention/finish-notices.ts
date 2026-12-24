@@ -118,8 +118,8 @@ export class FinishNotices {
       o.quietAt = undefined;
       return;
     }
-    // Neither a finished reply waiting to be read nor a done chat: the person has seen it (or stopped it).
-    if (s.status !== 'done' && !s.unread) { this.owed.delete(id); return; }
+    // No finished reply waiting to be read: the person has seen it (or stopped the chat). A read chat stays `done`.
+    if (!s.unread) { this.owed.delete(id); return; }
     o.quietAt ??= now;
     if (now - o.quietAt < (this.d.settleMs ?? FINISH_NOTICE.settleMs)) return;
     this.owed.delete(id);
