@@ -191,7 +191,6 @@ export function mergePage(page: readonly Message[], live: readonly Message[], qu
   return extra.length === 0 ? merged : [...merged, ...extra].sort((a, b) => a.ts - b.ts);
 }
 
-
 /**
  * ticket 1876: a chat this window holds, read again after a reconnect. The answer is the truth for its time range (it carries what is still
  * being written and what is still queued), so a row the window had that it no longer lists is gone. Older rows already scrolled to stay, so the
