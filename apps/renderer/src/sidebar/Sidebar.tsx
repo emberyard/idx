@@ -4,7 +4,7 @@ import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { ACTION_COPY, keysFor, NEEDS_YOU, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { ChevronDown, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { ChevronDown, Gauge, Search, Settings, Smartphone } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -58,6 +58,7 @@ import { usePhonePaired } from '../shell/usePhonePaired';
 import { RunningFooterLine } from '../runwatch/RunningOnMac';
 import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
 import { LimitDot, useBuildLabel, useLowestAccount } from '../usage/lowLimit';
+import { NewChatIcon } from '../ui/icons';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -101,7 +102,7 @@ export function Sidebar() {
             {/* ticket 1388: New chat is always the start screen the app opens on (no project, with Recent), the same as ⌘N and the rail button; a project's own
                 row starts a chat in it. */}
             {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
-            <NavItem roving strong testId="sidebar-new-chat" icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
+            <NavItem roving strong testId="sidebar-new-chat" icon={<NewChatIcon aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
@@ -200,7 +201,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
     <div className="flex flex-col px-2 pt-2" data-project-switcher={projectId}>
       <Row variant="nav" size="md" title={name} leading={<PlaceIcon project={project} className="size-icon" />} meta={<ChevronDown aria-hidden className="size-icon-sm" />}
         onClick={() => actions.openBrowser({ kind: 'projects' })} controlProps={{ 'aria-haspopup': 'dialog', 'aria-label': `Project: ${name}. Switch project` }} />
-      <NavItem icon={<MessageSquarePlus aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
+      <NavItem icon={<NewChatIcon aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
       <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
         onClick={() => store.setState({ paletteOpen: true })} />

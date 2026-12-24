@@ -44,11 +44,13 @@ const variants: Record<ButtonVariantName, string> = {
   primary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary/92 active:bg-primary/84 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:bg-overlay-selected disabled:text-muted-foreground disabled:opacity-100 [&_kbd]:bg-transparent [&_kbd]:text-primary-foreground/65',
 };
 const DANGER_SOLID = 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-selected disabled:text-muted-foreground';
+/** Two sizes are drawn: 32 and 28. `xs` is the old name of `sm` (ticket 1938). */
+const SM = 'min-h-control-sm rounded-md px-2 text-sm';
 const sizes: Record<ButtonSize, string> = {
   // min-height, not a fixed height: at 100% the label fits the token; with larger text the control grows instead of clipping.
   md: 'min-h-control rounded-md px-3 text-sm',
-  sm: 'min-h-control-sm rounded-md px-2 text-sm',
-  xs: 'min-h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
+  sm: SM,
+  xs: SM,
 };
 const iconSizes: Record<ButtonSize, string> = { md: 'size-control', sm: 'size-control-sm', xs: 'size-control-xs' };
 /** The token behind each size's height (`size.control` 32, `-sm` 28, `-xs` 24); the contract manifest reads the px from here. */
@@ -72,7 +74,7 @@ export interface ButtonProps extends ComponentProps<'button'> {
    */
   look?: 'text' | 'inline';
 }
-export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
+export function Button({ variant = 'secondary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
     <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look === 'inline' && 'min-h-control-xs rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}

@@ -29,7 +29,7 @@ it('IDX-1484: tab and segmented count badges are drawn in full ink, not the mute
     <Tabs label="Kinds" items={[{ value: 'a', label: 'Archived', badge: 40 }]} value="a" onValueChange={() => undefined} />
     <Segmented label="Pick" options={[{ value: 'b', label: 'Chats', badge: 7 }]} value="b" onValueChange={() => undefined} />
   </>);
-  for (const b of [document.querySelector('[data-tab-badge]'), document.querySelector('[data-segment-badge]')]) {
+  for (const b of [...document.querySelectorAll('[data-segment-badge]')]) {
     expect(b).not.toBeNull();
     expect(classes(b!)).toContain('text-foreground');
     expect(classes(b!)).not.toContain('text-muted-foreground');

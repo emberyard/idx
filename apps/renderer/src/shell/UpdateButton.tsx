@@ -167,7 +167,7 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
         <div className="mt-2 flex items-center gap-2">
           <p className="min-w-0 flex-1 type-meta text-muted-foreground">{hasApp ? `${P.chatsKeepWorking} ${P.appRestartsLast}` : P.chatsKeepWorking}</p>
           <Button size="sm" variant="quiet" onClick={() => setCentre({ popover: false })}>{P.later}</Button>
-          <Button ref={primary} size="sm" disabled={running || (!done && picked.count === 0)} onClick={start}>{label}</Button>
+          <Button variant="primary" ref={primary} size="sm" disabled={running || (!done && picked.count === 0)} onClick={start}>{label}</Button>
         </div>
       </div>
     </Popover>
@@ -195,7 +195,7 @@ export function UpdateDialog({ view, open }: { view: CentreView; open: boolean }
       </ul>
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={() => setCentre({ dialog: false })}>{D.cancel}</Button>
-        <Button disabled={items.length === 0} onClick={() => { setCentre({ popover: true }); void startUpdate(client, picked.ids, picked.withApp); }}>{D.update}</Button>
+        <Button variant="primary" disabled={items.length === 0} onClick={() => { setCentre({ popover: true }); void startUpdate(client, picked.ids, picked.withApp); }}>{D.update}</Button>
       </DialogFooter>
     </Dialog>
   );

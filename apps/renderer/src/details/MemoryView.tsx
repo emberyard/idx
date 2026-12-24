@@ -1,5 +1,5 @@
 import { CHAT_FORK, CHAT_MEMORY, CLI_MARK, plainChatText } from '#config';
-import { ExternalLink, Pencil, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react';
+import { ExternalLink, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ContextEntry, ContextRecord, ForkLinks } from '../host/rpc';
 import { relativeAge, plainWhen } from '../lib/format';
@@ -7,6 +7,7 @@ import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { Button, IconButton, Segmented, Textarea, TextLink, toast, Tooltip, Truncate } from '../ui';
 import { useResync } from '../store/resync';
+import { RetryIcon } from '../ui/icons';
 
 type Scope = 'chat' | 'project';
 
@@ -149,7 +150,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
     <div data-testid="memory-view" data-scope={scope} className="flex flex-col gap-3 p-3">
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_MEMORY.copy.tip}</p>
-        <IconButton label={CHAT_MEMORY.copy.refresh} size="xs" variant="quiet" data-memory-refresh onClick={refresh}><RefreshCw /></IconButton>
+        <IconButton label={CHAT_MEMORY.copy.refresh} size="xs" variant="quiet" data-memory-refresh onClick={refresh}><RetryIcon /></IconButton>
       </div>
       <ForkLinksRow sessionId={sessionId} projectId={projectId} nonce={nonce} />
       <Segmented<Scope> label={CHAT_MEMORY.copy.title} value={scope} onValueChange={setScope}

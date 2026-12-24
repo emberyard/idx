@@ -2,7 +2,6 @@ import { USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { creditOutlook } from '@idx/protocol/observability';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import type { UsageDailyRow } from '@idx/protocol/observability';
-import { RefreshCw } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import { cn } from '../lib/cn';
@@ -21,6 +20,7 @@ import { ResetHistory } from './ResetHistory';
 import { useLive } from './useLive';
 import { RefreshLine } from './RefreshLine';
 import { usePrefs } from '../theme/prefs';
+import { RetryIcon } from '../ui/icons';
 
 const AL = ACTIVITY_TABS.limits;
 const OLD = USAGE_ACTIVITY.page.copy.limits;
@@ -165,7 +165,7 @@ export function LimitsTab({ nonce }: { nonce: number }) {
       <section aria-label={L.columns.account} className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <span data-testid="limits-checked" className="type-meta text-muted-foreground">{checked === undefined ? L.neverChecked : checkedHuman(checked, now)}</span>
-          {canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : null}
+          {canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RetryIcon aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : null}
         </div>
         {!loaded && rows.length === 0 ? <div className="flex flex-col gap-2" aria-busy>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div> : rows.length === 0 ? (
           <p data-testid="limits-none" className="type-ui text-muted-foreground">{L.state.notReported}</p>

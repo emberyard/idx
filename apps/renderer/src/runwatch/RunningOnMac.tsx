@@ -171,7 +171,7 @@ function OldPreviews({ items, now, onClose, onDone }: { items: RunItem[]; now: n
       </ul>
       <DialogFooter>
         <Button variant="secondary" data-dialog-cancel disabled={busy} data-testid="running-old-cancel" onClick={onClose}>{C.oldCancel}</Button>
-        <Button data-testid="running-old-confirm" disabled={busy || chosen.length === 0} onClick={() => void go()}>{busy ? C.oldBusy : C.oldConfirm(chosen.length)}</Button>
+        <Button variant="primary" data-testid="running-old-confirm" disabled={busy || chosen.length === 0} onClick={() => void go()}>{busy ? C.oldBusy : C.oldConfirm(chosen.length)}</Button>
       </DialogFooter>
     </Dialog>
   );

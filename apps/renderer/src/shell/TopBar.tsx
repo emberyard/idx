@@ -5,7 +5,7 @@ import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
+import { Coffee, LayoutGrid, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
 import { useHostUi } from '../host/hostSession';
 import { HostChip } from './HostsDialog';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -24,6 +24,7 @@ import { PanelToggles } from './PanelToggles';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
 import { useWindowMenuEntries } from './WindowControls';
+import { ErrorIcon, MoreIcon } from '../ui/icons';
 
 /** ticket 1581: the sidebar toggle. Drawn once, by `WindowChrome`, whatever the sidebar does. */
 export function SidebarToggle() {
@@ -41,7 +42,7 @@ export function SidebarToggle() {
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
         {/* When every waiting item is a failure, the count reads as an error (red, with the alert glyph), not as a request. */}
-        {n > 0 ? <span data-testid="sidebar-toggle-badge" data-tone={badge.allFailed ? 'danger' : 'attn'} aria-hidden className={`pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center gap-0.5 rounded-full border px-1 text-2xs tabular-nums ${badge.allFailed ? 'border-danger-text/40 bg-danger-surface text-danger-text' : 'border-attn-text/40 bg-attn-surface text-attn-text'}`}>{badge.allFailed ? <CircleAlert aria-hidden className="size-icon-status" /> : null}{n}</span> : null}
+        {n > 0 ? <span data-testid="sidebar-toggle-badge" data-tone={badge.allFailed ? 'danger' : 'attn'} aria-hidden className={`pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center gap-0.5 rounded-full border px-1 text-2xs tabular-nums ${badge.allFailed ? 'border-danger-text/40 bg-danger-surface text-danger-text' : 'border-attn-text/40 bg-attn-surface text-attn-text'}`}>{badge.allFailed ? <ErrorIcon aria-hidden className="size-icon-status" /> : null}{n}</span> : null}
       </IconButton>
     </Tooltip>
   );
@@ -171,7 +172,7 @@ export function TopBar() {
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
           trigger={(p) => (
-            <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="md" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
+            <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="md" variant="quiet" className="app-no-drag"><MoreIcon /></IconButton></Tooltip>
           )} />
       )}
       </div>

@@ -72,8 +72,8 @@ export function ReportIssueDialog() {
         <DialogFooter className="p-0">
           <Button variant="secondary" onClick={() => close(false)}>Cancel</Button>
           {preview
-            ? <Button disabled={busy} onClick={() => void save()}><FileArchive aria-hidden />Save to Downloads</Button>
-            : <Button disabled={busy} onClick={() => void buildPreview()}>Preview contents</Button>}
+            ? <Button variant="primary" disabled={busy} onClick={() => void save()}><FileArchive aria-hidden />Save to Downloads</Button>
+            : <Button variant="primary" disabled={busy} onClick={() => void buildPreview()}>Preview contents</Button>}
         </DialogFooter>
       </div>
     </Dialog>

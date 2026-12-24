@@ -1,5 +1,5 @@
 import { keysFor, LAYOUT, RENDERER, TERMINAL } from '#config';
-import { Maximize2, RefreshCw, SquareTerminal, X } from 'lucide-react';
+import { Maximize2, SquareTerminal, X } from 'lucide-react';
 import { type RefObject, useEffect, useRef } from 'react';
 import { basename } from '../lib/fileUrl';
 import { formatShortcut } from '../lib/format';
@@ -12,6 +12,7 @@ import { TerminalView } from '../terminal/TerminalView';
 import { IconButton, ResizeHandle, Tooltip, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
 import { moveFocus } from '../ui/focusPolicy';
+import { RetryIcon } from '../ui/icons';
 
 /**
  * Decision D5: a short terminal under the chat for quick commands (⌃`), in the session's project folder. The chat
@@ -67,7 +68,7 @@ function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, w
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{name}</span>
         <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
         <Tooltip label={TERMINAL.recovery.copy.hint}>
-          <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(terminalId)}><RefreshCw /></IconButton>
+          <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(terminalId)}><RetryIcon /></IconButton>
         </Tooltip>
         <Tooltip label="Move to the right panel">
           <IconButton label="Move terminal to the right panel" size="xs" variant="quiet" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>

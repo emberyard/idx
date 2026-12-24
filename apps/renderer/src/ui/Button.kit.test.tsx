@@ -17,7 +17,7 @@ it('has the five contract variants and the three old names are aliases with the 
   }
 });
 it('primary is the ink fill with the dark label, never blue; hover is 92%, disabled is the faint fill', () => {
-  render(<Button>Start a chat</Button>);
+  render(<Button variant="primary">Start a chat</Button>);
   const cls = screen.getByRole('button').className;
   expect(cls).toMatch(/\bbg-primary\b/);
   expect(cls).toMatch(/\btext-primary-foreground\b/);
@@ -25,6 +25,10 @@ it('primary is the ink fill with the dark label, never blue; hover is 92%, disab
   expect(cls).toMatch(/disabled:bg-overlay-selected/);
   expect(cls).not.toMatch(/accent/);
   expect(cls).not.toMatch(/\bborder\b/);
+});
+it('a button with no variant is secondary (ticket 1938)', () => {
+  render(<Button>Save</Button>);
+  expect(screen.getByRole('button')).toHaveAttribute('data-variant', 'secondary');
 });
 it('secondary is the faint fill with the primary ink and no border', () => {
   render(<Button variant="secondary">Cancel</Button>);

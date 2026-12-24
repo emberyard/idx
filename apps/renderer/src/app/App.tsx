@@ -66,7 +66,7 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
         <EmptyState centered icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}
           action={<div className="flex flex-col items-center gap-2">
             <div className="flex items-center gap-2">
-              <Button onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
+              <Button variant="primary" onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
               <Button variant="secondary" aria-expanded={logsOpen} data-testid="host-down-show-logs" onClick={() => setLogsOpen((o) => !o)}>{logsOpen ? OBSERVABILITY.viewer.copy.hide : HOST_WINDOW.showLogs}</Button>
             </div>
             <p role="status" data-host-down-countdown className="text-meta text-muted-foreground tabular-nums">{trying ? HOST_WINDOW.trying : HOST_WINDOW.nextTry(left)}</p>
@@ -101,7 +101,7 @@ function HostUnreachable({ label, onRetry, onThisMac }: { label: string; onRetry
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-6">
         <EmptyState centered icon={PlugZap} title={REMOTE_HOST.copy.unreachableTitle(label)} description={REMOTE_HOST.copy.unreachable}
           action={<div className="flex items-center gap-2">
-            <Button onClick={onRetry}>{REMOTE_HOST.copy.tryAgain}</Button>
+            <Button variant="primary" onClick={onRetry}>{REMOTE_HOST.copy.tryAgain}</Button>
             <Button variant="secondary" onClick={onThisMac}>{REMOTE_HOST.copy.useThisMac}</Button>
           </div>} />
       </div>
