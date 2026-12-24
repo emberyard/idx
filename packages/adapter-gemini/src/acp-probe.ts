@@ -1,5 +1,5 @@
 import type { ModelOption } from '@idx/protocol/driver'
-import type { AcpSpawn } from './acp-connection.js'
+import type { AcpSpawn } from '@idx/acp'
 import { GeminiAcpDriver } from './acp-driver.js'
 
 export interface GeminiProbeInput {
