@@ -89,6 +89,7 @@ export const TRY_N_WAYS = {
     laneNeeds: 'Needs you',
     laneFailed: 'Failed',
     laneWorking: 'Working',
+    lanesCount: (n: number) => (n === 1 ? '1 run' : `${n} runs`),
     lanesShow: (n: number) => (n === 1 ? 'Show 1 run' : `Show ${n} runs`),
     lanesHide: (n: number) => (n === 1 ? 'Hide 1 run' : `Hide ${n} runs`),
     lanesLabel: (task: string) => `Runs of ${task}`,

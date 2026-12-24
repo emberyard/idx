@@ -5,7 +5,7 @@ import { formatDuration, formatUsd } from '../lib/format';
 import { Badge, Button, FoldChevron, Tooltip, useFold } from '../ui';
 import { useFindHidden } from '../ui/findReveal';
 import type { TurnFoldItem } from './calmTurns';
-import { QuietFailuresContext, useFoldDefault } from './detailLevel';
+import { OpenTurnContext, QuietFailuresContext, useFoldDefault } from './detailLevel';
 import type { QuietItem } from './longChat';
 import { ToolImages } from './ToolStep';
 import { TurnAuthor } from './TurnAuthor';
@@ -67,7 +67,7 @@ export function CalmTurn({ item, sessionId, live, row, reveal = false, onReveale
     </Button>
   );
   const body = fold.open
-    ? <div {...fold.panelProps} data-turn-steps className="flex flex-col gap-3">{item.rows.map((r) => <div key={r.id} data-inner-row={r.id}>{row(r)}</div>)}</div>
+    ? <OpenTurnContext.Provider value><div {...fold.panelProps} data-turn-steps className="flex flex-col gap-3">{item.rows.map((r) => <div key={r.id} data-inner-row={r.id}>{row(r)}</div>)}</div></OpenTurnContext.Provider>
     : (
       <>
         {item.inView.length > 0 ? <QuietFailuresContext.Provider value><div data-turn-in-view className="-mx-2 flex flex-col">{item.inView.map((e, i) => <Entry key={e.kind === 'tool' ? e.call.id : i} entry={e} />)}</div></QuietFailuresContext.Provider> : null}
