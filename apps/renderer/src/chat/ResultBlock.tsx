@@ -105,8 +105,10 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   const inCommit = (f: CardFile): boolean => fileWasCommitted(taken, projectRelative(root, f.path), f.path);
   const uncommitted = files.filter((f) => !inCommit(f) && !revertedAt(f, projectRelative(root, f.path)));
   const left = latest && taken !== null && (shipState?.kind === 'committed' || shipState?.kind === 'changed' || shipState?.kind === 'pushed') ? uncommitted : [];
-  // An older reply offers Commit while its files may still be uncommitted: git is not asked once per reply, the last read says if anything is.
-  const olderCommit = !latest && !unknownEdits && undone === null && ship.ui.sheet === null && uncommitted.length > 0 && (ship.ui.git?.dirty ?? 0) > 0;
+  // An older reply offers Commit only while git lists one of its own files as changed. Git is not asked once per reply: the last read is used.
+  const git = ship.ui.git;
+  const dirty = new Set(git?.dirtyFiles);
+  const olderCommit = !latest && undone === null && ship.ui.sheet === null && uncommitted.some((f) => dirty.has(projectRelative(git?.folder ?? '', f.path)));
 
   // A sheet opened from the menu, the palette or the header is not left below the fold.
   const sheetHere = changes && !barOnScreen && ship.ui.sheet !== null && (ship.ui.sheetAt === null ? latest : ship.ui.sheetAt === messageId);
@@ -170,6 +172,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
           </Fragment>
         ))}
         <span className="ml-auto flex shrink-0 items-center gap-1">
+          {olderCommit ? <Button size="sm" variant="secondary" data-testid="result-commit" onClick={commitOlder}>{R.card.commit}</Button> : null}
           {failed.length > 0 && newestAnswer ? (
             <Tooltip label={C.askToFixHelp}><Button size="sm" variant="secondary" data-testid="answer-fix" onClick={() => actions.mentionInComposer(C.fixText(failed.join(', ')))}>{C.askToFix}</Button></Tooltip>
           ) : null}
@@ -177,7 +180,6 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
           {files.length > 0 && snaps && !undone ? (working ? <Tooltip label={SNAPSHOTS.copy.working}>{undo}</Tooltip> : undo) : null}
           {undone ? <Button size="sm" variant="quiet" data-testid="result-undo-the-undo" onClick={undoTheUndo}>{R.card.undoTheUndo}</Button> : null}
           {shipState?.kind === 'changed' && left.length === 0 ? <ShipAction sessionId={sessionId} state={shipState} fixSends={ship.review?.fixSends ?? 0} /> : null}
-          {olderCommit ? <Button size="sm" variant="secondary" data-testid="result-commit" onClick={commitOlder}>{R.card.commit}</Button> : null}
         </span>
       </div>
       {files.length > 0 && list.open ? (

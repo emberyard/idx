@@ -13,7 +13,7 @@ export interface ShipUi {
   sheet: SheetKind | null;
   /** ticket 1940: the result block (its turn's message id) whose button opened the sheet; null = the newest block draws it. */
   sheetAt: string | null;
-  /** The last `git.status` read for this chat: older result blocks offer Commit from it without asking git once each. */
+  /** The last `git.status` read for this chat: an older result block offers Commit when it lists one of that reply's files. */
   git: GitStatus | null;
   checksOpen: boolean;
   /** The commit made from this window; checked against `git.status` before it is shown. */

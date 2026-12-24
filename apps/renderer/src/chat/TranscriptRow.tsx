@@ -165,7 +165,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
         <span data-reveal="" className="flex items-center gap-1 transition-quick">
           {behindCard || waitingStep !== null ? (
-            <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{SENDING.queuedNow.label}</Button></Tooltip>
+            <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{behindCard ? SENDING.blocked.skipCard : SENDING.queuedNow.label}</Button></Tooltip>
           ) : null}
           {words.withdrawable || item.heldBy === 'host' ? (
             <Tooltip label={SENDING.withdraw.takeBack}><IconButton label={SENDING.withdraw.takeBack} size="xs" variant="quiet" data-queued-remove="" disabled={busy} onClick={takeBack}><X /></IconButton></Tooltip>
