@@ -50,7 +50,7 @@ import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } fr
 import { focusAreaItem, focusNewTerminal, frontPanelTab, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
-import { nextWaiting, prevWaiting } from './needsYou';
+import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
@@ -1441,6 +1441,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (before && before.projectId === place.projectId && before.sessionId === place.sessionId) return;
     const next = recordPlace(s.chatHistory, place);
     if (next !== s.chatHistory) store.setState({ chatHistory: next });
+  });
+
+  // ticket 1889: which chat was left to answer another one. Pages in between (Home, Settings) do not count as a chat.
+  let lastChat: { projectId: string; sessionId: string } | null = null;
+  const unsubCameFrom = store.subscribe((s) => {
+    if (s.boot.status !== 'ready' || s.windowKind === 'view' || isAdopting()) return;
+    const at = currentPlace(s);
+    if (!at?.sessionId || lastChat?.sessionId === at.sessionId) return;
+    const before = lastChat;
+    lastChat = { projectId: at.projectId, sessionId: at.sessionId };
+    const next = !isChatWaiting(s, at.sessionId) || s.cameFrom?.sessionId === at.sessionId ? null : s.cameFrom ?? before;
+    if (next !== s.cameFrom) store.setState({ cameFrom: next });
   });
 
   const historyStep = (dir: -1 | 1): boolean => {
@@ -3057,6 +3069,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       unsubColumns();
       unsubViews();
       unsubHistory();
+      unsubCameFrom();
     },
   };
   return api;
