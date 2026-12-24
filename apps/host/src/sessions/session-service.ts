@@ -124,6 +124,10 @@ import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import type { LiveRecorder } from '../usage/live-record.js';
 import { endedWatches, scheduledJobs, type EndedWatch } from '@idx/protocol/scheduled';
+import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
+import { isPassingError } from '@idx/protocol/passing-retry';
+import { PassingRetry } from './passing-retry.js';
+import { lineToSend, toolStillOpen } from './limit-continue.js';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
 import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
@@ -1185,6 +1189,7 @@ export class SessionService {
     this.apply(id, { type: 'archived' });
     this.deps.snooze?.forget(id);
     this.deps.limitResume?.forget(id);
+    this.passing.reset(id);
     return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
@@ -1408,6 +1413,31 @@ export class SessionService {
    * the origin of the turn it starts; a person's message to a working chat also counts (the person is steering it).
    */
   private readonly personNext = new Set<string>();
+  /** IDX-1899: carry on after a passing error. In memory only. */
+  readonly passing: PassingRetry = new PassingRetry({
+    now: () => this.deps.now(),
+    log: (m) => this.deps.log(m),
+    stillWanted: (id, error) => {
+      const s = this.store.getSession(id);
+      return s !== undefined && s.status === 'error' && s.lastError === error && !s.archived && !s.handoff && this.deps.settings?.get().retryPassingErrors !== false
+        && this.agentOffFor(s) === undefined && this.store.pendingPermissions(id).length === 0 && !this.atPlanLimit(id);
+    },
+    carryOn: async (id) => {
+      const messages = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });
+      const text = lineToSend(this.get(id).kind, messages, toolStillOpen(messages));
+      this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: PASSING_RETRY.copy.carried }] });
+      await this.send(id, { text });
+    },
+    changed: (items) => this.deps.broadcast('passingRetry.changed', { items }),
+  });
+
+  /** IDX-1899: a turn just failed. Wait and carry on only for a busy service or a dropped network, with nothing of the person's waiting. */
+  private notePassingError(id: string, stopKind: string | undefined, hadQueued: boolean): void {
+    const s = this.store.getSession(id);
+    if (!s || s.status !== 'error' || s.kind === 'shell' || s.handoff || hadQueued || this.atPlanLimit(id)) return;
+    if (this.deps.settings?.get().retryPassingErrors === false || !s.lastError || !isPassingError(s.lastError, stopKind, this.deps.now())) return;
+    this.passing.failed(id, s.lastError);
+  }
   private readonly turnOrigins = {
     get: (id: string): TurnOrigin | undefined => this.facts(id).origin,
     set: (id: string, origin: TurnOrigin): void => { this.apply(id, { type: 'originNoted', origin }); },
@@ -1471,6 +1501,7 @@ export class SessionService {
       return this.deliver(id, input).catch((err: unknown) => { if (person) this.deps.finish?.forget(id); throw err; });
     });
     if (!ran) this.personNext.delete(id);
+    else if (person) this.passing.reset(id); // IDX-1899: the person's own message ends a wait and starts the count again
     return sent;
   }
 
@@ -2319,6 +2350,7 @@ export class SessionService {
   async interrupt(id: string, redirect = false): Promise<void> {
     const session = this.get(id);
     if (!redirect) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
+    if (!redirect) this.passing.stop(id); // IDX-1899
     if (!redirect && session.status === 'working') {
       this.apply(id, { type: 'stopAsked' });
       // Ticket 1382 (review K-1): the Stop survives a quit/crash before the turn's end is written, so a restart never carries this chat on.
@@ -4110,6 +4142,7 @@ export class SessionService {
   }
 
   async stopAll(): Promise<void> {
+    this.passing.dispose(); // IDX-1899
     this.stopping = true; // IDX-1627: from here a background job that ends was ended by the shutdown, not by failing
     // IDX-422: before anything stops (a stop settles statuses), remember which chats were working or waiting.
     try { this.restart.snapshot({ fromTranscript: false }); } catch (err) { this.deps.log('run-state snapshot failed', err); }
@@ -4300,6 +4333,7 @@ export class SessionService {
     this.get(id);
     // IDX-1866: Stop chat pauses every waiting message, before the first wait, so nothing held can be sent on its own.
     if (opts.force) this.returnForStop(id);
+    if (opts.force) this.passing.stop(id); // IDX-1899: Stop chat ends the wait; closing a chat or its window does not
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
     if (opts.force) this.returnForStop(id); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
@@ -4786,6 +4820,10 @@ export class SessionService {
         // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
+        // IDX-1899: looked at before the queued messages go back to the box (a waiting message of the person's means they decide what is next).
+        if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind, this.store.outboxQueued(sessionId).length > 0);
+        // Only a turn that ran and ended well starts the count again: a CLI that reports idle while it starts must not.
+        else if ((st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you')) this.passing.reset(sessionId);
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
         if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited);
         else if (st.status !== 'working' && st.status !== 'needs_you' && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
@@ -6113,6 +6151,7 @@ export class SessionService {
           try { this.deps.orchestration?.statusChanged(id, status); } catch (e) { this.deps.log(`orchestration status hook failed: ${(e as Error).message}`); }
           break;
         case 'turnRunning':
+          this.passing.cancel(id); // IDX-1899: something is running again: no carry-on on top of it
           this.restart.clear(id); // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
           // IDX-897: a turn running again ends a wait the person did not start (they took over); the host's own continue is kept.
           try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); }

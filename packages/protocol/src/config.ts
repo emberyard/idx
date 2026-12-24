@@ -6226,9 +6226,9 @@ export const PASTE_CHIP = {
 export const SCHEDULED_WORK = {
   labId: 'chats.scheduled-work',
   /** The tools that make or end a job (Claude Code names; /loop schedules through these). */
-  tools: { create: 'CronCreate', remove: 'CronDelete', wakeup: 'ScheduleWakeup' },
-  /** A recurring cron job fires one last time and is deleted this long after it was made (docs: 7 days). */
-  recurringExpiryMs: 7 * 24 * 60 * 60 * 1000,
+  tools: { create: 'CronCreate', remove: 'CronDelete', list: 'CronList', wakeup: 'ScheduleWakeup' },
+  /** IDX-1885: used only when the CLI's result names no lifetime (docs: a recurring job ends 30 days after it is made; CLIs before 2.1.330 said 7, in the result). */
+  recurringExpiryMs: 30 * 24 * 60 * 60 * 1000,
   /** A job fires only when the CLI is idle, so it may be late: still counted this long after its time. */
   fireGraceMs: 30 * 60 * 1000,
   /** How far ahead a cron expression is searched for its next match (a pinned date in the next year). */
@@ -6245,7 +6245,7 @@ export const SCHEDULED_WORK = {
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
       cli_gone: 'This chat stopped watching: its agent is no longer running, so the scheduled check will not happen.',
-      expired: 'This chat stopped watching: its repeating check ran out after 7 days.',
+      expired: 'This chat stopped watching: its repeating check reached its end date.',
       not_fired: 'This chat stopped watching: the scheduled check never ran.',
     },
     endedTitle: 'Stopped watching',
@@ -6260,7 +6260,15 @@ export const SCHEDULED_WORK = {
     cancelHint: 'Asks the agent to cancel this job with its own command. Nothing else changes.',
     more: (n: number) => `${n} more`,
     busy: 'scheduled work waiting',
-    cancelMessage: (id: string | null) => (id ? `Cancel the scheduled job ${id} (use CronDelete). Do nothing else.` : 'Cancel the scheduled wake-up (call ScheduleWakeup with stop true). Do nothing else.'),
+    /** IDX-1885: what Cancel asks the agent. A cron job with no known id is named by its prompt; only a wake-up is ever called a wake-up. */
+    cancelMessage: (id: string | null, kind: 'cron' | 'wakeup' = 'cron', prompt = ''): string => {
+      if (kind === 'wakeup') return 'Cancel the scheduled wake-up (call ScheduleWakeup with stop true). Do nothing else.';
+      if (id) return `Cancel the scheduled job ${id} (use CronDelete). Do nothing else.`;
+      return `Cancel the scheduled job whose prompt starts "${prompt.trim().replace(/\s+/g, ' ').slice(0, 120)}" (find its id with CronList, then CronDelete). Do nothing else.`;
+    },
+    asked: 'Asked the agent to cancel the task',
+    askFailed: 'Could not ask the agent to cancel',
+    cancelling: 'Cancelling…',
   },
 } as const;
 
@@ -10843,6 +10851,8 @@ export const STOP_ERROR = {
   dismissedNote: 'Error dismissed.',
   showAgain: 'Show',
   retry: 'Retry',
+  /** IDX-1899: the second button when Continue is offered. */
+  sendAgain: 'Send again',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
   restartHint: 'Start the chat again; nothing is sent',
@@ -17545,7 +17555,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'retryPassingErrors', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',
