@@ -6301,6 +6301,8 @@ export const SCHEDULED_WORK = {
   /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
   watch: { lookbackMs: 24 * 60 * 60 * 1000, /** ticket 1921: per chat, the ended jobs already raised. */ ledgerPrefix: 'watchRaised:' },
   copy: {
+    /** ticket 1950: the Scheduled page's heading over the jobs that live inside a chat (opening one goes to that chat, where Cancel is). */
+    fromChats: 'Set up by agents in chats',
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
       cli_gone: 'This chat stopped watching: its agent is no longer running, so the scheduled check will not happen.',

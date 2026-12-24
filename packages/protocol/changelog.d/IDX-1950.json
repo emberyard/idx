@@ -4,6 +4,7 @@
     "Usage is one page: what is left of your limits, then what was used, with Time folded below.",
     "A project page is a message box, its chats and one link to its memory and rules. The list of files a copy brings in is in the project's menu.",
     "The number of chats that need you shows on the Inbox button and the Dock only.",
+    "Scheduled also lists the jobs agents set up inside chats, and Memory names the project it is showing.",
     "All chats lists the newest archived chat first, and the archived projects fold on Projects follows the search box."
   ],
   "removed": [

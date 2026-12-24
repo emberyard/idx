@@ -5,6 +5,7 @@ import type { AppMemoryFileRow, AppMemoryImportRow, AppMemoryItem } from '../hos
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
+import { projectLabel } from '../store/selectors';
 import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Notice, PageHeader, Segmented, Switch } from '../ui';
 import { Textarea } from '../ui/Textarea';
 
@@ -15,6 +16,8 @@ export function MemoryPage() {
   const scope = useIdx((s) => s.memoryScope);
   const projectId = useIdx((s) => s.memoryProject ?? s.activeProjectId);
   const tick = useIdx((s) => s.memoryTick);
+  // ticket 1950: the page can show a project that is not the one in front, so it is always named.
+  const projectName = useIdx((s) => projectLabel(projectId ? s.projects[projectId] : undefined)) || APP_MEMORY.scope.project;
   const [query, setQuery] = useState('');
   const { ref, max } = usePageColumn<HTMLDivElement>();
   const page = useAsync(async () => {
@@ -40,7 +43,7 @@ export function MemoryPage() {
             actions={<>
             <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope === 'project' ? 'project' : 'you'} onValueChange={(v) => actions.openMemory(v, projectId ?? undefined)} options={[
               { value: 'you', label: APP_MEMORY.scope.you },
-              { value: 'project', label: APP_MEMORY.scope.project },
+              { value: 'project', label: projectName },
             ]} />
             <Button size="sm" variant="quiet" data-testid="memory-rules" onClick={() => actions.openSettings('rules')}>{WORKING_RULES.section}</Button>
             <Input size="sm" data-testid="memory-search" aria-label={APP_MEMORY.copy.search} placeholder={APP_MEMORY.copy.search} value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-xs" />
