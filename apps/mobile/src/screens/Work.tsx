@@ -241,7 +241,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const word = question ? B.answer : error || !answers ? ND.open : B.review;
   const menu: MenuItem[] = [
     { id: 'open', title: V.openChat, icon: 'open', onPress: () => openChat(id) },
-    { id: 'last', title: PW.bar.later, icon: 'later', onPress: () => putLast(id, since) },
+    { id: 'last', title: PW.bar.later, icon: 'skip', onPress: () => putLast(id, since) },
     ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: APPROVAL_FLOW.copy.denyNote, icon: 'close' as const, onPress: () => act.denyNote(id, deniable) }] : []),
   ];
   const line = command ? (

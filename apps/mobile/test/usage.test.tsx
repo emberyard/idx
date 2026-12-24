@@ -4,20 +4,20 @@ import { describe, expect, it } from '@jest/globals';
 import { act, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PHONE_USAGE } from '@idx/protocol/config';
-import { UsageScreen } from '../src/screens/Usage';
+import { LimitSections } from '../src/screens/Usage';
 import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>;
 
-describe('Usage screen', () => {
+describe('Settings limits', () => {
   it('says Unknown, never 0%, for a window or an account with nothing reported', async () => {
     useApp.setState({ usage: { enabled: true, accounts: [
       { label: 'Personal', provider: 'claude', windows: [{ id: 'seven_day' }] },
       { label: 'Work', provider: 'claude', windows: [] },
       { label: 'Gemini key', provider: 'gemini', windows: [] },
     ] } });
-    await render(wrap(<UsageScreen />));
+    await render(wrap(<LimitSections />));
     // IDX-1529: as on the Mac (limit-view), a window with no figure is not listed; the account then says it has nothing reported.
     expect(screen.queryByTestId('usage-window-0-seven_day')).toBeNull();
     expect(screen.getByTestId('usage-unknown-0')).toHaveTextContent(PHONE_USAGE.copy.unknownHint);
@@ -31,7 +31,7 @@ describe('Usage screen', () => {
       { label: 'Calm', provider: 'claude', windows: [{ id: 'five_hour', percent: 12 }], reportedAt: Date.now() - 60_000 },
       { label: 'Out', provider: 'claude', windows: [{ id: 'seven_day', percent: 100, status: 'rejected', resetsAt: Date.now() + 3_600_000 }], reportedAt: Date.now() },
     ] } });
-    await render(wrap(<UsageScreen />));
+    await render(wrap(<LimitSections />));
     // Round 2: one verdict per account, with the number that drives it (it sat beside a second "Unknown" before).
     expect(screen.queryByTestId('usage-state-0')).toBeNull();
     // IDX-1534: one word per row. Reached = "Limit reached" (no "Near", no "Running low"), a full red track.
@@ -47,7 +47,7 @@ describe('Usage screen', () => {
     useApp.setState({ accountUsage: null, usage: { enabled: true, accounts: [
       { label: 'Full', provider: 'claude', windows: [{ id: 'seven_day', percent: 100 }, { id: 'five_hour', percent: 97, resetsAt: Date.now() - 1 }], reportedAt: Date.now() },
     ] } });
-    await render(wrap(<UsageScreen />));
+    await render(wrap(<LimitSections />));
     expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^100% used · 0% left$/); // drawn reached (red, full); only a refusal says "Limit reached"
     expect(screen.queryByTestId('usage-window-0-five_hour')).toBeNull();
   });
@@ -59,7 +59,7 @@ describe('Usage screen', () => {
       usage: { enabled: true, accounts: [{ label: 'Personal', provider: 'claude', windows: [{ id: 'seven_day', percent: 81 }], reportedAt: now }] },
       accountUsage: [{ accountId: 'p1', updatedAt: now, windows: [{ id: 'seven_day', percent: 81, at: now - 30 * 60_000 }] }],
     });
-    await render(wrap(<UsageScreen />));
+    await render(wrap(<LimitSections />));
     expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^81% used · 19% left$/);
     expect(screen.getByTestId('usage-limit-0-seven_day-reset')).toHaveTextContent(/as of 30 min ago$/);
   });
@@ -69,7 +69,7 @@ describe('Usage screen', () => {
     useApp.setState({ accountUsage: null, usage: { enabled: true, accounts: [
       { label: 'A', provider: 'claude', windows: [{ id: 'five_hour', percent: 91 }, { id: 'seven_day', percent: 45 }, { id: 'seven_day_sonnet', percent: 10 }], reportedAt: now },
     ] } });
-    await render(wrap(<UsageScreen />));
+    await render(wrap(<LimitSections />));
     expect(screen.getByTestId('usage-limit-0-five_hour-figure')).toHaveTextContent(/^91% used · 9% left · Running low$/);
     expect(StyleSheet.flatten(screen.getByTestId('usage-limit-0-five_hour-bar-fill').props.style)).toMatchObject({ width: '91%' });
     expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^45% used · 55% left$/);
@@ -79,10 +79,8 @@ describe('Usage screen', () => {
 
   it('explains the Lab when it is off', async () => {
     useApp.setState({ usage: { enabled: false, accounts: [] } });
-    await render(wrap(<UsageScreen />));
-    // IDX-1354: one empty-state voice: the first sentence is the title (no full stop), the rest the hint. The words are unchanged.
-    expect(screen.getByText('Usage on the phone is off')).toBeTruthy();
-    expect(screen.getByText(PHONE_USAGE.copy.off.split('. ')[1]!)).toBeTruthy();
+    await render(wrap(<LimitSections />));
+    expect(screen.getByTestId('usage-off')).toHaveTextContent(PHONE_USAGE.copy.off);
   });
 
 });

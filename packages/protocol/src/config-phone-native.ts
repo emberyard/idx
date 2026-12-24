@@ -117,8 +117,8 @@ export const PHONE_NATIVE = {
     /** A picture in a chat: the phone cannot fetch it from the Mac yet, so it says where it is. */
     pictureOnMac: (name: string): string => `Picture on the Mac: ${name}`,
     fullScreen: 'Full screen',
-    /** IDX-1256: the round button at the left of the message box. It opens the chat's model and mode. */
-    options: 'Chat options',
+    /** Said after Later from the chat's menu. */
+    movedLater: 'In Later until it replies.',
     /** The one-line status under the message box: what the chat runs on. */
     runsOn: (model: string, mode: string): string => `${model} · ${mode}`,
   },
@@ -142,10 +142,7 @@ export const PHONE_NATIVE = {
     /** Said under Appearance while System is chosen, naming the look this phone is using right now. */
     followsPhone: (look: string): string => `Follows this iPhone. It is ${look} right now.`,
     stays: (look: string): string => `Stays ${look} on this iPhone, even when the iPhone changes.`,
-    alertsNotHere: 'Not on this iPhone',
-    alertsNotHereNote: 'This app does not send Apple notifications yet. Alerts you already turned on still reach a browser phone.',
     alertsSaveFailed: 'That change did not save. Try again.',
-    alertsOffline: 'Alerts load when your Mac is reachable.',
     loading: 'Loading…',
     removeRow: 'Forget this Mac',
     /** Ticket 1819: what Forget this Mac really does. The phone is cleared at once; the Mac is asked to remove it when it can be reached. */
@@ -236,7 +233,6 @@ export const PHONE_DEVICE = {
     os: (v: string): string => `iOS ${v}`,
     /** The phone's own pairing screen. */
     pairedWith: (macs: string): string => `This iPhone is paired with ${macs}.`,
-    notPaired: 'This iPhone is not paired with a Mac yet.',
   },
 } as const;
 

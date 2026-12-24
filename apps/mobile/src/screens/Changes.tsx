@@ -38,7 +38,7 @@ function saveLooked(turn: string, paths: string[]): void {
 
 interface Shown { path: string; name: string; dir: string; add: number; del: number; rows: readonly DiffRow[]; /** Lines left for the Mac. */ more: number; /** Why there are no lines. */ note: string | null }
 type Item =
-  | { key: string; kind: 'top' | 'end' }
+  | { key: string; kind: 'top' }
   | { key: string; kind: 'file'; file: Shown; at: number; open: boolean; looked: boolean }
   | { key: string; kind: 'line'; path: string; at: number; row: DiffRow }
   | { key: string; kind: 'note'; text: string };
@@ -108,7 +108,6 @@ export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection;
       file.rows.forEach((row, n) => out.push({ key: `l:${file.path}:${n}`, kind: 'line', path: file.path, at: n, row }));
       if (file.more > 0) out.push({ key: `m:${file.path}`, kind: 'note', text: A.moreOnMac(file.more) });
     });
-    out.push({ key: 'end', kind: 'end' });
     return { items: out, heads: at };
   }, [shown, folds, looked]);
 
@@ -157,7 +156,6 @@ export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection;
     if (item.kind === 'line') return <Line row={item.row} path={item.path} at={item.at} on={picked?.path === item.path && item.at >= picked.from && item.at <= picked.to} onPick={pick} />;
     if (item.kind === 'file') return <Head file={item.file} at={item.at} open={item.open} looked={item.looked} onFold={fold} onLook={look} />;
     if (item.kind === 'note') return <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="diff-more">{item.text}</T>;
-    if (item.kind === 'end') return <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]}>{A.changesReadOnly}</T>;
     return (
       <View style={st.top}>
         <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} cutOk testID="changes-chat">{session?.title || GLOSSARY.newChat}</T>

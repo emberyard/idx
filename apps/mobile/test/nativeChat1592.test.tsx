@@ -121,7 +121,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
     });
   });
 
-  describe('header, menu and Details', () => {
+  describe('header, menu and This chat', () => {
     it('the title takes up to two lines', async () => {
       open({ title: 'Release v0.1.89 and push the tag to the remote when the checks are green' });
       await view(fakeConn().conn);
@@ -201,20 +201,20 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       expect(calls).toContainEqual(['session.interrupt', { id: 's' }]);
     });
 
-    it('Details is read only: changed files with counts, a note that undo stays on the Mac, and Open in Changes goes to the diff', async () => {
+    it('the menu has Later and no door to This chat; the title opens it, with the last answer\'s checks', async () => {
       open();
-      const result = { files: { count: 3, list: [{ path: 'apps/phone/src/a.ts', add: 4, del: 1 }, { path: 'docs/x.png', add: 0, del: 0 }], diff: true }, summaryId: 'sum1', detail: { checks: [{ id: 'c1', label: 'typecheck', ok: true }] } };
-      const { conn, calls } = fakeConn((m) => (m === 'session.result' ? result : {}));
+      const result = { files: { count: 1, list: [{ path: 'docs/x.png', add: 0, del: 0 }], diff: false }, detail: { checks: [{ id: 'c1', label: 'typecheck', ok: true }] } };
+      const { conn, calls } = fakeConn((m) => (m === 'session.result' ? result : m === 'snooze.set' ? [] : {}));
       await view(conn);
       await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await fireEvent.press(screen.getByTestId('chat-menu-details'));
-      await waitFor(() => expect(screen.getAllByTestId('details-file')).toHaveLength(2));
+      expect(screen.queryByTestId('chat-menu-details')).toBeNull();
+      expect(screen.queryByTestId('chat-menu-settings')).toBeNull();
+      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-later')); });
+      expect(calls).toContainEqual(['snooze.set', { sessionId: 's', wakeAt: null }]);
+      await fireEvent.press(screen.getByTestId('chat-title'));
+      await waitFor(() => expect(screen.getByTestId('sheet-checks')).toHaveTextContent(/typecheck/));
+      expect(screen.getByTestId('sheet-pictures')).toHaveTextContent(/docs\/x\.png/);
       expect(calls).toContainEqual(['session.result', { id: 's', detail: true }]);
-      expect(screen.getByTestId('details-mac-note')).toBeTruthy();
-      await fireEvent.press(screen.getByTestId('details-tabs-outputs'));
-      expect(screen.getByTestId('details-outputs')).toHaveTextContent(/typecheck/);
-      await fireEvent.press(screen.getByTestId('details-open-changes'));
-      expect(useApp.getState().route).toMatchObject({ name: 'changes', id: 's', summaryId: 'sum1' });
     });
   });
 

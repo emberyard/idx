@@ -3,22 +3,22 @@ appId: dev.emberyard.idx.phone
 ---
 - extendedWaitUntil:
     visible:
-      id: project-picker
+      id: project-word
     timeout: 15000
 - tapOn:
-    id: project-picker
+    id: project-word
 - assertVisible:
     id: project-none
 - tapOn:
     id: project-none
 - tapOn:
-    id: model-picker
+    id: model-word
 - assertVisible:
     id: model-default
 - tapOn:
     id: model-default
 - tapOn:
-    id: mode-picker
+    id: mode-word
 - assertVisible:
     id: mode-ask
 - assertVisible:
@@ -26,4 +26,4 @@ appId: dev.emberyard.idx.phone
 - tapOn:
     id: mode-ask
 - assertVisible:
-    id: mode-picker
+    id: mode-word

@@ -2,10 +2,11 @@ import { limitHoverText, type LimitWindowView } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { bypassAskNeeded, chatLimitView, chatLimitWindows, phoneBar, phoneShip, rememberBypass } from '@idx/phone-core';
+import { bypassAskNeeded, chatLimitView, chatLimitWindows, detailsOf, phoneBar, phoneShip, rememberBypass, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
-import type { Session } from '@idx/protocol/schemas';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import type { ChatResult, Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
@@ -20,15 +21,16 @@ import { prLine } from './ShipCard';
 import { compactModelName } from '@idx/protocol/model-search';
 
 const C = PHONE_CHAT_V2.copy;
+const D = PHONE_WEB.copy.details;
 export type DetailsPage = 'root' | 'model';
 
 /**
  * The chat details sheet (spec 3.5): the agent, the modes as rows, the model (a picker of selectable rows), this account's
- * limits when the Mac reported them, the changes of the last turn and the pull request. The model and mode behaviour and the Bypass
- * confirmation are unchanged: the Mac still decides, the sheet only asks. Opened from the header's info button (root) and from the
- * message box's + (the root).
+ * limits when the Mac reported them, the changes of the last turn, the pull request, and the pictures and checks of the last answer. The model and mode behaviour and the Bypass
+ * confirmation are unchanged: the Mac still decides, the sheet only asks. Opened by a tap on the chat's title.
  */
-export function SettingsSheet({ visible, onClose, session, safety, onMode, onModel, error, modelName, models = [], page: start = 'root', changes }: {
+export function SettingsSheet({ conn, online, visible, onClose, session, safety, onMode, onModel, error, modelName, models = [], page: start = 'root', changes }: {
+  conn: Connection; online: boolean;
   visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts;
   onMode: (mode: PermissionModeId, confirmBypass: boolean) => void;
   /** Present when the Mac lists models (`session.setModel`). Absent = the name is plain text. */
@@ -48,6 +50,16 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   const profiles = useApp((x) => x.profiles);
   const { pr, checks } = usePr(session?.id ?? null);
   useEffect(() => { if (visible) { setPage(start); setConfirming(false); } }, [visible, start]);
+  // What the last answer made and what it checked: asked when the sheet opens (`session.result`, read only).
+  const id = session?.id;
+  const [last, setLast] = useState<{ id: string; result: ChatResult | null; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (!visible || !online || !id) return undefined;
+    let live = true;
+    conn.call('session.result', { id, detail: true }).then((r) => { if (live) setLast({ id, result: r ?? null, failed: false }); }, () => { if (live) setLast({ id, result: null, failed: true }); });
+    return () => { live = false; };
+  }, [conn, id, online, visible]);
+  const facts = last && last.id === id ? detailsOf(last.result) : null;
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
   // IDX-1529: THIS chat's account (by its id, never the first account of its CLI) and its model, through the desktop's one limit view.
@@ -127,6 +139,24 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
               ) : null}
             </Section>
           ) : null}
+          {/* Without a diff to open, the changed files are named here. */}
+          {!changes && facts && facts.files.length > 0 ? (
+            <Section grouped title={D.changed(facts.files.length + facts.hiddenFiles)} testID="sheet-files">
+              {facts.files.map((f, i) => <Line key={f.path} first={i === 0} text={f.path} tail={`+${f.add} \u2212${f.del}`} />)}
+              {facts.hiddenFiles > 0 ? <Line text={D.moreOnMac(facts.hiddenFiles)} /> : null}
+            </Section>
+          ) : null}
+          {facts && facts.pictures.length > 0 ? (
+            <Section grouped title={D.pictures} testID="sheet-pictures">
+              {facts.pictures.map((p, i) => <Line key={p} first={i === 0} text={p} />)}
+            </Section>
+          ) : null}
+          {facts && facts.checks.length > 0 ? (
+            <Section grouped title={D.checks} testID="sheet-checks">
+              {facts.checks.map((k, i) => <Line key={k.id} first={i === 0} bad={k.ok === false} text={`${k.ok === null ? '\u2013' : k.ok ? '\u2713' : '\u2715'}  ${k.label}`} />)}
+            </Section>
+          ) : null}
+          {last?.failed && last.id === id ? <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]} testID="sheet-facts-failed">{D.failed}</T> : null}
           {error ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
         </View>
       )}
@@ -162,6 +192,18 @@ function ChatLimitRow({ w, kind, first }: { w: LimitWindowView; kind: string | u
       {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
       <LimitRow name={w.name} bar={phoneBar(w)} reset={reset || undefined} testID={`sheet-limit-row-${w.id}`} accessibilityLabel={limitHoverText(w, Date.now()).replace(/\n/g, ', ')}
         leading={kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null} />
+    </View>
+  );
+}
+
+/** One line of the last answer: a file, a picture or a check. */
+function Line({ text, tail, first, bad }: { text: string; tail?: string; first?: boolean; bad?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View style={st.factRow}>
+      {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
+      <T style={[TYPE.secondary, st.factText, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={2} ellipsizeMode="head" cutOk>{text}</T>
+      {tail ? <T style={[TYPE.code, { color: c['ink-2'] }]}>{tail}</T> : null}
     </View>
   );
 }
@@ -203,5 +245,7 @@ const st = StyleSheet.create({
   mode: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: 60, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   modeLine: { position: 'absolute', top: 0, left: SPACE.lg, right: SPACE.lg, height: HAIRLINE },
   checkSlot: { width: SPACE.lg },
+  factRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
+  factText: { flex: 1 },
   limitRow: { paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: SPACE.sm },
 });

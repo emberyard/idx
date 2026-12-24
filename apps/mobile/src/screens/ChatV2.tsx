@@ -253,13 +253,13 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
             over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
           <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
-              : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError} onOptions={openSettings} api={box} />}
+              : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError} api={box} />}
           </View>
         </KeyboardAvoidingView>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
-      <Menu id={id} conn={conn} online={online} open={menu} onOpen={setMenu} onSettings={openSettings} onStopError={setError} />
+      <Menu id={id} conn={conn} online={online} open={menu} onOpen={setMenu} onStopError={setError} />
       <MenuSheet visible={path !== null} onClose={() => setPath(null)} title={path ?? ''} items={pathItems} testID="path-menu" />
-      <SettingsSheet visible={sheetOpen} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
+      <SettingsSheet conn={conn} online={online} visible={sheetOpen} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={modelName} models={modelPick.kind === 'menu' ? modelPick.rows.map((r) => ({ id: r.id, label: r.label })) : []}
         /* IDX-1689: a picker only where the Mac would accept the pick (its own list, not billed, not a terminal or Antigravity chat, a Mac that has the call); otherwise the model is text. */
         {...(modelPick.kind === 'menu' ? { onModel: (m: string) => void setModel(m) } : {})}

@@ -18,7 +18,6 @@ import { PairScreen } from './screens/Pair';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
-import { UsageScreen } from './screens/Usage';
 import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
@@ -29,7 +28,7 @@ import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { CHAT_SCENES } from './shots-chat';
 import { Under, WORK_SCENES } from './shots-work';
 import { largeOptions, chatsOptions, pushedOptions, workOptions } from './nav';
-import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
 import { setCutReporting } from './truncation';
@@ -439,7 +438,6 @@ export const SCENES: Record<string, SceneDef> = {
   project: { data: base, tab: 'chats', screen: () => projectPage(<ProjectScreen projectId="p" conn={conn} />) },
   results: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
   result: { data: base, screen: chat('d1') },
-  usage: { data: base, screen: () => page(PHONE_USAGE.copy.title, <UsageScreen conn={conn} />) },
   settings: { data: base, screen: () => <Under options={pushedOptions(PHONE_REMOTE.v2.settings.title)}><SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /></Under> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
   /** IDX-1356: the Mac found on this Wi-Fi, with Connect (made-up Mac), and the number to compare after the tap. */

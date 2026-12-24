@@ -52,12 +52,13 @@ export const PHONE_WORK = {
       changed: { title: 'The request changed', body: 'It asks for something else than a moment ago. Nothing was sent.', show: 'Read it again' },
       nothing: { title: 'No request here', body: 'Nothing in this chat waits for an answer.' },
       readAll: 'Scroll to the end of the command to allow it.',
-      denyHint: 'Hold to deny with a note',
+      /** Ticket 1947: the line under an approval or a plan: the words go with Deny (or Keep planning). */
+      instead: 'Say what to do instead',
       cutOff: 'The app restarted while this chat was working.',
       noLast: 'The last message could not be read. Open the chat to send it again.',
     },
     start: {
-      on: (mac: string): string => `Starting on ${mac}`, mac: 'your Mac', allProjects: 'All projects', close: 'Close',
+      on: (mac: string): string => `Starting on ${mac}`, mac: 'your Mac', close: 'Close',
       failed: 'The new chat did not start. Your words are kept in New chat.',
     },
     limits: 'Limits',
