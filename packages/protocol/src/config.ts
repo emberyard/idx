@@ -6526,6 +6526,11 @@ export const TASK_ENDS = {
   /** IDX-1866: how long after start the one-time pass over rows copied by older forks runs, and the key that records it ran. */
   copiedSettleDelayMs: 25_000,
   copiedSettledKey: 'idx.copiedRunsSettled',
+  /** ticket 1905: how far the last start settled task rows; the older ones are looked at again this long after a start, this many rows at a time. */
+  settledRowKey: 'tasks.settledRow',
+  sweepDelayMs: 40_000,
+  sweepRows: 8_000,
+  sweepPauseMs: 15,
 } as const;
 
 export const STUCK_JOBS = {
