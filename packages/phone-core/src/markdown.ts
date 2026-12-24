@@ -81,6 +81,8 @@ export function parseInline(src: string): Inline[] {
 /** Sticky: each is tried at one index of the whole text, so the rest of the text is never copied (ticket 1899: it was, once per character). */
 const LINK_AT = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/y;
 const PATH_AT = /(?:\/[\w.@+-]+)+\.\w+|[\w.@+-]+(?:\/[\w.@+-]+)+\.\w+/y;
+/** Ticket 1955: backticks around nothing but a path (with or without a line number): a path, tappable like a plain one. */
+const WHOLE_PATH = new RegExp(`^(?:${PATH_AT.source})(?::\\d+)*$`);
 const matchAt = (re: RegExp, src: string, at: number): RegExpExecArray | null => { re.lastIndex = at; return re.exec(src); };
 /** Only these can start a run in the middle of a word; a link, a URL or a path starts after a space or an opening bracket. */
 const opens = (ch: string): boolean => ch === '*' || ch === '_' || ch === '`' || ch === '[';
@@ -132,7 +134,7 @@ function inlines(src: string): Inline[] {
     }
     if (src[i] === '`') {
       const end = src.indexOf('`', i + 1);
-      if (end > i + 1) { out.push({ t: 'code', s: src.slice(i + 1, end) }); i = end + 1; continue; }
+      if (end > i + 1) { const s = src.slice(i + 1, end); out.push({ t: WHOLE_PATH.test(s) ? 'path' : 'code', s }); i = end + 1; continue; }
     }
     if (src[i] === '[') {
       const link = matchAt(LINK_AT, src, i);

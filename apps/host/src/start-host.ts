@@ -2053,6 +2053,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (closed) return;
       closed = true;
       try {
+        // Ticket 1955: phones go first. Stopping the chats below settles what was waiting, and a phone that heard that kept it as the last
+        // state ("Working" on a chat that needs you). Cut off here, it keeps what was true and says since when.
+        await phone.close();
         keepAwake.stop();
         smokeScheduler.stop();
         usageMonitor.stop();
@@ -2088,7 +2091,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         time.close();
         eventFeed.stop();
         macPresence.stop();
-        await phone.close();
         await subsystemE.dispose();
         await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
         childRegistry.stop();
