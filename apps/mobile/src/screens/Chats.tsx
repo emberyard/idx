@@ -201,7 +201,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="chats-refresh" /> : undefined}>
           <MacLine />
           {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void unpairMac(origin); }} onOpen={() => go({ name: 'settings' })} />}
-          {!loaded ? (state === 'offline' ? <EmptyState variant="compact" title={I.offlineTitle} testID="chats-offline" /> : state === 'unpaired' ? null : <Skeleton testID="chats-loading" rows={4} />)
+          {!loaded ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="chats-loading" rows={4} />)
             : query ? (
               <>
                 {found.projects.length > 0 ? <Section first title={V.projects}>{found.projects.map(project)}</Section> : null}
@@ -265,7 +265,7 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
         </View>
       ) : null}
       {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void unpairMac(origin); }} onOpen={() => go({ name: 'settings' })} />}
-      {!loaded ? (state === 'offline' ? <EmptyState variant="compact" title={I.offlineTitle} testID="project-offline" /> : state === 'unpaired' ? null : <Skeleton testID="project-loading" rows={4} />)
+      {!loaded ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="project-loading" rows={4} />)
         : !project ? <EmptyState icon="folder" title={P.empty} testID="project-missing" />
           : shown.length === 0 && here.later.length === 0 && online ? <EmptyState icon="folder" variant="compact" title={P.noChats} testID="project-empty" /> : null}
     </>

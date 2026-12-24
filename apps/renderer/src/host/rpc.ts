@@ -824,6 +824,8 @@ export interface EventMap {
   'supervisor.flag': SupervisorFlag;
   'supervisor.stuck': SupervisorStuck;
   'ui.chatAttach': { projectId: string; sessionId: string; paths: string[] };
+  /** Ticket 1789: a chat asked to show this path of the project in the Files panel. */
+  'ui.revealFile': { projectId: string; path: string; dir: boolean };
   /** Ticket 1791: a chat asked to fold or unfold the sidebar's project rows (all, or the named ones). */
   'ui.sidebarProjectsFold': { open: boolean; projectIds?: string[] };
   'running.changed': { at: number };

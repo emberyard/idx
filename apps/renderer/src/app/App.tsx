@@ -10,6 +10,7 @@ import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
 import { AttachDeliveryEngine } from '../attachments/AttachDeliveryEngine';
+import { FileRevealEngine } from '../files/FileRevealEngine';
 import { SidebarFoldEngine } from '../sidebar/SidebarFoldEngine';
 import { BackgroundEngines } from './BackgroundEngines';
 import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
@@ -125,6 +126,7 @@ const OutputsPage = lazy(outputsChunk.page((m) => m.OutputsPage));
 const TilesView = lazy(tilesChunk.page((m) => m.TilesView));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
+import { AgentsPane } from '../agentruns/AgentsPane';
 import { DetailsView } from '../details/DetailsView';
 import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
@@ -238,7 +240,7 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
-    // ticket 1948: only a link the person clicked in a viewed file asks for this; an agent driving the browser never opens the panel.
+    // ticket 1812: a chat drives the browser in the background; the panel shows only when its project is already in front.
     const offBrowser = preload().onBrowserShow(({ projectId }) => {
       if (!showBrowserHere(store.getState().activeProjectId, projectId)) return;
       const key = paneKey(store.getState());
@@ -380,6 +382,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <CompareDialogHost />
       <AttachTargetDialog />
       <AttachDeliveryEngine />
+      <FileRevealEngine />
       <SidebarFoldEngine />
       <BackgroundEngines />
       <ProjectTrustDialog />
@@ -516,6 +519,7 @@ const paneViews: PaneViews = (projectId) => ({
   diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
   terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
   details: <DetailsView projectId={projectId} />,
+  agents: <AgentsPane projectId={projectId} />,
   work: <MasterWorkPanel projectId={projectId} fill />, // ticket 1587: the work list as a tab, shown only where the Work column does not fit
   info: <ChatInfoView />,
 });

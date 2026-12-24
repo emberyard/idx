@@ -1,6 +1,6 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { Chevron, GlassButton, Press, T } from '../kit';
 import { ProbeLayer, useOwnLayer, useProbe } from '../probe';
@@ -10,7 +10,7 @@ import { CHROME_SCALE, HIT, SPACE, TYPE, useTheme } from '../theme';
  * ticket 1904: the chat's title row: Back, the title on one line beside it, and under it the project, the agent and the model. A tap on the title opens
  * "This chat" (model, mode, limits, changes).
  */
-export function ChatBar({ title, under, onBack, onTitle, onMenu }: { title: string; under: string; onBack: () => void; onTitle: () => void; onMenu: () => void }) {
+export function ChatBar({ title, under, onBack, onTitle, more }: { title: string; under: string; onBack: () => void; onTitle: () => void; /** The "..." button and its menu. */ more: ReactNode }) {
   const { c } = useTheme();
   const probe = useProbe('chrome', 'nav-bar', title, { strict: true });
   const layer = useOwnLayer('nav-bar');
@@ -21,7 +21,7 @@ export function ChatBar({ title, under, onBack, onTitle, onMenu }: { title: stri
         <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-title-text">{title}</T>
         {under ? <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-under">{under}</T> : null}
       </Press>
-      <GlassButton name="more" label={PHONE_WEB.copy.chatMenu.open} onPress={onMenu} testID="chat-menu-open" />
+      {more}
     </ProbeLayer.Provider></View>
   );
 }

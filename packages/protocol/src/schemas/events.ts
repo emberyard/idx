@@ -138,6 +138,8 @@ export const events = {
   'phone.changed': PhoneRemoteStatus,
   /** IDX-932: a CLI asked to show this chat (or project) on the Mac; desktop main opens it like a notification click. */
   'ui.openChat': z.object({ projectId: ProjectId, sessionId: Id.optional(), /** ticket 1879: answered by `ui.openChatResult`. */ requestId: Id.optional() }),
+  /** Ticket 1789: a chat's idx_file_reveal: the window of this project opens its Files panel down to `path` (relative to the project) and marks its row. */
+  'ui.revealFile': z.object({ projectId: ProjectId, path: z.string().min(1).max(1000), dir: z.boolean() }),
   /** Ticket 1791: a chat's idx_sidebar_projects_fold: every window folds (open false) or unfolds (open true) its sidebar project rows, all or only `projectIds`. */
   'ui.sidebarProjectsFold': z.object({ open: z.boolean(), projectIds: z.array(ProjectId).max(500).optional() }),
   /** IDX-1764: a CLI put pictures or files in this chat's message box (never sent); every window adds them to that chat's draft. */

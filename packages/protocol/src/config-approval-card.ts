@@ -278,7 +278,7 @@ export const APPROVAL_FLOW = {
     alwaysAllowed: 'Allowed, and remembered',
     sending: 'Sending…',
     failed: PHONE_V2.copy.approveFailed,
-    denyNote: 'Deny with a note…',
+    denyNote: 'Say what to do instead',
     /** A question has no Deny: you answer it, or skip it and say what to do instead. The note box names the chat's own CLI. */
     skipNote: "Don't answer",
     skip: "Don't answer",

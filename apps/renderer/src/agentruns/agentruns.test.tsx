@@ -10,10 +10,10 @@ import { agentItemsOf } from '../details/useChatItems';
 import { usePaneStore } from '../panes/paneStore';
 import { PanelToggles } from '../shell/PanelToggles';
 import { AgentsBlock } from './AgentsBlock';
-import { WorkTab } from '../info/WorkTab';
-import { openWork, useWorkOpen } from './agentsMemory';
-import { usePrefs } from '../theme/prefs';
+import { AgentsPane } from './AgentsPane';
+import { useWorkOpen } from './agentsMemory';
 import { RowDetail } from '../info/RowDetail';
+import { SessionHeader } from '../chat/SessionHeader';
 import { useInfoTab } from '../info/infoTab';
 import { entryOfRun } from './roster';
 import { runCounts, runOf, runsOf } from './runs';
@@ -139,27 +139,29 @@ describe('IDX-1600 the Agents entry in the chat header', () => {
     const U = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
     const row = (n: number, state: 'working' | 'queued' | 'done') => ({ childId: U(n), mainId: 's1', task: `Task ${n}`, cli: 'claude' as const, profileId: 'acc1', model: null, state, createdAt: n, startedAt: n, finishedAt: state === 'done' ? n : null, lastLine: '' });
     const client = createFakeHost({ 'orchestration.board': () => ({ mainId: 's1', perMain: 4, rows: [row(1, 'working'), row(2, 'queued'), row(3, 'done')], tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false }) });
-    renderWithIdx(<><PanelToggles /><WorkTab sessionId="s1" projectId="p1" /></>, { client, state: stateWith(reply()) });
+    renderWithIdx(<><PanelToggles /><AgentsPane projectId="p1" /></>, { client, state: stateWith(reply()) });
     // IDX-1574: running = the 2 running agents of the reply + 1 working worker + 1 queued worker; the 3 finished agents and the finished worker are not counted.
     expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
-    await waitFor(() => expect(document.querySelector('[data-info-background]')).toHaveAttribute('data-helpers', '4'));
+    await waitFor(() => expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4'));
     expect(document.querySelector('[data-info-background]')).toHaveAttribute('data-helpers', '4');
   });
-  it('ticket 1948: opening the helpers lands on the Helpers tab of Details, also when the person had hidden it', () => {
-    usePrefs.getState().update({ infoTabHidden: ['work'] });
-    const opened: string[] = [];
-    openWork({ openPanel: (t) => opened.push(t) }, 's1');
-    expect(opened).toEqual(['info']);
+  it('IDX-1600: Work is a Panels row of the chat menu; it opens the Work tab of Details, not a second Agents panel', async () => {
+    const { store, user } = renderWithIdx(<SessionHeader />, { state: stateWith(reply(), { rightPanel: { open: false, tab: 'files' } }) });
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    const item = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitemcheckbox', { name: /^Work/ });
+    expect(item).toHaveAttribute('aria-checked', 'false');
+    await user.click(item);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' });
     expect(useInfoTab.getState().tab).toBe('work');
-    expect(usePrefs.getState().infoTabHidden).toEqual([]);
+    expect(PANEL_MENU.tabLabel.agents).toBe('Agents');
   });
 });
 
 describe('IDX-1600 the Work list (the one list of agents)', () => {
   const rowIds = () => [...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'));
   it('IDX-1574: the tab counts the running agents; the finished ones are one flat list; the header line says the same count', () => {
-    renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(reply()) });
-    expect(document.querySelector('[data-info-background]')).toHaveAttribute('data-helpers', '2');
+    renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
+    expect(screen.getByRole('tab', { name: 'All · 2' })).toHaveAttribute('aria-selected', 'true');
     // Needs you first, then the working one, then Finished (3) as ONE flat list (no fold to open).
     expect(rowIds()).toEqual(['n', 'w', 's', 'f', 'd']);
     expect(document.querySelector('[data-bg-finished]')).toHaveAttribute('data-bg-finished', '3');
@@ -173,8 +175,8 @@ describe('IDX-1600 the Work list (the one list of agents)', () => {
     expect(document.querySelector('[data-work-detail="s"] [data-roster-tokens]')).toHaveTextContent('Not reported in');
   });
   it('Stop all helpers is in the tab\'s own menu, asks first, and stops every working agent by its task', async () => {
-    const { user, client } = renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(reply()) });
-    await user.click(screen.getByRole('button', { name: 'Helper options' }));
+    const { user, client } = renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
+    await user.click(screen.getByRole('button', { name: 'Work options' }));
     await user.click(screen.getByRole('menuitem', { name: 'Stop all helpers' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
     expect(screen.getByText('Stop the 2 running agents? Work so far is kept.')).toBeInTheDocument();
@@ -183,12 +185,12 @@ describe('IDX-1600 the Work list (the one list of agents)', () => {
   });
   it('has no Stop all helpers to choose when nothing works', async () => {
     const done = reply().filter((m) => ['u1', 'a1', 'task:d', 'tool:d'].includes(m.id)).map((m) => (m.id === 'a1' ? { ...m, parts: [use('d', 'Jira open items')] } : m));
-    const { user } = renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(done, { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', providerSessionId: 'prov' }) }, permissions: {} }) });
-    await user.click(screen.getByRole('button', { name: 'Helper options' }));
+    const { user } = renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(done, { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', providerSessionId: 'prov' }) }, permissions: {} }) });
+    await user.click(screen.getByRole('button', { name: 'Work options' }));
     expect(screen.getByRole('menuitem', { name: 'Stop all helpers' })).toHaveAttribute('aria-disabled', 'true');
   });
   it('a click opens the row\'s detail in place, one at a time; Esc closes it and puts focus back on the row', () => {
-    renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(reply()) });
+    renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
     fireEvent.click(document.querySelector('[data-run-row="s"]')!);
     expect(useWorkOpen.getState().byChat['s1']).toBe('s');
     expect(document.querySelectorAll('[data-work-detail]')).toHaveLength(1);

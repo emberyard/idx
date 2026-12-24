@@ -7,14 +7,14 @@ import { joinVoiceText } from '@idx/protocol/config-voice';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useDraft } from '../drafts';
 import { useApp } from '../store';
-import { sendHaptic, tapHaptic } from '../haptic';
-import { sendMessage, useOutgoing } from '../sender';
+import { sendHaptic } from '../haptic';
+import { sendMessage } from '../sender';
 import { useShotFocus } from '../shotFixture';
 import { TYPE, useTheme } from '../theme';
-import { MenuSheet, T, type MenuItem } from '../kit';
+import { T, type MenuItem } from '../kit';
 import { useBoxFocus } from './boxFocus';
 import { addToDraft, noteBoxTop } from './ChatThread';
-import { AttachSheet, AttachStrip } from './AttachParts';
+import { attachItems, AttachStrip } from './AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from './attach';
 import { Composer } from './Composer';
 import { RpcNote } from './RpcNote';
@@ -42,8 +42,6 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const { c } = useTheme();
   const [text, setText] = useDraft(id);
   const pictures = useHeldPictures({ key: id });
-  const [adding, setAdding] = useState(false);
-  const waits = useOutgoing(id).items.length > 0;
   /** Why the last Send was not taken. Gone with the next letter. */
   const [refused, setRefused] = useState<string | null>(null);
   const autoFocus = useShotFocus((x) => x.focus);
@@ -75,11 +73,10 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   };
 
   // ticket 1904: while it works a tap waits its turn; holding Send offers the two other ways.
-  const [ways, setWays] = useState(false);
   const canCut = working && online;
   const wayItems: MenuItem[] = [
-    { id: 'now', title: S.now, detail: S.nowHelp, icon: 'arrow-up', testID: 'send-now', onPress: () => send('now') },
-    { id: 'redirect', title: S.stop, detail: S.stopHelp, icon: 'stop', testID: 'send-stop', onPress: () => send('redirect') },
+    { id: 'send-now', title: S.now, detail: S.nowHelp, icon: 'arrow-up', onPress: () => send('now') },
+    { id: 'send-stop', title: S.stop, detail: S.stopHelp, icon: 'stop', onPress: () => send('redirect') },
   ];
   // Reply in the verdict card, or a line picked in Changes: the keyboard comes up here.
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -123,12 +120,11 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const fromLibrary = () => void picked(() => pickers.current.library(ATTACH.max - pictures.items.length));
   const fromCamera = () => void picked(async () => { const got = await pickers.current.camera(); return got ? [got] : []; });
 
-  // ONE line above the text: the voice note first, then a message that was not taken, a call that failed, then offline.
+  // ONE line above the text: the voice note first, then a message that was not taken, then a call that failed.
   const notice = voice.st.phase === 'error' || (voice.st.phase === 'idle' && voice.st.wrote) ? <VoiceNotice v={voice} />
     : refused ? <T style={[TYPE.meta, { color: c['danger-text'] }]} accessibilityRole="alert" testID="send-refused">{refused}</T>
     : error ? <RpcNote raw={error} />
-    // A message that waits says so itself.
-    : !online && !waits ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="offline-reason">{CN.offline}</T>
+    // Offline is said once, by the line under the title; a message that waits says so itself.
     : null;
 
   // IDX-1343 (pictures build only): where the box starts, to check that a request card ends above it.
@@ -138,14 +134,12 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   return (
     <View ref={at} onLayout={measure} style={st.box}>
       <Composer inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
-        onSend={() => send()} onHoldSend={canCut ? () => { tapHaptic(); setWays(true); } : undefined} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
-        optionsLabel={ATTACH.copy.add} onOptions={() => setAdding(true)}
+        onSend={() => send()} ways={canCut ? wayItems : undefined} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
+        optionsLabel={ATTACH.copy.add} options={attachItems({ reads: agentReadsImages(kind), atMax: pictures.items.length >= ATTACH.max, onLibrary: fromLibrary, onCamera: fromCamera })}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
         notice={notice} />
-      <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(kind)} atMax={pictures.items.length >= ATTACH.max} onLibrary={fromLibrary} onCamera={fromCamera} />
-      <MenuSheet visible={ways} onClose={() => setWays(false)} title={S.hold} items={wayItems} testID="send-ways" />
     </View>
   );
 });

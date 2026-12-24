@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { showInfoTab, useInfoTab } from '../info/infoTab';
+import { useInfoTab } from '../info/infoTab';
 import type { RunFilter } from './runs';
 
 /** What the Agents group shows for one chat: the runs opened as tabs, the tab in front ('all' = the list), the list's filter, and Follow. In memory for this window. */
@@ -49,8 +49,6 @@ export const useWorkOpen = create<{ byChat: Record<string, string | null>; set(c
 /** Open the Work tab of Details for a chat (the one list of who works for it); with `runId`, that row's detail is open in place. */
 export function openWork(actions: { openPanel(tab: 'info'): void }, chat: string, runId?: string): void {
   useWorkOpen.getState().set(chat, runId ?? null);
-  // Asked for by a click, so a hidden Helpers tab comes back.
-  showInfoTab('work');
   useInfoTab.getState().set('work');
   actions.openPanel('info');
 }

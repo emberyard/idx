@@ -6,7 +6,7 @@ import { parseGrowing, parseMarkdown, splitFences, type Block, type Inline, type
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { MenuArea, Press, T, TextButton } from '../kit';
+import { MenuArea, Press, T, TextButton, type MenuItem } from '../kit';
 import { Sheet } from '../kit';
 import { ChatChip } from '../chat/ChatChip';
 import { CHAT_LINK } from '@idx/protocol/config-chat-links';
@@ -131,13 +131,12 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
       ) : null}
 
       {/* Full screen: every line, wrapped, selectable (a long block is read here, not in a sideways scroll). */}
-      {full ? <Sheet visible tall onClose={() => setFull(false)} testID="code-sheet">
-        <View style={[st.sheetHead]}>
-          <T style={[TYPE.headline, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
+      {full ? <Sheet visible tall onClose={() => setFull(false)} title={label} testID="code-sheet"
+        action={(
           <Press onPress={() => void copyText(text).catch(() => undefined)} testID="code-sheet-copy" label={C.copyCode} style={st.inkHit}>
             <T style={[TYPE.subhead, { color: c.foreground }]}>{C.copyCode}</T>
           </Press>
-        </View>
+        )}>
         <View style={[st.sheetWell, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
           <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-sheet-text">{softBreaks(text)}</T>
         </View>
@@ -239,8 +238,8 @@ function gapAbove(prev: Block | undefined, b: Block): number {
 
 interface ProseProps {
   text: string; color?: string;
-  /** Long-press on a paragraph, list or heading (not a table or code block, which scroll and press on their own). */
-  onMenu?: (() => void) | undefined;
+  /** What a long press on a paragraph, list or heading offers (not a table or code block, which scroll and press on their own). */
+  menu?: readonly MenuItem[] | undefined;
   /** Ticket 1899: still being written. Only its open end is read again and nothing of it is kept in the cache. */
   live?: boolean | undefined;
 }
@@ -253,13 +252,13 @@ export function Prose(p: ProseProps) {
   const blocks = open.current?.text === p.text ? open.current.blocks : parsedMarkdown(p.text);
   return (
     <View>
-      {blocks.map((b, i) => <ProseBlock key={i} b={b} gap={gapAbove(blocks[i - 1], b)} color={p.color} onMenu={p.onMenu} />)}
+      {blocks.map((b, i) => <ProseBlock key={i} b={b} gap={gapAbove(blocks[i - 1], b)} color={p.color} menu={p.menu} />)}
     </View>
   );
 }
 
 /** One block. While an answer is written only its last blocks are new objects, so the ones above are not drawn again. */
-const ProseBlock = memo(function ProseBlock({ b, gap, color, onMenu }: { b: Block; gap: number; color?: string | undefined; onMenu?: (() => void) | undefined }) {
+const ProseBlock = memo(function ProseBlock({ b, gap, color, menu }: { b: Block; gap: number; color?: string | undefined; menu?: readonly MenuItem[] | undefined }) {
   const { c } = useTheme();
   const ink = color ?? c.foreground;
   const body = () => {
@@ -273,7 +272,7 @@ const ProseBlock = memo(function ProseBlock({ b, gap, color, onMenu }: { b: Bloc
     return <Inlines items={b.in} color={ink} />;
   };
   const own = b.t === 'code' || b.t === 'table';
-  return <View style={gap > 0 ? { marginTop: gap } : null}>{onMenu && !own ? <MenuArea onMenu={onMenu}>{body()}</MenuArea> : body()}</View>;
+  return <View style={gap > 0 ? { marginTop: gap } : null}>{menu && !own ? <MenuArea items={menu}>{body()}</MenuArea> : body()}</View>;
 });
 
 const sFill = { flexGrow: 1, flexShrink: 1 } as const;
@@ -296,6 +295,5 @@ const st = StyleSheet.create({
   td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
   link: { textDecorationLine: 'underline' },
   inkHit: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.xs },
-  sheetHead: { flexDirection: 'row', alignItems: 'center' },
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
 });

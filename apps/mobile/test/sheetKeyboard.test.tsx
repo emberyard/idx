@@ -12,7 +12,7 @@ describe('Sheet keyboard avoidance (IDX-1828 N1)', () => {
   it('lifts by the keyboard height and drops back when it hides', async () => {
     const handlers: Record<string, (e: unknown) => void> = {};
     jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: (e: unknown) => void) => { handlers[name] = fn; return { remove: () => {} }; }) as never);
-    await render(<SafeAreaProvider initialMetrics={frame}><Sheet visible onClose={() => {}} testID="s"><Text>field</Text></Sheet></SafeAreaProvider>);
+    await render(<SafeAreaProvider initialMetrics={frame}><Sheet visible onClose={() => {}} title="S" testID="s"><Text>field</Text></Sheet></SafeAreaProvider>);
     const lift = () => screen.getByTestId('s-lift').props.style;
     const padOf = () => [lift()].flat(3).reduce((a: number, x: { paddingBottom?: number } | undefined) => x?.paddingBottom ?? a, 0);
     expect(padOf()).toBe(0);

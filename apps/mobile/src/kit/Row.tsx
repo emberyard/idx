@@ -6,7 +6,7 @@ import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Chevron, Icon, IconTile, T, type IconName } from './base';
-import { MenuSheet, type MenuItem } from './ContextMenu';
+import { PressMenu, heldOnly, menuAccess, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
 import { Badge } from './Chip';
 import { Loader } from './Surfaces';
@@ -103,21 +103,10 @@ export function Row(p: RowProps) {
   return p.kind !== undefined && (p.variant === undefined || p.variant === 'list') ? <ChatRow {...p} kind={p.kind} /> : <PlainRow {...p} />;
 }
 
-/** Opens a row's menu on a long press; the same entries are VoiceOver actions on the row. */
-function useRowMenu(menu: readonly MenuItem[] | undefined, title: string, testID: string) {
-  const [open, setOpen] = useState(false);
-  // The sheet is made on the first long press, not with every row of a long list.
-  const used = useRef(false);
-  if (open) used.current = true;
-  if (!menu || menu.length === 0) return { sheet: null, props: null };
-  return {
-    sheet: used.current ? <MenuSheet visible={open} onClose={() => setOpen(false)} {...(title ? { title } : {})} items={menu} testID={`${testID}-menu`} /> : null,
-    props: {
-      onLongPress: () => { tapHaptic(); setOpen(true); },
-      accessibilityActions: [{ name: 'longpress' }, ...menu.map((m) => ({ name: m.id, label: m.title }))],
-      onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const a = e.nativeEvent.actionName; if (a === 'longpress') setOpen(true); else menu.find((m) => m.id === a)?.onPress(); },
-    },
-  };
+/** A row's commands: the system menu on a long press, and the same entries as VoiceOver actions on the row. */
+function rowMenu(menu: readonly MenuItem[] | undefined) {
+  const items = menu ?? [];
+  return { items, props: items.length > 0 ? { onLongPress: heldOnly, ...menuAccess(items) } : null };
 }
 
 /** How far a chat row's touch area reaches under the action at its right (the action itself wins). */
@@ -137,7 +126,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   // From the accessibility sizes up the action stands under the words: beside them it left two words to a line.
   const below = !!trailing && fontScale >= ACTION_UNDER_SCALE;
   const [pressed, setPressed] = useState(false);
-  const m = useRowMenu(menu, title, testID);
+  const m = rowMenu(menu);
   const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
   const preview = detailLines > 2;
   const words = preview ? '' : detail ?? '';
@@ -170,18 +159,20 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   );
   // Ticket 1899: chips sit under the row, outside its press (VoiceOver reaches each one).
   const under = footer ? <View style={st.chatFooter}>{footer}</View> : null;
+  const reach = trailing && !below ? { top: 0, bottom: 0, left: 0, right: REACH } : undefined;
   if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={[st.chatRow, st.chatPad, tall]}>{text}{end}</View>{under}</View>;
   return (
     <View>
       <View style={[below ? null : st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
-        <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
-          onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={trailing && !below ? { right: REACH } : undefined} style={[below ? st.chatRow : st.chatPress, st.chatPad, tall, trailing && !below ? st.chatPressNarrow : null]}>
-          {text}{end}
-        </Pressable>
+        <PressMenu items={m.items} longPress testID={`${testID}-menu`} style={below ? undefined : st.chatHold} hitSlop={reach}>
+          <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
+            onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={reach} style={[below ? st.chatRow : st.chatPress, st.chatPad, tall, trailing && !below ? st.chatPressNarrow : null]}>
+            {text}{end}
+          </Pressable>
+        </PressMenu>
         {trailing ? <View style={below ? st.chatActionBelow : st.chatAction} pointerEvents="box-none">{trailing}</View> : null}
       </View>
       {under}
-      {m.sheet}
     </View>
   );
 }
@@ -244,7 +235,7 @@ function PlainRow({ title = '', eyebrow, age, detail, detailTone, detailLines = 
       {trailing}
     </>
   );
-  const m = useRowMenu(menu, title, testID);
+  const m = rowMenu(menu);
   const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
   const rowStyle = trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
@@ -254,7 +245,7 @@ function PlainRow({ title = '', eyebrow, age, detail, detailTone, detailLines = 
       {body}
     </Pressable>
   );
-  return m.props ? <View>{pressable}{m.sheet}</View> : pressable;
+  return <PressMenu items={m.items} longPress testID={`${testID}-menu`}>{pressable}</PressMenu>;
 }
 
 /** A row that only informs (no press, no chevron). A branch name is one of these. */
@@ -317,7 +308,8 @@ const st = StyleSheet.create({
   eyebrow: { flexShrink: 1, maxWidth: '50%' },
   chatRow: { flexDirection: 'row', alignItems: 'center' },
   chatPad: { minHeight: ROW_SIZES.lg, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg, gap: SPACE.md },
-  chatPress: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  chatHold: { flex: 1, minWidth: 0 },
+  chatPress: { flexGrow: 1, flexDirection: 'row', alignItems: 'center' },
   chatTall: { paddingVertical: SPACE.md },
   /** The text ends 12 pt before the action at the right. */
   chatPressNarrow: { paddingRight: SPACE.md },

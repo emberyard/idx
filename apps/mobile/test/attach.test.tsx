@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { agentReadsImages, ATTACH, resizeFor, useAttachments, type Picked } from '../src/chat/attach';
-import { AttachSheet, AttachStrip } from '../src/chat/AttachParts';
+import { attachItems, AttachStrip } from '../src/chat/AttachParts';
 import { PictureCtx, ThreadPicture } from '../src/chat/ThreadPicture';
 
 const pic = (n: number): Picked => ({ uri: `file:///p${n}.jpg`, width: 4000, height: 3000 });
@@ -74,17 +74,11 @@ describe('attach parts', () => {
     await fireEvent.press(screen.getByTestId('attach-remove-1'));
     expect(onRemove).toHaveBeenCalledWith('b');
   });
-  it('the + sheet lists Photo library and Take photo, nothing else', async () => {
-    await render(<AttachSheet visible onClose={() => undefined} reads atMax={false} onLibrary={() => undefined} onCamera={() => undefined} />);
-    for (const id of ['attach-library', 'attach-camera']) expect(screen.getByTestId(id)).toBeTruthy();
-    expect(screen.queryByTestId('attach-options')).toBeNull();
+  it('the + menu lists Photo library and Take photo, nothing else', () => {
+    expect(attachItems({ reads: true, atMax: false, onLibrary: () => undefined, onCamera: () => undefined }).map((x) => x.id)).toEqual(['attach-library', 'attach-camera']);
   });
-  it('an agent that cannot read images dims both photo rows and says why', async () => {
-    await render(<AttachSheet visible onClose={() => undefined} reads={false} atMax={false} onLibrary={() => undefined} onCamera={() => undefined} />);
-    for (const id of ['attach-library', 'attach-camera']) {
-      expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
-      expect(screen.getByTestId(id)).toHaveTextContent(new RegExp(ATTACH.copy.noImages));
-    }
+  it('an agent that cannot read images dims both photo rows and says why', () => {
+    for (const x of attachItems({ reads: false, atMax: false, onLibrary: () => undefined, onCamera: () => undefined })) expect(x).toMatchObject({ disabled: true, detail: ATTACH.copy.noImages });
   });
 });
 

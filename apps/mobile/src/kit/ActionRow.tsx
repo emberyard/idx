@@ -4,7 +4,7 @@ import { planActions } from '@idx/phone-core';
 import { REVIEW } from '@idx/protocol/config-review';
 import { MAX_SCALE, SPACE } from '../theme';
 import { Button, type ButtonVariant } from './Button';
-import { ContextMenu } from './ContextMenu';
+import { PressMenu } from './ContextMenu';
 
 export interface RowAction {
   id: string;
@@ -40,9 +40,12 @@ export function ActionRow({ actions, testID }: { actions: readonly RowAction[]; 
         </View>
       ))}
       {menu.length > 0 ? (
-        <ContextMenu testID={`${testID}-menu`} triggerTestID={`${testID}-more`} items={menu.map((a) => ({ id: a.id, title: a.label, onPress: a.onPress }))} style={st.full} opensOn="tap">
-          {(open) => <Button size="big" variant="secondary" label={REVIEW.copy.card.moreActions} accessibilityHint={REVIEW.copy.card.moreActionsHint} testID={`${testID}-more-label`} onPress={open} style={st.full} />}
-        </ContextMenu>
+        <PressMenu testID={`${testID}-menu`} items={menu.map((a) => ({ id: a.id, title: a.label, onPress: a.onPress }))} style={st.full}>
+          {/* The touch belongs to the menu around it: the button only draws. */}
+          <View testID={`${testID}-more`} accessible accessibilityRole="button" accessibilityLabel={REVIEW.copy.card.moreActions} accessibilityHint={REVIEW.copy.card.moreActionsHint}>
+            <View pointerEvents="none"><Button size="big" variant="secondary" label={REVIEW.copy.card.moreActions} testID={`${testID}-more-label`} onPress={() => undefined} style={st.full} /></View>
+          </View>
+        </PressMenu>
       ) : null}
     </View>
   );

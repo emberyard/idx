@@ -845,6 +845,8 @@ async function main(): Promise<void> {
     void (async () => {
       const result = await browser.drive(req).catch(() => ({ id: req.id, ok: false as const, error: PANES_DRIVE.copy.noAnswer }));
       await host.browserDriveResult(result).catch(() => {});
+      const wid = windows.windowOf(req.projectId);
+      if (wid) windows.send(wid, IPC.browserShow, { projectId: req.projectId });
     })();
   });
 

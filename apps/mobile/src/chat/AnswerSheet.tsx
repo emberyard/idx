@@ -18,7 +18,7 @@ import type { Permission } from '@idx/protocol/schemas';
 import { closeAnswer, setAnswerSheet, useAnswer } from '../answer';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { Button, Icon, Sheet, T, Textarea } from '../kit';
-import { pulledAway, useKeyboardHeight } from '../kit/Sheet';
+import { pulledAway, SHEET_HEAD_H, useKeyboardHeight } from '../kit/Sheet';
 import { onWake } from '../live';
 import { answerEnd, asked, forgetAnswerEnd, type Answer } from '../net';
 import { isAnswering, onAnswerSettled, pendingAllows, sendAnswer } from '../safeAllow';
@@ -35,8 +35,8 @@ const W = PHONE_WORK.copy.answer;
 const A = PHONE_REMOTE.app;
 const B = PHONE_WORDS.buttons;
 const P = PHONE_NATIVE.approval;
-/** The grab bar of the kit's sheet and the gap above its buttons: what the body does not get of the sheet's height. */
-const CHROME_H = SPACE.md * 2 + SPACE.xs + SPACE.sm;
+/** The grab bar and the top of the kit's sheet and the gap above its buttons: what the body does not get of the sheet's height. */
+const CHROME_H = SPACE.md * 2 + SPACE.xs + SPACE.sm + SHEET_HEAD_H;
 /** This close to the end of a long command counts as read to the end. */
 const END_SLACK = SPACE.xl;
 /** How often the "Allowing in 5 s" line is drawn while it counts. */
@@ -415,7 +415,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   useEffect(() => { if (spoken) AccessibilityInfo.announceForAccessibility(spoken); }, [spoken]);
 
   return (
-    <Sheet visible hug leave={leave} onClose={closeAnswer} testID="answer-sheet" label={chatName}
+    <Sheet visible hug leave={leave} onClose={closeAnswer} testID="answer-sheet" title={W.title}
       footer={
         <View key={page} style={st.foot} onLayout={(e) => { footH.current = e.nativeEvent.layout.height; measured({ foot: footH.current }); }}>
           {!online && !how ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T> : null}
@@ -448,6 +448,9 @@ const refusal = (r: ReturnType<typeof sendMessage>): string | null => (r.ok ? nu
  */
 function Instead({ noteKey, conn, value, onSpeaking }: { noteKey: string; conn: Connection; value: string; onSpeaking: (on: boolean) => void }) {
   const { c } = useTheme();
+  // Read once, when the line appears: the next request's line does not take the keyboard by itself.
+  const [focus] = useState(() => useAnswer.getState().say);
+  useEffect(() => { if (focus) useAnswer.setState({ say: false }); }, [focus]);
   const speech = useMemo(() => loadSpeech(), []);
   const macVoice = useMacVoice(() => conn.call('voice.status', {}));
   const voice = useVoiceNote({
@@ -467,7 +470,7 @@ function Instead({ noteKey, conn, value, onSpeaking }: { noteKey: string; conn: 
       {writing && !busy ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="voice-writing">{VOICE_NOTES.copy.writing}</T> : null}
       <View style={st.line}>
         {busy ? <VoiceRow v={voice} /> : (
-          <Textarea value={value} onChangeText={(v) => useNotes.setState({ [noteKey]: v })} placeholder={W.instead} accessibilityLabel={W.instead} testID="deny-note-field" style={[st.grow, st.field, { color: c.foreground }]} />
+          <Textarea autoFocus={focus} value={value} onChangeText={(v) => useNotes.setState({ [noteKey]: v })} placeholder={W.instead} accessibilityLabel={W.instead} testID="deny-note-field" style={[st.grow, st.field, { color: c.foreground }]} />
         )}
         {(macVoice === false && !speech) || (writing && !busy) ? null : <VoiceMic v={voice} />}
       </View>

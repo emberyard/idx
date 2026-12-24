@@ -16,6 +16,9 @@ import { Button, CardHead, IconButton, Input, Notice, RiskChip, Sheet, SheetActi
 import { Icon } from './icons';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
+/** The words of "Say what to do instead", by request and what it asks: closing the sheet loses nothing. Only Deny sends them. */
+const noteWords = new Map<string, string>();
+
 const A = PHONE_REMOTE.app;
 /** How long the Copy button shows its check mark. */
 const COPIED_MS = 1500;
@@ -299,6 +302,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
   const high = risk === 'high';
   const title = p.title ?? p.displayName ?? p.tool;
   const command = p.description ?? requestDetail(p.input) ?? title;
+  const noteKey = `${sessionId} ${p.id} ${command}`;
 
   const answer = async (decision: PermissionDecision, message?: string) => {
     setBusy(true);
@@ -326,10 +330,11 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
     setSheet({ kind: 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
-  const openNote = () => { if (online) setNote(''); };
+  const openNote = () => { if (online) setNote(noteWords.get(noteKey) ?? ''); };
   const sendNote = () => {
     const message = denyNoteMessage(note ?? '');
     setNote(null);
+    noteWords.delete(noteKey);
     pendingAllows.undo(p.id);
     bumpAllows();
     void answer('deny', message);
@@ -360,7 +365,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       {note !== null ? (
         <Sheet variant="tall" onClose={() => setNote(null)} aria-labelledby={`deny-note-${p.id}`} data-testid="deny-note-sheet">
           <h2 id={`deny-note-${p.id}`}>{APPROVAL_FLOW.copy.denyNote}</h2>
-          <Input aria-label={APPROVAL_FLOW.copy.denyNote} data-testid={APPROVAL_TEST_IDS.denyNote} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Input aria-label={APPROVAL_FLOW.copy.denyNote} data-testid={APPROVAL_TEST_IDS.denyNote} value={note} onChange={(e) => { noteWords.set(noteKey, e.target.value); setNote(e.target.value); }} />
           <SheetActions layout="stack">
             <Button size="big" variant="primary" data-testid="deny-note-send" disabled={busy || !online} onClick={sendNote}>{PHONE_WORDS.buttons.deny}</Button>
             <Button size="big" variant="quiet" onClick={() => setNote(null)}>{C.confirmCancel}</Button>

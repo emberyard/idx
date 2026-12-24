@@ -1482,7 +1482,7 @@
           "description": "Thinking effort, only a level the chosen model offers (idx_accounts_list)."
         },
         "mode": {
-          "description": "Never more permissive than this chat's own mode; stricter is fine.",
+          "description": "Never more permissive than the person's default for new chats; stricter is fine.",
           "type": "string",
           "enum": [
             "ask",
@@ -1569,7 +1569,7 @@
                   "dont-ask",
                   "bypass"
                 ],
-                "description": "Permission mode. Never more permissive than this chat's own; a higher one is lowered and said."
+                "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
               },
               "attachments": {
                 "minItems": 1,
@@ -2012,7 +2012,7 @@
             "dont-ask",
             "bypass"
           ],
-          "description": "Permission mode. Never more permissive than this chat's own; a higher one is lowered and said."
+          "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
         },
         "effort": {
           "type": "string",
@@ -2551,7 +2551,7 @@
             "dont-ask",
             "bypass"
           ],
-          "description": "Permission mode. Never more permissive than this chat's own; a higher one is lowered and said."
+          "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
         }
       },
       "required": [
@@ -2708,7 +2708,7 @@
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
         },
         "tabId": {
-          "description": "A tab from an earlier answer. Empty means the page you opened last; the tab in front only if you opened none.",
+          "description": "A tab from an earlier answer. Empty means the tab in front.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128

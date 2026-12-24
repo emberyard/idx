@@ -1,5 +1,4 @@
 import { COPY_MESSAGE, UNACTED_TURN, APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
-import { ShownLine } from '../details/ShownLine';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { CircleAlert, Ellipsis, X } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -364,8 +363,6 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       return item.inAnswer ? null : <FilesResult sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} unknownEdits={item.files.length === 0} enter={enter} />;
     case 'findings':
       return <FindingsList findings={item.findings} />;
-    case 'shown':
-      return <ShownLine shown={item.shown} sessionId={sessionId} />;
     case 'summary':
       return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
@@ -431,7 +428,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;
-  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary' || a.kind === 'findings' || a.kind === 'shown')) return JSON.stringify(a) === JSON.stringify(b);
+  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary' || a.kind === 'findings')) return JSON.stringify(a) === JSON.stringify(b);
   return false;
 }
 
