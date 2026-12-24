@@ -14,6 +14,7 @@ import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { useTryHideRev } from '../compare/tryHide';
 import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
+import { merge, useSidebarHold } from '../sidebar/stableOrder';
 import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { Badge, Button, Card, EmptyState, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
@@ -217,6 +218,7 @@ function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: strin
 }
 
 type Item = { kind: 'project'; r: ProjectRow } | { kind: 'none' };
+const itemId = (it: Item): string => (it.kind === 'none' ? 'no-project' : it.r.info.project.id);
 
 /** The list's natural height: the rows and the hairline above them. */
 const tableHeight = (rows: number): string => `${rows * RENDERER.projects.tableRowPx + 1}px`;
@@ -247,7 +249,16 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive })), [infos, needsList, sessions, pendingArchive, hideRev]);
   const list = useMemo(() => sortProjectRows(rows, query, sort), [rows, query, sort]);
   const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive, hideRev]);
-  const items = useMemo<Item[]>(() => [...list.map((r): Item => ({ kind: 'project', r })), ...(noProject > 0 && query.trim() === '' ? [{ kind: 'none' } as Item] : [])], [list, noProject, query]);
+  const sorted = useMemo<Item[]>(() => [...list.map((r): Item => ({ kind: 'project', r })), ...(noProject > 0 && query.trim() === '' ? [{ kind: 'none' } as Item] : [])], [list, noProject, query]);
+  // ticket 1960: no row changes place while the pointer or the keyboard is here; a new search or sort applies at once.
+  const root = useRef<HTMLDivElement>(null);
+  const held = useSidebarHold(root);
+  const order = useRef<{ key: string; ids: string[] }>({ key: '', ids: [] });
+  const orderKey = `${sort}\n${query}`;
+  const wanted = sorted.map(itemId);
+  order.current = { key: orderKey, ids: held && order.current.key === orderKey ? merge(order.current.ids, wanted, true) : wanted };
+  const byId = new Map(sorted.map((it) => [itemId(it), it]));
+  const items = order.current.ids.flatMap((id) => byId.get(id) ?? []);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
   const profiles = useIdx((s) => s.profiles);
   // Which CLIs each project's chats run on, newest chat first (one pass over the listed chats).
@@ -269,12 +280,12 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
     // The keyboard keeps its meaning (Enter opens the project); a click on the name shows the project's page.
     void (mode === 'newWindow' ? actions.openProjectWindow(id) : mode === 'bringHere' ? actions.bringProjectHere(id) : actions.openChat(id));
   };
-  const keys = useListKeys(items.length, handle, open);
+  const keys = useListKeys(order.current.ids, handle, open);
   const shownPaths = useMemo(() => { const m = new Map<string, number>(); for (const it of items) if (it.kind !== 'none') { const k = shortPath(it.r.info.project.path); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [items]);
   const sharedNames = useMemo(() => { const seen = new Set<string>(); const twice = new Set<string>(); for (const r of rows) { const n = projectLabel(r.info.project); if (seen.has(n)) twice.add(n); seen.add(n); } return twice; }, [rows]);
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col" data-project-browser data-projects-table>
+    <div ref={root} className="@container flex min-h-0 min-w-0 flex-1 flex-col" data-project-browser data-projects-table>
       {/* ticket 1183 r2: with no project there is nothing to search or sort. */}
       {infos.length === 0 && !firstLoad ? null : <TableHead query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} />}
@@ -293,7 +304,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
         // ticket 1259 round 2: no box around the list: rows sit on the page with a hairline under each; the list is as tall as its rows and scrolls inside once the page is full.
         <div role="table" aria-label={PROJECTS_PAGE.title} data-projects-list className="flex min-h-0 min-w-0 flex-col border-t border-border" style={{ flex: `0 1 ${tableHeight(items.length)}` }}>
           <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1"
-            getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}
+            getKey={itemId}
             renderRow={(it, idx) => it.kind === 'none'
               ? <NoProjectRow count={noProject} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={() => onAllChats(null)} />
               : <Row r={it.r} clash={(shownPaths.get(shortPath(it.r.info.project.path)) ?? 0) > 1} sameName={sharedNames.has(projectLabel(it.r.info.project))} now={now} card={cards[it.r.info.project.id]} agents={agentsBy.get(it.r.info.project.id) ?? []} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
