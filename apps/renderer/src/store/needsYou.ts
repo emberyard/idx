@@ -45,6 +45,8 @@ export type WaitFacts = Pick<IdxState, 'sessions' | 'attention'> & Partial<Pick<
 function stallOf(s: WaitFacts, session: Session): Omit<WaitingChat, 'session' | 'sessionId' | 'projectId'> | null {
   const unsent = s.outgoing?.[session.id]?.find((o) => o.state === 'failed');
   if (unsent) return { cause: 'unsent', since: unsent.at, requests: [], attention: undefined };
+  // ticket 1959: the host's paused rows: the window has no copy of these.
+  if (session.unsent !== undefined) return { cause: 'unsent', since: session.lastEventAt, requests: [], attention: undefined };
   const lastAt = s.quiet?.[session.id];
   // Anything newer than what the host saw ends the silence at once, before its next look.
   if (lastAt === undefined || session.status !== 'working' || session.lastEventAt > lastAt) return null;

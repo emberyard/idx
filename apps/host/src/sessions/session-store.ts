@@ -5,7 +5,7 @@ import type {
 } from '@idx/protocol/schemas';
 import { parseColumn } from '../util/tolerant.js';
 import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatSmart as ChatSmartSchema, Part } from '@idx/protocol/schemas';
-import { ACCOUNTS, CHAT_PROCESSES, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, TASK_ENDS, type RestartHeld } from '@idx/protocol/config';
+import { ACCOUNTS, CHAT_PROCESSES, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SENDING, SMART_TITLES, TASK_ENDS, type RestartHeld } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { skipLead } from '@idx/protocol/config-chatstd';
 import { plainChatText } from '@idx/protocol/config-chat-links';
@@ -667,6 +667,19 @@ export class SessionStore {
   outboxPaused(sessionId: string): OutboxEntry[] {
     return (this.db.prepare("SELECT * FROM outbox WHERE session_id = ? AND state = 'returned' ORDER BY created_at, rowid").all(sessionId) as OutboxRow[]).map(outboxEntry);
   }
+
+  /**
+   * ticket 1959: how many messages wait for the person because they did not go. Not the ones they stopped or moved to a terminal
+   * themselves, not the ones a limit wait sends by itself, and none older than `since`.
+   */
+  outboxUnsent(sessionId: string, since: number): number {
+    this.unsentStmt ??= this.db.prepare(`SELECT COUNT(*) AS n FROM outbox o WHERE o.session_id = ? AND o.state = 'returned' AND o.created_at >= ?
+      AND COALESCE(o.reason, '') NOT IN (?, ?)
+      AND NOT (COALESCE(o.reason, '') = ? AND EXISTS (SELECT 1 FROM limit_resumes l WHERE l.session_id = o.session_id AND l.state IN ('waiting', 'sent')))`);
+    const { stopped, terminal, limit } = SENDING.returned;
+    return (this.unsentStmt.get(sessionId, since, stopped, terminal, limit) as { n: number }).n;
+  }
+  private unsentStmt: ReturnType<Db['prepare']> | undefined;
 
   /** ticket 1878: every chat's paused rows with this reason (the limit rows are shown again when a reset is set or cancelled). */
   outboxPausedBy(reason: string): OutboxEntry[] {
