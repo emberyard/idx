@@ -66,7 +66,7 @@ export function IntelSettings() {
             {preview.data.files.map((f) => <FilePreview key={`${f.where}:${f.path}`} file={f} />)}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setPreview(null)}>{U.cancel}</Button>
-              <Button disabled={busy || preview.data.blocked} onClick={() => { const id = preview.project.id; setPreview(null); void run(async () => { await client.call('intel.apply', { projectId: id }); await offerImport(id); }, U.writtenDone); }}>{U.writeButton}</Button>
+              <Button variant="primary" disabled={busy || preview.data.blocked} onClick={() => { const id = preview.project.id; setPreview(null); void run(async () => { await client.call('intel.apply', { projectId: id }); await offerImport(id); }, U.writtenDone); }}>{U.writeButton}</Button>
             </div>
           </div>
         ) : null}
@@ -75,14 +75,14 @@ export function IntelSettings() {
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={removing ? U.removeTitle(removing.name) : ''} description={U.removeIntro}>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setRemoving(null)}>{U.cancel}</Button>
-          <Button onClick={() => { const id = removing?.id; setRemoving(null); if (id) void run(() => removeAndReport(id), U.removedDone); }}>{U.removeButton}</Button>
+          <Button variant="primary" onClick={() => { const id = removing?.id; setRemoving(null); if (id) void run(() => removeAndReport(id), U.removedDone); }}>{U.removeButton}</Button>
         </DialogFooter>
       </Dialog>
 
       <Dialog open={resetting} onOpenChange={setResetting} title={U.resetTitle} description={U.resetIntro(writtenCount)}>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setResetting(false)}>{U.cancel}</Button>
-          <Button onClick={() => { setResetting(false); void run(async () => { await removeAndReport(undefined); await client.call('settings.set', { intelFilesEnabled: false }); }, U.removedDone); }}>{U.resetButton}</Button>
+          <Button variant="primary" onClick={() => { setResetting(false); void run(async () => { await removeAndReport(undefined); await client.call('settings.set', { intelFilesEnabled: false }); }, U.removedDone); }}>{U.resetButton}</Button>
         </DialogFooter>
       </Dialog>
     </>

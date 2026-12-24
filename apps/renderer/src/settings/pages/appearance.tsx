@@ -1,15 +1,13 @@
-import { CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, CLI_MARK, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DISPLAY, DISPLAY_SIZE_IDS, keysFor, SETTING_HOMES, type AgentChoice, type DisplaySizeId } from '#config';
+import { CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, CLI_MARK, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DISPLAY, DISPLAY_SIZE_IDS, keysFor, type AgentChoice, type DisplaySizeId } from '#config';
 import { preload } from '../../host/preload';
 import { CliMark } from '../../ui/CliMark';
 import { formatShortcut } from '../../lib/format';
 import { usePrefs } from '../../theme/prefs';
 import { Segmented } from '../../ui';
 import { type Choice, ActionRow, AdvancedFold, NULL_IS_ON, OpenListRow, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue } from '../row';
-import { advancedCount } from './count';
 
 /**
- * Appearance, fully converted to the row components: the reference page for lanes L1 and L2 (every control kind but the danger action, a key row and a
- * list sits here or on Keyboard). Colour scheme · Size · CLI marks · Chat · Chat list · Window, then one closed Advanced fold: Replies · Sidebar sections.
+ * Appearance: theme, size, width, detail and what chat rows show; the keyboard shortcuts page is drawn under it.
  */
 const THEME: readonly Choice<'system' | 'light' | 'dark'>[] = [{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }];
 
@@ -67,7 +65,7 @@ export function Appearance() {
           <SwitchRow k="sidebarItems.emptyChats" />
         </OpenListRow>
       </Section>
-      <AdvancedFold count={advancedCount('appearance')}>
+      <AdvancedFold>
         <Section name="Size"><WindowSize /></Section>
         <Section name="Agent marks"><CliMarkColour /></Section>
         <Section name="Chat">

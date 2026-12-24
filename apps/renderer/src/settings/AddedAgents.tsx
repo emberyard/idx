@@ -101,7 +101,7 @@ function RemoveAgent({ agent, onRemoved }: { agent: AcpAgentRow; onRemoved(): vo
           {error ? <p className="text-sm text-danger-text" role="alert">{error}</p> : null}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" data-dialog-cancel onClick={() => setOpen(false)}>Cancel</Button>
-            <Button disabled={busy} onClick={() => void remove()}>Remove</Button>
+            <Button variant="primary" disabled={busy} onClick={() => void remove()}>Remove</Button>
           </div>
         </div>
       </Dialog>
@@ -222,7 +222,7 @@ export function AddAgentButton({ onAdded }: { onAdded(): void }) {
           {error ? <p className="text-sm text-danger-text" role="alert">{error}</p> : null}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button disabled={busy || name.trim() === '' || command.trim() === ''} onClick={() => void addCustom()}>Add</Button>
+            <Button variant="primary" disabled={busy || name.trim() === '' || command.trim() === ''} onClick={() => void addCustom()}>Add</Button>
           </div>
         </div>
       </Dialog>
