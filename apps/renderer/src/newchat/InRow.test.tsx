@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { draftMemory } from '../store/restoreMemory';
+import { stashed } from '../composer/stash';
 import { ContextStrip } from '../composer/ContextStrip';
 import { ChatView } from '../app/ChatView';
 
@@ -54,7 +55,7 @@ describe('New chat place line', () => {
 });
 
 describe('changing the place never loses words', () => {
-  it('keeps what waited in the chosen place beside what was typed, and leaves it alone when nothing was typed', async () => {
+  it('stashes what waited in the chosen place, and leaves it alone when nothing was typed', async () => {
     draftMemory.set('p2', { text: 'older note', attachments: [] }, true);
     const { user, store } = renderWithIdx(<ContextStrip />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: null, homeIn: null } });
     await openChip(user);
@@ -65,7 +66,8 @@ describe('changing the place never loses words', () => {
     store.setState({ activeProjectId: null, homeIn: null });
     await openChip(user);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'website' }));
-    await waitFor(() => expect(draftMemory.get('p2')?.text).toBe('new words\nolder note'));
+    await waitFor(() => expect(draftMemory.get('p2')?.text).toBe('new words'));
+    expect(stashed('p2').at(-1)?.text).toBe('older note');
     draftMemory.set('p2', { text: '', attachments: [] }, true);
   });
 });

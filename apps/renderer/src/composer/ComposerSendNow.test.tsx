@@ -236,7 +236,7 @@ describe('ticket 199: a message typed while a question waits', () => {
     await user.type(box(), 'hmm{Enter}');
     const bar = screen.getByTestId('send-choice');
     expect(bar).toHaveAttribute('data-mode', 'now');
-    expect(within(bar).getByRole('button', { name: new RegExp(SENDING.blocked.skipCard) })).toHaveAttribute('data-enter', 'true');
+    expect(within(bar).getByRole('button', { name: new RegExp(SENDING.blocked.dontAnswer) })).toHaveAttribute('data-enter', 'true');
     expect(calls(client.calls)).toEqual([]);
     await user.keyboard('{Enter}');
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);

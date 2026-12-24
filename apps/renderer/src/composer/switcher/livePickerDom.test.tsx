@@ -69,7 +69,7 @@ describe('live picker reads (scripts/live/picker-dom.mjs) on the real picker', (
     await user.click(screen.getByTestId('limit-handoff'));
     await screen.findByRole('dialog', { name: C.label });
     const first = trayGroups(C.current)[0];
-    expect(first?.label).toBe('Claude');
+    expect(first?.label).toBe('Claude \u00b7 Work');
     expect(first?.accounts).toEqual(['work']);
     expect(first?.firstSelected).toBe(true);
     // Work's model row is in the list: the pick takes it (an account move of the started chat asks first).

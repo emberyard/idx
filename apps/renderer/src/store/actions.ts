@@ -1,4 +1,5 @@
 import { draftPartsOf } from '../composer/paste';
+import { stashPush } from '../composer/stash';
 import { useAnswered } from '../inbox/answered';
 import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
@@ -720,11 +721,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const { [from]: parked, ...composerDrafts } = get().composerDrafts;
     const text = parked ?? typed?.text ?? '';
     const attachments = typed?.attachments ?? [];
-    // ticket 1953: changing the place never loses words or files: with nothing to move, what waits there stays; otherwise both are kept.
+    // ticket 1953: changing the place never loses words or files: with nothing to move, what waits there stays; otherwise it goes to
+    // that box's stash (ctrl+S brings it back), and the words being carried take the box.
     if (!text && attachments.length === 0) return;
     const there = draftMemory.get(to);
-    const waiting = there?.text && there.text !== text ? there.text : '';
-    draftMemory.set(to, { text: [text, waiting].filter(Boolean).join('\n'), attachments: [...attachments, ...(there?.attachments ?? []).filter((a) => !attachments.some((b) => JSON.stringify(a) === JSON.stringify(b)))] }, true);
+    if (there && (there.text || there.attachments.length > 0) && there.text !== text) stashPush(to, there);
+    draftMemory.set(to, { text, attachments }, true);
     draftMemory.set(from, { text: '', attachments: [] }, true);
     set({ draftBecame: { from, to }, composerDrafts });
   };
