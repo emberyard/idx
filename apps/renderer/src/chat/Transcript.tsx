@@ -39,7 +39,6 @@ import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
-import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
@@ -435,7 +434,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <LiveStatusLineMemo sessionId={sessionId} items={stableItems} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
         {cardShown ? null : <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />}
-        {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
         {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}
         {sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
