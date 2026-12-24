@@ -532,13 +532,14 @@ export function useChatModels(): {
   const store = useIdxStore();
   const sessionId = useChatSessionId();
   const draftProfileId = useIdx((s) => s.draft.profileId);
-  const { accountId, gemini: isGemini, grok, cursor, acp, agent } = useChatAgent();
+  const { accountId, gemini: isGemini, grok, cursor, opencode, acp, agent } = useChatAgent();
   // ticket 1872: the store holds ONE list, and every chat column loads into it. While it belongs to another account, keep this chat's last one.
   const shared = useIdx((s) => (s.modelsAccount === null || s.modelsAccount === accountId ? s.models : null));
   const kept = useRef<{ account: string | null; models: readonly ModelInfo[] }>({ account: null, models: [] });
   if (shared) kept.current = { account: accountId, models: shared };
   const models = shared ?? (kept.current.account === accountId ? kept.current.models : NO_MODELS);
-  const gemini = isGemini || grok || cursor; // not Claude: the list comes from that CLI only, never Claude's cache
+  // ticket 1906: OpenCode was missing here: right after a start its picker showed Claude's models, and a pick there ran on OpenCode's default without a word.
+  const gemini = isGemini || grok || cursor || opencode; // not Claude: the list comes from that CLI only, never Claude's cache
   const [freshness, setFreshness] = useState<ModelsFreshness>(NO_FRESHNESS);
   // Same account, another chat: a slow `session.models` for the chat you left must not overwrite the one you are on.
   const requestGen = useRef(0);
