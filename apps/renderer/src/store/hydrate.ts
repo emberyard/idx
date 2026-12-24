@@ -20,7 +20,8 @@ import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
 import { agentChoiceOf, isUnavailable, newChatAccount, profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue, flushSessionEvents } from './eventQueue';
-import { acceptTileDelta } from './tileStream';
+import { acceptTileDelta, takeRepaintable } from './tileStream';
+import { isTryLane } from '../compare/tryHide';
 import { useTilesStore } from './tiles';
 import { noteSignals } from './liveSignal';
 import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
@@ -29,7 +30,7 @@ import { migratePickerHidden } from './agentSwitch';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
 import { setTryRuns } from '../compare/tryHide';
-import { startHistoryTrim } from './trimHistory';
+import { chatsShown, rowsInUse, startHistoryTrim } from './trimHistory';
 import { cursorOf, waits } from './reduce';
 import { closesOnArchive, isQuickChat, poppedSession, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
@@ -105,6 +106,14 @@ export function withoutStrays(live: readonly Message[], page: readonly Message[]
   return live.filter((m) => listed.has(m.id) || waits(m) || m.ts >= floor.ts);
 }
 
+/** The old object when nothing in it changed, so an unchanged row or chat does not render again. */
+const same = <T,>(old: T | undefined, next: T): T => (old !== undefined && JSON.stringify(old) === JSON.stringify(next) ? old : next);
+/** `rec` with `value` under `key`, or `rec` itself when that changes nothing, so its subscribers are not run. */
+function put<T>(rec: Readonly<Record<string, T>>, key: string, value: T): Record<string, T> {
+  const next = same(rec[key], value);
+  return next === rec[key] ? (rec as Record<string, T>) : { ...rec, [key]: next };
+}
+
 /** First (newest) history page: bottom-first, `HISTORY.pageSize` messages plus the unresolved permissions. */
 export async function loadMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<void> {
   const set = store.setState;
@@ -124,7 +133,7 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
       const keep = prior && floor && prior.ts < floor.ts && messages.some((m) => held.some((h) => h.id === m.id)) ? prior : undefined;
       return {
         messages: { ...s.messages, [sessionId]: mergePage(messages, wasReady ? held : withoutStrays(held, messages), queuedBefore) },
-        permissions: { ...s.permissions, [sessionId]: pendingPermissions.filter((p) => !p.resolvedAs) },
+        permissions: put(s.permissions, sessionId, pendingPermissions.filter((p) => !p.resolvedAs)),
         messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
         history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false, cursor: keep ?? floor } },
       };
@@ -182,8 +191,6 @@ export function mergePage(page: readonly Message[], live: readonly Message[], qu
   return extra.length === 0 ? merged : [...merged, ...extra].sort((a, b) => a.ts - b.ts);
 }
 
-/** The old object when nothing in it changed, so an unchanged row or chat does not render again. */
-const same = <T,>(old: T | undefined, next: T): T => (old !== undefined && JSON.stringify(old) === JSON.stringify(next) ? old : next);
 
 /**
  * ticket 1876: a chat this window holds, read again after a reconnect. The answer is the truth for its time range (it carries what is still
@@ -227,9 +234,9 @@ export async function catchUpChat(client: HostClient, store: IdxStore, sessionId
       const history = olderKept.length > 0 ? s.history[sessionId] : undefined;
       return {
         messages: unchanged ? s.messages : { ...s.messages, [sessionId]: next },
-        permissions: { ...s.permissions, [sessionId]: same(s.permissions[sessionId], cards) },
-        messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
-        history: { ...s.history, [sessionId]: history ?? { hasMore: !whole, loadingOlder: false, cursor: cursorOf(rows) } },
+        permissions: put(s.permissions, sessionId, cards),
+        messagesLoad: put(s.messagesLoad, sessionId, READY),
+        history: put(s.history, sessionId, history ?? { hasMore: !whole, loadingOlder: false, cursor: cursorOf(rows) }),
       };
     });
   } catch (e) {
@@ -251,8 +258,28 @@ function chatsOnScreen(s: IdxState): Set<string> {
 /** Per store: the chats still to be read, with the rows each held before the first event after the loss. */
 const unread = new WeakMap<IdxStore, Map<string, ReadonlySet<string>>>();
 
-/** One task per chat this window holds: the one in front first, then those on screen, then the rest. */
+/**
+ * A quiet chat nobody is looking at is not read again: its rows are dropped, so opening it reads it. The same test as the history trim
+ * (on screen, or in use); tiles and the runs of a try draw chats that are not in front, so theirs stay.
+ */
+function dropQuietChats(store: IdxStore): void {
+  const s = store.getState();
+  if (s.view === 'tiles') return;
+  const shown = new Set([...chatsShown(s), ...chatsOnScreen(s)]);
+  const quiet = Object.keys(s.messagesLoad).filter((id) => !shown.has(id) && !isTryLane(id) && !rowsInUse(s, id));
+  if (quiet.length === 0) return;
+  const without = <T,>(rec: Readonly<Record<string, T>>): Record<string, T> => {
+    const next: Record<string, T> = { ...rec };
+    for (const id of quiet) delete next[id];
+    return next;
+  };
+  for (const id of quiet) unread.get(store)?.delete(id);
+  store.setState((st) => ({ messages: without(st.messages), messagesLoad: without(st.messagesLoad), history: without(st.history), permissions: without(st.permissions) }));
+}
+
+/** One task per chat this window still holds: the one in front first, then those on screen, then the rest. */
 function chatTasks(client: HostClient, store: IdxStore): SyncTask[] {
+  dropQuietChats(store);
   const s = store.getState();
   const onScreen = chatsOnScreen(s);
   const front = selectActiveSessionId(s);
@@ -467,8 +494,17 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   detailsMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
   const events = createSessionEventQueue((batch) => { noteSignals(batch); set(applySessionEvents(get(), batch)); noteAutoStops(batch); });
+  // A tile that was not painting lost streamed text: read those chats again once they are painted. A chat never opened reads itself then.
+  const repaint = (): void => {
+    const s = get();
+    for (const id of takeRepaintable(s.view, useTilesStore.getState().layout, (sid) => get().sessions[sid]?.projectId ?? null)) {
+      if (get().messagesLoad[id]) void loadMessages(client, store, id);
+    }
+  };
   const offs = [
     () => events.dispose(),
+    store.subscribe((s, was) => { if (s.view !== was.view) repaint(); }),
+    useTilesStore.subscribe(repaint),
     // ticket 1876: the only reconnect path. Every source below (and in the screens) registers with it.
     watchConnection(client),
     ...storeSources(client, store),
