@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, Keyboard, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { chatRows, has, mainRows, pxFromEnd, repairReplays, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
+import { chatRows, has, mainRows, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -14,7 +14,7 @@ import { useApp } from '../store';
 import { HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
 import { reportMeasure } from '../truncation';
 import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
-import { echoesStopError } from '@idx/protocol/config';
+import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
 import { failReason, s } from '../ui';
 import { Approval } from './Approval';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
@@ -511,6 +511,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     if (!r.ok) onError(r.message || null);
   }, [id, onError]);
   const { retry, remove: takeBack } = outgoing;
+  const worked = useMemo(() => failed && runDidWork(raw), [failed, raw]);
+  const carryOn = useCallback(() => { const r = sendMessage(id, { text: INTERRUPT.continuePrompt }); onError(r.ok ? null : r.message || null); }, [id, onError]);
   const onEditMine = useCallback((clientId: string) => { const m = takeBack(clientId); if (m) onEditOutgoing(m); }, [takeBack, onEditOutgoing]);
   const onRemoveMine = useCallback((clientId: string) => { takeBack(clientId); }, [takeBack]);
 
@@ -527,7 +529,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
       {above.map(bubble)}
       <QueuedRows items={waiting} off={off} onNow={working ? sendNow : undefined} onEdit={edit} onRemove={remove} />
       {below.map(bubble)}
-      {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} /> : null}
+      {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
       {first ? (
           <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); look(); cardLaid(); }}>
             <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} />

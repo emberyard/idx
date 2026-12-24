@@ -2,9 +2,9 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, needsYou, questionsOf, requestDetail, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, needsYou, questionsOf, requestDetail, runDidWork, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
-import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
+import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
@@ -189,6 +189,16 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const undo = (): void => { if (seen) pendingAllows.undo(seen.id); set({ given: null }); };
 
   const acting = useRef(false);
+  // A failed run: had the agent done work? Until the Mac's page says no, Continue leads (the whole message again could repeat what it did).
+  const runFailed = session?.status === 'error';
+  const [didWork, setDidWork] = useState<{ chatId: string; worked: boolean } | null>(null);
+  useEffect(() => {
+    if (!runFailed || !online) return;
+    void conn.call('session.messages', { id: chatId, limit: PHONE_REMOTE.app.pageSize })
+      .then((r) => setDidWork({ chatId, worked: runDidWork(r.messages) }), () => undefined);
+  }, [conn, chatId, runFailed, online]);
+  const worked = didWork?.chatId !== chatId || didWork.worked;
+
   const act = (word: Said, run: () => Promise<string | null>): void => {
     if (acting.current || !online) return;
     acting.current = true;
@@ -361,7 +371,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     foot = failed ? (
       <>
         {/* A failed background job is not a failed run: there is no message to send again. */}
-        {session?.status === 'error' ? <AnswerRow labels={[W.fix, W.tryAgain]}>{fix}<Button size="big" variant="primary" label={W.tryAgain} disabled={!online || busy} onPress={() => act('again', () => sendLastAgain(conn, chatId))} testID="answer-retry" /></AnswerRow> : fix}
+        {runFailed && worked ? <Button size="big" variant="primary" label={PHONE_WEB.copy.needs.restartContinue} disabled={!online || busy} onPress={() => act('carryOn', async () => refusal(sendMessage(chatId, { text: INTERRUPT.continuePrompt })))} testID="answer-continue" /> : null}
+        {runFailed ? <AnswerRow labels={[W.fix, W.tryAgain]}>{fix}<Button size="big" variant={worked ? 'secondary' : 'primary'} label={W.tryAgain} disabled={!online || busy} onPress={() => act('again', () => sendLastAgain(conn, chatId))} testID="answer-retry" /></AnswerRow> : fix}
         {quietOpen}
       </>
     ) : cut ? (

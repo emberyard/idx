@@ -6,6 +6,7 @@ import type { Message } from '@idx/protocol/schemas';
 import { stepTitle } from './steps.ts';
 import type { ToolCardData } from './chatv2.ts';
 import { agentNoteOf, reviewCommentsOf, type PhoneReviewComment } from './ship.ts';
+import { turnDidWork, turnPrompt } from '@idx/protocol/passing-retry';
 
 /** IDX-807: pure chat behaviour shared by the native screens (scroll, folds, errors, model names, the send queue). */
 
@@ -371,3 +372,9 @@ export function longChatFixture(count = 300): Message[] {
   }
   return out;
 }
+
+/**
+ * After a failed run: had the agent already done something? Then the way on is Continue, and the whole message again only on a second tap.
+ * The phone holds one page of the chat, so a prompt that is not in it counts as work done (a long turn is exactly that case).
+ */
+export const runDidWork = (messages: readonly Message[]): boolean => !turnPrompt(messages) || turnDidWork(messages);
