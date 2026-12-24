@@ -386,7 +386,7 @@ describe('Deny, Always and the note', () => {
     expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'deny' })]);
     expect(tid('approval-sent')).toHaveTextContent('Denied');
   });
-  it('"Deny with a note…" sends the deny with the note; Esc closes the box and denies nothing', () => {
+  it('"Say what to do instead" sends the deny with the note; Esc closes the box and denies nothing', () => {
     const { client } = show(MEDIUM);
     mouse(tid('approval-deny-note'));
     const box = screen.getByRole('textbox');

@@ -57,7 +57,7 @@ describe('v2 Inbox', () => {
     expect(screen.queryByTestId('needs-you-empty')).toBeNull();
     expect(screen.queryByTestId('inbox-empty')).toBeNull();
     await act(async () => { useApp.setState({ conn: 'offline', offlineSince: Date.now() }); });
-    expect(screen.getByTestId('inbox-offline')).toHaveTextContent(PHONE_NATIVE.inbox.offlineTitle, { exact: false });
+    expect(screen.getByTestId('mac-card-offline')).toBeTruthy();
     expect(screen.queryByTestId('needs-you-empty')).toBeNull();
     expect(screen.getByTestId('mac-card-lists')).toHaveTextContent(PHONE_NATIVE.mac.noLists);
     // Saved lists from 12:00: shown, dated, and the empty Needs you line is in the past tense.

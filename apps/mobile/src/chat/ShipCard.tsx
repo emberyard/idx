@@ -144,8 +144,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
   return (
     <>
       <Button label={C.card.sendFailure} disabled={disabled || quick} onPress={() => void sendNow()} testID="send-failure" style={st.send} />
-      <Sheet visible={step !== 'closed'} onClose={close} testID="send-failure-sheet">
-        <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</T>
+      <Sheet visible={step !== 'closed'} onClose={close} title={step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead} testID="send-failure-sheet">
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
         <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{SHIP_UI.sendFixWhat}</T>
         {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}

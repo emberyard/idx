@@ -3,7 +3,7 @@ import { StyleSheet, useWindowDimensions, View, type TextInput } from 'react-nat
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Lift, RoundButton, Textarea } from '../kit';
+import { Lift, RoundButton, Textarea, type MenuItem } from '../kit';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /**
@@ -13,12 +13,12 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
  * `voice` is drawn over the text while a note is recorded or written down. `micSlot` stays mounted in every phase (a held press must not lose its button),
  * so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, onHoldSend, inputRef, optionsLabel, onOptions, micSlot, notice, voice, autoFocus, attachments }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, ways, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string; /** Ticket 1899: what Send does now, read after its name (offline: the message waits here). */ sendHint?: string | undefined;
-  /** ticket 1904: holding Send offers other ways to send (while the agent works). */ onHoldSend?: (() => void) | undefined;
+  /** ticket 1904: holding Send offers other ways to send (while the agent works). */ ways?: readonly MenuItem[] | undefined;
   /** The text field, to put the keyboard up from elsewhere. */ inputRef?: RefObject<ComponentRef<typeof TextInput> | null> | undefined;
-  optionsLabel: string; onOptions: () => void;
+  /** What + offers (camera and library). */ optionsLabel: string; options: readonly MenuItem[];
   /** The voice-note button. */
   micSlot?: ReactNode;
   /** One line above the text (offline, queued, a send error, the voice error). */
@@ -39,10 +39,10 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {attachments}
         <Pill value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} inputRef={inputRef} voice={voice} micSlot={micSlot}
-          left={<RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />}
+          left={<RoundButton icon="attach" label={optionsLabel} menu={options} testID="composer-options" />}
           // Ticket 1899: Send appears with something to send. With nothing typed the mic has the right edge (Send, dimmed, only where there is no mic).
-          right={hasText || sendEnabled || !micSlot ? <RoundButton icon="arrow-up" label={sendLabel} hint={sendHint ?? (onHoldSend ? PHONE_WORK.copy.send.hold : undefined)} onPress={onSend} testID="send" tone={hasText || sendEnabled ? 'accent' : 'quiet'} disabled={!sendEnabled}
-            {...(onHoldSend ? { onLongPress: onHoldSend, delayLongPress: PHONE_CHAT.holdMs, accessibilityActions: [{ name: 'longpress', label: PHONE_WORK.copy.send.hold }], onAccessibilityAction: onHoldSend } : {})} /> : null} />
+          right={hasText || sendEnabled || !micSlot ? <RoundButton icon="arrow-up" label={sendLabel} hint={sendHint ?? (ways ? PHONE_WORK.copy.send.hold : undefined)} onPress={onSend} testID="send" tone={hasText || sendEnabled ? 'accent' : 'quiet'} disabled={!sendEnabled}
+            holdMenu={ways} menuTitle={PHONE_WORK.copy.send.hold} delayLongPress={PHONE_CHAT.holdMs} /> : null} />
       </Lift>
     </ProbeLayer.Provider></View>
   );

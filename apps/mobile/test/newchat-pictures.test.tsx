@@ -56,10 +56,8 @@ describe('IDX-1528 New chat pictures', () => {
     stub();
     const { conn, calls } = setup({ n: 0 });
     await render(<SafeAreaProvider initialMetrics={frame}><NewChatScreen conn={conn} projectId="p" autoFocus={false} /></SafeAreaProvider>);
-    await act(async () => { await fireEvent.press(screen.getByTestId('composer-options')); });
-    expect(screen.getByTestId('attach-camera')).toBeTruthy();
-    expect(screen.queryByTestId('attach-options')).toBeNull();
-    await act(async () => { await fireEvent.press(screen.getByTestId('attach-library')); });
+    expect((screen.getByTestId('composer-options-menu').props.actions as Array<{ id: string }>).map((a) => a.id)).toEqual(['attach-library', 'attach-camera']);
+    await act(async () => { await fireEvent(screen.getByTestId('composer-options-menu'), 'pressAction', { nativeEvent: { event: 'attach-library' } }); });
     await screen.findByTestId('attach-thumb-0');
     expect(calls.filter((c) => c.m === 'phone.attachment.put')).toHaveLength(0); // nothing on the Mac before Start
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'look at this'); });

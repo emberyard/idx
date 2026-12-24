@@ -13,7 +13,7 @@ describe('Inbox screen', () => {
     await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
     expect(screen.getByTestId('inbox-loading')).toBeTruthy();
     useApp.setState({ conn: 'offline' });
-    expect(await screen.findByTestId('inbox-offline')).toHaveTextContent(new RegExp(PHONE_NATIVE.inbox.offlineTitle));
+    expect(await screen.findByTestId('mac-card-offline')).toBeTruthy();
     useApp.setState({ conn: 'online', homeLoaded: true });
     expect(await screen.findByTestId('inbox-welcome')).toHaveTextContent(new RegExp(PHONE_NATIVE.inbox.welcomeTitle));
   });

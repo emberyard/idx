@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { chatRows, has, mainRows, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
+import { chatRows, has, mainRows, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem, type SendDelivery } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -459,11 +459,11 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const paused = useMemo(() => ({ on: pausedOn, off, keys: pausedKeys, pictures: pictureResume }), [pausedOn, off, pausedKeys, pictureResume]);
   // A waiting message he sent "now" is drawn once, as the one on its way.
   const waiting = useMemo(() => { const over = new Set(mine.flatMap((m) => (m.replaces ? [m.replaces.id] : []))); return items.filter((x): x is UserItem => x.kind === 'user' && !!x.queued && !x.paused && !over.has(x.key)); }, [items, mine]);
-  const sendNow = useCallback((item: UserItem) => {
+  const sendNow = useCallback((item: UserItem, delivery: SendDelivery) => {
     const m = messagesNow.current.find((x) => x.id === item.key);
     if (!m) return;
     onError(null);
-    const r = sendMessage(id, { text: item.text, delivery: 'now', replaces: { id: m.id, ts: m.ts } });
+    const r = sendMessage(id, { text: item.text, delivery, replaces: { id: m.id, ts: m.ts } });
     if (!r.ok) onError(r.message || null);
   }, [id, onError]);
   const { retry, remove: takeBack } = outgoing;

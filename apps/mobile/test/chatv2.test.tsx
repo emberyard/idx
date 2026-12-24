@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Alert, Keyboard, Share, StyleSheet } from 'react-native';
+import { ActionSheetIOS, Alert, Keyboard, Share, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -149,8 +149,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByText(/## Shipped/)).toBeNull();
     expect(screen.getAllByTestId('code-block').length).toBeGreaterThan(0);
     expect(screen.getByText('echo hi')).toBeTruthy();
+    jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((o, pick) => pick(o.options.indexOf(PHONE_CHAT_V2.copy.share)));
     await act(async () => { fireEvent(screen.getAllByTestId('msg-agent-text')[0]!, 'longPress'); });
-    await fireEvent.press(screen.getByTestId('menu-share'));
     expect(share).toHaveBeenCalledWith({ message: answer });
     await fireEvent.press(screen.getByTestId('tool-fold-toggle'));
     await fireEvent.press(screen.getByTestId('tool-b'));
@@ -262,7 +262,6 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     useApp.setState({ conn: 'offline' });
     await view(fakeConn().conn);
     expect(screen.getByTestId('allow').props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.getByTestId('approval-offline')).toHaveTextContent(PHONE_NATIVE.approval.offline);
   });
 
   it('model / mode sheet: model is plain text, mode switches, Bypass asks first, Stop stays in the composer', async () => {
@@ -313,7 +312,6 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter(([k]) => k === 'session.send')).toHaveLength(0);
-    expect(screen.getByTestId('offline-reason')).toHaveTextContent(PHONE_NATIVE.chat.queued(1));
     useApp.setState({ conn: 'online' });
     await act(async () => { await Promise.resolve(); });
     expect(calls.some(([k, p]) => k === 'session.send' && (p as { input: { text: string } }).input.text === 'hello')).toBe(true);

@@ -13,7 +13,7 @@ import { joinVoiceText } from '@idx/protocol/config-voice';
 import { compactModelName } from '@idx/protocol/model-search';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { Session } from '@idx/protocol/schemas';
-import { AttachSheet, AttachStrip } from '../chat/AttachParts';
+import { attachItems, AttachStrip } from '../chat/AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from '../chat/attach';
 import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Composer } from '../chat/Composer';
@@ -263,8 +263,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
       <View style={{ paddingBottom: keyboard > 0 ? keyboard + SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
         <StartBox conn={conn} agent={agent} ready={order !== null} starting={going !== null} error={error} record={record} autoFocus={autoFocus} onStart={start} />
       </View>
-      <Sheet visible={confirmBypass} hug onClose={() => setConfirmBypass(false)} testID="new-bypass-sheet">
-        <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
+      <Sheet visible={confirmBypass} hug onClose={() => setConfirmBypass(false)} title={DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)} testID="new-bypass-sheet">
         <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); rememberBypass(pid); setConfirmedTick((t) => t + 1); setMode('bypass'); }} />
       </Sheet>
       <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'account' ? NC.account : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={items}
@@ -288,7 +287,6 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
   const [text, setText] = useDraft(DRAFT);
   // IDX-1528: pictures wait on the phone until the chat is made; then they go to the Mac and ride the first message.
   const held = useHeldPictures({ key: DRAFT });
-  const [adding, setAdding] = useState(false);
   // The same voice note as the chat's message box: Apple's speech on this iPhone first, the Mac when the iPhone cannot. The words land in the box, never sent by themselves.
   const speech = useMemo(() => loadSpeech(), []);
   const macVoice = useMacVoice(() => conn.call('voice.status', {}));
@@ -327,12 +325,11 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
   return (
     <>
       <Composer key={focus ? 'focused' : 'idle'} value={starting ? '' : text} onChangeText={change} placeholder={A.firstMessagePlaceholder} onSend={() => { if (canStart) onStart({ text: said, pictures: held.items.filter((i) => i.status === 'ready').map((i) => i.uri) }, held.clear); }}
-        sendEnabled={canStart} sendLabel={starting ? A.starting : A.start} optionsLabel={ATTACH.copy.add} onOptions={() => { if (!starting) setAdding(true); }}
+        sendEnabled={canStart} sendLabel={starting ? A.starting : A.start} optionsLabel={ATTACH.copy.add} options={starting ? [] : attachItems({ reads: agentReadsImages(agent), atMax: held.items.length >= ATTACH.max,
+          onLibrary: () => { void pickers.current.library(ATTACH.max - held.items.length).then((got) => { if (got.length > 0) void held.add(got); }, failed); },
+          onCamera: () => { void pickers.current.camera().then((got) => { if (got) void held.add([got]); }, failed); } })}
         attachments={starting ? undefined : <AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} autoFocus={focus} notice={starting ? undefined : notice}
         micSlot={(macVoice === false && !speech) || starting ? undefined : <VoiceMic v={voice} />} voice={recording ? <VoiceRow v={voice} /> : undefined} />
-      <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(agent)} atMax={held.items.length >= ATTACH.max}
-        onLibrary={() => { void pickers.current.library(ATTACH.max - held.items.length).then((got) => { if (got.length > 0) void held.add(got); }, failed); }}
-        onCamera={() => { void pickers.current.camera().then((got) => { if (got) void held.add([got]); }, failed); }} />
     </>
   );
 }

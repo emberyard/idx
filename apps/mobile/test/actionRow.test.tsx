@@ -22,11 +22,9 @@ describe('action rows at 375 pt', () => {
       { id: 'send', label: 'Send', onPress: () => undefined, testID: 'send', primary: true },
     ]} />);
     fireEvent(view.getByTestId('row'), 'layout', { nativeEvent: { layout: { width: 311, height: 100, x: 0, y: 0 } } });
-    expect(view.queryByTestId('menu-a')).toBeNull();
-    fireEvent.press(view.getByTestId('row-more-label'));
-    fireEvent.press(await view.findByTestId('menu-a'));
+    fireEvent(view.getByTestId('row-menu'), 'pressAction', { nativeEvent: { event: 'a' } });
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(view.getByTestId('row-more-label').props.accessibilityHint).toBe(REVIEW.copy.card.moreActionsHint);
-    expect(view.getByTestId('row-more-label').props.accessibilityRole).toBe('button');
+    expect(view.getByTestId('row-more').props.accessibilityHint).toBe(REVIEW.copy.card.moreActionsHint);
+    expect(view.getByTestId('row-more').props.accessibilityRole).toBe('button');
   });
 });

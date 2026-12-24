@@ -83,7 +83,7 @@ describe('one menu sheet', () => {
   });
 
   it('closed, it mounts nothing', async () => {
-    await render(wrap(<MenuSheet visible={false} onClose={() => undefined} testID="m" items={[{ id: 'a', title: 'A', onPress: () => undefined }]} />));
+    await render(wrap(<MenuSheet visible={false} onClose={() => undefined} title="Mode" testID="m" items={[{ id: 'a', title: 'A', onPress: () => undefined }]} />));
     expect(screen.queryByTestId('menu-a')).toBeNull();
   });
 });

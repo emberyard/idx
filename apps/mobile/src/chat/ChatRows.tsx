@@ -1,6 +1,6 @@
-import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Share, StyleSheet, View } from 'react-native';
-import { commentRef, rpcReason, stepTitleNow, type ChatRow, type OutgoingMessage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, rpcReason, stepTitleNow, type ChatRow, type OutgoingMessage, type SendDelivery, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
@@ -10,7 +10,7 @@ import { PHONE_CHAT_V2, PHONE_REMOTE, SENDING, UNITS } from '@idx/protocol/confi
 import { PERF_ON, perfCount } from '../perfCount';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Bubble, Button, ContextMenu, EnterFade, Press, T, TextButton, WorkLine } from '../kit';
+import { Bubble, Button, EnterFade, Press, T, TextButton, WorkLine } from '../kit';
 import { Prose, copyText } from '../screens/ChatParts';
 import { ThreadPicture } from './ThreadPicture';
 import { ToolCard } from './ToolCard';
@@ -94,20 +94,14 @@ function QuietNote({ text }: { text: string }) {
 
 /** A piece of the agent's text. Long-press: Copy answer (the whole message) and Share. */
 function AnswerText({ text, answer, live }: { text: string; answer: string; live: boolean }) {
-  const items = useMemo(() => [
-    { id: 'copy', title: C.copyAnswer, icon: 'copy' as const, onPress: () => void copyText(answer).catch(() => undefined) },
-    { id: 'share', title: C.share, icon: 'share' as const, onPress: () => void Share.share({ message: answer }).catch(() => undefined) },
-  ], [answer]);
-  return (
-    <ContextMenu triggerTestID="msg-agent" opensOn="manual" items={items}>
-      {(open) => <AnswerProse text={text} live={live} open={open} />}
-    </ContextMenu>
-  );
-}
-/** `open` is a new function on every draw of the menu; the text below keeps the first one so its blocks are not drawn again. */
-function AnswerProse({ text, live, open }: { text: string; live: boolean; open: () => void }) {
-  const [onMenu] = useState(() => open);
-  return <Prose text={text} live={live} onMenu={onMenu} />;
+  // One list for the row's life, so the blocks of the text are not drawn again while it grows; it reads the answer as it is now.
+  const latest = useRef(answer);
+  latest.current = answer;
+  const menu = useMemo(() => [
+    { id: 'copy', title: C.copyAnswer, icon: 'copy' as const, onPress: () => void copyText(latest.current).catch(() => undefined) },
+    { id: 'share', title: C.share, icon: 'share' as const, onPress: () => void Share.share({ message: latest.current }).catch(() => undefined) },
+  ], []);
+  return <View testID="msg-agent"><Prose text={text} live={live} menu={menu} /></View>;
 }
 
 export function UserRow({ item }: { item: UserItem }) {
@@ -150,8 +144,8 @@ function PausedRow({ item }: { item: UserItem }) {
   );
 }
 
-/** Messages the Mac holds until the agent reads them: the words, and Send now, Edit and Remove under each. */
-export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; off: boolean; /** While it works: this one goes in at once instead of waiting. */ onNow?: ((item: UserItem) => void) | undefined; onEdit: (item: UserItem) => void; onRemove: (key: string) => void }) {
+/** Messages the Mac holds until the agent reads them: the words, and Send now, Stop and send, Edit and Remove under each. */
+export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; off: boolean; /** While it works: this one goes in at once, or stops what runs and goes in. */ onNow?: ((item: UserItem, delivery: SendDelivery) => void) | undefined; onEdit: (item: UserItem) => void; onRemove: (key: string) => void }) {
   const { c } = useTheme();
   if (items.length === 0) return null;
   return (
@@ -162,7 +156,12 @@ export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: rea
           <View style={st.actions}>
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T>
             {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
-            {onNow && item.text && !item.pictures && !item.files && !item.comments ? <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item)} testID={`queue-now-${item.key}`} /> : null}
+            {onNow && item.text && !item.pictures && !item.files && !item.comments ? (
+              <>
+                <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item, 'now')} testID={`queue-now-${item.key}`} />
+                <TextButton inline label={PHONE_WORK.copy.send.stop} disabled={off} onPress={() => onNow(item, 'redirect')} testID={`queue-stop-${item.key}`} />
+              </>
+            ) : null}
             {item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
             <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
           </View>
