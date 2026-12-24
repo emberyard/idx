@@ -1,5 +1,7 @@
 // The named walks. Each drives the scratch app the way a person does and throws at the first thing that is not so.
 // They can run alone or in this order; `restart` is last because it quits the app.
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { APPROVALS, BOX, FINISHED, QUESTIONS, QUIET, sleep, until } from './app.mjs';
 
 const ARMED_MS = 900; // a request card ignores presses for a moment after it appears
@@ -181,6 +183,125 @@ export const WALKS = {
       await app.quit(); await app.boot(); await app.openProjects();
       await app.open(b); await holds('after reopening', 'kept over a restart'); await chips('after reopening', 1);
       await app.open(a); await holds('a sent message does not return', ''); await chips('nor its picture', 0);
+    });
+  },
+
+  // ticket 1977: what was said in a chat's terminal is in the chat view afterwards, and the next message continues it.
+  async terminal(app) {
+    const account = await app.host.call('account.create', { kind: 'claude-subscription', label: 'Second', config: {} });
+    await app.eval('window.__idxTest.actions.refreshProfiles().then(() => true)');
+    await app.expect('the second account', `!!window.__idxTest.getState().profiles.find((p) => p.id === ${JSON.stringify(account.id)})`);
+    const step = async (name, fn) => { try { await fn(); console.log(`  ok   ${name}`); } catch (e) { console.log(`  FAIL ${name}`); throw new Error(`${name}: ${e.message}`); } };
+    const actions = (body) => app.eval(`(async () => { const a = window.__idxTest.actions; ${body}; return true; })()`);
+    let id;
+    const session = () => app.state(`s.sessions[${JSON.stringify(id)}]`);
+    const starts = () => app.fakeLog().filter((e) => e.event === 'start' && e.terminalId);
+    /** Opens (or returns to) the chat's terminal and waits for its CLI. `fresh` = the tab is new, so a CLI starts. */
+    const toTerminal = async () => {
+      const before = app.fakeLog().filter((e) => e.event === 'ready').length;
+      await actions(`await a.openChatTerminal(${JSON.stringify(id)})`);
+      await until('the CLI in the tab', () => app.fakeLog().filter((e) => e.event === 'ready').length > before, 20000, 100);
+      return (await until('the handoff', async () => (await session())?.handoff?.terminalId, 8000, 100));
+    };
+    const key = async (data) => app.host.call('terminal.write', { terminalId: (await session()).handoff.terminalId, data });
+    const turn = async (text) => {
+      await key(`${text}\r`);
+      await until(`the terminal to answer ${text}`, () => app.fakeLog().some((e) => e.event === 'turn' && e.prompt === text), 15000, 100);
+    };
+    const back = () => actions(`await a.returnToChat(${JSON.stringify(id)})`);
+    const goOn = async (text) => {
+      const want = (await session()).providerSessionId;
+      await app.type(text); await app.key('enter');
+      await app.inChat(`fake reply to: ${text}`);
+      // The process that was handed this message (a model probe also starts the fake).
+      const log = app.fakeLog();
+      const read = log.findLast((e) => e.event === 'replay' && e.text === text);
+      const sdk = log.findLast((e) => e.event === 'start' && e.pid === read?.pid);
+      if (!sdk) throw new Error('no agent read the message');
+      if (sdk.sessionId !== want || !sdk.args.some((a) => a === '--resume' || a.startsWith('--resume='))) throw new Error(`the message did not continue the conversation (wanted ${want}, got ${sdk.sessionId}, args ${JSON.stringify(sdk.args.filter((a) => /resume|session/.test(a)))})`);
+      if (!String(sdk.configDir).includes(account.id)) throw new Error('the chat ran on another account');
+      if ((await session()).profileId !== account.id) throw new Error('the account of the chat changed');
+    };
+
+    const newTerminalChat = async () => {
+      await app.open(QUIET[0]);
+      const before = await app.state('Object.keys(s.sessions)');
+      const ready = app.fakeLog().filter((e) => e.event === 'ready').length;
+      await actions('await a.newSession()');
+      await actions(`a.setDraftProfile(${JSON.stringify(account.id)}); await a.startClaudeTerminal()`);
+      id = await until('the new chat', async () => (await app.state('Object.keys(s.sessions)')).find((x) => !before.includes(x)), 10000, 100);
+      await until('the CLI in the tab', () => app.fakeLog().filter((e) => e.event === 'ready').length > ready, 20000, 100);
+    };
+
+    await step('new terminal chat on the second account, three turns, back, continue', async () => {
+      await newTerminalChat();
+      if (!starts().at(-1).configDir.includes(account.id)) throw new Error('the terminal ran on another account');
+      for (const t of ['alpha one', 'alpha two', 'alpha three']) await turn(t);
+      await back();
+      for (const t of ['alpha one', 'alpha two', 'alpha three']) await app.inChat(`reply to: ${t}`);
+      await goOn('and now in the chat');
+    });
+    await step('/clear in the terminal is followed', async () => {
+      await toTerminal();
+      await key('/clear\r');
+      await until('the clear', () => app.fakeLog().some((e) => e.event === 'clear'), 8000, 100);
+      await turn('beta after clear');
+      await back(); await app.inChat('reply to: beta after clear'); await goOn('continue beta');
+    });
+    await step('/resume of an earlier conversation is followed', async () => {
+      const first = starts()[0].sessionId;
+      await toTerminal(); await key(`/resume ${first}\r`);
+      await until('the chat to follow', async () => (await session()).providerSessionId === first, 8000, 100);
+      await turn('gamma after resume');
+      await back(); await app.inChat('reply to: gamma after resume'); await goOn('continue gamma');
+    });
+    await step('the CLI quit and started by hand in the tab', async () => {
+      await toTerminal();
+      const exits = app.fakeLog().filter((e) => e.event === 'exit').length;
+      await key('exit\r');
+      await until('the CLI to quit', () => app.fakeLog().filter((e) => e.event === 'exit').length > exits, 8000, 100);
+      const ready = app.fakeLog().filter((e) => e.event === 'ready').length;
+      await sleep(500); await key('claude\r');
+      await until('the hand-started CLI', () => app.fakeLog().filter((e) => e.event === 'ready').length > ready, 15000, 100);
+      await turn('delta by hand');
+      await back(); await app.inChat('reply to: delta by hand'); await goOn('continue delta');
+    });
+    await step('an app restart while the chat is in its terminal', async () => {
+      await toTerminal(); await turn('epsilon before restart');
+      await app.quit(); await app.stopHost(); await app.boot(); await app.openProjects();
+      await app.open({ id, title: 'the terminal chat' });
+      await back(); await app.inChat('reply to: epsilon before restart'); await goOn('continue epsilon');
+    });
+    await step('a hook that never arrives', async () => {
+      writeFileSync(join(app.home, 'no-claude-hooks'), '');
+      try {
+        await toTerminal(); await key('/clear\r');
+        await until('the clear', () => app.fakeLog().filter((e) => e.event === 'clear').length > 1, 8000, 100);
+        await turn('zeta without hooks');
+        await back(); await app.inChat('reply to: zeta without hooks'); await goOn('continue zeta');
+      } finally { rmSync(join(app.home, 'no-claude-hooks'), { force: true }); }
+    });
+    await step('a chat already hit: nothing starts silently, and the menu finds its conversation', async () => {
+      const empty = '11111111-1111-4111-8111-111111111111';
+      await newTerminalChat();
+      writeFileSync(join(app.home, 'no-claude-hooks'), '');
+      try {
+        await turn('eta the lost work');
+        // What the old app left behind: the chat points at a conversation that was never written.
+        await app.quit(); await app.stopHost();
+        app.db((db) => db.prepare('UPDATE sessions SET provider_session_id = ? WHERE id = ?').run(empty, id));
+        await app.boot(); await app.openProjects();
+      } finally { rmSync(join(app.home, 'no-claude-hooks'), { force: true }); }
+      await app.open({ id, title: 'the hit chat' });
+      await back();
+      const found = await app.host.call('session.terminalConversations', { id });
+      if (!found.offer || found.items.length !== 1) throw new Error(`offer ${found.offer}, ${found.items.length} found`);
+      const spoke = await app.host.call('session.send', { id, input: { text: 'are you there' } }).then(() => true, () => false);
+      if (spoke && app.fakeLog().some((e) => e.event === 'start' && e.sessionId === empty)) throw new Error('an empty conversation was started');
+      await app.click('[aria-label="More chat actions"]');
+      await app.click('[role^=menuitem]', 'Find the terminal conversation');
+      await app.click('[data-testid=terminal-conversations] button', 'Use this one');
+      await app.inChat('reply to: eta the lost work');
     });
   },
 

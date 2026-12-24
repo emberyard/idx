@@ -32,7 +32,7 @@ const cwd = process.cwd();
 const TOOL_MS = Number(process.env.FAKE_TOOL_MS ?? 6000);
 const STREAM_MS = Number(process.env.FAKE_STREAM_MS ?? 8000);
 const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, sessionId, ...o }) + '\n'); };
-log({ event: 'start', sessionId, args: argv });
+log({ event: 'start', sessionId, args: argv, configDir: process.env.CLAUDE_CONFIG_DIR ?? null });
 
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };

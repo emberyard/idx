@@ -31,7 +31,9 @@ function makeHome() {
   mkdirSync(BIN, { recursive: true });
   writeFileSync(MARK, '');
   const fake = join(BIN, 'claude');
-  writeFileSync(fake, `#!/bin/sh\nexec "${process.execPath}" "${join(ROOT, 'scripts/live/fake-claude-sendnow.mjs')}" "$@"\n`);
+  // The chat engine speaks the SDK's stream-json; typed at a terminal it is the fake TUI. Both keep one transcript store.
+  const run = (file) => `exec "${process.execPath}" "${join(ROOT, 'scripts/live', file)}" "$@"`;
+  writeFileSync(fake, `#!/bin/sh\ncase "$*" in *--input-format*|*--version*|auth*) ${run('fake-claude-sendnow.mjs')};; esac\n${run('fake-claude.mjs')}\n`);
   // Every other agent is a shim that only answers --version, so no real one is ever run.
   const shims = ['gemini', 'grok', 'cursor-agent', 'agy', 'codex', 'kimi', 'opencode', 'dsh'];
   for (const name of shims) writeFileSync(join(BIN, name), '#!/bin/sh\ncase "$*" in *--version*|-v) echo 99.0.0; exit 0;; esac\nexit 1\n');
@@ -99,6 +101,10 @@ export async function makeApp() {
     app.host = await hostRpc(DIR);
     notePid();
   };
+  app.stopHost = () => stopHost();
+  app.home = join(DIR, 'home');
+  app.fakeLog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  app.db = (fn) => { const db = new DatabaseSync(join(DIR, 'data', 'idx.db')); try { return fn(db); } finally { db.close(); } };
   app.close = async () => {
     notePid();
     app.host?.close();
