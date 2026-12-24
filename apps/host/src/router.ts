@@ -177,6 +177,8 @@ export interface HostServices {
   chatAgents?: ChatAgentsService | undefined;
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
   resumeAt?: ResumeAtReset | undefined;
+  /** The person's own account switch: a chat that stood at a limit goes on there. Absent = a plain switch. */
+  moveAccount?: ((id: string, profileId: string, meteredConsent?: boolean) => ReturnType<SessionService['setAccount']>) | undefined;
   /** IDX-1113: the update centre's agent rows (real app only). */
   agentUpdates?: AgentUpdatesService | undefined;
   /** Agents added by command. Absent in a host that was wired before this existed. */
@@ -450,6 +452,7 @@ export function registerCoreHandlers(
   server.handle('schedules.setPaused', (p) => schedules().setPaused(p.id, p.paused));
   server.handle('schedules.runNow', (p) => schedules().runNow(p.id));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
+  server.handle('supervisor.wait', (q) => { s.supervisor?.wait(q.sessionId); return ok; });
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-1604: Run watch.
   server.handle('running.list', () => s.runWatch?.list() ?? EMPTY_RUN_LIST);
@@ -606,7 +609,7 @@ export function registerCoreHandlers(
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.checkGateway(p);
   });
-  server.handle('session.setAccount', (p) => s.sessions.setAccount(p.id, p.profileId, p.meteredConsent));
+  server.handle('session.setAccount', (p) => (s.moveAccount ?? s.sessions.setAccount.bind(s.sessions))(p.id, p.profileId, p.meteredConsent));
   server.handle('secrets.status', () => s.secrets.status());
   server.handle('secrets.provide', (p) => {
     s.secrets.authorize(p.providerToken);
@@ -798,7 +801,7 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('passingRetry.list', () => s.sessions.passing.list());
-  server.handle('passingRetry.cancel', (p) => { s.sessions.passing.cancel(p.sessionId); return ok; });
+  server.handle('passingRetry.cancel', (p) => { s.sessions.passing.drop(p.sessionId); return ok; });
   server.handle('session.interrupt', async (p) => {
     await s.sessions.interrupt(p.id, p.redirect === true, p.everything !== true);
     return ok;

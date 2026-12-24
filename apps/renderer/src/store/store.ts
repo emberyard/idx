@@ -143,6 +143,8 @@ export interface IdxState {
   snoozes: Record<string, Snooze>;
   /** ticket 1399: programs each chat started on its own (detached agents and jobs carrying its id), by chat id, pushed by `chatAgents.changed`. */
   chatAgents: Record<string, ChatAgentProc[]>;
+  /** ticket 1923: working chats the host's one stuck rule calls silent: chat id -> when it last said anything (`supervisor.stuck`). */
+  quiet: Record<string, number>;
   /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
   resumeAt: Record<string, LimitResume>;
   /** ticket 1899: when the host will carry a chat on after a passing error, by chat id (`passingRetry.changed`). */
@@ -338,6 +340,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     attention: [],
     snoozes: {},
     chatAgents: {},
+    quiet: {},
     resumeAt: {}, retryAt: {},
     profiles: [],
     models: [],

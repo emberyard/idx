@@ -624,6 +624,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // A wait is armed only when the continue policy chooses to wait. The old switch no longer arms one by itself.
   const arming = { current: false };
   let repaintPaused: (() => void) | null = null;
+  let refreshAwake: (() => void) | null = null;
   const limitResume = new LimitResumeService({
     db, now, log: (m) => log(m),
     session: (id) => snoozeStore.getSession(id),
@@ -633,7 +634,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
-    changed: (items) => { deps.broadcast('limitResume.changed', { items }); repaintPaused?.(); },
+    changed: (items) => { deps.broadcast('limitResume.changed', { items }); repaintPaused?.(); refreshAwake?.(); },
   });
   // IDX-1113: the update centre's agent rows (real app only, like the CLI pre-flights: a test host never reaches for the machine's CLIs). Reads versions; runs only when asked.
   const agentUpdates = options.claudePreflight ? new AgentUpdatesService({
@@ -896,12 +897,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
     jobsRunning: () => (sessionsRef?.jobsRunning() ?? 0) + (schedulesRef?.dueSoon() ?? 0),
+    // What the app itself will start later: a limit reset, a carry-on after a passing error, an agent's own scheduled wake.
+    // A reset further off than the cap does not hold the Mac: the row is in the database and is sent at the first check after wake.
+    waiting: () => limitResume.list().filter((r) => r.state === 'waiting' && r.at - now() <= KEEP_AWAKE.maxWaitMs).length + (sessionsRef?.dueLater() ?? 0),
     chatExists: (id) => { if (!sessionsRef) return true; try { return sessionsRef.get(id) !== undefined; } catch { return false; } },
     // IDX-1185: Labs `phone.keep-awake` (ships Off) and a phone that can reach this Mac. Read on every tick, so Off works at once.
-    phoneReach: () => labs.state(KEEP_AWAKE.phoneLabId) !== 'off' && (phoneReachRef?.() ?? false),
+    // A chat that waits for the person's answer holds it too, for a while: the answer may come from the phone.
+    phoneReach: () => (labs.state(KEEP_AWAKE.phoneLabId) !== 'off' || snoozeStore.listSessions({}).some((x) => x.status === 'needs_you' && !x.archived && now() - x.lastEventAt <= KEEP_AWAKE.maxWaitMs)) && (phoneReachRef?.() ?? false),
     broadcast: (e, payload) => deps.broadcast(e, payload),
     log,
   });
+  refreshAwake = () => { keepAwake.refresh(); };
   // IDX-732 P5: background-job and release history for the Diagnostics cards (same switch as the usage ledger). Jobs a crash left open end at the last heartbeat, before anything is watched again.
   const history = new DiagHistory({ db, now, log, enabled: () => settings.get().usageTracking !== false });
   history.recover(now());
@@ -969,13 +975,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     settings: () => settings.get(),
     session: (id) => snoozeStore.getSession(id),
     messages: (id) => snoozeStore.listMessages(id, { limit: 80 }),
-    profiles: () => profiles.list(),
-    setAccount: (id, profileId) => sessions.setAccount(id, profileId),
+    profiles: () => gateAccounts(), // who is signed out or at a limit: an automatic move never goes there
+    setAccount: (id, profileId, meteredConsent) => sessions.setAccount(id, profileId, meteredConsent),
+    stoppedAtLimit: (id) => sessions.atPlanLimit(id),
+    resetFor: (profileId) => resetForResume?.(profileId),
     send: async (id, text) => { const sent = await sessions.send(id, { text }); await sessions.resumeLimitPaused(id); return sent; },
     create: (input) => sessions.create(input),
     linkChats: (parentId, childId) => memory.linkFork(parentId, childId),
     addRow: (id, message) => sessions.addRow(id, message),
-    limitHit: (id, hit) => { arming.current = true; try { limitResume.limitHit(id, hit); } finally { arming.current = false; } },
+    limitHit: (id, hit, arm) => { arming.current = arm; try { return limitResume.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
   });
   // IDX-1883: one "finished" notice per message the person sent, told once the chat is quiet. The Mac, the phone and email all read this.
@@ -1386,8 +1394,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const supervisor = new SupervisorService({
     now, log,
     allowed: () => labs.allows(SUPERVISOR.labId),
-    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, kind: x.kind, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
-    messages: (id, limit) => sessions.messages(id, { limit }).messages,
+    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, kind: x.kind, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent', exact: (TURN.signal as Record<string, { chat: string; terminal: string }>)[x.kind]?.[x.handoff ? 'terminal' : 'chat'] !== 'output' })),
+    // With what is still being written: a step that is running is in there, not yet in the database.
+    messages: (id, limit) => sessions.messages(id, { limit, live: true }).messages,
     chatCost: (id) => { try { return usage.chatCost(id); } catch { return undefined; } },
     settings: () => {
       const st = settings.get();
@@ -1406,6 +1415,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { if (!time.enabled()) return null; const t = time.session(id); return { agentMs: t.agent, waitMs: t.wait }; } catch { return null; }
     },
     raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
+    stuck: (list) => deps.broadcast('supervisor.stuck', list),
   });
   supervisor.start();
   const schedules = new ScheduleService({
@@ -1575,7 +1585,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, chatAgents, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); const came = p.appFocused === true && !presenceFocused; presenceFocused = p.appFocused === true; if (came) setTimeout(() => { void usageMonitor.onWindowFocus(); }, 0); /* ticket 1851: only when the window comes forward (not every 15 s sample), and after the RPC has answered */ }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
+  }, keepAwake, snooze, chatAgents, resumeAt: limitResume, moveAccount: (id, profileId, consent) => limitContinue.move(id, profileId, consent), ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); const came = p.appFocused === true && !presenceFocused; presenceFocused = p.appFocused === true; if (came) setTimeout(() => { void usageMonitor.onWindowFocus(); }, 0); /* ticket 1851: only when the window comes forward (not every 15 s sample), and after the RPC has answered */ }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });

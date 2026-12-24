@@ -10,10 +10,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
-import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { useNeedsYouList } from '../store/attention';
 import { attentionBadge } from '@idx/protocol/chat-facts';
-import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
 import { IconButton, Row, Tooltip } from '../ui';
 import { useHintSlotStore } from '../ui/Toast';
@@ -27,7 +26,6 @@ import { SidebarHold, useSidebarHold } from './stableOrder';
 import { IdleRunsFeeder } from './useIdleHide';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
-import { TurnReminders } from './TurnFilter';
 import { CutOffLine } from './CutOffLine';
 import { useChatWarm } from '../store/chatWarm';
 import { NextUpLine } from './NextUpLine';
@@ -37,17 +35,9 @@ import { ColumnSettle } from '../work/standing';
 import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
-import { FrecencyEngine } from './FrecencyEngine';
-import { NestEngine } from './NestRows';
-import { ObserverEngine } from './ObserverEngine';
-import { SupervisorEngine } from './SupervisorEngine';
-import { RunWatchEngine } from '../runwatch/RunWatchEngine';
 import { SettledSection, UserSections } from './PinnedSection';
 import { useOpenOnlyMigration } from './openOnlyMigration';
-import { useAutoUnpark } from './park';
-import { usePutAwayArchiveMigration } from '../store/putAway';
 import { usePrefs } from '../theme/prefs';
-import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
 function NavItem({ icon, label, keys, current, onClick, testId, roving, strong = false, hideKey = false, trailing }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; testId?: string; roving?: boolean; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean; /** ticket 1734: a button kept at the row's right edge, always shown. */ trailing?: ReactNode }) {
@@ -101,7 +91,6 @@ export function Sidebar() {
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
   // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
   const actions = useActions();
-  const client = useClient();
   const store = useIdxStore();
   const ref = useRef<HTMLElement>(null);
   const hold = useSidebarHold(ref);
@@ -110,12 +99,6 @@ export function Sidebar() {
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
   useOpenOnlyMigration(!focused);
-  // ticket 617: a parked chat that waits on you or starts working is back in its list for good.
-  useAutoUnpark();
-  // ticket 737: parked chats and come-back reminders are copied into Put away once (the old flags are kept).
-  usePutAwayArchiveMigration();
-  // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
-  useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
       <IdleRunsFeeder />
@@ -134,14 +117,7 @@ export function Sidebar() {
             <AppMasterRow />
           </div>
         )}
-        {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
-        <TurnReminders />
         {focused || !work ? null : <ColumnSettle column={ref} lists={scroller} />}
-        <ObserverEngine />
-        <SupervisorEngine />
-        <RunWatchEngine />
-        <FrecencyEngine />
-        <NestEngine />
         {/* ticket 1748: Next up is one fixed line above the scrolling lists (it never scrolls away and never changes height). */}
         {/* ticket 1903: the work column's Needs you replaces that line (Labs ▸ Work column). */}
         {focused ? null : work ? <WorkNeeds /> : <NextUpLine />}
@@ -170,8 +146,7 @@ export function Sidebar() {
         </div>
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
-        {/* ticket 1113: the update centre. The progress line sits above the footer; the round button is in the footer row, only when something is ready. */}
-        <UpdateCentreEngine />
+        {/* ticket 1113: the update centre's progress line above the footer; the round button is in the footer row. */}
         <StatusUpdateSlot />
         {/* ticket 1792: one quiet line while background programs your chats started are running; nothing at zero. */}
         <RunningFooterLine />

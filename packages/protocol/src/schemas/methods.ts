@@ -1440,6 +1440,8 @@ export const methods = {
   'time.summary': { params: TimeSummaryParams, result: TimeSummary },
   /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
   /** ticket 506: the Supervisor's current flags per working chat, looked at now. */
+  /** "Wait" on a silent chat: not called silent again for `SUPERVISOR.waitMs`. */
+  'supervisor.wait': { params: z.object({ sessionId: Id }), result: Ok },
   'supervisor.list': { params: Empty, result: SupervisorList },
   /** IDX-1604: Run watch. ONE list of everything the app started that runs now, with the five rules' flags. Bounded; never scans more than what is live. */
   'running.list': { params: Empty, result: RunList },

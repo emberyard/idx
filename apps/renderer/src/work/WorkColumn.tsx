@@ -14,18 +14,21 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isQuickChat, projectLabel, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import type { Project, Session } from '../host/rpc';
-import { Button, FoldToggle, IconButton, Popover, Reveal, Row, Tooltip } from '../ui';
+import { Button, FoldToggle, IconButton, Popover, Reveal, Row, toast, Tooltip } from '../ui';
+import { useStableOrder } from '../sidebar/stableOrder';
+import { StallActions } from './StallActions';
 import { InlineEdit } from '../ui/InlineEdit';
 import { revealGroup } from '../ui/Reveal';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { useChatActionOps } from '../chat/useChatActionOps';
-import { AnswerCard, INLINE, markOf } from '../sidebar/NextUpLine';
+import { AnswerCard, INLINE } from '../sidebar/NextUpLine';
 import { useSidebarFold } from '../sidebar/layout';
-import { AgentSlot, ReasonWord, RestAge, RowMark } from '../sidebar/marks';
+import { AgentSlot, RestAge } from '../sidebar/marks';
 import { waitReason } from '../sidebar/nextUp';
 import { RowActions } from '../sidebar/RowActions';
-import { ROW_END_WIDTH, RowEnd } from '../sidebar/RowEnd';
-import { sessionRowEntries } from '../sidebar/SessionRow';
+import { RowEnd } from '../sidebar/RowEnd';
+import { sessionRowEntries, useWorkers, WorkerRows } from '../sidebar/SessionRow';
+import { useNestFold } from '../sidebar/nest';
 import { useReviewRows } from './useReviewRows';
 import { useWorkingRows } from './useWorkingRows';
 import { markGood, useReview } from './review';
@@ -43,7 +46,7 @@ function Group({ id, label, ids, cap, action, row }: { id: WorkGroupId; label: s
   const [all, setAll] = useState(false);
   const count = ids.length;
   const drawn = open ? (all ? ids : ids.slice(0, cap)) : [];
-  useDrawn(id, drawn);
+  useDrawn(id, ids, drawn);
   if (count === 0) return null;
   const list = `work-${id}`;
   return (
@@ -80,8 +83,8 @@ const PeekAnchor = () => <span aria-hidden data-peek-anchor className="absolute 
  * A row of any group: a chat row like the ones in the lists below, with the same menu (its button on hover, right-click, the menu key), the same rename and the same
  * columns. `act` is the one thing this group adds beside the menu.
  */
-function WorkRow({ session, look, act, size = 'md', selected, title, hover, spoken, description, leading, meta, onClick }: {
-  session: Session; look: HTMLAttributes<HTMLLIElement>; act?: { label: string; icon: ReactNode; testId: string; run(): void } | undefined; size?: 'md' | 'lg'; selected: boolean;
+function WorkRow({ session, look, act, below, size = 'md', selected, title, hover, spoken, description, leading, meta, onClick }: {
+  session: Session; look: HTMLAttributes<HTMLLIElement>; act?: { label: string; icon: ReactNode; testId: string; run(): void } | undefined; /** ticket 1923: the next steps under a row that stopped quietly. */ below?: ReactNode; size?: 'md' | 'lg'; selected: boolean;
   title: string; hover: string; spoken: string; description?: string; leading: ReactNode; meta: ReactNode; onClick(e: MouseEvent<HTMLElement>): void;
 }) {
   const actions = useActions();
@@ -92,6 +95,10 @@ function WorkRow({ session, look, act, size = 'md', selected, title, hover, spok
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
+  // ticket 1923: the lead's row here carries its workers, closed until asked (no running worker opens it by itself).
+  const workers = useWorkers(session.id);
+  const workerFold = useNestFold(session.id, []);
+  const clock = useNow(RENDERER.ageTickMs);
   useHoldColumn(menuOpen || renaming);
   return (
     <li data-work-row={session.id} data-settle={session.id} className="relative" {...(menuOpen || renaming ? {} : look)}>
@@ -111,6 +118,8 @@ function WorkRow({ session, look, act, size = 'md', selected, title, hover, spok
         leading={leading} meta={meta}
         trailing={<RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} newChat={act}
           entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: front, rename: () => setRenaming(true), openColumn: null, order: [] })} />} />
+      {below}
+      <WorkerRows leadId={session.id} leadName={title} workers={workers} fold={workerFold} now={clock} />
       {handoff.dialog}
     </li>
   );
@@ -130,6 +139,7 @@ export function WorkNeeds() {
   const body = useRef<HTMLDivElement>(null);
   const peek = usePeek();
   const retryAt = useIdx((s) => s.retryAt);
+  const clock = useNow(RENDERER.ageTickMs);
   const entry = answering !== null && answering !== front ? now.find((e) => e.sessionId === answering) : undefined;
   const close = (): void => {
     if (answering !== null && view !== 'home') useAnswered.getState().clear(answering);
@@ -147,12 +157,13 @@ export function WorkNeeds() {
     const kind = needsKind(e.waiting, fetched);
     // ticket 1899: the host carries on by itself after a passing error; the row says so instead of the error.
     const ask = retryAt[id] !== undefined ? C.carryingOn : needsAsk(e.waiting, kind, e.waiting.attention?.summary ?? e.session.lastError ?? null).replace(/\s+/g, ' ');
+    const stalled = e.waiting.cause === 'quiet' || e.waiting.cause === 'unsent';
     return (
-      <WorkRow key={id} session={e.session} size="lg" selected={id === front} title={name} hover={[name, where, ask].filter(Boolean).join(' \u00b7 ')} description={ask || where} spoken={[name, where, N.reason[reason], ask].filter(Boolean).join(', ')}
+      <WorkRow key={id} session={e.session} size="lg" selected={id === front} title={name} hover={[name, where, ask].filter(Boolean).join(' \u00b7 ')} description={[where, ask].filter(Boolean).join(' \u00b7 ')} spoken={[name, where, N.reason[reason], ask].filter(Boolean).join(', ')}
         look={kind === 'error' && id !== front ? peek.row({ sessionId: id, projectId: e.projectId, kind: 'failed', startedAt: e.since }) : {}}
         onClick={(ev) => { if (inline(e)) { anchor.current = ev.currentTarget.closest('li')?.querySelector<HTMLElement>('[data-peek-anchor]') ?? ev.currentTarget; setAnswering(id); } else go(e); }}
-        leading={<RowMark kind={markOf(e)} label={N.reason[reason]} reason={reason} />}
-        meta={<span className="inline-flex"><ReasonWord reason={reason} /><span aria-hidden data-reveal-in className={cn(ROW_END_WIDTH, 'min-w-12! shrink-0')} /></span>}
+        leading={<AgentSlot session={e.session} />} meta={<End act where="" time={e.waiting.cause === 'quiet' ? null : <RestAge at={e.since} now={clock} />} />}
+        below={stalled ? <StallActions entry={e} className="flex flex-wrap items-center gap-1 pr-2 pb-1 pl-8" /> : undefined}
         // A failure has nothing to answer: it can be put aside from here; everything else is answered or opened.
         act={kind === 'error' ? { label: C.dismiss, icon: <X />, testId: 'work-dismiss', run: () => void actions.dismissAttention(id) } : undefined} />
     );
@@ -194,12 +205,21 @@ export function WorkGroups() {
 
 function ReviewGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const actions = useActions();
-  const rows = useWhileStill(useReviewRows());
+  const latest = useWhileStill(useReviewRows());
+  // ticket 1923: while the pointer or focus is in the sidebar, a new result joins at the end, so no row moves under the click.
+  const order = useStableOrder(latest.map((r) => r.session.id));
+  const byId = new Map(latest.map((r) => [r.session.id, r]));
+  const rows = order.flatMap((id) => byId.get(id) ?? []);
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
   const front = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const walking = useReview((s) => s.held !== null);
-  const clear = (): void => { for (const r of rows) void actions.dismissAttention(r.session.id); useReview.setState({ held: null, pass: 0, later: [], going: null }); };
+  const clear = (): void => {
+    const ids = rows.map((r) => r.session.id);
+    for (const id of ids) void actions.dismissAttention(id);
+    useReview.setState({ held: null, pass: 0, later: [], going: null });
+    toast({ title: C.clearedToast(ids.length), action: { label: C.undo, onClick: () => { for (const id of ids) void actions.markUnread(id); } } });
+  };
   return (
     <Group id="review" label={C.review} ids={rows.map((r) => r.session.id)} cap={W.rows.review}
       action={<>
@@ -227,8 +247,6 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const store = useIdxStore();
   const projects = useIdx((s) => s.projects);
   const front = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
-  // The chat in front keeps its selected fill in the list below, turn after turn; only where its project is folded there does this row carry it.
-  const folded = useIdx((s) => s.activeProjectId !== null && s.projects[s.activeProjectId] !== undefined && !isQuickChat(s.projects[s.activeProjectId]!) && !s.nav.expanded.includes(s.activeProjectId));
   const now = useNow(RENDERER.ageTickMs);
   const rows = useWhileStill(useWorkingRows());
   return (
@@ -240,10 +258,10 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
         const where = place(projects[projectId]);
         const step = r.helpers > 0 ? C.helpers(r.helpers) : liveStepOf(store.getState(), id, now);
         return (
-          <WorkRow key={id} session={r.session} selected={id === front && folded} title={name} hover={[name, where, step].filter(Boolean).join(' \u00b7 ')} spoken={[name, where, C.working, step].filter(Boolean).join(', ')}
+          <WorkRow key={id} session={r.session} selected={id === front} title={name} hover={[name, where, step].filter(Boolean).join(' \u00b7 ')} spoken={[name, where, C.working, step].filter(Boolean).join(', ')}
             look={id === front ? {} : peek.row({ sessionId: id, projectId, kind: 'working', startedAt: r.startedAt })}
             onClick={() => { if (front !== id) hintSwitch('chat'); void actions.openChat(projectId, id); }}
-            leading={<RowMark kind="running" label={C.working} />} meta={<End where={where} time={<RestAge at={r.startedAt} now={now} />} />} />
+            leading={<AgentSlot session={r.session} />} meta={<End where={where} time={<RestAge at={r.startedAt} now={now} />} />} />
         );
       }} />
   );
