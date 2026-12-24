@@ -792,6 +792,8 @@ export const UsagePart = z.object({
    * beside the real `model` so the footer can say "Auto → <model>" and an audit can see a request that was not honoured.
    */
   requestedModel: z.string().min(1).optional(),
+  /** ticket 1860: set by the host on the one turn where the chat's alias first answered as a newer model: the id it answered as before. */
+  previousModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
   /**
@@ -1647,6 +1649,13 @@ export const HostSettings = z.object({
   approvalCautionWhenAway: z.boolean().optional(),
   /** IDX-742: the global trust level "Autonomous" (Bypass + the held list) is what the person chose, not plain Bypass. */
   autonomousStart: z.boolean().optional(),
+  /** ticket 1860: per account, per alias, the exact model that last answered. Written by the host only. */
+  modelSeen: z.record(z.string().max(100), z.record(z.string().max(40), z.object({
+    model: z.string().max(200),
+    at: z.number(),
+    tops: z.record(z.string().max(100), z.string().max(200)),
+    change: z.object({ model: z.string().max(200), was: z.string().max(200), at: z.number(), messageId: z.string().max(200).optional() }).optional(),
+  }))).optional(),
   /** IDX-742: the one-time "Start new chats in Autonomous?" card: yes, or not now (absent = not shown yet). */
   autonomousOffer: z.enum(['yes', 'later']).optional(),
   /** IDX-742 / IDX-786: minutes a non-critical question or plan waits while the person is away. 0 or absent = wait for the person. */

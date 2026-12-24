@@ -25,7 +25,7 @@ import { ProviderMark } from '../../ui/ProviderMark';
 import { resolveProviderMark } from '@idx/protocol/provider-marks';
 import { ModelName } from '../../ui/ModelName';
 import { useCmdHeld } from '../../shell/useCmdHeld';
-import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, Tooltip, toast } from '../../ui';
+import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, TextLink, Tooltip, toast } from '../../ui';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
@@ -40,6 +40,10 @@ import { migratedStars, starsOf, toggleStar as toggleStarOf } from './stars';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
 import { latestUsage } from '../../chat/usage';
+import { accountSignedOut } from '@idx/protocol/limit-view';
+import { startSignIn } from '../../accounts/signin';
+import { kindInfo } from '../../store/profiles';
+import { besideAlias, movedNotices, useModelSeen } from '../modelSeen';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
 
@@ -181,7 +185,10 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     return () => window.removeEventListener('keydown', on);
   }, [activeScope, scope]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 1830: the hover names the model and its key only; the longer facts stay in the accessible description.
-  const tipWithKeys = `Model: ${named} (${formatShortcut(OPEN_KEYS)})`;
+  // ticket 1860: an alias (Opus, Sonnet, Auto) also says the version that really answered last on this account.
+  const seen = useModelSeen(usage);
+  const beside = cli === 'claude' && profile ? besideAlias(label, isAutoChoice(current, menu) ? menu.auto.value : current, seen[profile.id]) : null;
+  const tipWithKeys = `Model: ${named}${beside ? ` ${beside}` : ''} (${formatShortcut(OPEN_KEYS)})`;
   // ticket 1707: the model is one word of the "Harness · Account · Model · Effort" group: its name only (the harness, account and effort are
   // their own words, the figures sit in the folder row above the box). The hover keeps everything the old chip said.
   return (
@@ -239,8 +246,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const storeModels = useIdx((s) => (s.modelsAccount === currentId ? s.models : EMPTY_MODELS));
   const live = { models: storeModels, status: seen?.status ?? 'loading', freshness: seen?.freshness ?? { stale: false, refreshing: false }, custom: savedCustomModels(currentProfile) };
   const usage = useAccountMeta((s) => s.usage);
+  const signStatus = useAccountMeta((s) => s.status);
   const notReady = useCliReadiness((r) => r.notSetUp);
   const nonce = useSwitcher((s) => s.nonce);
+  const seenModels = useModelSeen(nonce);
   const close = useSwitcher((s) => s.close);
   const [now] = useState(() => Date.now());
   // ticket 1340: every row reads the same limit the limit bar reads (usage plus the chats' own limit notices), never room the bar denies.
@@ -643,6 +652,22 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const res = resolveProviderMark({ provider: ps?.provider, model: r.value });
     return res.known || ps ? <ProviderMark provider={ps?.provider} model={r.value} name={ps?.name ?? r.label} /> : <AgentMark agent={r.agent} mark={r.mark} />;
   };
+  // ticket 1860: aliases that moved on since the picker was last looked at. Fixed while it is open; closing marks them read.
+  const [readBefore] = useState(() => usePrefs.getState().modelNoticesSeen);
+  const listed = agentViews.flatMap((v) => [v.account, ...v.extra]);
+  const notices = listed.filter((a) => a.cli === 'claude').flatMap((a) => movedNotices(seenModels[a.id], a.id).map((n) => ({ key: n.key, text: multi(a.agent) ? `${n.text} \u00b7 ${a.short ?? a.label}` : n.text }))).filter((n) => !readBefore.includes(n.key));
+  const noticeKeys = useRef<string[]>([]);
+  noticeKeys.current = notices.map((n) => n.key);
+  useEffect(() => () => {
+    if (noticeKeys.current.length === 0) return;
+    const prefs = usePrefs.getState();
+    prefs.update({ modelNoticesSeen: [...new Set([...prefs.modelNoticesSeen, ...noticeKeys.current])].slice(-40) });
+  }, []);
+  // ticket 1860: a signed-out account of an agent listed here stays in the picker, with its Sign in.
+  const signedOut = searching ? [] : groups.filter((g) => agentViews.some((v) => v.key === groupKey(g))).flatMap((g) => g.accounts)
+    .filter((a) => accountSignedOut(signStatus[a.id], usage[a.id]) && kindInfo(a.profile).signIn);
+  const signIn = (p: Profile) => { close(); actions.openSettings('profiles'); startSignIn(client, p); };
+
   const options: ListboxOption[] = visible.map((r) => {
     if (r.header) {
       const H = r.header;
@@ -670,6 +695,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     // under its provider line a model is named without the provider.
     const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = (ownSection && section?.rows.some((x) => x.header !== undefined)) || section?.provider !== undefined ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
     const label = shortName(rowLabel(r, section?.compact === true));
+    const version = acct?.cli === 'claude' ? besideAlias(label, r.auto ? menus.get(r.accountId)!.auto.value : r.value, seenModels[r.accountId]) : null;
     const meta = venicePrice(r) ?? factsOf(r);
     const company = multiCompany(r) ? resolveProviderMark({ provider: providerSplit(r)?.provider, model: r.value }).company : null;
     const tip = [company ? `${company} \u00b7 ${label}` : label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, ...veniceHover(r), multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
@@ -677,6 +703,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return {
       id: r.key,
       label, fit: 'model' as const,
+      ...(version ? { suffix: version } : {}),
       // The keyboard on a long row: the whole name on a wrapped second line, so it can be read without a pointer (and no tooltip over the rows above).
       ...(open ? { second: { text: r.auto ? (r.description ?? '') : r.value, wrap: true } } : { tip }),
       ...(section?.label ? { group: section.label } : {}),
@@ -845,6 +872,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
               </div>
             ) : null}
+            {notices.map((n) => <p key={n.key} data-model-moved className="px-2.5 pt-1.5 type-meta text-muted-foreground">{n.text}</p>)}
             <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={(id) => { setKeyNav(false); setTouched(true); setActive(id); }}
               query={searching ? scopeQ.text : undefined} groupCounts={searching} tipActive={keyNav} groupIcon={groupIconOf} groupAction={groupActionOf}
               onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
@@ -871,6 +899,18 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             ) : null}
           </div>
           </div>
+          {/* ticket 1860: pinned under the list, never scrolled away. */}
+          {signedOut.length > 0 ? (
+            <div data-signed-out className="shrink-0 border-t border-border py-1">
+              {signedOut.map((a) => (
+                <div key={a.id} data-signed-out-account={a.id} className="flex min-w-0 items-center gap-2 px-2.5 py-1 text-sm">
+                  <span className="flex min-w-0 items-center gap-2 opacity-(--idx-effect-disabled-opacity)">{mark(a.agent, a.mark)}<span className="truncate">{agentAccountName(a.cliName, a.short ?? a.label, ' \u00b7 ')}</span></span>
+                  <span className="shrink-0 type-meta text-muted-foreground">{C.account.signedOut}</span>
+                  <TextLink data-testid="picker-sign-in" className="ml-auto shrink-0" aria-label={`${ACCOUNTS.copy.signIn} ${a.label}`} onClick={() => signIn(a.profile)}>{ACCOUNTS.copy.signIn}</TextLink>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {/* ticket 1830: the effort strip is gone: Effort has its own word in the row (and its own menu). */}
           </div>
         </div>

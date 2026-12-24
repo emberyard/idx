@@ -35,6 +35,8 @@ export interface TurnFoldItem {
   /** ticket 693: the app's own cost and the agent's "Expected: …", from the turn's last work row. */
   costUsd?: number | undefined;
   expected?: TurnExpected | undefined;
+  /** ticket 1860 */
+  modelNote?: string | undefined;
   /** A finished turn with no prose keeps its footer. */
   footer?: Usage | undefined;
 }
@@ -176,6 +178,7 @@ export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOp
       ...(costly?.usage?.costUsd ? { costUsd: costly.usage.costUsd } : {}),
       ...(works.findLast((w) => w.expected)?.expected ? { expected: works.findLast((w) => w.expected)!.expected } : {}),
       ...(!running && footer ? { footer } : {}),
+      ...(works.findLast((w) => w.modelNote)?.modelNote ? { modelNote: works.findLast((w) => w.modelNote)!.modelNote } : {}),
     };
     // The running fold may be given the live line below, so it is always its own object.
     const fold = running ? made : settledFold(made);
