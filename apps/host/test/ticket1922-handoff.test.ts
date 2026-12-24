@@ -28,6 +28,16 @@ describe('ticket 1922: hand-off', () => {
     expect(second).toBe('and more');
   });
 
+  it('the earlier chat is archived only once the new agent has taken a message', async () => {
+    env = makeSessionEnv({ autoReply: true, grok: true });
+    const from = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(from.id, { text: 'hello' });
+    const { session } = await runHandover({ sessions: env.sessions, ledger }, { fromChatId: from.id, profileId: ACCOUNTS.defaultIds.grok, kind: 'grok', replaces: true });
+    expect(env.sessions.get(from.id).archived).toBe(false);
+    await env.sessions.send(session.id, { text: 'go on' });
+    expect(env.sessions.get(from.id).archived).toBe(true);
+  });
+
   it('a window that already quotes it does not get it twice', async () => {
     env = makeSessionEnv({ autoReply: true, grok: true });
     const from = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

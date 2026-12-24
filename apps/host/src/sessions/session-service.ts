@@ -536,7 +536,8 @@ const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(er
 /** Protocol `UserInput` → contract `SendInput`. */
 /** IDX-1626: inside the host a send may carry the person's separate messages for an agent that takes one input per turn (never from an RPC). */
 type HostSendInput = UserInput & { bundle?: SendInput['bundle'] };
-export interface Carried { text: string; images: string[] }
+/** `replaces`: the chat this one takes over from (handed over at `at`); it is archived once this one has taken its first message. */
+export interface Carried { text: string; images: string[]; replaces?: string | undefined; at?: number | undefined }
 const CARRIED_KEY = 'handover:carried:';
 /** The first message of a handed-over chat. The window that made the hand-over already quotes it (its first line names the old chat): not twice. */
 function withCarried(input: HostSendInput, carried: Carried): HostSendInput {
@@ -1570,7 +1571,10 @@ export class SessionService {
       if (person) this.deps.finish?.owe(id);
       // A command (`/model`) stays a command: the carried conversation waits for the first real message.
       const carried = input.text.trimStart().startsWith('/') ? undefined : this.takeCarried(id);
-      return this.deliver(id, carried ? withCarried(input, carried) : input, opts.context).catch((err: unknown) => {
+      return this.deliver(id, carried ? withCarried(input, carried) : input, opts.context).then(async (result) => {
+        if (carried?.replaces) await this.retireReplaced(carried.replaces, carried.at ?? 0).catch((err: unknown) => this.deps.log(`chat ${carried.replaces} not archived after its hand-over`, err));
+        return result;
+      }, (err: unknown) => {
         if (carried) this.keepCarried(id, carried);
         if (person) this.deps.finish?.forget(id);
         throw err;
@@ -1593,6 +1597,14 @@ export class SessionService {
   /** A hand-over's quoted conversation and pictures, kept in the database: a reload, an update or a send from the phone still carries it. */
   keepCarried(id: string, carried: Carried): void {
     this.store.ledgerSet(`${CARRIED_KEY}${id}`, JSON.stringify(carried));
+  }
+
+  /** The old chat of a "continue in another agent". It stays when the person has used it again since, or it is busy. */
+  private async retireReplaced(id: string, since: number): Promise<void> {
+    const old = this.store.getSession(id);
+    if (!old || old.archived || old.status === 'working' || old.status === 'needs_you') return;
+    if (this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows }).some((m) => m.role === 'user' && m.ts > since)) return;
+    await this.archive(id);
   }
 
   private takeCarried(id: string): Carried | undefined {

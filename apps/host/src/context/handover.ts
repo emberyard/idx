@@ -30,6 +30,8 @@ export interface HandoverRequest {
   chatOptions?: ChatOptions | undefined;
   asPicked?: boolean | undefined;
   title?: string | undefined;
+  /** The new chat takes the old one's place: the old one is archived after the first message is taken. */
+  replaces?: boolean | undefined;
 }
 
 export interface HandoverResult {
@@ -244,7 +246,7 @@ export async function runHandover(deps: { sessions: SessionService; ledger: Ledg
     messages: messagesInScope(legs, leg?.id ?? null, resumed),
     preface, acceptsPictures: acceptsPictures(input.kind), exists: existsSync,
   });
-  deps.sessions.keepCarried(session.id, { text: pack.text, images });
+  deps.sessions.keepCarried(session.id, { text: pack.text, images, ...(input.replaces ? { replaces: input.fromChatId, at: session.createdAt } : {}) });
   if (fallback && preface) deps.sessions.addRow(session.id, NOTICE(session.id, session.createdAt, preface));
   return { session: deps.sessions.get(session.id), pack, images, resumed, fallback: fallback ? preface : null };
 }
