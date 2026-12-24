@@ -65,6 +65,12 @@ export function setDraft(key: string, text: string): void {
   timer = setTimeout(flushDrafts, D.saveMs);
 }
 
+/** Text put into the message box after what is there. */
+export function addToDraft(id: string, text: string): void {
+  const cur = draftOf(id);
+  setDraft(id, cur.trim() ? `${cur.trimEnd()}\n${text}` : text);
+}
+
 /** Like `useState('')` for a message box, except that the text is still there after Back or a restart. `setText` also takes a function. */
 export function useDraft(key: string): [text: string, setText: (next: string | ((cur: string) => string)) => void] {
   const text = useDraftStore((s) => s.drafts[key] ?? '');

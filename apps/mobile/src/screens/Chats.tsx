@@ -8,7 +8,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Project, Session } from '@idx/protocol/schemas';
 import { useNeedsFacts } from '../attention';
-import { unpairMac } from '../cache';
+import { pairAgain } from '../cache';
 import { warmChat } from '../chatLoad';
 import { EmptyState, Icon, MacCard, MetaPath, Row, Section, Skeleton, T } from '../kit';
 import { loadCards, loadHome } from '../net';
@@ -201,7 +201,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
           automaticallyAdjustKeyboardInsets scrollToOverflowEnabled keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="chats-refresh" /> : undefined}>
           <MacLine />
-          {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void unpairMac(origin); }} onOpen={() => go({ name: 'settings' })} />}
+          {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void pairAgain(origin); }} onOpen={() => go({ name: 'settings' })} />}
           {!loaded ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="chats-loading" rows={4} />)
             : query ? (
               <>
@@ -265,7 +265,7 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
           {unsaved ? <T style={[TYPE.secondary, TYPE.num, { color: c['ink-3'] }]} numberOfLines={1}>{`\u00b7 ${unsaved}`}</T> : null}
         </View>
       ) : null}
-      {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void unpairMac(origin); }} onOpen={() => go({ name: 'settings' })} />}
+      {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void pairAgain(origin); }} onOpen={() => go({ name: 'settings' })} />}
       {!loaded ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="project-loading" rows={4} />)
         : !project ? <EmptyState icon="folder" title={P.empty} testID="project-missing" />
           : shown.length === 0 && here.later.length === 0 && online ? <EmptyState icon="folder" variant="compact" title={P.noChats} testID="project-empty" /> : null}

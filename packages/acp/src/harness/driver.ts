@@ -18,8 +18,8 @@ import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpS
 import type {
   AcpContentBlock, AcpInitializeResult, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpSessionUpdate, AcpToolCall,
 } from '../types.js'
-import type { AcpHarnessConfig, HarnessErrorInfo, HarnessNote, HarnessUsage } from './config.js'
-import { askAnswer, askForm, type AskForm } from './ask-form.js'
+import type { AcpHarnessConfig, HarnessErrorInfo, HarnessHost, HarnessNote, HarnessUsage } from './config.js'
+import { askAnswer, askForm } from './ask-form.js'
 import { HarnessChildren } from './children.js'
 import {
   aggregateChanges, allowKey, autoApproves, classifySetup, effortLevelsOf, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
@@ -91,8 +91,8 @@ function editTarget(t: AcpToolCall | undefined): string | undefined {
 /**
  * IDX-968: one ACP harness driver for every CLI that speaks the Agent Client Protocol over stdio, configured by `AcpHarnessConfig`.
  * One long-lived process per chat: streamed text and thinking, tool steps, approve/deny cards, stop (`session/cancel`), resume,
- * model and mode switching, usage. The Grok, Cursor and Gemini drivers predate it and keep their own code (their behaviour is
- * pinned by their tests); new ACP tools start here.
+ * model and mode switching, usage. Cursor runs on it too (IDX-1966). The Grok and Gemini drivers predate it and keep their own
+ * code (their behaviour is pinned by their tests); new ACP tools start here.
  */
 export class AcpHarnessDriver implements SessionDriver {
   readonly kind: SessionDriver['kind']
@@ -130,8 +130,10 @@ export class AcpHarnessDriver implements SessionDriver {
   })
   #turn: Turn | null = null
   #permissions = new Map<string, PendingPermission>()
-  /** ticket 1906: questions the CLI asked (`elicitation/create`), waiting for the person. */
-  #asks = new Map<string, { form: AskForm; resolve(o: unknown): void }>()
+  /** Questions and plans the CLI asked (`elicitation/create` or its own methods), waiting for the person. */
+  #asks = new Map<string, Pick<Parameters<HarnessHost['ask']>[0], 'answer' | 'cancelled'> & { resolve(o: unknown): void }>()
+  /** IDX-1966: the CLI runs a model `models.policy` does not allow and none can be picked: sends are refused (never billed silently). */
+  #blocked: string | undefined
   #children: HarnessChildren | null = null
   /** The handshake is over: what streams now is the CLI at work, not a saved chat played back. */
   #ready = false
@@ -189,6 +191,7 @@ export class AcpHarnessDriver implements SessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     this.#require()
+    if (this.#blocked !== undefined) throw new Error(this.#blocked)
     if (this.#turn && input.redirect === true) await this.interrupt({ redirect: true })
     else if (this.#turn && this.midTurnInput) return this.#steer(input)
     // IDX-1774: one send at a time. Two sends that both waited on the same turn (a double Retry) used to put two prompts on the CLI at
@@ -366,9 +369,9 @@ export class AcpHarnessDriver implements SessionDriver {
     const ask = this.#asks.get(permissionId)
     if (ask) {
       this.#asks.delete(permissionId)
-      const out = askAnswer(ask.form, answer)
-      ask.resolve(out)
-      this.events.emit('permissionResolved', { id: permissionId, resolvedAs: out.action === 'accept' ? 'allow' : out.action === 'decline' ? 'deny' : 'cancelled' })
+      const out = ask.answer(answer)
+      ask.resolve(out.result)
+      this.events.emit('permissionResolved', { id: permissionId, resolvedAs: out.resolvedAs })
       this.#afterAnswer()
       return
     }
@@ -388,12 +391,35 @@ export class AcpHarnessDriver implements SessionDriver {
 
   /** A pick is applied or refused out loud (a throw), so the host never records a chip value the CLI did not take. */
   async setModel(model: string | undefined): Promise<void> {
-    this.#model = model
-    if (!this.running || model === undefined) return
-    if (!(await this.#applyModel(model))) {
+    const wanted = this.#picked(model)
+    this.#model = wanted
+    if (!this.running) return
+    if (wanted === undefined) { await this.#settleModel(); return }
+    if (!(await this.#applyModel(wanted))) {
       this.#model = this.#currentModel
-      throw new Error(`${this.#cfg.label} kept ${this.#currentModel ?? 'its current model'}; it did not accept "${model}".`)
+      throw new Error(`${this.#cfg.label} kept ${this.#currentModel ?? 'its current model'}; it did not accept "${wanted}".`)
     }
+  }
+
+  /** IDX-1966: a "no pick" row (`models.policy.none`) is no model. */
+  #picked(model: string | undefined): string | undefined {
+    return model !== undefined && this.#cfg.models.policy?.none(model) === true ? undefined : model
+  }
+
+  /** IDX-1966: with no pick, a model that is not allowed is never left running: switch to an allowed one, or refuse to send. */
+  async #settleModel(): Promise<void> {
+    const p = this.#cfg.models.policy
+    if (!p) return
+    this.#blocked = undefined
+    const say = (detail: string): void => { this.events.emit('status', { status: this.#status, detail }) }
+    if (this.#setup.models.length === 0) { say(p.copy.unknownList); return }
+    const nameOf = (id: string | undefined): string | undefined => this.#setup.models.find((m) => m.id === id)?.name
+    const running = this.#currentModel
+    if (running !== undefined && p.allowed({ id: running, name: nameOf(running) })) return
+    const preferred = p.preferred(this.#setup.models)
+    if (preferred !== undefined && (await this.#applyModel(preferred))) { say(p.copy.switched(nameOf(preferred) ?? preferred)); return }
+    this.#blocked = p.copy.blocked(nameOf(running) ?? running ?? 'an unknown model')
+    say(this.#blocked)
   }
 
   /** ticket 1906: waits for the CLI's full model list when the wanted model is not in the first one (`models.lateListMs`). */
@@ -404,7 +430,7 @@ export class AcpHarnessDriver implements SessionDriver {
 
   async #applyModel(model: string, askAnyway = false): Promise<boolean> {
     const label = this.#cfg.label
-    if (model === this.#currentModel) return true
+    if (model === this.#currentModel) { this.#blocked = undefined; return true }
     if (this.#setup.modelMethods.length === 0) {
       this.events.emit('status', { status: this.#status, detail: `This ${label} CLI reported no model list, so it cannot switch models from IDX.` })
       return false
@@ -419,11 +445,15 @@ export class AcpHarnessDriver implements SessionDriver {
       try {
         const params = method === 'session/set_config_option'
           ? { sessionId: this.#acpSessionId, configId: this.#setup.modelConfigId, value: model }
-          : { sessionId: this.#acpSessionId, modelId: model }
+          : method === 'session/set_model' ? { sessionId: this.#acpSessionId, modelId: model }
+          : { sessionId: this.#acpSessionId, modeId: model } // Cursor 2026.01.23: its "modes" are the models
         const result = await this.#conn!.request<{ configOptions?: Array<{ id: string; currentValue?: string }> } | null>(method, params, this.#handshakeMs())
         const shown = result?.configOptions?.find((o) => o.id === this.#setup.modelConfigId)?.currentValue
         if (method === 'session/set_config_option' && shown !== undefined && shown !== model) { lastError = new Error(`it answered but still shows ${shown}`); continue }
         this.#currentModel = model
+        this.#blocked = undefined
+        const policy = this.#cfg.models.policy
+        if (policy && !policy.allowed({ id: model, name: this.#setup.models.find((m) => m.id === model)?.name })) this.events.emit('status', { status: this.#status, detail: policy.copy.picked })
         // IDX-1269: another model may list other thinking levels (or none); the chosen one is set again where the new model has it.
         this.#noteEffortValues(result?.configOptions, true)
         if (this.#effort && this.#effortValues?.includes(this.#effort)) await this.#applyEffort(this.#effort)
@@ -460,11 +490,20 @@ export class AcpHarnessDriver implements SessionDriver {
   }
 
   async setMode(mode: IdxPermissionMode): Promise<void> {
+    const before = this.#mode
     this.#mode = mode
     const note = this.#cfg.modes.unavailable?.[mode]
     if (note !== undefined) this.events.emit('status', { status: this.#status, detail: note })
     if (!this.running) return
     await this.#applyNativeMode(mode)
+    await this.#cfg.modes.live?.({
+      mode, before, offered: this.#setup.modes, current: this.#setup.currentMode,
+      say: (detail) => { this.events.emit('status', { status: this.#status, detail }) },
+      setMode: async (id) => {
+        await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: id }, this.#handshakeMs())
+        this.#setup = { ...this.#setup, currentMode: id }
+      },
+    })
   }
 
   /** Puts the CLI's own mode in line with the IDX mode (when the CLI has a mode switch and a mapped id). A failure is said, never thrown. */
@@ -510,14 +549,15 @@ export class AcpHarnessDriver implements SessionDriver {
 
   async #launch(opts: StartOptions, resumeId: string | undefined): Promise<void> {
     this.#mode = opts.mode
-    if (opts.model !== undefined) this.#model = opts.model
+    if (opts.model !== undefined) this.#model = this.#picked(opts.model)
     if (this.running && (resumeId === undefined || resumeId === this.#providerSessionId)) {
       // IDX-1737: a chat that failed (a model the CLI does not list) keeps its process; the host relaunches it after the person picks another
       // model. The chip's model is applied here, or the next prompt would run on the old one and fail the same way. A refusal is said by #applyModel.
-      if (opts.model !== undefined && opts.model !== this.#currentModel && !(await this.#applyModel(opts.model))) {
+      const asked = this.#picked(opts.model)
+      if (asked !== undefined && asked !== this.#currentModel && !(await this.#applyModel(asked))) {
         // A refusal keeps the model the CLI runs on and says so, instead of reading as ready.
         this.#model = this.#currentModel
-        this.#setStatus('error', `${this.#cfg.label} kept ${this.#currentModel ?? 'its current model'}; it did not accept "${opts.model}".`)
+        this.#setStatus('error', `${this.#cfg.label} kept ${this.#currentModel ?? 'its current model'}; it did not accept "${asked}".`)
         return
       }
       this.#setStatus('idle')
@@ -599,7 +639,7 @@ export class AcpHarnessDriver implements SessionDriver {
     this.#acpSessionId = sessionId
     const shown = `${prefix}${sessionId}`
     this.#providerSessionId = cfg.providerIdIsSessionId === false ? (resumeId ?? shown) : shown
-    this.#setup = classifySetup(cfg, setup)
+    this.#setup = cfg.setup?.(setup) ?? classifySetup(cfg, setup)
     this.#noteEffortValues((setup as { configOptions?: unknown }).configOptions)
     this.#currentModel = this.#setup.currentModel
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
@@ -609,7 +649,14 @@ export class AcpHarnessDriver implements SessionDriver {
         await this.#awaitListed(own)
         if (!(await this.#applyModel(own, true))) throw new Error(`model not found: ${own}`)
       }
-    } else if (own !== undefined && own !== this.#currentModel && !(await this.#applyModel(own))) this.#model = undefined
+    } else {
+      const other = own !== this.#currentModel ? own : undefined
+      const applied = other !== undefined && (await this.#applyModel(other))
+      if (!applied) {
+        if (other !== undefined) this.#model = undefined
+        await this.#settleModel()
+      }
+    }
     await this.#applyNativeMode(this.#mode)
     const effort = opts.chatOptions?.effort ?? (this.#effort === null ? undefined : this.#effort)
     if (effort) await this.#applyEffort(effort)
@@ -638,6 +685,8 @@ export class AcpHarnessDriver implements SessionDriver {
   async #onRequest(method: string, params: Record<string, unknown>): Promise<unknown> {
     if (method === 'session/request_permission') return { outcome: await this.#askPermission(params as unknown as AcpRequestPermission) }
     if (method === 'elicitation/create' && this.#cfg.clientCapabilities?.elicitation !== undefined) return this.#askPerson(params)
+    const own = this.#cfg.extensions?.request?.(method, params, this.#host())
+    if (own !== undefined) return own
     throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
   }
 
@@ -651,11 +700,34 @@ export class AcpHarnessDriver implements SessionDriver {
     const permission: DriverPermission = form.questions
       ? { ...base, tool: 'AskUserQuestion', displayName: 'Question', isQuestion: true, input: { questions: form.questions.map((q) => ({ question: q.question, header: q.header, multiSelect: q.multiSelect, options: q.options.map((o) => ({ label: o.label, description: o.description })) })) } }
       : { ...base, tool: ELICITATION.tool, input: {}, displayName: this.#cfg.label, title: form.message, isQuestion: false, elicitation: { serverName: this.#cfg.label, message: form.message, mode: 'form', requestedSchema: form.schema, propertyOrder: Object.keys((form.schema.properties as Record<string, unknown> | undefined) ?? {}) } }
-    return new Promise((resolve) => {
-      this.#asks.set(id, { form, resolve })
-      this.events.emit('permission', permission)
-      if (this.#asks.has(id)) { this.#status = 'needs_you'; this.events.emit('status', { status: 'needs_you', attention: 'question' }) }
+    return this.#showAsk({
+      permission, attention: 'question', cancelled: { action: 'cancel' },
+      answer: (a) => { const out = askAnswer(form, a); return { result: out, resolvedAs: out.action === 'accept' ? 'allow' : out.action === 'decline' ? 'deny' : 'cancelled' } },
     })
+  }
+
+  #showAsk({ permission, attention, answer, cancelled }: Parameters<HarnessHost['ask']>[0]): Promise<unknown> {
+    const { id } = permission
+    return new Promise((resolve) => {
+      this.#asks.set(id, { answer, cancelled, resolve })
+      this.events.emit('permission', { ...permission, sessionId: this.sessionId })
+      // Bypass may answer inside the emit above; a late needs_you would then outlive the request.
+      if (!this.#asks.has(id)) return
+      if (attention === undefined) this.#setStatus('needs_you')
+      else { this.#status = 'needs_you'; this.events.emit('status', { status: 'needs_you', attention }) }
+    })
+  }
+
+  #host(): HarnessHost {
+    return {
+      sessionId: this.sessionId,
+      newId: this.#d.newId ?? randomUUID,
+      now: this.#d.now ?? Date.now,
+      turnStartedAt: () => this.#turn?.startedAt,
+      turnOpen: () => this.#turn !== null && !this.#turn.interrupted,
+      emit: (m) => { this.events.emit('message', m) },
+      ask: (q) => this.#showAsk(q),
+    }
   }
 
   #present(t: AcpToolCall): { name: string; input: Record<string, unknown> } {
@@ -671,7 +743,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
     const childCall = ofChild ? this.#children!.tool(req.toolCall.toolCallId) : undefined
     const known = ofChild ? { ...childCall, ...Object.fromEntries(Object.entries(req.toolCall).filter(([, v]) => v !== undefined)) } as AcpToolCall : this.#trackTool(turn, req.toolCall)
-    const kind = known.kind ?? req.toolCall.kind
+    const kind = this.#cfg.approvals?.kindFromRequest === true ? req.toolCall.kind : known.kind ?? req.toolCall.kind
     const shown = this.#present(known)
     const name = shown.name
     // IDX-1269: a CLI that puts the command only in the request's text (Kimi 0.20.1) still shows it on the card and is rated on it.
@@ -696,6 +768,7 @@ export class AcpHarnessDriver implements SessionDriver {
   }
 
   #onNotification(method: string, params: Record<string, unknown>): void {
+    if (this.#cfg.extensions?.notification?.(method, params, this.#host()) === true) return
     if (method !== 'session/update') {
       const e = this.#ready ? this.#cfg.children?.ofNotification(method, params) : undefined
       if (e) { this.#children?.on(e); if (this.#turn) { this.#armQuiet(this.#turn); this.#armWake(this.#turn, 'step') } }
@@ -710,7 +783,7 @@ export class AcpHarnessDriver implements SessionDriver {
       this.events.emit('commands', this.#commands)
       return
     }
-    if (u.sessionUpdate === 'config_option_update') { this.#readOptions((u as { configOptions?: unknown }).configOptions); return }
+    if (u.sessionUpdate === 'config_option_update') { if (!this.#cfg.setup) this.#readOptions((u as { configOptions?: unknown }).configOptions); return }
     if (u.sessionUpdate === 'current_mode_update') { this.#setup = { ...this.#setup, currentMode: (u as { currentModeId: string }).currentModeId }; return }
     const child = this.#ready ? this.#cfg.children?.ofUpdate(u as AcpSessionUpdate & Record<string, unknown>) : undefined
     if (child) {
@@ -1046,7 +1119,7 @@ export class AcpHarnessDriver implements SessionDriver {
       this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' })
     }
     this.#permissions.clear()
-    for (const [id, a] of this.#asks) { a.resolve({ action: 'cancel' }); this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' }) }
+    for (const [id, a] of this.#asks) { a.resolve(a.cancelled); this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' }) }
     this.#asks.clear()
   }
 

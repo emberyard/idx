@@ -1,5 +1,5 @@
 import { PastChatsIndexRow } from '../RecallIndexRow';
-import { ArchiveRules, ImportRows, RemovalSection, Storage, useDataPlan } from '../DataPrivacy';
+import { ArchiveRules, ImportRows, RemovalSection, SpaceUsed, Storage, useDataPlan } from '../DataPrivacy';
 import { BackupRetention, BackupsSection, useBackupStatus } from '../BackupsCard';
 import { HideStoredSection } from '../HideStoredPasswords';
 import { LedgerRows, RecordedActivity } from '../RecordedActivity';
@@ -12,7 +12,7 @@ import { useActions } from '../../store/context';
 import { DATA_PAGE, PHONE_REMOTE } from '#config';
 
 /**
- * Data: in view are Back up now, the record switch, the anonymous counts switch and Remove all data. Archive rules, search, hiding passwords in stored
+ * Data: in view are Back up now, the space used by part, the record switch, the anonymous counts switch and Remove all data. Archive rules, search, hiding passwords in stored
  * chats, ledger size and deletes, Yantra import, storage, the local-network line and backup retention sit behind More settings.
  */
 export function Data() {
@@ -22,6 +22,7 @@ export function Data() {
   return (
     <Sections>
       <BackupsSection status={backups} />
+      <SpaceUsed plan={plan} />
       <RecordedActivity />
       <UsageSignals />
       <RemovalSection plan={plan.data} />

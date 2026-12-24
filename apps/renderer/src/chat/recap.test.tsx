@@ -77,12 +77,12 @@ describe('recap words (pure)', () => {
   });
   it('ticket 925: State uses the one status vocabulary: Finished for a finished reply, Needs you only for a blocker, Error for an error, nothing when idle', () => {
     const t = (turn: TurnInfo['turn'], cause: TurnInfo['cause'], text = 'x') => ({ turn, cause, agent: 'claude', basis: 'exact', text, flagged: false, remindAt: null, reminderDue: false }) as TurnInfo;
-    expect(recapState(t('you', 'finished', 'Claude finished. The next move is yours.'), true)).toBe(RECAP.copy.finished);
-    expect(recapState(t('you', 'finished'), true)).not.toContain('Needs you');
-    expect(recapState(t('you', 'approval', 'Claude is waiting for your approval.'), true)).toBe('Needs you · Claude is waiting for your approval.');
-    expect(recapState(t('you', 'error', 'Claude stopped with an error.'), true)).toMatch(/^Error · /);
-    expect(recapState(t('idle', 'error', 'Claude stopped with an error.'), true)).toMatch(/^Error · /);
-    expect(recapState(t('idle', 'nothing'), true)).toBeNull();
+    expect(recapState(t('you', 'finished', 'Claude finished. The next move is yours.'))).toBe(RECAP.copy.finished);
+    expect(recapState(t('you', 'finished'))).not.toContain('Needs you');
+    expect(recapState(t('you', 'approval', 'Claude is waiting for your approval.'))).toBe('Needs you · Claude is waiting for your approval.');
+    expect(recapState(t('you', 'error', 'Claude stopped with an error.'))).toMatch(/^Error · /);
+    expect(recapState(t('idle', 'error', 'Claude stopped with an error.'))).toMatch(/^Error · /);
+    expect(recapState(t('idle', 'nothing'))).toBeNull();
   });
   it('shows only for an idle chat with something said, not working, switch on', () => {
     const base = { on: true, minutes: null, idleAtOpenMs: (RECAP.idleMinutes + 1) * MIN, working: false, hasMessages: true };

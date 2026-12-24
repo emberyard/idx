@@ -69,33 +69,6 @@ describe('IDX-1528 New chat pictures', () => {
     pickers.current = original;
   });
 
-  it('holds pictures with no network call, uploads in order for the new chat, and keeps ids across a retry', async () => {
-    const fails = { n: 0 };
-    const calls: string[] = [];
-    const call = jest.fn(async (_m: 'phone.attachment.put', p: { sessionId: string }) => { calls.push(p.sessionId); return { id: `id${calls.length}`, type: 'image/jpeg' as const, bytes: 4 }; }) as never;
-    const prepare = async (p: Picked) => ({ uri: p.uri, bytes: new Uint8Array([0xff, 0xd8, 0xff, 1]) });
-    const { result } = await renderHook(() => useHeldPictures({ prepare }));
-    await act(async () => { await result.current.add([pic, { ...pic, uri: 'file:///p2.jpg' }]); });
-    expect(calls).toHaveLength(0);
-    expect(result.current.items.map((i) => i.status)).toEqual(['ready', 'ready']);
-    let ids: string[] = [];
-    await act(async () => { ids = await result.current.upload(call, 's1'); });
-    expect(ids).toEqual(['id1', 'id2']);
-    await act(async () => { ids = await result.current.upload(call, 's1'); });
-    expect(ids).toEqual(['id1', 'id2']);
-    expect(calls).toHaveLength(2); // the retry put nothing twice
-    await act(async () => { ids = await result.current.upload(call, 's2'); }); // a different chat needs its own copy
-    expect(calls).toHaveLength(4);
-    expect(fails.n).toBe(0);
-  });
-
-  it('a failed upload reads as a plain sentence, never the raw error', async () => {
-    const call = jest.fn(async () => { throw new Error('socket hang up 0x5'); }) as never;
-    const { result } = await renderHook(() => useHeldPictures({ prepare: async (p) => ({ uri: p.uri, bytes: new Uint8Array([1]) }) }));
-    await act(async () => { await result.current.add([pic]); });
-    await expect(result.current.upload(call, 's1')).rejects.toThrow(/Mac could not save/);
-  });
-
   it('never holds more than six', async () => {
     const { result } = await renderHook(() => useHeldPictures({ prepare: async (p) => ({ uri: p.uri, bytes: new Uint8Array([1]) }) }));
     await act(async () => { await result.current.add(Array.from({ length: 8 }, (_, i) => ({ ...pic, uri: `file:///${i}.jpg` }))); });

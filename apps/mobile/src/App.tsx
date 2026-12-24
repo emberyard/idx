@@ -10,7 +10,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { originOfSocketUrl, type Connection } from '@idx/phone-core';
 import { hostsNow, loadHosts, type PairedHost } from './hosts';
 import { wayOf } from '@idx/protocol/phone-ways';
-import { forgetMacText, openKeptFor, restoreLists, saveLists } from './cache';
+import { forgetMacText, macIdsOf, openKeptFor, restoreLists, saveLists } from './cache';
 import { flushDrafts } from './drafts';
 import { connect, learnAddresses, loadHome, type PhoneConnection } from './net';
 import { emitWake, liveConnection, setLiveConnection } from './live';
@@ -60,7 +60,7 @@ export function App() {
 function Paired({ host }: { host: PairedHost }) {
   // IDX-1344: one connection per pairing. A changed address list updates it in place (a new host object must not reconnect).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const conn = useMemo(() => { openKeptFor(host.origin); restoreLists(host.origin); const c = connect(host); setLiveConnection(c); return c; }, [host.origin, host.token]);
+  const conn = useMemo(() => { openKeptFor(host.origin, macIdsOf(host)); restoreLists(host.origin); const c = connect(host); setLiveConnection(c); return c; }, [host.origin, host.token]);
   useLive(conn, host);
   useSavedLists(host.origin);
   useChatLinks();

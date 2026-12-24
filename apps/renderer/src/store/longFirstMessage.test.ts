@@ -6,6 +6,7 @@ import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { composeMessage } from '../composer/paste';
 import { createActions } from './actions';
 import { createIdxStore } from './store';
+import { draftMemory } from './restoreMemory';
 
 const LONG = `${'word '.repeat(2400)}end`; // about 12,000 characters, plain text
 const setup = (state: Record<string, unknown> = {}) => {
@@ -88,9 +89,7 @@ describe('a refused send says it plainly, and Retry and Edit work', () => {
     await actions.send({ text: first, attachments: [], mode: 'send' });
     const [key, [bubble]] = Object.entries(store.getState().outgoing)[0]!;
     actions.editOutgoing(key, bubble!.id);
-    const put = store.getState().composerPut!;
-    expect(put.text).toBe('hi');
-    expect(put.pasted).toEqual([pasted]);
-    expect(composeMessage(put.text, (put.pasted ?? []).map((text) => ({ text })))).toBe(first);
+    // No box is on screen here: the words are in that chat's saved draft, the paste in its sent form.
+    expect(draftMemory.get(key)?.text).toBe(first);
   });
 });

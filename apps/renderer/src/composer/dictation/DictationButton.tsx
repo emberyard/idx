@@ -34,6 +34,8 @@ export interface DictationButtonProps {
   box: RefObject<HTMLTextAreaElement | null>;
   /** Puts the new text in the box; the caret goes to `caret` and focus back to the box. The text is never sent from here. */
   onText(text: string, caret: number): void;
+  /** Runs before the box is read: it must hold the person's draft by then (history search shows a query instead). */
+  ready?: (() => void) | undefined;
   disabled?: boolean | undefined;
   /** Test seam: replaces the microphone, the permission check and the Mac. */
   deps?: Partial<DictationDeps> | undefined;
@@ -44,7 +46,7 @@ export interface DictationButtonProps {
  * The mic in a message box: idle → recording (clock, level, Esc cancels, ↵ or a click stops) → turning into text (cancellable) → the
  * text lands at the caret for review. Every state lives in the same 28-high slot left of Send, so the box never changes size.
  */
-export const DictationButton = memo(function DictationButton({ box, onText, disabled, deps, className }: DictationButtonProps) {
+export const DictationButton = memo(function DictationButton({ box, onText, ready, disabled, deps, className }: DictationButtonProps) {
   const client = useClient();
   const actions = useActionsOr();
   const [wanted, setWanted] = useState(false);
@@ -53,6 +55,8 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
   const [live, setLive] = useState('');
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
   const depsRef = useRef(deps);
   depsRef.current = deps ?? shared ?? undefined;
 
@@ -66,7 +70,7 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
     after: (ms, f) => (depsRef.current?.after ?? ((m, g) => { const t = window.setTimeout(g, m); return () => window.clearTimeout(t); }))(ms, f),
     announce: (t) => setLive(t),
   }, {
-    read: () => { const el = box.current; return el ? { value: el.value, start: el.selectionStart, end: el.selectionEnd } : null; },
+    read: () => { readyRef.current?.(); const el = box.current; return el ? { value: el.value, start: el.selectionStart, end: el.selectionEnd } : null; },
     write: (text, caret) => onTextRef.current(text, caret),
   }, PRODUCT_NAME), [box, client]);
   useEffect(() => () => ctl.dispose(), [ctl]);

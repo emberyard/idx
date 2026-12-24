@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { agentLineFor, bypassFlag, freshReadAccount, has, imagePreviewParams, lastSentByPerson, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutgoingMessage, type OutPicture, type SessionImageParams } from '@idx/phone-core';
+import { agentLineFor, bypassFlag, freshReadAccount, has, imagePreviewParams, lastSentByPerson, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -12,7 +12,7 @@ import { afterOpen, SEEN_ON_OPEN } from '../attention';
 import { useChatLoad } from '../chatLoad';
 import { AgentLine } from '../chat/AgentLine';
 import { ChatBar } from '../chat/ChatBar';
-import { ChatBox, type ChatBoxApi } from '../chat/ChatBox';
+import { ChatBox } from '../chat/ChatBox';
 import { ChatLookupCtx } from '../chat/ChatChip';
 import { ChatMenu } from '../chat/ChatMenu';
 import { ChatThread } from '../chat/ChatThread';
@@ -191,8 +191,6 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
     const r = sendMessage(id, { text: C.askFixText, once: true });
     setError(r.ok ? null : r.message || null);
   }, [id]);
-  const box = useRef<ChatBoxApi | null>(null);
-  const editOutgoing = useCallback((m: OutgoingMessage) => box.current?.putBack(m), []);
 
   // ---- This chat ------------------------------------------------------------------------------------------------------------------
   const openSettings = useCallback(() => setSettings('root'), []);
@@ -252,11 +250,11 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
         <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ChatThread id={id} at={at} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
-            first={first} more={pending.length - 1} keyboardUp={keyboardUp} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} onEditOutgoing={editOutgoing}
+            first={first} more={pending.length - 1} keyboardUp={keyboardUp} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} boxless={!!agentLine}
             over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
           <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
-              : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError} api={box} />}
+              : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError} />}
           </View>
         </KeyboardAvoidingView>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>

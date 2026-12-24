@@ -4,6 +4,7 @@ import { File, Paths } from 'expo-file-system';
 import { alreadyDelivered, createSendQueue, outgoingOf, PictureGoneError, putPhoneImage, sendMayRepeat, type OutgoingMessage, type OutPicture, type Replaced, type SendDelivery, type SendLink, type SendResult } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_REMOTE, RPC_TIMEOUT_MS } from '@idx/protocol/config';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Message } from '@idx/protocol/schemas';
@@ -157,6 +158,11 @@ export function sendMessage(chatId: string, input: { text: string; pictures?: re
     const name = `${PICTURES}/${newClientId()}.jpg`;
     try { keepFile(p.uri, name); return { ...p, uri: name }; } catch { return { ...p }; }
   });
+  // Ticket 1970: a draft's picture is deleted when the box is emptied, so a message that could not copy it is not taken.
+  if (pictures.some((p) => p.uri.includes('/draft-pictures/'))) {
+    for (const p of pictures) if (p.uri.startsWith(`${PICTURES}/`)) dropKept(p.uri);
+    return { ok: false, reason: 'notKept', message: PHONE_CONNECTION.sending.copy.notKept };
+  }
   const r = queue.add(chatId, { text: input.text, pictures, delivery: input.delivery, replaces: input.replaces, once: input.once });
   // Copies no waiting message holds: refused, or it was already on its way.
   const held = r.ok ? queue.items().find((m) => m.clientId === r.clientId) : undefined;

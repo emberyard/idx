@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { LABS } from '#config';
 import type { Message, Part } from '../host/rpc';
-import { setCalmForTest } from '../store/calmScreen';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { CalmTurn } from './CalmTurn';
@@ -117,9 +116,8 @@ const state = (messages: Message[], extra: Record<string, unknown> = {}) => ({
   activeProjectId: 'p1', sessions: { s1: session }, activeSessionByProject: { p1: 's1' }, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready' as const, error: null } }, ...extra,
 });
 
-describe('the thread with Calmer screen', () => {
-  it('On: one named button; it opens to every row; the failed step is in view while closed', async () => {
-    setCalmForTest(true);
+describe('the thread', () => {
+  it('one named button; it opens to every row; the failed step is in view while closed', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished()) });
     const line = screen.getByRole('button', { name: /Worked ?2m 14s · 2 steps ?· 1 failed/ });
     expect(line).toHaveAttribute('aria-expanded', 'false');
@@ -129,16 +127,14 @@ describe('the thread with Calmer screen', () => {
     await user.click(line);
     expect(screen.getByText('Looking first.')).toBeInTheDocument();
   });
-  it('On: a search hit inside a closed turn opens it', async () => {
-    setCalmForTest(true);
+  it('a search hit inside a closed turn opens it', async () => {
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished()) });
     expect(screen.queryByText('Looking first.')).toBeNull();
     act(() => { store.setState({ transcriptTarget: { sessionId: 's1', messageId: 'a1', nonce: 1 } }); });
     expect(await screen.findByText('Looking first.')).toBeInTheDocument();
     expect(document.querySelector('[data-inner-row][data-revealed]')).not.toBeNull();
   });
-  it('On: an approval waiting is outside the closed turn', () => {
-    setCalmForTest(true);
+  it('an approval waiting is outside the closed turn', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished(), { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     const card = document.querySelector('[data-permission-id], [data-permission-card]') ?? screen.getByRole('button', { name: /allow/i });
     expect(card.closest('[data-turn-steps]')).toBeNull();

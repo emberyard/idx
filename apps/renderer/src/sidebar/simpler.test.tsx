@@ -1,6 +1,6 @@
 import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SIMPLER, SNOOZE } from '#config';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -12,7 +12,6 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { buildChatActions, type ChatActionOps, type ChatFacts } from '../chat/chatActions';
 import { buildChatMenu, buildFullChatMenu } from '../chat/chatMenu';
 import { archiveMigrationPlan } from '../store/putAway';
-import { isSimpler, setSimplerForTest } from '../store/labs';
 import { effectiveChatSort, DEFAULT_NAV } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
 import { TurnTag } from '../chat/TurnTag';
@@ -33,12 +32,11 @@ const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-sectio
 const three = () => ({ a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) });
 
 beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayMigrated: now, putAwayArchived: now }); });
-afterEach(() => setSimplerForTest(null));
 
 const facts = (o: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 'a', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null, chatTerm: false,
   toggle: { state: 'shown', hint: '' } as unknown as ChatFacts['toggle'], hasMessages: true, lastPromptId: 'p', hasAnswer: true, hasShellBlock: false, hasResume: true,
-  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, simpler: true, ...o,
+  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, ...o,
 });
 const noop = () => undefined;
 const ops = (): ChatActionOps => ({
@@ -52,9 +50,6 @@ describe('the only layout', () => {
   it('has no Simpler switch and no way back to an old layout', () => {
     expect(LABS.features.find((f) => f.id === SIMPLER.labId)).toBeUndefined();
     expect(LABS.features.find((f) => f.id === 'chats.reopen-cost')).toBeUndefined();
-    expect(isSimpler()).toBe(true);
-    setSimplerForTest(false);
-    expect(isSimpler()).toBe(true);
   });
 });
 
@@ -174,8 +169,6 @@ describe('Put away in the sidebar', () => {
   });
 
   it('a stored "Your reply first" order reads as Latest activity', () => {
-    expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
-    setSimplerForTest(false);
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
   });
 

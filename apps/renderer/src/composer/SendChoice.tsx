@@ -6,12 +6,14 @@ export type BlockedChoice = 'send-anyway' | 'answer-first' | 'use-as-answer' | '
 /**
  * ticket 199: a message was typed while an approval or a question waits for an answer. The agent cannot read it until that is
  * answered, so the composer asks, in place, without taking the keyboard: ↵ again sends it anyway (nothing is approved by
- * typing), ⌃↵ dismisses the card and sends now, Esc goes back to the card. The text stays in the message box until one is picked.
+ * typing), ⌃↵ dismisses the card and sends now (where the agent can), Esc goes back to the card. The text stays in the message box until one is picked.
  */
-export function SendChoice({ question, canAnswer, mode, enterSkips = false, onPick }: {
+export function SendChoice({ question, canAnswer, canSkip, mode, enterSkips = false, onPick }: {
   question: boolean;
   /** A question with a single question: the typed text can be its answer. */
   canAnswer: boolean;
+  /** ticket 1969: this agent can dismiss a waiting card and read the message now (SENDING.blocked.skipClis). */
+  canSkip: boolean;
   /** Which key opened it: decides which button is the one ↵ / ⌃↵ confirms. */
   mode: 'queue' | 'now';
   /** ticket 1407: a question waits, so Enter (not only ⌃↵) confirms Skip the card and send now; Send anyway has no key. */
@@ -39,11 +41,13 @@ export function SendChoice({ question, canAnswer, mode, enterSkips = false, onPi
             <Button size="sm" variant="secondary" data-choice="use-as-answer" aria-description={c.useAsAnswerDetail} onClick={() => onPick('use-as-answer')}>{c.useAsAnswer}</Button>
           </Tooltip>
         ) : null}
-        <Tooltip label={c.skipCardDetail}>
-          <Button size="sm" variant={mode === 'now' ? 'primary' : 'secondary'} data-choice="skip-card" data-enter={enterSkips ? 'true' : undefined} aria-description={c.skipCardDetail} onClick={() => onPick('skip-card')}>
-            {question ? c.dontAnswer : c.skipCard}<Kbd keys={enterSkips ? 'enter' : 'ctrl+enter'} tone={mode === 'now' ? 'on-primary' : 'default'} />
-          </Button>
-        </Tooltip>
+        {canSkip ? (
+          <Tooltip label={c.skipCardDetail}>
+            <Button size="sm" variant={mode === 'now' ? 'primary' : 'secondary'} data-choice="skip-card" data-enter={enterSkips ? 'true' : undefined} aria-description={c.skipCardDetail} onClick={() => onPick('skip-card')}>
+              {question ? c.dontAnswer : c.skipCard}<Kbd keys={enterSkips ? 'enter' : 'ctrl+enter'} tone={mode === 'now' ? 'on-primary' : 'default'} />
+            </Button>
+          </Tooltip>
+        ) : null}
         <Button size="sm" variant="secondary" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>
       </span>
     </div>

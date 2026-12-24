@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import { GEMINI_TERMINAL } from '@idx/protocol/config'
 import { spawnGroup } from '@idx/protocol/proc'
-import { AcpRequestError } from './acp-connection.js'
+import { AcpRequestError } from '@idx/acp'
 
 /**
  * IDX-238: the ACP client-side terminal methods (`terminal/create`, `output`, `wait_for_exit`, `kill`, `release`). The CLI asks IDX to run a

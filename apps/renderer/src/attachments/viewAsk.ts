@@ -1,9 +1,10 @@
+import { SEARCH } from '#config';
 import { VIEWER } from '@idx/protocol/config-viewer';
 import { useEffect } from 'react';
 import { basename } from '../lib/fileUrl';
 import { noMessageBoxReason } from '../chat/chatTerminalTab';
 import { kindFor } from '../composer/attachments';
-import { useIdxStore } from '../store/context';
+import { useActions, useIdxStore } from '../store/context';
 import { myViews, poppedSession, selectActiveSessionId } from '../store/selectors';
 import type { IdxState } from '../store/store';
 import { addTextToDraft, addToDraft } from './draftInsert';
@@ -38,14 +39,50 @@ export function askOwner(ask: ViewAsk): Promise<string | null> {
 }
 
 /** Is this the one window that shows the chat: its own popped-out window, or the project window while it is not popped out. */
-function holds(s: IdxState, a: ViewAsk): boolean {
+function holds(s: IdxState, a: { projectId: string; sessionId: string }): boolean {
   if (s.windowKind === 'view') return myViews(s)[0]?.kind === 'session' && selectActiveSessionId(s) === a.sessionId;
   return s.windowProjectIds.includes(a.projectId) && !poppedSession(s, a.projectId, a.sessionId);
+}
+
+/**
+ * ticket 1969: a search hit whose chat another window shows. That window may still be opening, so it is asked again until it answers or
+ * the wait runs out. It only scrolls to the message: nothing else comes forward.
+ */
+const REVEAL_CHANNEL = 'idx:reveal';
+export interface Reveal { projectId: string; sessionId: string; messageId: string; ts: number; term?: string | undefined }
+type RevealWire = { type: 'reveal'; id: string; hit: Reveal } | { type: 'shown'; id: string };
+
+export function revealElsewhere(hit: Reveal): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel(REVEAL_CHANNEL);
+  const id = crypto.randomUUID();
+  const ask = (): void => channel.postMessage({ type: 'reveal', id, hit } satisfies RevealWire);
+  const again = window.setInterval(ask, SEARCH.revealRetryMs);
+  const done = (): void => { window.clearInterval(again); window.clearTimeout(timer); channel.close(); };
+  const timer = window.setTimeout(done, SEARCH.revealWaitMs);
+  channel.onmessage = (e: MessageEvent<RevealWire>) => { if (e.data.type === 'shown' && e.data.id === id) done(); };
+  ask();
 }
 
 /** Renders nothing. */
 export function ViewAskEngine(): null {
   const store = useIdxStore();
+  const actions = useActions();
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined;
+    const channel = new BroadcastChannel(REVEAL_CHANNEL);
+    const shown = new Set<string>();
+    channel.onmessage = (e: MessageEvent<RevealWire>) => {
+      if (e.data.type !== 'reveal' || shown.has(e.data.id)) return;
+      const s = store.getState();
+      const { hit, id } = e.data;
+      if (s.boot.status !== 'ready' || !holds(s, hit) || selectActiveSessionId(s) !== hit.sessionId) return;
+      shown.add(id);
+      channel.postMessage({ type: 'shown', id } satisfies RevealWire);
+      void actions.revealHere({ sessionId: hit.sessionId, messageId: hit.messageId, ts: hit.ts, ...(hit.term ? { term: hit.term } : {}) });
+    };
+    return () => channel.close();
+  }, [store, actions]);
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return undefined;
     const channel = new BroadcastChannel(CHANNEL);
