@@ -26,7 +26,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { NoMessagesYet } from './EmptyThreadTitle';
 import { EarlierParts, useHasEarlier } from './EarlierParts';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
-import { paintMatches } from './find';
+import { findRanges, paintMatches } from './find';
 import { buildTimeline, type TimelineItem } from './timeline';
 import { useRawTranscript } from './replayRepair';
 import { usePrefs } from '../theme/prefs';
@@ -300,28 +300,25 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
-    const range = document.createRange();
-    const term = target.term?.trim();
-    const walker = term ? document.createTreeWalker(row, NodeFilter.SHOW_TEXT) : null;
-    let marked = false;
-    if (walker && term) {
-      let node = walker.nextNode();
-      while (node) {
-        const text = node.textContent ?? '';
-        const at = text.toLowerCase().indexOf(term.toLowerCase());
-        if (at >= 0) {
-          range.setStart(node, at);
-          range.setEnd(node, at + term.length);
-          marked = true;
-          break;
-        }
-        node = walker.nextNode();
-      }
+    // ticket 1933: every word searched for is marked, the first one is brought to the middle, and the mark stays until the person moves.
+    const ranges = (target.term?.match(/[\p{L}\p{N}_]+/gu) ?? []).filter((w) => w.length > 1).flatMap((w) => findRanges(row, w));
+    ranges.sort((x, y) => x.compareBoundaryPoints(Range.START_TO_START, y));
+    const first = ranges[0];
+    if (first) first.startContainer.parentElement?.scrollIntoView({ block: 'center' });
+    else {
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      ranges.push(range);
     }
-    if (!marked) range.selectNodeContents(row);
-    paintMatches([range], range);
-    const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
-    return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
+    paintMatches(ranges, first ?? ranges[0]);
+    const moved = ['wheel', 'keydown', 'pointerdown'] as const;
+    const clear = () => {
+      row.removeAttribute('data-revealed');
+      paintMatches([], undefined);
+      for (const type of moved) window.removeEventListener(type, clear, true);
+    };
+    for (const type of moved) window.addEventListener(type, clear, true);
+    return clear;
     // Re-run per request (nonce), not on every streamed delta.
   }, [target?.nonce, target?.messageId, tail, revealed]);
 

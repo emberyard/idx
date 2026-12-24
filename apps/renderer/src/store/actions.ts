@@ -4,7 +4,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
+import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -2458,10 +2458,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const popped = poppedSession(get(), projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
       if (!(await placeHere(projectId, sessionId))) return;
+      // ticket 1933: the chat the person was in, so words found here can be quoted there.
+      const from = selectActiveSessionId(get());
+      set({ revealedFrom: from && from !== sessionId ? { from, to: sessionId } : null });
       void openProject(projectId);
       selectSession(projectId, sessionId);
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
         set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+      } else {
+        toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' });
       }
     },
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.

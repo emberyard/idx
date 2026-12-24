@@ -262,7 +262,7 @@ export function CommandPalette() {
       // ticket 114 (temporary): only when Yantra data is on this Mac.
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
       sc('chats.go', ALL_CHATS.copy.title, () => actions.openAllChats()),
-      cmd('outputs', OUTPUTS.copy.command, () => actions.openOutputs(active?.id ?? null)),
+      cmd('outputs', OUTPUTS.copy.command, () => actions.openOutputs(null)), // ticket 1933: every project; a project's own menu opens just its files
       cmd('all-quick-chats', 'All chats with no project…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       // ticket 294: the link last opened, the other way (built-in browser <-> your browser).
@@ -418,7 +418,7 @@ export function CommandPalette() {
   // a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
     const marks = h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength] as [number, number]];
-    const snippet = { text: h.snippet, marks };
+    const snippet = { text: h.close ? `${SEARCH.copy.closeMatch}: ${h.snippet}` : h.snippet, marks: h.close ? marks.map(([at, n]) => [at! + SEARCH.copy.closeMatch.length + 2, n] as [number, number]) : marks };
     // ticket 716: a hit in a chat started elsewhere (not a chat of this app yet): Enter opens Started elsewhere with that chat's preview.
     if (h.outside) {
       const o = h.outside;
