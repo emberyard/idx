@@ -1657,7 +1657,7 @@ export class SessionService {
   measured(id: string): ChatMeasure {
     const session = this.get(id);
     // IDX-1606: the total can never exceed the time since the chat was created.
-    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })), session.kind, { maxMs: Math.max(0, this.deps.now() - session.createdAt) });
+    return chatMeasure(this.store.turnSummaries(id).map((r) => ({ role: 'system', parts: r.parts })), session.kind, { maxMs: Math.max(0, this.deps.now() - session.createdAt) });
   }
 
   /**
@@ -1667,9 +1667,9 @@ export class SessionService {
    */
   private measuredLine(id: string, driver: SessionDriver): string | undefined {
     if (driver.acceptsContext !== true) return undefined;
-    const { summaries, lastUserTs } = this.store.turnSummaries(id);
-    if (lastUserTs === undefined) return undefined;
-    const since = summaries.filter((r) => r.ts > lastUserTs).map((r) => turnMeasure({ role: 'system', parts: r.parts })).filter((t): t is TurnMeasure => t !== null);
+    const summaries = this.store.turnSummariesSinceUser(id);
+    if (summaries === undefined) return undefined;
+    const since = summaries.map((r) => turnMeasure({ role: 'system', parts: r.parts })).filter((t): t is TurnMeasure => t !== null);
     let metered = false;
     try { metered = this.deps.profiles.isMetered(this.get(id).profileId); } catch { /* unknown account = not metered: no dollar figure */ }
     const text = measuredContext(since, { metered });
