@@ -1079,6 +1079,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accounts: () => gateAccounts(),
     post: (mainId, message) => { sessions.addRow(mainId, message); },
     changed: (mainId) => deps.broadcast('orchestration.changed', { mainId }),
+    // ticket 1889: an idle lead is told once when its workers end or ask. It costs tokens, so it has a switch.
+    tell: {
+      on: () => settings.get().tellLeadAboutWorkers !== false && labs.allows(ORCHESTRATION.labId, { count: 0 }),
+      state: (id) => sessions.leadState(id),
+      send: (id, text, context) => sessions.send(id, { text }, { context }),
+    },
     antigravity: (mainId) => {
       try { return ACCOUNT_KIND_INFO[profiles.kind(sessions.get(mainId).profileId)].agent === 'antigravity'; } catch { return false; }
     },
@@ -1750,7 +1756,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     orchestration: {
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       leadOn: (id) => orchestration.leadOn(id),
-      delegate: (p) => orchestration.delegate(p), pickOrder: () => orchestration.pickOrder(), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
+      delegate: (p) => orchestration.delegate(p), pickOrder: () => orchestration.pickOrder(), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id), leadRead: (id) => orchestration.leadRead(id),
       stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text, attach) => orchestration.note(id, text, attach),
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },

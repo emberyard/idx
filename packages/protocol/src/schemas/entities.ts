@@ -740,7 +740,7 @@ export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name:
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
   /** IDX-1656: the output so far of a command still running (never stored); the real result replaces it. */
   streaming: z.boolean().optional(),
-  /** ticket 243: the tool's structured result when it holds task facts (Claude TaskCreate / TaskList / TaskGet / TaskUpdate), small. */
+  /** ticket 243: the tool's structured result, small, for the tools the app reads (task rows, CronCreate / CronDelete / CronList / ScheduleWakeup). */
   data: z.unknown().optional(),
   /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), as files in IDX's image folder. */
   images: z.array(z.object({ path: z.string().min(1), mime: z.string().min(1) })).max(20).optional() });
@@ -1573,6 +1573,8 @@ export const HostSettings = z.object({
   mcpOrchestrate: z.boolean().optional(),
   /** How many workers one chat runs at once. Absent = the default. */
   workersAtOnce: z.number().int().min(LEAD.capMin).max(LEAD.capMax).optional(),
+  /** ticket 1889: tell an idle lead chat when its workers end or ask. It costs tokens. Absent = on. */
+  tellLeadAboutWorkers: z.boolean().optional(),
   /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
   mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
@@ -1728,6 +1730,8 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
+  /** IDX-1899: after a passing error (busy service, network) the chat carries on by itself, at most twice. Absent or true = on. */
+  retryPassingErrors: z.boolean().optional(),
   /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. Kept so an old value still parses. The continue mode below decides; this switch no longer arms a wait. */
   limitAutoContinue: z.boolean().optional(),
   /** When a usage limit hits: ask, or follow the project's fallback order. Absent = ask. */

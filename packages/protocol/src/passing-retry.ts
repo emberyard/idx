@@ -1,0 +1,30 @@
+import { ACCOUNTS, INTERRUPT, SIGN_IN_STOP, stopIsRetryable } from './config.js';
+import { detectLimitMessage } from './config-limit-continue.js';
+import { SIGN_IN_SWITCH } from './config-start-failure.js';
+import type { Message } from './schemas/entities.js';
+
+/*
+ * IDX-1899: what happens after a turn fails. `turnDidWork` decides the error card's main button (Continue, not the whole message again);
+ * `isPassingError` decides whether the host may carry on by itself. Browser-safe and pure.
+ */
+/** A busy service or a dropped network. Never a refusal, a sign-in problem or a usage limit. */
+export function isPassingError(raw: string, stopKind: string | undefined, now: number): boolean {
+  if (stopKind === 'refusal' || SIGN_IN_STOP.pattern.test(raw) || SIGN_IN_SWITCH.refused.test(raw)) return false;
+  if (ACCOUNTS.usage.limitText.test(raw) || detectLimitMessage(raw, now) !== null) return false;
+  return stopIsRetryable(raw);
+}
+
+const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+
+/** The message that started the turn: the newest one of the person's that is not a bare "Continue". */
+export function turnPrompt(messages: readonly Message[]): Message | undefined {
+  return messages.findLast((m) => m.role === 'user' && m.parentToolUseId === undefined && m.queued !== true && textOf(m) !== INTERRUPT.continuePrompt);
+}
+
+/** Did the agent run a tool or write text since that message? An "API Error" line is the failure itself, not work. */
+export function turnDidWork(messages: readonly Message[]): boolean {
+  const prompt = turnPrompt(messages);
+  if (!prompt) return false;
+  return messages.slice(messages.indexOf(prompt) + 1).some((m) => m.role === 'assistant' && m.parentToolUseId === undefined
+    && m.parts.some((p) => p.type === 'tool_use' || (p.type === 'text' && p.text.trim() !== '' && !/^(API Error|Error:)/i.test(p.text.trim()))));
+}

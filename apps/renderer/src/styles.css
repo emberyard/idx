@@ -1176,8 +1176,12 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 [data-docked-question] { border-bottom: var(--idx-size-hairline) solid var(--idx-separator); }
 
 /* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
-[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0; }
+[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0px; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */
 [data-calm] [data-section-toggle] > :first-child { display: none; }
 [data-calm] [data-action-block] { --ps: calc(var(--spacing) * 9); }
+[data-calm] [data-nest-item] [data-action-block] { --ps: calc(var(--spacing) * 13); }
+/* ticket 1894: sidebar rows are controls, not text: a drag over them never highlights titles and times. */
+[data-sidebar-edge] { user-select: none; }
+[data-sidebar-edge] :is(input, textarea, [contenteditable]) { user-select: text; }
 [data-calm] [data-testid="empty-chats-offer"] { padding-left: calc(var(--spacing) * 2); }
 [data-calm] :is([data-action-guide], [data-action-mark]) { display: none; }
