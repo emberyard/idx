@@ -1,3 +1,5 @@
+import { formatAge } from '../lib/format';
+import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
@@ -65,7 +67,7 @@ export function consequence(p: Pick<Permission, 'risk' | 'held'>): string | null
  * - `error`: the chat stopped with an error; `terminal`: waiting with no request (a prompt in the terminal)
  * - `loading`: waiting on a request that is not in the store yet (fetched; never shows Allow until it is there)
  */
-export type NeedsKind = 'tool' | 'edit' | 'question' | 'questions' | 'plan' | 'form' | 'error' | 'terminal' | 'loading';
+export type NeedsKind = 'tool' | 'edit' | 'question' | 'questions' | 'plan' | 'form' | 'error' | 'quiet' | 'unsent' | 'terminal' | 'loading';
 
 export const isQuestionRequest = (p: Pick<Permission, 'tool' | 'isQuestion'>): boolean => p.isQuestion === true || p.tool === 'AskUserQuestion';
 
@@ -81,7 +83,7 @@ export function needsKind(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention
     }
     return EDIT_TOOLS.includes(p.tool) ? 'edit' : 'tool';
   }
-  if (w.cause === 'error') return 'error';
+  if (w.cause === 'error' || w.cause === 'quiet' || w.cause === 'unsent') return w.cause;
   return w.attention !== undefined && !fetched.has(w.sessionId) ? 'loading' : 'terminal';
 }
 
@@ -257,7 +259,7 @@ export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; 
  * What a waiting chat asks, in one line, from the request the store holds (never a model, never the chat text). A tool says its command or file,
  * a question its first question, and the rest say what kind of wait it is. Words are `HOME_PAGE.copy.list`.
  */
-export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId'>, kind: NeedsKind, stated: string | null): string {
+export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId' | 'since'>, kind: NeedsKind, stated: string | null): string {
   const L = HOME_PAGE.copy.list;
   const p = w.requests[0];
   if (p && (kind === 'tool' || kind === 'edit')) return askText(p).split('\n')[0]!.slice(0, HOME_PAGE.summaryChars);
@@ -266,6 +268,8 @@ export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention'
   if (kind === 'plan') return L.askPlan;
   if (kind === 'form') return p?.title ?? p?.elicitation?.message ?? L.askForm;
   if (kind === 'loading') return L.askLoading;
+  if (kind === 'quiet') return WORK_COLUMN.copy.stall.silent(formatAge(Math.max(0, Date.now() - w.since)));
+  if (kind === 'unsent') return WORK_COLUMN.copy.stall.unsent;
   if (kind === 'error') return stated && stated.trim() !== '' ? stated : L.askFailed;
   return stated && stated.trim() !== '' ? stated : L.askTerminal;
 }

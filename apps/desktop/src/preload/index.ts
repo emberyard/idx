@@ -47,8 +47,8 @@ const browserShows = heldChannel<{ projectId: string }>((deliver) => {
 }, MENU_COMMAND_QUEUE_MAX);
 
 // IDX-699: main's keep-awake note, listened for from preload time (a window opened while holding shows it at once).
-const keepAwakeNotes = latestChannel<{ holding: boolean; chats: number; jobs: number }>((deliver) => {
-  ipcRenderer.on(IPC.keepAwake, (_e: IpcRendererEvent, n: { holding: boolean; chats: number; jobs: number }) => deliver(n));
+const keepAwakeNotes = latestChannel<{ holding: boolean; chats: number; jobs: number; waiting?: number | undefined }>((deliver) => {
+  ipcRenderer.on(IPC.keepAwake, (_e: IpcRendererEvent, n: { holding: boolean; chats: number; jobs: number; waiting?: number | undefined }) => deliver(n));
 });
 
 // Polish A: the host endpoint is listened for from preload time (a late subscriber gets the latest one).

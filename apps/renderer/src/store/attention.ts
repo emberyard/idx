@@ -5,7 +5,7 @@ import { usePrefs } from '../theme/prefs';
 import { useIdx } from './context';
 import type { IdxState } from './store';
 import { isTryLane, tryHideRev, useTryHideRev } from '../compare/tryHide';
-import { type WaitCause, type WaitingChat, waitingChats } from './needsYou';
+import { type WaitingChat, waitingChats } from './needsYou';
 import { isUnread } from './selectors';
 import { useWaitingChats } from './useWaiting';
 import { chatAgentsOf, runningChatAgents } from '../chat/chatAgents';
@@ -35,7 +35,7 @@ export interface AttentionFacts {
   agentsRunning?: boolean | undefined;
 }
 
-const BY_CAUSE: Readonly<Record<WaitCause, AttentionReasonId>> = { permission: 'approve', question: 'answer', error: 'error' };
+const BY_CAUSE: Readonly<Record<WaitingChat['cause'], AttentionReasonId>> = { permission: 'approve', question: 'answer', error: 'error', quiet: 'quiet', unsent: 'unsent' };
 
 export function chatAttention(f: AttentionFacts): ChatAttention {
   if (f.waiting) return { state: 'needs_you', reason: BY_CAUSE[f.waiting.cause] ?? 'answer', since: f.waiting.since };
@@ -60,8 +60,8 @@ export function useChatAttention(sessionId: string): ChatAttention {
 
 /** The waiting list is computed once per store change for every row (cached on its inputs), not once per row. */
 let cache: { key: readonly unknown[]; byId: Map<string, WaitingChat> } | null = null;
-function waitingById(st: Parameters<typeof waitingChats>[0] & { sessions: unknown; attention: unknown; permissions?: unknown; pendingArchive?: unknown }): Map<string, WaitingChat> {
-  const key = [st.sessions, st.attention, st.permissions, st.pendingArchive, tryHideRev()];
+function waitingById(st: Parameters<typeof waitingChats>[0] & { sessions: unknown; attention: unknown; permissions?: unknown; pendingArchive?: unknown; quiet?: unknown; outgoing?: unknown }): Map<string, WaitingChat> {
+  const key = [st.sessions, st.attention, st.permissions, st.pendingArchive, st.quiet, st.outgoing, tryHideRev()];
   if (cache && cache.key.every((k, i) => k === key[i])) return cache.byId;
   cache = { key, byId: new Map(waitingChats(st).map((w) => [w.sessionId, w])) };
   return cache.byId;
