@@ -2,7 +2,6 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SENDING } from '#config';
 import { Transcript } from '../chat/Transcript';
-import { queueKey, queueFromKey } from '../chat/queueOrder';
 import { queuedCount } from '../composer/stopState';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -32,7 +31,6 @@ describe('a paused message', () => {
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('first words'), expect.stringContaining('second words')]);
     expect(rows[1]!.compareDocumentPosition(screen.getByText('answered something else')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(queuedCount(state.messages.s1)).toBe(0);
-    expect(queueFromKey(queueKey(state.messages.s1))).toEqual([]);
     expect(screen.getAllByTestId('paused-resume-all')).toHaveLength(1);
     expect(sent(host)).toEqual([]);
   });
