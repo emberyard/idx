@@ -20,7 +20,7 @@ import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcClientInfo, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService, fileRemembered, realRun } from './claude/cli-service.js';
-import type { HostDeps, Log } from './context.js';
+import { logDebug, type HostDeps, type Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
 import { DiskWatch, type DiskNotice } from './health/disk-watch.js';
@@ -529,7 +529,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const watchOpt = options.loopWatch ?? !process.env.VITEST;
   const loopWatch: LoopWatch | null = watchOpt === false
     ? null
-    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
+    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, onPauses: (line) => { logDebug(log, line); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
   // IDX-1670: every timer callback is a named section too, so a stall inside a timer names the timer (it read "no named task" before).
   const unnameTimers = loopWatch ? nameTimers(loopWatch) : null;
   try {
@@ -1285,7 +1285,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1405: chats run on a second or third Claude account live in that account's own folder; Past chats lists them too.
     claudeFolders: () => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => { const f = profiles.folder(p.id); return f ? [{ folder: f, label: p.label }] : []; }),
     noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
-    nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
+    nearestMessage: (sessionId, role, ts) => snoozeStore.nearestMessageId(sessionId, role, ts),
   });
   recallForCards = recall;
   // Ticket 1526 / 1559: Activity over the whole Mac. Starts at the first Activity ask (never at host start), reads the agents' saved chats read-only
