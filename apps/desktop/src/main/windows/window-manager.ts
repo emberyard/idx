@@ -1,5 +1,5 @@
 import { LAYOUT, LIFECYCLE, TILE_LIMITS, WINDOW_PLACE } from '@idx/protocol/config';
-import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE, WINDOW_PAGE_RECOVERY } from '@idx/protocol/config-desktop';
+import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE, WINDOW_PAGE_RECOVERY, RESTORE_READ } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { HostApi } from '../host/host-api';
@@ -143,12 +143,24 @@ export class WindowManager {
     if (this.d.persister.isArmed) throw new Error('WindowManager.restore() must run before the persister is armed');
     let saved: SavedWindow[] = [];
     let live = new Set<string>();
-    try {
-      const [windows, projects] = await Promise.all([this.d.host.windowList(), this.d.host.projectList()]);
-      saved = windows;
-      live = new Set(projects.filter((p) => !p.archived).map((p) => p.id));
-    } catch (err) {
-      this.d.log('error', `restore: could not read window state from host: ${String(err)}`);
+    let read = false;
+    for (let i = 0; !read && i < RESTORE_READ.tries; i++) {
+      if (i > 0) await new Promise<void>((r) => { setTimeout(r, RESTORE_READ.waitMs); });
+      try {
+        const [windows, projects] = await Promise.all([this.d.host.windowList(), this.d.host.projectList()]);
+        saved = windows;
+        live = new Set(projects.filter((p) => !p.archived).map((p) => p.id));
+        read = true;
+      } catch (err) {
+        this.d.log('error', `restore: could not read window state from host: ${String(err)}`);
+      }
+    }
+    // ticket 1926: nothing was read, so nothing may be written: the persister stays disarmed (no save, roster or register this run) and
+    // the next start still finds the tabs.
+    if (!read) {
+      this.early = undefined;
+      if (![...this.handles.keys()].some((id) => !this.isView(id))) this.createFrom(this.freshRecord([]));
+      return { opened: this.handles.size, skipped: 0 };
     }
     const views = await this.readViews();
     saved = mergeRoster(saved, this.d.roster?.read() ?? []);
