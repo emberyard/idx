@@ -91,7 +91,12 @@ export class AttentionService {
   }
 
   list(): Attention[] {
-    return (this.deps.db.prepare('SELECT * FROM attention ORDER BY since ASC, session_id ASC').all() as AttentionRow[]).map((r) => {
+    // ticket 1959: a chat whose limit wait will continue it needs nothing from the person: its error item is not listed. A wait that
+    // gives up or is cancelled brings it back; a failed background job's item is its own news and stays.
+    const rows = this.deps.db.prepare(`SELECT a.*, EXISTS (SELECT 1 FROM limit_resumes l WHERE l.session_id = a.session_id
+      AND (l.state = 'waiting' OR (l.state = 'sent' AND a.since <= l.sent_at))) AS waits FROM attention a ORDER BY a.since ASC, a.session_id ASC`)
+      .all() as Array<AttentionRow & { waits: number }>;
+    return rows.filter((r) => !(r.kind === 'error' && r.waits && this.jobErrors.get(r.session_id)?.jobId === undefined)).map((r) => {
       const a = { ...toAttention(r), ...(r.kind === 'done' && this.marks().has(r.session_id) ? { marked: true } : {}), ...(r.kind === 'done' && this.idsIn(ATTENTION.seenKey).has(r.session_id) ? { seen: true } : {}) };
       const job = r.kind === 'error' ? this.jobErrors.get(r.session_id) : undefined;
       return job?.summary === undefined ? a : { ...a, summary: job.summary, ...(job.jobId === undefined ? {} : { jobId: job.jobId }), ...(job.jobName === undefined ? {} : { jobName: job.jobName }) };
@@ -211,6 +216,9 @@ export class AttentionService {
     const res = this.deps.db.prepare('DELETE FROM attention WHERE session_id = ?').run(sessionId);
     if (res.changes > 0) this.changed();
   }
+
+  /** ticket 1959: the limit waits changed, so what is listed may have. */
+  refresh(): void { this.changed(); }
 
   private changed(): void {
     this.deps.broadcast('attention.changed', { items: this.list() });

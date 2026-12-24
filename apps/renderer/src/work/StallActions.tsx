@@ -19,6 +19,8 @@ export function StallActions({ entry, className }: { entry: NeedsYouEntry; class
   if (waiting.cause !== 'quiet' && waiting.cause !== 'unsent') return null;
   const hush = (): void => store.setState((s) => { const { [sessionId]: _said, ...quiet } = s.quiet; return { quiet }; });
   const failed = (): string | undefined => store.getState().outgoing[sessionId]?.find((o) => o.state === 'failed')?.id;
+  // ticket 1959: a message the host holds paused has its own Resume, Edit and Remove in the chat: the row only opens it.
+  if (waiting.cause === 'unsent' && failed() === undefined) return null;
   const act = (run: (id: string) => void) => (): void => { const id = failed(); if (id !== undefined) run(id); };
   const steps = waiting.cause === 'quiet' ? [
     { id: 'check', label: S.checkOn, run: () => { hush(); void client.call('session.send', { sessionId, text: S.checkMessage, attachments: [] }).catch((e: unknown) => toast({ title: S.failed, description: e instanceof Error ? e.message : String(e), tone: 'error' })); } },

@@ -1282,6 +1282,8 @@ export const SENDING = {
   },
   /** ticket 1878: the paused row and its actions. */
   paused: {
+    /** ticket 1959: a message that did not go asks for the person (Needs you) while it is this fresh. */
+    askMs: 24 * 60 * 60_000,
     label: 'Paused',
     sendsAt: (when: string): string => `Paused · sends at ${when}`,
     resume: 'Resume',
@@ -12719,7 +12721,7 @@ export const RESTART_RESUME = {
       antigravity: 'Antigravity is resumed only',
       terminal: 'it resumes in its terminal',
       'no-resume': 'this agent cannot reopen it',
-      limit: 'its account is at its usage limit, it carries on at the reset',
+      limit: 'its account is at its usage limit',
       failed: 'it could not carry on by itself',
       endless: 'the restart stopped its server or watcher',
     } as Readonly<Record<string, string>>,
@@ -12734,6 +12736,8 @@ export const RESTART_RESUME = {
    * the person switched it off or stopped it, or the usage-limit flow carries it on at the reset.
    */
   needsYouSkip: ['off', 'stopped', 'limit'] as readonly string[],
+  /** ticket 1959: the Needs you line of a chat held by a limit when nothing is set to continue it at the reset. */
+  limitNoWait: 'Not carried on: its account is at its usage limit. Press Continue after the reset.',
   /**
    * IDX-1644: the helpers and background jobs that died with the old agent process are named in the restart note. At most `maxNames` are
    * listed (each cut to `nameChars`); the rest are counted.
@@ -12799,7 +12803,7 @@ export const RESTART_RESUME = {
       antigravity: 'Antigravity is resumed only. Say "continue" in its terminal yourself.',
       terminal: 'Continue resumes the agent in its terminal. Nothing is typed for you.',
       'no-resume': 'DeepSeek Harness cannot reopen this chat. Start a new chat to carry on.',
-      limit: 'Not carried on by itself: its account is at its usage limit. It carries on at the reset.',
+      limit: 'Not carried on by itself: its account is at its usage limit.',
       failed: 'Could not carry on by itself. Press Continue to try again.',
     },
     /**
@@ -15603,6 +15607,9 @@ export const APPROVALS = {
     { re: '/\\.env(\\.[^/]*)?$', name: 'secrets file (.env)' }, { re: '\\.(pem|p12)$', name: 'private key' },
   ] as readonly { re: string; name: string }[],
   copy: {
+    /** ticket 1959: the request could not be stored, so there is no card to answer. */
+    unsavedTitle: 'A request from the agent could not be saved.',
+    unsavedDetail: 'It was refused. Free some disk space, then send again.',
     timeoutLabel: 'If I don’t answer',
     timeoutChoice: (sec: number): string => `Within ${sec} s`,
     timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
