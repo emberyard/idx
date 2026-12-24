@@ -74,6 +74,9 @@ export function leaveMemory(sessionId: string, present: boolean, ids: readonly s
   return next;
 }
 
+/** The last row the person saw in a chat they left: the line "new since you left" sits under it. */
+export const lastSeenRow = (sessionId: string): string | null => memory.get(sessionId)?.seenId ?? null;
+
 /** Tests reset the window memory. */
 export function resetLeaveMemory(): void {
   memory.clear();

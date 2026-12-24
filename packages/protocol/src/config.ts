@@ -11501,6 +11501,20 @@ export const HISTORY = {
   skeletonDelayMs: 150,
   /** Copy-transcript fetches the not-yet-loaded history in pages this big (host max is 1000). */
   exportPageSize: 1000,
+  /**
+   * IDX-1901: a chat nobody is looking at gives its older rows back; scrolling up reads them again, as for any chat just opened. Never a chat
+   * that works, waits on the person, holds an unsent or queued message, or is open in a column (`store/trimHistory.ts` has the whole rule).
+   */
+  trim: {
+    /** How often a window looks. */
+    checkMs: 60_000,
+    /** Off screen and quiet for this long before anything is dropped. */
+    awayMs: 10 * 60_000,
+    /** The newest pages that always stay. */
+    keepPages: 2,
+    /** The cut moves back to the start of its turn, and to the last row the person saw, when that is within this many pages. */
+    reachPages: 5,
+  },
 } as const;
 
 /**

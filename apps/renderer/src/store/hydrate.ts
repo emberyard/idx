@@ -29,6 +29,7 @@ import { migratePickerHidden } from './agentSwitch';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
 import { setTryRuns } from '../compare/tryHide';
+import { startHistoryTrim } from './trimHistory';
 import { closesOnArchive, isQuickChat, poppedSession, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
@@ -447,6 +448,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // ticket 1876: the only reconnect path. Every source below (and in the screens) registers with it.
     watchConnection(client),
     ...storeSources(client, store),
+    // ticket 1901: chats nobody looks at give their older rows back; not while one is still to be read after a reconnect.
+    startHistoryTrim(store, (id) => unread.get(store)?.has(id) === true),
     client.onStatus((connection) => set({ connection })),
     client.on('session.event', (ev) => {
       const here = get();
