@@ -9,6 +9,8 @@ import { loadFailedOutgoing, saveFailedOutgoing, type Outgoing } from './outgoin
 import { createIdxStore } from './store';
 import { useToasts } from '../ui/Toast';
 import { SHELL_MODE } from '#config';
+import { draftMemory } from './restoreMemory';
+import { draftPartsOf } from '../composer/paste';
 
 /**
  * IDX-1520: the first-send test matrix, window layer. The fake host runs the REAL protocol schema on what the window sends
@@ -123,9 +125,9 @@ describe('IDX-1520 after a failed first send', () => {
     await actions.send({ text: LONG, attachments: [], mode: 'send' });
     const [key, [b]] = Object.entries(store.getState().outgoing)[0]!;
     actions.editOutgoing(key, b!.id);
-    const put = store.getState().composerPut as { text: string; pasted?: string[] } | null;
-    expect(put?.text).toBe('hi');
-    expect(put?.pasted?.length).toBe(1);
+    const put = draftPartsOf(draftMemory.get(key)?.text ?? '');
+    expect(put.text).toBe('hi');
+    expect(put.pasted.length).toBe(1);
   });
   it('Edit after a failure gives the picture back to the box', async () => {
     const host = schemaHost();
@@ -134,8 +136,8 @@ describe('IDX-1520 after a failed first send', () => {
     await actions.send({ text: 'look', attachments: [{ path: '/tmp/idx-1520.png', kind: 'image' }], mode: 'send' });
     const [key, [b]] = Object.entries(store.getState().outgoing)[0]!;
     actions.editOutgoing(key, b!.id);
-    expect(store.getState().composerPut?.text).toBe('look');
-    expect(store.getState().composerAttach?.paths).toEqual(['/tmp/idx-1520.png']);
+    expect(draftMemory.get(key)?.text).toBe('look');
+    expect(draftMemory.get(key)?.attachments.map((a) => (a.kind === 'text' ? '' : a.path))).toEqual(['/tmp/idx-1520.png']);
   });
 
   // FS-6 was: Retry that met a missing / signed-out CLI took the bubble away and put only the TEXT back; the pictures and files were lost.
@@ -150,7 +152,7 @@ describe('IDX-1520 after a failed first send', () => {
     const r = await actions.retryOutgoing(key, b!.id);
     expect(r.sent).toBe(false);
     expect((r as { kept?: boolean }).kept).not.toBe(true); // the bubble went away (precondition: this is the "CLI missing" branch)
-    expect(store.getState().composerAttach?.paths).toEqual(['/tmp/idx-1520.png']);
+    expect(draftMemory.get(key)?.attachments.map((a) => (a.kind === 'text' ? '' : a.path))).toEqual(['/tmp/idx-1520.png']);
   });
 });
 

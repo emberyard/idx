@@ -8,6 +8,7 @@ import { useActions } from '../store/context';
 import { Badge, Button, Input, Kbd, Tooltip } from '../ui';
 import { type Question, parseQuestions } from './toolSteps';
 import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
+import { hasTyped, typedId } from '../store/typedDrafts';
 import { useStoppedChat } from './stoppedAsk';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, useArmed } from './cardFocus';
 import { useQuestionDock } from './questionDock';
@@ -87,7 +88,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   const [hi, setHi] = useState<Record<number, number>>({});
   const dock = useQuestionDock(permission.sessionId);
   const shown = useSlotShown();
-  const [reason, setReason] = useState(false);
+  const [reason, setReason] = useState(() => hasTyped(typedId.why(permission.id)));
   const [missing, setMissing] = useState(false);
   const otherRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -265,7 +266,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       </div>
       {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="px-2 text-xs text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
       {reason ? (
-        <ReasonBox label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}
+        <ReasonBox draftId={typedId.why(permission.id)} label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
       ) : null}
       <div data-question-footer className="flex flex-wrap items-center gap-2 px-1">

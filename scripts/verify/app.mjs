@@ -1,7 +1,7 @@
 // The scratch app behind the verify walks: a hidden app on its own data folder and HOME, the repo's fake `claude` behind the
 // real driver, seeded full, driven with real key and mouse events over the debug port. Never touches the installed app.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,10 +14,10 @@ const MARK = join(DIR, '.verify'); // only a folder this script made is ever rem
 const BIN = join(DIR, 'home', '.local', 'bin');
 const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-const PROJECTS = ['harbor-api', 'atlas-web', 'mail-robot', 'field-notes', 'ledger', 'studio-site'];
+export const PROJECT_NAMES = ['harbor-api', 'atlas-web', 'mail-robot', 'field-notes', 'ledger', 'studio-site'];
 const TOPICS = ['Loader cache', 'Table spacing', 'Retry backoff', 'Signup form', 'Export to CSV', 'Dark theme', 'Search ranking', 'Image upload', 'Cron schedule', 'Error pages'];
 /** 40 chats. 1-6 wait (3 approvals, 3 questions), 7-13 just finished, 14-16 are working, the rest are old and quiet. */
-export const CHATS = Array.from({ length: 40 }, (_, i) => ({ id: u(i + 1), title: `${TOPICS[i % TOPICS.length]} ${i + 1}`, project: i % PROJECTS.length }));
+export const CHATS = Array.from({ length: 40 }, (_, i) => ({ id: u(i + 1), title: `${TOPICS[i % TOPICS.length]} ${i + 1}`, project: i % PROJECT_NAMES.length }));
 export const APPROVALS = CHATS.slice(0, 3);
 export const QUESTIONS = CHATS.slice(3, 6);
 export const FINISHED = CHATS.slice(6, 13);
@@ -154,8 +154,8 @@ export async function makeApp() {
   app.key = async (combo) => {
     const parts = combo.split('+');
     const k = parts.pop();
-    const modifiers = (parts.includes('mod') ? 4 : 0) | (parts.includes('shift') ? 8 : 0);
-    const [key, code, vk, text] = k === 'enter' ? ['Enter', 'Enter', 13, '\r'] : [parts.includes('shift') ? k.toUpperCase() : k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0)];
+    const modifiers = (parts.includes('ctrl') ? 2 : 0) | (parts.includes('mod') ? 4 : 0) | (parts.includes('shift') ? 8 : 0);
+    const [key, code, vk, text] = k === 'enter' ? ['Enter', 'Enter', 13, '\r'] : k === 'escape' ? ['Escape', 'Escape', 27] : k === 'backspace' ? ['Backspace', 'Backspace', 8] : [parts.includes('shift') ? k.toUpperCase() : k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0)];
     const t = text && !modifiers ? { text, unmodifiedText: text } : {};
     await app.page.send('Input.dispatchKeyEvent', { type: t.text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, modifiers, ...t });
     await app.page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers });
@@ -167,12 +167,47 @@ export async function makeApp() {
   };
   app.picture = async (path) => writeFileSync(path, Buffer.from((await app.page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   app.openProjects = () => openAllProjects(app.page);
+  /** Picks files in the message box's own file input, as the Attach dialog would. */
+  app.attach = async (paths) => {
+    const { root } = await app.page.send('DOM.getDocument', {});
+    const { nodeId } = await app.page.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'form[aria-label=Composer] input[type=file]' });
+    await app.page.send('DOM.setFileInputFiles', { nodeId, files: paths });
+  };
+  /** A real picture in the scratch folder. */
+  app.png = (name) => {
+    const path = join(DIR, 'home', name);
+    writeFileSync(path, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpXxwAAAABJRU5ErkJggg==', 'base64'));
+    return path;
+  };
+  /** While broken, the fake agent dies as it starts (it still answers --version), so a send fails and keeps its bubble. */
+  app.breakAgent = (broken) => {
+    const fake = join(BIN, 'claude');
+    if (!broken) return renameSync(`${fake}.away`, fake);
+    renameSync(fake, `${fake}.away`);
+    writeFileSync(fake, '#!/bin/sh\ncase "$*" in *--version*) echo "2.1.295 (Claude Code)"; exit 0;; esac\necho "the sample agent could not start" >&2\nexit 1\n');
+    chmodSync(fake, 0o755);
+  };
+  /** File > New Window. `use(fn)` runs the walk's helpers against it, then goes back to the first window. */
+  app.newWindow = async () => {
+    const ids = async () => (await app.run.main.eval('__idxWindows.list()')).map((w) => w.id);
+    const before = await ids();
+    await app.run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const walk = (l) => l.some((i) => (i.label === 'New Window' ? (i.click(), true) : i.submenu ? walk(i.submenu.items) : false)); return walk(Menu.getApplicationMenu().items); })()`);
+    const id = await until('a second window', async () => (await ids()).find((w) => !before.includes(w)), 15000, 100);
+    const page = await rendererFor(ports, id, 30000);
+    await until('second window usable', () => page.eval(`!!(window.__idxTest && document.querySelector('nav[aria-label=Sidebar]'))`), 30000, 50);
+    await app.run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, { x: 0, y: 0, width: 1440, height: 900 })`);
+    const first = app.page;
+    return {
+      use: async (fn) => { app.page = page; try { return await fn(); } finally { app.page = first; } },
+      close: async () => { page.close(); await app.run.main.eval(`__idxWindows.close(${JSON.stringify(id)})`); },
+    };
+  };
 
   /** A full app: 6 projects, 40 chats, then 6 waiting, 7 finished and 3 working for real through the host. */
   app.seed = async () => {
     await app.boot();
     const ids = [];
-    for (const name of PROJECTS) ids.push((await app.host.call('project.create', { path: makeRepo(name) })).id);
+    for (const name of PROJECT_NAMES) ids.push((await app.host.call('project.create', { path: makeRepo(name) })).id);
     await app.host.call('settings.set', { autonomousOffer: 'later' });
     await app.close();
     await stopHost();

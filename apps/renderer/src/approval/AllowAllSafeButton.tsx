@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { toolSummary } from '../chat/tools';
 import type { HostClient } from '../host/rpc';
 import { clearAnswerDraft } from '../store/answerDrafts';
+import { markAnsweredHere, unmarkAnsweredHere } from '../store/answeredHere';
 import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
@@ -117,10 +118,11 @@ async function send(): Promise<void> {
   const excluded = { ...flow.excluded };
   for (const i of wanted) if (!stillSafe.has(i.id)) delete excluded[i.id];
   useFlow.setState({ phase: 'result', outcome: { allowed: 0, skipped, failed: 0, undone: false }, excluded });
+  for (const i of toSend) markAnsweredHere(i.id);
   const results = await Promise.all(toSend.map((i) =>
     client.call('session.answerPermission', { sessionId: i.sessionId, permissionId: i.id, decision: 'allow' }).then(
       () => { clearAnswerDraft(i.id); return null; },
-      (e: unknown) => messageOf(e),
+      (e: unknown) => { unmarkAnsweredHere(i.id); return messageOf(e); },
     )));
   const failures: Record<string, string> = {};
   const after = { ...useFlow.getState().excluded };

@@ -221,7 +221,7 @@ export function QuickEntry() {
           style={{ maxHeight: `calc(${Q.maxLines} * 1lh + var(--spacing) * 4)` }}
           className="w-full resize-none overflow-y-auto bg-transparent pr-5 text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground" />
         <div className="flex min-w-0 items-center gap-1 px-3.5 pt-1 pb-2">
-          <ProjectMenu canAdd={false} trigger={(p) => (
+          <ProjectMenu canAdd={false} onPick={(id) => actions.placeNewChat(id, { ownWords: true })} trigger={(p) => (
             <Button {...p} look="text" variant="ghost" size="sm" data-picker="project" aria-label={`${C.project}: ${project ? projectLabel(project) : PROJECTS_PAGE.noProject}`} className="min-w-0 max-w-48 shrink border-0 text-muted-foreground shadow-none hover:text-foreground">
               <span className="truncate">{project ? projectLabel(project) : PROJECTS_PAGE.noProject}</span>
             </Button>
