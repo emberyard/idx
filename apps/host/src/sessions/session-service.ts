@@ -29,7 +29,7 @@ import { accountCustomModels, isUnknownModelError } from '../accounts/account-en
 import { appendedRows, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
-import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
+import { isIncludedModel, isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
@@ -1056,14 +1056,17 @@ export class SessionService {
     try { this.deps.lastUsed?.put(kind, patch); } catch (err) { this.deps.log('remembering the last model failed', err); }
   }
 
-  /** IDX-827: the remembered model if the account's current list still has it (else undefined = the CLI's own default). */
+  /**
+   * IDX-827: the remembered model if the account's current list still has it (else undefined = the CLI's own default).
+   * IDX-1957: never a billed Cursor model. It is billed per token, so only a model named for this chat (picked, or confirmed) runs on it.
+   */
   private async rememberedModel(kind: string, profileId: string, model: string | undefined): Promise<string | undefined> {
     if (model === undefined) return undefined;
     let ids: string[] = [];
     try {
       const wait = new Promise<undefined>((r) => { setTimeout(() => r(undefined), LAST_USED.listWaitMs).unref?.(); });
       const list = await Promise.race([this.deps.accountModels?.(profileId), wait]);
-      ids = (list ?? []).map((m) => m.id);
+      ids = (list ?? []).filter((m) => kind !== 'cursor' || isIncludedModel(m)).map((m) => m.id);
     } catch { ids = []; }
     if (ids.length === 0 && kind === 'claude') ids = this.modelCache.read().map((m) => m.value);
     return modelIfListed(model, ids, [MODELS.defaultAlias, MODELS.autoAlias]);

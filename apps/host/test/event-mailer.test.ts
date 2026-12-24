@@ -9,7 +9,7 @@ const EV = EMAIL.events;
 const MIN = 60_000;
 
 /** IDX-957: chat finished / failed, usage limit and release emails. A fake transport: no real email is ever sent. */
-function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?: boolean; version?: string; seen?: string } = {}) {
+function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?: boolean; version?: string; seen?: string; kind?: string } = {}) {
   let now = Date.UTC(2026, 10, 5, 6, 0, 0);
   let focused = opts.focused ?? false;
   const settings: Partial<HostSettings> = { bypassNoticeEmail: 'me@example.com', ...over };
@@ -27,7 +27,7 @@ function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?
     transport: async (_k, mail) => { mails.push(mail); return 200; },
   });
   const m = new EventMailer({
-    now: () => now, log: (x) => logs.push(x), mail: notifier, atMac: () => focused, attention: () => ({ kind: 'done', since: now }), version: opts.version ?? '0.1.75',
+    now: () => now, log: (x) => logs.push(x), mail: notifier, atMac: () => focused, attention: () => ({ kind: opts.kind ?? 'done', since: now }), version: opts.version ?? '0.1.75',
     settings: { get: () => settings as HostSettings },
     releaseSeen: { get: () => seen, set: (v) => { seen = v; } },
     accountOf: () => 'Claude Max',
@@ -43,7 +43,7 @@ function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?
     await Promise.resolve();
     await notifier.idle();
   };
-  return { m, mails, logs, settings, seen: () => seen, status, run, advance, setFocused: (f: boolean) => { focused = f; }, tick: (ms: number) => { now += ms; }, notifier };
+  return { now: () => now, m, mails, logs, settings, seen: () => seen, status, run, advance, setFocused: (f: boolean) => { focused = f; }, tick: (ms: number) => { now += ms; }, notifier };
 }
 
 describe('IDX-957 event emails', () => {
@@ -195,5 +195,26 @@ describe('IDX-957 event emails', () => {
     await off.m.checkRelease();
     expect(off.mails).toHaveLength(0);
     expect(off.seen()).toBe(latest);
+  });
+});
+
+describe('IDX-1957 a question that waits while you are away', () => {
+  it('one asked again inside the per-chat gap is emailed when the gap ends, not dropped', async () => {
+    const { m, mails, advance, now } = setup({}, { kind: 'question' });
+    const ask = () => m.observe('attention.changed', { items: [{ sessionId: 's1', kind: 'question', since: now() }] });
+    const answer = () => m.observe('attention.changed', { items: [] });
+    ask();
+    await advance(EV.waitingMs);
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(1);
+    answer();
+    await advance(10 * MIN);
+    ask();
+    await advance(EV.waitingMs);
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(1);
+    await advance(EV.perChatGapMs);
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(2);
   });
 });

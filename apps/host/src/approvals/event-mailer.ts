@@ -129,15 +129,18 @@ export class EventMailer {
     }
   }
 
-  #armWait(sessionId: string, w: { since: number; timer: unknown; sent: boolean }): void {
+  #armWait(sessionId: string, w: { since: number; timer: unknown; sent: boolean }, ms: number = EV.waitingMs): void {
     w.timer = this.#t.set(() => {
       w.timer = undefined;
       const a = this.d.attention(sessionId);
       // At the Mac: it stays due, and `releaseHeld` starts the few minutes again when the person leaves.
       if (!waits(a?.kind) || this.d.atMac()) return;
+      // A later question inside the gap after this chat's last email: it waits out the gap, it is not dropped.
+      const left = (this.#sent.get(`${sessionId}:waiting`) ?? -Infinity) + EV.perChatGapMs - this.d.now();
+      if (left > 0) { this.#armWait(sessionId, w, left); return; }
       w.sent = true;
       this.#queue(sessionId, 'waiting');
-    }, EV.waitingMs);
+    }, ms);
   }
 
   #on(key: 'emailChatFinished' | 'emailChatFailed' | 'emailUsageLimit' | 'emailRelease'): boolean { return this.d.settings.get()[key] ?? true; }

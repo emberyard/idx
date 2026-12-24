@@ -105,7 +105,7 @@ function bypassGate(mode: unknown, target: StepUpTarget | null, projectId: strin
 
 /**
  * A new chat may not start on a billed Cursor model (its account is not marked as billed, the model is). Only a model named by the phone is
- * judged, from the account's remembered list; no name = the CLI's own included pick.
+ * judged here, from the account's remembered list. With no name the host never applies a billed remembered model (`rememberedModel`).
  */
 async function newChatModelRefusal(kind: string, profileId: unknown, model: unknown, ctx: GuardContext): Promise<string | null> {
   if (kind !== 'cursor' || typeof model !== 'string' || model === '') return null;
