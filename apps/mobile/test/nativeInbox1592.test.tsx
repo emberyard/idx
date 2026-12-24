@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('Later fold', () => {
   it('is closed until opened, says when it comes back and wakes with one 44 pt button', async () => {
     const calls: string[] = [];
-    const conn = { call: jest.fn(async (m: string) => { calls.push(m); return []; }) } as unknown as Connection;
+    const conn = { call: jest.fn(async (m: string) => { calls.push(m); return m === 'project.cards' ? { cards: [] } : []; }) } as unknown as Connection;
     useApp.setState({ snoozes: [{ sessionId: 'd', projectId: 'p1', wakeAt: null, since: 1 }] as never });
     await render(wrap(<ChatsScreen conn={conn} />));
     expect(screen.getByTestId('putaway-fold')).toHaveTextContent(PHONE_WORDS.later.row(1));

@@ -70,6 +70,7 @@ const many = (): Data => {
     waiting: { ...d.waiting, ...Object.fromEntries(ids.map((id) => [id, asks(id, 'Install packages', 'npm install --no-audit', 'safe')])) },
   };
 };
+const few = (): Data => { const d = queue(); return { ...d, projects: d.projects.slice(0, 2), sessions: d.sessions.filter((x) => ['n1', 'e1', 'd1', 'o1', 'o4'].includes(x.id)), attention: d.attention.filter((a) => a.sessionId === 'n1' || a.sessionId === 'd1') }; };
 const EMPTY = (): Data => ({ sessions: [], attention: [], waiting: {}, projects: [] });
 
 const connOf = (data: () => Data): Connection => ({
@@ -115,5 +116,7 @@ export const WORK_SCENES: Record<string, Scene> = {
   'inbox-cached': { data: queue, net: 'offline', screen: work(queue) },
   'inbox-unpaired': { data: queue, net: 'unpaired', screen: work(queue) },
   project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><ProjectScreen conn={conn} projectId="p" /></Under> },
+  /** Few chats, so the Later fold at the foot is on the first screen. */
+  'chats-later': { data: few, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },
   chats: { data: queue, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },
 };
