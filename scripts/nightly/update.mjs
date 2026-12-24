@@ -475,13 +475,21 @@ async function main() {
     // 30-min gap: it installs as soon as Nightly is closed or idle.
     const stagedForTip = m?.staged?.sha === target && existsSync(STAGED);
     if (AUTO && !stagedForTip) {
-      // IDX-1701: no fixed gap. Build when dev has been still for a few minutes, or when the oldest unbuilt commit has waited too long.
+      // IDX-1701: no fixed gap. Build when dev has been still for a moment, or when the oldest unbuilt commit has waited too long.
+      // ticket 1903: the wait happens in this run (it used to end, and the next look was ten minutes later).
       const baseSha = m?.staged?.sha ?? m?.sha;
-      const tipAt = Number(git('log', '-1', '--format=%ct', target)) * 1000;
-      let oldestUnbuiltAt = tipAt;
-      try { oldestUnbuiltAt = Number(git('log', '--reverse', '--format=%ct', ...(baseSha ? [`${baseSha}..${target}`] : ['-1', target])).split('\n')[0]) * 1000 || tipAt; } catch { /* base not in this clone: use the tip */ }
-      const d = decideBuild({ now: Date.now(), tipAt, oldestUnbuiltAt });
-      if (!d.build) { say(`${d.why}; next check in the schedule`); return; }
+      let d;
+      for (;;) {
+        const tipAt = Number(git('log', '-1', '--format=%ct', target)) * 1000;
+        let oldestUnbuiltAt = tipAt;
+        try { oldestUnbuiltAt = Number(git('log', '--reverse', '--format=%ct', ...(baseSha ? [`${baseSha}..${target}`] : ['-1', target])).split('\n')[0]) * 1000 || tipAt; } catch { /* base not in this clone: use the tip */ }
+        d = decideBuild({ now: Date.now(), tipAt, oldestUnbuiltAt });
+        if (d.build) break;
+        say(`${d.why}; waiting ${Math.ceil(d.waitMs / 1000)} s`);
+        await new Promise((r) => setTimeout(r, d.waitMs + 1000));
+        try { gitFetch(); } catch (err) { noteOffline(err); process.exit(1); }
+        target = git('rev-parse', 'origin/dev');
+      }
       say(`building ${target.slice(0, 9)}: ${d.why}`);
     }
     // IDX-1342 (finding 9): only a dev tip GitHub merged and signed for a trusted account is built and signed here.
