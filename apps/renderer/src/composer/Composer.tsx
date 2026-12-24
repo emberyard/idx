@@ -25,6 +25,9 @@ import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
+import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
+import { askAside, closeAside } from '../aside/ask';
+import { useAside } from '../aside/store';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { GrokSetupNotice } from '../grok/GrokSetupNotice';
@@ -108,6 +111,8 @@ function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
     </span>
   );
 }
+/** ticket 1887: `/btw` alone opens the side question; with words after it, asks them. */
+const SIDE_COMMAND = new RegExp(`^/${SIDE_QUESTION.command}(?:\\s+([\\s\\S]*))?$`);
 const STOP_TOOLTIP = `${COMPOSER.stop} (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
 
 /**
@@ -680,6 +685,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
+    // ticket 1887: /btw is the app's own: a side question, never a message. The text stays when it cannot be asked here.
+    const btw = SIDE_COMMAND.exec(body);
+    if (btw) {
+      if (askAside(client, idxStore.getState(), sessionId ?? null, btw[1] ?? '')) { textRef.current = ''; setText(''); setHist(HISTORY_IDLE); }
+      return;
+    }
     // ticket 1436: a new chat whose CLI the notice above found missing or signed out is not started (it could only fail, three ways at
     // once). The text stays; the notice with its fix (Install, Sign in) is pointed at. A second Enter sends anyway (the check can be wrong).
     if (!sessionId && useCliReadiness.getState().blocked && heldFor.current !== body && !body.startsWith('/')) {
@@ -895,6 +906,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       if (runningShell && sessionId) { e.preventDefault(); void actions.stopShell(sessionId, runningShell); return; }
       if (sessionId && working) { e.preventDefault(); askStop(sessionId); return; }
     }
+    // ticket 1887: an open side question is a layer: this Esc closes it and does nothing else (no Stop, no Rewind).
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && useAside.getState().chats[sessionId]) {
+      e.preventDefault();
+      closeAside(client, sessionId);
+      lastEsc.current = 0;
+      return;
+    }
     // Ticket 359: when vim keys are on, Esc is normal mode (it does not stop a turn). Shell, history search and the @ / menu keep their keys.
     if (vimOn && !shell && !search && !(menuOpen && trigger) && !e.nativeEvent.isComposing) {
       const el = e.currentTarget;
@@ -1095,7 +1113,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
       {stripShown ? <ContextStripMemo sessionId={sessionId} figures={fit.figures} /> : null}
       <div
-        data-in-chat={sessionId ? '' : undefined}
         className={cn(
           'composer-surface relative flex flex-col transition-quick',
           dragging && 'ring-2 ring-ring/40',
@@ -1215,10 +1232,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           onKeyDown={onKeyDown}
           placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
+          className={cn('field-sizing-content w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read pe-3.5')}
         />
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
-        <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-3">
+        <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-2">
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             {statusHere ? <ChatWidthButtonMemo /> : null}

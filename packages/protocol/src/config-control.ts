@@ -523,4 +523,5 @@ export const CHAT_ACTION_PARITY: Readonly<Record<ChatActionId, ChatActionParity>
   bringBack: { tool: 'idx_chat_bring_back' },
   markUnread: { person: 'it is the person\'s own reminder to look again, so only they set it' },
   summarise: { pending: 'phase 3: chat tools (summarise)' },
+  sideQuestion: { read: 'idx_read_chat gives the chat, and the asking chat answers with its own model; nothing is added to it' },
 };

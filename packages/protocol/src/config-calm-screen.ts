@@ -16,8 +16,8 @@ export const CALM_SCREEN = {
     /** px: the card, and the chat column width from which it stands beside the chat (narrower: one line). */
     width: 280,
     besideFrom: 1000,
-    /** px: from here the reading column has free space on both sides, so nothing has to move over for the card. */
-    noPadFrom: 1700,
+    /** px: the card's margin to the window's edge, and the least space between it and the reading column. */
+    gap: 12,
     /** Helpers and jobs listed before "N more". */
     maxRows: 4,
   },
