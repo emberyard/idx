@@ -16884,15 +16884,6 @@ export const RECAP = {
       turnsHeading: 'Last replies, verbatim',
       you: 'Me',
       reply: 'Reply',
-      /** ticket 1918: how the files stand, so the next agent does not build on work that was put back. */
-      state: {
-        head: 'State of the files now',
-        differs: (paths: string): string => `Changed by this chat and still different on disk: ${paths}.`,
-        back: (paths: string): string => `Changed by this chat, now the same as before it (undone or reverted): ${paths}.`,
-        done: (titles: string): string => `Done in the chat since: ${titles}.`,
-        /** At most this many undo and rewind lines. */
-        doneMax: 5,
-      },
       next: 'Next:',
     },
   },
@@ -17068,6 +17059,15 @@ export const CHAT_FORK = {
       me: 'Me',
       reply: 'Reply',
       pictures: (n: number) => n === 1 ? '[a picture was attached; it is not copied into this text]' : `[${n} pictures were attached; they are not copied into this text]`,
+      /** ticket 1918: how the files stand, so the next agent does not build on work that was put back. */
+      state: {
+        head: 'State of the files now',
+        differs: (paths: string): string => `Changed by this chat and still different on disk: ${paths}.`,
+        back: (paths: string): string => `Changed by this chat, now the same as before it (undone or reverted): ${paths}.`,
+        done: (titles: string): string => `Done in the chat since: ${titles}.`,
+        /** At most this many undo and rewind lines. */
+        doneMax: 5,
+      },
       next: 'Next:',
     },
   },
