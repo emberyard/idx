@@ -5,7 +5,7 @@ import { useWaitingChats } from '../store/useWaiting';
 import { usePrefs } from '../theme/prefs';
 import { type ReviewRow, reviewRows, useReview } from './review';
 
-/** ticket 1903: the results to review, for the column and the bar alike. */
+/** ticket 1903: the results to review, for the Inbox and the bar alike. */
 export function useReviewRows(): readonly ReviewRow[] {
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);

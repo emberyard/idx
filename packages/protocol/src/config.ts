@@ -5997,7 +5997,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false, workNeeds: true, workReview: true, workWorking: true } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -10221,7 +10221,7 @@ export const SHORTCUTS = [
   // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Its own name finds it in the palette.
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
-  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-inbox' },
+  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   // IDX-1264: All chats, the full list of every chat (search, filters, select many). ⌘⇧K was free (checked by the conflict test); ⌘K searches everything.
   { id: 'chats.go', keys: ['mod+shift+k'], label: 'All chats', scope: 'app', menu: 'go', menuLabel: 'All Chats', command: 'go-all-chats' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
@@ -18191,13 +18191,6 @@ export const LABS = {
       id: 'chats.side-question', name: 'Side questions',
       what: 'Ask about a Claude chat without adding to it or stopping the agent: the chat menu, its shortcut, or /btw in the message box.',
       writes: 'Writes nothing to the chat or its transcript. Each question uses your Claude plan like a message.',
-      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
-    },
-    {
-      // ticket 1903: WORK_COLUMN.labId (config-work-column.ts). A layout wave that ships On with its way back.
-      id: 'ui.work-column', name: 'Work column',
-      what: 'The sidebar leads with what needs you, the finished results you have not looked at and what runs now, and a bar above the message box goes from one result to the next. Off brings the one "chats need you" line back.',
-      writes: 'Writes nothing. It only changes what is drawn.',
       since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
     },
     {

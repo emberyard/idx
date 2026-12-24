@@ -8,7 +8,6 @@ import { Button, Kbd, Tooltip } from '../ui';
 import { useReadingWidth } from '../lib/readingWidth';
 import { nextReview, useReview } from './review';
 import { useReviewRows } from './useReviewRows';
-import { useWorkColumn } from './columnOn';
 
 const C = WORK_COLUMN.copy.bar;
 
@@ -17,10 +16,9 @@ const C = WORK_COLUMN.copy.bar;
  * Good, next. A change typed in the box is a normal message; after it is sent the button reads Next. It takes no focus and opens nothing by itself.
  */
 export function ReviewBar({ sessionId }: { sessionId: string }) {
-  const on = useWorkColumn();
-  const held = useReview((s) => s.held?.sessionId === sessionId);
+  const held = useReview((s) => s.walking && s.held?.sessionId === sessionId);
   const pass = useReview((s) => s.pass);
-  if (!on || !held) return null;
+  if (!held) return null;
   return <Bar sessionId={sessionId} pass={pass} />;
 }
 

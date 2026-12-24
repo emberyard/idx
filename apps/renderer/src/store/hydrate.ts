@@ -598,7 +598,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
     // null on a window with projects = it was on Home: it restores to Home with its tabs.
     const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
-    // ticket 1923: a window opens where it was left; with no chat in front, on the first chat that waits (app/useOpenWaitingOnLaunch), else New chat.
+    // ticket 1931: a window opens where it was left, else on New chat; nothing that waits is opened for the person.
     // Home is on its key; only a first start, with no project yet, opens on its welcome.
     const inboxLaunch = projects.length === 0 && !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
     set({

@@ -1,9 +1,5 @@
 import { useSectionIndex } from './sections';
-import { useSaidAbove } from '../work/columnOn';
-import { useListedAbove } from '../work/standing';
 import { useCalmScreen } from '../store/calmScreen';
-import { ActionLine } from './ActionLine';
-import { useNeedsYouWaiting } from '../store/attention';
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, CHAT_LIST, GLOSSARY, keysFor, LISTS, RENDERER, SIDEBAR_COLUMN, STATUS_HINTS } from '#config';
@@ -92,20 +88,16 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const cliOn = usePrefs((p) => itemShown(p, 'cliMark'));
   const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
   const lastAt = row.activity ?? row.lastAt;
-  // ticket 1757: a waiting or failed chat draws the action line under its title (see SessionRow).
-  const wait = useNeedsYouWaiting(row.session?.id ?? '');
-  const saidAbove = useSaidAbove(); // ticket 1903: Needs you at the top of the work column says it
-  const actionLine = wait !== undefined && row.session !== undefined && !saidAbove;
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay oneBox={actionLine} className="w-full"
+      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay className="w-full"
         editor={renaming ? (
           <InlineEdit value={title} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);
             if (next) void (row.session ? actions.renameSession(row.session.id, next) : actions.renameProject(row.project.id, next));
             requestAnimationFrame(() => dots.current?.focus());
           }} />
-        ) : undefined} rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-waiting-block': actionLine ? '' : undefined } as never}
+        ) : undefined} rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
         // ticket 1756: the agent mark first in a fixed slot, the state mark at the right.
@@ -116,7 +108,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
             {/* ticket 1757: the same two right columns as every row: the one quiet mark in R2, the time in R1 (the menu takes R1 on hover). */}
             <RowEnd r1Replaced dropEmptyR2
-              r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
+              r2={rowMark ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
               r1={ageOn ? <RestAge at={lastAt} now={now} /> : null} />
           </span>
         }
@@ -144,9 +136,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           return placeMenu(row.project, actions, { rename: () => setRenaming(true), ...(order.length > 0 ? { move: order } : {}), openIn, places: placeTargets(store.getState(), row.project.id) });
         }} />
         }
-      >
-        {actionLine && wait ? <ActionLine wait={wait} nested={false} /> : null}
-      </Row>
+      />
       {handoff.dialog}
     </li>
   );
@@ -206,7 +196,6 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   const snoozeIds = useIdx((s) => s.snoozes);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
   const hideRev = useTryHideRev();
-  const above = useListedAbove();
   const sectioned = useSectionIndex();
   // ticket 1571: an idle chat (nothing exempting it) is left out of the short lists; the scrolling Chats column (`fill`) lists them all, that is where you browse.
   const idleSystem = useIdleSystem(now);
@@ -218,10 +207,10 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     const ordered = applyManualOrder(all.map((r) => r.project.id), manual?.filter((id) => pinnedIds.has(id))).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
     // ticket 1728: a pinned chat with no project is first in Chats (its pin mark shows on the row); the rest keep the sort.
     const pin = (r: ChatRow) => r.project.pinned || r.session?.pinned === true;
-    // ticket 1923: not the ones standing above; a chat moved into your own section is listed there only.
-    const elsewhere = (r: ChatRow) => r.session !== undefined && (above.has(r.session.id) || sectioned.has(r.session.id));
+    // ticket 1923: a chat moved into your own section is listed there only.
+    const elsewhere = (r: ChatRow) => r.session !== undefined && sectioned.has(r.session.id);
     return [...ordered.filter(pin), ...ordered.filter((r) => !pin(r))].filter((r) => !elsewhere(r));
-  }, [projects, sessions, hidden, manualKey, sort, hideRev, above, sectioned]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
+  }, [projects, sessions, hidden, manualKey, sort, hideRev, sectioned]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;

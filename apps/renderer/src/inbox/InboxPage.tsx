@@ -1,3 +1,5 @@
+import { ReviewGroup } from './ReviewGroup';
+import { useReviewRows } from '../work/useReviewRows';
 import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { HOME_PAGE } from '@idx/protocol/config-home';
@@ -342,7 +344,10 @@ function Body() {
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
   // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
-  const order = useMemo(() => walkOrder(sortedNeeds.map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [sortedNeeds, working, doneList]);
+  const review = useReviewRows();
+  // ticket 1931: a result still to review is listed there, not again among the day's finished ones.
+  const finished = useMemo(() => doneList.filter((d) => !review.some((r) => r.session.id === d.session.id)), [doneList, review]);
+  const order = useMemo(() => walkOrder(sortedNeeds.map((e) => e.sessionId), review.map((r) => r.session.id), working.map((w) => w.session.id), finished.map((d) => d.session.id)), [sortedNeeds, review, working, finished]);
   const [activeKey, setActive] = useState<string | null>(null);
   const [keysLive, setKeysLive] = useState(true);
   const lastIndex = useRef(0);
@@ -439,7 +444,7 @@ function Body() {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions, allowAll, markCopied, store]);
 
-  const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && ready.length === 0 && unsaved.length === 0 && tickets.length === 0 && extras.length === 0;
+  const nothing = needsList.length === 0 && review.length === 0 && working.length === 0 && doneList.length === 0 && ready.length === 0 && unsaved.length === 0 && tickets.length === 0 && extras.length === 0;
   const badge = attentionBadge(needsList.length, failedList.length);
   const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length + ready.length);
   if (nothing && done.loaded) {
@@ -464,8 +469,9 @@ function Body() {
           <HomeMaster rows={countRows} />
           <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">
             <NeedsGroup list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} onCopied={markCopied} copied={copied} />
+            <ReviewGroup rows={review} done={doneList} now={now} activeKey={live} />
             <WorkingGroup rows={working} activeKey={live} />
-            <DoneGroup rows={doneList} ready={ready} now={now} activeKey={live} />
+            <DoneGroup rows={finished} ready={ready} now={now} activeKey={live} />
           </div>
           <HomeLinks unsaved={unsaved} tickets={tickets} now={now} />
         </div>
@@ -475,8 +481,8 @@ function Body() {
 }
 
 /**
- * ticket 1163: the Inbox, where a main window lands and what the sidebar's Inbox row opens. Three groups, always in this order: Needs you
- * (answerable in place), Working (one live line each), Done today (what happened, and a way into the changes). The page reads the store plus
+ * ticket 1163 / ticket 1931: the Inbox, the page the person opens to check what waits for him. Its groups, always in this order: Needs you
+ * (answerable in place), To review, Working (one live line each), Done today (what happened, and a way into the changes). The page reads the store plus
  * two host calls and keeps no clock of its own per row. The view id is still `home`; `data-home-page` stays on the root (live scripts use it).
  */
 export function InboxPage() {

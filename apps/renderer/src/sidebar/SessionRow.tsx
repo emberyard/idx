@@ -1,4 +1,3 @@
-import { useSaidAbove } from '../work/columnOn';
 import { useCalmScreen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, PINNED_MARK, RESTART_RESUME, SIDEBAR_COLUMN, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
@@ -39,7 +38,6 @@ import { Age, AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, ST
 import { RowEnd } from './RowEnd';
 import { FILE_OVER, useRowFileDrop } from './rowFileDrop';
 import { reasonOfGlyph } from './nextUp';
-import { ActionLine } from './ActionLine';
 import { useNeedsYouWaiting } from '../store/attention';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -187,14 +185,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const workerDot = workers.length > 0 && !nestFold.open ? nestDot(workers.map((w) => w.status)) : null;
   const rowMark = workerDot === 'needs' ? 'needs' : ownMark ?? (workerDot === 'failed' ? 'failed' : null);
   const markLabel = workerDot !== null && rowMark !== ownMark ? (workerDot === 'needs' ? LEAD.needsYouTitle : LEAD.failedTitle) : glyph.label;
-  // ticket 1176: a waiting chat is also in the pinned Needs you group (the one list, store/attention.ts), which says it: here the row keeps its mark and age, not the word, so the title is cut once.
   // ticket 1748: a waiting or failed chat says why at its right edge (Approve, Question, Plan, Failed) in the place the time takes; the amber or red edge and the shape back it up.
   const reason = useIdx((s) => (ownMark === 'needs' || ownMark === 'failed' ? reasonOfGlyph(markKind, s.permissions[session.id]) : null));
-  // ticket 1757: a waiting or failed chat draws the action line under its title (the shape and the lead word are on that line); R2 keeps only the quiet marks.
-  const wait = useNeedsYouWaiting(session.id);
-  // ticket 1903: with the work column on, what it asks is said once, in Needs you at the top; the row keeps its mark. A project's own window has no such group.
-  const saidAbove = useSaidAbove();
-  const actionLine = wait !== undefined && !slim && workerDot !== 'needs' && !saidAbove;
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
@@ -251,8 +243,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             requestAnimationFrame(() => dots.current?.focus());
           }} />
         ) : undefined}
-        rootRef={rowBtn} trailingOverlay oneBox={actionLine}
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-waiting-block': actionLine ? '' : undefined, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
+        rootRef={rowBtn} trailingOverlay
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
         // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
         // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.
         leading={<AgentSlot session={session} on={cliOn} />}
@@ -282,7 +274,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               } : { r1: rowMark ? (
                 <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
               ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : r1 })} /></span> : <span className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2
-              r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? (
+              r2={rowMark ? (
                 <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
                   <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(reason && !quietMark ? { reason } : {})} {...(quietMark ? { title: MOTION_RULES.quietTitle } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} />
                 </span>
@@ -314,7 +306,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           <Age at={session.smart.updatedAt} now={now} />
         </span>
       ) : null}
-      {actionLine && wait ? <ActionLine wait={wait} nested={nested} under={leaf} /> : null}
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       </Row>
       {/* ticket 1329: the workers one level in, hung from a guide line. After the row, not inside it: a hover on a worker is not a hover on its lead. */}
