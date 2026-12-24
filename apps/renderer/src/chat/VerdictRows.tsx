@@ -1,43 +1,38 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { Check, CircleDashed, FileDiff, X } from 'lucide-react';
-import { memo, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { cn } from '../lib/cn';
-import { useActions, useClient, useIdx } from '../store/context';
+import { useClient, useIdx } from '../store/context';
 import { Button, Truncate } from '../ui';
-import { lastSummaryId } from './MeasuredChip';
 
 const C = CALM_SCREEN.copy;
 const MAX = CALM_SCREEN.card.maxNotDone;
 const line = 'flex min-h-control-sm min-w-0 items-center gap-2 px-2';
 
+const seen = new WeakMap<object, ChatResult | null>();
+
 /** ticket 1903: the last finished answer's result with its checks, read once when a turn ends; null while a turn runs or before the host answered. */
 export function useAnswerResult(sessionId: string, turn: string): { loaded: boolean; result: ChatResult | null } {
   const client = useClient();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
-  const [got, setGot] = useState<{ sessionId: string; turn: string; result: ChatResult | null } | null>(null);
+  // The turn's row changes when files found on disk join its list: read again. The last answer for this row is drawn at once on a remount.
+  const row = useIdx((s) => s.messages[sessionId]?.findLast((m) => m.id === turn));
+  const [got, setGot] = useState<{ sessionId: string; turn: string; result: ChatResult | null } | null>(() => { const had = row ? seen.get(row) : undefined; return had === undefined ? null : { sessionId, turn, result: had }; });
   useEffect(() => {
     if (turn === '' || working) return undefined;
     let live = true;
-    client.call('session.result', { id: sessionId, detail: true }).then((result) => { if (live) setGot({ sessionId, turn, result }); }, () => { if (live) setGot({ sessionId, turn, result: null }); });
+    client.call('session.result', { id: sessionId, detail: true }).then((result) => { if (row) seen.set(row, result); if (live) setGot({ sessionId, turn, result }); }, () => { if (live) setGot({ sessionId, turn, result: null }); });
     return () => { live = false; };
-  }, [client, sessionId, turn, working]);
+  }, [client, sessionId, turn, row, working]);
   // The answer before this one says nothing about the turn that runs now.
   return !working && got?.turn === turn && got.sessionId === sessionId ? { loaded: true, result: got.result } : { loaded: false, result: null };
 }
 
 /**
- * ticket 1903: the last finished answer, judged in one look: which checks it ran and how the last run of each ended, how much it changed, and what it says
- * it did not do. All from the stored rows by rules (host `session.result`), never a model. Nothing to say, nothing drawn.
+ * ticket 1903: a finished answer's result in one look, in the hover look from the work column: which checks ran and how each ended, how much it
+ * changed, and what it says it did not do. In the chat itself this stands over the answer (`AnswerProof`, ticket 1918).
  */
-export const VerdictRows = memo(function VerdictRows({ sessionId }: { sessionId: string }) {
-  const actions = useActions();
-  const turn = useIdx((s) => lastSummaryId(s.messages[sessionId]));
-  const { result } = useAnswerResult(sessionId, turn);
-  return <Verdict r={result} onFiles={() => actions.openPanel('diff')} />;
-});
-
-/** The rows themselves, also in the look at a result from the work column. */
 export function Verdict({ r, onFiles }: { r: ChatResult | null; onFiles?: () => void }) {
   const [all, setAll] = useState(false);
   const checks = r?.detail?.checks ?? [];
