@@ -320,7 +320,6 @@ export function storeSources(client: HostClient, store: IdxStore): Array<() => v
     read('live-chats', () => client.call('session.liveIds', {}), (ids) => { if (Array.isArray(ids)) set({ live: Object.fromEntries(ids.map((id) => [id, true as const])), liveKnown: true }); }),
     read('chat-agents', () => client.call('chatAgents.list', {}), (items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
     // Who has what open.
-    read('quiet-chats', () => client.call('supervisor.list', {}), (l) => { if (Array.isArray(l?.chats)) set({ quiet: Object.fromEntries(l.chats.flatMap((c) => (c.flags.some((f) => f.rule === 'stuck') ? [[c.sessionId, c.stats.lastProgressAt ?? 0]] : []))) }); }),
     registerSource('windows', async (current) => {
       const windows = await client.call('window.list', {});
       const views = await client.call('view.list', {});
@@ -461,7 +460,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // ticket 1899: saved messages changed in place: every chat held here is read again from its newest page, and none of its older rows stays.
     client.on('chats.rewritten', () => { unread.set(store, new Map(Object.keys(get().messagesLoad).map((id) => [id, new Set<string>()]))); void runResync(); }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
-    client.on('supervisor.stuck', ({ chats }) => { if (Array.isArray(chats)) set({ quiet: Object.fromEntries(chats.map((c) => [c.sessionId, c.lastAt])) }); }),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
     // ticket 1399: programs the chats started on their own (the host scans; windows never do).
     client.on('chatAgents.changed', ({ items }) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
@@ -552,7 +550,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 1399: an older host has no such method: nothing is listed then.
   void client.call('passingRetry.list', {}).then((list) => { if (Array.isArray(list)) set({ retryAt: Object.fromEntries(list.map((x) => [x.sessionId, x.at])) }); }, () => undefined);
   void client.call('chatAgents.list', {}).then((items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }, () => undefined);
-  void client.call('supervisor.list', {}).then((l) => { if (Array.isArray(l?.chats)) set({ quiet: Object.fromEntries(l.chats.flatMap((c) => (c.flags.some((f) => f.rule === 'stuck') ? [[c.sessionId, c.stats.lastProgressAt ?? 0]] : []))) }); }, () => undefined);
   // ticket 1905: news that arrives while the lists are on their way is newer than they are and goes on top (a project made meanwhile used to be missing).
   const was = get();
   try {

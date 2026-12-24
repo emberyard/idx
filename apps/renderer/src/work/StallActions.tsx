@@ -31,7 +31,7 @@ export function StallActions({ entry, className }: { entry: NeedsYouEntry; class
   ];
   return (
     <div data-stall={waiting.cause} className={className ?? 'flex flex-wrap items-center justify-end gap-1'}>
-      {steps.map((x, i) => <Button key={x.id} size="xs" variant={i === 0 ? 'secondary' : 'quiet'} data-testid={`stall-${x.id}`} onClick={x.run}>{x.label}</Button>)}
+      {steps.map((x, i) => <Button key={x.id} size="sm" variant={i === 0 ? 'secondary' : 'quiet'} data-testid={`stall-${x.id}`} onClick={x.run}>{x.label}</Button>)}
     </div>
   );
 }
