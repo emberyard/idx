@@ -19,7 +19,7 @@ function setup(isDev = false) {
     updater: u, isDev, currentVersion: '0.1.0', now: () => 1000,
     emit: (s: UpdateStatus) => { statuses.push(s); },
     resetNetwork: vi.fn(async () => {}),
-    prepareForQuit: vi.fn(async () => { order.push('prepare'); }),
+    prepareForQuit: vi.fn(async () => { order.push('prepare'); }), relaunch: () => {},
     log: vi.fn((_level: 'info' | 'warn' | 'error', _msg: string) => {}),
     notify: vi.fn((_n: UpdateNotice) => {}),
     checkDelayMs: 5000, periodicMs: 4 * 3600_000, installDelayMs: 3000, retryBackoffMs: [2000, 8000, 20000], checkRetryMs: [300_000, 900_000, 3_600_000],
@@ -370,15 +370,42 @@ describe('UpdaterController restart guard (IDX-48)', () => {
 });
 
 describe('UpdaterController install failure (IDX-48, verify-refute)', () => {
-  it('a failing shutdown puts the update back to ready (the Restart button keeps working)', async () => {
+  it('ticket 1926: the installer refusing the update stops nothing and says why', async () => {
     const { c, u, deps } = setup();
+    Object.assign(u, { stage: () => Promise.reject(new Error('code signature did not validate')) });
+    c.check();
+    u.emit('update-downloaded', { version: '0.2.0' });
+    const p = c.install();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    expect(deps.prepareForQuit).not.toHaveBeenCalled();
+    expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.2.0', applyError: 'code signature did not validate' });
+  });
+
+  it('ticket 1926: a failure after the host was stopped starts the app again', async () => {
+    const { c, u, deps } = setup();
+    const relaunch = vi.fn();
+    Object.assign(deps, { relaunch });
+    c.check();
+    u.emit('update-downloaded', { version: '0.2.0' });
+    const p = c.install();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    u.emit('error', new Error('could not replace the app'));
+    expect(relaunch).toHaveBeenCalledOnce();
+  });
+
+  it('a failing shutdown starts the app again', async () => {
+    const { c, u, deps } = setup();
+    const relaunch = vi.fn();
+    Object.assign(deps, { relaunch });
     deps.prepareForQuit.mockRejectedValueOnce(new Error('flush failed'));
     c.check();
     u.emit('update-downloaded', { version: '0.2.0' });
     const p = c.install();
     await vi.advanceTimersByTimeAsync(3000);
     await p;
-    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.2.0', checkedAt: 1000 });
+    expect(relaunch).toHaveBeenCalledOnce();
     expect(u.quitAndInstall).not.toHaveBeenCalled();
   });
 });

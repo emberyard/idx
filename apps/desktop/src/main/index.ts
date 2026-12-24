@@ -417,7 +417,7 @@ async function main(): Promise<void> {
         const c = busyCounts({ chats: s.chats, jobs }, labels);
         writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: c.chats, jobs: c.jobs, ...(engineStays.on ? { keeps: nightlyKeeps } : {}) });
       };
-      if (host.hostDown) write([], s.jobs); else void Promise.all([host.activeChatLabels(), host.cutJobCount(s.jobs)]).then(([labels, jobs]) => { write(labels, jobs); }, () => { write(null, s.jobs); }); // a failed check reads as busy
+      if (host.hostDown) write([], s.jobs); else void Promise.all([host.activeChatLabels({ scheduled: true }), host.cutJobCount(s.jobs)]).then(([labels, jobs]) => { write(labels, jobs); }, () => { write(null, s.jobs); }); // a failed check reads as busy
     };
     const t = setInterval(beat, NIGHTLY_CHANNEL.activityEveryMs);
     t.unref();
@@ -1053,6 +1053,7 @@ async function main(): Promise<void> {
     resetNetwork,
     confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     prepareForQuit: () => shutdown.run(),
+    relaunch: () => { app.relaunch(); app.quit(); },
     log: createLogger('updater'),
     checkDelayMs: C.UPDATE_CHECK_DELAY_MS,
     periodicMs: C.UPDATE_PERIODIC_CHECK_MS,

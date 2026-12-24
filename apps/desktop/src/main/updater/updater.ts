@@ -1,6 +1,6 @@
 import type { UpdateStatus } from '../../shared/bridge';
 import { parseHeadlines } from '@idx/protocol/changelog';
-import { UPDATE_NO_RELEASE, UPDATE_REASON_MAX } from '@idx/protocol/config-desktop';
+import { UPDATE_INSTALL_QUIT_TIMEOUT_MS, UPDATE_NO_RELEASE, UPDATE_REASON_MAX } from '@idx/protocol/config-desktop';
 import type { Level, Log } from '../log';
 
 export type UpdaterEvent = 'checking-for-update' | 'update-available' | 'update-not-available' | 'download-progress' | 'update-downloaded' | 'error';
@@ -11,6 +11,8 @@ export interface UpdaterLike {
   allowDowngrade: boolean;
   on(event: UpdaterEvent, cb: (arg: unknown) => void): unknown;
   checkForUpdates(): Promise<unknown>;
+  /** ticket 1926: the system installer fetches and checks the downloaded update, with everything still running. Rejects when it cannot. */
+  stage?(): Promise<void>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 }
 
@@ -47,6 +49,8 @@ export interface UpdaterDeps {
   confirmRestart?: () => Promise<boolean>;
   /** Flush window state and stop the host before squirrel swaps the bundle. */
   prepareForQuit(): Promise<void>;
+  /** ticket 1926: start the app again. The only way back once the host was stopped and the install did not happen. */
+  relaunch(): void;
   log: Log;
   checkDelayMs: number;
   periodicMs: number;
@@ -135,6 +139,8 @@ export class UpdaterController {
   private announced: string | undefined;
   /** A restart confirmation is on screen: further clicks wait for it. */
   private confirming = false;
+  /** ticket 1926: the host was stopped for an install, so nothing here works until the app restarts. */
+  private stopped = false;
   /** The version downloaded and waiting for a restart (undefined while a newer one replaces it). */
   private readyVersion: string | undefined;
   /** The version being fetched right now, and the older ready one it replaces. */
@@ -216,10 +222,10 @@ export class UpdaterController {
     return skipped !== undefined && !isNewerVersion(version, skipped);
   }
 
-  private readyStatus(version: string, extra: { checking?: boolean; error?: string; failedAt?: number } = {}): UpdateStatus {
+  private readyStatus(version: string, extra: { checking?: boolean; error?: string; failedAt?: number; applyError?: string } = {}): UpdateStatus {
     const skipped = this.isSkipped(version);
     const notes = this.notes.get(version);
-    return { phase: 'ready', version, ...(notes && notes.length > 0 ? { notes } : {}), ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }), ...(extra.failedAt === undefined ? {} : { failedAt: extra.failedAt }) };
+    return { phase: 'ready', version, ...(notes && notes.length > 0 ? { notes } : {}), ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }), ...(extra.failedAt === undefined ? {} : { failedAt: extra.failedAt }), ...(extra.applyError === undefined ? {} : { applyError: extra.applyError }) };
   }
 
   /** IDX-1558: `confirmed` = the window's own sheet already asked about running chats, so no native question follows. */
@@ -242,15 +248,25 @@ export class UpdaterController {
     try {
       await new Promise<void>((resolve) => { setTimeout(resolve, this.d.installDelayMs); }); // let the UI show "Installing…"
       if (this.paused) { this.set(this.readyStatus(version)); return; }
-      await this.d.prepareForQuit();
+      // ticket 1926: everything that can refuse the update (signature, disk, location) refuses here, while the chats still run.
+      await this.d.updater.stage?.();
       if (this.paused) { this.set(this.readyStatus(version)); return; }
+      this.stopped = true;
+      await this.d.prepareForQuit();
       // silent=true: our own UI, avoids a squirrel.mac race; forceRunAfter=true: relaunch.
       this.d.updater.quitAndInstall(true, true);
+      setTimeout(() => { this.installFailed('the app did not quit'); }, UPDATE_INSTALL_QUIT_TIMEOUT_MS).unref?.();
     } catch (err) {
-      // never leave a "Restart" button that does nothing: back to ready, so it can be tried again
-      this.d.log('error', `update install failed: ${String(err)}`);
-      this.set(this.readyStatus(version));
+      this.installFailed(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /** Never a "Restart" button over a stopped app: before the stop, back to ready with the reason; after it, start again. */
+  private installFailed(message: string): void {
+    if (this.status.phase !== 'installing') return;
+    this.d.log('error', `update install failed: ${message}`);
+    if (this.stopped) { this.d.relaunch(); return; }
+    this.set(this.readyStatus(this.status.version, { applyError: plainReason(message), failedAt: this.now() }));
   }
 
   private init(): void {
@@ -351,6 +367,8 @@ export class UpdaterController {
 
   private onError(err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
+    // ticket 1926: the installer's own failure arrives as an event, not a throw. Before the stop `stage` rejects with it.
+    if (this.status.phase === 'installing') { if (this.stopped) this.installFailed(message); return; }
     if (isNoReleaseError(err)) {
       if (!this.noReleaseLogged) this.d.log('info', 'updater: no published release yet; nothing to update to');
       this.noReleaseLogged = true;

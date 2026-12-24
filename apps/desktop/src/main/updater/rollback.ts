@@ -1,4 +1,4 @@
-import { ROLLBACK } from '@idx/protocol/config-desktop';
+import { ROLLBACK, UPDATE_INSTALL_QUIT_TIMEOUT_MS } from '@idx/protocol/config-desktop';
 import type { RollbackInfo, RollbackProgress, RollbackResult } from '../../shared/bridge';
 import type { Log } from '../log';
 import { canProceed, decideRestore, defaultFeed, findPreviousRelease, schemaOf, type FeedRef, type FetchText } from './rollback-feed';
@@ -13,6 +13,7 @@ export interface RollbackUpdater {
   downloadUpdate(): Promise<unknown>;
   on(event: UpdaterEvent, cb: (arg: unknown) => void): unknown;
   removeListener(event: UpdaterEvent, cb: (arg: unknown) => void): unknown;
+  stage?(): Promise<void>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 }
 
@@ -118,8 +119,9 @@ export class RollbackController {
     // app does not keep accepting older builds from the feed.
     u.allowDowngrade = false;
     this.d.emit({ phase: 'installing', version });
-    // The older app is downloaded. If stopping fails, nothing has been restored yet: give the updater back.
+    // The older app is downloaded. If the installer refuses it or stopping fails, nothing has been restored yet: give the updater back.
     try {
+      await u.stage?.(); // ticket 1926: before anything is stopped
       await this.d.stopEverything();
     } catch (err) {
       this.putBack();
@@ -142,6 +144,8 @@ export class RollbackController {
     }
     this.d.log('info', `rollback: installing ${version}`);
     u.quitAndInstall(true, true);
+    // ticket 1926: still here with everything stopped: start again rather than sit dead.
+    setTimeout(() => { this.d.relaunch(); this.d.quit(); }, UPDATE_INSTALL_QUIT_TIMEOUT_MS).unref?.();
     return { ok: true };
   }
 
