@@ -34,10 +34,10 @@ const waitingChat = (id: string, project = 'p1') => makeSession({ id, projectId:
 const askOf = (id: string, o = {}) => makePermission({ id: `perm-${id}`, sessionId: id, ts: NOW - 12 * MIN, input: { command: 'pnpm test' }, risk: { level: 'caution', reason: 'Runs a script' }, ...o });
 
 describe('IDX-1602 Home: title and the three groups', () => {
-  it('1 the page is called Home and spans the full width (no centred column cap)', async () => {
+  it('1 the page is called Inbox and spans the full width (no centred column cap)', async () => {
     page({ sessions: [makeSession({ id: 'w', projectId: 'p1', status: 'working' })] });
-    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
-    expect(screen.getByTestId('inbox-page')).toHaveAttribute('aria-label', 'Home');
+    expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-page')).toHaveAttribute('aria-label', 'Inbox');
     expect(document.querySelector('[data-page-column]')).toBeNull();
     expect(screen.getByTestId('home-list').closest('div[class*="w-full"]')).not.toBeNull();
   });

@@ -1,8 +1,6 @@
 import { cn } from '../lib/cn';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
-import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { isWorkColumn } from '../work/columnOn';
 import { backToOldScreen, isCalmScreen, wayBackOpen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -307,7 +305,6 @@ export function CommandPalette() {
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openActivity('time')),
       // ticket 1877: the one-click way back to the old screen, while it is offered.
       ...(wayBackOpen(isCalmScreen(), usePrefs.getState().calmSeenAt, Date.now()) ? [cmd('calm-screen.off', CALM_SCREEN.wayBack.palette, () => void backToOldScreen())] : []),
-      ...(isWorkColumn() ? [cmd('work-column.off', WORK_COLUMN.copy.old, () => void setLab({ id: WORK_COLUMN.labId, state: 'off' }))] : []),
 
       // ticket 1908: Quick entry, for the day its key is off or taken.
       ...(preload().quickEntry ? [cmd('quick-entry', QUICK_ENTRY.copy.command, () => void preload().quickEntry?.summon())] : []),

@@ -1,16 +1,11 @@
-import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
-import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { attentionBadge } from '@idx/protocol/chat-facts';
-import { Bell, Gauge, LayoutList, ListChecks, Settings, SquarePen } from 'lucide-react';
+import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo, NEEDS_YOU } from '#config';
+import { Inbox, Gauge, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { useProjectAccent } from '../lib/projectAccent';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, thisProjectId } from '../store/selectors';
 import { IconButton, Tooltip } from '../ui';
-import { useWorkColumn } from '../work/columnOn';
-import { nextReview, useReview } from '../work/review';
-import { useReviewRows } from '../work/useReviewRows';
 
 /**
  * ticket 1183 (R2A2, R2-22, UX-58): under `LAYOUT.sidebar.narrowBelow` the sidebar is an ICON RAIL, not a toggle that hides it: the navigation icons, the
@@ -38,30 +33,11 @@ function ProjectMark({ id, name }: { id: string; name: string }) {
   );
 }
 
-/** ticket 1903: the finished results, here too: how many wait for a look, and a click opens the next one. */
-function RailReview({ icon }: { icon: string }) {
-  const actions = useActions();
-  const on = useWorkColumn();
-  const rows = useReviewRows();
-  const held = useReview((s) => s.held);
-  const next = nextReview(rows, held);
-  if (!on || !next) return null;
-  const n = rows.filter((r) => r.session.id !== held?.sessionId).length;
-  return (
-    <RailButton label={WORK_COLUMN.copy.toReviewLabel(n)} testId="rail-review" onClick={() => actions.reviewOpen(next.projectId, next.session.id)}>
-      <ListChecks aria-hidden className={icon} />
-      <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-sidebar-foreground">{n}</span>
-    </RailButton>
-  );
-}
-
 /** ticket 1581: the rail has no button of its own for the sidebar; the one button is the window chrome's. */
 export function SidebarRail() {
   const actions = useActions();
   const waiting = useNeedsYouList();
-  const failed = waiting.filter((i) => i.waiting.cause === 'error').length;
-  const badge = attentionBadge(waiting.length, failed);
-  const n = badge.count;
+  const n = waiting.length;
   const view = useIdx((s) => s.view);
   const inFront = useIdx(thisProjectId);
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
@@ -75,12 +51,10 @@ export function SidebarRail() {
       {/* The window buttons sit in this strip (it drags the window); nothing else does. */}
       <div aria-hidden className="app-drag traffic-row w-full shrink-0" />
       <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><SquarePen aria-hidden className={icon} /></RailButton>
-      <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${badge.title}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
-        <Bell aria-hidden className={icon} />
-        {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-attn-text">{n}</span> : null}
-        {failed > 0 ? <span aria-hidden data-failed-dot className="absolute bottom-0 right-0 size-1.5 rounded-full bg-error" /> : null}
+      <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${NEEDS_YOU.count(n)}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
+        <Inbox aria-hidden className={icon} />
+        {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-sidebar-muted-foreground">{n}</span> : null}
       </RailButton>
-      <RailReview icon={icon} />
       <RailButton label="Projects" keys={keysFor('projects.go')} selected={view === 'projects'} testId="rail-projects" onClick={() => actions.openProjects()}><LayoutList aria-hidden className={icon} /></RailButton>
       <RailButton label="Activity" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>
       {projects.length > 0 ? <span aria-hidden className="my-1 h-px w-6 bg-sidebar-border" /> : null}
