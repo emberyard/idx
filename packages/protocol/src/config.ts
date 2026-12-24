@@ -3557,12 +3557,12 @@ export const STATUS_HINTS = {
 
 /**
  * IDX-617 / IDX-630: the ONE attention state model. Every chat is in exactly one state; the first that applies wins:
- * needs_you (a request, a question, an error, or Stuck / Failing from the Observer) > running > parked > new_reply > quiet.
+ * needs_you (a request, a question, an error, or something that stopped quietly) > running > parked > new_reply > quiet.
  * Only needs_you may be amber or red. The pure selector is `chatAttention` (apps/renderer/src/store/attention.ts); the one
  * state -> visual map is `ATTENTION_VISUAL` (apps/renderer/src/ui/attentionVisual.ts). Words here.
  */
 export type AttentionStateId = 'needs_you' | 'running' | 'snoozed' | 'parked' | 'new_reply' | 'quiet';
-export type AttentionReasonId = 'approve' | 'answer' | 'error' | 'stuck' | 'failing';
+export type AttentionReasonId = 'approve' | 'answer' | 'error' | 'quiet' | 'unsent';
 export const ATTENTION_STATE = {
   order: ['needs_you', 'running', 'snoozed', 'parked', 'new_reply', 'quiet'] as readonly AttentionStateId[],
   states: {
@@ -3574,7 +3574,7 @@ export const ATTENTION_STATE = {
     quiet: { word: '', loud: false },
   } as Readonly<Record<AttentionStateId, { word: string; loud: boolean }>>,
   reasons: {
-    approve: { word: 'Approve' }, answer: { word: 'Answer' }, error: { word: 'Error' }, stuck: { word: 'Stuck' }, failing: { word: 'Failing' },
+    approve: { word: 'Approve' }, answer: { word: 'Answer' }, error: { word: 'Error' }, quiet: { word: 'Silent' }, unsent: { word: 'Not sent' },
   } as Readonly<Record<AttentionReasonId, { word: string }>>,
 } as const;
 
@@ -5431,7 +5431,7 @@ export const SIDEBAR_COLUMN = {
     answerHere: 'Answer',
     answerHereLabel: (title: string): string => `Answer ${title} without leaving this chat`,
     answerPanel: (title: string): string => `Request from ${title}`,
-    reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit' },
+    reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit', quiet: 'Silent', unsent: 'Not sent' },
   },
   /**
    * ticket 1757: the action line under a waiting chat. Line 2 = a lead word (amber, red for a failure) and what is asked; line 3 = the buttons.
@@ -5907,7 +5907,7 @@ export const NEEDS_YOU = {
   /** Appended to the needs-you label when some of those chats failed. Empty when none did. */
   failedNote: (failed: number): string => (failed <= 0 ? '' : failed === 1 ? ', 1 failed' : `, ${failed} failed`),
   /** IDX-410: what a waiting chat is waiting on when there is no request text to show (one line per cause). */
-  cause: { permission: 'Waiting for permission', question: 'Asked you a question', error: 'Failed' },
+  cause: { permission: 'Waiting for permission', question: 'Asked you a question', error: 'Failed', quiet: 'Silent', unsent: 'Not sent' },
   /** IDX-410: the rail's button for a chat that waits with no request it can answer in place. */
   openChat: 'Open chat',
   dockAll: 'All that need you…',
@@ -7867,110 +7867,6 @@ export const TURN = {
     timerSlackMs: 50,
   },
 } as const;
-
-/**
- * ticket 514: the Observer, rules only (no model, no network, no spend). From what the app already holds per chat (turn state, the time
- * the host last said anything, the error flags on tool results, the person's own expectation) it finds four kinds of problem and
- * shows them in the Watch list and as a quiet mark on the chat row. A figure the app did not measure is "not measured", never a guess.
- * The app sees only what a CLI reports: a long silent step and a hang look alike, and the words say so. Pure logic: `store/observer.ts`.
- */
-export type ObserverRuleId = 'stuck' | 'waiting' | 'loop' | 'over';
-const observerLimits = (min: number, max: number) => ({ min, max }) as const;
-export const OBSERVER = {
-  /** Order in Settings and the tie-break in the Watch list. */
-  ids: ['stuck', 'loop', 'over', 'waiting'] as readonly ObserverRuleId[],
-  rules: {
-    stuck: {
-      word: 'Stuck', label: 'Tell me when a chat is quiet', settingsLabel: 'Tell me when a chat is quiet',
-      help: 'A chat that is working and has reported nothing for this long. A long silent step looks the same as a hang, so this says "no output", not why.',
-      unit: 'minutes', defaultValue: 10, limits: observerLimits(1, 240),
-      /** Also uses the Dock and a macOS notification (the existing attention path). */
-      alerts: true,
-    },
-    loop: {
-      word: 'Failing', label: 'Tell me when a chat keeps failing', settingsLabel: 'Tell me when a chat keeps failing',
-      help: 'A reply whose last tool steps all failed, this many in a row, with no success in between.',
-      unit: 'failed steps in a row', defaultValue: 3, limits: observerLimits(2, 20),
-      alerts: true,
-    },
-    over: {
-      word: 'Over', label: 'Over what you expected',
-      help: 'A chat that has run longer, or spent more, than the figure you gave it (chat menu: Expect this to take). Without a figure of yours there is nothing to be over. Cost counts only where the agent reports it.',
-      unit: '', defaultValue: 0, limits: observerLimits(0, 0),
-      alerts: false,
-    },
-    waiting: {
-      word: 'Waiting', label: 'Waiting on you for long',
-      help: 'A chat blocked on you for this long (a request, a question or an error). Off by default: Needs you already lists these.',
-      unit: 'minutes', defaultValue: 60, limits: observerLimits(5, 1440),
-      alerts: false, defaultOn: false,
-    },
-  } as Readonly<Record<ObserverRuleId, { word: string; label: string; settingsLabel?: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean; /** IDX-617: false = off until the person turns it on. */ defaultOn?: boolean }>>,
-  /** Which causes of "Your turn" count as waiting. IDX-617: blockers only (TURN.blockers); a finished reply or a restart cut is never a wait. */
-  waitingCauses: ['approval', 'question', 'error'] as readonly TurnCause[],
-  /** Silence is measured from the later of the host's last word and the moment the app last woke up (a Mac asleep says nothing). */
-  wakeGapMs: 120_000,
-  /** The rules run at least this often, and this long after the last change of the store (a streamed word does not run them each time). */
-  tickMs: 15_000,
-  settleMs: 1_000,
-  /** The newest tool results looked at for the failure rule, and the messages scanned to find them. */
-  scanMessages: 200,
-  /** OS alerts (Stuck, Failing): one per chat per this long, and never while the person is looking at that chat. */
-  alertCooldownMs: 600_000,
-  /** The local notification is set this far ahead (the path takes a future time). */
-  alertDelayMs: 1_000,
-  /** The Watch list shows this many lines before "and N more". */
-  listMax: 8,
-  /** Snooze for one chat (all of its alerts). */
-  snooze: [
-    { id: 'half', label: 'Snooze 30 minutes', ms: 1_800_000 },
-    { id: 'two', label: 'Snooze 2 hours', ms: 7_200_000 },
-    { id: 'eight', label: 'Snooze 8 hours', ms: 28_800_000 },
-  ] as ReadonlyArray<{ id: string; label: string; ms: number }>,
-  /** What the person can expect of a chat; the clock starts when they say it. */
-  expect: {
-    minutes: [15, 30, 60, 120, 240] as readonly number[],
-    usd: [1, 5, 10, 25] as readonly number[],
-    /** Kept per chat, newest this many. */
-    max: 100,
-  },
-  /** The most snoozes kept (expired ones are dropped first). */
-  snoozeMax: 200,
-  copy: {
-    heading: 'Watch',
-    aria: 'Chats that need a look',
-    empty: 'Nothing to watch.',
-    more: (n: number): string => `and ${n} more`,
-    markAria: (word: string, age: string): string => `${word} for ${age}`,
-    jump: 'Open this chat',
-    snoozed: (until: string): string => `Snoozed until ${until}`,
-    snoozeClear: 'Stop snoozing',
-    expectClear: 'Clear what I expect',
-    expectTime: (minutes: number): string => (minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`),
-    expectCost: (usd: number): string => `under about $${usd}`,
-    notMeasured: 'not measured',
-    /** One sentence per rule. `who` is the CLI's name. */
-    stuck: (who: string, age: string): string => `${who} is working but has reported nothing for ${age}. A long silent step looks the same as a hang, so ${PRODUCT_NAME} can say it is silent, not why.`,
-    loop: (who: string, n: number): string => `The last ${n} steps ${who} ran all failed, one after another.`,
-    overTime: (taken: string, expected: string): string => `Running for ${taken}; you expected ${expected}.`,
-    overCost: (spent: string, expected: string): string => `About ${spent} so far (the agent’s estimate, not a bill); you expected ${expected}.`,
-    overCostUnknown: 'You set a cost to expect, but this agent does not report cost: cost not measured.',
-    waiting: (cause: string, age: string): string => `Your reply (${cause}) for ${age}.`,
-    alertTitle: { stuck: 'Silent for a while', loop: 'Failing repeatedly' } as Readonly<Record<string, string>>,
-    settingsTitle: 'Watch alerts',
-    on: 'On', off: 'Off',
-    reset: 'Reset to default',
-    invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
-    settingsNote: `Rules only: nothing here calls a model or the network. ${PRODUCT_NAME} sees what each agent reports and the time between reports. Stuck and Failing can also use the Dock and a macOS notification when you are not looking at that chat.`,
-  },
-} as const;
-/** IDX-617: a rule is on unless turned off; a rule that is off by default (`defaultOn: false`) is on only once the person turned it on. */
-export const observerRuleOn = (id: ObserverRuleId, off: readonly unknown[], on: readonly unknown[]): boolean =>
-  OBSERVER.rules[id].defaultOn === false ? on.includes(id) : !off.includes(id);
-export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | undefined): number => {
-  const r = OBSERVER.rules[id];
-  return typeof raw === 'number' && Number.isInteger(raw) && raw >= r.limits.min && raw <= r.limits.max ? raw : r.defaultValue;
-};
 
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass
@@ -17673,13 +17569,6 @@ export const SETTINGS_RESET = {
     ],
     notifications: [
       { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
-      { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
-        show: (v) => OBSERVER.ids.map((id) => {
-          const r = OBSERVER.rules[id];
-          const off = !observerRuleOn(id, Array.isArray(v.observerOff) ? v.observerOff : [], Array.isArray(v.observerOn) ? v.observerOn : []);
-          const lim = (v.observerLimits as Record<string, number> | undefined)?.[id];
-          return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
-        }).join(', ') },
     ],
     permissions: [
       { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
@@ -17716,7 +17605,7 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',

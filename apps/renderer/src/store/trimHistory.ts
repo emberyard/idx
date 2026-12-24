@@ -72,7 +72,7 @@ export function rowsInUse(s: IdxState, id: string): boolean {
   if (runningWork(list).length > 0) return true;
   const prefs = usePrefs.getState();
   // "Come back to this" ends with the person's next message, and a spend the person set is measured over the rows since.
-  if (prefs.turnMarks[id]?.flagAt !== undefined || prefs.observerExpect[id]?.usd !== undefined) return true;
+  if (prefs.turnMarks[id]?.flagAt !== undefined) return true;
   // Left scrolled up: the place is a distance from the end, so the rows down to it stay.
   return scrollMemory.get(id) !== null || draftMemory.get(id) !== null;
 }

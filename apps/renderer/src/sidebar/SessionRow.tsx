@@ -1,5 +1,4 @@
 import { useSaidAbove } from '../work/columnOn';
-import { useStandsIn } from '../work/standing';
 import { useCalmScreen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, PINNED_MARK, RESTART_RESUME, SIDEBAR_COLUMN, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
@@ -54,7 +53,6 @@ import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
 import { useQuietMark } from '../chat/quietMotion';
-import { ObserverMark, useRowFinding } from './ObserverMark';
 import { BehindMark, useHasBehind } from './BehindMark';
 import { useTurn } from '../store/useTurn';
 import { setSmartTag, useSmartTag } from './smartTag';
@@ -215,11 +213,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const r1 = slim ? null : behind ? <BehindMark sessionId={session.id} /> : ageOn ? <RestAge at={ageAt} now={now} /> : null;
   // ticket 1877: titles first. One slot at the right (state, else pinned, else what runs behind it, else the age). The agent mark stays on every row.
   const calm = useCalmScreen();
-  // ticket 1903: a chat is said strongly once. While its row stands in a work group above, this one is its quiet place in the project: no mark, no time, second ink.
-  // The selected fill is up there too while a result or a question is dealt with; through ordinary turns it stays here.
-  const stands = useStandsIn(calm && nested ? session.id : undefined);
-  const mark = stands !== undefined && rowMark === ownMark ? null : rowMark;
-  const filled = (active || onScreen) && (stands === undefined || stands === 'working');
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
@@ -237,7 +230,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
   // The short name is line 1 under the wide threshold and when the about line is off. The full first message stays in the hover.
   const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
-  const finding = useRowFinding(session.id) !== null && !slim;
   // ticket 1328: a chat stopped at a usage limit says "Limit reached · resets Mon 15:30" once (its own reset time), in place of the state word, the account tip and the raw sentence.
   const limitHover = limitLine(session, now);
   const hoverText = [fullName, place ?? '', limitHover || stateWord, limitHover ? '' : limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== limitHover), chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
@@ -252,7 +244,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={filled} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
+        variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
         editor={renaming ? (
           <InlineEdit value={sessionLabel(session)} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);
@@ -282,29 +274,26 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
               {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
               {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
-              {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-              {!slim && yieldLevel < 2 ? <span data-row-chip className={cn('inline-flex', finding && 'empty:hidden')}><PrMeta sessionId={session.id} /></span> : null}
+              {!slim && yieldLevel < 2 ? <span data-row-chip className={'inline-flex'}><PrMeta sessionId={session.id} /></span> : null}
             </span>
             {calm ? <span data-one-slot className="inline-flex shrink-0 items-center gap-1">
               {/* A failed chat keeps its age: when it failed is the next thing asked. Its mark stands before the time, so every time ends on one edge. */}
-              <RowEnd r1Replaced dropEmptyR2 {...(mark === 'failed' && !slim && stands === undefined ? {
-                r2: <span data-row-mark className="inline-flex"><RowMark kind={mark} label={markLabel} quiet={quietMark} /></span>, r1: <span data-failed-age><RestAge at={ageAt} now={now} /></span>,
-              } : { r1: mark ? (
-                <span data-row-mark className="inline-flex"><RowMark kind={mark} label={markLabel} quiet={quietMark} /></span>
-              ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : stands !== undefined && !behind ? null : r1 })} /></span> : <span {...(finding ? { 'data-reveal-out': '' } : {})} className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2
+              <RowEnd r1Replaced dropEmptyR2 {...(rowMark === 'failed' && !slim ? {
+                r2: <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>, r1: <span data-failed-age><RestAge at={ageAt} now={now} /></span>,
+              } : { r1: rowMark ? (
+                <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
+              ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : r1 })} /></span> : <span className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2
               r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? (
                 <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
                   <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(reason && !quietMark ? { reason } : {})} {...(quietMark ? { title: MOTION_RULES.quietTitle } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} />
                 </span>
               ) : session.pinned ? <Tooltip bare label={PINNED_MARK.label}><span data-testid="row-pinned-mark" data-row-pinned role="img" aria-label={PINNED_MARK.label} className="inline-flex shrink-0 text-sidebar-subtle-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
               r1={r1} /></span>}
-            {/* With a Stuck / Failing mark, the hovered row keeps the menu's width free beside it, so its words are never under the button. */}
-            {finding ? <span aria-hidden data-reveal-in data-menu-room className="w-(--spacing-sidebar-r1) min-w-(--spacing-sidebar-r1)! shrink-0" /> : null}
           </span>
         }
         controlProps={{
           // Ink2 at rest, ink when selected or unread; the selected row is the kit's one selected fill (Row `selected`), never an outline.
-          className: cn(leaf ? ROW_UNDER : nested && ROW_NESTED, LEADING, finding ? '[&_[data-row-body]>.flex-1]:min-w-0' : '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || (stands === undefined ? unread || rowMark !== null : mark !== null)) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(leaf ? ROW_UNDER : nested && ROW_NESTED, LEADING, '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || (unread || rowMark !== null)) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,

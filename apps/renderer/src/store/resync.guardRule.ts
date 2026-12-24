@@ -68,7 +68,6 @@ export const RESYNC_EXCEPTIONS: Readonly<Record<string, string>> = {
   'shell/restartSheetState.ts': CLICK,
   'store/actions.ts': CLICK,
   'store/agentSwitch.ts': CLICK,
-  'sidebar/ObserverEngine.tsx': ON_EVENT,
   'sidebar/SupervisorEngine.tsx': ON_EVENT,
   'runwatch/RunWatchEngine.tsx': ON_EVENT,
   'attachments/AttachDeliveryEngine.tsx': COMMAND,

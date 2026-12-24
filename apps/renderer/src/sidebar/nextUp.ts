@@ -1,7 +1,6 @@
 import { SIDEBAR_COLUMN } from '#config';
 import { parseQuestions } from '../chat/toolSteps';
 import type { Permission } from '../host/rpc';
-import type { WaitCause } from '../store/needsYou';
 import type { WaitingChat } from '../store/needsYou';
 import type { GlyphKind } from '../ui';
 
@@ -12,14 +11,14 @@ import type { GlyphKind } from '../ui';
 export type WaitReason = keyof typeof SIDEBAR_COLUMN.nextUp.reason;
 
 /** The reason word's id for a chat that waits: a plan request, a question, a failure, else an approval. */
-export function waitReason(cause: WaitCause, requests: readonly Pick<Permission, 'tool' | 'isQuestion' | 'elicitation'>[]): WaitReason {
+export function waitReason(cause: WaitingChat['cause'], requests: readonly Pick<Permission, 'tool' | 'isQuestion' | 'elicitation'>[]): WaitReason {
   const p = requests[0];
   if (p) {
     if (p.tool === 'ExitPlanMode') return 'plan';
     if (p.isQuestion === true || p.tool === 'AskUserQuestion' || p.elicitation !== undefined) return 'question';
     return 'approve';
   }
-  return cause === 'error' ? 'error' : cause === 'question' ? 'question' : 'approve';
+  return cause === 'error' || cause === 'quiet' || cause === 'unsent' ? cause : cause === 'question' ? 'question' : 'approve';
 }
 
 /** The same word from a row's glyph kind (a row knows its glyph, a plan request is told by the request itself). */

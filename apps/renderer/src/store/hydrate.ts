@@ -1,4 +1,3 @@
-import { isWorkColumn } from '../work/columnOn';
 import { showDiskNotice } from '../obs/diskNotice';
 import { removeOutgoing } from './outgoing';
 import { showHealthNotice } from '../obs/healthNotice';
@@ -321,6 +320,7 @@ export function storeSources(client: HostClient, store: IdxStore): Array<() => v
     read('live-chats', () => client.call('session.liveIds', {}), (ids) => { if (Array.isArray(ids)) set({ live: Object.fromEntries(ids.map((id) => [id, true as const])), liveKnown: true }); }),
     read('chat-agents', () => client.call('chatAgents.list', {}), (items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
     // Who has what open.
+    read('quiet-chats', () => client.call('supervisor.list', {}), (l) => { if (Array.isArray(l?.chats)) set({ quiet: Object.fromEntries(l.chats.flatMap((c) => (c.flags.some((f) => f.rule === 'stuck') ? [[c.sessionId, c.stats.lastProgressAt ?? 0]] : []))) }); }),
     registerSource('windows', async (current) => {
       const windows = await client.call('window.list', {});
       const views = await client.call('view.list', {});
@@ -461,6 +461,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // ticket 1899: saved messages changed in place: every chat held here is read again from its newest page, and none of its older rows stays.
     client.on('chats.rewritten', () => { unread.set(store, new Map(Object.keys(get().messagesLoad).map((id) => [id, new Set<string>()]))); void runResync(); }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
+    client.on('supervisor.stuck', ({ chats }) => { if (Array.isArray(chats)) set({ quiet: Object.fromEntries(chats.map((c) => [c.sessionId, c.lastAt])) }); }),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
     // ticket 1399: programs the chats started on their own (the host scans; windows never do).
     client.on('chatAgents.changed', ({ items }) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
@@ -551,6 +552,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 1399: an older host has no such method: nothing is listed then.
   void client.call('passingRetry.list', {}).then((list) => { if (Array.isArray(list)) set({ retryAt: Object.fromEntries(list.map((x) => [x.sessionId, x.at])) }); }, () => undefined);
   void client.call('chatAgents.list', {}).then((items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }, () => undefined);
+  void client.call('supervisor.list', {}).then((l) => { if (Array.isArray(l?.chats)) set({ quiet: Object.fromEntries(l.chats.flatMap((c) => (c.flags.some((f) => f.rule === 'stuck') ? [[c.sessionId, c.stats.lastProgressAt ?? 0]] : []))) }); }, () => undefined);
   // ticket 1905: news that arrives while the lists are on their way is newer than they are and goes on top (a project made meanwhile used to be missing).
   const was = get();
   try {
@@ -575,9 +577,9 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
     // null on a window with projects = it was on Home: it restores to Home with its tabs.
     const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
-    // ticket 1163: a main window opens on the Inbox (the restored tab stays selected in the sidebar). A project's own window and a pop-out keep opening on their chat.
-    // ticket 1903: with the work column on, what Home lists stands in the sidebar already: the window opens where it was left, else on New chat (a first start keeps Home's welcome).
-    const inboxLaunch = (!isWorkColumn() || projects.length === 0) && !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
+    // ticket 1923: a window opens where it was left; with no chat in front, on the first chat that waits (app/useOpenWaitingOnLaunch), else New chat.
+    // Home is on its key; only a first start, with no project yet, opens on its welcome.
+    const inboxLaunch = projects.length === 0 && !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
     set({
       projects: { ...Object.fromEntries(projects.map((p) => [p.id, p])), ...newer },
       attention: came.attention !== was.attention ? came.attention : attention,
@@ -586,7 +588,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       profiles,
       windowProjectIds,
       activeProjectId,
-      // ticket 456 / ticket 727 / ticket 1163: a main window launches into the Inbox (Projects is one click or ⌘0 away); nothing persists a view.
       view: inboxLaunch ? 'home' : 'chat',
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       // An expanded panel comes back expanded after a reload or relaunch (only with the panel open).
