@@ -4,7 +4,6 @@ import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { memo, type ReactNode, useEffect, useRef } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { agentOfSession } from '../ui/CliMark';
-import { ObserverMark } from '../sidebar/ObserverMark';
 import { modelLabel, isUnresolvedModelId } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatAge, formatElapsed, plainWhen } from '../lib/format';
@@ -139,7 +138,6 @@ export const WorkingLine = memo(function WorkingLine({ row, now, active }: { row
         <span className="flex min-w-0 items-center gap-2">
           <Truncate text={title} className="min-w-0 text-sm text-foreground" data-testid="row-chat" />
           {doing ? <Truncate text={doing} className="min-w-0 type-meta text-muted-foreground" data-testid="row-step" /> : null}
-          <ObserverMark sessionId={session.id} now={now} />
         </span>
         <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
         <Cell col="who"><Truncate text={agentModel ?? ''} data-testid="row-agent" /></Cell>

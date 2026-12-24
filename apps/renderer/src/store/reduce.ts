@@ -1,3 +1,4 @@
+import type { Session } from '../host/rpc';
 import type { Message, Project, Window as IdxWindow } from '../host/rpc';
 import type { SessionEvent } from '../host/rpc';
 import type { IdxState } from './store';
@@ -15,6 +16,10 @@ function indexFromEnd(list: readonly Message[], id: string): number {
   for (let i = list.length - 1; i >= 0; i--) if (list[i]!.id === id) return i;
   return -1;
 }
+
+const withoutActivity = ({ activity: _step, ...rest }: Session): string => JSON.stringify(rest);
+/** True when two copies of a chat differ at most in the step title. */
+const sameButActivity = (a: Session, b: Session): boolean => a.activity !== b.activity && withoutActivity(a) === withoutActivity(b);
 
 /**
  * ticket 63: a queued message (sent mid-turn, not yet delivered) arrives again without `queued` once Claude takes it:
@@ -95,8 +100,12 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
       return { liveUsage: { ...s.liveUsage, [ev.sessionId]: ev.usage } };
     case 'next_steps':
       return { nextSteps: ev.suggestions.length === 0 ? withoutKey(s.nextSteps, ev.sessionId) : { ...s.nextSteps, [ev.sessionId]: ev.suggestions } };
-    case 'session':
+    case 'session': {
+      // ticket 1923: a new step title is for phones only; redrawing every list for it was the sidebar's load with many chats working.
+      const was = s.sessions[ev.session.id];
+      if (was && sameButActivity(was, ev.session)) return {};
       return { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
+    }
     case 'message_removed': {
       const list = s.messages[ev.sessionId];
       if (!list || !list.some((m) => m.id === ev.messageId)) return {};

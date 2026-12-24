@@ -42,6 +42,8 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   if (name === 'WebFetch') input.url = asString(r.url) ?? title
   if (name === 'WebSearch') input.query = asString(r.query) ?? title
   if (t.kind !== undefined) input.kind = t.kind
+  if (own === 'delete_file') input.kind = 'delete'
+  if (t.kind === 'move' && t.locations) input.paths = t.locations.map((l) => l.path) // source first: a move out of the chat folder reads as a delete
   if (t.rawInput !== undefined) input.raw = t.rawInput
   return { name, input }
 }

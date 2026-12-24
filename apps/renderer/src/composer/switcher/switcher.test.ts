@@ -154,7 +154,7 @@ describe('carried chat', () => {
     expect(tokensText(64_000)).toBe('16k');
   });
 
-  it('continues IN place: the new agent\u2019s chat takes the title and the place, the earlier one is archived, the box keeps the words; the carried part rides hidden on the next message only', async () => {
+  it('continues IN place: the new agent\u2019s chat takes the title and the place, the host is told to replace the earlier one, the box keeps the words; the carried part rides hidden on the next message only', async () => {
     const P = '11111111-1111-4111-8111-111111111111';
     const parent = makeSession({ id: 's1', projectId: P, kind: 'claude', profileId: 'c1', title: 'Fix the build', permissionMode: 'bypass' } as never);
     const store = createIdxStore('w1', {
@@ -187,7 +187,9 @@ describe('carried chat', () => {
     expect(st.carryBySession['g-chat']?.text).toBe(named);
     expect(st.carryBySession['g-chat']?.images).toEqual(['/tmp/dot.png']);
     expect(host.calls).toContainEqual({ method: 'context.linkFork', params: { parentId: 's1', childId: 'g-chat' } });
-    await vi.waitFor(() => expect(host.calls.some((c) => c.method === 'session.archive' && (c.params as { sessionId: string }).sessionId === 's1')).toBe(true));
+    // ticket 1922: the window archives nothing; the host does, once the new chat has taken a message.
+    expect(host.calls.find((c) => c.method === 'session.handover')!.params).toMatchObject({ replaces: true });
+    expect(host.calls.some((c) => c.method === 'session.archive')).toBe(false);
     expect(host.calls.some((c) => c.method === 'session.send')).toBe(false);
     // The next message carries the earlier conversation once, before the typed words, and the picture; the one after does not.
     await actions.send({ text: 'keep going', attachments: [], mode: 'queue' as never });

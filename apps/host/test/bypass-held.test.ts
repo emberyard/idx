@@ -128,7 +128,7 @@ describe('IDX-739 Bypass held list in the session service', () => {
     env.lastDriver().events.emit('bypassRan', { tool: 'Bash', input: { command: 'git push --force origin main' }, toolUseId: 'tu1', notices: [{ category: 'force-push', key: 'force-push:main', reason: 'Overwrites history on main', ruleId: 'force-push' }] });
     expect(ran).toEqual(['git push --force origin main']);
     const line = env.sessions.messages(s.id).messages.flatMap((m) => m.parts).find((p) => p.type === 'notice' && p.bypassRan !== undefined);
-    expect(line).toMatchObject({ title: 'Ran in Run without asking: Force-push to main', bypassRan: { kinds: ['force-push'] } });
+    expect(line).toMatchObject({ title: 'Ran in Run without asking: Force-push to main or an unnamed branch', bypassRan: { kinds: ['force-push'] } });
     expect(approvals.entries().find((e) => e.id === 'tu1')).toMatchObject({ outcome: 'allowed-bypass', notices: [{ category: 'force-push' }] });
   });
 

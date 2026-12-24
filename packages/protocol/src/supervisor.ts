@@ -59,6 +59,10 @@ export const SupervisorList = z.object({
 });
 export type SupervisorList = z.infer<typeof SupervisorList>;
 
+/** The silent chats as they stand now: what every window lists under Needs you (`supervisor.stuck`). `lastAt` = when it last said anything. */
+export const SupervisorStuck = z.object({ chats: z.array(z.object({ sessionId: z.string().min(1), lastAt: z.number() })) });
+export type SupervisorStuck = z.infer<typeof SupervisorStuck>;
+
 export interface SupervisorInput {
   sessionId: string;
   /** The CLI's display name for sentences. */
@@ -76,6 +80,10 @@ export interface SupervisorInput {
   now: number;
   /** IDX-1519: the chat's agent (its session kind); decides whether the one cost rule applies to its running totals. */
   agent?: string | undefined;
+  /** False = the CLI's state is judged from its output (a hook-less terminal): there is no quiet clock to read, so never Stuck. */
+  exact?: boolean;
+  /** When the host last noticed it had been asleep or frozen (0 = never): silence before it does not count. */
+  awakeSince?: number;
   /** IDX-1519: the whole chat's corrected cost from the usage ledger (the rows are a window, so a sum of them is not the chat). Undefined = the ledger has none: the rows given are summed. */
   chatCostUsd?: number | null | undefined;
 }
@@ -104,6 +112,16 @@ const isUserText = (m: SupervisorInput['messages'][number]): boolean => m.role =
 function currentTurn(messages: SupervisorInput['messages']): SupervisorInput['messages'] {
   for (let i = messages.length - 1; i >= 0; i--) if (isUserText(messages[i]!)) return messages.slice(i + 1);
   return messages;
+}
+
+/** A tool step of this turn that has no result yet: it is running, and a running step is not silence. */
+export function toolRunning(turn: SupervisorInput['messages']): boolean {
+  const open = new Set<string>();
+  for (const m of turn) for (const p of m.parts) {
+    if (p.type === 'tool_use') open.add(p.id);
+    else if (p.type === 'tool_result' && !p.streaming) open.delete(p.id);
+  }
+  return open.size > 0;
 }
 
 /** The run of failed tool results at the end of the turn (a success ends it) and the time of the newest failure. */
@@ -170,7 +188,8 @@ export interface SupervisorResult { flags: SupervisorFlag[]; stats: SupervisorSt
 /** Every flag one chat has right now, in `SUPERVISOR.ids` order, with the numbers measured. A chat that is not working has none. */
 export function superviseChat(f: SupervisorInput): SupervisorResult {
   const turn = currentTurn(f.messages);
-  const newest = f.messages.at(-1)?.ts ?? 0;
+  // A line the person queued is not the agent saying something.
+  const newest = f.messages.reduce((t, m) => (m.queued ? t : Math.max(t, m.ts)), 0);
   const last = Math.max(f.lastEventAt, newest);
   const fail = failedRun(turn);
   const rep = repeatedCall(turn);
@@ -190,7 +209,8 @@ export function superviseChat(f: SupervisorInput): SupervisorResult {
   const nFail = limit('failing');
   if (on('failing') && fail.run >= nFail) push('failing', fail.at, SUPERVISOR.copy.failing(f.who, fail.run));
   const stuckAfter = limit('stuck') * MIN;
-  if (on('stuck') && last > 0 && f.now - last >= stuckAfter) push('stuck', last + stuckAfter, SUPERVISOR.copy.stuck(f.who, age(f.now - last)));
+  const since = Math.max(last, f.awakeSince ?? 0);
+  if (on('stuck') && f.exact !== false && last > 0 && f.now - since >= stuckAfter && !toolRunning(turn)) push('stuck', since + stuckAfter, SUPERVISOR.copy.stuck(f.who, age(f.now - since)));
   if (on('budget') && f.budgetUsd !== null && f.budgetUsd > 0 && cost !== null && cost >= f.budgetUsd) push('budget', newest, SUPERVISOR.copy.budget(usd(cost), usd(f.budgetUsd)));
   return { flags, stats };
 }

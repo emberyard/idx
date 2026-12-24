@@ -13,7 +13,7 @@ import type { ActivityExportParams, ActivityQuery, ActivityResult, MacActivitySt
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
-import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
+import type { SupervisorFlag, SupervisorStuck, SupervisorList } from '@idx/protocol/supervisor';
 import type { RunFlag, RunList, RunItem, RunResources } from '@idx/protocol/run-watch';
 export type { SupervisorFlag, SupervisorList };
 export type { RunFlag, RunList, RunItem, RunResources };
@@ -296,7 +296,7 @@ export interface RpcMap {
   'context.pack': { params: { chatId: string; before?: string; toProfileId?: string }; result: ForkPack };
   /** Continue this chat in another agent. Resumes that agent's own session when it can, and returns the pack and pictures for the next message. */
   'session.handover': {
-    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean };
+    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean; replaces?: boolean };
     result: { session: Session; pack: ForkPack; images: string[]; resumed: boolean; fallback: string | null };
   };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
@@ -453,6 +453,7 @@ export interface RpcMap {
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
   /** ticket 506 */
+  'supervisor.wait': { params: { sessionId: string }; result: unknown };
   'supervisor.list': { params: Record<string, never>; result: SupervisorList };
   /** ticket 1604 */
   'running.list': { params: Record<string, never>; result: RunList };
@@ -814,6 +815,7 @@ export interface EventMap {
   'settings.changed': { keys: string[]; settings: HostSettings; by?: { chatId: string; changeId: string } };
   'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
+  'supervisor.stuck': SupervisorStuck;
   'ui.chatAttach': { projectId: string; sessionId: string; paths: string[] };
   /** Ticket 1789: a chat asked to show this path of the project in the Files panel. */
   'ui.revealFile': { projectId: string; path: string; dir: boolean };

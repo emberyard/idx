@@ -197,19 +197,32 @@ export class CodexDriver implements SessionDriver {
   async #steer(input: SendInput): Promise<{ messageId: string }> {
     const turn = this.#turn!
     const { messageId, items } = this.#message(input)
+    const row = { id: messageId, text: input.text, images: [...(input.imagePaths ?? [])] }
     void (async () => {
       await turn.ready
-      if (this.#turn !== turn || turn.id === undefined || turn.aborted !== undefined) { await turn.done; if (!this.#stopping && this.#conn && !this.#conn.closed) this.#begin(items); return }
+      if (this.#turn !== turn || turn.id === undefined || turn.aborted !== undefined) { this.#goNext(turn, row, items); return }
       try {
         await this.#request(this.#require(), 'turn/steer', { threadId: this.#threadId!, input: items, expectedTurnId: turn.id })
       } catch (e) {
         if (this.#stopping) return
         this.#note(`Codex did not take the message into the running turn (${errMsg(e)}); it will go as the next turn.`)
-        await turn.done
-        if (!this.#stopping && this.#conn && !this.#conn.closed) this.#begin(items)
+        this.#goNext(turn, row, items)
       }
     })()
     return { messageId }
+  }
+
+  /** Refused steers take their turn one at a time, so a second never replaces the turn the first one started. */
+  #nextSends: Promise<void> = Promise.resolve()
+
+  /** A message Codex did not take goes as the next turn; after Stop, or with the process gone, it is handed back to the person. */
+  #goNext(missed: Turn, row: { id: string; text: string; images: string[] }, items: JsonObject[]): void {
+    this.#nextSends = this.#nextSends.then(async () => {
+      let last = missed
+      while (this.#turn) { last = this.#turn; await last.done }
+      if (missed.interrupted || last.interrupted || !this.#conn || this.#conn.closed) { this.events.emit('messageReturned', row); return }
+      this.#begin(items)
+    }).catch((e: unknown) => { this.#note(`Codex did not take the message: ${errMsg(e)}`) })
   }
 
   async interrupt(): Promise<void> {
@@ -281,6 +294,7 @@ export class CodexDriver implements SessionDriver {
     this.#stopping = true
     this.#cancelPending()
     const turn = this.#turn
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#teardown()
     turn?.finish()
     turn?.markReady()
