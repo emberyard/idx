@@ -21,6 +21,7 @@ import { UnifiedLines } from '../panel/DiffLines';
 import { useAnnotate } from '../panel/useAnnotate';
 import { usePaneStore } from '../panes/paneStore';
 import type { FileContent } from '../host/rpc';
+import { viewOwner } from '../attachments/viewAsk';
 import { useActions, useClient, useIdx } from '../store/context';
 import { noMessageBoxReason } from '../chat/chatTerminalTab';
 import { selectActiveSessionId } from '../store/selectors';
@@ -102,7 +103,9 @@ export function FileView({ path, root, timeline = NO_EDITS, title, onStep, onClo
   const annotateLab = useLab(ANNOTATE.labId).allows({ projectId: projectId ?? '' });
   // ticket 1917: a chat shown as a terminal has no message box: Ask stays in place with the reason, Point is left out.
   const askOff = useIdx((s) => noMessageBoxReason(s, s.activeProjectId, selectActiveSessionId(s)));
-  const canAsk = preload().windowKind !== 'view';
+  // ticket 1962: a popped-out window asks the chat the file was opened from (none = no chat to ask).
+  const owned = useIdx((s) => viewOwner(s) !== null);
+  const canAsk = preload().windowKind !== 'view' || owned;
   const annotate = useAnnotate(projectId ?? '', tab, annotateLab && canAsk && kind === 'html' && pageWanted && !!tab && !tab.error);
   // A page reads its own file: the text is needed only for the source, and where no page can be had.
   const needText = isTextKind(kind) && !(kind === 'html' && pageWanted && tabId !== null);

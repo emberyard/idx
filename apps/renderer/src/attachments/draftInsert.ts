@@ -1,6 +1,7 @@
 import { COMPOSER } from '#config';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { draftMemory, type SavedAttachment } from '../store/restoreMemory';
+import type { IdxStore } from '../store/store';
 
 /**
  * ticket 1764: puts files in a chat's message box (its unsent draft) as attachment chips. It only ever fills the draft: nothing is sent.
@@ -22,4 +23,17 @@ export function addToDraft(key: string, items: readonly DraftAttachment[]): Draf
   draftMemory.set(key, { text: saved.text, attachments: [...saved.attachments, ...take] }, true);
   window.dispatchEvent(new CustomEvent(ATTACH_MOVE.draftEvent, { detail: { key, attachments: take } }));
   return { added: take.length, skipped: null };
+}
+
+/** ticket 1962: the words with what a box already holds, as a mention is added. */
+export const withWords = (now: string, words: string): string => `${now}${now && !/\s$/.test(now) ? ' ' : ''}${words} `;
+
+/** ticket 1962: puts words at the end of a chat's unsent draft, on screen or not. Nothing is sent. */
+export function addTextToDraft(store: IdxStore, key: string, text: string): void {
+  const saved = draftMemory.get(key) ?? { text: '', attachments: [] };
+  draftMemory.set(key, { text: withWords(saved.text, text), attachments: saved.attachments }, true);
+  // A box that went away keeps its draft in the store too, and that copy wins when it opens again.
+  const parked = store.getState().composerDrafts[key];
+  if (parked !== undefined) store.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: withWords(parked, text) } }));
+  window.dispatchEvent(new CustomEvent(ATTACH_MOVE.draftEvent, { detail: { key, attachments: [], text } }));
 }

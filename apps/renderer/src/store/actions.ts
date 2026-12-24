@@ -41,6 +41,8 @@ import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab, noMessageBoxReason } from '../chat/chatTerminalTab';
 import { copyText } from '../lib/clipboard';
+import { VIEWER } from '@idx/protocol/config-viewer';
+import { askOwner, viewOwner } from '../attachments/viewAsk';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { listFor, modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
@@ -2517,6 +2519,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     attachToComposer: (paths, skipped = 0) => {
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); return; }
+      const owner = viewOwner(get());
+      if (owner) { void askOwner({ ...owner, paths }).then((taken) => { if (!taken) toast({ title: VIEWER.bar.askNoChat, tone: 'warning' }); }); return; }
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 } }));
     },
     quoteInComposer: (key, text) => set((s) => ({ composerQuote: { key, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })),
@@ -2534,6 +2538,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     mentionInComposer: (text) => {
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
+      const owner = viewOwner(get()); // ticket 1962: a popped-out file or changes window fills the box of the chat it came from
+      if (owner) {
+        void askOwner({ ...owner, text }).then((taken) => {
+          if (taken) { toast({ title: VIEWER.bar.askAdded, tone: 'success' }); return; }
+          toast({ title: VIEWER.bar.askNoChat, tone: 'warning' });
+          void copyText(text, 'Note');
+        });
+        return;
+      }
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
     },
     openProjects,

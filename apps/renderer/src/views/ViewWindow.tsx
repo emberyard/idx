@@ -14,6 +14,7 @@ import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { CommandPalette } from '../palette/CommandPalette';
 import { LazyBrowserView, LazyDiffView, LazySettingsView, LazySlot, LazyTerminalView, preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 import { FileView } from '../details/FileView';
+import { ViewAskEngine } from '../attachments/viewAsk';
 import { joinPath } from '../lib/fileUrl';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions, loadMessages, loadSessions } from '../store/hydrate';
@@ -167,6 +168,7 @@ export function ViewWindow() {
       <CommandPalette />
       <RestartSheet />
       <PendingAllowWatch />
+      <ViewAskEngine />
       <PhoneFindPrompt />
       <ToastViewport />
     </div>

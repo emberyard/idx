@@ -10,6 +10,7 @@ import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
 import { AttachDeliveryEngine } from '../attachments/AttachDeliveryEngine';
+import { ViewAskEngine } from '../attachments/viewAsk';
 import { SidebarFoldEngine } from '../sidebar/SidebarFoldEngine';
 import { BackgroundEngines } from './BackgroundEngines';
 import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
@@ -375,6 +376,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <CompareDialogHost />
       <AttachTargetDialog />
       <AttachDeliveryEngine />
+      <ViewAskEngine />
       <SidebarFoldEngine />
       <BackgroundEngines />
       <ProjectTrustDialog />

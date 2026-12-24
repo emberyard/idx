@@ -2,6 +2,8 @@
  * IDX-1899: the one viewer for a file an agent made (Opened, and the Files tab's preview): sizes, waits and every word on it.
  */
 export const VIEWER = {
+  /** ticket 1962: how long a popped-out window waits for the window that holds the chat to take an ask. */
+  askWaitMs: 1_000,
   /** The file on disk is looked at this often while it is on screen; a change is drawn once it held still for one look, or after `settleMaxMs`. */
   lookMs: 700,
   settleMaxMs: 3_000,
@@ -52,6 +54,8 @@ export const VIEWER = {
     askSelection: 'Ask about this',
     askInTerminal: 'This chat is in the terminal. Switch to Chat to ask from here.',
     askInAntigravity: 'Antigravity runs in its own terminal. Type your note there.',
+    askAdded: 'Added to the message box.',
+    askNoChat: 'That chat is not open. Open it, then ask again.',
     point: 'Point at a part', pointHelp: 'Mark a part to ask about. Nothing is sent.',
     pointOff: 'Stop pointing',
     pointPicture: 'Drag over the part you mean. Esc stops.',

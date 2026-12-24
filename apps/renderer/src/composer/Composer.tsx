@@ -45,6 +45,7 @@ import { loadAttachments, saveAttachments, useAttachments } from './attachments'
 import { useBranchBadge } from '../chat/branchBadge';
 import { useHeldSend } from './useHeldSend';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
+import { withWords } from '../attachments/draftInsert';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
@@ -402,13 +403,15 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const addAttachments = att.add;
   useEffect(() => {
     const on = (e: Event) => {
-      const d = (e as CustomEvent<{ key: string; attachments: SavedAttachment[] }>).detail;
+      const d = (e as CustomEvent<{ key: string; attachments: SavedAttachment[]; text?: string }>).detail;
       if (d.key !== draftKey.current) return;
       addAttachments(loadAttachments(d.attachments));
+      const words = d.text; // ticket 1962: asked from a popped-out window
+      if (words) editText((t) => withWords(t, words));
     };
     window.addEventListener(ATTACH_MOVE.draftEvent, on);
     return () => window.removeEventListener(ATTACH_MOVE.draftEvent, on);
-  }, [addAttachments]);
+  }, [addAttachments, editText]);
   useEffect(() => () => {
     const k = draftKey.current;
     const value = encodeBox(shellRef.current, textRef.current);
