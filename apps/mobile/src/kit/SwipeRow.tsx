@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -21,6 +21,9 @@ export interface SwipeButton {
   run: () => void;
 }
 
+/** Points from the left edge where a swipe goes back instead of moving the row (a pushed page sets it; the root has no way back). */
+export const SwipeEdge = createContext(0);
+
 /** One row is open at a time, as in Mail. A list calls this when it starts to scroll. */
 let closeOpen: (() => void) | null = null;
 export function closeOpenSwipeRow(): void {
@@ -35,6 +38,7 @@ export function closeOpenSwipeRow(): void {
  */
 export function SwipeRow({ leading = [], trailing = [], children, testID = 'swipe-row' }: { leading?: readonly SwipeButton[]; trailing?: readonly SwipeButton[]; children: ReactNode; testID?: string }) {
   const { c } = useTheme();
+  const edge = useContext(SwipeEdge);
   const x = useSharedValue(0);
   const from = useSharedValue(0);
   const width = useSharedValue(0);
@@ -59,6 +63,7 @@ export function SwipeRow({ leading = [], trailing = [], children, testID = 'swip
   const pan = usePanGesture({
     activeOffsetX: [trail > 0 || open ? -S.startPt : -NEVER, lead > 0 || open ? S.startPt : NEVER],
     failOffsetY: [-S.failPt, S.failPt],
+    hitSlop: { left: -edge },
     onActivate: () => {
       'worklet';
       from.value = x.value;

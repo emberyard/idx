@@ -20,8 +20,8 @@ import { go, useApp } from './store';
 
 /**
  * Ticket 1899: iPhone alerts. The Mac sends them straight to Apple; this file registers the iPhone with the Mac, names the buttons and
- * carries out what was pressed. An answer goes over the same paired connection as one pressed in the app (same guard, device check and
- * approvals log), for exactly the request the alert was about, and only after that request was read again.
+ * carries out what was pressed. An answer goes through the app's one answer queue (same guard, device check and approvals log), for
+ * exactly the request the alert was about, and only after that request was read again; a reply goes through the one outbox.
  */
 const A = PHONE_ALERTS.actions;
 const C = PHONE_ALERTS.copy;
@@ -31,7 +31,7 @@ const say = (setup: AlertSetup): void => useAlertSetup.setState({ setup });
 const button = (identifier: string, buttonTitle: string, options: Notifications.NotificationAction['options'] = {}): Notifications.NotificationAction =>
   ({ identifier, buttonTitle, options: { opensAppToForeground: true, ...options } });
 const DENY = button(A.deny, C.deny, { isDestructive: true });
-/** Allow asks for Face ID or the passcode first. A question, a plan and a form have no buttons: they are answered in the chat. */
+/** Allow asks for Face ID or the passcode first. A question, a plan and a form have no buttons: they are answered on the sheet. */
 const BUTTONS: Readonly<Record<PhoneAlertCategory, readonly Notifications.NotificationAction[]>> = {
   approval: [button(A.allow, C.allow, { isAuthenticationRequired: true }), DENY],
   review: [button(A.review, C.review), DENY],
@@ -220,6 +220,11 @@ async function clearDealtWith(at: number): Promise<void> {
 
 // ---- start --------------------------------------------------------------------------------------------------------------
 
+/** One set at a time: the package reads what is there, adds one and writes it all back, so sets written together overwrite each other (seen on the simulator: an alert without its buttons). */
+async function setButtons(): Promise<void> {
+  for (const [id, actions] of Object.entries(BUTTONS)) await Notifications.setNotificationCategoryAsync(id, [...actions]).catch(() => undefined);
+}
+
 let started = false;
 /** Once, before the first screen: a press that opened the app must find the listener. */
 export function startPush(): void {
@@ -234,7 +239,7 @@ export function startPush(): void {
       return Promise.resolve({ shouldShowBanner: !here, shouldShowList: !here, shouldPlaySound: false, shouldSetBadge: true });
     },
   });
-  for (const [id, actions] of Object.entries(BUTTONS)) void Notifications.setNotificationCategoryAsync(id, [...actions]).catch(() => undefined);
+  void setButtons();
   Notifications.addNotificationResponseReceivedListener(onPressed);
   onPressed(Notifications.getLastNotificationResponse());
   // Asking for the token fires this too, so only a token that is new since then is sent to the Mac again.

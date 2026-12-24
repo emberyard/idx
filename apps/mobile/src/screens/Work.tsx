@@ -31,11 +31,11 @@ import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArme
 import { usePr } from '../ship';
 import { WorkMoreButton } from '../shell';
 import { back, go, NO_FILTER, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { BACK_SWIPE_PT, CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, statusWord, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
 import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, NavBar, Press, Row, SearchField, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
-import { closeOpenSwipeRow, SwipeRow } from '../kit/SwipeRow';
+import { closeOpenSwipeRow, SwipeEdge, SwipeRow } from '../kit/SwipeRow';
 import { MessageHits } from './MessageHits';
 import { PutAwayFold } from './PutAway';
 
@@ -514,6 +514,7 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
           <WorkMoreButton />
         </View>
       ) : <NavBar title={name} onBack={back} backLabel={A.back} />}
+      <SwipeEdge.Provider value={root ? 0 : BACK_SWIPE_PT}>
       <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="automatic"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top} ListFooterComponent={foot}
@@ -522,6 +523,7 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
         onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={beginScroll} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
         onScroll={onScroll} scrollEventThrottle={32} {...(down ? { maintainVisibleContentPosition: KEEP_PLACE } : {})}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
+      </SwipeEdge.Provider>
       {/* The toasts float over the list, just above the New chat field, so a row never jumps while one is up. */}
       <View style={[st.toasts, { bottom: (showBar ? bandH : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
