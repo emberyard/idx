@@ -1353,6 +1353,8 @@ export const SEND_LATENCY = {
   adoptFailedAfterMs: 5_000,
   /** IDX-1913: a message that did not go is sent ahead of the next one by itself only this long after it was typed (the same short outage). An older one waits for Retry. */
   resendAheadMs: 10 * 60_000,
+  /** ticket 1915: tries for a send that got no answer (`RPC_TIMEOUT_MS` each): together they outlast `HOST_STALLED_KILL_MS` and the restart. */
+  timedOutTries: 4,
   /** The phone's own limit: one message travels in one frame (`PHONE_REMOTE.limits.maxFrameBytes`, 1 MB, up to 4 bytes a character). */
   phoneMaxChars: 200_000,
   copy: {

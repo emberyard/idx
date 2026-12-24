@@ -6,7 +6,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong, modelPickOf } from '@idx/phone-core';
+import { agentLineFor, bypassAskNeeded, bypassFlag, sendMayRepeat, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong, modelPickOf } from '@idx/phone-core';
 import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
 import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
@@ -304,7 +304,8 @@ export function ChatScreen({ id }: { id: string }) {
       return 'sent';
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) {
+      // ticket 1915: no answer in time is not a refusal: it waits and goes again under the same id (the rule the native app uses).
+      if (sendMayRepeat(e)) {
         if (alreadyQueued) return 'queued';
         const next = queueSend(queued, t);
         if (next === queued) { sendIds.done(id, t); setError(W.composer.queueFull); }
