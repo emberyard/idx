@@ -39,7 +39,8 @@ export function ChangedChip({ sessionId, changed }: { sessionId: string; changed
   const anchor = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const later = (to: boolean, ms: number): void => { clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(to), ms); };
+  // ticket 1934: the pointer leaving never closes over an open Discard confirm (its ticks would be lost). Esc, an outside click and Cancel still close.
+  const later = (to: boolean, ms: number): void => { clearTimeout(timer.current); if (!to && undoOpen) return; timer.current = setTimeout(() => setOpen(to), ms); };
   const keep = (): void => clearTimeout(timer.current);
 
   const add = files.reduce((n, f) => n + f.add, 0);
