@@ -30,6 +30,11 @@ export const ROW_EMPTY = '[&_[data-row-title]]:text-sidebar-subtle-foreground ho
  */
 export const ROW_SHELF = 'ms-(--spacing-tree-indent) max-w-[calc(100%-var(--spacing-tree-indent))]';
 export const ROW_NESTED = 'ms-[calc(var(--spacing-tree-indent)*2)] max-w-[calc(100%-var(--spacing-tree-indent)*2)]';
+/**
+ * ticket 1894: a row hung under a chat (its sub chats, the runs of a try): one 16 px step inside its list, so its mark stands under the parent's
+ * title. Its own step, never `tree-indent`: the calmer screen sets that to 0 and the rows under a chat must still read as under it.
+ */
+export const ROW_UNDER = 'ms-4 max-w-[calc(100%-1rem)]';
 /** The same indent for content that is not the row control (smart tags under the row). */
 export const ROW_NESTED_PAD = 'ps-[calc(var(--spacing-tree-indent)*2)]';
 /**
