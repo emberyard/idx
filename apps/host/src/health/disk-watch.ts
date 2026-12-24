@@ -1,6 +1,6 @@
 import { statfsSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { DISK_SPACE } from '@idx/protocol/config-disk-space';
+import { DISK_SPACE, diskParts } from '@idx/protocol/config-disk-space';
 
 /**
  * ticket 1867: the one low-disk check. Cheap (one statfs) on a slow timer and after a failed write. While space is low it tells the
@@ -47,16 +47,10 @@ export function measureAppSizes(dir: string): Promise<AppSizes> {
   });
 }
 
+/** The named parts the low-disk notice mentions; "other files" counts in the total only. */
 export function groupSizes(top: Readonly<Record<string, number>>): AppSizes {
-  const by = new Map<string, number>();
-  let total = 0;
-  for (const [name, bytes] of Object.entries(top)) {
-    const label = DISK_SPACE.folders[name] ?? DISK_SPACE.otherFolder;
-    by.set(label, (by.get(label) ?? 0) + bytes);
-    total += bytes;
-  }
-  const parts = [...by].map(([label, bytes]) => ({ label, bytes })).filter((p) => p.label !== DISK_SPACE.otherFolder).sort((a, b) => b.bytes - a.bytes);
-  return { total, parts: parts.slice(0, DISK_SPACE.parts) };
+  const all = diskParts(top);
+  return { total: all.total, parts: all.parts.filter((p) => p.label !== DISK_SPACE.otherFolder).slice(0, DISK_SPACE.parts) };
 }
 
 export interface DiskWatchDeps {

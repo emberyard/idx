@@ -131,8 +131,8 @@ describe('MainObservability capture paths', () => {
     await obs.diskReady();
     const done = obs.diagnostics().disk;
     expect(done.measuring).toBeUndefined();
-    expect(done.parts.find((p) => p.label === 'Chats with no project')?.bytes).toBe(30_000);
-    expect(done.parts.find((p) => p.label === 'Database')?.bytes).toBe(500);
+    expect(done.parts.find((p) => p.label === 'Scratch folders')?.bytes).toBe(30_000);
+    expect(done.parts.find((p) => p.label === 'Chats database')?.bytes).toBe(500);
     expect(done.totalBytes).toBeGreaterThanOrEqual(30_500);
   });
 
