@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync, appendFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { appendedRows } from '../src/sessions.js';
+import { appendedRows, seenPrompt } from '../src/sessions.js';
 
 describe('ticket 1915: the lines a turn added to a transcript', () => {
   it('reads only those, by the id IDX stores each under; a cut line or a compaction means read it all', async () => {
@@ -24,5 +24,13 @@ describe('ticket 1915: the lines a turn added to a transcript', () => {
     expect(await add([{ type: 'system', subtype: 'compact_boundary' }])).toBeNull();
     expect(await appendedRows(file, 0, statSync(file).size - 1)).toBeNull();
     rmSync(dir, { recursive: true });
+  });
+});
+
+describe('ticket 1915: the prompts a transcript shows were taken', () => {
+  it('reads a user row by its uuid and a folded queued message by the uuid it was sent with', () => {
+    expect(seenPrompt({ type: 'user', uuid: 'u1', timestamp: '1970-01-01T00:00:01Z', message: { content: 'go' } })).toEqual({ id: 'u1', text: 'go', ts: 1000 });
+    expect(seenPrompt({ type: 'attachment', uuid: 'r', attachment: { type: 'queued_command', commandMode: 'prompt', source_uuid: 'm1', prompt: [{ type: 'text', text: 'yes' }] } })).toEqual({ id: 'm1', text: 'yes', ts: 0 });
+    expect(seenPrompt({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'task-notification', source_uuid: 'm2', prompt: 'done' } })).toBeUndefined();
   });
 });

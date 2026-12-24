@@ -1289,6 +1289,8 @@ export const SENDING = {
     /** IDX-839: a Stop from anywhere (phone, a chat's tools) is a real stop: what IDX held is not sent after it. */
     stopped: 'The reply was stopped before the agent read this message.',
     limit: 'A usage limit was reached before the agent read this message.',
+    /** ticket 1915: nothing proves it was read or not. */
+    unsure: 'IDX closed and cannot tell whether the agent read this message.',
   },
   /** ticket 1878: the paused row and its actions. */
   paused: {

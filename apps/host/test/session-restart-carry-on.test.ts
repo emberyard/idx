@@ -30,6 +30,10 @@ const launch = async (first: string[] = []) => {
 
 const userRow = (sessionId: string, text: string, ts: number): Message => ({ id: `t-${ts}-${text.length}`, sessionId, role: 'user', ts: env.deps.now() + ts, parts: [{ type: 'text', text }] });
 
+/** What the agent's own record holds (ticket 1915: id, words, the time the CLI wrote it); null = not readable. */
+const record = (rows: Message[] | null) => vi.spyOn(env.sessions as unknown as { seenPrompts(id: string): Promise<unknown> }, 'seenPrompts')
+  .mockResolvedValue(rows && rows.map((m) => ({ id: m.id, text: (m.parts[0] as { text: string }).text, ts: m.ts })));
+
 async function quitMidTurn(text = '!hold build it') {
   const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
   await env.sessions.send(s.id, { text });
@@ -223,7 +227,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
   it('Claude: a message queued during the reply goes after the carried-on reply, in order (its own transcript shows it was not read)', async () => {
     make({ autoReply: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
-    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: true, messages: [userRow(s.id, '!hold build it', 0)] });
+    record([userRow(s.id, '!hold build it', 0)]);
     await env.sessions.send(s.id, { text: '!hold build it' });
     await env.sessions.send(s.id, { text: 'then add tests' });
     await env.sessions.send(s.id, { text: 'and update the docs' });
@@ -286,18 +290,18 @@ describe('review K-6: a queued message the agent already read is never sent twic
     return s;
   }
 
-  it('read by the agent (in its own transcript): dropped from the queue, not sent, not handed back', async () => {
+  it('read by the agent (in its own transcript): kept as sent, not sent again, not handed back', async () => {
     const s = await queuedAtCrash();
-    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: true, messages: [userRow(s.id, '!hold build it', 0), userRow(s.id, 'then add tests', 60_000)] });
+    record([userRow(s.id, '!hold build it', 0), userRow(s.id, 'then add tests', 60_000)]);
     expect(await launch()).toEqual([s.id]);
     expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1); // the one send before the crash, never a second
     expect(env.sessions.messages(s.id).messages.filter((m) => m.queued)).toHaveLength(0);
     expect(pausedMessages(env.sessions, s.id)).toEqual([]);
   });
 
-  it('cannot tell (transcript not readable): that message goes back to the message box, not sent', async () => {
+  it('cannot tell (transcript not readable): that message is paused in the chat, not sent', async () => {
     const s = await queuedAtCrash();
-    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: false, messages: [] });
+    record(null);
     expect(await launch()).toEqual([s.id]);
     expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1);
     expect(pausedMessages(env.sessions, s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
+import type { SeenPrompt } from '@idx/adapter-claude';
 import { MESSAGE_RECORD, SENDING } from '@idx/protocol/config';
 import type { Message, UserInput } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -35,6 +36,24 @@ export interface MessageRecordsDeps {
   giveBack: (sessionId: string, rowId: string) => void;
   /** Tell the windows a paused row left: the person resumed it and a new row holds the message. */
   resumed: (sessionId: string, rowId: string) => void;
+}
+
+/**
+ * ticket 1915: did the agent take this message? Decided by its identity (`id`), else by the same words in a row the CLI wrote after it was
+ * handed over. A row answers one message (`used`), never one that is another message's (`owned`). `unsure` = the words are there but the row
+ * does not say when: the caller keeps the message for the person.
+ */
+export function promptTaken(prompts: readonly SeenPrompt[], m: { id: string; text: string; at: number }, used: Set<SeenPrompt>, owned: (id: string) => boolean): { taken: 'yes'; prompt: SeenPrompt } | { taken: 'no' | 'unsure' } {
+  const take = (prompt: SeenPrompt) => { used.add(prompt); return { taken: 'yes' as const, prompt }; };
+  const byId = prompts.find((p) => p.id === m.id && !used.has(p));
+  if (byId) return take(byId);
+  const words = m.text.trim();
+  if (words === '') return { taken: 'unsure' };
+  // The CLI's row holds the hidden context first, then the words.
+  const same = prompts.filter((p) => !used.has(p) && (p.text.trim() === words || p.text.trim().endsWith(`\n\n${words}`)) && !owned(p.id));
+  const after = same.find((p) => p.ts >= m.at && p.ts > 0);
+  if (after) return take(after);
+  return { taken: same.some((p) => p.ts === 0) ? 'unsure' : 'no' };
 }
 
 const textOf = (parts: Message['parts']): string => parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
@@ -185,7 +204,8 @@ export class MessageRecords {
     this.d.giveBack(flight.sessionId, flight.rowId);
   }
 
-  private exists(messageId: string): boolean {
+  /** True when this id is already a message, a waiting row, or what a sent id became. */
+  exists(messageId: string): boolean {
     return this.d.db.prepare('SELECT 1 FROM messages WHERE id = @id UNION ALL SELECT 1 FROM outbox WHERE id = @id UNION ALL SELECT 1 FROM sent_ids WHERE message_id = @id LIMIT 1').get({ id: messageId }) !== undefined;
   }
 
@@ -219,12 +239,14 @@ export class MessageRecords {
   }
 
   /**
-   * Host start: rows a dead host left behind. For a `handed` one a stored message (by id, or the same words from that time, or in the CLI's
-   * own transcript) means it arrived. Anything else goes back to the person, and is only sent again by their Resume or (never handed) their
+   * Host start: rows a dead host left behind. For a `handed` one a stored message (by id, or the same words from that time) or a row of the CLI's
+   * own transcript written after it (see `promptTaken`) means it arrived. Anything else goes back to the person, and is only sent again by their Resume or (never handed) their
    * window's resend.
    */
-  async settleDead(transcript: (sessionId: string) => Promise<readonly Message[]>): Promise<void> {
+  async settleDead(transcript: (sessionId: string) => Promise<readonly SeenPrompt[] | null>): Promise<void> {
     this.prune();
+    const used = new Set<SeenPrompt>();
+    const reads = new Map<string, readonly SeenPrompt[]>();
     const rows = this.d.db.prepare("SELECT id, session_id AS s, text, created_at AS at, client_id AS c, state FROM outbox WHERE state IN ('accepted','handed') ORDER BY created_at, rowid").all() as Array<{ id: string; s: string; text: string; at: number; c: string | null; state: string }>;
     // Never handed over, so it cannot have arrived: no look-up by words, which could match an earlier message. Before any wait.
     for (const row of rows.filter((r) => r.state === 'accepted' && !this.flying.has(`${r.s}\n${r.c}`))) {
@@ -234,18 +256,22 @@ export class MessageRecords {
     for (const row of rows.filter((r) => r.state === 'handed')) {
       if (this.flying.has(`${row.s}\n${row.c}`)) continue;
       const finish = (messageId: string): void => { if (row.c) this.remember(row.s, row.c, messageId); this.drop(row.id); };
-      const same = (m: Message): boolean => m.role === 'user' && m.queued !== true && m.ts >= row.at - MESSAGE_RECORD.clockSlackMs && textOf(m.parts).trim() === row.text.trim();
+      const same = (m: Message): boolean => m.role === 'user' && m.queued !== true && m.ts >= row.at && textOf(m.parts).trim() === row.text.trim();
       const became = row.c ? (this.d.db.prepare('SELECT s.message_id AS id FROM sent_ids s JOIN messages m ON m.id = s.message_id WHERE s.session_id = ? AND s.client_id = ?').get(row.s, row.c) as { id: string } | undefined)?.id : undefined;
       if (became !== undefined) { this.drop(row.id); continue; }
       const stored = (this.d.db.prepare(`SELECT id, parts, ts FROM messages WHERE session_id = ? AND role = 'user' AND ts >= ? AND id NOT IN (SELECT message_id FROM sent_ids WHERE session_id = ?)
-        ORDER BY ts`).all(row.s, row.at - MESSAGE_RECORD.clockSlackMs, row.s) as Array<{ id: string; parts: string; ts: number }>)
+        ORDER BY ts`).all(row.s, row.at, row.s) as Array<{ id: string; parts: string; ts: number }>)
         .find((m) => { try { return same({ role: 'user', ts: m.ts, parts: JSON.parse(m.parts) as Message['parts'] } as Message); } catch { return false; } });
       if (stored) { finish(stored.id); continue; }
-      let read: readonly Message[] = [];
-      try { read = await transcript(row.s); } catch (err) { this.d.log(`session ${row.s}: transcript not readable for a message left in flight`, err); }
-      const found = read.find(same);
-      if (found) { finish(found.id); continue; }
-      this.giveUp({ sessionId: row.s, clientId: row.c ?? undefined, rowId: row.id, open: false }, SENDING.returned.restart);
+      // One read per chat, so one transcript row is never counted for two messages.
+      let read = reads.get(row.s);
+      if (!read) {
+        try { read = await transcript(row.s) ?? []; } catch (err) { this.d.log(`session ${row.s}: transcript not readable for a message left in flight`, err); read = []; }
+        reads.set(row.s, read);
+      }
+      const found = promptTaken(read, { id: row.id, text: row.text, at: row.at }, used, (id) => this.exists(id));
+      if (found.taken === 'yes') { finish(found.prompt.id); continue; }
+      this.giveUp({ sessionId: row.s, clientId: row.c ?? undefined, rowId: row.id, open: false }, found.taken === 'unsure' ? SENDING.returned.unsure : SENDING.returned.restart);
     }
   }
 

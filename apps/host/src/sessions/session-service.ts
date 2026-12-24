@@ -10,7 +10,7 @@ import { SIGN_IN_SWITCH, COPY_FAILURE, START_FAILURE, classifyStartFailure, copy
 import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
-import { MessageRecords } from './message-record.js';
+import { promptTaken, MessageRecords } from './message-record.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -26,7 +26,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { appendedRows, cliHasAccountSwitch, listClaudeSessions, loadClaudeHistory, realSessionFns, TRANSCRIPT_MARK_IDS, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { appendedRows, cliHasAccountSwitch, listClaudeSessions, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -1983,26 +1983,46 @@ export class SessionService {
   }
 
   /**
+   * ticket 1915: what the CLI's own record says it was given. Only Claude's rows carry an id and a time; other CLIs' rows carry neither
+   * (`ts` 0), so nothing is proven by them. Null = cannot be read.
+   */
+  private async seenPrompts(id: string): Promise<SeenPrompt[] | null> {
+    const session = this.get(id);
+    if (!session.providerSessionId) return null;
+    if (session.kind !== 'claude') {
+      const read = await this.transcriptMessages(id);
+      return read.available ? read.messages.filter((m) => m.role === 'user' && m.queued !== true)
+        .map((m) => ({ id: m.id, text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'), ts: 0 })) : null;
+    }
+    const dir = this.cwdFor(session);
+    const folder = findTranscriptDir(await this.claudeConfigDirs(session), dir, session.providerSessionId);
+    if (folder) return transcriptPrompts(transcriptFilePath(folder, dir, session.providerSessionId));
+    const rows = await (await this.transcriptFns(session)).getSessionMessages(session.providerSessionId, { dir });
+    return rows.flatMap((r) => seenPrompt(r) ?? []);
+  }
+
+  /**
    * Ticket 1382 (review K-6): a message the agent itself had queued when the app stopped may already have been read by it (the crash came
-   * before the app saw it). Before the restart note, its own saved transcript decides: the message is there (same words, at or after the
-   * time it was queued) = taken, dropped from the queue; the transcript is not readable or has no prompt at all = cannot tell, back to the
-   * message box (never a second send); otherwise it was not read and stays queued behind the note.
+   * before the app saw it). Before anything of it is sent, the agent's own record decides (`promptTaken`): read = it is kept in the chat as
+   * sent; not there = it stays queued; cannot tell = paused in the chat for the person. Never dropped, never sent twice.
    */
   private async checkAgentQueue(sessionId: string): Promise<void> {
     const mine = this.store.outboxQueued(sessionId).filter((e) => e.reason === RESTART_RESUME.agentQueueMark);
     if (mine.length === 0) return;
-    let read: { available: boolean; messages: Message[] } = { available: false, messages: [] };
-    try { read = await this.transcriptMessages(sessionId); } catch { /* unreadable: cannot tell */ }
-    const prompts = read.available ? read.messages.filter((m) => m.role === 'user' && m.queued !== true) : [];
+    let prompts: SeenPrompt[] | null = null;
+    try { prompts = await this.seenPrompts(sessionId); } catch { /* unreadable: cannot tell */ }
+    const used = new Set<SeenPrompt>();
     for (const e of mine) {
-      const words = e.text.trim();
-      const known = prompts.length > 0 && words !== '';
-      const taken = known && prompts.some((m) => m.ts >= e.createdAt - 1_000 && m.parts.some((p) => p.type === 'text' && p.text.includes(words)));
-      if (taken) {
-        if (this.store.outboxRemove(e.id)) this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+      // A record with no prompt at all cannot tell us anything.
+      const found = prompts?.length ? promptTaken(prompts, { id: e.id, text: e.text, at: e.createdAt }, used, (id) => this.records.exists(id) && id !== e.id).taken : 'unsure';
+      if (found === 'yes') {
+        const { queued: _q, queuedAs: _as, heldBy: _by, ...row } = this.queuedMessage(e);
+        if (!this.store.outboxRemove(e.id)) continue;
+        if (e.clientId) this.records.remember(sessionId, e.clientId, e.id);
+        this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+        this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...row, parts: row.parts.filter((p) => p.type !== 'notice'), delivered: true }) });
         this.deps.log(`session ${sessionId}: a queued message the agent already read is not sent again`);
-      } else if (!known) {
-        if (!this.store.outboxReturn(e.id, SENDING.returned.restart)) continue;
+      } else if (found === 'unsure' && this.store.outboxReturn(e.id, SENDING.returned.unsure)) {
         this.giveBack(sessionId, e.id);
       }
     }
@@ -4119,7 +4139,7 @@ export class SessionService {
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.apply(id, { type: 'hostStarted' });
     // ticket 1874: a message the dead host had not finished handing over is found in the chat, or goes back to the person.
-    this.deadSettled = this.records.settleDead(async (sessionId) => { const read = await this.transcriptMessages(sessionId); return read.available ? read.messages : []; })
+    this.deadSettled = this.records.settleDead((sessionId) => this.seenPrompts(sessionId))
       .catch((err: unknown) => { this.deps.log('messages left in flight were not settled', err); });
     // IDX-199: nothing runs yet, so whatever was still waiting for an agent never arrived: it pauses in the chat.
     // Ticket 1382: except for a chat that may carry on by itself: its queue waits behind the restart note and goes after it, in order.

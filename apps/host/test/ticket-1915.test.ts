@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PassingRetry, type PassingRetryDeps } from '../src/sessions/passing-retry.js';
+import { SENDING } from '@idx/protocol/config';
 import { pickStops } from '../src/sessions/chat-lifecycle.js';
+import { promptTaken } from '../src/sessions/message-record.js';
 import { makeSessionEnv, pausedMessages, type SessionEnv } from './session-env.js';
 
 // Ticket 1915: nothing lost, repeated or left stale when the engine or a turn fails.
@@ -85,5 +87,44 @@ describe('a promised carry-on', () => {
     next.failed('a', 'overloaded');
     next.stop('a');
     expect(kept).toBeUndefined();
+  });
+});
+
+describe('"already read" is decided by identity or by a later row, never by words alone', () => {
+  const at = 1_000_000;
+  const row = (id: string, text: string, ts: number) => ({ id, text, ts });
+  const ask = (prompts: ReturnType<typeof row>[], ...ids: string[]) => {
+    const used = new Set<ReturnType<typeof row>>();
+    const known = new Set(['sent-before']);
+    return ids.map((id) => promptTaken(prompts, { id, text: 'continue', at }, used, (x) => known.has(x)).taken);
+  };
+
+  it('the same word sent twice: one row answers one of them', () => {
+    expect(ask([row('other', 'continue', at + 5)], 'a', 'b')).toEqual(['yes', 'no']);
+    expect(ask([row('b', 'continue', at + 5)], 'b', 'a')).toEqual(['yes', 'no']);
+  });
+
+  it('sent once before the outage and queued once during it: the earlier row proves nothing', () => {
+    expect(ask([row('sent-before', 'continue', at + 1)], 'a')).toEqual(['no']);
+    expect(ask([row('typed-in-terminal', 'continue', at - 1)], 'a')).toEqual(['no']);
+    expect(ask([row('no-time', 'continue', 0)], 'a')).toEqual(['unsure']);
+  });
+
+  it('a true duplicate is kept in the chat as sent; one that cannot be proven stays, paused', async () => {
+    const rows: Array<Record<string, unknown>> = [];
+    env = makeSessionEnv({ holdPrefix: '!hold', claudeSessions: { getSessionMessages: async () => rows, getSessionInfo: async () => undefined } as never });
+    env.sessions.snapshots.beginTurn = () => undefined;
+    const s = await chat();
+    await env.sessions.send(s.id, { text: '!hold long job' });
+    const read = (await env.sessions.send(s.id, { text: 'continue' })).messageId;
+    const unsure = (await env.sessions.send(s.id, { text: 'yes' })).messageId;
+    rows.push({ type: 'user', uuid: read, message: { content: 'continue' } }, { type: 'user', uuid: 'x', message: { content: 'yes' } });
+    await env.sessions.stopAll();
+    env.sessions.settleOrphans();
+    const before = sent().length;
+    await (env.sessions as unknown as { checkAgentQueue(id: string): Promise<void> }).checkAgentQueue(s.id);
+    expect(env.sessions.messages(s.id).messages.find((m) => m.id === read)).toMatchObject({ delivered: true });
+    expect(pausedMessages(env.sessions, s.id)).toMatchObject([{ messages: [{ id: unsure, text: 'yes', reason: SENDING.returned.unsure }] }]);
+    expect(sent()).toHaveLength(before);
   });
 });
