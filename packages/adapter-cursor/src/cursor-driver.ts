@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { unreadablePictures } from '@idx/protocol'
 import { buildBundle } from '@idx/protocol/send-bundle'
-import { CURSOR_CLI, INTERRUPT, refusalMessage, safeModelId } from '@idx/protocol/config'
+import { ACP_TURN, CURSOR_CLI, INTERRUPT, refusalMessage, safeModelId } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -36,6 +36,8 @@ export interface CursorDeps {
   quietHintMs?: number | undefined
   /** Overrides `CURSOR_CLI.cancelGraceMs` in tests. */
   cancelGraceMs?: number | undefined
+  /** Overrides `ACP_TURN.settleWaitMs` in tests. */
+  settleWaitMs?: number | undefined
   /** The installed CLI's build id (host: from `--version`), shown in the hint on an unexplained failure. */
   cursorVersion?: (() => string | undefined) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -53,6 +55,8 @@ interface Turn {
   changes: FileChange[]
   text: string
   interrupted: boolean
+  /** The person's own Stop ended it (a redirect also interrupts, and writes no "Stopped" row). */
+  stopped?: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
@@ -97,6 +101,8 @@ export class CursorAcpDriver implements SessionDriver {
   #commands: CommandInfo[] = []
   #version = ''
   #turn: Turn | null = null
+  /** Settles when the last `session/prompt` is answered, also after the turn was ended here; null once it has. */
+  #inflight: Promise<void> | null = null
   #permissions = new Map<string, PendingPermission>()
   #plans = new Map<string, PendingPlan>()
   #questions = new Map<string, PendingQuestion>()
@@ -137,8 +143,17 @@ export class CursorAcpDriver implements SessionDriver {
     const conn = this.#require()
     if (this.#blocked !== undefined) throw new Error(this.#blocked)
     if (this.#turn) {
-      if (input.redirect === true) await this.interrupt()
+      if (input.redirect === true) await this.interrupt({ redirect: true })
       await this.#turn?.done
+    }
+    // A turn ended on this side (Stop, then the cancel grace ran out) may still be open on the CLI: wait for its answer first, or its
+    // late text lands in this reply.
+    if (this.#inflight) {
+      conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+      let t: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([this.#inflight, new Promise<void>((r) => { t = setTimeout(r, this.#d.settleWaitMs ?? ACP_TURN.settleWaitMs); t.unref?.() })])
+      if (t) clearTimeout(t)
+      this.#inflight = null
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
@@ -159,17 +174,19 @@ export class CursorAcpDriver implements SessionDriver {
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
+    const open: Promise<void> = conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
-    ).finally(finish)
+    ).finally(() => { if (this.#inflight === open) this.#inflight = null; finish() })
+    this.#inflight = open
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     if (!turn || !this.#conn) return
     turn.interrupted = true
+    if (opts?.redirect !== true) turn.stopped = true
     this.#cancelPending()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
     this.#armEnd(turn, this.#d.cancelGraceMs ?? CURSOR_CLI.cancelGraceMs, 'cancelled')
@@ -647,7 +664,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     // Cursor reports no token usage over ACP (re-tested on 2026.10.22: the prompt result and notifications carry a stopReason only), so there is no usage line.
     // `cursor-agent -p --output-format stream-json` does carry usage on its result line (fixtures/cursor-2026.10.22-print-usage.json); IDX does not drive that mode (IDX-496 docs/adapters/usage.md).
-    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (err === undefined && (turn.stopped === true || (!turn.interrupted && result?.stopReason === 'cancelled'))) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (err !== undefined) {
@@ -712,6 +729,7 @@ export class CursorAcpDriver implements SessionDriver {
   #teardown(): void {
     this.#conn = null
     this.#turn = null
+    this.#inflight = null
   }
 
   #require(): AcpConnection {
