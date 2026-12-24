@@ -40,7 +40,7 @@ const VERDICT: Drawn = { key: 'verdict', kind: 'verdict' };
 /** Room under the last row. */
 const PAD_END = SPACE.xl;
 /** The most of the screen's height the request's words and command take above the box before they scroll; the answers stay below. */
-const ASK_SHARE = 0.3;
+const ASK_SHARE = 0.36;
 
 /**
  * A result opens with his request just under the title row: this much of the room above it belongs to the row before (there only once the older rows have

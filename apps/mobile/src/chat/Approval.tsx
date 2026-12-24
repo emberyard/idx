@@ -315,7 +315,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   if (formOnMac) {
     body = <T style={muted} testID="form-on-mac">{P.formOnMac}</T>;
   } else if (qs.length > 0) {
-    body = <>{question.body}{question.actions}</>;
+    body = question.body;
+    footer = question.actions;
   } else if (isPlan) {
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
     const [left, right] = approvalButtons('plan');
@@ -324,14 +325,12 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         ? <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.approvePlan} disabled={off} onPress={() => answer('allow')} testID="approve-plan" style={s.grow} />
         : <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.keepPlanning} disabled={off} onPress={() => answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
     );
-    body = (
-      <>
-        {plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
-        <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
-          {planButton(left.action, left.emphasis)}
-          {planButton(right.action, right.emphasis)}
-        </AnswerRow>
-      </>
+    body = plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null;
+    footer = (
+      <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
+        {planButton(left.action, left.emphasis)}
+        {planButton(right.action, right.emphasis)}
+      </AnswerRow>
     );
   } else {
     const detail = p.description ?? requestDetail(p.input);
