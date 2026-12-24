@@ -1,0 +1,12 @@
+{
+  "headline": "Nothing runs, spends or alerts unasked",
+  "fixed": [
+    "Stop chat also ends a wait for a limit reset.",
+    "Chats in Run without asking or Auto now wait for a limit reset, then carry on. Choose Ask me first to turn this off.",
+    "A chat billed per use is carried on only when you press Continue.",
+    "An error the app is retrying no longer alerts you. One alert comes if it gives up.",
+    "A scheduled run uses the schedule's current agent, account and mode, and waits while its chat is busy.",
+    "Chats waiting for the same reset start a few at a time.",
+    "A chat open in its terminal uses less of the Mac."
+  ]
+}
