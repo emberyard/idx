@@ -92,12 +92,12 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   // The system field is gone with the page, so its words are too.
   useEffect(() => () => useApp.setState({ chatsQuery: '' }), []);
 
-  // Pinned first, then the latest. A helper, an archived chat and one put off for later are not for browsing.
+  // Pinned first, then the latest. A helper, an archived chat and one put off for later (unless it now waits for him) are not for browsing.
   const latest = useMemo(() => {
     const off = new Set(projects.filter((p) => p.archived).map((p) => p.id));
     const away = new Set(snoozes.map((z) => z.sessionId));
     return Object.values(sessions)
-      .filter((x) => !x.archived && x.kind !== 'shell' && !off.has(x.projectId) && !away.has(x.id) && !leadOf(x, sessions, links))
+      .filter((x) => !x.archived && x.kind !== 'shell' && !off.has(x.projectId) && (!away.has(x.id) || x.status === 'needs_you' || x.status === 'error') && !leadOf(x, sessions, links))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || activityOf(b) - activityOf(a) || a.id.localeCompare(b.id))
       .slice(0, PHONE_V2.recentMax).map((x) => x.id);
   }, [projects, sessions, snoozes, links]);
