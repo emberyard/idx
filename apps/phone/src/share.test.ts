@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { captureShare, stageDraft, takeShareDraft } from './share';
-import { enqueue, readOutbox, writeOutbox } from './outbox';
 
 describe('share into New chat', () => {
   it('keeps shared text once and drops the query', () => {
@@ -17,17 +16,5 @@ describe('share into New chat', () => {
     stageDraft('  ship the inbox  ');
     expect(takeShareDraft()).toBe('ship the inbox');
     expect(takeShareDraft()).toBe('');
-  });
-});
-
-describe('outbox', () => {
-  it('keeps a waiting message per chat and drops blanks', () => {
-    writeOutbox({});
-    const next = enqueue({}, 's1', '  ship it  ');
-    writeOutbox(next);
-    expect(readOutbox().s1).toEqual(['ship it']);
-    expect(enqueue(next, 's1', '   ')).toBe(next);
-    writeOutbox({});
-    expect(readOutbox()).toEqual({});
   });
 });

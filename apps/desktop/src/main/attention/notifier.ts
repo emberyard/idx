@@ -93,6 +93,9 @@ export class NotifyLimiter {
   }
 }
 
+/** Ticket 1916: a scheduled run that did not end well. `sessionId` null = no chat was made. */
+export interface ScheduledNotice { projectId: string; sessionId: string | null; title: string; body: string }
+
 /** IDX-1883: the host's one "finished" notice for a message the person sent. */
 export interface FinishedChat { sessionId: string; projectId: string; body: string }
 
@@ -212,6 +215,16 @@ export class AttentionNotifier {
       this.limiter.giveBack(gate, at);
       this.d.log('warn', `finished notify failed: ${String(err)}`);
     }
+  }
+
+  /** Ticket 1916: a scheduled run failed, was skipped or was cut off. The "something failed" switch and quiet hours apply. */
+  async scheduled(n: ScheduledNotice, openProject: (projectId: string) => void): Promise<void> {
+    const { prefs, allowed } = await this.rules();
+    if (!allowed('error', n.sessionId ?? '')) return;
+    const open = (): void => { if (n.sessionId) this.d.focusSession(n.projectId, n.sessionId); else openProject(n.projectId); };
+    try {
+      this.d.notify({ title: noticeTitle(this.d.projectName(n.projectId), n.title, this.d.appName), body: n.body }, open, [{ label: NOTIFY_ACTION.open, run: open }], { silent: !prefs.sound });
+    } catch (err) { this.d.log('warn', `schedule notify failed: ${String(err)}`); }
   }
 
   /** IDX-1883: a window changed what it shows or took focus: the notice of the chat in front goes. */

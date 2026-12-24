@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { attachmentErrorWords, putPhoneImage, type AttachmentPutCall } from '@idx/phone-core';
+import { attachmentErrorWords, putPhoneImage, toBase64, type AttachmentPutCall, type OutPicture } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 
@@ -11,7 +11,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 const C = PHONE_WEB.copy.composer;
 const A = PHONE_REMOTE.attachments;
 
-export type PhotoItem = { key: string; url: string; status: 'working' | 'ready' | 'error'; id?: string; error?: string };
+export type PhotoItem = { key: string; url: string; status: 'working' | 'ready' | 'error'; id?: string; error?: string; /** The picture itself, as a data address: it goes with its message. */ data?: string };
 export type PhotoPrepare = (file: Blob) => Promise<{ bytes: Uint8Array; url: string }>;
 
 /** The size a picture is brought to, or null when it already fits. */
@@ -59,7 +59,7 @@ export function usePhotos(o: { call: AttachmentPutCall; sessionId: string; prepa
     await Promise.all(take.map(async ({ f, key }) => {
       try {
         const prep = await (cfg.current.prepare ?? prepareFile)(f);
-        patch(key, { url: prep.url });
+        patch(key, { url: prep.url, data: `data:image/jpeg;base64,${toBase64(prep.bytes)}` });
         const r = await putPhoneImage(cfg.current.call, { sessionId: cfg.current.sessionId, bytes: prep.bytes });
         patch(key, { status: 'ready', id: r.id });
       } catch (e) {
@@ -69,9 +69,14 @@ export function usePhotos(o: { call: AttachmentPutCall; sessionId: string; prepa
   }, []);
   const remove = useCallback((key: string) => { setItems((cur) => cur.filter((i) => i.key !== key)); setNotice(null); }, []);
   const clear = useCallback(() => { setItems([]); setNotice(null); }, []);
+  /** Edit of a message that did not go: its pictures come back to the box. */
+  const putBack = useCallback((pictures: readonly OutPicture[]) => {
+    setItems((cur) => [...cur, ...pictures.map((p): PhotoItem => ({ key: `p${counter.current += 1}`, url: p.uri, data: p.uri, status: 'ready', ...(p.id ? { id: p.id } : {}) }))]);
+  }, []);
   return {
-    items, notice, add, remove, clear,
+    items, notice, add, remove, clear, putBack,
     ids: items.flatMap((i) => (i.status === 'ready' && i.id ? [i.id] : [])),
+    ready: items.flatMap((i): OutPicture[] => (i.status === 'ready' && i.id && i.data ? [{ uri: i.data, id: i.id }] : [])),
     busy: items.some((i) => i.status === 'working'),
     failed: items.find((i) => i.status === 'error')?.error ?? null,
   };

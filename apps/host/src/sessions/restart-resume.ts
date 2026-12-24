@@ -68,7 +68,7 @@ export interface AutoInput {
  * opt-in those two needed was an extra step the owner does not want. A per-project Off still wins.
  */
 export function mayAutoContinue({ settings, session }: AutoInput): boolean {
-  if (session.restartInterrupt?.was !== 'working') return false;
+  if (session.restartInterrupt?.was !== 'working' || session.restartInterrupt.endless) return false;
   return autoContinueOn(settings, session.projectId);
 }
 
@@ -144,7 +144,7 @@ export function restartAbility(s: Pick<Session, 'kind' | 'handoff'>, o: { antigr
 }
 
 /** IDX-1644: a helper or background job of a chat, kept so a restart can name what it cut off. Name and time only. */
-export interface CutTask { name: string; kind: 'helper' | 'job'; startedAt: number | null; /** 'running' = a detached job whose process survived; absent = it died with the restart. */ state?: 'running' }
+export interface CutTask { name: string; kind: 'helper' | 'job'; startedAt: number | null; /** A server or watcher that never finishes by itself. */ endless?: true; /** 'running' = a detached job whose process survived; absent = it died with the restart. */ state?: 'running' }
 
 export function parseCutTasks(raw: string | undefined): CutTask[] {
   if (!raw) return [];

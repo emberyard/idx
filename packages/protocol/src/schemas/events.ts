@@ -69,6 +69,8 @@ export const events = {
    * reply's first sentence, for the Mac's notice only (never sent to a phone). `tookMs` = since that message.
    */
   'chat.finished': z.object({ sessionId: Id, projectId: ProjectId, body: z.string(), tookMs: z.number().nonnegative() }),
+  /** Ticket 1916: a scheduled run did not end well (did not run, skipped, stopped, paused). `body` carries the reason, for the Mac only. */
+  'schedules.notice': z.object({ scheduleId: Id, projectId: ProjectId, sessionId: Id.nullable(), alert: z.enum(['failed', 'skipped', 'stopped', 'paused']), title: z.string(), body: z.string() }),
   /** IDX-1166: a chat's pull request or its checks changed (pushed by the host's poller; windows and phones never poll). */
   pr: PrEvent,
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */

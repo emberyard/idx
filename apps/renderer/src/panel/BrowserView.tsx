@@ -91,7 +91,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   useEffect(() => { if (loadedUrl) noteOpen('url', loadedUrl, projectId); }, [loadedUrl, projectId]);
   useEffect(() => setAddress(shownUrl), [shownUrl, active?.id]);
   const actions = useActions();
-  const servers = useDevServers(projectId);
   const [findOpen, setFindOpen] = useState(false);
   const [findNonce, setFindNonce] = useState(0);
   const [consoleOpen, setConsoleOpen] = useState(false);
@@ -308,6 +307,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const loading = !!active?.isLoading && !failure;
   const readable = (v: string): string => pathOfFileUrl(v) ?? v;
   const page = !!active && (active.url !== '' || !!failure);
+  // Only the start page lists the running servers, so only it asks for them.
+  const servers = useDevServers(!active || !page || otherKind ? projectId : '');
   const showNative = page && !popped && !failure && !otherKind;
   // ticket 1247: the Reports tab with no report in front is its list, the whole body (no address bar, no page).
   const reportsOnly = kind === 'reports' && !onlyTab && (!active || otherKind || !page);

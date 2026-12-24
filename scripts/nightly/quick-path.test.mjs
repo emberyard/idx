@@ -10,9 +10,21 @@ const expect = (v) => ({
   toEqual: (x) => assert.deepEqual(v, x),
   toMatch: (re) => assert.match(v, re),
 });
-import { DEBOUNCE_MS, MAX_WAIT_MS, classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
+import { DEBOUNCE_MS, MAX_WAIT_MS, classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach, STAGED_REBUILD_MS, waitsForStaged } from './quick-path.mjs';
 
 const T = 1_000_000_000_000;
+
+describe('a build already waiting to go in (ticket 1919)', () => {
+  const builtAt = new Date(T).toISOString();
+  it('is kept while Nightly is in use, for an hour', () => {
+    expect(waitsForStaged({ now: T + 60_000, stagedBuiltAt: builtAt, busy: true })).toBe(true);
+    expect(waitsForStaged({ now: T + STAGED_REBUILD_MS, stagedBuiltAt: builtAt, busy: true })).toBe(false);
+  });
+  it('never holds back a build that can go in now, or one with no build time', () => {
+    expect(waitsForStaged({ now: T + 60_000, stagedBuiltAt: builtAt, busy: false })).toBe(false);
+    expect(waitsForStaged({ now: T, stagedBuiltAt: undefined, busy: true })).toBe(false);
+  });
+});
 
 describe('decideBuild (debounce)', () => {
   it('waits while dev is still moving, and says how long', () => {

@@ -104,6 +104,8 @@ export interface BrowserDeps {
   onKey?(projectId: string, tabId: string, action: BrowserKeyAction): void;
   /** A tab closed (a popped-out tab's view window and host row must go with it). */
   onTabClosed?(projectId: string, tabId: string): void;
+  /** ticket 1919: false = no window has this project open, so its pages are let go sooner (`release`). */
+  isProjectOpen?(projectId: string): boolean;
   /** IDX-1899: a page in the file viewer opened a web link: the project's Browser comes up with it. */
   showBrowser?(projectId: string): void;
   /** Coalesces bursty emits (console spam); default runs at once. */
@@ -140,6 +142,9 @@ interface Tab {
   /** IDX-1360 (L3-4): the address the owner last loaded in this tab ('' = none), and whether a page has since moved the tab elsewhere. */
   ownerUrl: string;
   byPage: boolean;
+  /** ticket 1919: when the page was last on screen (or made), and when an agent last drove it. */
+  seenAt: number;
+  drivenAt: number;
 }
 interface Placement { windowId: string; rect: Rect }
 
@@ -181,7 +186,7 @@ export class BrowserManager {
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
     return {
       id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
-      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ownerUrl: '', byPage: false, ...s,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ownerUrl: '', byPage: false, seenAt: 0, drivenAt: 0, ...s,
     };
   }
 
@@ -408,7 +413,7 @@ export class BrowserManager {
         if (!t) return fail(PANES_DRIVE.copy.noTab);
         if (t.error?.kind === 'blocked') return fail(PANES_DRIVE.copy.blocked, { tabId: id, url: t.error.url });
         if (t.error?.kind === 'unsupported') return fail(PANES_DRIVE.copy.unsupported, { tabId: id, url: t.error.url });
-        const view = t.view ?? this.ensureView(t);
+        const view = this.drivenView(t);
         await this.settle(view);
         return this.told(req.id, t);
       }
@@ -416,7 +421,7 @@ export class BrowserManager {
       if (!t) return fail(PANES_DRIVE.copy.noTab);
       if (!t.view && t.url === '') return fail(PANES_DRIVE.copy.noPage);
       if (req.op === 'back' || req.op === 'forward' || req.op === 'reload') {
-        const view = this.ensureView(t);
+        const view = this.drivenView(t);
         if (req.op === 'back') { if (view.canGoBack()) view.goBack(); }
         else if (req.op === 'forward') { if (view.canGoForward()) view.goForward(); }
         else view.reload();
@@ -425,7 +430,7 @@ export class BrowserManager {
       }
       if ((req.op === 'click' || req.op === 'type') && !req.selector) return fail(PANES_DRIVE.copy.needSelector);
       if (req.op === 'type' && req.text === undefined) return fail(PANES_DRIVE.copy.needText);
-      const view = this.ensureView(t);
+      const view = this.drivenView(t);
       await this.settle(view);
       const script = req.op === 'read' ? readPageScript() : req.op === 'click' ? clickPageScript(req.selector!) : typePageScript(req.selector!, req.text ?? '');
       let raw: string;
@@ -437,6 +442,46 @@ export class BrowserManager {
     } catch {
       return fail(PANES_DRIVE.copy.noAnswer);
     }
+  }
+
+  /** The tab's live page, loading its address when it has none yet. */
+  private liveView(t: Tab): ViewHandle {
+    const view = this.ensureView(t);
+    if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url, t.byPage ? { byPage: true } : undefined); }
+    return view;
+  }
+
+  private drivenView(t: Tab): ViewHandle {
+    t.drivenAt = Date.now();
+    return this.liveView(t);
+  }
+
+  /**
+   * ticket 1919: a page nobody is looking at stops being a running process; the tab and its address stay, and it loads again when
+   * next shown. Lets go of pages of projects no window has open, of pages long off screen, and of the oldest beyond the cap.
+   * Never a page on screen or popped out, one with DevTools, or one an agent drove lately (its form and in-page state would go).
+   */
+  release(now = Date.now()): void {
+    const R = BROWSER.release;
+    const idle = [...this.tabs.values()]
+      .filter((t) => t.view && !this.attached.has(t.id) && !this.popped.has(t.id) && !t.devtools && !this.isViewer(t.id) && now - t.drivenAt >= R.agentHoldMs)
+      .sort((a, b) => a.seenAt - b.seenAt);
+    let over = idle.length - R.maxOffscreen;
+    const touched = new Set<string>();
+    for (const t of idle) {
+      const after = this.d.isProjectOpen?.(t.projectId) === false ? R.closedAfterMs : R.idleAfterMs;
+      if (over <= 0 && now - t.seenAt < after) continue;
+      over -= 1;
+      t.url = this.urlOf(t);
+      t.title = t.view!.title() || t.title;
+      t.view!.destroy();
+      t.view = null;
+      t.loaded = false;
+      t.find = null;
+      t.shown = null;
+      touched.add(t.projectId);
+    }
+    for (const projectId of touched) { this.emit(projectId); this.persist(); }
   }
 
   private tabFor(projectId: string, tabId?: string): Tab | undefined {
@@ -601,7 +646,12 @@ export class BrowserManager {
 
   onWindowClosed(windowId: string): void {
     for (const [pid, p] of [...this.placement]) if (p.windowId === windowId) this.placement.delete(pid);
-    for (const [tabId, w] of [...this.attached]) if (w === windowId) this.attached.delete(tabId); // window gone, views went with it
+    for (const [tabId, w] of [...this.attached]) {
+      if (w !== windowId) continue;
+      this.attached.delete(tabId); // window gone, views went with it
+      const t = this.tabs.get(tabId);
+      if (t) t.seenAt = Date.now();
+    }
     const projects = new Set<string>();
     for (const [tabId, p] of [...this.popped]) {
       if (p.windowId !== windowId) continue;
@@ -703,6 +753,7 @@ export class BrowserManager {
       },
     }, this.isViewer(t.id) && /\.pdf(#|$)/i.test(t.url) ? { pdf: true } : undefined);
     t.view = view;
+    t.seenAt = Date.now();
     if (t.zoom !== 1) view.setZoom(t.zoom);
     if (t.throttle !== 'none') view.setThrottle(t.throttle);
     t.scale = -1;
@@ -760,8 +811,7 @@ export class BrowserManager {
       const host = this.d.hostFor(where.windowId);
       const r = host ? clampViewRect(where.rect, host.contentSize(), this.d.topInset, host.zoomFactor()) : null;
       if (!host || !r) { this.detachTab(tabId); continue; }
-      const view = this.ensureView(t);
-      if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url, t.byPage ? { byPage: true } : undefined); } // a restored tab loads on first show
+      const view = this.liveView(t); // a restored (or let go) tab loads on first show
       const lay = tabLayout(r, t.device, t.devtools);
       if (t.scale !== lay.scale) { view.setDevice(t.device, lay.scale); t.scale = lay.scale; }
       if (this.attached.get(tabId) !== where.windowId) {
@@ -780,7 +830,7 @@ export class BrowserManager {
     const t = this.tabs.get(tabId);
     const host = this.d.hostFor(windowId);
     if (t?.view && host) host.detach(t.view);
-    if (t) t.shown = null;
+    if (t) { t.shown = null; t.seenAt = Date.now(); }
     this.attached.delete(tabId);
   }
 

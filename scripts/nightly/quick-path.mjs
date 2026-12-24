@@ -42,6 +42,18 @@ export function designatedRequirement(r) {
 export const DEBOUNCE_MS = 90_000;
 export const MAX_WAIT_MS = 10 * 60_000;
 
+// ticket 1919: while a built update cannot go in (Nightly is in use), a newer tip is built at most this often.
+export const STAGED_REBUILD_MS = 60 * 60_000;
+
+/**
+ * True when the schedule should leave things as they are: a build is already waiting, it cannot be installed, and it is recent.
+ * @param {{ now: number, stagedBuiltAt?: string | null, busy: boolean }} x
+ */
+export function waitsForStaged({ now, stagedBuiltAt, busy }) {
+  const builtAt = Date.parse(stagedBuiltAt ?? '');
+  return busy && Number.isFinite(builtAt) && now - builtAt < STAGED_REBUILD_MS;
+}
+
 /**
  * @param {{ now: number, tipAt: number, oldestUnbuiltAt?: number | null }} x  epoch ms
  * @returns {{ build: boolean, why: string, waitMs: number }}
