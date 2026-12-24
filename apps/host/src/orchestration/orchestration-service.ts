@@ -4,7 +4,7 @@ import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { LEAD, leadPath } from '@idx/protocol/config-lead';
-import { boardCounts, childState, ORCHESTRATION, quotaGate, workerPickOrder, type GateAccount } from '@idx/protocol/config-orchestration';
+import { boardCounts, childState, ORCHESTRATION, quotaGate, workerPickOrder, type GateAccount, type GateResult } from '@idx/protocol/config-orchestration';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { failedRun } from '@idx/protocol/supervisor';
 import type { EffortId, Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
@@ -22,7 +22,12 @@ interface Row {
 }
 
 /** IDX-1587 (hand-off): what a lead chose for one worker besides its task. `images` and `files` are stored files already checked by the caller. */
-interface ChildOpts { effort?: EffortId | undefined; mode?: string | undefined; images?: string[] | undefined; files?: string[] | undefined }
+interface ChildOpts { effort?: EffortId | undefined; mode?: string | undefined; images?: string[] | undefined; files?: string[] | undefined; /** The person already said to use an account near its limit. */ confirmed?: boolean | undefined }
+
+type Facts = { tokensIn?: number; tokensOut?: number; model?: string; steps?: number; failedRun?: number };
+
+/** What a worker's rows say about it. Kept until its chat moves again, so a board read does not parse hundreds of rows per worker. */
+interface Read { key: string; tokens: number | undefined; facts: Facts; lastLine: string }
 
 /** What the service needs from the rest of the host (injected, so tests need no real CLI). */
 export interface OrchestrationDeps {
@@ -91,6 +96,7 @@ export class OrchestrationService {
   private readonly lastStatus = new Map<string, SessionStatus>();
   private readonly settles = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly news: LeadNews | null;
+  private readonly reads = new Map<string, Read>();
 
   constructor(private readonly d: OrchestrationDeps) {
     this.news = d.tell ? new LeadNews({ ...d.tell, db: d.db, log: d.log }) : null;
@@ -172,13 +178,7 @@ export class OrchestrationService {
     if (!task) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.badTask);
     if (task.length > ORCHESTRATION.taskMax) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.tooLong(ORCHESTRATION.taskMax));
     // Quota gate: the asked-for account, else the CLI's first account of the main chat's. Asks only when a window is above its threshold.
-    const accounts = this.d.accounts().filter((a) => {
-      if (p.cli === 'acp' && p.profileId) {
-        const wanted = this.d.accounts().find((x) => x.id === p.profileId)?.config?.acpAgentId;
-        return a.provider === 'acp' && a.config?.acpAgentId === wanted;
-      }
-      return a.provider === p.cli || a.id === p.profileId;
-    });
+    const accounts = this.accountsFor(p.cli, p.profileId);
     // Ticket 1384: never a worker on an agent that is not installed here; the lead is told in one line and can pick another.
     if (p.cli !== 'acp' && this.d.agentOff?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentOff((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
     if (p.cli !== 'acp' && this.d.agentGone?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentGone((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
@@ -192,9 +192,7 @@ export class OrchestrationService {
     if (gate.ok && !gate.switchedFrom && usual !== undefined && usual !== gate.profileId && !workerPickOrder(free).some((a) => a.id === usual)) gate = { ...gate, switchedFrom: usual };
     const label = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
     if (!gate.ok) {
-      const message = gate.reason === 'metered'
-        ? ORCHESTRATION.copy.meteredAsk(label(gate.profileId))
-        : ORCHESTRATION.copy.quotaAsk(label(gate.profileId), ORCHESTRATION.copy.quotaWindow[gate.window ?? ''] ?? gate.window ?? '', gate.percent ?? 0);
+      const message = this.quotaMessage(accounts, gate);
       return { status: 'ask', reason: gate.reason, profileId: gate.profileId, message, ...(gate.window ? { window: gate.window } : {}), ...(gate.percent !== undefined ? { percent: gate.percent } : {}) };
     }
     const id = randomUUID();
@@ -203,7 +201,7 @@ export class OrchestrationService {
       .run(id, p.mainId, task, p.cli, gate.profileId, p.model ?? null, note, this.d.now());
     // IDX-1587: the work item the worker was asked to join, read when its chat exists (a queued worker starts later).
     if (p.itemId) this.d.db.prepare('INSERT OR REPLACE INTO orch_child_items (child_id, work_item_id) VALUES (?, ?)').run(id, p.itemId);
-    const opts: ChildOpts = { ...(p.effort ? { effort: p.effort } : {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.images?.length ? { images: p.images } : {}), ...(p.files?.length ? { files: p.files } : {}) };
+    const opts: ChildOpts = { ...(p.confirmQuota ? { confirmed: true } : {}), ...(p.effort ? { effort: p.effort } : {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.images?.length ? { images: p.images } : {}), ...(p.files?.length ? { files: p.files } : {}) };
     if (Object.keys(opts).length > 0) this.d.db.prepare('INSERT OR REPLACE INTO orch_child_opts (child_id, json) VALUES (?, ?)').run(id, JSON.stringify(opts));
     await this.pump();
     const row = this.byId(id);
@@ -212,6 +210,21 @@ export class OrchestrationService {
     const place = queuedAll.findIndex((q) => q.child_id === id);
     const out = this.toRow(row, this.d.now(), place >= 0 ? place : undefined);
     return { status: out.state === 'queued' ? 'queued' : 'started', row: out };
+  }
+
+  /** The accounts a worker on this agent may use. */
+  private accountsFor(cli: string, profileId: string | undefined): GateAccount[] {
+    const all = this.d.accounts();
+    if (cli !== 'acp' || !profileId) return all.filter((a) => a.provider === cli || a.id === profileId);
+    const agent = all.find((x) => x.id === profileId)?.config?.acpAgentId;
+    return all.filter((a) => a.provider === 'acp' && a.config?.acpAgentId === agent);
+  }
+
+  private quotaMessage(accounts: readonly GateAccount[], gate: Extract<GateResult, { ok: false }>): string {
+    const label = accounts.find((a) => a.id === gate.profileId)?.label ?? gate.profileId;
+    return gate.reason === 'metered'
+      ? ORCHESTRATION.copy.meteredAsk(label)
+      : ORCHESTRATION.copy.quotaAsk(label, ORCHESTRATION.copy.quotaWindow[gate.window ?? ''] ?? gate.window ?? '', gate.percent ?? 0);
   }
 
   /** ticket 1919: the machine-wide rule; absent (tests) = room. */
@@ -261,11 +274,20 @@ export class OrchestrationService {
   private async start(r: Row): Promise<void> {
     const main = this.d.session(r.main_id);
     if (!main || main.archived) { this.finishRow(r, { outcome: 'failed', text: '', filesChanged: 0, error: ORCHESTRATION.errors.noMain, finishedAt: this.d.now() }); return; }
+    const opts = this.optsOf(r.child_id);
+    // A queued worker may start hours later: its account is asked again. A billed one was already allowed when it was queued.
+    const accounts = this.accountsFor(r.cli, r.profile_id);
+    const gate = quotaGate(accounts, r.profile_id, { allowMetered: true, confirmed: opts.confirmed === true });
+    if (!gate.ok) { this.finishRow(r, { outcome: 'failed', text: '', filesChanged: 0, error: this.quotaMessage(accounts, gate), finishedAt: this.d.now() }); return; }
+    if (gate.profileId !== r.profile_id) {
+      const name = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
+      r = { ...r, profile_id: gate.profileId, note: ORCHESTRATION.copy.quotaSwitched(name(r.profile_id), name(gate.profileId)) };
+      this.d.db.prepare('UPDATE orch_children SET profile_id = ?, note = ? WHERE child_id = ?').run(r.profile_id, r.note, r.child_id);
+    }
     // A reserved slot (so two passes never start the same row): the chat id is filled in below.
     this.d.db.prepare('UPDATE orch_children SET started_at = ? WHERE child_id = ?').run(this.d.now(), r.child_id);
     this.starting.add(r.child_id);
     try {
-      const opts = this.optsOf(r.child_id);
       const mainMode = main.permissionMode ?? 'ask';
       const child = await this.d.createChild({
         projectId: main.projectId, kind: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}),
@@ -307,7 +329,10 @@ export class OrchestrationService {
     if (r.finished_at !== null || r.stopped === 1) return;
     this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(this.d.now(), childId);
     this.forgetNews(childId);
-    if (r.session_id) { try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop ${childId}: ${(e as Error).message}`); } }
+    if (r.session_id) {
+      try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop ${childId}: ${(e as Error).message}`); }
+      await this.keepStopped(r);
+    }
     this.d.changed(r.main_id);
     await this.pump();
   }
@@ -319,9 +344,23 @@ export class OrchestrationService {
     for (const r of rows) {
       this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(now, r.child_id);
       this.forgetNews(r.child_id);
-      if (r.session_id) { try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop all ${r.child_id}: ${(e as Error).message}`); } }
+      if (r.session_id) {
+        try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop all ${r.child_id}: ${(e as Error).message}`); }
+        await this.keepStopped(r);
+      }
     }
     if (rows.length > 0) this.d.changed(mainId);
+  }
+
+  /** A stopped worker keeps what it had done: its copy is saved to its branch and the card offers it. The lead is not messaged. */
+  private async keepStopped(r: Row): Promise<void> {
+    let result = this.resultFor(r, 'stopped');
+    try {
+      const info = await this.d.work?.seal(r.session_id!, this.d.work.leadFolder(r.main_id));
+      if (info) result = { ...result, filesChanged: info.files.length, branch: info.branch, folder: info.folder, base: info.base, files: info.files.slice(0, 500) };
+    } catch (e) { this.d.log(`orchestration: could not save ${r.child_id}'s work: ${(e as Error).message}`); }
+    const fresh = this.byId(r.child_id);
+    if (fresh?.stopped === 1) this.finishRow(fresh, result, false); // else it was given a new message meanwhile
   }
 
   /** The person stopped or archived the lead: workers still waiting for a slot never start. Running ones are left to work. */
@@ -351,11 +390,15 @@ export class OrchestrationService {
   }
 
   /** A note for a worker that has a chat. A queued worker has not started. */
-  async note(childId: string, text: string, attach?: { images?: string[] | undefined; files?: string[] | undefined }): Promise<void> {
+  async note(childId: string, text: string, attach?: { images?: string[] | undefined; files?: string[] | undefined }, byLead = false): Promise<void> {
     const r = this.byId(childId);
     if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
     const body = text.trim();
     if (!r.session_id || !body) throw new RpcError(RpcErrorCode.Conflict, LEAD.notStarted);
+    // A lead's note that would wake a finished worker takes a slot like a new one. The person's own note never waits.
+    if (byLead && r.finished_at !== null && (this.running() >= ORCHESTRATION.machineMax || this.running(r.main_id) >= this.d.lab().cap || this.noRoom())) {
+      throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.noRoomToWake);
+    }
     await this.d.send(r.session_id, attach?.files?.length ? `${body}\n\n${mentionsText(attach.files)}` : body, attach?.images?.length ? attach.images : undefined);
     this.d.changed(r.main_id);
   }
@@ -525,31 +568,30 @@ export class OrchestrationService {
     } catch (e) { this.d.log(`orchestration: card failed: ${(e as Error).message}`); }
   }
 
-  private lastLine(r: Row): string {
-    if (!r.session_id) return '';
-    const rows = this.d.recent(r.session_id, ORCHESTRATION.scan.lastLine);
+  private lastLine(rows: readonly Message[]): string {
     const m = [...rows].reverse().find((x) => x.role === 'assistant' && textOf(x) !== '');
     return m ? clip(oneLine(textOf(m)), ORCHESTRATION.lastLineChars) : '';
   }
 
-  /** IDX-1574: what the worker's own rows say about it: tokens in and out, the model that answered, steps taken and the failed run at the end of the turn. Reported or absent, never guessed. */
-  private factsOf(r: Row): { tokensIn?: number; tokensOut?: number; model?: string; steps?: number; failedRun?: number } {
-    if (!r.session_id) return {};
+  /** IDX-1574: what the worker's own rows say about it: tokens, the model that answered, steps taken, the failed run at the end of the turn and its last line. Reported or absent, never guessed. */
+  private readOf(r: Row, s: Session | undefined): Read {
+    if (!r.session_id) return { key: '', tokens: undefined, facts: {}, lastLine: '' };
+    const key = s ? `${r.session_id}:${s.status}:${s.lastEventAt}:${r.finished_at}` : '';
+    const held = this.reads.get(r.child_id);
+    if (key && held?.key === key) return held;
     const rows = this.d.recent(r.session_id, ORCHESTRATION.scan.tokens);
-    let tin = 0; let tout = 0; let model: string | undefined; let steps = 0;
+    let sum = 0; let tin = 0; let tout = 0; let model: string | undefined; let steps = 0;
     for (const m of rows) for (const p of m.parts) {
-      if (p.type === 'usage') { tin += p.inputTokens; tout += p.outputTokens; if (p.model) model = p.model; }
+      if (p.type === 'usage') { sum += Math.max(0, p.totalTokens); tin += p.inputTokens; tout += p.outputTokens; if (p.model) model = p.model; }
       else if (p.type === 'tool_use') steps += 1;
     }
     const run = failedRun(rows).run;
-    return { ...(tin > 0 ? { tokensIn: tin } : {}), ...(tout > 0 ? { tokensOut: tout } : {}), ...(model ? { model } : {}), ...(steps > 0 ? { steps } : {}), ...(run > 0 ? { failedRun: run } : {}) };
-  }
-
-  private tokensOf(r: Row): number | undefined {
-    if (!r.session_id) return undefined;
-    let sum = 0;
-    for (const m of this.d.recent(r.session_id, ORCHESTRATION.scan.tokens)) for (const p of m.parts) if (p.type === 'usage' && p.totalTokens > 0) sum += p.totalTokens;
-    return sum > 0 ? sum : undefined;
+    const read: Read = {
+      key, tokens: sum > 0 ? sum : undefined, lastLine: this.lastLine(rows.slice(-ORCHESTRATION.scan.lastLine)),
+      facts: { ...(tin > 0 ? { tokensIn: tin } : {}), ...(tout > 0 ? { tokensOut: tout } : {}), ...(model ? { model } : {}), ...(steps > 0 ? { steps } : {}), ...(run > 0 ? { failedRun: run } : {}) },
+    };
+    if (key) this.reads.set(r.child_id, read);
+    return read;
   }
 
   private toRow(r: Row, now: number, ahead?: number): OrchRow {
@@ -560,8 +602,7 @@ export class OrchestrationService {
       finished: r.finished_at !== null ? (result?.outcome ?? 'done') : null,
       status: s?.status ?? null, lastEventAt: s?.lastEventAt ?? r.started_at ?? r.created_at, now,
     });
-    const tokens = this.tokensOf(r);
-    const facts = this.factsOf(r);
+    const { tokens, facts, lastLine } = this.readOf(r, s);
     const folderLine = r.session_id && this.d.work?.inProjectFolder?.(r.session_id) ? WORKTREE_TASK.copy.inProjectFolder : '';
     const doing = (state === 'working' || state === 'needs_you' || state === 'stuck') && r.session_id
       ? (folderLine || s?.activity?.step || activityOf(this.d.recent(r.session_id, ORCHESTRATION.scan.lastLine)))
@@ -569,7 +610,7 @@ export class OrchestrationService {
     return {
       childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: facts.model ?? r.model,
       state, createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at,
-      lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / ORCHESTRATION.minuteMs)) : this.lastLine(r) || (result?.error ?? ''),
+      lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / ORCHESTRATION.minuteMs)) : lastLine || (result?.error ?? ''),
       ...(ahead !== undefined ? { ahead } : {}),
       ...(ahead !== undefined && this.running(r.main_id) < this.d.lab().cap && this.noRoom() ? { waitingRoom: true } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
       ...(doing ? { doing } : {}),
