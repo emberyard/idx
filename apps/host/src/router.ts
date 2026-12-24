@@ -803,7 +803,7 @@ export function registerCoreHandlers(
   server.handle('passingRetry.list', () => s.sessions.passing.list());
   server.handle('passingRetry.cancel', (p) => { s.sessions.passing.drop(p.sessionId); return ok; });
   server.handle('session.interrupt', async (p) => {
-    await s.sessions.interrupt(p.id, p.redirect === true);
+    await s.sessions.interrupt(p.id, p.redirect === true, p.everything !== true);
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
@@ -928,7 +928,7 @@ export function registerCoreHandlers(
   server.handle('attention.markUnread', (p) => { s.markUnread?.(p.sessionId); return ok; });
   server.handle('attention.dismiss', (p) => {
     s.attention.dismiss(p.sessionId);
-    s.sessions.passing.drop(p.sessionId); // IDX-1899: the person dealt with the error
+    s.sessions.dismissed(p.sessionId);
     return ok;
   });
 

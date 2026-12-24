@@ -2778,6 +2778,10 @@ export const STOPPED_ASK = {
     railApproval: '',
     railPlan: 'Stopped · plan waiting',
     railOpen: 'Open to resume and answer',
+    /** ticket 1921: a coordinator's "Send / Don't send" card whose note was lost with the last run of the app. */
+    hostAskLost: { title: 'The note was not sent', detail: 'The app restarted before this was answered. Ask the chat to send it again.' },
+    /** ticket 1921: the words typed on a card could not be handed to the agent; they are shown under this title. */
+    noteLost: 'Your note did not reach the agent',
   },
   /** The next-message wording (plain, so the agent has the context it lost). */
   text: {
@@ -2789,6 +2793,7 @@ export const STOPPED_ASK = {
     toolAllowed: 'I allow it, go ahead.',
     toolDenied: 'I do not allow it.',
     because: (reason: string) => ` My reason: ${reason}`,
+    stillWaiting: (asked: readonly string[]) => `Also waiting when the chat stopped, and not answered yet: ${asked.join('; ')}`,
     form: (server: string, verdict: string) => `Re: the input ${server} asked for — ${verdict}`,
   },
 } as const;
@@ -6256,7 +6261,7 @@ export const SCHEDULED_WORK = {
   /** Prompt text shown per row; the full text is the hover title. */
   promptChars: 120,
   /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
-  watch: { lookbackMs: 24 * 60 * 60 * 1000 },
+  watch: { lookbackMs: 24 * 60 * 60 * 1000, /** ticket 1921: per chat, the ended jobs already raised. */ ledgerPrefix: 'watchRaised:' },
   copy: {
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
@@ -7702,6 +7707,10 @@ export const FINISH_NOTICE = {
    */
   maxJobHoldMs: 30 * 60_000,
   maxHelperHoldMs: 2 * 60 * 60_000,
+  /** ticket 1921: a notice owed across an error or a restart waits this long for the chat to work again, then is dropped. */
+  maxOwedMs: 24 * 60 * 60_000,
+  /** The settings row that keeps what is owed across a restart. */
+  owedKey: 'finish.owed',
   /** The notice's body: the reply's first sentence, cut here. */
   bodyMax: 160,
   fallbackBody: 'Finished',
@@ -7736,6 +7745,12 @@ export const ATTENTION = {
   reportMax: 500,
   /** Settings ▸ Notifications ▸ On this Mac (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
+    /** ticket 1921: one notice for what the burst limit held back. */
+    summary: (finished: number, need: number): string => {
+      if (finished === 0) return `${need === 1 ? '1 more chat needs' : `${need} more chats need`} you`;
+      const done = finished === 1 ? '1 chat finished' : `${finished} chats finished`;
+      return need === 0 ? done : `${done}, ${need === 1 ? '1 needs you' : `${need} need you`}`;
+    },
     settingLabel: 'Notify when a chat needs me',
     settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
     finishedLabel: 'Notify when a chat finishes',
@@ -12408,6 +12423,8 @@ export const WORKING_WATCHDOG = {
   redirectGraceMs: 5000,
   /** The note in the host log. */
   logNote: 'was Working with nothing running a reply; set to idle',
+  /** ticket 1921: the row and the error of a turn whose end was lost with no finished reply. */
+  cutOff: 'The reply was cut off',
 } as const;
 
 export const INTERRUPT = {

@@ -131,7 +131,7 @@ export class AttentionService {
     const derived = attentionKindFor(session.status, hasPendingPermission);
     // A driver-reported error always needs the user, even on an otherwise idle session.
     const kind = reported === 'error' ? 'error' : derived === null ? null : (reported ?? derived);
-    const current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(session.id) as AttentionRow | undefined;
+    let current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(session.id) as AttentionRow | undefined;
     // IDX-403: a failed background job's item is not derived from the status, so it holds against re-syncs and a request replaces it...
     // IDX-686: ...until a later turn runs and ends well (a user send or the agent going on), which clears it; the failure stays in the transcript.
     const job = this.jobErrors.get(session.id);
@@ -140,10 +140,16 @@ export class AttentionService {
         if (!job.workingAtRaise) job.turnSeen = true;
         return;
       }
-      job.workingAtRaise = false;
-      const turnEndedWell = job.turnSeen && reported !== 'error' && (session.status === 'done' || session.status === 'idle');
-      if (kind !== 'permission' && kind !== 'question' && !turnEndedWell) return;
-      this.forgetJob(session.id);
+      // ticket 1921: a later turn (or the one the job failed during) that fails is the news now: a new item, without the job's line.
+      if (session.status === 'error' && (job.turnSeen || job.workingAtRaise)) {
+        this.remove(session.id);
+        current = undefined;
+      } else {
+        job.workingAtRaise = false;
+        const turnEndedWell = job.turnSeen && reported !== 'error' && (session.status === 'done' || session.status === 'idle');
+        if (kind !== 'permission' && kind !== 'question' && !turnEndedWell) return;
+        this.forgetJob(session.id);
+      }
     }
     if (kind === null) {
       if (current?.kind === 'done' && session.status !== 'working' && this.marks().has(session.id)) return; // ticket 1879

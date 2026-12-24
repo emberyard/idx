@@ -9,8 +9,10 @@ import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
 import { askerOf, requestTitle } from './requestTitle';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { AnsweredNotice, CommandWell, RiskPill, ToolActions, answerUnsent, answeredElsewhere, answerWord, clearAnswerUnsent, riskFor, settleAnswerFailure, shownApproval, useAllowVersion } from './Approve';
 import { ago } from './ui';
+import type { Answer } from '../unsent';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -18,9 +20,6 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 export { RiskPill };
 
 const A = PHONE_REMOTE.app;
-
-type Answer = { decision: PermissionDecision; answers?: Record<string, string | string[]>; message?: string };
-
 
 /**
  * IDX-624 / IDX-922: a request waiting on the person, answered from the phone. Questions (pick an option or type another answer), a
@@ -48,14 +47,14 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: a.decision, ...(a.answers ? { answers: a.answers } : {}), ...(a.message ? { message: a.message } : {}) });
       clearAnswerUnsent(p.id);
     } catch (e) {
-      setError(settleAnswerFailure(e, p.id, a.decision));
+      setError(settleAnswerFailure(e, p.id, a));
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
     }
   };
 
-  const AnswerState = () => (elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? <div role="alert" data-testid="answer-unsent"><p className="error-text">{PHONE_WEB.copy.approval.unsentFor(answerWord(missed))}</p><div className="actions actions-row"><Button variant="primary" data-testid="answer-retry" disabled={busy} onClick={() => void answer({ decision: missed })}>{PHONE_WEB.copy.approval.unsentRetry}</Button><Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{PHONE_WEB.copy.approval.changeAnswer}</Button></div></div> : error ? <p className="error-text" role="alert">{error}</p> : null);
+  const AnswerState = () => (elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? <div role="alert" data-testid="answer-unsent"><p className="error-text">{PHONE_WEB.copy.approval.unsentFor(answerWord(missed.decision))}</p><div className="actions actions-row"><Button variant="primary" data-testid="answer-retry" disabled={busy} onClick={() => void answer(missed)}>{PHONE_WEB.copy.approval.unsentRetry}</Button><Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{PHONE_WEB.copy.approval.changeAnswer}</Button></div></div> : error ? <p className="error-text" role="alert">{error}</p> : null);
   // Ticket 1818: every hook runs before the first early return, so a request that changes shape while mounted cannot change the hook order.
   const projectPath = usePhone((s) => {
     const projectId = s.sessions[sessionId]?.projectId;
@@ -68,7 +67,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     return () => clearInterval(t);
   }, []);
   const title = requestTitle(p);
-  const asker = askerOf(usePhone((s) => s.sessions[sessionId]));
+  const asker = APPROVAL_CARD.copy.asker(askerOf(usePhone((s) => s.sessions[sessionId])), p.worker);
   const detail = p.description ?? requestDetail(p.input);
 
   if (p.elicitation) {
@@ -116,6 +115,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
                   </RowButton>
                 ))}
               </div>
+              {q.options.filter((o) => o.preview && (picks[i] ?? []).includes(o.label)).map((o) => <pre key={o.label} className="cmd-text" aria-label={APPROVAL_CARD.copy.previewLabel(o.label)}>{o.preview}</pre>)}
               <Input aria-label={A.otherAnswer} placeholder={A.otherAnswer} value={other[i] ?? ''}
                 onChange={(e) => {
                   const v = e.target.value;

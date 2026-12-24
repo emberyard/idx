@@ -87,6 +87,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => ({ id: t.id, ...(t.launch ? { launch: t.launch } : {}), ...(t.inChat ? { inChat: true } : {}) }))])) } : {}),
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
+    ...(l.otherView ? { otherView: true } : {}),
     ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
     ...(l.chatHistory ? { chatHistory: l.chatHistory } : {}),
     ...(l.dedicatedProjectId ? { dedicatedProjectId: l.dedicatedProjectId } : {}),
