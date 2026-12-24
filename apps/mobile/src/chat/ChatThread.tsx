@@ -9,7 +9,6 @@ import type { ChatLoad } from '../chatLoad';
 import { draftOf, setDraft } from '../drafts';
 import { decisionScroll } from '../screens/decisionScroll';
 import { sendMessage, useOutgoing } from '../sender';
-import { usePr } from '../ship';
 import { useApp } from '../store';
 import { HIT, MAX_SCALE, SPACE, TYPE } from '../theme';
 import { reportMeasure } from '../truncation';
@@ -18,7 +17,7 @@ import { s } from '../ui';
 import { Approval } from './Approval';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
-import { hasVerdict, Verdict } from './Verdict';
+import { Verdict } from './Verdict';
 import { WalkBar } from './WalkBar';
 
 const C = PHONE_CHAT;
@@ -110,12 +109,13 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   const streaming = chat?.streaming ?? NO_STREAMS;
   const items = useMemo(() => threadItems(messages, cards, [], false), [messages, cards]);
   const before = useRef<ReadonlyMap<string, ChatRow>>(new Map());
+  const asks = first !== undefined;
   const { rows, live } = useMemo(() => {
     const partial = new Set(messages.flatMap((m) => (m.partial ? [m.id] : [])));
-    const next = chatRows(items, { streams: Object.entries(streaming).map(([key, text]) => ({ id: key, text })), partial, working, prev: before.current });
+    const next = chatRows(items, { streams: Object.entries(streaming).map(([key, text]) => ({ id: key, text })), partial, working, asks, prev: before.current });
     before.current = new Map(next.rows.map((r) => [r.key, r]));
     return next;
-  }, [items, messages, streaming, working]);
+  }, [items, messages, streaming, working, asks]);
 
   // A message of mine whose row has arrived is that row now.
   const arrived = useMemo(() => new Set(messages.flatMap((m) => (m.clientId ? [m.clientId] : []))), [messages]);
@@ -477,14 +477,11 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     </View>
   );
 
-  // The verdict card stands where the small "Claude  Opus 5.5" line would: the title row says who answers.
-  const { pr } = usePr(id);
   const beforeAsk = rows[askAt - 1]?.key;
-  const underCard = still && hasVerdict(verdict, pr !== null) ? drawn[askAt + 2]?.key : undefined;
   const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} />
     : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
     : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>
-    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} noName={item.key === underCard} />), [id, conn, verdict, asResult, askKey, beforeAsk, underCard]);
+    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, asResult, askKey, beforeAsk]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} asking={keyboardUp || (gone && landed)} onReview={review} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;

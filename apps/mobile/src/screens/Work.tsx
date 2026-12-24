@@ -500,7 +500,7 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
   const first = parts[0]?.id;
   const heading = (part: Part) => (
     <View style={[st.sectionHead, part.id === first ? null : st.sectionNext]} testID={`work-${part.id}`}>
-      <T style={[TYPE.section, s.grow, { color: part.id === 'needs' ? c['attn-text'] : c['ink-2'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
+      <T style={[TYPE.section, st.sectionTitle, { color: part.id === 'needs' ? c['attn-text'] : c['ink-2'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
         {part.title}<T style={[TYPE.section, TYPE.num, { color: c['ink-3'] }]}>{`  ${part.count}`}</T>
       </T>
       {part.id === 'needs' ? <AllowAll ids={part.shown} online={online} /> : null}
@@ -572,7 +572,7 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
       <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="automatic"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top} ListFooterComponent={foot}
-        contentContainerStyle={[st.list, firstRun ? st.listCentre : null, { paddingBottom: listEnd }]}
+        contentContainerStyle={[st.list, firstRun ? st.listFirst : null, { paddingBottom: listEnd }]}
         // Nothing moves under his finger: news is taken in once it has left the list.
         onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={hold} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
         onScroll={onScroll} scrollEventThrottle={32} {...(down ? { maintainVisibleContentPosition: KEEP_PLACE } : {})}
@@ -647,14 +647,16 @@ const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: BAR_H, borderRadius: RADIUS.composer, borderWidth: HAIRLINE, paddingRight: SPACE.xs },
   barPress: { flex: 1, minHeight: BAR_H, justifyContent: 'center', paddingLeft: SPACE.lg + SPACE.xs },
   mic: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
-  /** The first-run welcome sits in the middle of the page. */
-  listCentre: { justifyContent: 'center' },
+  /** The first-run welcome, a clear step under the title. Not centred: the system counts the title's own room in the list's height, and the middle of that is too low. */
+  listFirst: { flexGrow: 0, paddingTop: SPACE.xxl * 3 },
   searchRow: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   filtered: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
   list: { flexGrow: 1 },
   calm: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },
   quiet: { marginHorizontal: SPACE.lg, marginTop: SPACE.md },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },
+  /** At the largest text the action takes a line of its own; the title is never squeezed. */
+  sectionTitle: { flexGrow: 1, flexShrink: 0 },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },
   sectionNext: { marginTop: SPACE.md },
   day: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.xs },
   more: { paddingHorizontal: SPACE.lg },

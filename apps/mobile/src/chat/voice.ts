@@ -246,7 +246,8 @@ export function useVoiceNote(o: {
       if (said) { wrote(said, 'phone', notReady); return; }
     }
     if (said) { wrote(said, 'phone'); return; }
-    if (!long) { setSt(IDLE); return; }
+    // It never began (another app holds the microphone, no input): said, or a tap on the mic looks like it does nothing.
+    if (!long) { setSt(code && code !== 'aborted' && code !== 'no-speech' ? { ...IDLE, phase: 'error', error: E.failed } : IDLE); return; }
     if (!bytes) { setSt((s) => ({ ...s, phase: 'error', holding: false, error: E.noSpeech, canRetry: false })); return; }
     // Nothing was written down on the iPhone: let the Mac try the same recording.
     last.current = { bytes, durationMs };

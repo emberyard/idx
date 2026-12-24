@@ -360,15 +360,15 @@ const NO_CHIPS: never[] = [];
 const st = StyleSheet.create({
   /** The projects sit right above the line and the box, under the thumb. */
   page: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: SPACE.md, paddingBottom: SPACE.xs },
-  project: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingHorizontal: SPACE.xl },
+  project: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingHorizontal: SPACE.lg },
   /** Where the chat puts his first message, so nothing jumps when the chat takes this page's place. */
   thread: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xl + SPACE.xs, gap: SPACE.md },
   sent: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: SPACE.xs },
   picture: { width: HIT * 3, height: HIT * 3, borderRadius: RADIUS.card },
-  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl },
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
   wrap: { flexWrap: 'wrap' },
   word: { minHeight: HIT, justifyContent: 'center' },
   gives: { flexShrink: 1 },
   keeps: { flexShrink: 0 },
-  note: { marginHorizontal: SPACE.xl, marginVertical: SPACE.sm },
+  note: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
 });

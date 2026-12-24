@@ -235,13 +235,15 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const quiet = [TYPE.secondary, { color: c['ink-2'] }];
   const heading = (text: string): ReactNode => <T style={[TYPE.title3, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="answer-title">{text}</T>;
   const from = <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={2} testID="answer-chat">{where}</T>;
-  const openButton = <Button size="big" variant="secondary" label={W.openChat} onPress={openChat} testID="answer-open" />;
-  const quietOpen = <Button variant="quiet" label={W.openChat} onPress={openChat} testID="answer-open" />;
+  // Over that very chat there is nothing to open.
+  const here = useApp((x) => x.route.name === 'chat' && x.route.id === chatId);
+  const openButton = here ? null : <Button size="big" variant="secondary" label={W.openChat} onPress={openChat} testID="answer-open" />;
+  const quietOpen = here ? null : <Button variant="quiet" label={W.openChat} onPress={openChat} testID="answer-open" />;
   /** After an answer: on to the next one with a tap, or done. */
   const onward = (left: ReactNode, leftWord: string): ReactNode => (
     <>
       {nextName ? <Button size="big" variant="primary" label={W.next(nextName.length > NEXT_CHARS ? `${nextName.slice(0, NEXT_CHARS).trimEnd()}…` : nextName)} accessibilityLabel={W.next(nextName)} onPress={toNext} testID="answer-next" /> : null}
-      <AnswerRow labels={[leftWord, W.done]}>
+      <AnswerRow labels={left ? [leftWord, W.done] : [W.done]}>
         {left}
         <Button size="big" variant={nextName ? 'secondary' : 'primary'} label={W.done} onPress={() => (leave.current ?? closeAnswer)()} testID="answer-done" />
       </AnswerRow>
