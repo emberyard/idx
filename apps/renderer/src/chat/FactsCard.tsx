@@ -24,6 +24,7 @@ import type { Message, OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { Button, Card, IconButton, limitTextTone, LimitMeter, Meter, Row, StopConfirm, Truncate, useStopConfirm, Tooltip } from '../ui';
 import { RENDERER } from '#config';
+import { GoalLine } from './GoalLine';
 import { useBackgroundCount, plainJobName } from './backgroundCount';
 import { shortBranch, useBranchBadge } from './branchBadge';
 import { jobTitle } from './jobs';
@@ -200,6 +201,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
           </div>
         ) : null}
       </Part>
+      {settled ? <GoalLine sessionId={sessionId} /> : null}
       {settled ? <><VerdictRows sessionId={sessionId} /><MadeRows sessionId={sessionId} workers={workers} /></> : null}
       {rows.length > 0 ? (
         <Part>

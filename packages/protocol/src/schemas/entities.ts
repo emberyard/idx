@@ -943,6 +943,8 @@ export const NoticePart = z.object({
   taskId: z.string().optional(),
   /** IDX-1886: `/clear` started a new conversation here: a divider, and the context figures before it no longer apply. */
   cleared: z.boolean().optional(),
+  /** IDX-1888: what Claude recorded about the chat's `/goal`. `set` / `progress` = active (not drawn in the chat); the rest ended it. */
+  goal: z.object({ state: z.enum(['set', 'progress', 'met', 'failed', 'cleared']), condition: z.string(), reason: z.string().optional() }).optional(),
   /** IDX-1886: a background task's end: its previous process left it behind / it was a sub-agent. */
   orphan: z.boolean().optional(),
   agent: z.boolean().optional(),
