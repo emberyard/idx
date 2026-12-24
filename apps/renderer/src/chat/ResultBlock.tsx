@@ -181,7 +181,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
         </span>
       </div>
       {files.length > 0 && list.open ? (
-        <ul {...list.panelProps} className="-mx-1">
+        <ul {...list.panelProps}>
           {shown.map((f, i) => (
             <Fragment key={f.path}>
               {isOutside(f) && (i === 0 || !isOutside(shown[i - 1]!)) ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
