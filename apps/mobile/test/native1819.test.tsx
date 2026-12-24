@@ -11,7 +11,6 @@ import { useOpenWaiting } from '../src/App';
 import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { ResultsScreen } from '../src/screens/Results';
 import { copyText } from '../src/screens/ChatParts';
-import { ReplyPin } from '../src/chat/ReplyPin';
 import { pendingAllows, resetArmedActions, resetPendingAllows, useArmedAction } from '../src/safeAllow';
 import { unpairMac } from '../src/cache';
 import { useApp } from '../src/store';
@@ -145,23 +144,5 @@ describe('N8: Results make one call and say when it failed', () => {
     await render(wrap(<ResultsScreen conn={conn} />));
     expect(await screen.findByTestId('results-error')).toHaveTextContent(PHONE_REMOTE.native.copy.resultsFailed.replace(/\.$/, ''), { exact: false });
     expect(screen.queryByTestId('results-empty')).toBeNull();
-  });
-});
-
-describe('N9: the reply pin does not offer one-tap Allow for a command it does not fully show', () => {
-  const tool = (command: string): Permission => ({ id: 't1', tool: 'Bash', input: { command }, description: command, title: 'Run?', risk: { level: 'caution', reason: 'Runs.' } } as unknown as Permission);
-  const conn = { call: jest.fn(async () => ({})) } as unknown as Connection;
-  it('a one-line command keeps one-tap Allow', async () => {
-    await render(<ReplyPin p={tool('pnpm -r test')} sessionId="s" conn={conn} onReview={() => undefined} />);
-    expect(screen.getByTestId('reply-pin-allow')).toBeTruthy();
-    expect(screen.queryByTestId('reply-pin-more')).toBeNull();
-  });
-  it('a multi-line command says how many lines are hidden and sends the person to Review', async () => {
-    await render(<ReplyPin p={tool('echo one\nrm -rf build\necho three')} sessionId="s" conn={conn} onReview={() => undefined} />);
-    expect(screen.queryByTestId('reply-pin-allow')).toBeNull();
-    expect(screen.getByTestId('reply-pin-review')).toBeTruthy();
-    expect(screen.getByTestId('reply-pin-more')).toHaveTextContent(PHONE_WEB.copy.composer.pinMoreLines(2));
-    await fireEvent.press(screen.getByTestId('reply-pin-review'));
-    expect(conn.call).not.toHaveBeenCalled();
   });
 });

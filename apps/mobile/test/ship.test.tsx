@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { ChatResult, PrCheck, PrInfo } from '@idx/protocol/schemas';
-import { PrChip, ShipCard } from '../src/chat/ShipCard';
+import { PrChip, PrRow } from '../src/chat/ShipCard';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { ChangesScreen } from '../src/screens/Changes';
 import { putPr, usePrs } from '../src/ship';
@@ -38,24 +38,7 @@ const conn = {
 afterEach(() => { cleanup(); calls.length = 0; sendFailure = () => ({ messageId: 'm' }); usePrs.setState({ byChat: {}, fixSentAt: {} }); useApp.setState({ conn: 'online', route: { name: 'inbox' }, history: [] }); });
 jest.setTimeout(30_000);
 
-describe('the turn-end card (iPhone app)', () => {
-  it('shows head counts, files and Review, and no Commit, Undo, Revert or Push button', async () => {
-    useApp.setState({ conn: 'online' });
-    await wrap(<ShipCard id="s" conn={conn} working={false} />);
-    const card = await screen.findByTestId('turn-end-card');
-    expect(within(card).getByTestId('ship-head').props.children).toBe('3 files changed');
-    expect(within(card).getByText('sort.py')).toBeTruthy();
-    expect(within(card).getByTestId('see-changes')).toBeTruthy();
-    expect(within(card).getByTestId('from-the-mac')).toBeTruthy();
-    const buttons = within(card).queryAllByRole('button').map((b) => JSON.stringify(b.props.accessibilityLabel ?? ''));
-    expect(buttons.length).toBeGreaterThan(0);
-    for (const word of ['Commit', 'Undo', 'Revert', 'Push', 'Accept']) expect(buttons.join('|')).not.toContain(word);
-  });
-  it('is hidden while the chat works', async () => {
-    useApp.setState({ conn: 'online' });
-    await wrap(<ShipCard id="s" conn={conn} working />);
-    expect(screen.queryByTestId('turn-end-card')).toBeNull();
-  });
+describe('the pull request in the verdict card (iPhone app)', () => {
   it.each([
     ['running', pr({ checks: 'pending' }), [chk('a', 'pass'), chk('b', 'pending')], 'PR #894 · Checks running 1 of 2', '◌'],
     ['passed', pr({ checks: 'passing' }), [chk('a', 'pass')], 'PR #894 · Checks passed', '✓'],
@@ -63,7 +46,7 @@ describe('the turn-end card (iPhone app)', () => {
   ])('PR %s: the row says it in words beside a shape', async (_n, p, checks, text, glyph) => {
     useApp.setState({ conn: 'online' });
     putPr('s', { pr: p as PrInfo, checks: checks as PrCheck[], loaded: true });
-    await wrap(<ShipCard id="s" conn={conn} working={false} />);
+    await wrap(<PrRow id="s" conn={conn} ship={phoneShip(p as PrInfo, checks as PrCheck[])} />);
     const row = await screen.findByTestId('ship-row');
     expect(within(row).getByText(text as string)).toBeTruthy();
     expect(within(row).getByTestId('ship-glyph', { includeHiddenElements: true }).props.children).toBe(glyph);
@@ -81,7 +64,7 @@ describe('Send failure to agent (iPhone app)', () => {
   const mount = async () => {
     useApp.setState({ conn: 'online' });
     putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
-    await wrap(<ShipCard id="s" conn={conn} working={false} />);
+    await wrap(<PrRow id="s" conn={conn} ship={phoneShip(pr(), [chk('build', 'fail')])} />);
   };
   it('one press sends one message and says the fix was sent; no sheet', async () => {
     await mount();

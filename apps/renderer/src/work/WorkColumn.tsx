@@ -1,6 +1,6 @@
-import { RENDERER, SIDEBAR_COLUMN } from '#config';
+import { keysFor, RENDERER, SIDEBAR_COLUMN } from '#config';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { CheckCheck, ChevronRight, X } from 'lucide-react';
+import { CheckCheck, ChevronRight, Play, X } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
@@ -45,7 +45,7 @@ function Group({ id, label, count, cap, action, children }: { id: keyof typeof W
           <span data-work-count className="type-caption tabular-nums text-sidebar-subtle-foreground">{count}</span>
           <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-sidebar-muted-foreground transition-quick', open ? 'rotate-90 opacity-0 group-hover/work:opacity-100' : '')} />
         </FoldToggle>
-        {open && action ? <span className="opacity-0 transition-quick group-hover/work:opacity-100 focus-within:opacity-100">{action}</span> : null}
+        {open && action ? <span className="flex items-center opacity-0 transition-quick group-hover/work:opacity-100 focus-within:opacity-100">{action}</span> : null}
       </div>
       {open ? (
         <>
@@ -144,7 +144,7 @@ function ReviewGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const clear = (): void => { for (const r of rows) void actions.dismissAttention(r.session.id); useReview.setState({ held: null, pass: 0, going: null }); };
   return (
     <Group id="review" label={C.review} count={rows.length} cap={W.rows.review}
-      action={<Tooltip label={C.clearAll}><IconButton size="xs" variant="quiet" label={C.clearAll} data-testid="work-review-clear" onClick={clear}><CheckCheck /></IconButton></Tooltip>}>
+      action={<><Tooltip label={C.walk} keys={keysFor('review.next')}><IconButton size="xs" variant="quiet" label={C.walk} data-testid="work-review-walk" onClick={() => actions.reviewNext()}><Play /></IconButton></Tooltip><Tooltip label={C.clearAll}><IconButton size="xs" variant="quiet" label={C.clearAll} data-testid="work-review-clear" onClick={clear}><CheckCheck /></IconButton></Tooltip></>}>
       {(shown) => rows.slice(0, shown).map((r) => {
         const name = sessionLabel(r.session);
         const where = place(projects[r.projectId]);
