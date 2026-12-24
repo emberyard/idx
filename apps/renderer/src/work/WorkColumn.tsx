@@ -70,8 +70,11 @@ function Group({ id, label, ids, cap, action, row }: { id: WorkGroupId; label: s
   );
 }
 
-/** Where the look at a row (and the answer card) opens: beside the column at the row's own height, never over the rows below it. */
-const PeekAnchor = () => <span aria-hidden data-peek-anchor className="absolute top-0 right-0 h-0 w-px" />;
+/**
+ * Where the look at a row (and the answer card) opens: beside the column at the row's own height, never over the rows below it. It has a height and stands a little
+ * inside the row: a point on the row's upper edge counted as scrolled away on the first row of a scrolled column, and the look closed as it opened.
+ */
+const PeekAnchor = () => <span aria-hidden data-peek-anchor className="absolute top-1 right-0 h-px w-px" />;
 
 /**
  * A row of any group: a chat row like the ones in the lists below, with the same menu (its button on hover, right-click, the menu key), the same rename and the same
