@@ -143,6 +143,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         {took ? <span data-work-time className={cn('font-medium tabular-nums text-muted-foreground', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
         {files > 0 ? <>{' \u00b7 '}{plural(files, 'file')}</> : null}
         {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+        {item.modelNote ? <span data-model-moved>{` \u00b7 ${item.modelNote}`}</span> : null}
       </span>
     </p>
   ) : (
@@ -178,6 +179,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
             {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
           </>
         )}
+        {item.modelNote ? <span data-model-moved>{` \u00b7 ${item.modelNote}`}</span> : null}
       </span>
       {exp && expectedTitle ? (
         // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.

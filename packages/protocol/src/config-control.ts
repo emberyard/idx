@@ -353,6 +353,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
   approvalAlwaysAsk: { access: 'person', why: 'safety', default: [], help: 'Kinds of request you are always asked about.' },
   approvalBypassAllowed: { access: 'person', why: 'safety', default: null, help: 'Per project, the held kinds Run without asking stopped asking about.' },
+  modelSeen: { access: 'hidden', default: null, help: '' },
   approvalBypassOffered: { access: 'hidden', default: null, help: '' },
   agentsControlMacApps: { access: 'person', why: 'safety', default: false, help: 'Agents may script other Mac apps (osascript).' },
   agentProgressSummaries: { access: 'change', default: true, help: 'A running sub-agent shows a short progress line.' },
