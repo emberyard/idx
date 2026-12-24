@@ -787,6 +787,8 @@ export class SessionService {
   readonly restart: RestartService;
   /** Ticket 1382: chats whose restart note is being sent: it goes ahead of the messages queued before the restart. */
   private readonly noteAhead = new Set<string>();
+  /** A turn ended while its carry-on line was still being sent (`sendAhead`). */
+  private readonly endedAhead = new Set<string>();
   private carried: { sessionIds: string[]; at: number } | null = null;
   /** Ticket 1382: the chats that carried on by themselves after this launch (a window that opened late still shows the notice). */
   restartCarriedOn(): { sessionIds: string[]; at: number } | null { return this.carried; }
@@ -874,8 +876,7 @@ export class SessionService {
       emitMessage: (sessionId, message) => { this.emit(sessionId, { type: 'message', message }); },
       send: async (sessionId, text) => {
         // Ticket 1382: the note goes ahead of what was queued before the restart (those wait for the reply to the note).
-        this.noteAhead.add(sessionId);
-        try { return await this.send(sessionId, { text }); } finally { this.noteAhead.delete(sessionId); }
+        return this.sendAhead(sessionId, () => this.send(sessionId, { text }));
       },
       returnKeptQueue: (carried) => {
         for (const id of this.store.outboxSessions()) {
@@ -1485,8 +1486,7 @@ export class SessionService {
       const text = lineToSend(this.get(id).kind, messages, toolStillOpen(messages));
       this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: PASSING_RETRY.copy.carried }] });
       // Ahead of what was queued behind the failed turn: that goes when this one ends.
-      this.noteAhead.add(id);
-      try { await this.sendAgain(id, text); } finally { this.noteAhead.delete(id); }
+      await this.sendAhead(id, () => this.sendAgain(id, text));
     },
     changed: (items) => { this.deps.broadcast('passingRetry.changed', { items }); this.deps.workChanged?.(); },
     gaveUp: (id) => this.returnHeld(id, SENDING.returned.exited),
@@ -2001,11 +2001,26 @@ export class SessionService {
     this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...row, parts }) });
   }
 
+  /**
+   * A carry-on line goes ahead of what is queued, and that waits for the reply to it. A reply that ends before this send returns finds the
+   * queue still held and would leave it for good, so it is looked at once more here. Only after a send that went through: a failed one leaves
+   * the queue to its own path.
+   */
+  private async sendAhead<T>(id: string, send: () => Promise<T>): Promise<T> {
+    this.noteAhead.add(id);
+    this.endedAhead.delete(id);
+    let sent: T;
+    try { sent = await send(); } finally { this.noteAhead.delete(id); }
+    if (this.endedAhead.delete(id)) void this.dispatchHeld(id);
+    return sent;
+  }
+
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
   private async dispatchHeld(id: string): Promise<void> {
     if (this.store.getSession(id)?.handoff) { await this.deliverToTerminal(id); return; } // IDX-1662: the terminal holds the chat
     // A carry-on is coming or going out: it goes first, and what is held follows its turn.
-    if (this.dispatching.has(id) || this.holdDispatch.has(id) || this.noteAhead.has(id) || this.passing.isWaiting(id)) return;
+    if (this.noteAhead.has(id)) { this.endedAhead.add(id); return; }
+    if (this.dispatching.has(id) || this.holdDispatch.has(id) || this.passing.isWaiting(id)) return;
     const driver = this.usableDriver(id);
     if (this.store.outboxQueued(id, 'host').length === 0 || !driver) return;
     this.dispatching.add(id);
