@@ -1,8 +1,8 @@
 import type { Message } from '../host/rpc';
-import { sendingCopyFor } from '#config';
+import { canTakeBackQueued } from '#config';
 
 /** ticket 1956: waiting, and the app can still send it now or take it back (not already inside a turn that cannot give it back). */
-const takeable = (m: Message, kind: string | undefined): boolean => m.role === 'user' && m.queued === true && !m.paused && (m.heldBy === 'host' || !sendingCopyFor(kind).steerOnly);
+const takeable = (m: Message, kind: string | undefined): boolean => m.role === 'user' && m.queued === true && !m.paused && canTakeBackQueued(m.heldBy, kind);
 
 /** The messages sent mid-turn that the turn has not taken yet and Esc or ⌃↵ can send now. */
 export const queuedMessages = (messages: readonly Message[], kind: string | undefined): Message[] => messages.filter((m) => takeable(m, kind));

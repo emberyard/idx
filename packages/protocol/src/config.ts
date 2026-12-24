@@ -4240,6 +4240,8 @@ export const SEND_MODE = { claude: 'steer', codex: 'steer', gemini: 'host-hold',
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
+/** ticket 1956: may a queued (not paused) message still be taken back? Mac and phones offer Edit, Remove and Send now only when so. */
+export const canTakeBackQueued = (heldBy: 'cli' | 'host' | undefined, kind: string | undefined): boolean => heldBy === 'host' || !sendingCopyFor(kind).steerOnly;
 export const SEND_KINDS = Object.keys(SEND_MODE) as SendingKind[];
 export const isSendingKind = (k: string): k is SendingKind => Object.hasOwn(SEND_MODE, k);
 export interface SendingCopy {
