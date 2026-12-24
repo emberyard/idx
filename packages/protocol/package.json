@@ -117,6 +117,8 @@
     "./config-phone-relay": { "@idx/source": "./src/config-phone-relay.ts", "types": "./dist/config-phone-relay.d.ts", "default": "./dist/config-phone-relay.js" },
     "./config-compat": { "@idx/source": "./src/config-compat.ts", "types": "./dist/config-compat.d.ts", "default": "./dist/config-compat.js" },
     "./config-stale-chunk": { "@idx/source": "./src/config-stale-chunk.ts", "types": "./dist/config-stale-chunk.d.ts", "default": "./dist/config-stale-chunk.js" },
+    "./config-phone-alerts": { "@idx/source": "./src/config-phone-alerts.ts", "types": "./dist/config-phone-alerts.d.ts", "default": "./dist/config-phone-alerts.js" },
+    "./phone-alert-rule": { "@idx/source": "./src/phone-alert-rule.ts", "types": "./dist/phone-alert-rule.d.ts", "default": "./dist/phone-alert-rule.js" },
     "./config-voice": { "@idx/source": "./src/config-voice.ts", "types": "./dist/config-voice.d.ts", "default": "./dist/config-voice.js" },
     "./config-limit-continue": { "@idx/source": "./src/config-limit-continue.ts", "types": "./dist/config-limit-continue.d.ts", "default": "./dist/config-limit-continue.js" },
     "./config-limits": { "@idx/source": "./src/config-limits.ts", "types": "./dist/config-limits.d.ts", "default": "./dist/config-limits.js" },

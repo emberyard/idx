@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Alert, Linking, ScrollView, useWindowDimensions, View } from 'react-native';
 import { usageTopLine, type Connection } from '@idx/phone-core';
 import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { PHONE_ALERTS } from '@idx/protocol/config-phone-alerts';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
+import { turnOnAlerts, useAlertSetup } from '../alertSetup';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, go, useApp } from '../store';
@@ -19,6 +21,7 @@ import { useProbe } from '../probe';
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
 const NS = PHONE_NATIVE.settings;
+const AS = PHONE_ALERTS.copy.settings;
 const SS = PHONE_V2.copy.settingsSections;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 
@@ -38,6 +41,9 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const [alerts, setAlerts] = useState<PhoneAlerts | null>(null);
   const [alertError, setAlertError] = useState(false);
   const alertGen = useRef(0);
+  const setup = useAlertSetup((x) => x.setup);
+  // Alerts cannot arrive here until this is done, whatever the Mac still remembers about this iPhone.
+  const todo = state === 'online' && setup !== 'checking' && setup !== 'on' ? setup : null;
   useEffect(() => {
     if (state !== 'online') return;
     let live = true;
@@ -47,7 +53,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       () => { if (live && alertGen.current === seen) setAlerts(null); },
     );
     return () => { live = false; };
-  }, [conn, state]);
+  }, [conn, state, setup]);
   const setAlert = (patch: { enabled?: boolean; kinds?: Partial<Record<PhoneAlertKind, boolean>> }) => {
     const id = ++alertGen.current;
     const previous = alerts;
@@ -58,7 +64,8 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       () => { if (id === alertGen.current) { setAlerts(previous); setAlertError(true); } },
     );
   };
-  const alertNote = alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : state === 'online' ? '' : NS.alertsOffline;
+  const alertNote = todo ? { oldMac: AS.oldMacNote, noKey: AS.noKeyNote, ask: AS.turnOnHint, blocked: AS.blockedNote, failed: AS.failed }[todo]
+    : alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : state === 'online' ? '' : NS.alertsOffline;
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
   // The busiest window, as the one number on the Usage row ("81% · Weekly").
@@ -92,16 +99,23 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         </Section>
         <Section title={SS.notifications}>
           <Grouped>
-          {alerts?.subscribed ? (
+          {todo === 'ask' || todo === 'failed' ? (
+            <ActionLine first label={AS.turnOn} onPress={turnOnAlerts} testID="alerts-turn-on" />
+          ) : todo ? (
+            <>
+              <Fact icon="bell" label={S.alerts} value={todo === 'blocked' ? AS.blocked : todo === 'noKey' ? AS.noKey : AS.oldMac} testID="settings-alerts" first />
+              {todo === 'blocked' ? <ActionLine label={AS.openSettings} onPress={() => { void Linking.openSettings(); }} testID="alerts-open-settings" /> : null}
+            </>
+          ) : alerts?.subscribed ? (
             <SwitchRow first icon="bell" label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
           ) : (
             <Fact icon="bell" label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
           )}
-          {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
+          {!todo && alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
             <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
           )) : null}
           </Grouped>
-          {alertNote ? <T style={[TYPE.meta, foot, { color: alertError ? c['danger-text'] : c['ink-3'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
+          {alertNote ? <T style={[TYPE.meta, foot, { color: alertError || todo === 'failed' ? c['danger-text'] : c['ink-3'] }]} accessibilityRole={alertError || todo === 'failed' ? 'alert' : undefined}>{alertNote}</T> : null}
         </Section>
         {/* This iPhone only. Off (default): a voice note's text waits in the message box to be checked first. */}
         <Section grouped title={VOICE_NOTES.copy.settings.title}>
@@ -153,6 +167,16 @@ function Fact({ label, value, testID, first, small, tone, icon }: { label: strin
             onTextLayout={oneWord && !stack ? (e) => { if (e.nativeEvent.lines.length > 1) setWraps(true); } : undefined}>{value}</T>
         </View>
       </View>
+    </Row>
+  );
+}
+
+/** A row that does something, in the accent colour, the way iOS Settings writes one. */
+function ActionLine({ label, onPress, testID, first = false }: { label: string; first?: boolean; onPress: () => void; testID: string }) {
+  const { c } = useTheme();
+  return (
+    <Row variant="setting" first={first} icon="bell" accessibilityLabel={label} onPress={onPress} testID={testID}>
+      <T style={[TYPE.rowTitle, { color: c.accent }]}>{label}</T>
     </Row>
   );
 }

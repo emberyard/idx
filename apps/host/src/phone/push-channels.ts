@@ -1,4 +1,5 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import type { PhoneAlertCategory } from '@idx/protocol/config-phone-alerts';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { PhonePushSubscription } from '@idx/protocol/schemas';
 import { PushSender, type PushResponse, type PushTransport, type VapidKeys, endpointAllowed, fetchTransport, topicFor } from './web-push.js';
@@ -18,6 +19,9 @@ export interface ChannelAlert {
   badge: number;
 }
 
+/** Ticket 1899: what an iPhone alert needs for its buttons. Kept out of `ChannelAlert`, so what a browser phone gets does not change. */
+export interface NativeAlert { category: PhoneAlertCategory; /** The one request Allow or Deny may answer. */ permissionId?: string | undefined }
+
 /**
  * IDX-624 S2: one way of reaching a phone (Web Push now; APNs and FCM for native apps later). A channel owns the shape of its
  * stored target: it checks what a phone sent (`accept`), says whether two targets are the same (`key`), and delivers one alert.
@@ -32,7 +36,7 @@ export interface PushChannel<T = unknown> {
   key(target: T): string;
   /** For logs: where it goes, without the secret part. */
   label(target: T): string;
-  send(target: T, alert: ChannelAlert, opts: { urgency: string }): Promise<PushResponse>;
+  send(target: T, alert: ChannelAlert, opts: { urgency: string }, native?: NativeAlert): Promise<PushResponse>;
 }
 
 /** A Web Push target: the subscription (endpoint + keys) and the VAPID subject (the page's https origin). */

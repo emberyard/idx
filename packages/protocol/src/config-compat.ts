@@ -40,6 +40,8 @@ export const PHONE_COMPAT = {
     { id: 'alerts.webpush', since: '0.1.52', methods: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] },
     // IDX-1134: phones that do not list this never receive an fcm channel. since is after every released phone fixture (0.1.78).
     { id: 'alerts-fcm', since: '0.1.79', methods: ['phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] },
+    // Ticket 1899: iPhone alerts through Apple. An older Mac does not list them; the phone says the Mac app needs an update.
+    { id: 'alerts-apns', since: '0.1.102', methods: ['phone.alerts.apns.get', 'phone.alerts.apns.subscribe', 'phone.alerts.apns.unsubscribe'] },
     { id: 'bypass.phone', since: '0.1.53', methods: ['session.setMode', 'safety.get'] },
     { id: 'snooze.wake', since: '0.1.56', methods: ['snooze.list', 'snooze.wake'] },
     // Later on the phone calls snooze.set. A Mac from before this build does not list it; the phone keeps the row and says so.

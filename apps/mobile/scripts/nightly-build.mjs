@@ -57,10 +57,12 @@ if (device) {
   const ids = execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' });
   if (!/Apple Development/.test(ids)) fail('no "Apple Development" signing identity on this Mac. One-time: see the Nightly notes.');
   const profiles = join(homedir(), 'Library/Developer/Xcode/UserData/Provisioning Profiles');
-  const found = existsSync(profiles) && readdirSync(profiles).some((f) => {
-    try { return execFileSync('security', ['cms', '-D', '-i', join(profiles, f)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).includes(`<string>${PROFILE}</string>`); } catch { return false; }
-  });
-  if (!found) fail(`the "${PROFILE}" profile is not on this Mac. One-time: see the Nightly notes.`);
+  const found = (existsSync(profiles) ? readdirSync(profiles) : []).flatMap((f) => {
+    try { return [execFileSync('security', ['cms', '-D', '-i', join(profiles, f)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })]; } catch { return []; }
+  }).filter((p) => p.includes(`<string>${PROFILE}</string>`));
+  if (!found.length) fail(`the "${PROFILE}" profile is not on this Mac. One-time: see the Nightly notes.`);
+  // IDX-1899: the app asks for push alerts; a profile made before that was switched on fails deep inside Xcode with a longer message.
+  if (!found.some((p) => p.includes('<key>aps-environment</key>'))) fail(`the "${PROFILE}" profile has no Push Notifications. In the Apple developer account turn it on for ${BUNDLE}, then renew and download the profile.`);
   Object.assign(env, { IDX_NIGHTLY_TEAM: TEAM, IDX_NIGHTLY_PROFILE: PROFILE });
 }
 

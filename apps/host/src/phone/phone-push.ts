@@ -1,10 +1,14 @@
 import { PHONE_REMOTE, PHONE_USAGE, PRODUCT_NAME } from '@idx/protocol/config';
+import { PHONE_APNS } from '@idx/protocol/config-phone-alerts';
+import { alertCategoryOf } from '@idx/protocol/phone-alert-rule';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhoneFcmAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
+import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhoneApnsAlerts, PhoneApnsConfig, PhoneFcmAlerts, PhonePushChannel, Permission, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { PhoneStore, StoredAlerts, StoredDevice } from './phone-store.js';
+import { ApnsChannel, ApnsConnections, type ApnsTransport } from './apns.js';
+import type { ApnsKeyStore } from './apns-key.js';
 import { FcmChannel } from './fcm.js';
-import { type ChannelAlert, type PushChannel, WebPushChannel } from './push-channels.js';
+import { type ChannelAlert, type NativeAlert, type PushChannel, WebPushChannel } from './push-channels.js';
 import { type PushTransport, accepted, generateVapidKeys, vapidKeysValid } from './web-push.js';
 
 const P = PHONE_REMOTE.push;
@@ -33,6 +37,12 @@ export interface PhonePushDeps {
   atMac?: (() => boolean) | undefined;
   /** IDX-747 P6: a chat hitting a usage limit alerts only while this says so (Labs ▸ Phone usage). Absent = never. */
   limitAlerts?: (() => boolean) | undefined;
+  /** Ticket 1899: the person's Apple push key. Absent = no iPhone alerts. */
+  apnsKey?: ApnsKeyStore | undefined;
+  /** Tests: a fake Apple. Default: HTTP/2 to Apple. */
+  apnsTransport?: ApnsTransport | undefined;
+  /** Ticket 1899: the oldest request a chat waits on, for the buttons of an iPhone alert. */
+  waiting?: ((sessionId: string) => Permission | undefined) | undefined;
 }
 
 /** The alert kind an attention item means (a permission and a question both wait for an answer). */
@@ -47,12 +57,12 @@ export function alertState(a: StoredAlerts | undefined): PhoneAlertState {
   const own = Object.fromEntries(Object.entries(a?.kinds ?? {}).filter(([, v]) => typeof v === 'boolean')) as Partial<PhoneAlertKinds>;
   const kinds: PhoneAlertKinds = { ...P.defaults.kinds, ...own };
   const enabled = a?.enabled ?? P.defaults.enabled;
-  // Web Push names only. An fcm row still counts as subscribed (Settings, delivery) but is not a channel value here.
+  // Web Push names only. An fcm or apns row still counts as subscribed (Settings, delivery) but is not a channel value here.
   const channels = (P.channels as readonly string[]).filter((c) => a?.subscriptions?.[c] !== undefined) as PhonePushChannel[];
-  const fcm = a?.subscriptions?.[P.fcmChannel] !== undefined;
+  const native = a?.subscriptions?.[P.fcmChannel] !== undefined || a?.subscriptions?.[PHONE_APNS.channel] !== undefined;
   const custom = enabled !== P.defaults.enabled || (Object.keys(kinds) as PhoneAlertKind[]).some((k) => kinds[k] !== P.defaults.kinds[k]);
   return {
-    subscribed: channels.length > 0 || fcm, channels, enabled, kinds, custom,
+    subscribed: channels.length > 0 || native, channels, enabled, kinds, custom,
     ...(a?.problem !== undefined ? { problem: a.problem } : {}),
     ...(a?.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}),
   };
@@ -87,6 +97,8 @@ export class PhonePush {
   private readonly limitSeen = new Set<string>();
   private readonly inflight = new Set<Promise<unknown>>();
   private readonly webpush: WebPushChannel;
+  private readonly apns: ApnsChannel;
+  private readonly apple = new ApnsConnections();
   /** One sender per channel; a native channel (APNs, FCM) is one more entry. */
   private readonly channels: ReadonlyMap<string, PushChannel>;
 
@@ -96,9 +108,11 @@ export class PhonePush {
     this.webpush = new WebPushChannel({
       keys: () => (keys ??= deps.store.vapid(generateVapidKeys, vapidKeysValid)), now: deps.now, transport: deps.transport, testOrigin: deps.testOrigin,
     });
+    this.apns = new ApnsChannel({ signer: () => deps.apnsKey?.signer() ?? Promise.resolve(null), now: deps.now, transport: deps.apnsTransport ?? this.apple.send });
     this.channels = new Map<string, PushChannel>([
       ['webpush', this.webpush as PushChannel],
       ['fcm', new FcmChannel()],
+      [PHONE_APNS.channel, this.apns as PushChannel],
     ]);
   }
 
@@ -139,6 +153,39 @@ export class PhonePush {
       return { ...a, subscriptions: rest, problem: undefined };
     });
     return this.fcmGet(deviceId);
+  }
+
+  /** Ticket 1899: iPhone alerts, on their own methods like Android's: an older phone app never meets the channel name. */
+  apnsGet(deviceId: string): PhoneApnsAlerts {
+    const on = this.device(deviceId).alerts?.subscriptions?.[PHONE_APNS.channel] !== undefined;
+    return { deviceId, ready: this.deps.apnsKey?.ready() === true, subscribed: on };
+  }
+
+  apnsSubscribe(deviceId: string, raw: unknown): PhoneApnsAlerts {
+    this.device(deviceId);
+    const target = this.apns.accept(raw);
+    // Without a key nothing is stored: the phone stays "not set up" instead of looking switched on.
+    if (this.deps.apnsKey?.ready() !== true) return this.apnsGet(deviceId);
+    this.deps.store.updateAlerts(deviceId, (a) => ({ ...a, subscriptions: { ...(a.subscriptions ?? {}), [PHONE_APNS.channel]: target }, problem: undefined }));
+    this.deps.log(`phone alerts on (${deviceId}, ${this.apns.id}, ${this.apns.label(target)})`);
+    return this.apnsGet(deviceId);
+  }
+
+  apnsUnsubscribe(deviceId: string): PhoneApnsAlerts {
+    this.device(deviceId);
+    this.deps.store.updateAlerts(deviceId, (a) => {
+      const { [PHONE_APNS.channel]: _gone, ...rest } = a.subscriptions ?? {};
+      return { ...a, subscriptions: rest, problem: undefined };
+    });
+    return this.apnsGet(deviceId);
+  }
+
+  /** The key was saved or removed. Removed: every iPhone's registration goes too (the app registers again by itself when a key is back). */
+  apnsKeyChanged(config: PhoneApnsConfig): PhoneApnsConfig {
+    this.apns.reset();
+    this.apple.close();
+    if (!config.keyHint) for (const d of this.deps.store.devices()) if (d.alerts?.subscriptions?.[PHONE_APNS.channel] !== undefined) this.apnsUnsubscribe(d.id);
+    return config;
   }
 
   private device(id: string): StoredDevice {
@@ -305,12 +352,22 @@ export class PhonePush {
       v: 1, kind, title: cut(names.project), body: `${cut(names.chat)} · ${cut(line ?? P.copy.state[kind])}`,
       url: P.chatUrl(sessionId), tag: `chat:${sessionId}`, sessionId, badge: this.deps.badge(),
     };
-    for (const d of wants) void this.deliver(d, payload, kind);
+    const native = this.nativeFor(kind, sessionId);
+    for (const d of wants) void this.deliver(d, payload, kind, native);
     return true;
   }
 
+  /** Ticket 1899: the buttons of an iPhone alert. The request is read when the alert goes out, so a held alert names the one waiting now. */
+  private nativeFor(kind: PhoneAlertKind, sessionId: string): NativeAlert | undefined {
+    if (kind === 'finished') return { category: 'finished' };
+    if (kind !== 'approval') return undefined;
+    const p = this.deps.waiting?.(sessionId);
+    const category = alertCategoryOf(p);
+    return p && category !== 'question' ? { category, permissionId: p.id } : { category: 'question' };
+  }
+
   /** One alert to every channel this phone has; the push service's status per channel (0 = not sent). */
-  private deliver(d: StoredDevice, payload: AlertPayload, kind: PhoneAlertKind | 'test'): Promise<number[]> {
+  private deliver(d: StoredDevice, payload: AlertPayload, kind: PhoneAlertKind | 'test', native?: NativeAlert): Promise<number[]> {
     const runs = Object.entries(d.alerts?.subscriptions ?? {}).map(([id, stored]) => {
       const c = this.channels.get(id);
       const target = c?.read(stored);
@@ -318,7 +375,7 @@ export class PhonePush {
       const run = (async () => {
         let status = 0;
         try {
-          const res = await c.send(target, payload, { urgency: P.urgency[kind] ?? 'normal' });
+          const res = await c.send(target, payload, { urgency: P.urgency[kind] ?? 'normal' }, native);
           status = res.status;
           const ok = accepted(status);
           if (res.deferred) {

@@ -25,7 +25,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBack
 import type { TimingName } from '#config';
 import type { BgAgentsResult, BgPeekResult, CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
-import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTestResult, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, PhoneApnsConfig, VoiceConfig, VoiceStatus, VoiceTestResult, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 // ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
@@ -378,6 +378,10 @@ export interface RpcMap {
   'jira.issue': { params: { key: string; projectId?: string | null }; result: JiraIssue };
   'jira.tag': { params: { sessionId: string; key: string }; result: ChatTicket };
   'jira.chat': { params: { sessionId: string }; result: ChatTicket | null };
+  /** ticket 1899: Settings ▸ Phone ▸ iPhone alerts (the Apple push key goes in; only its file name comes back). */
+  'phone.apns.config': { params: Empty; result: PhoneApnsConfig };
+  'phone.apns.save': { params: { key?: string; keyId: string; teamId: string }; result: PhoneApnsConfig };
+  'phone.apns.clear': { params: Empty; result: PhoneApnsConfig };
   /** ticket 1247: Settings ▸ Phone ▸ Voice notes (the key goes in, only its masked hint comes back). */
   'voice.config': { params: Empty; result: VoiceConfig };
   'voice.save': { params: { engine?: VoiceEngine; key?: string; modelPath?: string | null }; result: VoiceConfig };
