@@ -710,10 +710,11 @@ export class SessionStore {
   /**
    * IDX-62: task rows still marked running whose CLI process is gone (the host quit or crashed mid-task) are marked
    * stopped, so no chat shows a phantom "Running". Returns the rewritten messages. `sessionId` limits it to one chat.
+   * IDX-1900: every chat at once runs at each start, so the ids come from the primary-key index first and only task rows are read.
    */
   stopStaleTasks(reason: string, now: number, sessionId?: string): Message[] {
     const rows = (sessionId === undefined
-      ? this.db.prepare(`SELECT * FROM messages WHERE (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all()
+      ? this.db.prepare(`SELECT * FROM messages WHERE id IN (SELECT id FROM messages WHERE id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' ORDER BY rowid`).all()
       : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
     const out: Message[] = [];
     for (const row of rows) {
@@ -745,9 +746,9 @@ export class SessionStore {
     });
   }
 
-  /** IDX-398: detached job rows (`job:…`) still marked running, every chat. */
+  /** IDX-398: detached job rows (`job:…`) still marked running, every chat. IDX-1900: an id range, `LIKE` reads every message. */
   runningJobMessages(): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE id LIKE 'job:%' AND parts LIKE '%"status":"running"%'`).all() as MessageRow[]).map(toMessage);
+    return (this.db.prepare(`SELECT * FROM messages WHERE id >= 'job:' AND id < 'job;' AND parts LIKE '%"status":"running"%' ORDER BY rowid`).all() as MessageRow[]).map(toMessage);
   }
 
   /**
@@ -762,7 +763,7 @@ export class SessionStore {
 
   /** IDX-357: `!` rows still marked running when no process of this host can be running them (the host quit or crashed): stopped. */
   stopStaleShellRuns(reason: string, now: number): Message[] {
-    const rows = this.db.prepare(`SELECT * FROM messages WHERE id LIKE 'shell:%' AND parts LIKE '%"status":"running"%'`).all() as MessageRow[];
+    const rows = this.db.prepare(`SELECT * FROM messages WHERE id >= 'shell:' AND id < 'shell;' AND parts LIKE '%"status":"running"%' ORDER BY rowid`).all() as MessageRow[];
     return rows.map(toMessage).flatMap((m) => {
       if (!m.parts.some((p) => p.type === 'shell' && p.status === 'running')) return [];
       const parts = m.parts.map((p) => (p.type === 'shell' && p.status === 'running'
