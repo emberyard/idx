@@ -1,7 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { create } from 'zustand';
 import { File, Paths } from 'expo-file-system';
 import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, lastSentByPerson, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
@@ -29,6 +28,7 @@ import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { failReason } from '../ui';
 import { AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
 import { loadSpeech, useMacVoice, useVoiceNote, useWriting } from './voice';
+import { draftOf, setDraft, useDraft } from '../drafts';
 import { VoiceMic, VoiceNotice, VoiceRow } from './VoiceNote';
 
 const W = PHONE_WORK.copy.answer;
@@ -66,12 +66,10 @@ function start(chatId: string): State {
 
 /**
  * "Say what to do instead": the words that go with Deny (or Keep planning), by request and what it asks. They outlive the sheet, so
- * closing it, or going on to another chat and back, loses nothing.
+ * closing it, going on to another chat, or restarting the app loses nothing (they are saved with the drafts).
  */
-const useNotes = create<Partial<Record<string, string>>>(() => ({}));
-useApp.subscribe((s, prev) => { if (s.conn === 'unpaired' && prev.conn !== 'unpaired') useNotes.setState({}, true); });
 /** Spoken words join what is typed; only a tap on Deny or Keep planning sends them. */
-const hear = (key: string, said: string): void => useNotes.setState((all) => ({ [key]: joinVoiceText(all[key] ?? '', said) }));
+const hear = (key: string, said: string): void => setDraft(`note:${key}`, joinVoiceText(draftOf(`note:${key}`), said));
 
 /** The requests of a chat this phone holds, before the Mac is asked. */
 function known(chatId: string): Permission[] {
@@ -200,7 +198,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   };
   const question = useQuestion(p && !at.given ? p : undefined, { off, whole: true, onSend: (answers) => say('answer', { decision: 'allow', answers }), onSkip: () => say('skip', { decision: 'deny', message: denyNoteMessage('') }) });
   const noteKey = p ? `${chatId} ${p.id} ${asked(p)}` : '';
-  const note = useNotes((x) => x[noteKey] ?? '');
+  const [note] = useDraft(`note:${noteKey}`);
   /** A note is being recorded or written down, here or since the sheet was last closed: an answer now would go without it. */
   const [recording, setSpeaking] = useState(false);
   const writing = useWriting(`instead:${noteKey}`);
@@ -470,7 +468,7 @@ function Instead({ noteKey, conn, value, onSpeaking }: { noteKey: string; conn: 
       {writing && !busy ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="voice-writing">{VOICE_NOTES.copy.writing}</T> : null}
       <View style={st.line}>
         {busy ? <VoiceRow v={voice} /> : (
-          <Textarea autoFocus={focus} value={value} onChangeText={(v) => useNotes.setState({ [noteKey]: v })} placeholder={W.instead} accessibilityLabel={W.instead} testID="deny-note-field" style={[st.grow, st.field, { color: c.foreground }]} />
+          <Textarea autoFocus={focus} value={value} onChangeText={(v) => setDraft(`note:${noteKey}`, v)} placeholder={W.instead} accessibilityLabel={W.instead} testID="deny-note-field" style={[st.grow, st.field, { color: c.foreground }]} />
         )}
         {(macVoice === false && !speech) || (writing && !busy) ? null : <VoiceMic v={voice} />}
       </View>
