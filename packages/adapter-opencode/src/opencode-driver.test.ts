@@ -428,7 +428,7 @@ describe('OpenCode driver against the fake opencode', () => {
     await start(d)
     await d.send({ text: '!crash' })
     await until('error', () => d.status === 'error')
-    expect(ev.failures.at(-1)!.message).toContain('OpenCode CLI stopped unexpectedly')
+    expect(ev.failures.at(-1)!.message).toContain('OpenCode closed in the middle of the work')
   })
 })
 

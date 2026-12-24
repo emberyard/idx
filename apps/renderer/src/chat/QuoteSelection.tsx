@@ -4,7 +4,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
-import { useActions } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { Button, DropdownMenu, toast } from '../ui';
 
 const SOURCE = '[data-quote-source]';
@@ -27,6 +27,8 @@ export function quotableSelection(root: HTMLElement | null): { text: string; ran
  */
 export function QuoteSelection({ scroller, sessionId, focused, label = QUOTE.button, onQuote }: { scroller: RefObject<HTMLElement | null>; sessionId: string; focused: boolean; /** ticket 1899: the file viewer's button ("Ask about this") and what it does with the selection, in place of a quote. */ label?: string; onQuote?: (text: string, range: Range) => void }) {
   const actions = useActions();
+  // ticket 1933: a search brought the person here from another chat: the words can go back into that chat's box.
+  const back = useIdx((s) => (!onQuote && s.revealedFrom?.to === sessionId ? s.sessions[s.revealedFrom.from] : undefined));
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null);
   const anchor = useRef<HTMLSpanElement>(null);
@@ -69,6 +71,11 @@ export function QuoteSelection({ scroller, sessionId, focused, label = QUOTE.but
     setAt(null); setMenu(null); window.getSelection()?.removeAllRanges();
     if (onQuote && range) onQuote(text, range); else actions.quoteInComposer(sessionId, text);
   };
+  const quoteBack = (text: string) => {
+    if (!back) return;
+    setAt(null); setMenu(null); window.getSelection()?.removeAllRanges();
+    void actions.quoteIntoChat(back.projectId, back.id, text);
+  };
   useShortcuts({
     'transcript.quote': () => {
       const hit = quotableSelection(scroller.current);
@@ -79,12 +86,18 @@ export function QuoteSelection({ scroller, sessionId, focused, label = QUOTE.but
   return createPortal(
     <>
       {at && !menu ? (
-        <div className="fixed layer-overlay rounded-md shadow-menu" style={{ left: Math.max(0, Math.min(at.x, window.innerWidth - 96)), top: Math.min(at.y + QUOTE.gap, window.innerHeight - 40) }}>
+        <div className="fixed layer-overlay rounded-md shadow-menu" style={{ left: Math.max(0, Math.min(at.x, window.innerWidth - (back ? 248 : 96))), top: Math.min(at.y + QUOTE.gap, window.innerHeight - 40) }}>
           {/* The press must not move focus or drop the selection. */}
           <Button size="sm" variant="secondary" data-testid="quote-button" onMouseDown={(e) => e.preventDefault()}
             onClick={() => { const hit = quotableSelection(scroller.current); if (hit) quote(hit.text); }}>
             <TextQuote aria-hidden className="size-icon-sm" />{label}
           </Button>
+          {back ? (
+            <Button size="sm" variant="secondary" data-testid="quote-back-button" onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { const hit = quotableSelection(scroller.current); if (hit) quoteBack(hit.text); }}>
+              {QUOTE.back}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {menu ? (
@@ -92,6 +105,7 @@ export function QuoteSelection({ scroller, sessionId, focused, label = QUOTE.but
           <span ref={anchor} aria-hidden className="fixed size-0" style={{ left: menu.x, top: menu.y }} />
           <DropdownMenu label={QUOTE.menuLabel} anchorRef={anchor} open onOpenChange={(o) => { if (!o) setMenu(null); }} entries={[
             { kind: 'item', id: 'quote', label: onQuote ? label : QUOTE.menuQuote, icon: TextQuote, onSelect: () => quote(menu.text) },
+            ...(back ? [{ kind: 'item' as const, id: 'quote-back', label: QUOTE.back, icon: TextQuote, onSelect: () => quoteBack(menu.text) }] : []),
             { kind: 'item', id: 'copy-selection', label: QUOTE.menuCopy, icon: Copy, onSelect: () => void copyText(menu.text, QUOTE.copied) },
           ]} />
         </>

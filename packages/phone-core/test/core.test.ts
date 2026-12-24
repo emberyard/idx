@@ -185,6 +185,7 @@ describe('reconnect', () => {
     // The replaced socket can still emit; only the current one may apply the update.
     sockets[0]!.message(frame);
     sockets[1]!.open();
+    await new Promise((r) => setTimeout(r, 0)); // the socket is in use once it finished opening
     sockets[1]!.message(frame);
     await new Promise((r) => setTimeout(r, 0));
     expect(deliveries).toBe(1);

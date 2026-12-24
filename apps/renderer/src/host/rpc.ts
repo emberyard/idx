@@ -550,7 +550,7 @@ export interface RpcMap {
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
   'session.search': { params: { query: string; limit?: number; sessionId?: string; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean }; result: SessionSearchHit[] };
-  'output.list': { params: { projectId?: string }; result: OutputFile[] };
+  'output.list': { params: { projectId?: string; query?: string }; result: OutputFile[] };
   'output.preview': { params: { id: string }; result: OutputPreview };
   'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };
   'output.open': { params: { id: string }; result: { ok: boolean } };
@@ -799,6 +799,8 @@ export interface EventMap {
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
   'disk.low': { level: 'low' | 'very-low'; freeBytes: number; appBytes: number | null; parts: Array<{ label: string; bytes: number }> };
+  /** ticket 1933 */
+  'usage.archiveFull': { line: string; capBytes: number };
   /** ticket 1446: memory is critical and another agent is starting. */
   'memory.low': { agents: number; maxLive: number };
   /** ticket 729 */

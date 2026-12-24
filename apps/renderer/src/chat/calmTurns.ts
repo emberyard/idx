@@ -1,7 +1,8 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { turnChecks } from '@idx/protocol/spoken';
 import type { QuietItem } from './longChat';
 import { sameEntries } from './streamedRows';
-import type { Lead, TimelineItem, ToolCall, TurnExpected, WorkEntry } from './timeline';
+import type { Lead, TimelineItem, ToolCall, TurnExpected, WorkEntry, Answer } from './timeline';
 import { sentCalls } from './timeline';
 import type { Usage } from './usage';
 import { str } from './toolSteps';
@@ -106,6 +107,15 @@ function fixedCalls(items: readonly QuietItem[]): Set<string> {
   return fixed;
 }
 
+/** ticket 1918: a failed check the reply's result block names: the work line does not count it a second time. */
+function namedByBlock(call: { input: unknown }, answer: Answer | undefined): boolean {
+  const named = new Set(answer?.checks?.checks.filter((c) => !c.ok).flatMap((c) => c.id.split('+')) ?? []);
+  const command = (call.input as { command?: unknown } | null | undefined)?.command;
+  if (named.size === 0 || typeof command !== 'string') return false;
+  const failed = turnChecks([{ command, result: { failed: true } }]).checks.flatMap((c) => c.id.split('+'));
+  return failed.length > 0 && failed.every((id) => named.has(id));
+}
+
 /** ticket 1901: a finished turn that reads the same is the same object, so its line is not drawn again while a later reply streams. */
 const foldCache = new WeakMap<QuietItem, TurnFoldItem>();
 const LISTS = ['rows', 'inView', 'pictures'] as const satisfies readonly (keyof TurnFoldItem)[];
@@ -166,8 +176,8 @@ export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOp
     // The app's own clock for the turn, as the answer carries it; else to the end of the last run of steps.
     const clock = answer?.usage?.durationMs || last.usage?.durationMs || 0;
     const ms = running ? null : clock > 0 ? clock : last.durationMs === null ? null : (last.runStartedAt ?? last.startedAt) + last.durationMs - last.startedAt;
-    const inView = entries.filter((e) => e.kind === 'tool' && (QUESTION_TOOLS.includes(e.call.name) || (isFailedCall(e.call, running) && !fixed.has(e.call.id))));
-    const failed = calls.filter((c) => isFailedCall(c, running) && !fixed.has(c.id)).length;
+    const inView = entries.filter((e) => e.kind === 'tool' && (QUESTION_TOOLS.includes(e.call.name) || (isFailedCall(e.call, running) && !fixed.has(e.call.id) && !namedByBlock(e.call, answer))));
+    const failed = calls.filter((c) => isFailedCall(c, running) && !fixed.has(c.id) && !namedByBlock(c, answer)).length;
     const costly = works.findLast((w) => w.turnEnd);
     const footer = works.findLast((w) => w.footer)?.usage;
     const made: TurnFoldItem = {

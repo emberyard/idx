@@ -27,7 +27,9 @@ import { pickers } from './chat/attach';
 import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { CHAT_SCENES } from './shots-chat';
-import { WORK_SCENES } from './shots-work';
+import { Under, WORK_SCENES } from './shots-work';
+import { largeOptions, projectsOptions, pushedOptions, workOptions } from './nav';
+import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
 import { setCutReporting } from './truncation';
@@ -338,9 +340,12 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
 /** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
-const tabbed = (node: React.ReactNode) => node;
+const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
+const projectPage = (node: React.ReactNode) => <Under options={largeOptions('idx')} pushed>{node}</Under>;
+const projectsPage = (node: React.ReactNode) => <Under options={projectsOptions()}>{node}</Under>;
+const page = (title: string, node: React.ReactNode) => <Under options={pushedOptions(title)} pushed>{node}</Under>;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
 /**
  * Pictures build only: while mounted, counts presented JS frames each second (requestAnimationFrame) and posts the count, the longest gap
@@ -377,22 +382,22 @@ function PerfProbe() {
   return null;
 }
 export const SCENES: Record<string, SceneDef> = {
-  inbox: { data: base, screen: () => tabbed(<WorkScreen conn={conn} />) },
-  'inbox-many': { data: many, screen: () => tabbed(<WorkScreen conn={conn} />) },
-  'inbox-empty': { data: () => EMPTY, screen: () => tabbed(<WorkScreen conn={conn} />) },
-  'inbox-loading': { data: () => EMPTY, net: 'connecting', loaded: false, screen: () => tabbed(<WorkScreen conn={conn} />) },
-  'inbox-offline': { data: () => EMPTY, net: 'offline', loaded: false, screen: () => tabbed(<WorkScreen conn={conn} />) },
-  'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<WorkScreen conn={conn} />) },
-  'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<WorkScreen conn={conn} />) },
+  inbox: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-many': { data: many, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-empty': { data: () => EMPTY, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-loading': { data: () => EMPTY, net: 'connecting', loaded: false, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-offline': { data: () => EMPTY, net: 'offline', loaded: false, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-cached': { data: base, net: 'offline', screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-unpaired': { data: base, net: 'unpaired', screen: () => inbox(<WorkScreen conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
   'ship-changed': { data: base, screen: chat('sh1') },
   'ship-failing': { data: base, pr: { sh1: PR_FAILING }, screen: chat('sh1') },
   'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
   'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
-  'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
-  'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'ship-changes': { data: base, screen: () => page(PHONE_REMOTE.app.changesTitle, <ChangesScreen conn={conn} id="d1" summaryId="sum" />) },
+  'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => inbox(<WorkScreen conn={conn} />) },
   /** Nothing waits on you, so the Done rows are on the first screen; three chats carry a pull request in different states. */
-  'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => inbox(<WorkScreen conn={conn} />) },
   'chat-low': { data: base, pending: { n1: [P_LOW] }, screen: chat('n1') },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
@@ -401,7 +406,6 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },
   'new-mode-sheet': { data: base, newPicker: 'mode', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'new-project-sheet': { data: base, newPicker: 'project', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
-  'chat-mode-sheet': { data: base, modeSheet: true, screen: chat('d1') },
   'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
@@ -414,10 +418,10 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
-  'inbox-edge': { data: edge, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-edge': { data: edge, screen: () => inbox(<WorkScreen conn={conn} />) },
   'chat-edge': { data: edge, screen: chat('e3') },
   'chat-edge-approval': { data: edge, pending: { e1: [edge().waiting.e1!] }, screen: chat('e1') },
-  'projects-edge': { data: edge, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
+  'projects-edge': { data: edge, tab: 'projects', screen: () => projectsPage(<ProjectsScreen conn={conn} />) },
   'chat-image': { data: base, screen: chat('d2') },
   'chat-long': { data: base, screen: () => <><ChatV2 key="lg" id="lg" conn={conn} /><PerfProbe /></> },
   // IDX-1247: voice-note states in the message box (the recorder is a preview state: a simulator has no microphone to record).
@@ -429,14 +433,14 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   /** Ticket 1375: the app's root is the Inbox again (all three sections), and the same with nothing needing you. The first-time welcome is `inbox-empty`. */
-  home: { data: base, screen: () => <WorkScreen conn={conn} /> },
-  'home-quiet': { data: quiet, screen: () => <WorkScreen conn={conn} /> },
-  projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
-  project: { data: base, tab: 'projects', screen: () => tabbed(<WorkScreen projectId="p" conn={conn} />) },
-  results: { data: base, screen: () => <WorkScreen conn={conn} /> },
+  home: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'home-quiet': { data: quiet, screen: () => inbox(<WorkScreen conn={conn} />) },
+  projects: { data: base, tab: 'projects', screen: () => projectsPage(<ProjectsScreen conn={conn} />) },
+  project: { data: base, tab: 'projects', screen: () => projectPage(<WorkScreen projectId="p" conn={conn} />) },
+  results: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
   result: { data: base, screen: chat('d1') },
-  usage: { data: base, screen: () => <UsageScreen conn={conn} /> },
-  settings: { data: base, screen: () => <SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /> },
+  usage: { data: base, screen: () => page(PHONE_USAGE.copy.title, <UsageScreen conn={conn} />) },
+  settings: { data: base, screen: () => <Under options={pushedOptions(PHONE_REMOTE.v2.settings.title)}><SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /></Under> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
   /** IDX-1356: the Mac found on this Wi-Fi, with Connect (made-up Mac), and the number to compare after the tap. */
   'pair-find': { data: () => EMPTY, find: true, screen: () => <PairScreen /> },
@@ -471,7 +475,7 @@ export function seed(id: string): void {
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
   useShotSheet.setState({ sheet: sc.sheet ?? null });
-  useShotMenu.setState({ modeSheet: !!sc.modeSheet, page: sc.page ?? null, newPicker: sc.newPicker ?? null });
+  useShotMenu.setState({ page: sc.page ?? null, newPicker: sc.newPicker ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
   // IDX-1356: pictures never browse the real Wi-Fi. A find scene shows one made-up Mac; every other scene has no finder (as before).
   finderOverride.current = sc.find === 'none' ? SHOT_FINDER_NONE : sc.find ? SHOT_FINDER : null;

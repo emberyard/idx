@@ -460,8 +460,8 @@ export class BackgroundJobs {
   }
 
   /** Host start: detached jobs a previous host watched are watched again (their processes outlive IDX). */
-  adopt(rows: readonly Message[]): void {
-    if (this.d.ledger !== undefined && rows.some((m) => this.survives(m.sessionId))) { void this.adoptRecorded(rows); return; }
+  adopt(rows: readonly Message[]): Promise<void> {
+    if (this.d.ledger !== undefined && rows.some((m) => this.survives(m.sessionId))) return this.adoptRecorded(rows);
     for (const m of rows) {
       const t = m.parts.find((p): p is TaskPart => p.type === 'task');
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
@@ -470,6 +470,7 @@ export class BackgroundJobs {
       this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid });
     }
     if (this.watched.size > 0) this.tick();
+    return Promise.resolve();
   }
 
   /**

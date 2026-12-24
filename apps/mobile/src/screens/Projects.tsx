@@ -11,7 +11,7 @@ import { useReview } from '../review';
 import { go, useApp } from '../store';
 import { TabBar } from '../TabBar';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { LargeHeader, Screen, ago, useCompactHeader } from '../ui';
+import { Screen, ago } from '../ui';
 import { EmptyState, MetaPath, Row, SearchField, Section, Skeleton, T } from '../kit';
 import { useProbe } from '../probe';
 
@@ -39,7 +39,6 @@ const FILTER_ABOVE = 8;
 export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   const viewport = useProbe('viewport', 'projects-list', 'projects');
   const { c } = useTheme();
-  const compact = useCompactHeader();
   const projects = useApp((x) => x.projects);
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
@@ -87,9 +86,8 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
     );
   });
   return (
-    <Screen testID="screen-projects" edges={useApp((s) => s.nativeChrome) ? ['left', 'right'] : ['top', 'left', 'right']}>
-      {useApp((s) => s.nativeChrome) ? null : <LargeHeader compact={compact.compact} title={P.title} />}
-      <ScrollView ref={viewport} style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+    <Screen testID="screen-projects" edges={['left', 'right']}>
+      <ScrollView ref={viewport} style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="projects-refresh" /> : undefined}>
         {/* In the list, under the title: a bar above the list would stand behind the system's large title. */}
         {pinned.length + rest.length > FILTER_ABOVE || q ? <View style={st.filter}><SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" /></View> : null}

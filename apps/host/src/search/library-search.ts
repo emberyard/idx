@@ -1,5 +1,5 @@
 import { RECALL_CLIS as RECALL_CLI_LIST } from '@idx/protocol/config-recall';
-import { SEARCH, matchExpression } from '@idx/protocol/config';
+import { SEARCH, looseMatchExpression, matchExpression } from '@idx/protocol/config';
 import { LIBRARY, LIBRARY_MIN_CHARS, parseLibraryQuery } from '@idx/protocol/config-search';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -75,52 +75,66 @@ export class LibrarySearch {
     if (gate && gate.length === 0 && (needsYou || Boolean(accountId))) return [];
 
     const words = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
-    const hits: SessionSearchHit[] = [];
-    const seen = new Set<string>();
-    const push = (h: SessionSearchHit): void => {
-      const k = `${h.source ?? 'chat'}|${h.sessionId}|${h.messageId}`;
-      if (seen.has(k) || hits.length >= limit) return;
-      seen.add(k);
-      hits.push(h);
+    const chatsOk = !gate || gate.length > 0;
+
+    // ticket 1933: each source is gathered on its own, then the list is shared out, so none can push the others off it.
+    const chats = (match?: string): { kept: SessionSearchHit[]; past: SessionSearchHit[] } => {
+      const kept: SessionSearchHit[] = [];
+      const past: SessionSearchHit[] = [];
+      if (!chatsOk) return { kept, past };
+      const seen = new Set<string>();
+      const per = new Map<string, number>();
+      const add = (to: SessionSearchHit[], h: SessionSearchHit): void => {
+        const k = `${h.sessionId}|${h.messageId}`;
+        const n = per.get(h.sessionId) ?? 0;
+        if (seen.has(k) || n >= SEARCH.hitsPerChat || to.length >= limit) return;
+        seen.add(k);
+        per.set(h.sessionId, n + 1);
+        to.push(match ? { ...h, close: true } : h);
+      };
+      const idxIds = gate ? gate.map((r) => r.id) : undefined;
+      // More than are shown: one long chat takes only `hitsPerChat` of them.
+      for (const h of this.idxHits(text, Math.min(limit * 4, SEARCH.maxLimit), { sessionIds: idxIds, since, until, projectId: projectIds?.length === 1 ? projectIds[0] : undefined }, match)) {
+        add(kept, match ? h : this.withContext(h));
+      }
+      if (this.d.recall?.enabled()) {
+        const folders = projectIds ? this.paths(projectIds) : undefined;
+        if (!projectIds || (folders && folders.length > 0)) {
+          const allow = hard && gate ? gate.flatMap((r) => {
+            if (!r.provider_session_id) return [];
+            const cli = this.recallCli(r);
+            return cli ? [{ cli, nativeId: r.provider_session_id }] : [];
+          }) : undefined;
+          try {
+            for (const line of this.d.recall.searchLines({
+              query: text, limit, ...(match ? { match } : {}), ...(agents.length > 0 ? { clis: agents.filter((a) => RECALL_CLIS.has(a)) } : {}),
+              ...(folders && folders.length > 0 ? { folders } : {}),
+              ...(since !== undefined ? { since } : {}), ...(until !== undefined ? { until } : {}),
+              ...(allow ? { allow } : {}),
+            })) add(line.held ? kept : past, lineHit(line));
+          } catch (err) { this.d.log('past-chat line search failed', err); }
+        }
+      }
+      return { kept, past };
     };
 
-    const chatsOk = !gate || gate.length > 0;
-    if (chatsOk && this.d.recall?.enabled()) {
-      const folders = projectIds ? this.paths(projectIds) : undefined;
-      if (!projectIds || (folders && folders.length > 0)) {
-        const allow = hard && gate ? gate.flatMap((r) => {
-          if (!r.provider_session_id) return [];
-          const cli = this.recallCli(r);
-          return cli ? [{ cli, nativeId: r.provider_session_id }] : [];
-        }) : undefined;
-        try {
-          for (const line of this.d.recall.searchLines({
-            query: text, limit, ...(agents.length > 0 ? { clis: agents.filter((a) => RECALL_CLIS.has(a)) } : {}),
-            ...(folders && folders.length > 0 ? { folders } : {}),
-            ...(since !== undefined ? { since } : {}), ...(until !== undefined ? { until } : {}),
-            ...(allow ? { allow } : {}),
-          })) push(lineHit(line));
-        } catch (err) { this.d.log('past-chat line search failed', err); }
-      }
+    let found = chats();
+    if (found.kept.length + found.past.length === 0) {
+      const loose = looseMatchExpression(text);
+      if (loose) found = chats(loose);
     }
 
-    if (chatsOk) {
-      const idxIds = gate ? gate.map((r) => r.id) : undefined;
-      for (const h of this.idxHits(text, limit, { sessionIds: idxIds, since, until, projectId: projectIds?.length === 1 ? projectIds[0] : undefined })) {
-        push(this.withContext(h));
-      }
-    }
-
+    let memory: SessionSearchHit[] = [];
+    const files: SessionSearchHit[] = [];
     if (!needsYou && !accountId) {
-      for (const h of this.memoryHits(words, { projectIds, agents, since, until, limit })) push(h);
+      memory = this.memoryHits(words, { projectIds, agents, since, until, limit });
       if (this.d.outputs) {
         try {
-          for (const row of this.d.outputs.search(words, { projectId: projectIds?.length === 1 ? projectIds[0] : undefined, since, until, agents, limit })) {
-            if (projectIds && projectIds.length > 1 && !projectIds.includes(row.project_id)) continue;
+          for (const row of this.d.outputs.search(words, { projectIds: projectIds ?? undefined, since, until, agents, limit })) {
             const snip = snippetAround(`${row.name} ${row.excerpt ?? ''}`, words);
             if (!snip) continue;
             const kind = row.session_kind && HIT_CLIS.has(row.session_kind) ? row.session_kind : 'claude';
-            push({
+            files.push({
               sessionId: row.session_id, projectId: row.project_id, messageId: `output:${row.id}`, role: 'user', ts: row.created_at,
               ...snip, cli: kind as SessionSearchHit['cli'], source: 'output', outputId: row.id, title: row.name,
             });
@@ -128,6 +142,15 @@ export class LibrarySearch {
         } catch (err) { this.d.log('output search failed', err); }
       }
     }
+
+    // Memory notes and files each keep a fifth of the list when they have hits; chats kept here come before past ones.
+    const share = Math.max(1, Math.floor(limit / 5));
+    const forMemory = Math.min(memory.length, share);
+    const forFiles = Math.min(files.length, share);
+    const chatHits = [...found.kept, ...found.past].slice(0, Math.max(0, limit - forMemory - forFiles));
+    const room = limit - chatHits.length;
+    const memoryShown = memory.slice(0, Math.max(forMemory, room - forFiles));
+    const hits = [...chatHits, ...memoryShown, ...files.slice(0, Math.max(0, room - memoryShown.length))];
 
     let out = hits.slice(0, limit);
     if (this.d.outside && !this.d.recall?.enabled()) {
@@ -137,17 +160,19 @@ export class LibrarySearch {
     return out;
   }
 
-  private idxHits(text: string, limit: number, opts: { sessionIds?: string[] | undefined; since?: number | undefined; until?: number | undefined; projectId?: string | undefined }): SessionSearchHit[] {
+  private idxHits(text: string, limit: number, opts: { sessionIds?: string[] | undefined; since?: number | undefined; until?: number | undefined; projectId?: string | undefined }, match?: string): SessionSearchHit[] {
     const index = this.d.sessions.searchIndex();
     if (index.ready()) {
       // exactOptionalPropertyTypes: omit a field rather than pass undefined.
-      const searchOpts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[] } = { limit };
+      const searchOpts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[]; match?: string } = { limit };
+      if (match) searchOpts.match = match;
       if (opts.sessionIds) searchOpts.sessionIds = opts.sessionIds;
       if (opts.since !== undefined) searchOpts.since = opts.since;
       if (opts.until !== undefined) searchOpts.until = opts.until;
       if (opts.projectId !== undefined) searchOpts.projectId = opts.projectId;
       return index.search(text, searchOpts);
     }
+    if (match) return []; // the slow scan (no index yet) only knows every word
     const raw = this.d.sessions.search(text, limit);
     const ids = opts.sessionIds ? new Set(opts.sessionIds) : null;
     return raw.filter((h) => (ids === null || ids.has(h.sessionId))

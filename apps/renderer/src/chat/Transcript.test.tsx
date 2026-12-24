@@ -64,7 +64,7 @@ describe('Transcript', () => {
     expect(workDiff).toHaveClass('min-h-control-sm');
     // ticket 1798: the changed files are a chip on the answer's action row, not a card.
     expect(screen.queryByTestId('turn-end-card')).toBeNull();
-    await user.click(within(screen.getByTestId('changed-chip')).getByTestId('changed-chip-open'));
+    await user.click(within(screen.getByTestId('result-block')).getByTestId('result-changes'));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
   });

@@ -16,7 +16,7 @@ import { useBoxFocus } from './boxFocus';
 import { addToDraft, noteBoxTop } from './ChatThread';
 import { AttachSheet, AttachStrip } from './AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from './attach';
-import { Composer, type ComposerChip } from './Composer';
+import { Composer } from './Composer';
 import { RpcNote } from './RpcNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from './voice';
 import { VoiceMic, VoiceNotice, VoiceRow } from './VoiceNote';
@@ -24,8 +24,6 @@ import { VoiceMic, VoiceNotice, VoiceRow } from './VoiceNote';
 const A = PHONE_REMOTE.app;
 const CN = PHONE_NATIVE.chat;
 const S = PHONE_WORK.copy.send;
-/** The model and the mode live in "This chat"; the pill draws no chips. */
-const NO_CHIPS: readonly ComposerChip[] = [];
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** What the thread asks of the box: an unsent message goes back into it. */
@@ -139,9 +137,9 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
 
   return (
     <View ref={at} onLayout={measure} style={st.box}>
-      <Composer compact inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
+      <Composer inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
         onSend={() => send()} onHoldSend={canCut ? () => { tapHaptic(); setWays(true); } : undefined} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
-        optionsLabel={CN.options} onOptions={() => setAdding(true)} chips={NO_CHIPS}
+        optionsLabel={CN.options} onOptions={() => setAdding(true)}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}

@@ -29,7 +29,7 @@ describe('chat details limits (IDX-1529)', () => {
       usage: null,
       accountUsage: [
         { accountId: 'personal', updatedAt: now, windows: [{ id: 'seven_day', percent: 95, at: now }] },
-        { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 81, at: now - 40 * 60_000 }, { id: 'five_hour', percent: 12, at: now }, { id: 'seven_day_opus', percent: 99, at: now }] },
+        { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 81, at: now - 40 * 60_000, resetsAt: now + 86_400_000 }, { id: 'five_hour', percent: 12, at: now }, { id: 'seven_day_opus', percent: 99, at: now }] },
       ],
     });
     await render(wrap(<SettingsSheet visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));

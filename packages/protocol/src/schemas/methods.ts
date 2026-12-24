@@ -93,6 +93,8 @@ export const SessionSearchHit = z.object({
   source: z.enum(['chat', 'memory', 'output']).optional(),
   outputId: Id.optional(),
   memoryId: Id.optional(),
+  /** ticket 1933: no message had every word; this one has most of them. */
+  close: z.boolean().optional(),
   /** A title when the chat itself is not loaded (a past chat, a memory note, a file). */
   title: z.string().optional(),
   /** A past chat that is not held here. Open it read-only at `seq`. */
@@ -1119,7 +1121,7 @@ export const methods = {
   },
   /** Files a chat wrote (reports, pictures, pages, documents), including the copy kept after the original is removed. */
   'output.list': {
-    params: z.object({ projectId: ProjectId.optional() }),
+    params: z.object({ projectId: ProjectId.optional(), query: z.string().max(200).optional() }),
     result: z.array(OutputFile),
   },
   'output.preview': {

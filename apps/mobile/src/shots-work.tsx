@@ -88,7 +88,7 @@ const connOf = (data: () => Data): Connection => ({
 
 const Stack = createNativeStackNavigator<{ root: undefined; page: undefined }>();
 /** The system header as `PhoneNav` sets it, with one screen (or that screen on top of another, for its Back). */
-function Under({ options, pushed, children }: { options: ReturnType<typeof largeOptions>; pushed?: boolean; children: ReactNode }) {
+export function Under({ options, pushed, children }: { options: ReturnType<typeof largeOptions>; pushed?: boolean; children: ReactNode }) {
   const { c } = useTheme();
   const page = () => <>{children}</>;
   return (
@@ -100,7 +100,7 @@ function Under({ options, pushed, children }: { options: ReturnType<typeof large
     </NavigationContainer>
   );
 }
-const work = (data: () => Data) => { const conn = connOf(data); return () => <Under options={workOptions()}><WorkScreen conn={conn} native /></Under>; };
+const work = (data: () => Data) => { const conn = connOf(data); return () => <Under options={workOptions()}><WorkScreen conn={conn} /></Under>; };
 const conn = connOf(queue);
 
 type Scene = { data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'unpaired'; loaded?: boolean; screen: (k: string) => ReactNode };
@@ -113,6 +113,6 @@ export const WORK_SCENES: Record<string, Scene> = {
   'inbox-offline': { data: EMPTY, net: 'offline', loaded: false, screen: work(EMPTY) },
   'inbox-cached': { data: queue, net: 'offline', screen: work(queue) },
   'inbox-unpaired': { data: queue, net: 'unpaired', screen: work(queue) },
-  project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><WorkScreen conn={conn} native projectId="p" /></Under> },
+  project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><WorkScreen conn={conn} projectId="p" /></Under> },
   projects: { data: queue, screen: () => <Under options={projectsOptions()} pushed><ProjectsScreen conn={conn} /></Under> },
 };

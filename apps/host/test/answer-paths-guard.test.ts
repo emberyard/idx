@@ -18,14 +18,11 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'apps/renderer/src/chat/ElicitationCard.tsx': { n: 1, why: 'press (MCP form)' },
   'apps/renderer/src/composer/Composer.tsx': { n: 1, why: 'the person typed the answer to a question' },
   'apps/renderer/src/inbox/NeedsRow.tsx': { n: 1, why: 'press on a question option in the Inbox' },
-  'apps/renderer/src/sidebar/ActionLine.tsx': { n: 1, why: 'press on a short choice of a one-question ask in the sidebar action line (IDX-1757; armed, pointer must arrive, never a key)' },
   'apps/desktop/src/main/host/host-api.ts': { n: 3, why: 'press on Allow or Deny in a macOS notification; both go through one private sender' },
   'apps/host/src/phone/desktop-page.ts': { n: 1, why: 'press on the paired desktop browser page' },
   'apps/phone/src/parts/Approve.tsx': { n: 4, why: 'phone press (Deny, medium confirm, hold, and Deny on the Undo toast for the Allow just pressed); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
   'apps/phone/src/parts/PermissionCard.tsx': { n: 1, why: 'phone press' },
-  'apps/mobile/src/chat/Approval.tsx': { n: 2, why: 'native phone press (Deny, medium confirm, hold, questions); low-risk Allow sends only after that press, when the shared Undo window ends (the sender registered with safeAllow)' },
-  'apps/mobile/src/net.ts': { n: 2, why: 'phone Inbox press (Allow after Undo, only the pressed request; Deny)' },
-  'apps/mobile/src/screens/InboxV2.tsx': { n: 1, why: 'native Inbox Deny with a note, on a press' },
+  'apps/mobile/src/net.ts': { n: 1, why: 'the one sender of the native phone: it answers only the pressed request, by its id, and only while it still reads the same (who may call it: the second test below)' },
   // Plumbing
   'apps/host/src/router.ts': { n: 1, why: 'the RPC handler' },
   'packages/adapter-gemini/src/gemini-session.ts': { n: 1, why: 'driver delegating to its inner driver' },
@@ -84,5 +81,12 @@ describe('IDX-1183: the places that can answer a request', () => {
       }
     }
     expect(users.sort()).toEqual(WIRED);
+  });
+
+  it('the native phone’s sender is called only from the reviewed press paths', () => {
+    // Every one is a press (Deny, confirm, hold, a question's Send, swipe + Undo window); safeAllow also resends a pressed answer the Mac never got.
+    const PRESSES = ['apps/mobile/src/chat/AnswerSheet.tsx', 'apps/mobile/src/chat/Approval.tsx', 'apps/mobile/src/safeAllow.tsx', 'apps/mobile/src/screens/Work.tsx'];
+    const users = [...files(join(root, 'apps/mobile/src'))].filter((f) => !f.endsWith('/net.ts') && /\b(sendAnswer|answerRequest)\(/.test(readFileSync(f, 'utf8')));
+    expect(users.map((f) => relative(root, f)).sort()).toEqual(PRESSES);
   });
 });

@@ -7,6 +7,9 @@ import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
 import { useShotPicked } from './shotFixture';
 import { useApp } from './store';
+import { Under } from './shots-work';
+import { pushedOptions } from './nav';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 
 /** ticket 1904: the pictures of the chat and of judging a result (made-up data). `shots.tsx` spreads them into its scenes, so an id here wins over an older one. */
 const now = Date.now();
@@ -87,7 +90,7 @@ const data = (status: string, attention: Attention[]): (() => Data) => () => ({
 });
 const RESULTS = [done('v1', 9 * min), ...['a', 'b', 'c', 'd', 'e'].map((x, i) => done(`o${x}`, (20 + i) * min))];
 const chat = (conn: Connection, o: { pass?: number; typed?: string } = {}) => (k: string) => <Set key={k} conn={conn} {...o}><ChatV2 id="v1" conn={conn} /></Set>;
-const changes = (conn: Connection, o: { pass?: number; picked?: { from: number; to: number } } = {}) => (k: string) => <Set key={k} conn={conn} {...o}><ChangesScreen conn={conn} id="v1" summaryId={`sum-${k}`} path="src/components/hero/Hero.tsx" /></Set>;
+const changes = (conn: Connection, o: { pass?: number; picked?: { from: number; to: number } } = {}) => (k: string) => <Set key={k} conn={conn} {...o}><Under options={pushedOptions(PHONE_REMOTE.app.changesTitle)} pushed><ChangesScreen conn={conn} id="v1" summaryId={`sum-${k}`} path="src/components/hero/Hero.tsx" /></Under></Set>;
 const PR_FAILING: { pr: PrInfo; checks: PrCheck[] } = { pr: { number: 894, state: 'OPEN', checks: 'failing', draft: false, url: 'https://github.com/o/r/pull/894' }, checks: ['build', 'typecheck'].map((name) => ({ name, workflow: 'CI', state: 'FAIL', bucket: 'fail', link: '', startedAt: null, completedAt: null })) };
 
 export const CHAT_SCENES = {

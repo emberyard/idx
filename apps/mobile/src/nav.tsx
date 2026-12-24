@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
@@ -8,7 +8,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { noteLeftChat } from './links';
 import { WorkMoreButton } from './shell';
-import { go, setNavDrivers, useApp, type Route } from './store';
+import { setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
 import { NewChatScreen } from './screens/NewChat';
@@ -109,7 +109,7 @@ const Stack = createNativeStackNavigator<PhoneParams>();
  * New chat is pushed on top of it from the field at its foot. The stack keeps it mounted, so back from a chat returns to the same scroll place.
  */
 function RootScreen() {
-  return <WorkScreen conn={useConn()} native />;
+  return <WorkScreen conn={useConn()} />;
 }
 function ProjectsNav() {
   return <ProjectsScreen conn={useConn()} />;
@@ -121,7 +121,7 @@ function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
 function ProjectScreenNav({ route, navigation }: { route: { params: PhoneParams['project'] }; navigation: { setOptions: (o: NativeStackNavigationOptions) => void } }) {
   const name = useApp((s) => { const p = s.projects.find((x) => x.id === route.params.id); return p ? (p.quick ? GLOSSARY.chats : p.name) : ''; });
   useEffect(() => { navigation.setOptions({ title: name }); }, [navigation, name]);
-  return <WorkScreen conn={useConn()} native projectId={route.params.id} />;
+  return <WorkScreen conn={useConn()} projectId={route.params.id} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
   return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;
@@ -157,7 +157,6 @@ export function PhoneNav({ conn }: { conn: Connection }) {
   }), [c, name]);
 
   useEffect(() => {
-    useApp.setState({ nativeChrome: true });
     setNavDrivers({
       go: (route) => {
         if (!navigationRef.isReady()) return false;
@@ -186,7 +185,6 @@ export function PhoneNav({ conn }: { conn: Connection }) {
     });
     return () => {
       setNavDrivers({ go: null, back: null, swap: null });
-      useApp.setState({ nativeChrome: false });
     };
   }, []);
 
@@ -223,9 +221,4 @@ export function PhoneNav({ conn }: { conn: Connection }) {
       </NavigationContainer>
     </Conn.Provider>
   );
-}
-
-/** @deprecated The stack replaced the hand-made pan. Kept so a stray import still mounts the system navigator's child. */
-export function NavFrame({ children }: { children: ReactNode }) {
-  return <>{children}</>;
 }

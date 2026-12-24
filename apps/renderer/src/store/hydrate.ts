@@ -1,4 +1,4 @@
-import { showDiskNotice } from '../obs/diskNotice';
+import { showArchiveFull, showDiskNotice } from '../obs/diskNotice';
 import { removeOutgoing } from './outgoing';
 import { showHealthNotice } from '../obs/healthNotice';
 import { showLowMemoryNotice } from '../obs/lowMemoryNotice';
@@ -145,7 +145,7 @@ export async function loadUntilMessage(client: HostClient, store: IdxStore, sess
   for (let i = 0; i < SEARCH.revealMaxPages && !has(); i++) {
     const oldest = store.getState().messages[sessionId]?.[0];
     if (!oldest || oldest.ts < ts || !store.getState().history[sessionId]?.hasMore) break;
-    if ((await loadOlderMessages(client, store, sessionId, HISTORY.revealPageSize)) === 0) break;
+    if ((await loadOlderMessages(client, store, sessionId, SEARCH.revealPageSize)) === 0) break;
   }
   return has();
 }
@@ -496,6 +496,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
     client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
     client.on('disk.low', (n) => showDiskNotice(n, () => set({ view: 'settings', settingsSection: 'data' }))), // ticket 1867
+    client.on('usage.archiveFull', (n) => showArchiveFull(n, () => set({ view: 'settings', settingsSection: 'data' }))), // ticket 1933
     client.on('memory.low', (n) => showLowMemoryNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))), // ticket 1446
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.

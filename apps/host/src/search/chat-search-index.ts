@@ -264,9 +264,9 @@ export class ChatSearchIndex {
    * Ranked hits (bm25, best first), with a snippet around the match and every match inside it marked. Filters: `in:` (project
    * name contains) and `cli:` (chat kind). Archived chats are included (a thing you said is yours).
    */
-  search(rawQuery: string, opts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[] }): SessionSearchHit[] {
+  search(rawQuery: string, opts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[]; match?: string }): SessionSearchHit[] {
     const q = parseSearchQuery(rawQuery);
-    const match = matchExpression(q.text);
+    const match = opts.match ?? matchExpression(q.text);
     if (!match) return [];
     if (opts.sessionIds && opts.sessionIds.length === 0) return [];
     const where: string[] = ['chat_fts MATCH @match'];
