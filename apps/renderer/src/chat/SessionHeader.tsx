@@ -147,7 +147,7 @@ function NearLimitName({ hover, reached }: { hover: string; reached: boolean }) 
   const label = useModelLabel();
   return (
     <Tooltip label={hover}>
-      <span tabIndex={0} data-testid="header-near-limit" aria-label={`${label}. ${hover}`} className={cn('focus-ring shrink-0 rounded-sm px-1 text-xs', limitTextTone(reached ? 'reached' : 'near'))}>{label}</span>
+      <span tabIndex={0} data-testid="header-near-limit" aria-label={`${label}. ${hover}`} className={cn('focus-ring shrink-0 rounded-sm px-1 type-meta', limitTextTone(reached ? 'reached' : 'near'))}>{label}</span>
     </Tooltip>
   );
 }

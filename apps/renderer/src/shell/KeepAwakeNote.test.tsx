@@ -23,7 +23,7 @@ describe('useKeepAwake (IDX-699, IDX-1160: the header menu shows it, not an icon
     expect(screen.getByTestId('awake')).toHaveTextContent('not holding');
     push({ holding: true, chats: 2, jobs: 1 });
     expect(screen.getByTestId('awake')).toHaveTextContent(KEEP_AWAKE.copy.indicatorTitle(2, 1));
-    expect(screen.getByTestId('awake').textContent).toMatch(/2 chats working and 1 background job running/);
+    expect(screen.getByTestId('awake').textContent).toMatch(/2 chats working and 1 background task running/);
     push({ holding: false, chats: 0, jobs: 0 });
     expect(screen.getByTestId('awake')).toHaveTextContent('not holding');
   });
@@ -34,6 +34,6 @@ describe('useKeepAwake (IDX-699, IDX-1160: the header menu shows it, not an icon
     push({ holding: true, chats: 1, jobs: 0 });
     expect(screen.getByTestId('awake').textContent).toMatch(/1 chat working\./);
     push({ holding: true, chats: 0, jobs: 2 });
-    expect(screen.getByTestId('awake').textContent).toMatch(/2 background jobs running/);
+    expect(screen.getByTestId('awake').textContent).toMatch(/2 background tasks running/);
   });
 });

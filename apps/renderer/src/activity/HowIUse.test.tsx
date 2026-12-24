@@ -33,15 +33,12 @@ const timeline = (over: Partial<UsageTimeline> = {}): UsageTimeline => ({
 });
 const labRow = (state: 'off' | 'on') => ({ id: USAGE_TIMELINE.labId, state }) as unknown as LabsSnapshot['features'][number];
 const host = (t: UsageTimeline) => createFakeHost({ 'usage.timeline': () => t, 'time.summary': (p): TimeSummary => ({ from: p.from, to: p.to, now: NOW, since: null, enabled: true, idleLimitMs: TIME_LEDGER.idleLimitMs, totals: { focus: 0, agent: 0, agentWall: 0, agentOutput: 0, wait: 0, waitWall: 0, review: 0, notMeasured: 0, gaps: { asleep: 0, before: 0, closed: 0, idle: 0, locked: 0, off: 0 }, waits: 0, medianWaitMs: null, restartClosed: 0 }, projects: [], sessions: [], clis: [], tickets: [], ticketDays: [], days: [] }) });
-const timeState = { state: { view: 'activity' as const } };
+const timeState = { state: { view: 'activity' as const, activityRegion: 'time' as const } };
 
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); setFeatureSink(null); });
 const openDetails = async (): Promise<void> => { const d = await screen.findAllByRole('button', { name: 'Details' }); await userEvent.click(d[0]!); };
 const openHow = async (): Promise<void> => { await openDetails(); await userEvent.click(await screen.findByRole('button', { name: USAGE_TIMELINE.copy.section(productName()) })); };
 const setLab = (state: 'off' | 'on') => act(() => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' }));
-
-import { beforeEach as beforeEachTab } from 'vitest';
-beforeEachTab(() => window.localStorage.setItem('idx.activity.tab', 'time'));
 
 describe('How I use <product> (ticket 540)', () => {
   it('is on the page even when a snapshot says the Labs switch is Off', async () => {

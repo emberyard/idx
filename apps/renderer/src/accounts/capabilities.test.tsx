@@ -18,7 +18,7 @@ const acct = (kind: AccountKindId, label: string = kind) => makeProfile({ id: ki
 describe('IDX-278 what a cell means on screen', () => {
   it('no = greyed with the reason; unknown = enabled and "Not confirmed"; needs-check = enabled with a pointer to Check', () => {
     const phone = (k: AccountKindId) => capabilityViews(acct(k)).find((v) => v.id === 'phoneAccess')!;
-    expect(phone('claude-api-key')).toMatchObject({ enabled: false, note: expect.stringContaining('Needs a subscription login') });
+    expect(phone('claude-api-key')).toMatchObject({ enabled: false, note: expect.stringContaining('Needs a subscription sign-in') });
     expect(phone('claude-custom')).toMatchObject({ enabled: true, note: CAPABILITY_COPY.notConfirmed });
     expect(phone('claude-default')).toMatchObject({ enabled: true });
     expect(phone('claude-default').note).toBeTruthy();

@@ -42,7 +42,7 @@ describe('Projects > Past chats (ticket 1165)', () => {
     expect(client.calls.find((c) => c.method === 'recall.recent')?.params).toEqual({ limit: RECALL.recent.defaultLimit, ownOnly: true });
     expect(rowOf('Claude chat')).toHaveTextContent('started 3d · last 2h');
     expect(rowOf('Claude chat')).toHaveTextContent('idx'); // the project's name, not its folder
-    for (const cli of RECALL_CLIS) expect(screen.getByRole('radio', { name: cli === 'claude' ? 'Claude Code' : new RegExp(cli, 'i') })).toBeInTheDocument();
+    for (const cli of RECALL_CLIS) expect(screen.getByRole('radio', { name: cli === 'claude' ? 'Claude' : new RegExp(cli, 'i') })).toBeInTheDocument();
   });
 
   it('Resume: a chat IDX holds opens it; tagged In IDX', async () => {

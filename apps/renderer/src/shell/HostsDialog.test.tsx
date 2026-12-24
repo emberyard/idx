@@ -11,7 +11,7 @@ describe('Hosts dialog', () => {
     useHostUi.setState({ open: true, label: REMOTE_HOST.copy.thisMac, remote: false, hostId: null });
     render(<HostsDialog />);
     expect(screen.getByText(REMOTE_HOST.copy.signIn)).toBeTruthy();
-    expect(REMOTE_HOST.copy.signIn).toBe('Sign in to an agent in a terminal on this host. This app never copies or stores a subscription login.');
+    expect(REMOTE_HOST.copy.signIn).toBe('Sign in to an agent in a terminal on this host. This app never copies or stores a subscription sign-in.');
     expect(REMOTE_HOST.copy.tokenHelp).toBe("The token is in ~/.config/idx-host on that machine. It only lets this app connect. It is not an agent login.");
   });
 });

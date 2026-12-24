@@ -35,7 +35,7 @@ afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); })
 describe('askLine', () => {
   it('says the state, how long ago, a repeat count only over 1, and where the item stands now', () => {
     expect(askLine(ask({ id: 'a', text: 't' }), NOW)).toBe('Open · 3 h ago');
-    expect(askLine(ask({ id: 'a', text: 't', repeatCount: 3, state: 'handed', linked: 'review' }), NOW)).toBe('Handed over · 3 h ago · asked 3 times · Ready for review');
+    expect(askLine(ask({ id: 'a', text: 't', repeatCount: 3, state: 'handed', linked: 'review' }), NOW)).toBe('Handed over · 3 h ago · asked 3 times · To review');
     expect(askLine(ask({ id: 'a', text: 't', state: 'handed', linked: 'done' }), NOW)).toContain('Done');
     expect(askLine(ask({ id: 'a', text: 't', state: 'handed', linked: 'working' }), NOW)).not.toMatch(/Working/);
   });
@@ -53,7 +53,7 @@ describe('Your asks', () => {
     const { user } = renderWithIdx(<AsksGroup sessionId="m1" projectId={P} enabled />, { client, state: state() });
     await screen.findByText('Ship the pricing page');
     expect(screen.getByText('Rename the repo')).toBeTruthy();
-    expect(screen.getByText('Handed over · 3 h ago · asked 2 times · Ready for review')).toBeTruthy();
+    expect(screen.getByText('Handed over · 3 h ago · asked 2 times · To review')).toBeTruthy();
     expect(document.querySelector('[data-ask="a1"]')?.getAttribute('data-ask-linked')).toBe('review');
     expect(screen.queryByText('Fix the login bug')).toBeNull();
     await user.click(screen.getByRole('button', { name: A.copy.showAnswered(1) }));

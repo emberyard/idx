@@ -59,7 +59,7 @@ export const CALM_SCREEN = {
     many: (line: string, n: number): string => `${line} \u00b7 ${n}`,
     side: 'Side question',
     rewind: 'Rewind',
-    shell: 'Shell mode',
+    shell: 'Command mode',
     context: 'Context summary',
     question: 'Question waiting',
     approval: 'Approval waiting',

@@ -1158,7 +1158,7 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 [data-docked-question] { border-bottom: var(--idx-size-hairline) solid var(--idx-separator); }
 
 /* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
-[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0px; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */
+[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */
 [data-calm] [data-section-toggle] > :first-child { display: none; }
 /* ticket 1903: one text edge: New chat, work rows, chats and their "more" lines all start 24 px in (a 16 px mark and an 8 px gap). */
 [data-calm] [data-row-leading] { width: var(--idx-size-icon); padding-inline-end: 0; }

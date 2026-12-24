@@ -1,6 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SETTING_HOMES, SMART_TITLES, settingsOf, type SettingsEntryId } from '#config';
+import { preload } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { openFolds, openLists } from '../test/openFolds';
@@ -24,6 +25,8 @@ const host = () => {
   });
 };
 const page = async (section: SettingsSection, open = true) => {
+  // The Quick entry key is drawn only where there is an app window that can register it.
+  Object.assign(preload(), { quickEntry: { keyState: async () => null, onKeyState: () => () => {} } });
   const client = host();
   const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: section } });
   await settle();

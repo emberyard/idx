@@ -20,7 +20,7 @@ import { CLI_BRIDGE } from '#config';
  * exceptions after lane L0, which converted only Appearance. Lanes L1 and L2 convert pages and delete their keys from this list; a key listed here that
  * becomes reachable fails the test (so the list can only shrink), and a key that is not listed must be reachable exactly once, in its own entry.
  */
-const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'diagnostics', 'about'];
+const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'mac', 'diagnostics', 'about'];
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
 
 const UNCONVERTED: readonly string[] = [
@@ -37,6 +37,8 @@ const OPTION_VERDICTS =
   + 'OOOOORSSSSSSS';
 
 const rendered = async () => {
+  // The Quick entry key is drawn only where there is an app window that can register it.
+  Object.assign(preload(), { quickEntry: { keyState: async () => null, onKeyState: () => () => {} } });
   const found = new Map<string, { page: string; n: number }[]>();
   for (const page of PAGES) {
     // Connections shows the CLI bridge switches only while its lab is on, so the check renders it on.
@@ -46,6 +48,8 @@ const rendered = async () => {
       // IDX-1763: the Model row (which Ollama model writes chat titles) shows only while the engine is the local one.
       'settings.get': () => ({ smartTitles: 'local' }) as never,
       'mcp.status': () => ({ sessionId: null, servers: [] }),
+      // The "always ask" list is drawn only once the person has one.
+      'approvals.log': () => ({ entries: [], alwaysAsk: ['r1'] }) as never,
       // Accounts & CLIs shows "Reset saved keys" only when the secret store is sealed or unusable.
       'secrets.status': () => ({ state: 'unavailable', message: 'No keychain', sealed: true, keyRequested: false }) as never,
       'mcp.state': () => ({ on: true, readTools: true, writeSettings: false, readChats: false, command: 'claude mcp add x', tools: [], later: [], allowed: [], changes: [],

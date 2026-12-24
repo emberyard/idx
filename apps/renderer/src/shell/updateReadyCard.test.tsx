@@ -105,8 +105,8 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
     expect(stoppingJobs(messages.a)).toBe(1); // t2 only: t1 later ended
     const f = restartFacts({ sessions: { a: sess('a', 'working'), b: sess('b', 'idle') } as never, messages, live: { a: true }, attention: [] });
     expect(f).toEqual({ working: 1, waiting: 0, jobsStop: 1 }); // b is not live: its job is gone
-    expect(reasonOf(f)).toBe('Waiting for 1 chat to finish. 1 background job will stop.');
-    expect(reasonOf({ working: 0, waiting: 0, jobsStop: 3 })).toBe('3 background jobs will stop.');
+    expect(reasonOf(f)).toBe('Waiting for 1 chat to finish. 1 background task will stop.');
+    expect(reasonOf({ working: 0, waiting: 0, jobsStop: 3 })).toBe('3 background tasks will stop.');
   });
 });
 
@@ -147,7 +147,7 @@ describe('IDX-1597: the confirm after Restart now', () => {
     expect(screen.getByRole('heading', { name: `Restart ${PRODUCT_NAME} now?` })).toBeTruthy();
     expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('Continues by itself after');
     expect(within(sheet).getByText('Chat b').parentElement).toHaveTextContent('Still waits for you after');
-    expect(screen.getByTestId('restart-sheet-jobs')).toHaveTextContent('2 background jobs will stop');
+    expect(screen.getByTestId('restart-sheet-jobs')).toHaveTextContent('2 background tasks will stop');
     expect(screen.queryByTestId('restart-sheet-after')).toBeNull(); // the rows say it
     // ticket 1911: the card is the question: one pair of buttons, nothing opened over it.
     expect(screen.getAllByRole('button', { name: UPDATE_RESTART_SHEET.restartNow })).toHaveLength(1);

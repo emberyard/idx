@@ -9304,7 +9304,7 @@ export const OPENCODE_CLI = {
     /** A failure of no known kind, in the provider's own words (never a program's: those stay in the log). */
     other: (words: string): string => `OpenCode could not finish. It says: ${words}`,
     /** The words read like a program: they stay behind Details, on the second line. */
-    unknown: 'OpenCode could not finish this turn.',
+    unknown: 'OpenCode could not finish this reply.',
   },
   /** The live line names a command that has no description by its first line, cut here. */
   shortCommandMax: 60,
@@ -13133,7 +13133,7 @@ export const CLI_CHIP = {
   fixedNoAccounts: 'Add another account of this agent in Settings to be able to move it.',
   /** ⌥⌘T Start card: a CLI that cannot start as a terminal chat today is listed with this tag and reason, never turned into a chat silently. */
   chatViewOnlyTag: 'Chat view only',
-  chatViewOnly: (cli: string): string => (cli === 'Gemini' ? GEMINI_TERMINAL_START.reason : `${cli} has no terminal chat here yet. Use \u201cWrite in the chat instead\u201d to chat with it.`),
+  chatViewOnly: (cli: string): string => (cli === 'Gemini' ? GEMINI_TERMINAL_START.reason : `${cli} has no terminal chat here yet. Write to it in the chat view.`),
 } as const;
 
 /**

@@ -159,7 +159,7 @@ export interface WindowLocks {
 const windowLocks = (): WindowLocks | null => (typeof navigator !== 'undefined' && 'locks' in navigator ? (navigator.locks as unknown as WindowLocks) : null);
 
 /**
- * IDX-1891: failed messages are kept under the window's id, and after a restart a window can have a new id: nothing read the old list
+ * ticket 1891: failed messages are kept under the window's id, and after a restart a window can have a new id: nothing read the old list
  * again. Take over the lists of windows that no longer exist. Every window holds a lock with its id, so an open window's list is never
  * taken; without the lock manager nothing is taken. Returns the messages taken; the old lists are removed only after `keep` stored them.
  */

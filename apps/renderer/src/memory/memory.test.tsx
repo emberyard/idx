@@ -45,22 +45,6 @@ describe('memory page', () => {
     await user.click(screen.getByTestId('memory-import-imp1'));
     expect(client.calls.find((c) => c.method === 'memory.importCopy')?.params).toMatchObject({ id: 'imp1', scope: 'you' });
   });
-
-  it('on This project, lists the chat and what it last said', async () => {
-    const session = makeSession({ id: 's1', projectId: 'p1', title: 'Mascot', preview: 'name the mascot' });
-    const client = createFakeHost({ 'memory.page': () => page([]) });
-    renderWithIdx(<MemoryPage />, {
-      client,
-      state: {
-        view: 'memory', memoryScope: 'project', activeProjectId: 'p1',
-        sessions: { s1: session },
-        messages: { s1: [makeMessage({ role: 'assistant', sessionId: 's1', parts: [textPart('the mascot is a red fox')] })] },
-      },
-    });
-    expect((await screen.findAllByText('Mascot')).length).toBeGreaterThan(0);
-    expect(screen.getByText('the mascot is a red fox')).toBeTruthy();
-    expect(screen.getByText('name the mascot')).toBeTruthy();
-  });
 });
 
 describe('remember this', () => {

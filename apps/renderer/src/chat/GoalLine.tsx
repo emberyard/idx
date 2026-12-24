@@ -17,7 +17,7 @@ export function activeGoal(messages: readonly Message[]): string | null {
   return null;
 }
 
-/** IDX-1888: the chat's active `/goal`, one quiet line of Details Overview (the live line has it in its hover). */
+/** ticket 1888: the chat's active `/goal`, one quiet line of Details Overview (the live line has it in its hover). */
 export function GoalLine({ sessionId }: { sessionId: string }) {
   const messages = useMessageFacts(sessionId);
   const goal = useMemo(() => activeGoal(messages), [messages]);

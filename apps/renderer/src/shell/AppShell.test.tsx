@@ -34,6 +34,9 @@ it('lays out banner, sidebar, main and the panel when open', async () => {
   rtlAct(() => createActions(client, store).togglePanel());
   expect(store.getState().rightPanel.open).toBe(false);
   expect(screen.queryByRole('complementary')).toBeNull();
+  // ticket 1899: with the sidebar on screen Search is its own row, so the bar has no ⋯; with the sidebar hidden the ⋯ menu offers it.
+  expect(screen.queryByTestId('topbar-more')).toBeNull();
+  rtlAct(() => { store.setState({ sidebarOpen: false }); });
   await user.click(screen.getByTestId('topbar-more'));
   await user.click(await screen.findByRole('menuitem', { name: /^Search/ }));
   expect(store.getState().paletteOpen).toBe(true);
@@ -44,8 +47,8 @@ it('IDX-1183 (R2A2, R2-22): under 1100px the sidebar is an icon rail (never hidd
   const { user } = renderWithIdx(ui, { state: { windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/x/site' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
   const rail = screen.getByRole('navigation', { name: 'Sidebar (icons)' });
   expect(rail.getBoundingClientRect().width || 56).toBeLessThanOrEqual(56);
-  for (const name of ['New chat', /^Home/, 'Projects', 'Activity', 'site', 'Settings']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
-  expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Home icon
+  for (const name of ['New chat', /^Inbox/, 'Projects', 'Usage', 'site', 'Settings']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
+  expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Inbox icon
   expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
   expect(within(rail).queryByRole('button', { name: /sidebar/i })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
@@ -65,7 +68,7 @@ it('with the sidebar hidden the top bar has no New chat door (the key and the pa
   const { user, client, store } = renderWithIdx(ui);
   expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
-  await user.click(screen.getByRole('button', { name: /More:/ }));
+  await user.click(screen.getByTestId('topbar-more'));
   expect(screen.queryByRole('menuitem', { name: 'New chat' })).toBeNull();
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();

@@ -43,7 +43,7 @@ describe('RecoveryScreen', () => {
     expect(screen.getByTestId('recovery-title')).toHaveTextContent(DB_RECOVERY.kinds.corrupt.title);
     expect(screen.getByTestId('recovery-reason')).toHaveTextContent(DB_RECOVERY.kinds.corrupt.reason);
     expect(screen.getByTestId('recovery-choose')).toHaveTextContent(/database version 24/);
-    expect(screen.getByTestId('recovery-promise')).toHaveTextContent(/Messages are never deleted/);
+    expect(screen.getByTestId('recovery-promise')).toHaveTextContent(/messages are never deleted/i);
     expect(screen.getByText(/Your data folder: \/scratch\/IDX/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });

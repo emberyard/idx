@@ -4,7 +4,7 @@ import { useArmed } from '../chat/cardFocus';
 import { preload } from '../host/preload';
 import { useClientOr, useIdxStoreOr } from '../store/context';
 import { restartFacts } from './restartFacts';
-import { Button, Loader, Popover } from '../ui';
+import { Button, Loader, Popover, Truncate } from '../ui';
 import { checkChats, closeSheet, keepsRunning, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
 
 const S = UPDATE_RESTART_SHEET;
@@ -82,7 +82,7 @@ export function RestartQuestion({ cancelRef }: { cancelRef?: RefObject<HTMLButto
           <ul className="flex flex-col gap-1.5" data-testid="restart-sheet-chats">
             {s.chats.slice(0, S.maxListed).map((c) => (
               <li key={c.id} className="flex flex-col">
-                <span className="truncate type-ui text-foreground" title={c.title}>{c.title}</span>
+                <Truncate text={c.title} className="type-ui text-foreground" />
                 <span className="type-meta text-muted-foreground">{stateWord(c)}</span>
               </li>
             ))}

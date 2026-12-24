@@ -2,7 +2,7 @@ import { RENDERER } from '#config';
 import { SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { motion } from '@idx/tokens';
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { KNOWN_MOTION_UTILITIES, motionHits, parseCssGates, scanRendererMotion } from './motionGate';
@@ -79,6 +79,8 @@ it('the hold fill and the disclosure exit stay on the motion tokens', () => {
 });
 
 it('the desktop renderer and the lab have no ungated or literal motion', () => {
-  const hits = scanRendererMotion(root);
+  // ticket 1905: the loader marks step on purpose (a smooth ring cost a tenth of a core). Only those, on the loader tokens.
+  const stepped = /var\(--idx-motion-loader[\w-]*\) steps\(\d+\) infinite/;
+  const hits = scanRendererMotion(root).filter((h) => !(h.reason === 'literal-easing' && stepped.test(readFileSync(join(root, h.file), 'utf8').split('\n')[h.line - 1]!)));
   expect(hits).toEqual([]);
 });

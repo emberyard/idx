@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { LABS } from '#config';
 import { capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, matchScore, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
 
 const item = (o: Partial<PaletteItem>): PaletteItem => ({ id: o.label ?? 'x', group: 'Projects', label: 'x', recency: 0, running: false, run: () => {}, ...o });
@@ -124,10 +123,8 @@ describe('ticket 1327: search hits read as two lines and repeats are one row', (
     expect(fullTitle('Renamed by hand\u2026', 'Something else entirely')).toBe('Renamed by hand\u2026');
     expect(fullTitle('Long\u2026', `Long ${'x'.repeat(300)}`).length).toBe(160);
   });
-  it('chats saved outside the app are headed with the words Settings uses for them', () => {
-    const lab = LABS.features.find((f) => f.id === 'chats.started-elsewhere')!;
-    expect(headingOf({ group: 'From terminal' })).toBe(lab.name);
-    expect(headingOf({ group: 'From terminal' })).toBe('Chats started elsewhere');
+  it('chats saved outside the app are headed "Outside"', () => {
+    expect(headingOf({ group: 'From terminal' })).toBe('Outside'); // ticket 1945: one short word
     expect(headingOf({ group: 'Messages' })).toBe('Messages');
     expect(headingOf({ group: 'Chats', heading: 'Chats in billing-api' })).toBe('Chats in billing-api');
   });

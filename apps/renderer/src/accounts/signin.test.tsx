@@ -160,12 +160,12 @@ describe('ticket 274: Sign in opens in the row, says what to do, and checks by i
 });
 
 describe('ticket 274: Check always answers in place', () => {
-  it('shows Checking…, then the state with when it was checked and how long it took, and a Sign in button when signed out', async () => {
+  it('shows Checking…, then the state with when it was checked (ticket 1899: the duration is not said any more), and a Sign in button when signed out', async () => {
     let release: (s: AccountStatus) => void = () => undefined;
     const { user, row } = setup((p) => (p.patient === undefined && release === undefined ? SIGNED_OUT : new Promise<AccountStatus>((res) => { release = res; })));
     const r = await row();
     await act(async () => release(SIGNED_OUT));
-    await waitFor(() => expect(within(r).getByTestId('account-checked-at')).toHaveTextContent(/checked .+ in 0\.3 s/));
+    await waitFor(() => expect(within(r).getByTestId('account-checked-at')).toHaveTextContent(/^checked \d{1,2}:\d{2}/));
     await pick(user, r, 'Claude account 2', 'Check');
     expect(await within(r).findByTestId('account-checking')).toHaveTextContent(/^Checking…/);
     await act(async () => release({ ...SIGNED_OUT, checkedAt: Date.now() }));

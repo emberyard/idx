@@ -73,7 +73,7 @@ describe('Projects page cards (IDX-706)', () => {
     // ticket 1259 round 2: what a project is is the row's hover text (and leads its page); the row's quiet line is path · branch.
     await waitFor(() => expect(row('p1').querySelector('[data-project-about]')?.getAttribute('aria-description')).toContain('Idx: a cockpit for coding CLIs'));
     expect(tipOf(row('p1').querySelector('[data-project-about]')!)).toContain('Idx: a cockpit for coding CLIs');
-    expect(row('p1')).toHaveTextContent('main');
+    expect(row('p1')).not.toHaveTextContent(/\bmain\b/); // ticket 1899: the usual branch is left unsaid
     expect(row('p1').querySelector('[data-project-state]')).toBeNull(); // IDX-1183 r2: only another state is written
     expect(row('p2').querySelector('[data-project-state]')).toHaveTextContent('Dormant');
     expect(within(row('p2')).getByRole('button', { name: 'Suggest archive: old-site' })).toBeInTheDocument();

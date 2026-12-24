@@ -90,7 +90,7 @@ function Body({ target, title, peek }: { target: PeekTarget; title: string; peek
   return (
     <>
       <div className="flex min-w-0 items-baseline gap-2">
-        <h3 className="type-ui font-semibold line-clamp-2 min-w-0 flex-1 break-words">{title}</h3>
+        <h3 className="card-title line-clamp-2 min-w-0 flex-1 break-words">{title}</h3>
         <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{[where, kind !== 'working' ? '' : formatElapsed(Math.max(0, now - target.startedAt))].filter(Boolean).join(' \u00b7 ')}</span>
       </div>
       {review ? <Finished sessionId={sessionId} startedAt={target.startedAt} onFiles={files} /> : kind === 'failed' ? <Failed sessionId={sessionId} title={title} /> : <Running sessionId={sessionId} title={title} now={now} />}

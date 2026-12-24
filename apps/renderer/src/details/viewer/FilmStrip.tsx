@@ -21,7 +21,7 @@ export function FilmStrip({ files, current, rev, onPick }: { files: readonly str
         return (
           <Tooltip bare key={f} label={basename(f)}>
             <button type="button" aria-label={basename(f)} aria-current={on || undefined} data-strip-file={f} onClick={() => { if (!on) onPick(f); }}
-              className={cn('relative h-12 w-16 shrink-0 overflow-hidden rounded-sm bg-well opacity-60 transition-quick hover:opacity-100 focus-ring', on && 'opacity-100 ring-2 ring-ring ring-inset')}>
+              className={cn('relative h-12 w-16 shrink-0 overflow-hidden rounded-sm bg-well opacity-60 transition-quick hover:ring-1 hover:ring-border focus-ring', on && 'opacity-100 ring-2 ring-ring ring-inset')}>
               {fileKindOf(f) === 'video'
                 ? <><video src={fileUrl(f)} preload="metadata" muted tabIndex={-1} aria-hidden className="pointer-events-none size-full object-cover" /><Play aria-hidden className="absolute inset-0 m-auto size-icon fill-current text-foreground" /></>
                 : <img src={on && rev ? `${fileUrl(f)}?v=${rev}` : fileUrl(f)} alt="" loading="lazy" decoding="async" draggable={false} className="size-full object-cover" />}

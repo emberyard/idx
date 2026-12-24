@@ -80,9 +80,9 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(screen.getByRole('heading', { name: HOME_PAGE.copy.title })).toBeInTheDocument();
     expect(screen.getByTestId('inbox-col-needs')).toBeInTheDocument();
     expect(screen.getByTestId('inbox-col-working')).toBeInTheDocument();
-    expect(screen.getByTestId('inbox-col-done')).toBeInTheDocument();
+    // ticket 1899: a group with nothing in it is left out; only Needs you always says it is empty.
+    expect(screen.queryByTestId('inbox-col-done')).toBeNull();
     expect(screen.getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.list.emptyNeeds);
-    await waitFor(() => expect(screen.getByTestId('inbox-empty-done')).toHaveTextContent(HOME_PAGE.copy.list.emptyDone));
     expect(screen.getByTestId('inbox-counts')).toHaveTextContent('Nothing needs you · 1 working · 0 done today');
   });
 
@@ -450,10 +450,12 @@ describe('the Inbox page (IDX-1163)', () => {
     field.remove();
   });
 
-  it('one 960 px column at every width: Needs you, Working, Done today in that order (IDX-1183)', () => {
+  it('one 960 px column at every width: Needs you, Working, Done today in that order (IDX-1183)', async () => {
     const ro = installResizeObserver();
     try {
-      seed({ sessions: [makeSession({ id: 'i', projectId: 'p1' })] });
+      // ticket 1899: an empty group is left out, so give Working and Done today a row each.
+      seed({ sessions: [makeSession({ id: 'i', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN }), makeSession({ id: 'd', projectId: 'p1' })], results: [result('d')] });
+      await screen.findByTestId('inbox-col-done');
       const cols = () => screen.getByTestId('inbox-columns').getAttribute('data-columns');
       for (const w of [1926, 1664, 1184]) { ro.resizeAll(w); expect(cols()).toBe('1'); }
       // Needs you is first in the DOM in every layout.
@@ -503,7 +505,7 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(rows.every((r) => r.getAttribute('data-session') !== 'd2')).toBe(true);
     await user.click(within(rows[0]!).getByTestId('row-review'));
     await waitFor(() => expect(store.getState().diffTarget).toEqual({ sessionId: 'd0', messageId: 'sum-d0' }));
-    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' }); // ticket 1930: Changes is a view inside Files
     await user.click(screen.getByTestId('inbox-done-more'));
     expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(11);
   });
@@ -561,10 +563,11 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     expect(within(col).getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.list.emptyNeeds);
   });
 
-  it('the counts line is read aloud but only drawn when the page is stacked; the three heads share one height', () => {
+  it('the counts line is read aloud but only drawn when the page is stacked; the three heads share one height', async () => {
     const ro = installResizeObserver();
     try {
-      seed({ sessions: [ makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
+      seed({ sessions: [ makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN }), makeSession({ id: 'd', projectId: 'p1' })], results: [result('d')] });
+      await screen.findByTestId('inbox-col-done');
       ro.resizeAll(1926);
       expect(screen.getByTestId('inbox-counts').className).toMatch(/sr-only/);
       const heads = ['needs', 'working', 'done'].map((c) => screen.getByTestId(`inbox-col-${c}`).querySelector('h2')!);

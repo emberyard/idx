@@ -12,8 +12,6 @@ import { beforeEach as beforeEachLayout } from 'vitest';
 import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => { window.localStorage.setItem('idx.activity.tab', 'time'); });
-
 const M = 60_000;
 const day = rangeOf('day', Date.now());
 let n = 0;
@@ -31,7 +29,7 @@ const rows = [
 ];
 const summary = (from: number, to: number) => summarizeSpans(rows.filter((r) => r.start < to && (r.end ?? Infinity) > from), { from, to, now: Math.min(to, day.from + 12 * 60 * M), since: day.from, enabled: true });
 const host = () => createFakeHost({ 'time.summary': (p) => summary(p.from, p.to), 'time.status': () => ({ enabled: true, rows: rows.length, since: '2026-10-31', idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 }) });
-const timeState = { state: { view: 'activity' as const } };
+const timeState = { state: { view: 'activity' as const, activityRegion: 'time' as const } };
 
 describe('Where did my time go (ticket 732)', () => {
   it('tiles for you / agents / waited / review, and not measured by cause, never as zero', async () => {

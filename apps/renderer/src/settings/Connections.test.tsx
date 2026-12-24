@@ -27,9 +27,9 @@ describe('Settings ▸ Connections (audit Later)', () => {
     const list = await screen.findByRole('list', { name: 'Connected tools' });
     const rows = list.querySelectorAll(':scope > li');
     expect([...rows].map((r) => r.textContent)).toEqual([
-      expect.stringMatching(/github.*Connected.*user · 12 tools · v1\.2\.0/),
-      expect.stringMatching(/figma.*Failed.*spawn figma ENOENT/),
-      expect.stringMatching(/linear.*Needs sign-in.*project/),
+      expect.stringMatching(/github.*user · 12 tools · v1\.2\.0.*Connected$/),
+      expect.stringMatching(/figma.*spawn figma ENOENT.*Failed$/),
+      expect.stringMatching(/linear.*project.*Needs sign-in$/),
     ]);
     expect(client.calls.filter((c) => c.method === 'mcp.status').map((c) => c.params)).toEqual([{ sessionId: 's1' }]);
     await user.click(screen.getByRole('button', { name: 'Refresh' }));

@@ -41,7 +41,8 @@ describe('Settings in the content area', () => {
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'appearance' } });
     const header = document.querySelector('[data-settings-header]') as HTMLElement;
     expect(header).toHaveTextContent(SETTINGS_NAV.copy.title);
-    expect(screen.getByTestId('settings-header-section')).toHaveTextContent('Appearance');
+    // ticket 1899: the section is named by the list beside it, not a second time in the header.
+    expect(screen.queryByTestId('settings-header-section')).toBeNull();
   });
 
   it('beside the window buttons (no sidebar docked) the header leaves the window chrome its room (ticket 1581) and keeps the row class; with a sidebar it does not', () => {

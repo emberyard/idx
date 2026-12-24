@@ -14,7 +14,7 @@ describe('ticket 174: nothing disappears silently', () => {
   it('says once how many idle sandboxes were archived, with a View action that opens the Archive', async () => {
     useToasts.setState({ items: [] }); useLaunchNotes.setState({ notes: [] });
     const { store } = renderWithIdx(<Probe />, { client: createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 3, emptyChats: 0 }) }), state: { boot: { status: 'ready' } as never } });
-    await waitFor(() => expect(useLaunchNotes.getState().notes.map((t) => t.text)).toEqual(['3 idle sandboxes archived']));
+    await waitFor(() => expect(useLaunchNotes.getState().notes.map((t) => t.text)).toEqual(['3 idle scratch folders archived']));
     expect(useToasts.getState().items).toEqual([]); // ticket 1806: nothing floats over the page
     useLaunchNotes.getState().notes[0]!.action!.onClick();
     expect(store.getState()).toMatchObject({ view: 'projects', archivedProjectsOpen: true });

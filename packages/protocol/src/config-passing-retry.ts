@@ -19,6 +19,6 @@ export const PASSING_RETRY = {
     carried: 'Carried on by itself after a passing error.',
     failed: 'Could not carry on by itself after a passing error. Nothing was sent.',
     setting: 'Carry on after a passing error',
-    help: 'When the service is busy or the network drops, the chat carries on by itself: after 30 seconds, then after longer waits, for up to about two hours. This uses some of your plan.',
+    help: 'A busy or offline chat retries by itself for about two hours, using your plan.',
   },
 } as const;

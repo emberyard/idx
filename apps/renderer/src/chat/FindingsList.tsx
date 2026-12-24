@@ -1,8 +1,9 @@
 import { FINDINGS } from '@idx/protocol/config-findings';
+import { CircleCheck } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { useIdxStore } from '../store/context';
-import { Badge, Button, Check, Tooltip } from '../ui';
+import { Badge, Button, Check, EmptyState, Tooltip } from '../ui';
 import { useChatLinks } from './ChatLinks';
 import { type Finding, findingPlace, findingsHead, fixRequest } from './findings';
 
@@ -17,13 +18,13 @@ function Place({ f }: { f: Finding }) {
   const abs = f.file.startsWith('/') ? findingPlace(f) : `${links.root}/${place}`;
   return (
     <Button look="text" variant="quiet" size="sm" data-finding-open={place} onClick={(e) => links.openFile(abs, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' })}
-      className="min-w-0 max-w-full justify-start px-0 type-code-inline font-normal text-muted-foreground">
+      className="-ml-2 min-w-0 max-w-full justify-start type-code-inline font-normal text-muted-foreground">
       <span className="min-w-0 truncate">{place}</span>
     </Button>
   );
 }
 
-/** IDX-1888: a code review's findings (Claude's `ReportFindings`). The button only fills the message box. */
+/** ticket 1888: a code review's findings (Claude's `ReportFindings`). The button only fills the message box. */
 export function FindingsList({ findings }: { findings: readonly Finding[] }) {
   const store = useIdxStore();
   const [picked, setPicked] = useState<ReadonlyMap<number, boolean>>(new Map());
@@ -32,7 +33,7 @@ export function FindingsList({ findings }: { findings: readonly Finding[] }) {
   const ask = (): void => {
     store.setState((s) => ({ composerFocus: s.composerFocus + 1, composerInsert: { text: fixRequest(chosen), nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
   };
-  if (findings.length === 0) return <p data-findings="0" className="text-sm text-muted-foreground">{C.none}</p>;
+  if (findings.length === 0) return <div data-findings="0"><EmptyState compact icon={CircleCheck} title={C.none} /></div>;
   // With every finding already reported as dealt with there is nothing to ask for, so no ticks and no button.
   const askable = findings.some(open);
   return (
