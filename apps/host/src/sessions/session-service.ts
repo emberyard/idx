@@ -3483,7 +3483,11 @@ export class SessionService {
   async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
     const session = this.get(sessionId);
     const prompt = this.promptFor(session, messageId);
-    const plan = await this.turnSnaps.plan(this.turnOwner(session), prompt.id, this.writtenByTurn(session, prompt));
+    const written = this.writtenByTurn(session, prompt);
+    const plan = await this.turnSnaps.plan(this.turnOwner(session), prompt.id, written);
+    // ticket 1934: a file the reply's edit tools wrote that the snapshot does not list (ignored, a secrets file, too big, outside the folder) is left.
+    const listed = new Set(plan.files.map((f) => f.path));
+    const skipped = plan.available ? [...new Set([...plan.skipped, ...[...written].filter((p) => !listed.has(p))])] : plan.skipped;
     const prompts = new Map<string, Message[]>();
     const files = plan.files.map((f) => {
       const by = f.changedBy;
@@ -3495,7 +3499,7 @@ export class SessionService {
       return { ...f, changedBy: { ...by, ...(at >= 0 ? { turn: at + 1, prompt: this.quotePrompt(list[at]!, SNAPSHOTS.undo.promptChars) } : {}), ...(other ? { chat: other } : {}) } };
     });
     // The window asked about `messageId` (it may be the summary row): answer under that name.
-    return { ...plan, messageId, files };
+    return { ...plan, messageId, files, skipped };
   }
 
   /** What undoing the turn does to one file (a diff; read-only). */

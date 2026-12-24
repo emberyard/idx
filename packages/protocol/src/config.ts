@@ -12890,7 +12890,7 @@ export const SNAPSHOTS = {
     working: 'Stop the running reply first.',
     confirm: (n: number) => `Undo ${n === 1 ? '1 file' : `${n} files`}`,
     confirmTitle: 'Put these files back?',
-    skipped: (n: number) => `${n === 1 ? '1 file is' : `${n} files are`} left as they are (too big to snapshot, or ignored).`,
+    skipped: (n: number) => `${n === 1 ? '1 file is' : `${n} files are`} left as they are (not in the snapshot: too big, ignored, outside the folder or unchanged).`,
     restored: (n: number) => `Put ${n === 1 ? '1 file' : `${n} files`} back to before this reply`,
     undo: 'Undo the undo',
     undone: 'Done: the files are back as they were before the undo.',

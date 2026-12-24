@@ -48,6 +48,8 @@ export interface ShipState {
   branch?: string;
   pr?: PrInfo;
   summary?: ChecksSummary | null;
+  /** ticket 1934: newer work than the pull request: the PR's own words, said after the work's. */
+  note?: string;
 }
 
 export interface ShipInput {
@@ -61,30 +63,46 @@ export interface ShipInput {
 /**
  * Where the chat's work is. The ship state belongs to the chat; only the newest card shows it. `null` = no ship row (not a git folder, or git
  * has not answered). A commit is shown only while HEAD really is a commit that is not pushed or is pushed without a PR: never "committed" when it is not.
+ * ticket 1934: work newer than the pull request (uncommitted, unpushed) comes first, with its action; the PR's words follow it.
  */
 export function deriveShip(i: ShipInput): ShipState | null {
   const g = i.git;
   if (g === null || !g.repo) return null;
-  if (i.pr) {
-    const p = i.pr;
-    if (p.state === 'MERGED') return { kind: 'pr-merged', text: C.card.prMerged(p.number), glyph: null, action: null, pr: p };
-    if (p.state === 'CLOSED') return { kind: 'pr-closed', text: C.card.prClosed(p.number), glyph: null, action: null, pr: p };
-    const s = summariseChecks(i.checks);
-    const failing = p.checks === 'failing' || (s !== null && s.failing.length > 0 && s.pending === 0);
-    if (failing) {
-      const text = s !== null && s.failing.length > 0 ? C.card.prFailing(p.number, s.failing.length, s.failing) : `PR #${p.number} · ${C.chip.short.failing}`;
-      return { kind: 'pr-failing', text, glyph: 'fail', action: 'send-failure', pr: p, summary: s };
-    }
-    if (p.checks === 'pending' || (s !== null && s.pending > 0)) {
-      const text = s !== null ? C.card.prRunning(p.number, s.done, s.total) : `PR #${p.number} · ${C.chip.short.running}`;
-      return { kind: 'pr-pending', text, glyph: 'pending', action: 'open-pr', pr: p, summary: s };
-    }
-    if (p.checks === 'passing') return { kind: 'pr-passing', text: C.card.prPassing(p.number), glyph: 'pass', action: 'open-pr', pr: p, summary: s };
-    return { kind: 'pr-none', text: `PR #${p.number} · ${C.chip.short.none}`, glyph: null, action: 'open-pr', pr: p, summary: s };
+  if (!i.pr) return gitState(i, g);
+  const pr = prState(i.pr, i.checks);
+  const last = g.lastCommit;
+  // Without an upstream `ahead` also counts commits a squash merge left behind, so only a commit made here counts then.
+  const unpushed = (g.upstream !== null && g.ahead > 0) || (!!last && !last.pushed && madeHere(i, last));
+  // Failing checks stay first over files that may not be this chat's (a shared folder).
+  if (!unpushed && (g.dirty === 0 || pr.kind === 'pr-failing')) return pr;
+  const work = gitState(i, g);
+  if (work === null || (work.kind !== 'committed' && work.kind !== 'changed')) return pr;
+  return { ...work, pr: i.pr, note: pr.text, text: `${work.text} · ${pr.text}` };
+}
+
+const madeHere = (i: ShipInput, last: GitStatus['lastCommit']): boolean => i.committedHere !== null && !!last && last.sha.startsWith(i.committedHere.sha.slice(0, 7));
+
+function prState(p: PrInfo, checks: readonly PrCheck[]): ShipState {
+  if (p.state === 'MERGED') return { kind: 'pr-merged', text: C.card.prMerged(p.number), glyph: null, action: null, pr: p };
+  if (p.state === 'CLOSED') return { kind: 'pr-closed', text: C.card.prClosed(p.number), glyph: null, action: null, pr: p };
+  const s = summariseChecks(checks);
+  const failing = p.checks === 'failing' || (s !== null && s.failing.length > 0 && s.pending === 0);
+  if (failing) {
+    const text = s !== null && s.failing.length > 0 ? C.card.prFailing(p.number, s.failing.length, s.failing) : `PR #${p.number} · ${C.chip.short.failing}`;
+    return { kind: 'pr-failing', text, glyph: 'fail', action: 'send-failure', pr: p, summary: s };
   }
+  if (p.checks === 'pending' || (s !== null && s.pending > 0)) {
+    const text = s !== null ? C.card.prRunning(p.number, s.done, s.total) : `PR #${p.number} · ${C.chip.short.running}`;
+    return { kind: 'pr-pending', text, glyph: 'pending', action: 'open-pr', pr: p, summary: s };
+  }
+  if (p.checks === 'passing') return { kind: 'pr-passing', text: C.card.prPassing(p.number), glyph: 'pass', action: 'open-pr', pr: p, summary: s };
+  return { kind: 'pr-none', text: `PR #${p.number} · ${C.chip.short.none}`, glyph: null, action: 'open-pr', pr: p, summary: s };
+}
+
+function gitState(i: ShipInput, g: GitStatus): ShipState | null {
   const last = g.lastCommit;
   // The commit made from this window is HEAD: the card says so even while other files (a .env, notes the chat never touched) are still changed in the folder.
-  const mine = last !== null && i.committedHere !== null && last.sha.startsWith(i.committedHere.sha.slice(0, 7));
+  const mine = madeHere(i, last);
   if (mine && last) {
     if (last.pushed && g.upstream) return { kind: 'pushed', text: C.card.pushed(g.upstream), glyph: null, action: 'open-pr-sheet', sha: last.sha, branch: g.branch };
     if (!last.pushed) return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch, STATUS_BRANCH_CHARS)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
@@ -95,7 +113,7 @@ export function deriveShip(i: ShipInput): ShipState | null {
       if (g.upstream) return { kind: 'pushed', text: C.card.pushed(g.upstream), glyph: null, action: 'open-pr-sheet', sha: last.sha, branch: g.branch };
       return null;
     }
-    if (g.ahead > 0 || (i.committedHere !== null && last.sha.startsWith(i.committedHere.sha.slice(0, 7)))) {
+    if (g.ahead > 0 || madeHere(i, last)) {
       return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch, STATUS_BRANCH_CHARS)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
     }
     return null;
@@ -127,11 +145,11 @@ export function headKind(f: { files: number; lines: number; reverted: number; un
 }
 
 /** The two exact commands a push and pull request run (shown before the second press). */
-export function shipCommands(p: { head: string; base: string; title: string; draft: boolean; pushed: boolean }): string[] {
+export function shipCommands(p: { head: string; base: string; title: string; draft: boolean; pushed: boolean; openPr?: number | undefined }): string[] {
   const q = (s: string): string => `"${s.replace(/(["\\$`])/g, '\\$1')}"`;
   return [
     ...(p.pushed ? [] : [`git push -u origin ${p.head}`]),
-    `gh pr create --base ${p.base} --head ${p.head} --title ${q(p.title)} --body-file -${p.draft ? ' --draft' : ''}`,
+    ...(p.openPr === undefined ? [`gh pr create --base ${p.base} --head ${p.head} --title ${q(p.title)} --body-file -${p.draft ? ' --draft' : ''}`] : []),
   ];
 }
 
