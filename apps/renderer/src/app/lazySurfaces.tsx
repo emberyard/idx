@@ -10,36 +10,6 @@ export function LazySlot({ children, label = 'Loading', fill = false }: { childr
   return <div data-lazy-slot="" className="flex h-full min-h-0 w-full flex-1 flex-col">{boundary}</div>;
 }
 
-let browserView: Promise<{ default: typeof import('../panel/BrowserView').BrowserView }> | null = null;
-function loadBrowserView() {
-  browserView ??= import('../panel/BrowserView').then((m) => ({ default: m.BrowserView }));
-  return browserView;
-}
-/** Start the browser chunk. Same promise `LazyBrowserView` suspends on, so the panel paints the in-flight load. */
-export function preloadBrowserView(): Promise<unknown> {
-  return loadBrowserView();
-}
-
-let terminalView: Promise<{ default: typeof import('../terminal/TerminalView').TerminalView }> | null = null;
-function loadTerminalView() {
-  terminalView ??= import('../terminal/TerminalView').then((m) => ({ default: m.TerminalView }));
-  return terminalView;
-}
-/**
- * Start the terminal view chunk, and the xterm chunk beside it, for surfaces that still suspend on `LazyTerminalView`
- * (a popped-out terminal, Antigravity). The chat column imports `TerminalView` directly: leaving the chat before this
- * chunk mounted skipped `terminal.open`. Tests skip xterm (the view mock is enough, and the real module is heavy).
- */
-export function preloadTerminalView(): Promise<unknown> {
-  const view = loadTerminalView();
-  if (import.meta.env.MODE !== 'test') void import('../terminal/default-registry.js');
-  return view;
-}
-
-export const LazyBrowserView = lazy(loadBrowserView);
-export const LazyDiffView = lazy(() => import('../panel/DiffView').then((m) => ({ default: m.DiffView })));
-export const LazyTerminalPanel = lazy(() => import('../panel/TerminalPanel').then((m) => ({ default: m.TerminalPanel })));
-export const LazyTerminalDrawer = lazy(() => import('../panel/TerminalDrawer').then((m) => ({ default: m.TerminalDrawer })));
 /**
  * ticket 1349: a lazy page whose chunk can be fetched ahead. React shows a page that suspended no sooner than 300 ms later (its fallback
  * throttle), even when the chunk is already loaded: Settings and All chats took ~330 ms to open the first time and ~25 ms after (measured).
@@ -57,9 +27,57 @@ export function preloadable<M>(load: () => Promise<M>) {
   return { preload, page };
 }
 
+export const browserChunk = preloadable(() => import('../panel/BrowserView'));
+/** Start the browser chunk, so the panel paints the in-flight load. */
+export const preloadBrowserView = (): Promise<unknown> => browserChunk.preload();
+
+export const terminalViewChunk = preloadable(() => import('../terminal/TerminalView'));
+/**
+ * Start the terminal view chunk, and the xterm chunk beside it, for surfaces that still suspend on `LazyTerminalView`
+ * (a popped-out terminal, Antigravity). The chat column imports `TerminalView` directly: leaving the chat before this
+ * chunk mounted skipped `terminal.open`. Tests skip xterm (the view mock is enough, and the real module is heavy).
+ */
+export function preloadTerminalView(): Promise<unknown> {
+  const view = terminalViewChunk.preload();
+  if (import.meta.env.MODE !== 'test') void import('../terminal/default-registry.js');
+  return view;
+}
+
+export const diffChunk = preloadable(() => import('../panel/DiffView'));
+export const terminalPanelChunk = preloadable(() => import('../panel/TerminalPanel'));
+export const terminalDrawerChunk = preloadable(() => import('../panel/TerminalDrawer'));
+export const LazyBrowserView = lazy(browserChunk.page((m) => m.BrowserView));
+export const LazyDiffView = lazy(diffChunk.page((m) => m.DiffView));
+export const LazyTerminalPanel = lazy(terminalPanelChunk.page((m) => m.TerminalPanel));
+export const LazyTerminalDrawer = lazy(terminalDrawerChunk.page((m) => m.TerminalDrawer));
 export const settingsChunk = preloadable(() => import('../settings/SettingsView'));
 export const allChatsChunk = preloadable(() => import('../browse/AllChatsPage'));
 export const LazySettingsView = lazy(settingsChunk.page((m) => m.SettingsView));
 export const LazySettingsShell = lazy(settingsChunk.page((m) => m.SettingsShell));
 export const LazyAllChatsPage = lazy(allChatsChunk.page((m) => m.AllChatsPage));
-export const LazyTerminalView = lazy(loadTerminalView);
+export const LazyTerminalView = lazy(terminalViewChunk.page((m) => m.TerminalView));
+
+/** The other pages and parts that load on first use. */
+export const activityChunk = preloadable(() => import('../activity/ActivityPage'));
+export const memoryChunk = preloadable(() => import('../memory/MemoryPage'));
+export const runningChunk = preloadable(() => import('../runwatch/RunningOnMac'));
+export const scheduledChunk = preloadable(() => import('../schedules/ScheduledPage'));
+export const outputsChunk = preloadable(() => import('../browse/OutputsPage'));
+export const tilesChunk = preloadable(() => import('../shell/TilesView'));
+export const asideChunk = preloadable(() => import('../aside/AsideCard'));
+export const quoteChunk = preloadable(() => import('../chat/QuoteSelection'));
+
+/**
+ * ticket 1907: everything that would load on first use, read one idle turn at a time once the app is quiet. The first open of a panel then does not wait (a page that
+ * suspends shows no sooner than 300 ms later), and an update that replaces the app's files under an open window cannot break it: 28 times a panel failed with
+ * "Failed to fetch dynamically imported module" in the owner's log.
+ */
+const REST: ReadonlyArray<() => Promise<unknown>> = [
+  () => asideChunk.preload(), () => quoteChunk.preload(), () => terminalPanelChunk.preload(), () => preloadTerminalView(), () => terminalDrawerChunk.preload(), () => browserChunk.preload(), () => diffChunk.preload(),
+  () => activityChunk.preload(), () => outputsChunk.preload(), () => runningChunk.preload(), () => scheduledChunk.preload(), () => memoryChunk.preload(), () => tilesChunk.preload(),
+];
+export function preloadRest(idle: (cb: () => void) => void): void {
+  let i = 0;
+  const step = (): void => { const load = REST[i]; i += 1; if (load) void load().catch(() => undefined).then(() => idle(step)); };
+  idle(step);
+}

@@ -1445,7 +1445,10 @@ export class SessionService {
   /** IDX-1899: a turn just failed. Wait and carry on only for a busy service or a dropped network, with nothing of the person's waiting. */
   private notePassingError(id: string, stopKind: string | undefined, hadQueued: boolean): void {
     const s = this.store.getSession(id);
-    if (!s || s.status !== 'error' || s.kind === 'shell' || s.handoff || hadQueued || this.atPlanLimit(id)) return;
+    if (!s || s.status !== 'error') return;
+    // ticket 1906: only the kind is kept, so the time chats stand still can be told by cause.
+    this.deps.incident?.('turn-stopped', stopKind === 'refusal' ? 'stop.refusal' : this.atPlanLimit(id) ? 'stop.limit' : `stop.${failureClassOf({ message: s.lastError })}`, { sessionId: id, projectId: s.projectId });
+    if (s.kind === 'shell' || s.handoff || hadQueued || this.atPlanLimit(id)) return;
     if (this.deps.settings?.get().retryPassingErrors === false || !s.lastError || !isPassingError(s.lastError, stopKind, this.deps.now())) return;
     this.passing.failed(id, s.lastError);
   }
