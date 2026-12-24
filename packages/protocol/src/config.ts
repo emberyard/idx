@@ -1913,6 +1913,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
+    // ticket 1904: read-only: which chat works for which lead, so the phone counts helpers on their lead's row as the Mac does. The guard sends no params.
+    'orchestration.links',
     // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
     // IDX-1530: the chat sheet opening asks for ONE fresh read of its Claude account (`reason: 'details'`, forced by the guard); the Mac keeps the once-a-minute limit.
