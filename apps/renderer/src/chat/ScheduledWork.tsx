@@ -6,8 +6,8 @@ import { compactTime } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
+import { useMessageFacts } from './useMessageFacts';
 import { useLab } from '../store/labs';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, toast, Tooltip, Truncate } from '../ui';
 
 const C = SCHEDULED_WORK.copy;
@@ -26,7 +26,7 @@ export function jobLine(j: ScheduledJob, now: number): string {
  */
 export function ScheduledWork({ sessionId }: { sessionId: string }) {
   const on = useLab(SCHEDULED_WORK.labId).state !== 'off';
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId); // ticket 1901: never redrawn for a streamed word
   const live = useIdx((s) => s.live[sessionId] === true);
   const client = useClient();
   const now = useNow(SCHEDULED_WORK.clockTickMs);
