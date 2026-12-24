@@ -72,10 +72,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
       const page = s.history[ev.sessionId];
       const m = ev.message;
       if (page?.hasMore && page.cursor && !waits(m) && m.ts < page.cursor.ts && indexFromEnd(list, m.id) === -1) return {};
-      // ticket 199: a queued copy that is now delivered (same id, no `queued`) is the agent's acknowledgement: remember it as seen.
-      const was = !ev.message.queued && ev.message.role === 'user' ? list[indexFromEnd(list, ev.message.id)] : undefined;
-      const seen = was?.queued ? { seenMidTurn: { ...s.seenMidTurn, [ev.message.id]: true as const } } : {};
-      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(list, ev.message) }, ...seen, ...dropNote(s, ev.sessionId, ev.message.role !== 'user') };
+      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(list, ev.message) }, ...dropNote(s, ev.sessionId, ev.message.role !== 'user') };
     }
     case 'delta':
       return { messages: { ...s.messages, [ev.sessionId]: applyDelta(s.messages[ev.sessionId] ?? [], ev) }, ...dropNote(s, ev.sessionId, true) };
@@ -126,7 +123,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
 export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
   let next = s;
   for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
-  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity, liveUsage: next.liveUsage, nextSteps: next.nextSteps, seenMidTurn: next.seenMidTurn };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity, liveUsage: next.liveUsage, nextSteps: next.nextSteps };
 }
 
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({

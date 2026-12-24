@@ -1,4 +1,5 @@
 import { CHAT_INFO, PROJECTS_PAGE, RENDERER } from '#config';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { FileCode, FileText, Image as ImageIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useWorkOpen } from '../agentruns/agentsMemory';
@@ -9,7 +10,12 @@ import { useChatRoster } from '../agentruns/useRoster';
 import { detailsMemory } from '../details/detailsMemory';
 import { useChatTimeline } from '../details/useChatItems';
 import { liveStepOf } from '../inbox/liveStep';
-import { compactTime } from '../lib/format';
+import { activeGoal, GoalLine } from '../chat/GoalLine';
+import { lastSummaryId, MeasuredChip } from '../chat/MeasuredChip';
+import { RecapFacts } from '../chat/RecapCard';
+import { latestUsage, useMetered } from '../chat/usage';
+import { compactTime, formatUsd } from '../lib/format';
+import { EMPTY_MESSAGES } from '../store/store';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { Button, Row } from '../ui';
@@ -26,6 +32,20 @@ const Part = ({ id, title, children }: { id: string; title: string; children: Re
     {children}
   </section>
 );
+
+/** The chat's time on the app's clock, and its cost for an account billed per token (never a figure on a plan). */
+function TimeAndCost({ sessionId }: { sessionId: string }) {
+  const metered = useMetered(sessionId);
+  const timed = useIdx((s) => s.sessions[sessionId]?.status === 'working' || lastSummaryId(s.messages[sessionId]) !== '');
+  const cost = useIdx((s) => (metered ? latestUsage(s.messages[sessionId] ?? EMPTY_MESSAGES)?.totalCostUsd ?? null : null));
+  if (!timed && cost === null) return null;
+  return (
+    <Part id="time" title={CALM_SCREEN.copy.timeAndCost}>
+      {timed ? <p className="type-meta text-foreground"><MeasuredChip sessionId={sessionId} withSteps className="px-0" /></p> : null}
+      {cost !== null ? <p data-overview-cost className="type-meta tabular-nums text-muted-foreground">{formatUsd(cost)}</p> : null}
+    </Part>
+  );
+}
 
 /** A working chat with nothing made or started yet says the step it is on (the same words as its Home row), never that nothing is running. */
 function RunningNow({ sessionId }: { sessionId: string }) {
@@ -86,14 +106,18 @@ export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string;
   const failed = helpers.filter((e) => e.state === 'failed' || e.state === 'stopped').length;
   const helperRows = [...running, ...helpers.filter((e) => !isActive(e.state))].slice(0, T.rowsMax);
   const workTotal = helpers.length + counts.jobs;
+  const facts = useIdx((s) => { const m = s.messages[sessionId] ?? EMPTY_MESSAGES; return activeGoal(m) !== null || lastSummaryId(m) !== ''; });
   const openFile = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
   const openHelper = (key: string) => { useWorkOpen.getState().set(sessionId, key); goTo('work'); };
-  if (outputs.length === 0 && chats.length === 0 && workTotal === 0) {
+  if (outputs.length === 0 && chats.length === 0 && workTotal === 0 && !facts) {
     if (working) return <RunningNow sessionId={sessionId} />;
     return <p data-testid="info-overview-empty" className="py-1 type-meta text-subtle-foreground">{T.nothing}</p>;
   }
   return (
     <div data-info-overview aria-label={T.label} className="flex flex-col">
+      <GoalLine sessionId={sessionId} />
+      <RecapFacts sessionId={sessionId} />
+      <TimeAndCost sessionId={sessionId} />
       {outputs.length > 0 ? <Made sessionId={sessionId} rows={outputs} root={root} onOpen={openFile} /> : null}
       {chats.length > 0 ? (
         <Part id="chats" title={T.chats}>

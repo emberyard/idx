@@ -56,7 +56,7 @@ export function TerminalDraftStart() {
         </div>
         <StartToolbar onOpen={start} busy={busy} openRef={startRef} testId="terminal-draft-start" label={busy ? TERMINAL_DRAFT.copy.starting : undefined} />
       </div>
-      <div className="pt-2"><ContextStrip sessionId={null} /></div>
+      <div className="pt-2"><ContextStrip /></div>
       <SwitchNote />
     </div>
   );
