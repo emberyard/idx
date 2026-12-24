@@ -1090,7 +1090,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cwd: (session) => sessions.cwdFor(session),
     note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
   });
-  sessions.turnSnaps.startPruning(); // ticket 1933
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const memoryItems = new MemoryItems(db, now);
   // ticket 1919: one admission rule for the agents the app starts by itself. The person's own sends never ask it.
@@ -2067,7 +2066,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         limitResume.stop();
         agentUpdates?.stop();
         copies?.stopSweep();
-        sessions.turnSnaps.stopPruning();
         orchestration.stop_();
         outside.stop();
         unnameTimers?.(); loopWatch?.stop();

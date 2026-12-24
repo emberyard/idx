@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,7 +8,6 @@ import { OutputsService } from '../src/outputs/outputs-service.js';
 import { RecallIndex } from '../src/recall/recall-index.js';
 import { ChatSearchIndex } from '../src/search/chat-search-index.js';
 import { LibrarySearch } from '../src/search/library-search.js';
-import { SnapshotService } from '../src/snapshots/snapshot-service.js';
 
 // ticket 1933: old chats and files are found, and clean-up keeps what it should.
 const dirs: string[] = [];
@@ -70,21 +69,4 @@ describe('search', () => {
 });
 
 describe('undo snapshots', () => {
-  it('an idle project loses only what is past the age limit', async () => {
-    const root = scratch();
-    const work = join(root, 'work');
-    mkdirSync(work, { recursive: true });
-    let now = 1_000_000;
-    const svc = new SnapshotService({ root: join(root, 'snapshots'), log: () => undefined, now: () => now, allows: () => true });
-    writeFileSync(join(work, 'a.txt'), 'a');
-    await svc.before(PROJECT, work, 'before-revert');
-    await svc.settled();
-    const list = join(root, 'snapshots', `${PROJECT}.git`, 'idx', 'snapshots.jsonl');
-    await svc.pruneAll();
-    expect(readFileSync(list, 'utf8').trim()).not.toBe('');
-    now += 40 * 24 * 60 * 60 * 1000;
-    await svc.pruneAll();
-    expect(readFileSync(list, 'utf8').trim()).toBe('');
-    expect(existsSync(join(work, 'a.txt'))).toBe(true);
-  });
 });

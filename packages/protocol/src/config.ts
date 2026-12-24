@@ -12860,8 +12860,6 @@ export const SNAPSHOTS = {
   stderrMaxChars: 8192,
   /** Files whose size is checked at once before a snapshot. */
   statBatch: 64,
-  /** ticket 1933: the first pass over every store runs this long after the start. */
-  firstPruneMs: 10 * 60 * 1000,
   /** Prune (drop old snapshots, then `git gc`) at most this often per project. */
   pruneEveryMs: 24 * 60 * 60 * 1000,
   /** Never copied, on top of the folder's own .gitignore (gitignore syntax). Secrets and rebuildable trees. */
