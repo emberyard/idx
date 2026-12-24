@@ -57,7 +57,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline, ContextReviewParams, ContextReviewResult } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
-import { previewHandoverPack, runHandover } from './context/handover.js';
+import { linkContinued, previewHandoverPack, runHandover } from './context/handover.js';
 import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
@@ -313,7 +313,7 @@ export function registerCoreHandlers(
     if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath));
     return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before));
   });
-  server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
+  server.handle('context.linkFork', (p) => { known(() => linkContinued({ sessions: s.sessions, ledger: memory(), resume: s.resumeAt }, p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   server.handle('context.layers', (p) => {
     if (!s.contextIntel) throw new RpcError(RpcErrorCode.Conflict, 'Context layers is not available');

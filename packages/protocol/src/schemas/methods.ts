@@ -690,6 +690,7 @@ export const methods = {
       permissionMode: PermissionMode.optional(),
       chatOptions: ChatOptions.optional(),
       asPicked: z.boolean().optional(),
+      replaces: z.boolean().optional(),
     }).strict(),
     result: z.object({
       session: Session,

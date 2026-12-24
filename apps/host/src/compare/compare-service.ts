@@ -743,17 +743,15 @@ export class CompareService {
     try { await this.git(projectPath, ['branch', '-D', branch]); return true; } catch { return false; }
   }
 
-  private async listTryBranches(projectPath: string): Promise<string[]> {
-    try {
-      const out = await this.git(projectPath, ['branch', '--list', `${T.branch.prefix}*`]);
-      return out.split('\n').map((l) => l.replace(/^[* ]+/, '').trim()).filter((b) => b.startsWith(T.branch.prefix));
-    } catch { return []; }
+  /** `-d`: git refuses when the branch holds work that is nowhere else, so an automatic clean-up never loses any. */
+  private async deleteMergedBranch(projectPath: string, branch: string): Promise<boolean> {
+    try { await this.git(projectPath, ['branch', '-d', branch]); return true; } catch { return false; }
   }
 
   /**
-   * Newest `keepRuns` tries stay. Older ones are archived and lose their copies and branches, except a kept lane's branch
-   * (that may be the only copy of the work). Clean up also deletes discarded-lane branches of any age.
-   * A working or waiting lane is never touched. Orphan `idx/try-*` branches with no lane row are deleted.
+   * Newest `keepRuns` tries stay. Older ones are archived and lose their copies; a branch goes only when its work is already merged.
+   * Clean up does the same for discarded lanes of any age. A working or waiting lane is never touched, and neither is a branch with no
+   * lane row here (the other install may have made it).
    */
   private async sweep(aggressive: boolean): Promise<CompareCleanupResult> {
     const runs = this.d.db.prepare('SELECT * FROM compare_runs ORDER BY created_at DESC').all() as RunRow[];
@@ -795,14 +793,10 @@ export class CompareService {
           this.d.db.prepare('UPDATE compare_lanes SET worktree = NULL WHERE run_id = ? AND n = ?').run(run.id, lane.n);
         }
         this.clearFlag(this.qKey(run.id, lane.n));
-        if (lane.branch && await this.deleteBranch(project.path, lane.branch)) out.branches++;
+        if (lane.branch && await this.deleteMergedBranch(project.path, lane.branch)) out.branches++;
       }
     }
-    const known = new Set((this.d.db.prepare('SELECT branch FROM compare_lanes WHERE branch IS NOT NULL').all() as { branch: string }[]).map((r) => r.branch));
     for (const path of paths) {
-      for (const b of await this.listTryBranches(path)) {
-        if (!known.has(b) && await this.deleteBranch(path, b)) out.branches++;
-      }
       await this.git(path, ['worktree', 'prune']).catch(() => undefined);
     }
     return out;
