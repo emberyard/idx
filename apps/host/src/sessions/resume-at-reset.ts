@@ -60,7 +60,10 @@ const cliName = (kind: string): string => CLI_MARK.names[kind as keyof typeof CL
 export class LimitResumeService {
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly d: LimitResumeDeps) {}
+  /** When this host began: a reset that passed while it ran was slept through, not missed. */
+  private readonly startedAt: number;
+
+  constructor(private readonly d: LimitResumeDeps) { this.startedAt = d.now(); }
 
   list(): LimitResume[] {
     return (this.d.db.prepare('SELECT * FROM limit_resumes ORDER BY reset_at ASC, session_id ASC').all() as Row[]).map(toItem);
@@ -199,7 +202,8 @@ export class LimitResumeService {
       changed = true;
       const s = this.d.session(r.session_id);
       if (!s || s.archived) { this.drop(r.session_id); continue; }
-      if (now - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
+      // Asleep: sent at the first check after wake, however late. Only a reset long past when the app was opened is not.
+      if (this.startedAt - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
       if (s.profileId !== r.profile_id) { this.stopRow(r.session_id, W.moved); continue; }
       if (this.d.agentGone?.(s)) { this.stopRow(r.session_id, W.agentGone); continue; }
       if (s.status === 'needs_you' || this.d.pendingApprovals(s.id) > 0) { this.stopRow(r.session_id, W.approval); continue; }

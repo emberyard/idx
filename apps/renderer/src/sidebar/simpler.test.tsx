@@ -6,6 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { resetKept } from './listKeep';
+import { BackgroundEngines } from '../app/BackgroundEngines';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from '../palette/CommandPalette';
 import { buildChatActions, type ChatActionOps, type ChatFacts } from '../chat/chatActions';
@@ -99,7 +100,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('runs once from the host snooze list: put-away and parked chats are archived, the notice says how many, no chat is lost', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
     const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
-    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(calls(client, 'session.archive')).toEqual(['b', 'c']);
     expect(usePrefs.getState().parked).toEqual({});
@@ -109,7 +110,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('a put-away chat in a project this window never loaded is archived too, not left hidden', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: {} });
     const client = createFakeHost({ 'snooze.list': () => [{ sessionId: 'far', projectId: 'p9', wakeAt: null, since: now }] });
-    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three()) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(calls(client, 'session.archive')).toEqual(['far']);
   });
@@ -117,7 +118,7 @@ describe('the one-time move of put-away chats into Archive', () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { c: now } });
     const sessions = { ...three(), c: s('c', { archived: true }) };
     const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
-    renderWithIdx(<Sidebar />, { client, state: base(sessions, { snoozes: { c: z('c', null) } }) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(sessions, { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(calls(client, 'session.archive')).toEqual([]);
     expect(calls(client, 'snooze.wake')).toEqual([]);
@@ -126,7 +127,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('when the host cannot list put-away chats, nothing is marked done: the move runs again next time', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
     const client = createFakeHost({ 'snooze.list': (() => { throw new Error('host busy'); }) as never });
-    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three()) });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.list')).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
     expect(usePrefs.getState().putAwayArchived).toBeNull();
@@ -136,7 +137,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('a chat that cannot be archived is brought back to the list, never hidden', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
     const client = createFakeHost({ 'snooze.list': () => [z('c', null)], 'session.archive': (() => { throw new Error('gone'); }) as never });
-    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(usePrefs.getState().parked).toEqual({});
     expect(calls(client, 'snooze.wake')).toEqual(['c']);
@@ -146,7 +147,7 @@ describe('the one-time move of put-away chats into Archive', () => {
 
 describe('Put away in the sidebar', () => {
   it('the row menu has Archive and none of Put away, Snooze, Done with this, Come back or Mark as handled', async () => {
-    const { user } = renderWithIdx(<Sidebar />, { state: base(three()) });
+    const { user } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     expect(screen.getByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.archive.label}`) })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
@@ -158,7 +159,7 @@ describe('Put away in the sidebar', () => {
 
   it('there is no "put away" fold: a chat an older build parked is listed like any other, until the one-time move archives it', () => {
     usePrefs.getState().update({ parked: { c: now } });
-    renderWithIdx(<Sidebar />, { state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: base(three()) });
     expect(document.querySelector('[data-put-away-chats]')).toBeNull();
     expect(screen.queryByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeNull();
     expect(rows()).toEqual(['a', 'b', 'c']);
@@ -166,7 +167,7 @@ describe('Put away in the sidebar', () => {
 
   it('no Watch list, no Your reply filter and no clock, even when their old switches are on', () => {
     usePrefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } });
-    renderWithIdx(<Sidebar />, { state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: base(three()) });
     expect(screen.queryByText('Watch')).toBeNull();
     expect(document.querySelector('[data-testid="time-button"]')).toBeNull();
     expect(document.querySelector('[data-turn-filter]')).toBeNull();

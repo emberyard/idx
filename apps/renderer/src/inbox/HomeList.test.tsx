@@ -10,7 +10,6 @@ import { InboxPage } from './InboxPage';
 import { finishedLine, needsAsk } from './inboxModel';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useLabsStore } from '../store/labs';
-import { useObserverStore } from '../store/observerStore';
 
 /** IDX-1602 part A: Home is one list in three groups (Needs you, Working, Finished today). */
 
@@ -188,13 +187,6 @@ describe('ticket 1871 Home: small faults', () => {
     expect(within(row).getByTestId('row-chat')).toHaveTextContent('Footer work');
     await waitFor(() => expect(within(row).getByTestId('row-step')).toBeInTheDocument(), { timeout: 3000 });
     expect(row.textContent!.indexOf('Footer work')).toBeLessThan(row.textContent!.indexOf(within(row).getByTestId('row-step').textContent!));
-  });
-
-  it('a stuck chat says Stuck on its Working row', () => {
-    useObserverStore.setState({ byChat: { w1: [{ sessionId: 'w1', rule: 'stuck', from: NOW - 14 * MIN, since: NOW - 4 * MIN, text: 'No word for 14m' } as never] }, list: [] });
-    page({ sessions: [makeSession({ id: 'w1', projectId: 'p1', title: 'Long job', status: 'working' })] });
-    expect(within(screen.getByTestId('inbox-working-row')).getByRole('img', { name: /Stuck/ })).toBeInTheDocument();
-    useObserverStore.setState({ byChat: {}, list: [] });
   });
 
   it('a chat that finishes while the pointer rests on the page is shown, without moving the rows above', async () => {

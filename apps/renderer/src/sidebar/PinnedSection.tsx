@@ -1,3 +1,5 @@
+import { useListedAbove } from '../work/standing';
+import { useStableOrder } from './stableOrder';
 import { ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, RENDERER } from '#config';
 import { ShowAllChats } from './ProjectRow';
 import { useChatListLimits } from './ChatListTail';
@@ -68,15 +70,18 @@ export function SettledSection() {
   const sectioned = useSectionIndex();
   const nestRev = useNestRev();
   const pendingArchive = useIdx((s) => s.pendingArchive);
+  const above = useListedAbove();
   // ticket 1329: a settled worker stays under its lead's row.
-  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; if (x && nestedUnder(x, { sessions, pendingArchive }, sectioned) !== null) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
-    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned, nestRev, pendingArchive]);
+  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id) || above.has(id)) return false; if (x && nestedUnder(x, { sessions, pendingArchive }, sectioned) !== null) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned, nestRev, pendingArchive, above]);
+  // ticket 1923: the same hold as every list here: no row changes place under the pointer.
+  const order = useStableOrder(ids);
   if (ids.length === 0) return null;
   return (
     <section aria-label={ALL_CHATS.copy.settledGroup} data-sidebar-section="settled" data-testid="settled-group" data-count={ids.length} className="mt-2 flex flex-col">
       <GroupHead testId="settled" quiet label={ALL_CHATS.copy.settledGroup} count={ids.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
         actions={<Tooltip label={ALL_CHATS.copy.settledHint}><IconButton label={ALL_CHATS.copy.settledGroup} size="xs" variant="quiet" onClick={() => actions.openAllChats(null)}><ListFilter /></IconButton></Tooltip>} />
-      {fold.open ? ids.slice(0, shownCount).map((id) => {
+      {fold.open ? order.slice(0, shownCount).map((id) => {
         const x = sessions[id]!;
         return <SessionRow key={id} session={x} now={now} nested active={openId === id} place={projectLabel(projects[x.projectId])} onSelect={() => void actions.openChat(x.projectId, id)} />;
       }) : null}
@@ -103,12 +108,13 @@ function UserSection({ id }: { id: string }) {
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const pendingArchive = useIdx((s) => s.pendingArchive);
-  const waiting = NO_IDS;
+  const above = useListedAbove();
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const renaming = useSectionRename((r) => r.id === id);
   const [menuOpen, setMenuOpen] = useState(false);
-  const ids = useMemo(() => (section?.chatIds ?? []).filter((c) => { const x = sessions[c]; return !!x && !x.archived && !pendingArchive[c] && !!projects[x.projectId] && (c === openId || !waiting.has(c)); })
-    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [section, sessions, projects, pendingArchive, waiting, openId]);
+  const ids = useMemo(() => (section?.chatIds ?? []).filter((c) => { const x = sessions[c]; return !!x && !x.archived && !pendingArchive[c] && !!projects[x.projectId] && !above.has(c); })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [section, sessions, projects, pendingArchive, above]);
+  const order = useStableOrder(ids);
   if (!section) return null;
   const C = CHAT_SECTIONS.copy;
   return (
@@ -128,7 +134,7 @@ function UserSection({ id }: { id: string }) {
       )}
       {section.open ? (ids.length === 0 ? (
         <Tooltip bare label={C.emptyHint}><p data-section-empty aria-description={C.emptyHint} className="py-1 pr-2 pl-8 type-meta text-sidebar-subtle-foreground">{C.empty}</p></Tooltip>
-      ) : ids.map((c) => {
+      ) : order.map((c) => {
         const x = sessions[c]!;
         const p = projects[x.projectId];
         return <SessionRow key={c} session={x} now={now} nested active={openId === c} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}

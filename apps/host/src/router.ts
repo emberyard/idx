@@ -452,6 +452,7 @@ export function registerCoreHandlers(
   server.handle('schedules.setPaused', (p) => schedules().setPaused(p.id, p.paused));
   server.handle('schedules.runNow', (p) => schedules().runNow(p.id));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
+  server.handle('supervisor.wait', (q) => { s.supervisor?.wait(q.sessionId); return ok; });
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-1604: Run watch.
   server.handle('running.list', () => s.runWatch?.list() ?? EMPTY_RUN_LIST);

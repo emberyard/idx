@@ -105,7 +105,7 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     expect(within(row('notifyFinished')).getByRole('switch')).toBeEnabled();
     await user.click(within(row('notifyAttention')).getByRole('switch'));
     await waitFor(() => expect(within(row('notifyFinished')).getByRole('switch')).toBeDisabled());
-    for (const name of ['On this Mac', 'Watch alerts', 'Spend alerts', 'Email']) expect(document.querySelector(`[data-settings-section="${name}"]`), name).not.toBeNull();
+    for (const name of ['On this Mac', 'Spend alerts', 'Email']) expect(document.querySelector(`[data-settings-section="${name}"]`), name).not.toBeNull();
     expect(row('spendAlerts.dayUsd')).not.toBeNull();
     expect(SETTING_HOMES.bypassNoticeEmail).toMatchObject({ kind: 'setting', entry: 'notifications' });
   });

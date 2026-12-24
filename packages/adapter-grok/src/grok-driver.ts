@@ -539,7 +539,13 @@ export class GrokDriver implements SessionDriver {
     this.#modeMismatches += 1
     if (this.#modeMismatches === 1 && !this.#turn) { this.#conn?.notify(GROK_CLI.modeChangedMethod, { sessionId: this.#acpSessionId, yolo_mode: false, auto_mode: CANONICAL[this.#mode] === 'auto', permission_mode: CANONICAL[this.#mode] }); return }
     this.#cancelPermissions()
-    this.#conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    // The stop has to hold: asking Grok to cancel let its own turn end read as "Stopped by you" and start the next queued prompt, still
+    // in always-approve. End the turn here and the process with it; the next send starts a new one in the chat's mode.
+    const conn = this.#conn
+    conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    if (this.#turn) this.#endTurn(this.#turn, undefined, new AcpClosedError('unsafe mode'))
+    this.#teardown()
+    conn?.kill('SIGKILL')
     this.events.emit('failure', { message: GROK_CLI.unsafeModeText, code: 'unsafe_config' })
     this.#setStatus('error', GROK_CLI.unsafeModeText)
   }
