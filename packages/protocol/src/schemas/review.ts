@@ -121,6 +121,9 @@ export const GitStatus = z.object({
   behind: z.number().int().nonnegative(),
   /** Files changed in the folder (tracked and untracked). */
   dirty: z.number().int().nonnegative(),
+  /** ticket 1940: which files those are, relative to `folder` (capped; a file left out is simply not claimed). Absent from an older host. */
+  dirtyFiles: z.array(z.string()).optional(),
+  folder: z.string().optional(),
   lastCommit: z.object({ sha: z.string(), subject: z.string(), pushed: z.boolean() }).nullable(),
 });
 export type GitStatus = z.infer<typeof GitStatus>;
