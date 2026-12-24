@@ -1,4 +1,7 @@
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { FINDINGS } from '@idx/protocol/config-findings';
+import { quietGoal } from '@idx/protocol/config-goal';
+import { type Finding, readFindings } from './findings';
 import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
@@ -51,6 +54,8 @@ export type TimelineItem =
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1798: the answer's chip lists these files, so the row draws only the ship line. */ chipped?: true }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
+  /** IDX-1888: a code review's findings, outside the steps fold. */
+  | { kind: 'findings'; id: string; findings: Finding[] }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
@@ -104,7 +109,9 @@ const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus ==
   // Bypass never asks: an older "Allowed by Bypass" line for a routine command (no risky kind in it) is not shown.
   && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed)
   // ticket 1328: after a limit the host adds "Waiting for you." under the Stopped line. The header pill and the banner already say it, so it is not a row.
-  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou);
+  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou)
+  // IDX-1888: only a goal met or dropped is a row.
+  && !quietGoal(p);
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's
@@ -169,7 +176,16 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   if (lastWork >= 0 || live) {
     const workParts = parts.slice(0, lastWork + 1);
     const listed = (id: string) => { const t = side.tasks.get(id); return t !== undefined && isRunningWork(t, working); };
-    const entries = workEntries(workParts, (p) => isAgentCall(p, side) || (p.type === 'tool_use' && listed(p.id)));
+    // IDX-1888: a review's findings are read, not folded away with the steps. A later report with outcomes replaces the turn's earlier ones.
+    const refused = new Set(workParts.flatMap(({ part: p }) => (p.type === 'tool_result' && p.isError ? [p.id] : [])));
+    const reports = workParts.flatMap(({ part: p }) => {
+      const findings = p.type === 'tool_use' && p.name === FINDINGS.tool && !refused.has(p.id) ? readFindings(p.input) : null;
+      return p.type === 'tool_use' && findings ? [{ id: p.id, findings }] : [];
+    });
+    const followedUp = reports.findLastIndex((r) => r.findings.some((f) => f.outcome !== undefined));
+    const shownReports = new Map(reports.slice(Math.max(0, followedUp)).map((r) => [r.id, r.findings]));
+    const reportIds = new Set(reports.map((r) => r.id));
+    const entries = workEntries(workParts, (p) => isAgentCall(p, side) || (p.type === 'tool_use' && (listed(p.id) || reportIds.has(p.id))));
     const usage = parts.find((p) => p.part.type === 'usage')?.part;
     // ticket 661: what the agent says between its steps is part of the conversation, not of the steps: each sentence stays in the flow
     // and only the runs of steps (and thinking) between them fold. A turn reads "what I'm doing → steps → what I found → steps → …".
@@ -228,6 +244,10 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
         const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
         const running = task ? task.status === 'running' : live && r === undefined;
         items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
+      }
+      for (const { part: p } of workParts.slice(s.from, s.to)) {
+        const findings = p.type === 'tool_use' ? shownReports.get(p.id) : undefined;
+        if (p.type === 'tool_use' && findings) items.push({ kind: 'findings', id: `findings-${p.id}`, findings });
       }
       workParts.slice(s.from, s.to).forEach(notice);
       const say = says[k];

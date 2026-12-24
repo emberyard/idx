@@ -1,3 +1,4 @@
+import { quietGoal } from '@idx/protocol/config-goal';
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -69,7 +70,7 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     if (p.type === 'text' && p.text.trim()) out.push({ kind: 'prose', key: `${messageId}:t:${n++}`, text: p.text.trim() });
     else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted', files: p.files.length });
     else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted', worked: Math.round(p.durationMs / UNITS.secondMs) });
-    else if (p.type === 'notice') {
+    else if (p.type === 'notice' && !quietGoal(p)) {
       const stopped = p.kind === 'stopped';
       out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted', ...(stopped ? { stopped: true as const } : {}) });
     }
