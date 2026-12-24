@@ -16,21 +16,18 @@ const MIN_CHARS = 2;
 /** Lines of the text that matched. */
 const SNIPPET_LINES = 3;
 
-/** Hits worth a row: one per chat and kind, newest first as the Mac sent them. Chats started outside IDX are not listed here. */
+/** Hits worth a row: one per chat, newest first as the Mac sent them (a line he can open wins over one from an older conversation). Chats started outside IDX are not listed here. */
 export function chatHits(hits: readonly SessionSearchHit[]): SessionSearchHit[] {
-  const seen = new Set<string>();
-  const out: SessionSearchHit[] = [];
+  const seen = new Map<string, SessionSearchHit>();
   for (const h of hits) {
-    const key = `${h.past?.id ?? h.sessionId}:${h.source ?? 'chat'}`;
-    if (h.outside || seen.has(key)) continue;
-    seen.add(key);
-    out.push(h);
+    const had = seen.get(h.sessionId);
+    if (!h.outside && (!had || (had.past && !h.past))) seen.set(h.sessionId, h);
   }
-  return out;
+  return [...seen.values()];
 }
 
-/** IDX-1817 N11: message-text search on the Inbox, asked of the Mac (`session.search`) after a short pause. Titles still match on the phone. */
-export function MessageHits({ conn, query }: { conn?: Connection | undefined; query: string }) {
+/** IDX-1817 N11: message-text search on Chats, asked of the Mac (`session.search`) after a short pause. Titles still match on the phone; `skip` = the chats already listed by name. */
+export function MessageHits({ conn, query, skip = [] }: { conn?: Connection | undefined; query: string; skip?: readonly string[] }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
   const sessions = useApp((x) => x.sessions);
@@ -43,7 +40,7 @@ export function MessageHits({ conn, query }: { conn?: Connection | undefined; qu
     return () => { live = false; clearTimeout(t); };
   }, [conn, online, q]);
   const done = res && res.q === q ? res.r : null;
-  const rows = done?.ok ? chatHits(done.hits) : [];
+  const rows = done?.ok ? chatHits(done.hits).filter((h) => !skip.includes(h.sessionId)) : [];
   // Ticket 1920: a hit in a chat the list does not hold is in an archived one: the Mac is asked for those once.
   const [others, setOthers] = useState<Readonly<Record<string, Session>>>({});
   const missing = rows.some((h) => !h.past && !sessions[h.sessionId] && !others[h.sessionId]);
@@ -55,7 +52,7 @@ export function MessageHits({ conn, query }: { conn?: Connection | undefined; qu
   }, [conn, missing]);
   if (q.length < MIN_CHARS) return null;
   const shownRows = rows.filter((h) => h.past || sessions[h.sessionId] || others[h.sessionId]);
-  const note = !done ? W.searching : !done.ok ? W.failed : done.index === 'off' ? W.indexOff : done.index === 'building' ? W.indexBuilding : null;
+  const note = !online ? W.failed : !done ? W.searching : !done.ok ? W.failed : done.index === 'off' ? W.indexOff : done.index === 'building' ? W.indexBuilding : null;
   return (
     <View style={st.wrap} testID="message-hits">
       {shownRows.length > 0 ? <T style={[TYPE.section, st.head, { color: c['ink-2'] }]} accessibilityRole="header">{W.messagesCount(shownRows.length)}</T> : null}
@@ -68,7 +65,7 @@ export function MessageHits({ conn, query }: { conn?: Connection | undefined; qu
         return <Row key={`${h.sessionId}:${h.messageId}`} {...(h.past ? {} : { onPress: () => go({ name: 'chat', id: h.sessionId, ...at }) })} testID={`hit-${h.sessionId}`} {...(chat ? { kind: chat.kind } : {})} title={chat?.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={`${prefix}${h.snippet}`} detailMark={q} detailLines={SNIPPET_LINES} />;
       })}
       {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
-      {done?.ok && shownRows.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
+      {done?.ok && shownRows.length === 0 && skip.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
     </View>
   );
 }
