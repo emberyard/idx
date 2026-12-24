@@ -1,5 +1,6 @@
 import { AGENT_CHOICE_LABEL, ATTENTION_STATE, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
+import type { Session } from '../host/rpc';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -58,9 +59,11 @@ export function recapState(turn: TurnInfo | null | undefined, simpler: boolean):
   return turn.text;
 }
 
-/** Shown when the chat was opened after being idle (Settings ▸ General ▸ Chat recap), and gone as soon as anything new happens in it. */
-export function RecapFacts({ sessionId }: { sessionId: string }) {
-  const client = useClient();
+/**
+ * A chat opened after being idle (Settings ▸ General ▸ Chat recap): how long it had been idle, until anything new happens in it. Read by the
+ * recap in Details and by the one line above the message box.
+ */
+export function useOpenedIdle(sessionId: string): { session: Session | undefined; idleMs: number; show: boolean } {
   const on = usePrefs((p) => p.recapOn);
   const minutes = usePrefs((p) => p.recapMinutes);
   const session = useIdx((s) => s.sessions[sessionId]);
@@ -71,13 +74,20 @@ export function RecapFacts({ sessionId }: { sessionId: string }) {
   const opened = openedFor.id === sessionId ? openedFor : { id: sessionId, at: Date.now(), lastAt };
   useEffect(() => { if (openedFor.id !== sessionId) setOpenedFor(opened); }, [openedFor.id, sessionId, opened]);
   const idleMs = opened.at - opened.lastAt;
+  const show = session !== undefined && session.status !== 'error' && lastAt === opened.lastAt
+    && shouldShowRecap({ on, minutes, idleAtOpenMs: idleMs, working: session.status === 'working', hasMessages });
+  return { session, idleMs, show };
+}
+
+/** Where the chat stands, in Details Overview. */
+export function RecapFacts({ sessionId }: { sessionId: string }) {
+  const client = useClient();
+  const { session, idleMs, show } = useOpenedIdle(sessionId);
   const [factsFor, setFactsFor] = useState<{ id: string; facts: ChatRecap } | null>(null);
   const facts = factsFor?.id === sessionId ? factsFor.facts : null;
   const turn = useTurn(sessionId);
   const lab = useLab(REOPEN_COST.labId);
   const simpler = useSimpler();
-  const show = session !== undefined && session.status !== 'error' && lastAt === opened.lastAt
-    && shouldShowRecap({ on, minutes, idleAtOpenMs: idleMs, working: session.status === 'working', hasMessages });
   useEffect(() => {
     if (!show || facts) return;
     let live = true;

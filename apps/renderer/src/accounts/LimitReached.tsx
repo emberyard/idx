@@ -1,6 +1,8 @@
 import { CLI_MARK, LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
 import { ArrowRightLeft, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { preload } from '../host/preload';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
@@ -138,6 +140,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
     <Tooltip label={roomy ? `${L.continueTip} ${L.suggestFirst(suggestedLabel(roomy))}` : L.continueTip}><Button size="sm" variant="primary" data-testid="limit-handoff" data-suggest={roomy?.id} onClick={() => openFork(sessionId, roomy?.id ?? null)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
   ) : canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" /> : null;
   return (
+    <SlotItem rank="blocker" order={4} line={CALM_SCREEN.slot.limit}>
     <div data-testid="limit-banner" data-limit="rejected" data-level="important" className={cn('mx-auto w-full px-gutter pb-2', width)}>
       <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss} {...(primary ? { className: '[&>svg]:mt-1.5' } : {})}>
         <span className="flex min-w-0 flex-col gap-1">
@@ -168,5 +171,6 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
         </span>
       </Notice>
     </div>
+    </SlotItem>
   );
 }

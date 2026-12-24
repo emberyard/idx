@@ -27,8 +27,6 @@ export const CALM_SCREEN = {
   made: {
     /** ticket 1899: reports and pictures the chat made, listed in the result block before "N more". */
     max: 3,
-    /** The longest the list, which reads the whole chat, waits for a quiet moment after the chat opens. */
-    settleMs: 500,
   },
   copy: {
     lastAnswer: 'Last answer',
@@ -40,7 +38,7 @@ export const CALM_SCREEN = {
     /** ticket 1918: the one result block under a finished answer. */
     filesChanged: (n: number): string => count(n, 'file changed', 'files changed'),
     seeChanges: 'See changes',
-    undo: 'Undo',
+    undo: 'Undo this turn',
     askToFix: 'Ask to fix',
     askToFixHelp: 'Writes it in the box. Nothing is sent.',
     fixText: (names: string): string => `${names} failed in your last run. Fix the cause, then run it again.`,
@@ -55,5 +53,33 @@ export const CALM_SCREEN = {
     startFresh: 'Start fresh with notes',
     /** The live line's words for what is alive behind a chat. */
     alive: (helpers: number, tasks: number): string => [helpers > 0 ? count(helpers, 'helper working', 'helpers working') : '', tasks > 0 ? count(tasks, 'background task', 'background tasks') : ''].filter(Boolean).join(' \u00b7 '),
+  },
+  /** ticket 1949: the one slot above the message box. A line is what a notice says while another one stands there. */
+  slot: {
+    show: 'Show',
+    showLabel: (line: string): string => `Show: ${line}`,
+    many: (line: string, n: number): string => `${line} \u00b7 ${n}`,
+    side: 'Side question',
+    rewind: 'Rewind',
+    shell: 'Shell mode',
+    context: 'Context summary',
+    question: 'Question waiting',
+    approval: 'Approval waiting',
+    plan: 'Plan waiting',
+    form: 'Form waiting',
+    worker: 'A Worker is asking',
+    risk: 'High risk request in another chat',
+    files: 'Question about a file change',
+    helper: 'A helper needs you',
+    start: 'This chat did not start',
+    setup: 'Setup needed',
+    agentOff: 'Agent not available',
+    handoff: 'Chat is open in terminal',
+    spend: 'Spend limit passed',
+    limit: 'Plan limit reached',
+    next: 'Another chat needs you',
+    review: 'Results to review',
+    reviewRequest: 'Review',
+    updates: 'Team updates',
   },
 } as const;

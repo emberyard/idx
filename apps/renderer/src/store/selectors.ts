@@ -294,15 +294,6 @@ export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: V
   return `${label} — ${isQuickChat(project) ? productName : projectLabel(project)}`;
 }
 
-/**
- * Polish A: another chat in the same folder is working right now (two chats editing the same files is the known risk).
- * Only Claude chats count; the chat itself, archived chats and terminals do not.
- */
-export function otherChatWorking(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string | null, sessionId: string | null): boolean {
-  if (!projectId) return false;
-  return ofProject(s.sessions, projectId).some((x) => x.id !== sessionId && x.kind === 'claude' && x.status === 'working' && !x.archived && !s.pendingArchive[x.id] && !isTryLane(x.id));
-}
-
 // ---- ticket 66 project-first navigation ----
 
 /** ticket 1728: the projects that hold a live pinned chat (not archived, not mid-Undo, not a terminal); the sidebar lists them even when their tab is closed. */

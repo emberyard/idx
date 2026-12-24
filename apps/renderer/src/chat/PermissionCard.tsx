@@ -25,7 +25,7 @@ export { commandIrreversible, isSeriousRequest, permissionDanger } from './risk'
  * Permission requests (parity gap 4, ticket 64). Three cards:
  * - a tool permission (Allow / Always allow / Deny, plus "Deny with a note…"; ApprovalCard),
  * - plan approval for ExitPlanMode (the plan as Markdown and the terminal's three choices, no "Always"),
- * - AskUserQuestion (each question's options as choices, single or multi-select, plus "Other"; no Deny: "Skip, with a note…").
+ * - AskUserQuestion (each question's options as choices, single or multi-select, plus "Other"; no Deny: "Don't answer", with a note).
  * Keys 1/2/3 come from the shortcut table; Esc closes an open reason box.
  * ticket 384: a card never takes the keyboard from the composer and never focuses an answer button. Keys 1/2/3 answer only
  * when nothing else has focus (or focus is inside a card), and neither they nor a Space / Enter press on a button count
@@ -62,8 +62,11 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
   // when it appears the thread scrolls so the card's bottom edge is in view with the text it refers to above it.
   useLayoutEffect(() => {
     const el = cardRef.current;
-    const scroller = el ? scrollParent(el) : null;
-    if (!el || !scroller) return;
+    if (!el) return;
+    // ticket 1949: above the message box the card's share is of the window; the slot around it is only as tall as the card.
+    if (el.closest('[data-request-dock]')) { if (footer) el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor(window.innerHeight * APPROVAL_CARD.dockShare))}px`); return; }
+    const scroller = scrollParent(el);
+    if (!scroller) return;
     // ticket 1738: the room is what the thread shows, less the column's own top and bottom padding, so the whole card (footer included) fits in view.
     const fit = () => {
       if (!footer || scroller.clientHeight <= 0) return;
