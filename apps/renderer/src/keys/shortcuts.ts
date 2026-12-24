@@ -49,6 +49,8 @@ function keyMatches(e: KeyLike, key: string, mods: Set<string>): boolean {
   return e.key.toLowerCase() === (DOM_KEY[key] ?? key.toLowerCase()) || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key])
     // ⌥ turns a letter into another character on macOS (⌥⌘N reports "˜"): match the physical key instead.
     || (mods.has('alt') && /^[a-z]$/.test(key) && e.code === `Key${key.toUpperCase()}`)
+    // ⇧. reports ">" and ⌥. reports "≥" (⇧⌘. Back to chat, ⌥⌘. Show terminal).
+    || (key === '.' && (mods.has('shift') || mods.has('alt')) && e.code === 'Period')
     // ⌥1 is not the character "1" (it is "¡" on a US layout). Digit1 is the physical key.
     || (mods.has('alt') && /^[1-9]$/.test(key) && e.code === `Digit${key}`);
 }

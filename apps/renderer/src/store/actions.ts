@@ -698,9 +698,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return keep ? { ...fresh, ...carryChips(keep, fresh, s.profiles, bypassConfirmed(projectId)), switchNote: undefined } : fresh;
   };
 
-  const openProject = async (projectId: string, keep?: DraftChips) => {
+  const openProject = async (projectId: string, keep?: DraftChips, /** The chat being opened: in front in the same step, so the project's last chat never flashes by and is not on the Back trail (ticket 1899). */ front?: string) => {
+    const chat = front !== undefined && get().sessions[front] && !poppedSession(get(), projectId, front) ? front : undefined;
+    if (chat && get().activeSessionByProject[projectId] !== chat) markChatSwitch(chat);
     set((s) => ({
       activeProjectId: projectId,
+      ...(chat ? { activeSessionByProject: { ...s.activeSessionByProject, [projectId]: chat } } : {}),
       // ticket 295: the project in front is the sidebar's "This project" (always open); it is not added to the expanded list of Other projects.
       view: 'chat',
       draft: { ...s.draft, ...landDraft(s, projectId, keep) },
@@ -724,7 +727,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!pick) return;
     void (async () => {
       if (!(await placeHere(pick.projectId, pick.sessionId))) return;
-      if (get().activeProjectId !== pick.projectId) void openProject(pick.projectId);
+      if (get().activeProjectId !== pick.projectId) void openProject(pick.projectId, undefined, pick.sessionId);
       selectSession(pick.projectId, pick.sessionId);
     })();
   };
@@ -1007,7 +1010,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[], delivery?: SendDelivery, clientId?: string, quiet = false) => {
     bumpSending(sessionId, 1);
     try {
-      await client.call('session.send', { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) });
+      const params = { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) };
+      // ticket 1899: a send that hit a closed socket (the engine restarting) goes again once it is back. The clientId makes it the same message, so the
+      // engine never runs it twice (ticket 1874); without one it is not safe to repeat.
+      await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
@@ -1853,7 +1859,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 1572: a chat of a project this window already holds is selected AT ONCE (its messages are asked for now), while the host
       // records the open; before, the click waited for the project.open round trip (240 ms on a busy window) before asking for the chat.
       if (sessionId && get().sessions[sessionId] && get().sessionsLoad[projectId]) {
-        const opening = openProject(projectId);
+        const opening = openProject(projectId, undefined, sessionId);
         selectSession(projectId, sessionId);
         await opening;
         return;
