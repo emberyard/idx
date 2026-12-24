@@ -1,43 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { agentLineFor, bypassFlag, freshReadAccount, has, imagePreviewParams, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutgoingMessage, type OutPicture, type SessionImageParams } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Message, ModelInfo, Permission } from '@idx/protocol/schemas';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, type PermissionModeId } from '@idx/protocol/config';
 import { afterOpen, SEEN_ON_OPEN } from '../attention';
-import { BrandMark, isBrandIcon } from '../BrandMark';
 import { useChatLoad } from '../chatLoad';
 import { AgentLine } from '../chat/AgentLine';
+import { ChatBar } from '../chat/ChatBar';
 import { ChatBox, type ChatBoxApi } from '../chat/ChatBox';
 import { ChatLookupCtx } from '../chat/ChatChip';
 import { ChatMenu, type ChatMenuOpen } from '../chat/ChatMenu';
 import { AgentWho } from '../chat/ChatRows';
 import { ChatThread } from '../chat/ChatThread';
-import { ReplyPin } from '../chat/ReplyPin';
 import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
 import { useChatPr, useChatResult } from '../chat/ShipCard';
 import { PictureCtx } from '../chat/ThreadPicture';
 import { useToolOutputCaller } from '../chat/toolOutput';
 import { stopHaptic } from '../haptic';
-import { Icon, MenuSheet, NavBar, Press, Toast, type MenuItem } from '../kit';
+import { MenuSheet, Toast, type MenuItem } from '../kit';
 import { loadSafety, loadUsage } from '../net';
 import { PERF_ON, perfCount } from '../perfCount';
-import { sendMessage } from '../sender';
+import { endReview, useReview } from '../review';
+import { sendMessage, useSendNote } from '../sender';
 import { useShotMenu } from '../shotFixture';
+import { useSlidIn } from '../slidIn';
 import { back, go, upsertSession, useApp } from '../store';
-import { HIT, SPACE, useTheme } from '../theme';
+import { SPACE } from '../theme';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
 import { copyText, ReadingCtx, type ReadingActions } from './ChatParts';
 
 export { phoneOutbox } from '../outbox';
 export { elapsed, workingLine, workingParts } from '../chat/ChatRows';
 
-const A = PHONE_REMOTE.app;
+/** Each account's own model list, asked once per connection: a name under the title, and the picker. */
+const modelLists = new WeakMap<Connection, Map<string, ModelInfo[]>>();
 const C = PHONE_CHAT_V2.copy;
 const W = PHONE_CHAT.copy;
 const CN = PHONE_NATIVE.chat;
@@ -58,7 +59,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
  */
 function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   if (PERF_ON) perfCount.screen += 1;
-  const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const keyboardUp = useKeyboardUp();
@@ -69,8 +69,10 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   const profiles = useApp((x) => x.profiles);
   const compat = useApp((x) => x.compat);
   const online = useApp((x) => x.conn === 'online');
-  // A New reply mark or a failed run's item: opening the chat clears it (ticket 1375: a failed run then sits in Recent, marked Failed).
-  const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && SEEN_ON_OPEN.has(a.kind)));
+  // A finished result keeps its mark while he looks at it (ticket 1904). A failed run's item goes when the chat is opened (ticket 1375).
+  const doneAt = useApp((x) => x.attention.find((a) => a.sessionId === id && a.kind === 'done')?.since ?? null);
+  const failedMark = useApp((x) => x.attention.some((a) => a.sessionId === id && SEEN_ON_OPEN.has(a.kind))) && doneAt === null;
+  const slid = useSlidIn();
   // Ticket 1387: switched off on the Mac, or not installed there: one plain line instead of a send that fails.
   const agentLine = useMemo(() => agentLineFor(profiles, session?.profileId), [profiles, session?.profileId]);
   const load = useChatLoad(id, conn);
@@ -79,35 +81,50 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   // IDX-942: "Working" (and Stop) only while the Mac can say so; offline the last known status is not shown as live.
   const working = online && session?.status === 'working';
   const failed = session?.status === 'error' && !working;
-  useChatPr(conn, id, working);
-  const result = useChatResult(conn, id, working);
+  useChatPr(conn, id, working, slid);
+  const { result, loaded: resultRead } = useChatResult(conn, id, working);
   const first = pending[0];
 
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
   const [menu, setMenu] = useState<ChatMenuOpen>(null);
-  // IDX-1592: replying in the message box with the keyboard up: the request's words (and Deny / Allow where one tap is safe) move above the box.
-  const [typing, setTyping] = useState(false);
-  const pinned = keyboardUp && typing && !!first;
   // IDX-1592 (as the web phone app): on its side with a request waiting, the title row shrinks to Back only so the request keeps the room.
   const landscapeAsking = win.width > win.height && win.height <= LOW_WINDOW && !!first;
 
   // ---- What the Mac is asked while the chat is open ----------------------------------------------------------------------------
   const covered = useApp((x) => x.route.name === 'chat' && x.route.id !== id);
   useEffect(() => {
-    if (!online || !unread || covered) return;
+    if (!online || !failedMark || covered) return;
     void conn.call('attention.dismiss', { sessionId: id }).then(() => useApp.setState((x) => ({ attention: afterOpen(x.attention, id) })), () => undefined);
-  }, [conn, id, online, unread, covered]);
-  // IDX-1689: the CLI's own list for this chat's account (with the badges that mark a billed Cursor model).
-  const [modelRows, setModelRows] = useState<{ models: ModelInfo[]; loading: boolean } | undefined>(undefined);
-  const profileId = session?.profileId;
+  }, [conn, id, online, failedMark, covered]);
+  // An unread result in front is the one being judged, however it was opened: it stays in To review and the bar shows. Leaving the chat ends that.
+  const [asResult] = useState(() => doneAt !== null);
   useEffect(() => {
-    if (!online || !profileId) return undefined;
+    if (doneAt === null || covered) return;
+    const { held } = useReview.getState();
+    if (held?.sessionId !== id) useReview.setState({ held: { sessionId: id, at: doneAt }, pass: 0 });
+    else if (held.at !== doneAt) useReview.setState({ held: { sessionId: id, at: doneAt } });
+  }, [id, doneAt, covered]);
+  useEffect(() => () => { if (useReview.getState().held?.sessionId === id) endReview(); }, [id]);
+  // "Send now" on a waiting message that the agent keeps in its own line.
+  const sendNote = useSendNote((x) => (x.note?.chatId === id ? x.note.text : null));
+  useEffect(() => { if (sendNote) { setError(sendNote); useSendNote.setState({ note: null }); } }, [sendNote]);
+  // IDX-1689: the CLI's own list for this chat's account (with the badges that mark a billed Cursor model).
+  // Asked when "This chat" opens, or once the page stands when this account's names are not known yet (the model is under the title).
+  const profileId = session?.profileId;
+  const [modelRows, setModelRows] = useState<{ models: ModelInfo[]; loading: boolean } | undefined>(() => { const m = profileId ? modelLists.get(conn)?.get(profileId) : undefined; return m ? { models: m, loading: false } : undefined; });
+  const askModels = settings !== null || (slid && modelRows === undefined);
+  useEffect(() => {
+    if (!online || !profileId || !askModels) return undefined;
     let live = true;
-    void conn.call('account.models', { id: profileId }).then((r) => { if (live) setModelRows({ models: r.models, loading: false }); }, () => { if (live) setModelRows({ models: [], loading: false }); });
+    void conn.call('account.models', { id: profileId }).then((r) => {
+      const all = modelLists.get(conn) ?? new Map<string, ModelInfo[]>();
+      modelLists.set(conn, all.set(profileId, r.models));
+      if (live) setModelRows({ models: r.models, loading: false });
+    }, () => { if (live) setModelRows((cur) => cur ?? { models: [], loading: false }); });
     return () => { live = false; };
-  }, [conn, online, profileId]);
+  }, [conn, online, profileId, askModels]);
   // ticket 1530: opening the chat sheet asks the Mac for ONE fresh read of this chat's Claude account when its figures are old.
   const sheetOpen = settings !== null;
   useEffect(() => {
@@ -222,30 +239,21 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
 
   // A chat the phone's list does not hold yet has no name to show; one it holds without a name is a new chat.
   const title = session ? session.title || GLOSSARY.newChat : '';
-  const under = [project, who].filter(Boolean).join(' \u00b7 ');
+  const under = [project, who, shownModel].filter(Boolean).join(' \u00b7 ');
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        {/* Back (to the Inbox) at the left; the chat's name, with its project and agent under it; at the right the agent's mark and the ⋯ that opens the chat's menu.
-            What the agent does now is said once, in the thread. */}
-        <NavBar title={landscapeAsking ? '' : title} titleLines={2} subtitle={landscapeAsking ? undefined : under || undefined} onBack={back} backLabel={A.back}
-          right={landscapeAsking ? undefined : <Press onPress={() => setMenu('menu')} testID="chat-menu-open" label={PHONE_WEB.copy.chatMenu.open} hitSlop={0} style={[st.capsule, { backgroundColor: c.fill }]}>
-            {kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null}
-            <Icon name="more" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
-          </Press>} />
+        <ChatBar title={title} under={under} bare={landscapeAsking} onBack={back} onTitle={openSettings} onMenu={() => setMenu('menu')} />
         <ConnectionLine />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><AgentWho.Provider value={agent}><ReadingCtx.Provider value={reading}>
         <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={s.fill}>
-            <ChatThread id={id} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix}
-              first={first} more={pending.length - 1} pinned={pinned} result={result} onError={setError} onEditOutgoing={editOutgoing} />
-            {note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : null}
-          </View>
-          {pinned && first ? <ReplyPin p={first} sessionId={id} conn={conn} onReview={Keyboard.dismiss} /> : null}
+          <ChatThread id={id} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
+            first={first} more={pending.length - 1} keyboardUp={keyboardUp} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} onEditOutgoing={editOutgoing}
+            over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
           <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
-              : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} stopping={stopping} onStop={stop} error={error} onError={setError} onTyping={setTyping} onOptions={openSettings} api={box} />}
+              : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError} onOptions={openSettings} api={box} />}
           </View>
         </KeyboardAvoidingView>
       </ReadingCtx.Provider></AgentWho.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
@@ -275,7 +283,6 @@ function changed(result: ChatResult | null, path: string): boolean {
 }
 
 const st = StyleSheet.create({
-  capsule: { height: HIT, borderRadius: HIT / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingHorizontal: SPACE.md + SPACE.xs / 2 },
   /** Over the end of the thread, above the message box. */
   note: { position: 'absolute', left: SPACE.sm, right: SPACE.sm, bottom: SPACE.sm },
 });

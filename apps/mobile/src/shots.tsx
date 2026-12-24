@@ -28,6 +28,7 @@ import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
 import { pickers } from './chat/attach';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
+import { CHAT_SCENES } from './shots-chat';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
 import { setCutReporting } from './truncation';
@@ -444,6 +445,7 @@ export const SCENES: Record<string, SceneDef> = {
   'pair-find-looking': { data: () => EMPTY, find: 'none', screen: () => <PairScreen /> },
   gallery: { data: base, screen: () => <Gallery /> },
   update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
+  ...CHAT_SCENES,
 };
 
 const SHOT_MAC = { key: 'Studio Mac', name: 'Studio Mac', id: '3f9c2a7be41d8065' };

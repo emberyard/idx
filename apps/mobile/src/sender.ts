@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { create } from 'zustand';
 import { File, Paths } from 'expo-file-system';
-import { alreadyDelivered, createSendQueue, PictureGoneError, putPhoneImage, type OutgoingMessage, type OutPicture, type SendLink, type SendResult } from '@idx/phone-core';
+import { alreadyDelivered, createSendQueue, PictureGoneError, putPhoneImage, sendMayRepeat, type OutgoingMessage, type OutPicture, type Replaced, type SendDelivery, type SendLink, type SendResult } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
-import { RPC_TIMEOUT_MS } from '@idx/protocol/config';
+import { PHONE_REMOTE, RPC_TIMEOUT_MS } from '@idx/protocol/config';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Message } from '@idx/protocol/schemas';
 import { liveConnection } from './live';
 import { loadChat } from './net';
 import { dropKept, keepFile, keptStorage, keptUri, listKept } from './phoneStore';
+import { reviewed } from './review';
 import { useApp } from './store';
 
 /**
@@ -17,8 +20,14 @@ import { useApp } from './store';
  * writes that id down before it does anything and answers a repeat with the message it already has (ticket 1874). A Mac from before that
  * (no `send.clientId`) is asked for the chat first, and a message found there is not sent again.
  */
+/** ticket 1904: why "Send now" on a waiting message changed nothing, for the open chat to say once. */
+export const useSendNote = create<{ note: { chatId: string; text: string } | null }>(() => ({ note: null }));
+
 const QUEUE = 'queue';
 const PICTURES = 'pictures';
+
+/** Pages of the chat looked through for one message before giving up until the next try. */
+const LOOK_BACK_PAGES = 10;
 
 const knowsIds = (): boolean => useApp.getState().compat?.features.has('send.clientId') === true;
 /** The saved name of a picture as an address on this phone (anything else is one already). */
@@ -44,6 +53,29 @@ const link: SendLink = {
       if (e instanceof RpcError && e.code === RpcErrorCode.Timeout && !knowsIds()) throw new Error(e.message);
       throw e;
     }
+  },
+  async takeBack(chatId, m, again) {
+    const conn = liveConnection();
+    if (!conn) return 'unknown';
+    const kept = (): 'kept' => { useSendNote.setState({ note: { chatId, text: PHONE_WORK.copy.send.notTaken } }); return 'kept'; };
+    try {
+      if ((await conn.call('session.cancelQueued', { id: chatId, messageId: m.id })).cancelled === true) return 'free';
+    } catch (e) {
+      return sendMayRepeat(e) ? 'unknown' : kept();
+    }
+    // Not given back: read by now, still in the agent's own line, or given back on a try whose answer never came. The Mac's rows say which
+    // (asked for here: the rows on this phone may still hold a message that is gone).
+    let before: { beforeTs: number; beforeId: string } | null = null;
+    for (let page = 0; page < LOOK_BACK_PAGES; page += 1) {
+      const limit = PHONE_REMOTE.app.pageSize;
+      const { messages }: { messages: Message[] } = await conn.call('session.messages', { id: chatId, limit, ...(before ?? {}) });
+      const row = messages.find((x) => x.id === m.id);
+      if (row) return row.queued ? kept() : 'read';
+      const oldest: Message | undefined = messages[0];
+      if (!oldest || messages.length < limit || oldest.ts < m.ts) return again ? 'free' : 'read';
+      before = { beforeTs: oldest.ts, beforeId: oldest.id };
+    }
+    return 'unknown';
   },
   async arrived(m, firstTryAt) {
     if (knowsIds()) return 'no';
@@ -119,14 +151,17 @@ function takeOldOutbox(): void {
  * Takes a message from the box. `ok: true` = it is kept and goes by itself, whichever screen is open: clear the box. `ok: false` = it
  * was NOT taken: leave the text in the box and show `message` (empty for an empty message).
  */
-export function sendMessage(chatId: string, input: { text: string; pictures?: readonly OutPicture[] }): SendResult {
+export function sendMessage(chatId: string, input: { text: string; pictures?: readonly OutPicture[]; delivery?: SendDelivery; replaces?: Replaced }): SendResult {
   // Each picture is copied next to the queue: the file the picker made is in a folder iOS clears.
   const pictures = (input.pictures ?? []).map((p): OutPicture => {
     const name = `${PICTURES}/${newClientId()}.jpg`;
     try { keepFile(p.uri, name); return { ...p, uri: name }; } catch { return { ...p }; }
   });
-  const r = queue.add(chatId, { text: input.text, pictures });
+  const r = queue.add(chatId, { text: input.text, pictures, delivery: input.delivery, replaces: input.replaces });
   if (!r.ok) for (const p of pictures) if (p.uri.startsWith(`${PICTURES}/`)) dropKept(p.uri);
+  // ticket 1904: answering a result judges it. With the Mac away the mark stays until the message is there (a new turn clears it).
+  const conn = liveConnection();
+  if (r.ok && conn?.state === 'online') reviewed(conn, chatId);
   return r;
 }
 

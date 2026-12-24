@@ -4,6 +4,7 @@ import { commentRef, rpcReason, stepTitleNow, type ChatRow, type OutgoingMessage
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_CHAT_V2, PHONE_REMOTE, SENDING, UNITS } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { PERF_ON, perfCount } from '../perfCount';
@@ -29,7 +30,7 @@ export function elapsed(ms: number): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-/** IDX-1185 PH-40: the live line. The running step in present tense, then how long this turn has run. */
+/** IDX-1185 PH-40: what the bar above the message box says while the agent works: the running step in present tense, then how long this turn has run. */
 export function workingParts(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): { step: string; age: string | null } {
   const since = messages.findLast((m) => m.role === 'user' && !(m as { queued?: boolean }).queued)?.ts ?? null;
   // Present tense, and only a step that really is running: a finished step must not stand in as the live one.
@@ -58,10 +59,10 @@ export const PausedCtx = createContext<{ on: PausedActions; off: boolean; keys: 
  * One row of the thread. Drawn again only when its row object changes (`chatRows` keeps the object of a row that did not). `fresh`: it arrived while the
  * chat was open, so it fades in; decided once, when the row mounts.
  */
-export const ThreadRow = memo(function ThreadRow({ row, fresh = false }: { row: ChatRow; fresh?: boolean }) {
+export const ThreadRow = memo(function ThreadRow({ row, fresh = false, noName = false }: { row: ChatRow; fresh?: boolean; /** Without the line that says who answers. */ noName?: boolean }) {
   if (PERF_ON) perfCount.rows += 1;
-  return <EnterFade animate={fresh} style={gapOf(row)}><RowBody row={row} /></EnterFade>;
-}, (a, b) => a.row === b.row);
+  return <EnterFade animate={fresh} style={gapOf(row)}><RowBody row={row} noName={noName} /></EnterFade>;
+}, (a, b) => a.row === b.row && a.noName === b.noName);
 
 /** The room above a row: most before the person's message, a clear step to the answer, one paragraph's worth between texts. */
 function gapOf(row: ChatRow) {
@@ -70,9 +71,9 @@ function gapOf(row: ChatRow) {
   return row.kind === 'prose' || row.kind === 'picture' || row.kind === 'failed' || row.kind === 'note' ? st.text : st.line;
 }
 
-function RowBody({ row }: { row: ChatRow }) {
+function RowBody({ row, noName }: { row: ChatRow; noName: boolean }) {
   if (row.kind === 'user') return row.item.paused ? <PausedRow item={row.item} /> : <UserRow item={row.item} />;
-  if (!row.lead) return <AgentRow row={row} />;
+  if (!row.lead || noName) return <AgentRow row={row} />;
   return <View style={st.answer}><AnswerLabel /><AgentRow row={row} /></View>;
 }
 
@@ -156,8 +157,8 @@ function PausedRow({ item }: { item: UserItem }) {
   );
 }
 
-/** Messages the Mac holds until the agent reads them: the words, and Edit and Remove under each. */
-export function QueuedRows({ items, off, onEdit, onRemove }: { items: readonly UserItem[]; off: boolean; onEdit: (item: UserItem) => void; onRemove: (key: string) => void }) {
+/** Messages the Mac holds until the agent reads them: the words, and Send now, Edit and Remove under each. */
+export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; off: boolean; /** While it works: this one goes in at once instead of waiting. */ onNow?: ((item: UserItem) => void) | undefined; onEdit: (item: UserItem) => void; onRemove: (key: string) => void }) {
   const { c } = useTheme();
   if (items.length === 0) return null;
   return (
@@ -167,6 +168,8 @@ export function QueuedRows({ items, off, onEdit, onRemove }: { items: readonly U
           <UserRow item={item} />
           <View style={st.actions}>
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T>
+            {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
+            {onNow && item.text && !item.pictures && !item.files && !item.comments ? <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item)} testID={`queue-now-${item.key}`} /> : null}
             <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />
             <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
           </View>
@@ -184,6 +187,7 @@ export function QueuedRows({ items, off, onEdit, onRemove }: { items: readonly U
 export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdit, onRemove }: { m: OutgoingMessage; online: boolean; onRetry: (id: string) => void; onEdit: (id: string) => void; onRemove: (id: string) => void }) {
   const { c } = useTheme();
   const slow = useLater(m.state === 'sending' || m.state === 'queued', PHONE_CHAT.sendingAfterMs);
+  const ours = m.triedAt === undefined && m.takenAt === undefined;
   return (
     <View style={[st.turn, st.user]} testID="outgoing">
       {m.pictures.length > 0 ? (
@@ -203,8 +207,8 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
         : slow ? (
           <View style={st.actions} testID="outgoing-waiting">
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{W.waiting}</T>
-            {m.triedAt === undefined ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
-            {m.triedAt === undefined ? <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" /> : null}
+            {ours ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
+            {ours ? <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" /> : null}
           </View>
         ) : null}
     </View>
@@ -221,23 +225,6 @@ export function useLater(on: boolean, ms: number): boolean {
   }, [on, ms]);
   return on && late;
 }
-
-/** The one line that says what the agent does now and for how long. It keeps its own clock, so nothing else is drawn each second. It opens to this turn's steps. */
-export const LiveLine = memo(function LiveLine({ messages, cards, stopping }: { messages: readonly { role: string; ts: number }[]; cards: readonly ToolCardData[]; stopping: boolean }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), UNITS.secondMs);
-    return () => clearInterval(timer);
-  }, []);
-  const { step, age } = workingParts(messages, cards, now);
-  return (
-    <View style={st.line}>
-      <WorkLine testID="live-line" running label={stopping ? W.stopping : step} meta={stopping ? null : age}>
-        {cards.length > 0 ? cards.map((card) => <ToolCard key={card.id} card={card} />) : undefined}
-      </WorkLine>
-    </View>
-  );
-});
 
 /** A failed run: one plain sentence in the danger ink, then the two ways on. */
 export function RunFailed({ onRetry, onAskFix, busy }: { onRetry: () => void; onAskFix: () => void; busy: boolean }) {

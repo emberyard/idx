@@ -14,3 +14,6 @@ export const useShotMenu = create<{ modeSheet: boolean; page: 'root' | 'model' |
 
 /** Pictures only (IDX-1356): the pairing screen shows the find code screen for this Mac and number. */
 export const useShotFind = create<{ finding: { mac: string; code: string } | null; /** The "looking" picture: as after a few seconds with none found. */ waited?: boolean }>(() => ({ finding: null }));
+
+/** Pictures only (ticket 1904): Changes opens with these lines of its first file picked. */
+export const useShotPicked = create<{ picked: { from: number; to: number } | null }>(() => ({ picked: null }));
