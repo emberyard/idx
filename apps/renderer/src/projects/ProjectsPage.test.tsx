@@ -2,7 +2,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, PROJECTS_PAGE } from '#config';
 import { InboxPage } from '../inbox/InboxPage';
-import { useActions } from '../store/context';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
@@ -40,12 +39,9 @@ const state = { ...ready, projects, sessions, attention };
 const rowsOf = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row'));
 
 describe('Projects page (ticket 1165)', () => {
-  it('has the two tabs and lists every project by recent activity, then the No project row', async () => {
+  it('has no tabs and lists every project by recent activity, then the No project row', async () => {
     renderWithIdx(<ProjectsPage />, { state });
-    for (const id of ['projects', 'chats']) expect(screen.getByTestId(`projects-tab-${id}`)).toBeInTheDocument();
-    expect(screen.queryByTestId('projects-tab-past')).toBeNull();
-    expect(screen.queryByTestId('projects-tab-archived')).toBeNull();
-    expect(screen.getByTestId('projects-tab-projects')).toHaveTextContent('Active3');
+    expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
     expect(screen.queryByText('Recent chats')).toBeNull(); // the aside repeated the sidebar and the Inbox
     expect(rowsOf().map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
@@ -165,7 +161,7 @@ describe('Projects page (ticket 1165)', () => {
     await user.click(await screen.findByRole('menuitem', { name: /^All chats/ }));
     expect(await screen.findByTestId('projects-chats-drill')).toHaveAttribute('data-drill', 'p2');
     await user.click(screen.getByTestId('projects-chats-back'));
-    expect(screen.getByTestId('projects-tab-projects')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
   });
 
   it('Remove from list… asks first (Cancel has focus), then archives and deletes through the host', async () => {
@@ -217,18 +213,6 @@ describe('old routes land on the right place (ticket 1165)', () => {
   it('a stored "found" tab reads as Projects, then opens the Add dialog once', async () => {
     renderWithIdx(<ProjectsPage />, { state: { ...state, projectsLegacyTab: 'found' }, client: createFakeHost({ 'found.list': () => ({ enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } }) }) });
     expect(await screen.findByTestId('projects-add-dialog')).toBeInTheDocument();
-  });
-
-  it('openArchive (view "archive", Settings > Archive, the project menu) shows Archived with its search', async () => {
-    const Go = () => { const actions = useActions(); return <button type="button" onClick={() => actions.openArchive({ query: 'idx' })}>go archive</button>; };
-    const r = renderWithIdx(<><Go /><ProjectsPage /></>, { state });
-    await r.user.click(screen.getByRole('button', { name: 'go archive' }));
-    expect(r.store.getState().view).toBe('archive');
-    expect(await screen.findByTestId('projects-archived')).toBeInTheDocument();
-    expect(screen.getByTestId('projects-tab-archived')).toHaveAttribute('aria-selected', 'true');
-    await r.user.click(screen.getByTestId('projects-tab-projects'));
-    expect(r.store.getState().view).toBe('projects');
-    expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
   });
 
   it('IDX-1183: one centred column; every row action, the menu included, shows on hover or focus', () => {

@@ -31,16 +31,4 @@ describe('Projects at scale (ticket 1165)', () => {
     console.info(`projects tab, ${N} projects / ${N * 6} chats: ${ms.toFixed(0)} ms (jsdom)`);
     expect(ms).toBeLessThan(BUDGET_MS * 3);
   });
-
-  it('Archived tab: opens with a large archive within the budget', async () => {
-    const entries = Array.from({ length: 800 }, (_, i) => makeProject({ id: `a${i}`, name: `old-${i}`, kind: 'repo', path: `/old/${i}`, archived: true, archivedAt: NOW - i * 1000 } as never));
-    const client = createFakeHost({ 'project.list': () => entries, 'session.list': () => [], 'settings.get': () => ({ sandboxCleanupDays: 14 }) as never });
-    const t0 = performance.now();
-    const { user } = renderWithIdx(<ProjectsPage />, { state: { recentLoad: { status: 'ready', error: null }, projects: {}, sessions: {} }, client });
-    await user.click(screen.getByTestId('projects-tab-archived'));
-    await screen.findByRole('table', { name: 'Archived items' });
-    const ms = performance.now() - t0;
-    console.info(`archived tab, 800 archived projects: ${ms.toFixed(0)} ms (jsdom)`);
-    expect(ms).toBeLessThan(BUDGET_MS * 3);
-  });
 });

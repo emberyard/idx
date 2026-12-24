@@ -343,7 +343,7 @@ it('ticket 1941: no Needs you group; a typed search ends with All results, which
   expect(store.getState()).toMatchObject({ view: 'chats', chatsStartQuery: Object.values(state.sessions!)[0]!.title, paletteOpen: false });
 });
 
-it('ticket 1941: words said only in an archived chat get no All results, since All chats does not list it', async () => {
+it('ticket 1941: words said only in an archived chat get All results too, since All chats lists it', async () => {
   const gone = { ...Object.values(state.sessions!)[0]!, id: 'gone1', title: 'Old notes', archived: true };
   const { createFakeHost } = await import('../test/fakeHost');
   const { user } = renderWithIdx(<CommandPalette />, {
@@ -356,5 +356,5 @@ it('ticket 1941: words said only in an archived chat get no All results, since A
   });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'zyzzyva');
   await screen.findByRole('option', { name: /Old notes/ });
-  expect(screen.queryByRole('option', { name: 'All results' })).toBeNull();
+  expect(screen.getByRole('option', { name: 'All results' })).toBeInTheDocument();
 });
