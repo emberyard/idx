@@ -84,7 +84,7 @@ import { mayMoveFocus, moveFocus } from '../ui/focusPolicy';
 import { useResync } from '../store/resync';
 
 /** ticket 1570: a hover line plus its key, when the action has one. */
-const withKey = (text: string, keys: string | undefined): string => (keys ? `${text} (${keys})` : text);
+const withKey = (text: string, keys: string | undefined): string => (keys ? `${text} (${formatShortcut(keys)})` : text);
 
 const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
