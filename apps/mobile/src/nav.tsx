@@ -6,6 +6,7 @@ import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { noteLeftChat } from './links';
+import { InboxMoreButton } from './shell';
 import { go, setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
@@ -26,7 +27,7 @@ export type PhoneParams = {
   chat: { id: string };
   project: { id: string };
   'new-chat': { projectId?: string };
-  changes: { id: string; summaryId: string };
+  changes: { id: string; summaryId: string; path?: string };
   results: undefined;
   result: { id: string };
   usage: undefined;
@@ -43,12 +44,12 @@ function useConn(): Connection {
 }
 
 function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> | undefined): Route {
-  const p = params as { id?: string; projectId?: string; summaryId?: string } | undefined;
+  const p = params as { id?: string; projectId?: string; summaryId?: string; path?: string } | undefined;
   if (name === 'chat' && p?.id) return { name: 'chat', id: p.id };
   if (name === 'projects') return { name: 'projects' };
   if (name === 'project' && p?.id) return { name: 'project', id: p.id };
   if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
-  if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId };
+  if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId, ...(p.path ? { path: p.path } : {}) };
   if (name === 'results') return { name: 'results' };
   if (name === 'result' && p?.id) return { name: 'result', id: p.id };
   if (name === 'usage') return { name: 'usage' };
@@ -62,7 +63,7 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
     case 'projects': return { name: 'projects' };
     case 'project': return { name: 'project', params: { id: route.id } };
     case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
-    case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId } };
+    case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId, ...(route.path ? { path: route.path } : {}) } };
     case 'results': return { name: 'results' };
     case 'result': return { name: 'result', params: { id: route.id } };
     case 'usage': return { name: 'usage' };
@@ -76,6 +77,24 @@ export function projectsOptions(): NativeStackNavigationOptions {
   return { headerShown: true, headerLargeTitleEnabled: true, title: PHONE_V2.copy.projects.title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
 }
 
+/** Ticket 1899: the Inbox's system header: a large title that shrinks on scroll, the system search field under it and one More menu. */
+export function inboxOptions(): NativeStackNavigationOptions {
+  return {
+    headerShown: true, headerLargeTitleEnabled: true, title: PHONE_NATIVE.inbox.title, headerShadowVisible: false,
+    headerRight: () => <InboxMoreButton />,
+    headerSearchBarOptions: {
+      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', autoCapitalize: 'none',
+      onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
+      onCancelButtonPress: () => useApp.setState({ inboxQuery: '' }),
+    },
+  };
+}
+
+/** A pushed list or page with the system's own back button and title. */
+export function pushedOptions(title: string, large = false): NativeStackNavigationOptions {
+  return { headerShown: true, headerLargeTitleEnabled: large, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
+}
+
 const Stack = createNativeStackNavigator<PhoneParams>();
 
 /**
@@ -83,7 +102,7 @@ const Stack = createNativeStackNavigator<PhoneParams>();
  * New chat is pushed on top of it from the bar at its foot. The stack keeps it mounted, so back from a chat returns to the same scroll place.
  */
 function RootScreen() {
-  return <InboxV2 conn={useConn()} />;
+  return <InboxV2 conn={useConn()} native />;
 }
 function ProjectsNav() {
   return <ProjectsScreen conn={useConn()} />;
@@ -99,7 +118,7 @@ function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
   return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;
 }
 function ChangesNav({ route }: { route: { params: PhoneParams['changes'] } }) {
-  return <ChangesScreen conn={useConn()} id={route.params.id} summaryId={route.params.summaryId} />;
+  return <ChangesScreen conn={useConn()} id={route.params.id} summaryId={route.params.summaryId} path={route.params.path} />;
 }
 function ResultsNav() {
   return <ResultsScreen conn={useConn()} />;
@@ -176,14 +195,15 @@ export function PhoneNav({ conn }: { conn: Connection }) {
         }}
       >
         <Stack.Navigator initialRouteName="root" screenOptions={screenOptions}>
-          <Stack.Screen name="root" component={RootScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="root" component={RootScreen} options={inboxOptions()} />
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal' }} />
           <Stack.Screen name="projects" component={ProjectsNav} options={projectsOptions()} />
           <Stack.Screen name="project" component={ProjectScreenNav} />
-          <Stack.Screen name="new-chat" component={NewChatNav} />
+          {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
+          <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} />
-          <Stack.Screen name="results" component={ResultsNav} />
-          <Stack.Screen name="result" component={ResultNav} />
+          <Stack.Screen name="results" component={ResultsNav} options={pushedOptions(PHONE_REMOTE.native.copy.results, true)} />
+          <Stack.Screen name="result" component={ResultNav} options={pushedOptions(PHONE_REMOTE.app.result)} />
           <Stack.Screen name="usage" component={UsageNav} />
           <Stack.Screen name="settings" component={SettingsNav} />
         </Stack.Navigator>

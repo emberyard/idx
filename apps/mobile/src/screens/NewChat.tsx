@@ -1,15 +1,17 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { newClientId } from '@idx/protocol/client-id';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, rememberBypass, rpcReason, type Connection, type FirstSendMade } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { back, swap, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
-import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
-import { Icon, MenuSheet, NavBar, Press, T, type IconName, type MenuItem } from '../kit';
+import { ConnectionLine, Screen, s, useKeyboardHeight } from '../ui';
+import { newChatPrefs, rememberNewChat } from '../newChatPrefs';
+import { Icon, MenuSheet, NavBar, Press, T, TextButton, type IconName, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
 import { AttachSheet, AttachStrip } from '../chat/AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from '../chat/attach';
@@ -36,24 +38,31 @@ const N = PHONE_REMOTE.native.copy;
 const V = PHONE_REMOTE.v2.newChat;
 const NC = PHONE_NATIVE.newChat;
 
-/** New chat: project, agent, mode, first message. Nothing is made until Start. */
+/**
+ * New chat: project, agent, mode, first message. Nothing is made until Start. Ticket 1899: a sheet with Cancel and Start that opens on what
+ * was used last (project, agent, model, and the mode for that project).
+ */
 export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { conn: Connection; projectId?: string | undefined; /** Opens with the keyboard up (the pictures of the keyboard state). */ autoFocus?: boolean }) {
   const viewport = useProbe('viewport', 'new-chat-hero', 'new chat');
   const heroLayer = layerIn(useContext(ProbeLayer), 'new-chat-hero');
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const keyboardUp = useKeyboardUp();
+  // A sheet's foot is the screen's foot, so the box sits exactly the keyboard's height up.
+  const keyboard = useKeyboardHeight();
+  const online = useApp((x) => x.conn === 'online');
+  const [last] = useState(newChatPrefs);
   const projects = useApp((x) => x.projects);
   const profiles = useApp((x) => x.profiles);
   const safety = useApp((x) => x.safety);
   const choices = useMemo(() => projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
   const agents = useMemo(() => PHONE_REMOTE.kinds.filter((k) => accountFor(profiles, k) !== undefined), [profiles]);
   const quickChat = useApp((x) => has(x.compat, 'quick.chat'));
-  const [projectId, setProjectId] = useState<string | null>(initialProject ?? null);
+  const [pickedProject, setProjectId] = useState<string | null | undefined>(initialProject);
+  const projectId = pickedProject !== undefined ? pickedProject : choices.some((p) => p.id === last.projectId) ? last.projectId : null;
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
   const [text, setText] = useState('');
-  const [model, setModel] = useState('');
+  const [pickedModel, setModel] = useState<string | null>(null);
   const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,11 +86,12 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     useShotFocus.setState({ focus: autoFocus ?? true });
     return () => useShotFocus.setState({ focus: before });
   }, [autoFocus]);
-  const agent = kind ?? agents[0] ?? null;
+  const agent = kind ?? agents.find((k) => k === last.kind) ?? agents[0] ?? null;
   // The modes of THIS agent in the desktop's words; one the agent lacks, or the Mac refuses from a phone, is dimmed with its reason (chat/modes.ts).
   const modes = modeChoices(agent, safety.bypassHeld);
   const startable = modes.filter((m) => m.available).map((m) => m.id);
-  const picked = mode !== null && startable.includes(mode as PermissionModeId) ? (mode as PermissionModeId) : null;
+  const chosen = mode ?? (last.mode && last.mode.projectId === pid ? last.mode.id : null);
+  const picked = chosen !== null && startable.includes(chosen as PermissionModeId) ? (chosen as PermissionModeId) : null;
   // IDX-1343: Run without asking once it is confirmed for this project (on the Mac, or once on this phone), as on the Mac. A confirm re-reads it.
   const [, setConfirmedTick] = useState(0);
   const bypassOk = !bypassAskNeeded(safety, pid);
@@ -89,8 +99,11 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const wanted = (picked ?? (pid ? phoneStartMode(safety, pid, startable) : PHONE_REMOTE.defaultMode)) as PermissionModeId;
   const startMode = (wanted === 'bypass' && !bypassOk ? PHONE_REMOTE.defaultMode : wanted) as PermissionModeId;
   const account = agent ? accountFor(profiles, agent) : undefined;
+  // The model picked here, else the one this agent was last started with while the Mac still offers it.
+  const remembered = agent ? last.models[agent] : undefined;
+  const model = pickedModel ?? (remembered && models.some((m) => m.id === remembered) ? remembered : '');
   useEffect(() => {
-    setModel('');
+    setModel(null);
     setModels([]);
     if (!account) return;
     let live = true;
@@ -126,6 +139,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         },
       });
       made.current = null;
+      rememberNewChat({ projectId: pid, kind: agent, models: { ...last.models, [agent]: model }, mode: picked ? { projectId: pid, id: picked } : last.mode });
       // The chat takes New chat's place in the stack, so Back from it returns to the Inbox.
       swap({ name: 'chat', id: session.id });
       setText('');
@@ -142,9 +156,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   // IDX-1370: the chip names a long local model by its short form with its tag kept (`orchid-c…GGUF:Q5_K_M`), never cut at the end.
   const modelLabel = model ? compactModelName(models.find((m) => m.id === model)?.label || model, MODEL_CHIP_MAX) : V.modelDefault;
   const modeLabel = permissionModeInfo(startMode).label;
-  const canStart = !busy && !!agent && !!text.trim() && !held.busy;
-  // Start never sits greyed without a reason: one line says what is missing.
-  const why = !agent ? A.noAgents : !text.trim() ? NC.needsText : null;
+  const canStart = online && !busy && !!agent && !!text.trim() && !held.busy;
+  // Said before anything is typed: why Start cannot work yet.
+  const why = online ? null : PHONE_INBOX.newChat.offline;
   const pick = (what: Picker) => setOpen(what);
   const projectOptions: ReadonlyArray<{ id: string | null; label: string }> = [
     { id: null, label: GLOSSARY.noProject },
@@ -165,15 +179,18 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     : [];
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <NavBar title="" backLabel={A.back} onBack={back} />
+      <NavBar title={GLOSSARY.newChat} backLabel={A.back}
+        left={<TextButton label={PHONE_INBOX.newChat.cancel} onPress={back} testID="new-chat-cancel" />}
+        right={<TextButton align="flex-end" label={busy ? A.starting : A.start} disabled={!canStart} onPress={() => void start()} testID="new-chat-start" />} />
       <ConnectionLine />
-      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={s.fill}>
         {/* IDX-1113 look pass (phone drawing): the heading centred on the page, the chips (project, agent) above the rounded box, the model and mode inside it. */}
         {/* IDX-1354: centred while it fits, scrolls when it does not (the keyboard on the iPhone SE): it used to spill under Back and over the project row. */}
         <ScrollView ref={viewport} style={s.fill} contentContainerStyle={st.hero} keyboardShouldPersistTaps="handled" testID="new-chat-hero">
           <ProbeLayer.Provider value={heroLayer}>
           <T style={[TYPE.title, st.heading, { color: c['foreground-strong'] }]} accessibilityRole="header">{V.heading}</T>
           {/* The starters stay, as quiet chips under the heading: a tap fills the box and starts nothing. */}
+          {why ? <T style={[TYPE.secondary, st.note, st.center, { color: c['ink-2'] }]} testID="start-why">{why}</T> : null}
           <View style={st.starters}>{V.templatesList.map((t) => <Chip key={t.id} label={t.label} a11y={t.label} testID={`template-${t.id}`} onPress={() => setText(t.text)} />)}</View>
           {agents.length === 0 ? <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{A.noAgents}</T> : null}
           {error ? <View style={st.note}><RpcNote raw={error} testID="new-chat-error" /></View> : null}
@@ -182,14 +199,12 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         <View style={st.chipsRow}>
           <Chip icon="folder" label={projectLabel} a11y={`${N.project}: ${projectLabel}`} testID="project-picker" onPress={() => pick('project')} strong />
           {agents.length > 1 ? <Chip label={agent ? AGENT_CHOICE_LABEL[agent] : ''} a11y={`${A.agent}: ${agent ? AGENT_CHOICE_LABEL[agent] : ''}`} testID="agent-picker" onPress={() => pick('agent')} /> : null}
-          <Chip label={V.thisMac} a11y={V.thisMac} testID="new-chat-host" />
         </View>
-        <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm), backgroundColor: c.background }}>
+        <View style={{ paddingBottom: keyboard > 0 ? keyboard + SPACE.sm : Math.max(insets.bottom, SPACE.sm), backgroundColor: c.background }}>
           <Composer key={focused ? 'focused' : 'idle'} value={text} onChangeText={setText} placeholder={A.firstMessagePlaceholder} onSend={() => void start()} sendEnabled={canStart} sendLabel={busy ? A.starting : A.start}
-            working={false} onStop={noop} optionsLabel={ATTACH.copy.add} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} chips={boxChips} autoFocus={focused} micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />} voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
-            notice={why ? <T style={[TYPE.meta, st.why, { color: c['ink-2'] }]} testID="start-why">{why}</T> : undefined} />
+            working={false} onStop={noop} optionsLabel={ATTACH.copy.add} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} chips={boxChips} autoFocus={focused} micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />} voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined} />
         </View>
-      </KeyboardAvoidingView>
+      </View>
       <Sheet visible={confirmBypass} hug onClose={() => setConfirmBypass(false)} testID="new-bypass-sheet">
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
         <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); rememberBypass(pid); setConfirmedTick((t) => t + 1); setMode('bypass'); }} />
@@ -223,7 +238,7 @@ const st = StyleSheet.create({
   heading: { textAlign: 'center' },
   starters: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: SPACE.sm, marginTop: SPACE.lg },
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
-  chip: { height: SPACE.xl + SPACE.sm + SPACE.xs, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, maxWidth: '100%' },
+  chip: { minHeight: HIT, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, maxWidth: '100%' },
   note: { marginHorizontal: SPACE.lg, marginTop: SPACE.md },
-  why: { marginHorizontal: SPACE.sm },
+  center: { textAlign: 'center' },
 });

@@ -36,6 +36,7 @@
     "./config-project-cards": { "@idx/source": "./src/config-project-cards.ts", "types": "./dist/config-project-cards.d.ts", "default": "./dist/config-project-cards.js" },
     "./config-phone-v2": { "@idx/source": "./src/config-phone-v2.ts", "types": "./dist/config-phone-v2.d.ts", "default": "./dist/config-phone-v2.js" },
     "./config-phone-native": { "@idx/source": "./src/config-phone-native.ts", "types": "./dist/config-phone-native.d.ts", "default": "./dist/config-phone-native.js" },
+    "./config-phone-inbox": { "@idx/source": "./src/config-phone-inbox.ts", "types": "./dist/config-phone-inbox.d.ts", "default": "./dist/config-phone-inbox.js" },
     "./config-phone-link": { "@idx/source": "./src/config-phone-link.ts", "types": "./dist/config-phone-link.d.ts", "default": "./dist/config-phone-link.js" },
     "./config-phone-find": { "@idx/source": "./src/config-phone-find.ts", "types": "./dist/config-phone-find.d.ts", "default": "./dist/config-phone-find.js" },
     "./config-phone-updates": { "@idx/source": "./src/config-phone-updates.ts", "types": "./dist/config-phone-updates.d.ts", "default": "./dist/config-phone-updates.js" },

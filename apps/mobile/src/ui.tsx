@@ -7,6 +7,7 @@ import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import type { Session } from '@idx/protocol/schemas';
 import { Button, Chevron, Loader, Meter, Press, Row, T } from './kit';
 import { useApp, type Place } from './store';
@@ -147,6 +148,28 @@ export function useKeyboardUp(): boolean {
   return up;
 }
 
+/** The keyboard's height while it is up, else 0. For a sheet, whose foot is the screen's foot (the system avoider mismeasures there). */
+export function useKeyboardHeight(): number {
+  const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setHeight(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return height;
+}
+
+/** True once `active` has lasted `ms`: a state that passes quickly is never announced. */
+export function useLate(active: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!active) { setLate(false); return undefined; }
+    const t = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(t);
+  }, [active, ms]);
+  return active && late;
+}
+
 export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? PHONE_WORDS.state.failed : null;
 }
@@ -163,13 +186,16 @@ export function ConnectionLine() {
   // Nothing to connect to before pairing (the pairing screen says what to do).
   const way = useApp((x) => x.way);
   const why = useApp((x) => x.connWhy ?? null);
+  // Ticket 1899: "Away from home" is said only on the Inbox and Settings; a reconnect speaks only once it has taken a while.
+  const route = useApp((x) => x.route.name);
+  const slow = useLate(conn === 'connecting', PHONE_INBOX.reconnectingAfterMs);
   // IDX-1113: at home nothing is shown; away from home the line says so, and when the Mac cannot be reached it says that.
-  if (!paired || (conn === 'online' && (way === null || way === 'home'))) return null;
+  if (!paired || (conn === 'online' && (way === null || way === 'home' || (route !== 'inbox' && route !== 'settings'))) || (conn === 'connecting' && !slow)) return null;
   const text = conn === 'online' ? WAY_COPY.line('online', way) : conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
     : since ? N.lastSeen(clock(since)) : A.offline;
   const bad = conn === 'unpaired';
   return (
-    <View style={s.conn} testID={`conn-${conn}`} accessibilityRole="alert">
+    <View style={s.conn} testID={`conn-${conn}`} {...(conn === 'offline' || conn === 'unpaired' ? { accessibilityRole: 'alert' as const } : null)}>
       {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: bad ? c.danger : c['ink-3'] }]} />}
       <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]}>{text}</T>
       {why && conn !== 'online' && conn !== 'unpaired' ? <T style={[TYPE.meta, s.shrink, { color: c['ink-3'] }]} testID="conn-why">{why}</T> : null}

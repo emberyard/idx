@@ -13,7 +13,7 @@ export type Route =
   | { name: 'chat'; id: string }
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
-  | { name: 'changes'; id: string; summaryId: string }
+  | { name: 'changes'; id: string; summaryId: string; /** The file to show first, opened. */ path?: string }
   | { name: 'results' }
   | { name: 'result'; id: string }
   | { name: 'usage' }
