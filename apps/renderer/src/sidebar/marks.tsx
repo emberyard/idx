@@ -118,11 +118,12 @@ export function ChatMark({ kind, label, title, quiet, hollow = false, className 
  * Design v5: the ONE state mark at the right of a chat row, and nothing else at rest. Running = a 12 px ring turning in the accent; needs you = a 7 px amber
  * dot with a soft halo; failed = a red dot. Every other state (idle, done, a new reply, stopped) draws nothing. The label is the plain state word (hover text and screen readers).
  */
-export type RowMarkKind = 'running' | 'needs' | 'failed';
+export type RowMarkKind = 'running' | 'needs' | 'failed' | 'unread';
 export function rowMarkKind(kind: GlyphKind): RowMarkKind | null {
   if (kind === 'working' || kind === 'running') return 'running';
   if (kind === 'error') return 'failed';
-  if (kind === 'idle' || kind === 'done' || kind === 'unread') return null;
+  if (kind === 'unread') return 'unread';
+  if (kind === 'idle' || kind === 'done') return null;
   return 'needs';
 }
 /** Design v5: a folded project's one mark, from what is inside it: needs you beats failed beats working; nothing otherwise. */
@@ -140,6 +141,7 @@ export function RowMark({ kind, label, quiet = false, title, reason }: { kind: R
       </svg>
     );
   }
+  if (kind === 'unread') return <span role="img" aria-label={label} data-row-mark-kind="unread" {...(title ? { title } : {})} className="inline-flex size-3.5 shrink-0 items-center justify-center"><span aria-hidden className="size-2 rounded-full bg-foreground" /></span>;
   // ticket 1748: a waiting chat wears a 14 px filled triangle, a failed one a cross: a shape plus the reason word at the row's right edge, never colour alone. No dot, no halo.
   const failed = kind === 'failed';
   return (

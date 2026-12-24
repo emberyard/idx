@@ -1155,8 +1155,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const sid = selectActiveSessionId(s);
         if (sid) rememberUsed(s.sessions[sid]); // the next draft starts with what was just sent with
         // ticket 1903: while walking finished results, the change is sent and the next result comes to the front instead of a new chat.
-        const { held } = useReview.getState();
-        if (sid && held?.sessionId === sid && nextReview(reviewRows(s, held), held)) { api.reviewNext(); return; }
+        const { held, walking } = useReview.getState();
+        if (walking && sid && held?.sessionId === sid && nextReview(reviewRows(s, held), held)) { api.reviewNext(); return; }
         if (!project || isQuickChat(project)) openNewChat(); else void newSession();
       },
     };
@@ -3099,7 +3099,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     reviewOpen(projectId, sessionId) {
       const r = useReview.getState();
-      useReview.setState({ going: sessionId, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, later: r.later.filter((x) => x !== sessionId), landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } });
+      useReview.setState({ going: sessionId, walking: true, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, later: r.later.filter((x) => x !== sessionId), landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } });
       void api.openChat(projectId, sessionId);
     },
     reviewNext(opts) {
@@ -3117,7 +3117,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return;
       }
       if (!held) toast({ title: WORK_COLUMN.copy.nothing });
-      useReview.setState({ held: null, pass: 0, later: [], going: null });
+      useReview.setState({ held: null, pass: 0, later: [], going: null, walking: false });
     },
     async markUnread(sessionId) {
       try {

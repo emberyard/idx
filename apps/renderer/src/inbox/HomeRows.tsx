@@ -15,6 +15,7 @@ import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { usePr } from '../ship/usePr';
 import { chipWord } from '../ship/model';
 import { liveStepOf } from './liveStep';
+import { StallActions } from '../work/StallActions';
 import type { WorkUpdate } from '@idx/protocol/schemas';
 import { type DoneRow as DoneModel, finishedLine, needsAsk, type NeedsKind, type WorkingRow as WorkingModel } from './inboxModel';
 
@@ -27,7 +28,7 @@ const L = HOME_PAGE.copy.list;
 export const ROW_GRID = 'grid grid-cols-[1rem_minmax(0,1fr)_minmax(0,12rem)_minmax(0,14rem)_4.5rem_auto] items-center gap-x-4 @max-4xl:grid-cols-[1rem_minmax(0,1fr)_4.5rem_auto] @max-4xl:[&>[data-col=project]]:hidden @max-4xl:[&>[data-col=who]]:hidden';
 
 /** A group head (Failed and Error rows are red only with the X glyph and the word, from `StatusGlyph` kind `error`): a plain word and its count. Only Needs you carries colour (a small amber dot beside the count). */
-export function GroupHead({ id, label, count, amber = false }: { id: 'needs' | 'working' | 'done'; label: string; count: number; amber?: boolean }) {
+export function GroupHead({ id, label, count, amber = false }: { id: 'needs' | 'working' | 'done' | 'review'; label: string; count: number; amber?: boolean }) {
   return (
     <h2 data-testid={`home-head-${id}`} className="flex h-8 items-center gap-2 card-title text-foreground">
       {amber && count > 0 ? <span aria-hidden data-testid="home-needs-dot" className="size-1.5 shrink-0 rounded-full bg-attn" /> : null}
@@ -84,7 +85,7 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
           <Tooltip bare label={new Date(entry.since).toLocaleString()}><time data-testid="row-age" dateTime={new Date(entry.since).toISOString()}>{formatAge(Math.max(0, now - entry.since))}</time></Tooltip>
         </Cell>
         <span className="flex items-center justify-end gap-2">
-          <Button size="sm" variant={open ? 'secondary' : 'primary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : L.answer}</Button>
+          {kind === 'quiet' || kind === 'unsent' ? <StallActions entry={entry} /> : <Button size="sm" variant={open ? 'secondary' : 'primary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : L.answer}</Button>}
           <Button size="sm" variant="secondary" data-testid="home-open" onClick={() => void actions.openChat(entry.projectId, entry.sessionId)}>{L.open}</Button>
         </span>
       </Line>

@@ -3,15 +3,12 @@
  * A bar above the message box walks the results ("2 of 7", Good, next). Off (Labs ▸ Work column) brings the one "N chats need you" line back.
  */
 export const WORK_COLUMN = {
-  /** The Labs row (config.ts LABS, which imports nothing). */
-  labId: 'ui.work-column',
   /** Rows shown per group before "N more". */
   rows: { needs: 4, review: 5, working: 5 },
   /** Resting the pointer on a row opens a look at it beside the column. */
   peek: { openMs: 350, switchMs: 60, closeMs: 260, lines: 6 },
   /** Rows wait while the pointer moves over the column (until it rests this long), then slide; the rows a window starts with do not move. */
   settle: { restMs: 900, afterStartMs: 1500, fadeMs: 180 },
-  folds: { needs: 'workNeeds', review: 'workReview', working: 'workWorking' },
   copy: {
     needs: 'Needs you',
     review: 'To review',
@@ -45,7 +42,6 @@ export const WORK_COLUMN = {
     walkHelp: 'Open the results one after another',
     toReviewLabel: (n: number): string => (n === 1 ? 'To review, 1 result' : `To review, ${n} results`),
     clearAll: 'Mark all as reviewed',
-    old: 'Use the old column (one line for what needs you)',
     peek: {
       label: (title: string): string => `A look at ${title}`,
       good: 'Good',
