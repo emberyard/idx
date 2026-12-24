@@ -1,6 +1,6 @@
 /**
- * Ticket 1375 (owner, 23 Nov: "mobile home page should not be new chat"): the app opens on the Inbox. What needs you first (answerable in
- * place), then what is running (live step and time), then what finished (unread marked); New chat is a bar at the foot, one tap away.
+ * Ticket 1375 (owner, 23 Nov: "mobile home page should not be new chat"), with tickets 1904 and 1942: the Inbox is a queue. What needs you first
+ * (answerable in place), then results to review, then what is running (live step and time); New chat is a bar at the foot, one tap away.
  * A first-time person with no chats sees a welcome with New chat in the middle and no bar. A link or notification still lands in its chat,
  * and Back from that chat returns to the Inbox.
  */
@@ -12,11 +12,16 @@ import type { Attention, Permission, Project, Session } from '@idx/protocol/sche
 import { SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { afterOpen, SEEN_ON_OPEN } from '../src/attention';
 import { applyLink } from '../src/links';
+import { setLiveConnection } from '../src/live';
+import { keepTab } from '../src/lastTab';
 import { PhoneNav, navigationRef } from '../src/nav';
+import { resetPendingAllows } from '../src/safeAllow';
 import { back, swap, useApp } from '../src/store';
 
 const now = Date.now();
@@ -47,31 +52,40 @@ const full = () => ({
 });
 
 beforeEach(() => { useApp.setState(full()); });
-afterEach(() => { jest.useRealTimers(); });
+afterEach(() => { resetPendingAllows(); setLiveConnection(null); jest.useRealTimers(); });
 
-const ids = () => screen.getAllByTestId(/^(needs-heading|inbox-running|inbox-done|needs-(old|new)|chat-(run|fin|quiet))$/).map((n) => String(n.props.testID));
+const ids = () => screen.getAllByTestId(/^(work-(needs|review|working)|needs-(old|new)|review-(fin|quiet)|chat-(run|fin|quiet))$/).map((n) => String(n.props.testID));
 
 describe('Inbox as the app root', () => {
-  it('shows Needs you, then Working, then Recent, with the newest request first', async () => {
+  it('shows Needs you, then To review, then Working, with the newest request first; a chat with nothing to do is not listed', async () => {
     await render(wrap(<InboxV2 />));
     const order = ids();
-    expect(order.indexOf('needs-heading')).toBeLessThan(order.indexOf('inbox-running'));
-    expect(order.indexOf('inbox-running')).toBeLessThan(order.indexOf('inbox-done'));
+    expect(order.indexOf('work-needs')).toBe(0);
+    expect(order.indexOf('work-needs')).toBeLessThan(order.indexOf('work-review'));
+    expect(order.indexOf('work-review')).toBeLessThan(order.indexOf('work-working'));
     expect(order.indexOf('needs-new')).toBeLessThan(order.indexOf('needs-old'));
-    expect(screen.getByTestId('inbox-running')).toHaveTextContent(PHONE_WORDS.groups.working, { exact: false });
+    expect(order).toEqual(expect.arrayContaining(['review-fin', 'chat-run']));
+    expect(order).not.toContain('chat-quiet');
+    expect(screen.getByTestId('work-working')).toHaveTextContent(PHONE_WORK.copy.working, { exact: false });
   });
 
-  it('the top line names the Mac and says it is connected; a tap opens Settings', async () => {
+  it('the top line says nothing while connected; while it connects it names the Mac, and a tap opens Settings', async () => {
+    jest.useFakeTimers({ now });
     await render(wrap(<InboxV2 />));
-    const line = screen.getByTestId('mac-line-online');
-    expect(line).toHaveTextContent(`Demo Studio.local  ·  ${PHONE_NATIVE.mac.connected}`);
-    fireEvent.press(line);
+    expect(screen.queryByTestId(/^mac-line-/)).toBeNull();
+    await act(async () => { useApp.setState({ conn: 'connecting' }); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_INBOX.reconnectingAfterMs); });
+    const line = screen.getByTestId('mac-line-connecting');
+    expect(line).toHaveTextContent(`Demo Studio.local  ·  ${PHONE_NATIVE.mac.connecting}`);
+    await act(async () => { fireEvent.press(line); });
     expect(useApp.getState().route).toEqual({ name: 'settings' });
   });
 
-  it('the top line says Connecting while it connects, and gives way to the Mac card when the Mac is not reachable', async () => {
+  it('the Connecting line gives way to the Mac card when the Mac is not reachable', async () => {
+    jest.useFakeTimers({ now });
     useApp.setState({ conn: 'connecting' });
     await render(wrap(<InboxV2 />));
+    await act(async () => { jest.advanceTimersByTime(PHONE_INBOX.reconnectingAfterMs); });
     expect(screen.getByTestId('mac-line-connecting')).toHaveTextContent(PHONE_NATIVE.mac.connecting, { exact: false });
     await act(async () => { useApp.setState({ conn: 'offline' }); });
     expect(screen.queryByTestId(/^mac-line-/)).toBeNull();
@@ -87,15 +101,20 @@ describe('Inbox as the app root', () => {
     expect(screen.getByTestId('mac-asleep')).toHaveTextContent(PHONE_NATIVE.mac.asleep);
   });
 
-  it('a waiting request is answered on its row: Deny sends a deny without opening the chat', async () => {
+  it('a waiting request is answered on its row: Deny sends a deny after the Undo time, without opening the chat', async () => {
+    jest.useFakeTimers({ now });
     const calls: Array<[string, unknown]> = [];
     const waitingFor = (id: string) => (id === 'new' ? [perm('pn', 'new')] : id === 'old' ? [perm('po', 'old')] : []);
     const conn = { call: jest.fn(async (m: string, p: unknown) => {
       calls.push([m, p]);
+      if (m === 'session.result') return null;
       return m === 'session.messages' ? { messages: [], pendingPermissions: waitingFor((p as { id: string }).id) } : {};
-    }), resume: async () => undefined } as unknown as Connection;
+    }), resume: async () => undefined, state: 'online' } as unknown as Connection;
+    setLiveConnection(conn as never);
     await render(wrap(<InboxV2 conn={conn} />));
     await act(async () => { fireEvent.press(screen.getByTestId('row-deny-new')); });
+    expect(calls.some(([m]) => m === 'session.answerPermission')).toBe(false);
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     await waitFor(() => expect(calls.some(([m, p]) => m === 'session.answerPermission' && (p as { decision: string }).decision === 'deny')).toBe(true));
     expect(useApp.getState().route).toEqual({ name: 'inbox' });
   });
@@ -104,16 +123,17 @@ describe('Inbox as the app root', () => {
     const f = full();
     useApp.setState({ attention: [attn('fin', 'done', now - 120_000)], waiting: {}, sessions: { run: f.sessions.run, fin: f.sessions.fin } });
     await render(wrap(<InboxV2 />));
-    expect(screen.queryByTestId('needs-heading')).toBeNull();
+    expect(screen.queryByTestId('work-needs')).toBeNull();
     expect(screen.queryByText(I.nothingNeeds)).toBeNull();
-    expect(screen.getByTestId('inbox-running')).toBeTruthy();
+    expect(screen.getByTestId('work-working')).toBeTruthy();
   });
 
   it('a working chat shows its current step and how long, and the time moves on its own', async () => {
     jest.useFakeTimers({ now });
     await render(wrap(<InboxV2 />));
     const row = () => screen.getByTestId('chat-run');
-    expect(row()).toHaveTextContent('Running pnpm test · 1m 12s', { exact: false });
+    expect(row()).toHaveTextContent('Running pnpm test', { exact: false });
+    expect(row()).toHaveTextContent('1m 12s', { exact: false });
     await act(async () => { jest.advanceTimersByTime(3000); });
     expect(row()).toHaveTextContent('1m 15s', { exact: false });
   });
@@ -149,11 +169,12 @@ describe('a failed run', () => {
     expect(useApp.getState().route).toEqual({ name: 'chat', id: 'bad' });
   });
 
-  it('opening a chat clears its New reply and its failure, and nothing else', () => {
+  it('opening a chat clears its failure and nothing else: a finished reply stays in To review until he judges it', () => {
     const list = [attn('bad', 'error', 1), attn('fin', 'done', 2), attn('new', 'permission', 3), attn('fin2', 'done', 4)];
     expect(afterOpen(list, 'bad').map((a) => a.sessionId)).toEqual(['fin', 'new', 'fin2']);
+    expect(afterOpen(list, 'fin').map((a) => a.sessionId)).toEqual(['bad', 'fin', 'new', 'fin2']);
     expect(afterOpen(list, 'new').map((a) => a.sessionId)).toEqual(['bad', 'fin', 'new', 'fin2']);
-    expect([...SEEN_ON_OPEN].sort()).toEqual(['done', 'error']);
+    expect([...SEEN_ON_OPEN]).toEqual(['error']);
   });
 });
 
@@ -184,7 +205,16 @@ describe('first run', () => {
 describe('the stack', () => {
   const conn = { call: jest.fn(async () => { throw new Error('offline in tests'); }), resume: async () => undefined, on: () => () => undefined } as unknown as Connection;
 
-  it('opens on the Inbox, not New chat; a chat link lands in its chat and Back returns to the Inbox', async () => {
+  // Ticket 1942: the app opens on the tab used last (nothing saved: the first tab, Chats), never on New chat.
+  beforeEach(() => { keepTab('inbox'); });
+  it('opens on Chats when no tab was used yet, never on New chat', async () => {
+    keepTab(PHONE_V2.tabs[0].id);
+    await render(wrap(<PhoneNav conn={conn} />));
+    expect(await screen.findByTestId('screen-chats')).toBeTruthy();
+    expect(screen.queryByTestId('screen-new-chat')).toBeNull();
+  });
+
+  it('opens on the Inbox when it was used last; a chat link lands in its chat and Back returns to the Inbox', async () => {
     await render(wrap(<PhoneNav conn={conn} />));
     expect(await screen.findByTestId('screen-inbox')).toBeTruthy();
     expect(screen.queryByTestId('screen-new-chat')).toBeNull();

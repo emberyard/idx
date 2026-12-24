@@ -111,7 +111,7 @@ describe('IDX-63 queued messages', () => {
     d.events.emit('messageRemoved', { id: 'q1' });
     expect(env.eventsOf('session.event').map((e) => e.event)).toContainEqual({ type: 'message_removed', messageId: 'q1' });
     // ticket 199: a removal the user did not ask for (the CLI dropped it) is handed back, never silently lost.
-    expect(env.eventsOf('session.event').map((e) => e.event).at(-1)).toMatchObject({ type: 'message', message: { id: 'q1', paused: { reason: expect.any(String) } } });
+    expect(env.eventsOf('session.event').map((e) => e.event).filter((e) => e.type === 'message').at(-1)).toMatchObject({ type: 'message', message: { id: 'q1', paused: { reason: expect.any(String) } } });
     d.events.emit('message', { id: 'q2', sessionId: s.id, role: 'user', parts: [{ type: 'text', text: 'later' }], ts: 6 });
     expect(env.sessions.messages(s.id).messages.some((m) => m.id === 'q2')).toBe(true);
   });

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../../host/rpc';
 import { createFakeHost } from '../../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
-import { openModelTray } from '../../test/modelTray';
+import { openModelTray, MODEL_WORD } from '../../test/modelTray';
 import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
@@ -67,7 +67,7 @@ describe('pure rules', () => {
 describe('the picker with an agent of very many models', () => {
   it('a started OpenCode chat opens on its own agent only, newest few, with "All OpenCode models"; 200 models are not drawn at once', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     await waitFor(() => expect(within(tray).getAllByRole('option').length).toBeGreaterThan(0));
     expect(heads(tray)[0]).toBe('OpenCode'); // ticket 1752: a provider's models sit under their own heading after it
@@ -117,7 +117,7 @@ describe('the picker with an agent of very many models', () => {
     await user.keyboard('{ArrowDown}{Enter}');
     await waitFor(() => expect(String(store.getState().draft.model)).toMatch(/^venus\/model-/));
     await user.keyboard('{Escape}');
-    expect(await screen.findByRole('button', { name: /^Model: .*Model \d+/ })).toBeInTheDocument(); // the chip names the chosen model (IDX-1671)
+    expect(await screen.findByRole('button', { name: /^Agent, account, model and effort: .*Model \d+/ })).toBeInTheDocument(); // the chip names the chosen model (IDX-1671)
   });
 });
 
@@ -125,7 +125,7 @@ describe('favourites and recent on top', () => {
   it('Starred first, then Recent (not repeating a starred model), then the agent in use; works in a started chat too', async () => {
     usePrefs.setState(sanitizePrefs({ pinnedModels: ['haiku'], recentModelIds: ['sonnet', 'haiku', 'opus'] }));
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('personal', 'opus') });
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     await waitFor(() => expect(heads(tray)).toContain('Starred'));
     expect(heads(tray)).toEqual(['Starred', 'Recent', 'Claude']);
@@ -137,7 +137,7 @@ describe('favourites and recent on top', () => {
 
   it('a new chat lists the agent in use, and only it (ticket 1707: the Harness picker holds the others)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft('oc', 'orbit/orb-1') });
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     await waitFor(() => expect(heads(tray).length).toBeGreaterThan(0));
     expect(heads(tray)[0]).toBe('OpenCode'); // ticket 1752: a provider's models sit under their own heading after it
@@ -149,7 +149,7 @@ describe('no effort strip in the model list', () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft('personal', 'opus') });
     const tray = await openModelTray(user);
     expect(tray.querySelector('[data-switch-options]')).toBeNull();
-    expect(within(tray).queryByRole('radiogroup', { name: C.effort })).toBeNull();
+    expect(tray.querySelector('[data-model-scroll] [role=radiogroup]')).toBeNull(); // ticket 1953: effort sits at the foot, never among the models
   });
 });
 

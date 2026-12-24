@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { keepAliveCode } from '../../../scripts/live/fake-lifeline.mjs';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { Budget, FindRequests, shownName } from '../src/phone/find-requests.js';
 import { spawnWatched, systemAdvertiser } from '../src/phone/advertise.js';
@@ -113,7 +114,7 @@ describe('IDX-1356 R4-11: the advert dies with the host', () => {
   it('a SIGKILLed host leaves no stand-in responder behind (watchdog on the host pipe)', async () => {
     const marker = `idx-advert-standin-${process.pid}-${Date.now()}`;
     // A responder stand-in that lives until it is ended. A dead host's end of the pipe is closed by the kernel: closing it here is the same thing.
-    const watched = spawnWatched(process.execPath, ['-e', 'setInterval(() => {}, 1000)', marker]);
+    const watched = spawnWatched(process.execPath, ['-e', keepAliveCode('', { watchParent: false, maxLifeMs: 60_000 }), marker]);
     expect(await until(() => pidsOf(marker).length > 1)).toBe(true); // the shell and the responder
     await new Promise((r) => setTimeout(r, 300));
     expect(pidsOf(marker).length).toBeGreaterThan(1); // it stays while the pipe is open

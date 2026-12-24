@@ -1106,7 +1106,21 @@ export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): 
 }
 
 /** Rahul (13 Oct): a chat whose transcript Claude Code is not writing says so; it never fails silently. */
+/**
+ * Ticket 1983: reading a long Claude conversation back. Up to `inlineMaxBytes` the SDK reads it on the spot. Above that only the end is read
+ * when the file simply carried on (at most `tailMaxBytes`), else a worker thread reads it, holding long texts out of memory meanwhile.
+ */
+export const TRANSCRIPT_READ = {
+  inlineMaxBytes: 4 * 1024 * 1024,
+  tailMaxBytes: 4 * 1024 * 1024,
+  slowMs: 2_000,
+  tmpPrefix: 'idx-transcript-',
+  workerYoungMb: 32,
+  worker: { longString: 1024, head: 512, tail: 128, chunkBytes: 1 << 20, batchBytes: 2 << 20, batchRows: 500, compactionScanBytes: 16 * 1024 * 1024 },
+} as const;
+
 export const TRANSCRIPT_CHECK = {
+  readingTitle: 'Reading this long conversation. Your other chats keep working.',
   notSavedTitle: "Claude Code isn't saving this chat",
   notSavedDetail: 'The last reply was not saved, so this chat cannot be continued later. '
     + 'Restart the app; if it keeps happening, check that CLAUDE_CODE_FORCE_SESSION_PERSISTENCE is not overridden in your profile env.',
@@ -18020,7 +18034,7 @@ export const FINISHED_LAB_NAMES = [
   'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
   'Gemini runs commands through IDX', 'Answer for me when away', 'Agents a chat started', 'Context changes',
   'Review compaction and hand-off', 'Chat memory record', 'Reply snapshots', 'Guide', 'A copy per chat', 'Project memory vectors',
-  'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead',
+  'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead', 'Work column',
 ] as const;
 
 /**
@@ -18280,7 +18294,7 @@ export const SIMPLER = {
   /**
    * IDX-1680: rows one Settings section shows before anything is opened, by section. Every section shows at most 7 (the audit's budget), counted in `simpler.test.tsx` before any Advanced fold is opened, with no host data.
    */
-  maxSectionRows: { agents: 7, safety: 7, chats: 7, notifications: 7, appearance: 7, tools: 7, phone: 7, data: 7 } as Readonly<Record<string, number>>,
+  maxSectionRows: { agents: 7, safety: 7, chats: 7, notifications: 7, appearance: 7, mac: 7, tools: 7, phone: 7, data: 7 } as Readonly<Record<string, number>>,
   /** The chat menu budget: rows at the top level (Copy and More are one row each). */
   maxMenuRows: 10,
   copy: {

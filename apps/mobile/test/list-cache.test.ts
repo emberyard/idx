@@ -8,7 +8,7 @@ jest.mock('expo-file-system', () => {
     constructor(_dir: unknown, name: string) { this.uri = name; }
     get exists() { return mockFiles.has(this.uri); }
     async write(t: string) { mockFiles.set(this.uri, t); }
-    async text() { return mockFiles.get(this.uri) ?? ''; }
+    textSync() { return mockFiles.get(this.uri) ?? ''; }
     delete() { mockFiles.delete(this.uri); }
   }
   return { File, Paths: { cache: {} } };

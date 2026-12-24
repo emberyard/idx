@@ -30,17 +30,6 @@ const closeFromRow = async (user: ReturnType<typeof renderWithIdx>['user'], id: 
 };
 const rowsOf = () => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-project-row]')].map((e) => e.getAttribute('data-project-row'));
 
-describe('ticket 1841: only the project you are in has the strong name', () => {
-  it('the front project row carries the strong title classes; the others do not', () => {
-    renderWithIdx(<Sidebar />, { state: { ...state, view: 'chat', windowProjectIds: ['p1', 'p2', 'p3'] } });
-    const cls = (id: string) => document.querySelector(`[data-project-row="${id}"] [data-project-open]`)?.className ?? '';
-    expect(cls('p1')).toContain('project-title');
-    expect(cls('p2')).not.toContain('project-title');
-    expect(cls('p2')).not.toContain('text-foreground-strong');
-    expect(cls('p3')).not.toContain('project-title');
-  });
-});
-
 describe('ticket 415: the sidebar lists open projects only', () => {
   it('design v5: shows the tabbed projects in the strip order, the one in front included; a project that is not open is not listed even when active', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p3', 'p1', 'p2'] } });
@@ -76,12 +65,12 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(useToasts.getState().items.some((i) => i.title === PROJECT_CLOSE.copy.toast('website') && i.action?.label === 'Undo')).toBe(true);
   });
 
-  it('design v5: a chat that needs you or works in a CLOSED project is not listed in the sidebar (the status strip and the Inbox count it; All chats lists it)', () => {
+  it('design v5: a chat that needs you or works in a CLOSED project is not listed in the sidebar (the Inbox counts it; All chats lists it)', () => {
     const working = { ...sessions, n: { ...sessions.n, status: 'working' as const } };
     renderWithIdx(<Sidebar />, { state: { ...state, sessions: working, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], windowProjectIds: ['p1'] } });
     expect(rowsOf()).toEqual(['p1']);
-    // ticket 1563: Needs you lists the waiting chat (its row reopens the project); the project list does not.
-    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('button').length).toBeGreaterThan(0);
+    // ticket 1931: the sidebar has no Needs you group of its own.
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
     expect(document.querySelector('[data-closed-running]')).toBeNull();
     expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
   });

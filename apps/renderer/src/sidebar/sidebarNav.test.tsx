@@ -1,7 +1,7 @@
 import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY, NEEDS_YOU, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
+import { GLOSSARY, NEEDS_YOU, SIDEBAR_COLUMN, SIDEBAR_NAV, ACTION_COPY } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { navFromSaved } from '../store/nav';
@@ -37,12 +37,12 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
   });
 
-  it('ticket 1563: Needs you first, then Projects and Chats (no Pinned group, ticket 1728)', () => {
+  it('ticket 1931: Projects and Chats only, also while a chat waits (no Needs you group, no Pinned group)', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    expect(names).toEqual(['needs-you', 'other-projects', 'quick-chats']); // ticket 1563: one column; ticket 1746: Projects, then Chats without a project
-    expect(screen.getByRole('region', { name: 'Next up' })).toHaveAttribute('data-count', '1');
+    expect(names).toEqual(['other-projects', 'quick-chats']); // ticket 1563: one column; ticket 1746: Projects, then Chats without a project
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
   });
 
   it('design v5: the project in front is open in the Projects list; its pinned chat is its first row (ticket 1728); the other project is one folded row', () => {
@@ -144,7 +144,7 @@ describe('IDX-249 sidebar folds', () => {
     expect(screen.queryByTestId('sidebar-new-sandbox')).toBeNull(); // ticket 1757: the header keeps +; sandbox and the Projects page are in its ⋯ menu
     expect(screen.getByTestId('projects-head').contains(screen.getByTestId('projects-add'))).toBe(true);
     await user.click(screen.getByTestId('projects-head-menu'));
-    const b = await screen.findByRole('menuitem', { name: /New sandbox/ });
+    const b = await screen.findByRole('menuitem', { name: new RegExp(ACTION_COPY.newSandbox) });
     expect(screen.getByTestId('sidebar-new-chat').contains(b)).toBe(false);
     await user.click(b);
     await waitFor(() => expect(client.calls.some((c: { method: string }) => c.method === 'project.createSandbox')).toBe(true));

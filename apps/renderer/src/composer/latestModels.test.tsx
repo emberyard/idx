@@ -155,7 +155,7 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     const client = host(list);
     const { user } = renderWithIdx(<Composer />, { client, state: { ...state(null), draft: { ...state(null).draft, model: 'fam-a' } } as never });
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
-    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
+    expect(tray.querySelector('[data-model-scroll] [role=radiogroup]')).toBeNull(); // ticket 1953: effort sits at the foot, never among the models
     expect(tray.querySelector('[data-effort-panel], [data-switch-options]')).toBeNull();
   });
   it('Cursor: billed rows keep their Billed tag; Included and Billed groups are in the same list', async () => {
