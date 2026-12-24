@@ -117,7 +117,6 @@ describe('hermetic CLI finders (IDX-560)', () => {
     expect(await geminiCli.agyFound()).toBe(false);
     expect((await geminiCli.resolve({ fresh: true })).found).toBe(false);
     expect((await claudeCli.resolve({ fresh: true })).found).toBe(false);
-    await expect(geminiCli.agyModels()).rejects.toBeDefined();
   });
 });
 

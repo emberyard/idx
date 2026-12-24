@@ -135,11 +135,6 @@ export class GeminiCliService {
     throw geminiNotFoundError(await this.check({ profileEnv: {} }));
   }
 
-  /** `agy models` for the chat's model picker (no prompt, no sign-in flow). */
-  async agyModels(env?: Readonly<Record<string, string>>): Promise<{ code: number | null; stdout: string }> {
-    return (this.deps.agyRun ?? agyRun)(await this.agyPath(), AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs, env);
-  }
-
   /** The working `gemini` to spawn, or null (missing, or `--version` does not answer like Gemini CLI). */
   async usablePath(): Promise<string | null> {
     let r = await this.resolve();
