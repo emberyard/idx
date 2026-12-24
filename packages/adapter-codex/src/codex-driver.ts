@@ -5,7 +5,7 @@ import { picturesLeftOut, resolvedChangePath, SteeredMessages } from '@idx/proto
 import { CODEX_CLI, INTERRUPT } from '@idx/protocol/config'
 import type {
   DriverEvents, DriverMessage, DriverPermission, EffortId, FileChange, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput,
-  SessionDriver, SessionStatus, StartOptions,
+  SessionDriver, SessionStatus, StartOptions, TaskPartShape,
 } from '@idx/protocol/driver'
 import { realAcpSpawn, type AcpSpawn } from '@idx/acp'
 import { assertSafeRequest, classifyCodexError, effectiveMode, modeNote, modeRefusal, NO_GATE, offeredModes, type CodexGate, parseCodexVersion, safetyOf, stderrTail, threadParams, turnParams, versionSupported } from './codex-config.js'
@@ -14,8 +14,8 @@ import {
   type ItemInfo, type TurnInfo,
 } from './codex-guards.js'
 import {
-  answerOf, cancelOf, cardOf, clip, editsInsideProject, fileChangesOf, insideProject, isApprovalMethod, readApproval, resultOf, stepOf, wantsFileAccess, describePermissions,
-  type ApprovalRequest,
+  answerOf, cancelOf, cardOf, clip, editsInsideProject, fileChangesOf, insideProject, isApprovalMethod, readApproval, resultOf, stepOf, wantsFileAccess, describePermissions, helperChanges, helperName,
+  type ApprovalRequest, type HelperEnd,
 } from './codex-map.js'
 import { CodexClosedError, CodexConnection, CodexRequestError } from './codex-rpc.js'
 import { KNOWN_ITEM_TYPES, KNOWN_NOTIFICATIONS, REFUSED_REQUESTS, USED_NOTIFICATIONS, APPROVAL_METHODS, type CodexModel, type FileUpdateChange, type JsonObject, type RpcId, type ThreadTokenUsage } from './codex-types.js'
@@ -107,6 +107,8 @@ export class CodexDriver implements SessionDriver {
   #turn: Turn | null = null
   #permissions = new Map<string, Pending>()
   #items = new Map<string, JsonObject>()
+  /** Helpers still running, by agent thread id. */
+  #helpers = new Map<string, TaskPartShape>()
   #stopping = false
   #totalTokens = 0
   #lastTotal: ThreadTokenUsage['total'] | undefined
@@ -315,6 +317,7 @@ export class CodexDriver implements SessionDriver {
     const turn = this.#turn
     if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#steered.turnEnded('stopped') // nothing can read them now: they pause in the chat, whoever stopped the process
+    this.#endHelpers('stopped')
     this.#teardown()
     turn?.finish()
     turn?.markReady()
@@ -643,9 +646,39 @@ export class CodexDriver implements SessionDriver {
     if (item.type === 'plan') { const text = optStr(item.raw.text) ?? ''; if (text !== '') this.#append(turn, 'text', `**Plan**\n\n${text}`); return }
     if (item.type === 'contextCompaction') { this.events.emit('message', { id: `codex-compact:${item.id}`, sessionId: this.sessionId, role: 'system', ts: now(), parts: [{ type: 'notice', kind: 'compact', title: 'Codex compacted this chat to free up context' }] }); return }
     if (item.type === 'fileChange') this.#fileChangeDone(turn, item)
+    this.#trackHelpers(item)
     const result = resultOf(item)
     if (!result) return
     this.events.emit('message', { id: `tool:${item.id}`, sessionId: this.sessionId, role: 'tool', ts: now(), parts: [{ type: 'tool_result', id: item.id, output: result.output, isError: result.isError }] })
+  }
+
+  /** One helper row per spawned agent, running until Codex says it ended (or its turn or the chat ends). */
+  #trackHelpers(item: ItemInfo): void {
+    const { spawned, ended } = helperChanges(item)
+    for (const id of spawned) {
+      const part: TaskPartShape = {
+        type: 'task', taskId: `codex-agent:${id}`, toolUseId: item.id, taskType: 'local_agent', description: helperName(optStr(item.raw.prompt)),
+        status: 'running', background: false, startedAt: (this.#d.now ?? Date.now)(),
+      }
+      this.#helpers.set(id, part)
+      this.#putHelper(part)
+    }
+    for (const [id, end] of ended) this.#endHelper(id, end)
+  }
+
+  #endHelper(id: string, status: HelperEnd): void {
+    const part = this.#helpers.get(id)
+    if (!part) return
+    this.#helpers.delete(id)
+    this.#putHelper({ ...part, status, endedAt: (this.#d.now ?? Date.now)() })
+  }
+
+  #endHelpers(status: HelperEnd): void {
+    for (const id of [...this.#helpers.keys()]) this.#endHelper(id, status)
+  }
+
+  #putHelper(part: TaskPartShape): void {
+    this.events.emit('message', { id: `task:${part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [part], ts: part.startedAt })
   }
 
   #fileChangeDone(turn: Turn, item: ItemInfo): void {
@@ -740,6 +773,7 @@ export class CodexDriver implements SessionDriver {
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     parts.push(...this.#usageParts(turn, durationMs))
     const interrupted = turn.interrupted || info?.status === 'interrupted'
+    this.#endHelpers(interrupted || failed ? 'stopped' : 'completed')
     if (err === undefined && (turn.stopped === true || (!turn.interrupted && interrupted)) && turn.aborted === undefined) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     turn.finish()

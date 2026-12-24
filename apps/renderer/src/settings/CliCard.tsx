@@ -83,7 +83,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
   const entries: MenuEntry[] = [
     ...(cli ? [
       { kind: 'item' as const, id: 'detect', label: cli.detecting ? 'Detecting…' : 'Detect', description: 'Looks for the command and saves where it is', disabled: cli.detecting, onSelect: () => void cli.detect() },
-      { kind: 'item' as const, id: 'set-path', label: 'Set path…', onSelect: () => { cli.setEditing(true); useSettingReveal.getState().show({ page: 'profiles', title: cli.spec.pathKey, key: cli.spec.pathKey }); } },
+      { kind: 'item' as const, id: 'set-path', label: 'Set path…', onSelect: () => useSettingReveal.getState().show({ page: 'profiles', title: cli.spec.pathKey, key: cli.spec.pathKey }) },
     ] : []),
     ...(forget ? [{ kind: 'item' as const, id: 'forget', label: forgetLabel, onSelect: () => setConfirming(true) }] : []),
   ];

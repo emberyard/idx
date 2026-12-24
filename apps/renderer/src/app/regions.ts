@@ -83,7 +83,10 @@ export function focusMainSoon(): void {
   chaseFocus(
     () => {
       const main = document.querySelector<HTMLElement>('main');
-      return main?.querySelector<HTMLElement>('[data-testid="inbox-row"] button:not([disabled]), [data-testid="inbox-col-needs"] button:not([disabled]), button:not([disabled]), a[href], input:not([disabled]), [tabindex="0"]') ?? null;
+      // One selector at a time: a comma list picks the first in the page, which was the header's "Allow all safe" (Enter then started it).
+      return main?.querySelector<HTMLElement>('[data-testid="home-needs-row"]')
+        ?? main?.querySelector<HTMLElement>('button:not([disabled]):not([data-testid="allow-all-safe"]), a[href], input:not([disabled]), [tabindex="0"]')
+        ?? null;
     },
     FOCUS_NAV.viewFocusFrames,
     (el) => el.focus(),

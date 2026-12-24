@@ -129,7 +129,9 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   const labsSnapshot = useLabsStore((s) => s.snapshot);
   const offered = main.filter((c) => { const lab = heldAgentLab(c.id); return lab === null || (labsSnapshot?.features ?? []).some((f) => f.id === lab && f.state !== 'off'); });
   // With no agent here at all, the cards to set one up are the page; otherwise those not installed wait behind More settings.
-  const present = offered.some((c) => !c.gone) ? offered.filter((c) => !c.gone) : offered;
+  // A card the person was sent to is never folded away under them when its check comes back "not here".
+  const asked = new Set<string>([claude, gemini, grok, cursor, kimi, opencode].filter((c) => c.asked).map((c) => c.spec.id));
+  const present = offered.some((c) => !c.gone) ? offered.filter((c) => !c.gone || asked.has(c.id)) : offered;
   const missing = offered.filter((c) => !present.includes(c));
   const missingKeys = missing.map((c) => `${c.id}Path`);
   return (
