@@ -457,7 +457,11 @@ bump the version. When the fixes for a release are merged, one bump PR (titled w
 `IDX-215 Release v0.1.22: version bump`) changes `version` in the files listed in `RELEASE.bumped` inside `scripts/release/release.mjs`,
 and is squash-merged like any other PR. The current steps are [RUNBOOK.md](RUNBOOK.md).
 
-0. Check the CLIs we drive: `pnpm check:harness-versions` prints the pinned Agent SDK and the verified Claude Code, Gemini CLI and
+0. Check the model prices: `node scripts/check-prices.mjs` reads the public pricing page (it sends nothing about you) and lists models with no
+   price or a changed one (`--db <copy of idx.db>` also checks the models used; `--strict` exits 1). Fix by adding one row to `USAGE_PRICES` in
+   `packages/protocol/src/config-usage-ledger.ts` and moving `version` and `checked`: a CHANGED price is a new row with its own `from`, the old row
+   stays. Stored replies are priced again by the app. `release.mjs` prints this list too.
+   Then check the CLIs we drive: `pnpm check:harness-versions` prints the pinned Agent SDK and the verified Claude Code, Gemini CLI and
    Antigravity (`agy`) versions next to the latest on npm / GitHub (read-only; `--strict` exits 1 when a latest stable is newer).
    A newer release is a prompt to re-verify (gate plus the live harnesses with the fake drivers), then bump in its own small PR
    (SDK pin in `packages/adapter-claude/package.json`, `HARNESS_VERIFIED` and `GEMINI_CLI.verified` in `packages/protocol/src/config.ts`

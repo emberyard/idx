@@ -6,6 +6,7 @@ import type { Connection } from '@idx/phone-core';
 import { PHONE_USAGE } from '@idx/protocol/config';
 import { workingLine } from '../src/screens/ChatV2';
 import { phoneOutbox } from './queue';
+import { dropMac, liveMac } from './liveMac';
 import { Prose } from '../src/screens/ChatParts';
 import { ChatsScreen } from '../src/screens/Chats';
 import { SettingsScreen } from '../src/screens/Settings';
@@ -16,7 +17,7 @@ const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0
 const wrap = (el: React.ReactElement) => render(<SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>);
 const conn = { call: jest.fn(async () => ({ models: [], source: 'cli' })) } as unknown as Connection;
 
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); dropMac(); useApp.setState({ conn: 'online' }); });
 
 describe('IDX-1185 native screens', () => {
   it('the update screen names the Mac when the Mac is older and offers read-only', async () => {
@@ -54,9 +55,11 @@ describe('IDX-1185 native screens', () => {
   });
 
   it('the outbox survives an unmount', async () => {
+    useApp.setState({ conn: 'offline' });
+    liveMac(conn); // offline, a message is kept on the phone: the store of the paired Mac is open
     phoneOutbox.enqueue('chat-1', 'hold this');
     const first = await wrap(<ChatsScreen />);
-    first.unmount();
+    await first.unmount();
     expect(phoneOutbox.replay('chat-1')).toEqual(['hold this']);
     await act(async () => { phoneOutbox.enqueue('chat-1', 'and this'); });
     expect(phoneOutbox.replay('chat-1')).toEqual(['hold this', 'and this']);

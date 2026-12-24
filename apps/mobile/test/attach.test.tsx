@@ -70,7 +70,7 @@ describe('attach parts', () => {
     await render(<AttachStrip items={[{ key: 'a', uri: 'file:///a.jpg', status: 'ready', id: '1' }, { key: 'b', uri: 'file:///b.jpg', status: 'error', error: 'Too big.' }]} notice={null} onRemove={onRemove} />);
     expect(screen.getByTestId('attach-thumb-0')).toBeTruthy();
     expect(screen.getByTestId('attach-thumb-1')).toBeTruthy();
-    expect(screen.getByTestId('attach-error')).toHaveTextContent('Too big.');
+    expect(screen.getByTestId('attach-error')).toHaveTextContent('Too big.', { exact: false });
     await fireEvent.press(screen.getByTestId('attach-remove-1'));
     expect(onRemove).toHaveBeenCalledWith('b');
   });

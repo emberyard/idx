@@ -55,7 +55,7 @@ describe('ticket 1377 static guard: keep-alive processes go through fake-lifelin
   it('scans the places fakes live (sanity)', () => {
     expect(files).toContain('scripts/live/fake-claude-sdk.mjs');
     expect(files).toContain('apps/host/test/instance-lock.test.ts');
-    expect(files).toContain('packages/adapter-gemini/src/fixtures/fake-agy.mjs');
+    expect(files).toContain('scripts/live/fake-agy-terminal.mjs');
   });
 
   it('every file that keeps a process up with an empty interval imports the helper or carries its block', () => {

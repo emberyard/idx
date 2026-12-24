@@ -64,7 +64,7 @@ describe('ship through a real host', { timeout: 60_000 }, () => {
     expect(plan.files.map((f: { path: string }) => f.path).sort()).toEqual(['.env', 'notes.txt', 'src/a.txt']);
     expect(plan.token).toBeDefined();
     // The method refuses a forged token and a protected branch name.
-    await expect(app.call('git.commit', { sessionId: chat.id, paths: ['src/a.txt'], subject: 'IDX-12 Change a', body: '', planToken: 'forged' })).rejects.toThrow(/not the one IDX made/);
+    await expect(app.call('git.commit', { sessionId: chat.id, paths: ['src/a.txt'], subject: 'IDX-12 Change a', body: '', planToken: 'forged' })).rejects.toThrow(/Something changed\. Open Commit again/);
     await expect(app.call('git.commit', { sessionId: chat.id, paths: ['src/a.txt'], subject: 'IDX-12 Change a', body: '', newBranch: 'main', planToken: plan.token })).rejects.toThrow(/Not allowed/);
     const done = await app.call('git.commit', { sessionId: chat.id, paths: ['src/a.txt'], subject: 'IDX-12 Change a', body: '', planToken: plan.token });
     expect(done.branch).toBe(status.branch);

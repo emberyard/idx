@@ -7,6 +7,7 @@ import { ledgerActivity, type LedgerActivityDeps } from './ledger-activity.js';
 import type { FileArchive } from './file-archive.js';
 import type { FileScan } from './file-scan.js';
 import type { MessageLedger } from './message-ledger.js';
+import type { Reprice } from './reprice.js';
 import type { UsageResets } from './usage-resets.js';
 import type { UsageRollup } from './usage-rollup.js';
 import { UNITS } from '@idx/protocol/config';
@@ -23,6 +24,8 @@ export interface LastingUsageDeps {
   resets: UsageResets;
   /** IDX-1622: fills the usage rollup of a database that held replies before it existed (and again after a reset). */
   rollup?: UsageRollup | undefined;
+  /** IDX-1985: prices stored replies again after the price table changed. */
+  reprice?: Reprice | undefined;
   now: () => number;
   /** The Labs row `usage.archive` and the switch. */
   archiveOn: () => boolean;
@@ -36,8 +39,8 @@ export class LastingUsage {
 
   constructor(private readonly d: LastingUsageDeps) {}
 
-  start(): void { this.d.scan.start(); this.d.archive.start(); this.d.rollup?.start(); }
-  stop(): void { this.d.scan.stop(); this.d.archive.stop(); this.d.rollup?.stop(); }
+  start(): void { this.d.scan.start(); this.d.archive.start(); this.d.rollup?.start(); this.d.reprice?.start(); }
+  stop(): void { this.d.scan.stop(); this.d.archive.stop(); this.d.rollup?.stop(); this.d.reprice?.stop(); }
 
   totals(p: UsageTotalsParams): Promise<UsageTotals> { return this.d.ledger.totals(p); }
 

@@ -321,7 +321,7 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     await d.send({ text: 'hi' })
     await until(() => last(statuses) === 'error', 'quota error')
     expect(failures[0]).toMatchObject({ code: 'quota' })
-    expect(failures[0]!.message).toMatch(/quota or rate limit/)
+    expect(failures[0]!.message).toMatch(/Gemini's limit was reached/)
     expect(r.errors).toEqual([])
     await d.stop()
   })
