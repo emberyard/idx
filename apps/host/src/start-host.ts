@@ -1947,7 +1947,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const reopenedProjects = new Set(phase('reopened projects', () => windows.list().flatMap((w) => w.projectIds), [] as string[]));
   void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects, { first: onScreen })).then(
     (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
-    (err: unknown) => { log('auto-continue after restart failed', err); });
+    (err: unknown) => { log('auto-continue after restart failed', err); })
+    .then(() => { if (db.open) orchestration.ready(); }); // ticket 1916: only now is a worker that did not resume ended
 
   let closed = false;
   return {

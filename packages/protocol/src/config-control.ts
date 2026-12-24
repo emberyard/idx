@@ -187,9 +187,9 @@ export const ORCH_MCP = {
   otherProject: 'That chat is in another project.',
   briefCut: 'Cut to fit maxChars: ask for more with a bigger maxChars or fetch detail by id.',
   workerCannotLead: 'A worker chat cannot start workers of its own.',
-  /** IDX-1821: a lead may have this many workers alive (queued or running) at once; one more is refused in words, never queued. */
-  liveWorkersPerLead: 4,
-  tooManyWorkers: (n: number) => `This chat already has ${n} workers going. Wait for one to finish, or reuse one: send it a note with idx_worker_note.`,
+  /** ticket 1916: workers over "Workers at once" wait in the queue; this many may wait per lead, so a runaway lead stops here. */
+  queuedWorkersPerLead: 16,
+  tooManyWorkers: (n: number) => `This chat already has ${n} workers waiting for a slot. Wait for one to start, or reuse one: send it a note with idx_worker_note.`,
   ownApproval: 'A lead cannot answer requests of its own workers. They come to the person.',
   orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
   quotaAsk: (msg: string) => `${msg} The person decides this in the app.`,
