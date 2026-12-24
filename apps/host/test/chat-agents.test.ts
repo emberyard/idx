@@ -71,7 +71,7 @@ describe('IDX-1399 ChatAgentsService', () => {
     h.cwds.set(703, '/Users/me');
     const items = await h.svc.list();
     const names = items.map((i) => i.name);
-    expect(names).toContain('python3 pull2.py');
+    expect(names).toContain('pull2.py in tools');
     expect(names).toContain('sleep 300');
     expect(names.some((n) => n === '/' || n === 'me' || n.trim() === '')).toBe(false);
   });

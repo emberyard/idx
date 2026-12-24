@@ -20,10 +20,10 @@ const res = (id: string, pid: number, o: Partial<{ cpuPct: number | null; rssByt
 const procs = { processes: [], terminals: { count: 0, rssBytes: 0 }, totalRssBytes: 0, idleStopMinutes: 45, maxLive: 8, budget: { automatic: false, pressure: 'normal' as const, totalBytes: 0, availableBytes: 0, perChatBytes: 0, maxBytes: 0 } };
 
 describe('ticket 1792 Running on this Mac', () => {
-  it('lists only the programs chats started, longest first, each with chat, port, age, processor, memory and a quiet long-run word', async () => {
+  it('lists only the programs chats started, under their chat, newest first: address, age, and processor or memory only when it is worth a word', async () => {
     const list = listOf([
-      fact({ id: 'proc:s1:9002', pid: 9002, name: 'python3 -m http.server 8001', startedAt: NOW - 20 * H }),
-      fact(),
+      fact({ id: 'proc:s1:9002', pid: 9002, name: 'pricing preview', startedAt: NOW - 20 * H }),
+      fact({ name: 'landing preview', command: 'Python -m http.server 8000', folder: '~/site' }),
       fact({ id: 'task:n', kind: 'job', name: 'npm run dev', projectId: 'p2', project: 'Api', startedAt: NOW - 10 * 60_000, pid: null, startedBy: { chatId: 's2', chatName: 'Add login route', leadId: null, leadName: null, leadRole: null }, sessionId: 's2' }),
       fact({ id: 'chat:s1', kind: 'chat', name: 'A chat' }),
       fact({ id: 'task:h', kind: 'helper', name: 'A helper' }),
@@ -31,20 +31,35 @@ describe('ticket 1792 Running on this Mac', () => {
     ]);
     const client = createFakeHost({
       'running.list': () => list,
-      'running.resources': () => ({ at: 1, rows: [res('proc:s1:9001', 9001), res('proc:s1:9002', 9002, { ports: [8001], cpuPct: null })] }),
+      'running.resources': () => ({ at: 1, rows: [{ ...res('proc:s1:9001', 9001), open: [8000] }, { ...res('proc:s1:9002', 9002, { ports: [8001], cpuPct: 41.6, rssBytes: 300 * 1024 * 1024 }), open: [] }] }),
     });
     renderWithIdx(<RunningOnMac />, { client });
     const rows = await screen.findAllByTestId('running-row');
-    expect(rows.map((r) => r.getAttribute('data-run-item'))).toEqual(['proc:s1:9001', 'proc:s1:9002', 'task:n']); // chat, helper and stale record are not listed
-    await waitFor(() => expect(within(rows[0]!).getByTestId('running-facts').textContent).toContain('port 8000'));
-    const first = within(rows[0]!).getByTestId('running-facts').textContent!;
-    expect(first).toContain('running 46 h');
-    expect(first).toContain('0.3% CPU');
-    expect(first).toContain('21 MB');
-    expect(first).toContain(RUN_WATCH.view.copy.longRun);
-    expect(within(rows[1]!).getByTestId('running-facts').textContent).not.toContain('CPU'); // not read = left out, never 0
-    expect(within(rows[2]!).getByTestId('running-facts').textContent).not.toContain(RUN_WATCH.view.copy.longRun);
-    expect(within(rows[0]!).getByTestId('running-facts').className).not.toMatch(/attn|amber|warning|danger/);
+    expect(rows.map((r) => r.getAttribute('data-run-item'))).toEqual(['task:n', 'proc:s1:9002', 'proc:s1:9001']); // chat, helper and stale record are not listed
+    expect(await within(rows[2]!).findByTestId('running-open')).toHaveTextContent('localhost:8000');
+    expect(within(rows[2]!).getByTestId('running-facts').textContent).toBe('1d'); // 0.3% and 21 MB say nothing
+    expect(within(rows[1]!).getByTestId('running-facts').textContent).toBe('42% CPU · 300 MB · 20h');
+    expect(within(rows[2]!).getByTestId('running-network')).toHaveTextContent(RUN_WATCH.view.copy.network);
+    expect(within(rows[1]!).queryByTestId('running-network')).toBeNull();
+    expect(screen.queryByText(/http\.server/)).toBeNull();
+  });
+
+  it('Stop old previews offers only previews older than a day, keeps the unticked one, and never an app or an unknown program', async () => {
+    const calls: string[] = [];
+    const client = createFakeHost({
+      'running.list': () => listOf([
+        fact({ id: 'proc:s1:1', pid: 1, name: 'a preview', role: 'preview' }), fact({ id: 'proc:s1:2', pid: 2, name: 'b preview', role: 'preview' }),
+        fact({ id: 'proc:s1:3', pid: 3, name: 'new preview', role: 'preview', startedAt: NOW - H }), fact({ id: 'proc:s1:4', pid: 4, name: 'Docker', role: 'app' }), fact({ id: 'proc:s1:5', pid: 5, name: 'thing' }),
+      ]), 'running.resources': () => ({ at: 1, rows: [] }), 'running.stop': (p) => { calls.push(p.id); return { stopped: true }; },
+    });
+    const { user } = renderWithIdx(<RunningOnMac />, { client });
+    await user.click(await screen.findByTestId('running-old'));
+    const dialog = await screen.findByTestId('running-old-list');
+    expect(within(dialog).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')).sort()).toEqual(['a preview', 'b preview']);
+    await user.click(within(dialog).getByRole('checkbox', { name: 'b preview' }));
+    expect(calls).toEqual([]);
+    await user.click(screen.getByTestId('running-old-confirm'));
+    await waitFor(() => expect(calls).toEqual(['proc:s1:1']));
   });
 
   it('the chat name opens that chat', async () => {
@@ -91,7 +106,7 @@ describe('ticket 1792 Running on this Mac', () => {
     list = listOf([fact(), fact({ id: 'task:n', kind: 'job', pid: null }), fact({ id: 'chat:s1', kind: 'chat' })]);
     await act(async () => { client.emit('running.changed', { at: 1 }); });
     const line = await screen.findByTestId('running-footer-line');
-    expect(line).toHaveTextContent('2 running');
+    expect(line).toHaveTextContent('2 background programs');
     line.click();
     await waitFor(() => expect(store.getState().view).toBe('running'));
     list = listOf([]);
@@ -108,7 +123,7 @@ describe('ticket 1792 Running on this Mac', () => {
 
   it('pure: rowFacts leaves out what was not read; runningOnMac keeps proven job kinds only', () => {
     const list = listOf([fact({ startedAt: NOW - 10 * 60_000 })]);
-    expect(rowFacts(list.items[0]!, undefined, NOW)).toEqual(['running 10 min']);
+    expect(rowFacts(list.items[0]!, undefined, NOW)).toEqual(['10m']);
     expect(runningOnMac(listOf([fact({ kind: 'worker' }), fact({ id: 'x', alive: 'record' })]).items)).toEqual([]);
   });
 });

@@ -24,6 +24,11 @@ export const RunItem = z.object({
   kind: RunKind,
   /** Plain name, as the step rows name jobs. */
   name: z.string(),
+  /** IDX-1912: preview = safe to stop and start again, app = a program of its own. Absent = not known. */
+  role: z.enum(['preview', 'app', 'program']).optional(),
+  /** The command and folder behind the name (redacted, cut), for the hover text. */
+  command: z.string().optional(),
+  folder: z.string().optional(),
   /** The chat this thing belongs to (a chat's own row: itself). null = a program with no known chat. */
   sessionId: z.string().nullable(),
   projectId: z.string().nullable(),
@@ -185,6 +190,8 @@ export const RunResource = z.object({
   cpuPct: z.number().nullable(),
   rssBytes: z.number().nullable(),
   ports: z.array(z.number().int()),
+  /** IDX-1912: ports that answer beyond this Mac and its own private (Tailscale) network. Absent = could not look. */
+  open: z.array(z.number().int()).optional(),
 });
 export type RunResource = z.infer<typeof RunResource>;
 export const RunResources = z.object({ at: z.number(), rows: z.array(RunResource) });
@@ -194,6 +201,11 @@ export type RunResources = z.infer<typeof RunResources>;
 export function runningOnMac(items: readonly RunItem[]): RunItem[] {
   const kinds: readonly string[] = RUN_WATCH.view.kinds;
   return items.filter((i) => kinds.includes(i.kind) && i.alive === 'proven').sort((a, b) => (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity) || a.id.localeCompare(b.id));
+}
+
+/** IDX-1912: the small preview servers older than `minAgeMs`, newest last: what "Stop old previews" offers. Apps and unknown programs are never in it. */
+export function oldPreviews(items: readonly RunItem[], now: number, minAgeMs: number = RUN_WATCH.view.oldPreviewMs): RunItem[] {
+  return runningOnMac(items).filter((i) => i.role === 'preview' && i.canStop && i.startedAt !== null && now - i.startedAt > minAgeMs);
 }
 
 export const EMPTY_RUN_LIST: RunList = {
