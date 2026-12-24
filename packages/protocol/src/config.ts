@@ -5106,7 +5106,7 @@ export const PUT_AWAY = {
 } as const;
 
 /**
- * IDX-598: close many at once, and the per-project "Open now" list. Wording and numbers only; the logic is in
+ * IDX-598: close many at once. Wording and numbers only; the logic is in
  * `apps/renderer/src/openNow/`. Browser tabs reuse `BROWSER_LOAD.tabs` (Undo already restores them); terminals and chats ask first
  * with the count; a chat is Put away (the snooze engine), never deleted or archived.
  */
