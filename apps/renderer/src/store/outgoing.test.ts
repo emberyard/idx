@@ -1,9 +1,9 @@
 import { SEND_LATENCY } from '#config';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
-import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, visibleOutgoing, type Outgoing } from './outgoing';
+import { addOutgoing, adoptFailedOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, visibleOutgoing, type OutgoingMap, type Outgoing } from './outgoing';
 import { createIdxStore } from './store';
 
 const out = (o: Partial<Outgoing> = {}): Outgoing => ({ id: 'o1', text: 'hello', attachments: [], mode: 'send', at: 1_000_000, state: 'sending', cli: 'Claude', starting: false, ...o });
@@ -270,5 +270,41 @@ describe('ticket 663: a bubble that did not go survives a reload', () => {
     expect(loadFailedOutgoing('other')).toEqual({});
     actions.editOutgoing('s1', store.getState().outgoing['s1']![0]!.id);
     expect(loadFailedOutgoing('w9')).toEqual({});
+  });
+});
+
+describe('ticket 1891: messages not sent are taken over from a window that is gone', () => {
+  const b = (id: string, at: number): Outgoing => ({ id, text: `text ${id}`, attachments: [], mode: 'send', at, state: 'failed', cli: 'Claude', starting: false });
+  const locks = (...open: string[]) => ({ request: async () => undefined, query: async () => ({ held: open.map((w) => ({ name: `idx.outgoing.failed.${w}` })) }) });
+  const run = async (open: string[], stores = true) => {
+    let got: OutgoingMap = {};
+    const n = await adoptFailedOutgoing('new', (found) => { got = found; if (stores) saveFailedOutgoing('new', found); }, locks(...open));
+    return { n, got };
+  };
+  beforeEach(() => { localStorage.clear(); });
+
+  it('takes the lists of closed windows in time order, once', async () => {
+    saveFailedOutgoing('old1', { s1: [b('c', 3), b('a', 1)] });
+    saveFailedOutgoing('old2', { s1: [b('b', 2), b('a', 1)], s2: [b('d', 4)] });
+    const first = await run(['new']);
+    expect(first.n).toBe(4);
+    expect(first.got.s1?.map((o) => o.id)).toEqual(['a', 'b', 'c']);
+    expect(loadFailedOutgoing('old1')).toEqual({});
+    expect(loadFailedOutgoing('new').s2?.[0]?.text).toBe('text d');
+    expect((await run(['new'])).n).toBe(0);
+  });
+
+  it('never touches an open window, and does nothing when it is not sure', async () => {
+    saveFailedOutgoing('open', { s1: [b('a', 1)] });
+    expect((await run(['new', 'open'])).n).toBe(0);
+    expect((await run([])).n).toBe(0);
+    expect(await adoptFailedOutgoing('new', () => { throw new Error('not called'); }, null)).toBe(0);
+    expect(loadFailedOutgoing('open').s1).toHaveLength(1);
+  });
+
+  it('keeps the old list when the new one could not be stored', async () => {
+    saveFailedOutgoing('old', { s1: [b('a', 1)] });
+    expect((await run(['new'], false)).n).toBe(0);
+    expect(loadFailedOutgoing('old').s1).toHaveLength(1);
   });
 });

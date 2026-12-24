@@ -109,7 +109,8 @@ export function splitStale(shown: readonly Outgoing[], messages: readonly Messag
  * A bubble that did not go survives a reload or a quit (nothing typed is ever silently lost): the failed ones are kept per window in
  * local storage and come back as they were. A sending one is the host's business by then (it either has the row or it failed).
  */
-const failedKey = (windowId: string) => `idx.outgoing.failed.${windowId}`;
+const FAILED_PREFIX = 'idx.outgoing.failed.';
+const failedKey = (windowId: string) => `${FAILED_PREFIX}${windowId}`;
 const storage = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 
 export function loadFailedOutgoing(windowId: string): OutgoingMap {
@@ -148,4 +149,49 @@ export function saveFailedOutgoing(windowId: string, map: OutgoingMap): void {
       try { s.setItem(failedKey(windowId), JSON.stringify(fit)); return; } catch { /* still too big: leave out the next largest */ }
     }
   }
+}
+
+/** The part of the browser's lock manager used here (each open window holds one lock; it goes when the window goes, also in a crash). */
+export interface WindowLocks {
+  request(name: string, cb: () => Promise<unknown>): Promise<unknown>;
+  query(): Promise<{ held?: Array<{ name?: string }> }>;
+}
+const windowLocks = (): WindowLocks | null => (typeof navigator !== 'undefined' && 'locks' in navigator ? (navigator.locks as unknown as WindowLocks) : null);
+
+/**
+ * IDX-1891: failed messages are kept under the window's id, and after a restart a window can have a new id: nothing read the old list
+ * again. Take over the lists of windows that no longer exist. Every window holds a lock with its id, so an open window's list is never
+ * taken; without the lock manager nothing is taken. Returns the messages taken; the old lists are removed only after `keep` stored them.
+ */
+export async function adoptFailedOutgoing(windowId: string, keep: (found: OutgoingMap) => void, locks: WindowLocks | null = windowLocks()): Promise<number> {
+  const s = storage();
+  if (!s || !locks) return 0;
+  const held = new Set(((await locks.query()).held ?? []).map((l) => l.name));
+  if (!held.has(failedKey(windowId))) return 0;
+  const gone: string[] = [];
+  for (let i = 0; i < s.length; i += 1) {
+    const k = s.key(i);
+    if (k?.startsWith(FAILED_PREFIX) && !held.has(k)) gone.push(k);
+  }
+  const found: Record<string, Outgoing[]> = {};
+  const seen = new Set<string>();
+  for (const k of gone) {
+    for (const [chat, list] of Object.entries(loadFailedOutgoing(k.slice(FAILED_PREFIX.length)))) {
+      for (const o of list) if (!seen.has(o.id)) { seen.add(o.id); (found[chat] ??= []).push(o); }
+    }
+  }
+  if (seen.size > 0) {
+    for (const list of Object.values(found)) list.sort((a, b) => a.at - b.at);
+    keep(found);
+    // Stored under this window first: a message is removed from the old list only when it is safe in the new one.
+    const now = new Set(Object.values(loadFailedOutgoing(windowId)).flat().map((o) => o.id));
+    if (![...seen].every((id) => now.has(id))) return 0;
+  }
+  for (const k of gone) s.removeItem(k);
+  return seen.size;
+}
+
+/** Says "this window is open" for as long as it is. */
+export function holdFailedOutgoing(windowId: string, locks: WindowLocks | null = windowLocks()): void {
+  void locks?.request(failedKey(windowId), () => new Promise(() => { /* held until the window closes */ })).catch(() => { /* no lock: this window's list is just not protected */ });
 }

@@ -1347,6 +1347,8 @@ export const SEND_LATENCY = {
   startingAfterMs: 400,
   /** A host row stamped this much earlier than the window's copy is not that copy's row. */
   echoSkewMs: 10_000,
+  /** IDX-1891: a window waits this long after opening before it takes over messages a closed window could not send (other windows are opening too). */
+  adoptFailedAfterMs: 5_000,
   /** The phone's own limit: one message travels in one frame (`PHONE_REMOTE.limits.maxFrameBytes`, 1 MB, up to 4 bytes a character). */
   phoneMaxChars: 200_000,
   copy: {
@@ -10676,8 +10678,6 @@ export const LIFECYCLE = {
  *   group (grandchildren too). A crashed host's groups are reaped at the next start from `childrenFile`.
  */
 export const CHAT_PROCESSES = {
-  /** Ticket 1851: the idle sweep and Running list ask each live chat "is it busy" often; the two scans of its message text (running tasks, scheduled jobs) are remembered for this long. */
-  busyScanCacheMs: 5_000,
   /** Settings ▸ Diagnostics value meaning "Automatic (recommended)": the idle time follows free memory. Absent = Automatic too. */
   idleStopAutomatic: -1,
   /** IDX-1821: a worker whose turn finished and that nobody wrote to stops its CLI after this long (the chat stays; a note resumes it). Not the person's idle setting. */
