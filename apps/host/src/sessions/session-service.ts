@@ -532,6 +532,14 @@ const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(er
 /** Protocol `UserInput` → contract `SendInput`. */
 /** IDX-1626: inside the host a send may carry the person's separate messages for an agent that takes one input per turn (never from an RPC). */
 type HostSendInput = UserInput & { bundle?: SendInput['bundle'] };
+export interface Carried { text: string; images: string[] }
+const CARRIED_KEY = 'handover:carried:';
+/** The first message of a handed-over chat. The window that made the hand-over already quotes it (its first line names the old chat): not twice. */
+function withCarried(input: HostSendInput, carried: Carried): HostSendInput {
+  const images = [...new Set([...carried.images, ...(input.images ?? [])])];
+  const quoted = input.text.startsWith(carried.text.split('\n', 1)[0]!);
+  return { ...input, text: quoted ? input.text : `${carried.text}\n${input.text}`, ...(images.length > 0 ? { images } : {}) };
+}
 const toSendInput = (input: HostSendInput): SendInput => ({
   text: input.text,
   ...(input.bundle !== undefined ? { bundle: input.bundle } : {}),
@@ -1543,11 +1551,29 @@ export class SessionService {
       ran = true;
       // IDX-1883: owed before the send, so a turn that starts (or ends) inside it is counted; a send that fails owes nothing.
       if (person) this.deps.finish?.owe(id);
-      return this.deliver(id, input, opts.context).catch((err: unknown) => { if (person) this.deps.finish?.forget(id); throw err; });
+      // A command (`/model`) stays a command: the carried conversation waits for the first real message.
+      const carried = input.text.trimStart().startsWith('/') ? undefined : this.takeCarried(id);
+      return this.deliver(id, carried ? withCarried(input, carried) : input, opts.context).catch((err: unknown) => {
+        if (carried) this.keepCarried(id, carried);
+        if (person) this.deps.finish?.forget(id);
+        throw err;
+      });
     });
     if (!ran) this.personNext.delete(id);
     else if (person) this.passing.reset(id); // IDX-1899: the person's own message ends a wait and starts the count again
     return sent;
+  }
+
+  /** A hand-over's quoted conversation and pictures, kept in the database: a reload, an update or a send from the phone still carries it. */
+  keepCarried(id: string, carried: Carried): void {
+    this.store.ledgerSet(`${CARRIED_KEY}${id}`, JSON.stringify(carried));
+  }
+
+  private takeCarried(id: string): Carried | undefined {
+    const raw = this.store.ledgerGet(`${CARRIED_KEY}${id}`);
+    if (raw === undefined) return undefined;
+    this.store.ledgerSet(`${CARRIED_KEY}${id}`, undefined);
+    return JSON.parse(raw) as Carried;
   }
 
   private async deliver(id: string, input: HostSendInput, extra?: string): Promise<{ messageId: string; saved?: false }> {
@@ -3219,6 +3245,9 @@ export class SessionService {
     // Ticket 1647: the account changes FIRST, so a start that begins from now on uses the new sign-in. A start already running
     // was resolved for the old account: wait for it, then stop that CLI. (Before, the account changed after the stop, so a
     // start or resume racing in that gap launched the old account's CLI and the resume below joined it.)
+    // Queued for the old account's CLI, which is about to stop: the new one never hears of it, so it goes back now (paused, at a limit).
+    this.returnQueued(id, this.atPlanLimit(id) ? SENDING.returned.exited : SENDING.returned.stopped);
+    this.live.get(id)?.driver.takeQueued?.();
     this.noteMove(id, profileId);
     this.update(id, { profileId });
     await Promise.allSettled([this.launching.get(id), this.resuming.get(id)]);
@@ -3739,7 +3768,7 @@ export class SessionService {
     if (session.kind !== 'claude') throw invalid('Start over is for Claude chats');
     if (session.archived) throw conflict('Session is archived');
     const entry = this.live.get(id);
-    if (entry && !entry.paused) await this.stop(id);
+    if (entry && !entry.paused) { this.returnForStop(id); await this.stop(id); }
     const providerSessionId = randomUUID();
     this.deps.log(`start over: chat ${id} gets a new provider session id (old ${session.providerSessionId ?? 'none'} left unused)`);
     this.store.setTranscriptMark(id, undefined);
@@ -4037,6 +4066,7 @@ export class SessionService {
     this.store.settleCopiedRuns(TASK_ENDS.notInFork, this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
+      await this.deps.prepareCopy?.(session, { shareFrom: source.id }); // the same folder as the chat it comes from
       await this.launch(session, o.fresh ? { kind: 'start' } : { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
     } catch (err) {
       return this.apply(session.id, { type: 'launchFailed', error: launchError('Fork', err) }).session;

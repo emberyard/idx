@@ -883,6 +883,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         asPicked: true,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
         ...sendableOptions(s.draft.chatOptions, agyAgent ? 'antigravity' : kind),
+        // A fork or hand-off draft keeps the folder of the chat it comes from.
+        ...(fork && fork.projectId === s.activeProjectId ? { continueFrom: fork.parentId } : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
         ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),

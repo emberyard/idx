@@ -231,6 +231,7 @@ export async function runHandover(deps: { sessions: SessionService; ledger: Ledg
     messages: messagesInScope(legs, leg?.id ?? null, resumed),
     preface, acceptsPictures: acceptsPictures(input.kind), exists: existsSync,
   });
+  deps.sessions.keepCarried(session.id, { text: pack.text, images });
   if (fallback && preface) deps.sessions.addRow(session.id, NOTICE(session.id, session.createdAt, preface));
   return { session: deps.sessions.get(session.id), pack, images, resumed, fallback: fallback ? preface : null };
 }
