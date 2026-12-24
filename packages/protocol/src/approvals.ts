@@ -461,6 +461,10 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     const packager = PACKAGERS.includes(cmd);
     const pos = packager ? positionals(words, APPROVALS.packagerValueFlags) : words.slice(1).filter((w) => !isFlag(w));
     const subc = pos[0] ?? '';
+    // ticket 1910: a script or target whose name says it ships, wherever it stands in the command (`npm run build && npm run deploy:prod`, `make release`).
+    const script = subc === 'run' || subc === 'run-script' ? pos[1] : PACKAGER_NOT_SCRIPT.includes(subc) ? undefined : subc;
+    const ships = (packager ? [script ?? ''] : ['make', 'just', 'task', 'rake', 'turbo', 'nx'].includes(cmd) ? pos : []).find((w) => SHIPPING_SCRIPT.test(w));
+    if (ships !== undefined) return worst(out, j('serious', 'publish', `Runs ${ships}: it ships or publishes`));
     // `yarn npm publish`, `pnpm -r publish`: a publish anywhere in a packager's words publishes.
     if (packager && pos.includes('publish')) return worst(out, j('serious', 'publish', 'Publishes a package'));
     if (packager && subc === 'exec') {
