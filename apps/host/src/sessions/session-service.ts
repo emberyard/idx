@@ -1634,7 +1634,7 @@ export class SessionService {
   /** ticket 1972: an automatic run may only lower a chat's mode. Never remembered as the person's last used one. */
   async lowerMode(id: string, mode: PermissionMode): Promise<void> {
     const current = this.get(id).permissionMode;
-    if (current === mode || stricterMode(current, mode) !== mode) return;
+    if (current === mode || stricterMode(current ?? 'ask', mode) !== mode) return;
     await (await this.settingsDriver(id))?.setMode(mode);
     this.update(id, { permissionMode: mode });
   }
