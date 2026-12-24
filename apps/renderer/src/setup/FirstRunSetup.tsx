@@ -82,9 +82,11 @@ export function FirstRunSetup() {
   const check = useCallback(() => { setList(null); void readChecks(client.call).then((c) => setList(cliStates(c))); }, [client]);
   useEffect(() => { if (pending) check(); }, [pending, check]);
   const ready = useMemo(() => (list ? readyClis(list) : []), [list]);
-  // Installed CLIs (ready, signed out, old build) are listed; the rest (not installed, or a check that failed) wait behind one row.
-  const present = useMemo(() => (list ?? []).filter((c) => c.state !== 'missing' && c.state !== 'unknown'), [list]);
-  const missing = useMemo(() => (list ?? []).filter((c) => c.state === 'missing' || c.state === 'unknown'), [list]);
+  // Installed CLIs are listed, also one found whose sign-in could not be checked (ticket 1958: it has a version). The rest (not installed, or no
+  // answer at all) wait behind one row.
+  const aside = (c: FirstRunCli): boolean => c.state === 'missing' || (c.state === 'unknown' && !c.version);
+  const present = useMemo(() => (list ?? []).filter((c) => !aside(c)), [list]);
+  const missing = useMemo(() => (list ?? []).filter(aside), [list]);
   if (!pending) return null;
   // ticket 1438: what the default picker shows; a stored choice that is not a ready agent (the stock "Last used") reads as the first ready one.
   const startWith: StartCliId | undefined = (ready as readonly StartCliId[]).includes(choice) ? choice : ready[0];
@@ -101,7 +103,7 @@ export function FirstRunSetup() {
           {list === null ? <p className="text-muted-foreground">{C.checking}</p> : (
             <>
               {present.length > 0 ? <ul className="flex flex-col">{present.map((c) => <CliRow key={c.id} c={c} />)}</ul> : null}
-              {ready.length === 0 ? <p data-none-ready className="text-muted-foreground">{C.noneReady}</p> : null}
+              {ready.length === 0 && !present.some((c) => c.state === 'unknown') ? <p data-none-ready className="text-muted-foreground">{C.noneReady}</p> : null}
               {missing.length > 0 ? (
                 <Fold defaultOpen={present.length === 0} label={C.addAnother(missing.length)} data-testid="first-run-missing">
                   <ul className="flex flex-col pt-1">{missing.map((c) => <CliRow key={c.id} c={c} />)}</ul>

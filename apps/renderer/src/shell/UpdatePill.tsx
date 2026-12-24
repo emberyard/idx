@@ -32,7 +32,8 @@ export function useUpdateStatus(): UpdateStatus {
 export function UpdatePill({ compact = false }: { compact?: boolean }) {
   const status = useUpdateStatus();
   const [dismissed, setDismissed] = useState<string | null>(readDismissed);
-  const busy = useRestartSheet().stage === 'installing';
+  const installing = useRestartSheet().stage === 'installing';
+  const busy = installing || (status.state === 'ready' && status.installing === true);
   useEffect(() => {
     // another window dismissed it
     const on = (e: StorageEvent) => { if (e.key === KEY) setDismissed(e.newValue); };
