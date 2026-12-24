@@ -308,7 +308,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
   const risk = riskFor(p, ctx);
   const high = risk === 'high';
   const title = p.title ?? p.displayName ?? p.tool;
-  const command = p.description ?? requestDetail(p.input) ?? title;
+  const command = requestDetail(p.input) ?? p.description ?? title;
   const noteKey = `${sessionId} ${p.id} ${command}`;
 
   const answer = async (decision: PermissionDecision, message?: string) => {

@@ -3,13 +3,11 @@ import { BookmarkPlus, BookOpen, Check, Copy, Ellipsis, GitFork, RotateCw } from
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { openSaveLesson } from '../lessons/lessonsUi';
-import { useLab, useSimpler } from '../store/labs';
-import { usePrefs } from '../theme/prefs';
+import { useLab } from '../store/labs';
 import { useActions, useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 import type { Answer } from './timeline';
-import { TurnFooter } from './TurnFooter';
 import { useMovedUndo } from './ResultBlock';
 import { REVIEW } from '@idx/protocol/config-review';
 import { RotateCcw } from 'lucide-react';
@@ -35,8 +33,6 @@ export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended
   const lessonsOn = lessons.allows({ projectId: session?.projectId ?? null });
   const hideRetry = failed && latest;
   const undoFiles = useMovedUndo((s) => (answer.changed ? s.open[answer.changed.messageId] : undefined));
-  // The token line under answers (Settings ▸ General) holds the row open; without it an earlier answer's buttons float in the turn gap.
-  const footerShown = usePrefs((p) => p.showTurnUsage) && !useSimpler() && answer.usage !== undefined;
   const more: MenuEntry[] = [
     ...(answer.promptId && !hideRetry ? [{ kind: 'item', id: 'retry', label: 'Retry', icon: RotateCw, disabled: working, ...(working ? { tooltip: 'Wait for this reply to end' } : {}),
       onSelect: () => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); } } satisfies MenuEntry] : []),
@@ -49,10 +45,8 @@ export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended
   return (
     // Measured 21 Nov: an earlier answer's hidden buttons held a row of space between turns (60 px against the reference's 42). Without a
     // footer they now sit over the gap under the answer and take no room; the latest answer keeps them in the flow.
-    <div data-answer-actions className={cn('flex min-w-0 items-center gap-2', !latest && !footerShown && !inFlow && !answer.modelNote ? 'absolute left-0 top-full layer-sticky' : 'mt-1', ended && 'animate-footer-in')}>
+    <div data-answer-actions className={cn('flex min-w-0 items-center gap-2', !latest && !inFlow && !answer.modelNote ? 'absolute left-0 top-full layer-sticky' : 'mt-1', ended && 'animate-footer-in')}>
       {/* ticket 381: the buttons' tips open BELOW the row: above it they sat on the answer text being read. */}
-      {/* ticket 187: the footer is always visible; only the buttons wait for hover or focus (except on the latest answer). */}
-      {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}
       {answer.modelNote ? <span data-model-moved className="type-meta min-w-0 truncate text-subtle-foreground">{answer.modelNote}</span> : null}
       <div role="group" aria-label="Answer actions"
         data-latest={latest || undefined}

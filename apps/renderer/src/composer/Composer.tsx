@@ -25,7 +25,6 @@ import { type FormEvent, type KeyboardEvent, lazy, memo, type ReactNode, Suspens
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
-import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
 import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
 import { askAside, closeAside } from '../aside/ask';
@@ -68,7 +67,6 @@ import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
 import { searchPrompts } from './historySearch';
-import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { ContextRing } from './ContextRing';
 import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
@@ -93,7 +91,6 @@ import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
-import { useSimpler } from '../store/labs';
 import { StatusLine } from './StatusLine';
 import { useChatRoster } from '../agentruns/useRoster';
 import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
@@ -160,10 +157,6 @@ const ContextStripMemo = memo(ContextStrip);
 const ModePickerMemo = memo(ModePicker);
 const SwitchTrayMemo = memo(SwitchTray);
 const ComposerPlusMemo = memo(ComposerPlus);
-const ChecklistChipMemo = memo(ChecklistChip);
-const RunningTrayMemo = memo(RunningTray);
-const ContextMeterMemo = memo(ContextMeter);
-const ChatWidthButtonMemo = memo(ChatWidthButton);
 
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const masterHere = useMasterHere(); // ticket 1587: the master chat's box says what it is for
@@ -177,11 +170,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const focused = useChatFocused();
   const inColumn = useChatScope() !== null;
   const slotChat = useContext(SlotChat);
-  // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
-  const simplerHeader = useSimpler();
-  const headerShown = usePrefs((p) => p.sessionHeader) || simplerHeader;
-  const windowKind = useIdx((s) => s.windowKind);
-  const statusHere = !headerShown && windowKind !== 'view';
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
   // ticket 314: a reached plan limit: sending stays allowed, the box says so quietly.
@@ -1280,8 +1268,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-2">
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
-            {statusHere ? <ChatWidthButtonMemo /> : null}
-            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
             <span data-slot="plus" className="contents"><ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} /></span>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden"><ModeWhenChanged /></div>

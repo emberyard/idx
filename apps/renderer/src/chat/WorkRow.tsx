@@ -6,7 +6,6 @@ import { useFindHidden } from '../ui/findReveal';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
-import { usePrefs } from '../theme/prefs';
 import { useActionsOr, useIdxOr } from '../store/context';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -16,11 +15,9 @@ import { replySummary } from './replySummary';
 import { ToolImages, ToolStep } from './ToolStep';
 import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
 import { usageLine } from './usage';
-import { TurnFooter } from './TurnFooter';
 import { foundText } from './toolSteps';
 import { editedLines, thinkingLabel, workCounts, workVerbLine, workVerbs } from './workSummary';
 import { hidesThinking, OpenTurnContext, useDetailLevelInForce, useFoldDefault } from './detailLevel';
-import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
 import { Button, Reveal, Tooltip } from '../ui';
 import { STEP_GRID } from './stepGrid';
@@ -110,9 +107,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // ticket 693: the app owns actuals. The turn's cost sits on its last Worked line for an account billed per token (ticket 147: on a plan a
   // dollar figure reads like a bill), unless the token line under answers (which already says it) is on: one place per fact.
   // ticket 737 (Simpler layout): the Show usage of each turn switch is gone; usage stays on hover.
-  const simplerUsage = useSimpler();
-  const footerOn = usePrefs((p) => p.showTurnUsage) && !simplerUsage;
-  const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd !== null && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
+  const cost = item.turnEnd && metered && item.usage && item.usage.costUsd !== null && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
   const exp = item.expected;
   // ticket 246: the closed row says what is inside: "Worked · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 755: the duration lives on the header. A row names the run and the steps.
@@ -211,8 +206,6 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}
       {!open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-5.5" /> : null)) : null}
-      {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
-      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className={cn('block py-1', ended && 'animate-footer-in')} /> : null}
     </div>
   );
 }

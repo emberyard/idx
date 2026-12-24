@@ -1,6 +1,5 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { setCalmForTest } from '../store/calmScreen';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
@@ -18,29 +17,20 @@ const box = (mode: 'ask' | 'bypass' | 'plan') => {
 };
 const modeChip = () => document.querySelector('[data-picker="mode"]');
 
-describe('the message box with Calmer screen', () => {
-  it('Off: the mode chip and the picker words', () => {
-    setCalmForTest(false);
-    box('ask');
-    expect(modeChip()).not.toBeNull();
-    expect(document.querySelector('[data-picker-words]')).not.toBeNull();
-  });
-  it('On: one agent control with a name, and no mode chip while the mode is the usual one', () => {
-    setCalmForTest(true);
+describe('the message box', () => {
+  it('one agent control with a name, and no mode chip while the mode is the usual one', () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
     box('ask');
     expect(modeChip()).toBeNull();
     expect(document.querySelector('[data-picker="all"]')).toHaveAccessibleName(/.+/);
     expect(document.querySelector('[data-picker-words]')).toBeNull();
   });
-  it('On: another mode shows', () => {
-    setCalmForTest(true);
+  it('another mode shows', () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
     box('plan');
     expect(modeChip()).not.toBeNull();
   });
-  it('On: Run without asking shows, also when it is the default', () => {
-    setCalmForTest(true);
+  it('Run without asking shows, also when it is the default', () => {
     usePrefs.getState().update({ defaultMode: 'bypass', alwaysBypass: true });
     box('bypass');
     expect(screen.getByRole('button', { name: /Mode:/ })).toBeInTheDocument();

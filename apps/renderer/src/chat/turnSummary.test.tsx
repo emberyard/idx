@@ -1,11 +1,8 @@
 import { END_OF_TURN, resolveEndOfTurnLimits } from '#config';
-import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Part } from '../host/rpc';
-import { makeMessage, makeProject, textPart } from '../test/fixtures';
-import { renderWithIdx } from '../test/render';
+import { makeMessage, textPart } from '../test/fixtures';
 import { buildTimeline, type ToolCall, type WorkEntry } from './timeline';
-import { TurnSummaryCard } from './TurnSummaryCard';
 import { summariseTurn, summaryDue } from './turnSummary';
 
 const call = (o: Partial<ToolCall> & Pick<ToolCall, 'id' | 'name'>): WorkEntry => ({ kind: 'tool', call: { input: {}, output: 'ok', isError: false, ...o } });
@@ -133,37 +130,3 @@ describe('buildTimeline: the summary item', () => {
   });
 });
 
-describe('TurnSummaryCard', () => {
-  const project = makeProject({ id: 'p1', path: '/p' });
-  const state = { activeProjectId: 'p1', projects: { p1: project } };
-  const summary = summariseTurn({
-    entries: [
-      call({ id: 'b1', name: 'Bash', input: { command: 'pnpm build' }, output: 'Error: no space left', isError: true }),
-      call({ id: 'b2', name: 'Bash', input: { command: 'pnpm test' }, output: 'Error: x', isError: true }),
-      call({ id: 'b3', name: 'Bash', input: { command: 'pnpm test' }, output: 'ok' }),
-    ],
-    tasks: [{ type: 'task', taskId: 'k', toolUseId: 'zz', taskType: 'local_bash', description: 'tail -f log', status: 'running', background: true, startedAt: 1 }],
-    durationMs: 200_000,
-  })!;
-  it('shows only the parts that have data, and never the files (the changed-files card lists each once)', () => {
-    renderWithIdx(<TurnSummaryCard id="m-summary" summary={summary} />, { state });
-    const card = screen.getByRole('region', { name: END_OF_TURN.copy.title });
-    expect(card.querySelector('[data-summary-part="files"]')).toBeNull();
-    expect(card.querySelector('[data-summary-file]')).toBeNull();
-    expect(card.querySelector('[data-summary-part="failed"]')).toHaveTextContent('pnpm build');
-    expect(card.querySelector('[data-summary-part="fixed"]')).toHaveTextContent('pnpm test');
-    expect(card.querySelector('[data-running-job="k"]')).toHaveTextContent('tail -f log');
-  });
-  it('folds from its header', async () => {
-    const { user } = renderWithIdx(<TurnSummaryCard id="m-summary" summary={summary} />, { state });
-    await user.click(screen.getByRole('button', { name: END_OF_TURN.copy.title }));
-    expect(document.querySelector('[data-summary-part]')).toBeNull();
-  });
-  it('leaves out parts with nothing to say', () => {
-    const only = summariseTurn({ ...none, entries: [call({ id: 'g', name: 'Bash', input: { command: 'x' }, output: 'boom', isError: true })] })!;
-    renderWithIdx(<TurnSummaryCard id="m2-summary" summary={only} />, { state });
-    expect(document.querySelector('[data-summary-part="files"]')).toBeNull();
-    expect(document.querySelector('[data-summary-part="running"]')).toBeNull();
-    expect(document.querySelector('[data-summary-part="failed"]')).not.toBeNull();
-  });
-});

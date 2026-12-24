@@ -125,7 +125,7 @@ async function startChat(conn: Connection, o: Order, words: Going, taken: () => 
  * Nothing is made until Send. On Send the message stands as a bubble in the same frame, and the chat takes the page's place when the Mac has made it.
  * It opens on what was used last. `record` (the mic on the list) opens it already recording.
  */
-export function NewChatScreen({ conn, projectId: initialProject, autoFocus = true }: { conn: Connection; projectId?: string | undefined; /** Opens with the keyboard up. */ autoFocus?: boolean }) {
+export function NewChatScreen({ conn, projectId: initialProject, autoFocus = true }: { conn: Connection; projectId?: string | null | undefined; /** Opens with the keyboard up. */ autoFocus?: boolean }) {
   const viewport = useProbe('viewport', 'new-chat-page', 'new chat');
   const { c } = useTheme();
   const insets = useSafeAreaInsets();

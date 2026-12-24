@@ -1,9 +1,7 @@
-import { useCalmScreen } from '../store/calmScreen';
 import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
-import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
+import { Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -11,7 +9,7 @@ import { FolderFlask } from '../shell/SandboxIcons';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, pinnedProjectIds, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
-import { IndentGuide, ProjectRow } from './ProjectRow';
+import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
@@ -36,7 +34,6 @@ import { MoreIcon } from '../ui/icons';
  * under "Running in closed projects"; one that needs you stays in Needs you. A row opens that project; the chevron opens its chats in place.
  */
 export function OtherProjects({ currentId, labelled = false }: { currentId: string | null; /** Design v5: the list under its own "Projects" label (a link to the Projects page) and a + that adds a folder; every open project is a row, the one in front included. */ labelled?: boolean }) {
-  const calm = useCalmScreen();
   const actions = useActions();
   const store = useIdxStore();
   const now = useNow(RENDERER.ageTickMs);
@@ -124,7 +121,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
         add={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
         menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
         {/* ticket 1814: the same hierarchy hairline as the Chats shelf, from the Projects heading's icon down its project rows. */}
-        <div data-fold-region="sidebar" className="relative flex flex-col gap-0">{calm ? null : <IndentGuide shelf />}{body}</div>
+        <div data-fold-region="sidebar" className="relative flex flex-col gap-0">{body}</div>
       </SectionFold>
     );
   }
@@ -216,7 +213,6 @@ function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpen
   const actions = useActions();
   const fallback = usePrefs((p) => p.chatOrder);
   const chatSort = useIdx((s) => chatSortChoice(s.nav, fallback));
-  const simpler = useSimpler();
   const [ownOpen, setOwnOpen] = useState(false);
   const menuOpen = openIn ?? ownOpen;
   const setMenuOpen = onOpenChange ?? setOwnOpen;
@@ -236,7 +232,6 @@ function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpen
     { kind: 'item', id: 'chat-sort-created', label: CHAT_LIST.copy.sortCreated, icon: ListStart, checked: chatSort === 'created', onSelect: () => actions.setNav({ chatSort: 'created' }) },
     { kind: 'item', id: 'chat-sort-recent', label: CHAT_LIST.copy.sortRecent, icon: Clock, checked: chatSort === 'recent', onSelect: () => actions.setNav({ chatSort: 'recent' }) },
     // ticket 737 (Simpler layout): no "Your turn first": Needs you lists those chats; a stored choice reads as Latest activity (effectiveChatSort).
-    ...(simpler ? [] : [{ kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-sort' },
     // ticket 1264 (part 2): a section of your own in the chat list (chats move in from their menu).
     { kind: 'item', id: 'new-section', label: CHAT_SECTIONS.copy.newSection, icon: FolderPlus, onSelect: () => void sectionOps.create() },

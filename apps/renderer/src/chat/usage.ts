@@ -29,9 +29,6 @@ export function inputText(u: Pick<Usage, 'inputTokens' | 'calls' | 'lastInputTok
   const sum = `${formatTokens(u.inputTokens)} ${TURN_USAGE.processed}`;
   return u.lastInputTokens === undefined ? sum : `${formatTokens(u.lastInputTokens)} ${TURN_USAGE.context} · ${sum}`;
 }
-/** True when the footer's input figure is the multi-step kind (its tooltip then explains the two numbers). */
-export const isMultiCall = (u: Pick<Usage, 'calls'>): boolean => (u.calls ?? 1) > 1;
-
 /**
  * ticket 594: the cost part of a footer. A reported cost shows as "≈ $…" on a metered account only (ticket 147); a cost the CLI did not
  * report says "cost not measured" and is never shown as zero or free. Empty when a cost is known but the account is not metered.
@@ -47,13 +44,6 @@ export function usageLine(u: Usage, opts: { metered?: boolean | undefined; model
   const line = cost ? `${base} · ${cost}` : base;
   const head = [opts.modelLabel, optionsText(u)].filter(Boolean).join(' · ');
   return head ? `${head} · ${line}` : line;
-}
-
-/** ticket 187: the quiet repeat of a footer whose model is the same as the one before: "35 out · 2s" (cost still shown when metered). */
-export function usageBriefLine(u: Usage, opts: { metered?: boolean | undefined; omitTime?: boolean | undefined } = {}): string {
-  const base = `${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
-  const cost = costText(u, opts.metered);
-  return cost ? `${base} · ${cost}` : base;
 }
 
 export interface ModelUse { model: string; replies: number; ms: number; inputTokens: number; outputTokens: number; costUsd: number; /** ticket 1167: replies that reported no cost (left out of costUsd, never counted as 0). */ unknownCost?: number }
