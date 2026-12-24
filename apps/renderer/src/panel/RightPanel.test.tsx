@@ -7,14 +7,14 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock } from '../test/preloadMock';
 import { usePanelPopOut } from './panelPopOut';
 import { renderWithIdx } from '../test/render';
-import { DetailsColumn, onlyEmptyOpened, PanesFollowChat, RightPanel, withoutEmptyOpened } from './RightPanel';
+import { DetailsColumn, onlyEmptyOpened, PanesFollowChat, RightPanel } from './RightPanel';
 import { showMemoryView, useMemoryShown } from '../details/memoryShown';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { GroupContext, GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { AppShell, DetailsFitContext } from '../shell/AppShell';
 
-beforeEach(() => { usePaneStore.setState({ byChat: {}, sizes: {}, detailsWidth: null }); localStorage.removeItem(PANES.detailsWidthKey); });
+beforeEach(() => { usePaneStore.setState({ byChat: {}, filesViews: {}, sizes: {}, detailsWidth: null }); localStorage.removeItem(PANES.detailsWidthKey); });
 const inProject = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
 const stack = (id: string, tabs: string[], active = tabs[0]!) => ({ id, size: 1, tabs, active });
 const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, reports: <p>reports view</p>, details: <p>opened view</p>, info: <p>details view</p> };
@@ -23,11 +23,11 @@ const groupsIn = (): string[] => [...document.querySelectorAll<HTMLElement>('[da
 // The panes are GROUPS, one per kind, each with its own header. Asking for a pane adds its group; Details is never one of them.
 it('every kind is its own group with its own header; Details is not a group', () => {
   const { store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
-  for (const t of ['diff', 'browser', 'terminal', 'info'] as const) act(() => store.setState({ rightPanel: { open: true, tab: t } }));
-  expect(groupsIn()).toEqual(['browser', 'terminal', 'diff', 'files']);
-  // Tabs of different kinds are never mixed in one strip: no tablist holds a kind's name as a tab.
-  expect(screen.queryAllByRole('tab')).toEqual([]);
-  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Shell', 'Changes', 'Files']));
+  for (const t of ['browser', 'terminal', 'info'] as const) act(() => store.setState({ rightPanel: { open: true, tab: t } }));
+  expect(groupsIn()).toEqual(['browser', 'terminal', 'files']);
+  // The only tabs in a header here are the Files views (ticket 1930): tabs of different kinds are never mixed in one strip.
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Files', 'Changes', 'Reports', 'Opened']);
+  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Shell', 'Files']));
   expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
   expect(screen.queryByText('details view')).toBeNull();
 });
@@ -35,17 +35,17 @@ it('every kind is its own group with its own header; Details is not a group', ()
 it('an old saved arrangement of five tabs in one strip becomes one group per kind: nothing that was open is lost', () => {
   usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['terminal', 'files', 'diff', 'browser', 'info'], 'info')] }] }) } });
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'info' } } });
-  expect(groupsIn()).toEqual(['browser', 'terminal', 'diff', 'files']);
+  expect(groupsIn()).toEqual(['browser', 'terminal', 'files']);
 });
 
 it('tiles by count: 3 groups are one on top and two below; 4 are two by two', () => {
-  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff'])] }] }) } });
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'files'])] }] }) } });
   const { unmount } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '3');
   const rows = [...document.querySelectorAll('[data-pane-row]')].map((r) => [...r.querySelectorAll('[data-group-header]')].map((h) => (h as HTMLElement).dataset.groupHeader));
-  expect(rows).toEqual([['browser'], ['terminal', 'diff']]);
+  expect(rows).toEqual([['browser'], ['terminal', 'files']]);
   unmount();
-  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff', 'files'])] }] }) } });
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'work', 'terminal', 'files'])] }] }) } });
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   expect([...document.querySelectorAll('[data-pane-row]')].map((r) => r.querySelectorAll('[data-group-header]').length)).toEqual([2, 2]);
 });
@@ -57,9 +57,9 @@ it('close: a press on a header control never captures the pointer on the header'
   const capture = vi.fn();
   Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: capture });
   try {
-    usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['files', 'diff'])] }] }) } });
+    usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['terminal', 'files'])] }] }) } });
     const { user } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
-    await user.click(screen.getByRole('button', { name: 'Close Changes' }));
+    await user.click(screen.getByRole('button', { name: 'Close Shell' }));
     expect(capture).not.toHaveBeenCalled();
   } finally {
     delete (HTMLElement.prototype as unknown as Record<string, unknown>).setPointerCapture;
@@ -122,13 +122,13 @@ it('a view draws its tabs in its group header, and the header has expand and clo
 });
 
 it('Expand makes the panel cover the chat (one state per window), keeps every group tiled, and the same button restores', async () => {
-  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff'])] }] }) } });
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'files'])] }] }) } });
   const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   // Only one expand concept: no group-only Enlarge / Back to tiles.
   expect(screen.queryByRole('button', { name: /^(Enlarge|Back to tiles)$/ })).toBeNull();
   await user.click(within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' }));
   expect(store.getState().panelMaximized).toBe(true);
-  expect(groupsIn()).toEqual(['browser', 'terminal', 'diff']);
+  expect(groupsIn()).toEqual(['browser', 'terminal', 'files']);
   // Every header now says Restore; one click on any of them brings the split back.
   const restore = within(document.querySelector<HTMLElement>('[data-group-header="browser"]')!).getByRole('button', { name: 'Restore' });
   expect(restore).toHaveAttribute('aria-pressed', 'true');
@@ -187,11 +187,11 @@ it('a divider between two groups drags live, saves its weights once, never goes 
 });
 
 it('a divider has an 8 px grab area around its 1 px line, a name, and arrow keys', () => {
-  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff'])] }] }) } });
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'files'])] }] }) } });
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   const dividers = screen.getAllByRole('separator');
   expect(dividers.map((d) => d.getAttribute('aria-orientation')).sort()).toEqual(['horizontal', 'vertical']);
-  expect(dividers.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['Resize Browser and Shell', 'Resize Shell and Changes']);
+  expect(dividers.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['Resize Browser and Shell', 'Resize Shell and Files']);
   for (const d of dividers) { expect(d.className).toMatch(/\b(w-px|h-px)\b/); expect(d.className).toMatch(/hover:bg-ring/); expect(d.firstElementChild?.className).toMatch(/-inset-[xy]-1/); }
 });
 
@@ -263,8 +263,9 @@ it('Details alone (no groups) draws the column and no panel at all', () => {
 });
 
 it('Pop out is a row of a group header\'s right-click menu, and only when its view has something to pop out', async () => {
-  const { user } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'diff' } } });
-  const header = document.querySelector<HTMLElement>('[data-group-header="diff"]')!;
+  usePaneStore.setState({ filesViews: { 'project:p1': 'changes' } });
+  const { user } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
+  const header = document.querySelector<HTMLElement>('[data-group-header="files"]')!;
   fireEvent.contextMenu(header);
   expect(await screen.findByRole('menuitem', { name: 'Pop out to new window' })).toBeInTheDocument();
   await user.click(screen.getByRole('menuitem', { name: 'Pop out to new window' }));
@@ -274,18 +275,18 @@ it('Pop out is a row of a group header\'s right-click menu, and only when its vi
   act(() => usePanelPopOut.getState().set('files', null));
 });
 
-// IDX-1183 UX-39: the Changes group of a chat with no changes opens like every group (no rail).
-it('UX-39: clicking Changes in a chat with no changes keeps the panel open on that group (no rail)', () => {
-  const v = { ...views, diff: <p>No changes in this chat yet</p> };
-  const { store } = renderWithIdx(
-    <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={v} />} />,
-    { state: { boot: { status: 'ready' as const, error: null }, ...inProject, rightPanel: { open: true, tab: 'files' } } },
-  );
-  act(() => store.setState({ rightPanel: { open: true, tab: 'diff' } }));
-  expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
-  expect(screen.getByText('No changes in this chat yet')).toBeInTheDocument();
-  expect(screen.queryByTestId('panel-rail')).toBeNull();
-  expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+// ticket 1930: Changes, Reports and Opened are views of Files, picked in its header and remembered per chat.
+it('the Files header switches its views; the choice is kept per chat and the panel stays on Files', async () => {
+  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
+  expect(screen.getByText('files view')).toBeInTheDocument();
+  for (const [name, body] of [['Changes', 'diff view'], ['Reports', 'reports view'], ['Opened', 'opened view'], ['Files', 'files view']] as const) {
+    await user.click(screen.getByRole('tab', { name }));
+    expect(screen.getByText(body)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+  }
+  await user.click(screen.getByRole('tab', { name: 'Changes' }));
+  expect(usePaneStore.getState().filesViews['project:p1']).toBe('changes');
+  expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' });
 });
 
 it('IDX-1183 r3: under 1200px the Chat button says Writing while a reply is running', () => {
@@ -316,12 +317,11 @@ it('in a window so narrow the panel already covers the chat, Expand is dimmed an
 });
 
 it('ticket 1265: the layout is remembered per chat (a draft: its project) and survives a reload (localStorage)', () => {
-  const v = { files: <p>files view</p>, diff: <p>diff view</p> };
-  const { store, unmount } = renderWithIdx(<RightPanel views={v} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
-  act(() => store.setState({ rightPanel: { open: true, tab: 'diff' } }));
+  const { store, unmount } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
+  act(() => store.setState({ rightPanel: { open: true, tab: 'browser' } }));
   unmount();
   const saved = JSON.parse(localStorage.getItem(PANES.storageKey) ?? '{}') as Record<string, unknown>;
-  expect(parseLayout(saved['project:p1']).columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['files', 'diff']);
+  expect(parseLayout(saved['project:p1']).columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['files', 'browser']);
 });
 
 it('dragged sizes are remembered per chat: the panes\' width and the weights', () => {
@@ -375,53 +375,16 @@ describe.each([
   });
 });
 
-// ticket 1274 (real-app sweep 16): an empty Opened pane, restored from an older window, took a column and squeezed the chat.
-it('an empty Opened group holds no place beside other groups; it comes back once something is opened', () => {
+it('a chat left on an empty Opened view comes back with the panel closed', () => {
   resetDetailsMemoryForTests();
-  usePaneStore.setState({ byChat: { 'chat:s1': parseLayout({ columns: [
-    { id: 'c1', size: 0.4, stacks: [stack('s1', ['info'])] },
-    { id: 'c2', size: 0.3, stacks: [stack('s2', ['details'])] },
-    { id: 'c3', size: 0.3, stacks: [stack('s3', ['diff'])] },
-  ] }) } });
-  const v = { info: <p>info view</p>, details: <p>opened view</p>, diff: <p>diff view</p> };
-  renderWithIdx(<RightPanel views={v} />, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'details' } } });
-  expect(groupsIn()).toEqual(['diff']);
-  expect(screen.queryByRole('region', { name: 'Opened' })).toBeNull();
-  expect(usePaneStore.getState().get('chat:s1').columns).toHaveLength(3); // the saved place is kept
-  act(() => { detailsMemory.open('s1', { kind: 'file', id: '/r/a.ts' }); });
-  expect(groupsIn()).toEqual(['diff', 'details']);
-});
-
-it('an empty Opened group still shows when it is the only one, or when it was asked for', () => {
-  resetDetailsMemoryForTests();
-  const only = parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['details'])] }] });
-  expect(withoutEmptyOpened(only)).toBe(only);
-  usePaneStore.setState({ byChat: { 'chat:s1': parseLayout({ columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] }) } });
-  const v = { info: <p>info view</p>, details: <p>opened view</p> };
-  const { store } = renderWithIdx(<RightPanel views={v} />, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'info' } } });
-  act(() => store.setState({ rightPanel: { open: true, tab: 'details' } }));
-  expect(groupsIn()).toEqual(['details']);
-});
-
-it('Opened alone and empty, restored from a saved layout, takes no place: the panel closes', () => {
-  resetDetailsMemoryForTests();
-  usePaneStore.setState({ byChat: { 'chat:s1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['details'])] }] }) } });
-  const v = { info: <p>info view</p>, details: <p>opened view</p> };
-  const { store } = renderWithIdx(<RightPanel views={v} />, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'details' } } });
-  expect(store.getState().rightPanel.open).toBe(false);
-});
-
-it('a chat whose saved layout is Opened alone and empty comes back with the panel closed', () => {
-  resetDetailsMemoryForTests();
-  usePaneStore.setState({ byChat: { 'chat:s2': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['details'])] }] }) } });
-  const v = { info: <p>info view</p>, details: <p>opened view</p> };
-  const { store } = renderWithIdx(<><PanesFollowChat /><RightPanel views={v} /></>, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }), s2: makeSession({ id: 's2', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'info' as const } } });
+  usePaneStore.setState({ byChat: { 'chat:s2': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['files'])] }] }) }, filesViews: { 'chat:s2': 'opened' } });
+  const { store } = renderWithIdx(<><PanesFollowChat /><RightPanel views={views} /></>, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }), s2: makeSession({ id: 's2', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'info' as const } } });
   act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
   expect(store.getState().rightPanel.open).toBe(false);
 });
 
 it('minimums: groups are never under 240 x 160, a narrow pane area stacks them in ONE column that scrolls vertically, and each body can answer to its width', () => {
-  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff', 'files'])] }] }) } });
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'work', 'terminal', 'files'])] }] }) } });
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   const tiles = document.querySelector<HTMLElement>('[data-pane-tiles]')!;
   expect(tiles.className).toContain('overflow-y-auto');
@@ -432,15 +395,16 @@ it('minimums: groups are never under 240 x 160, a narrow pane area stacks them i
 
 it('the chat menu\'s memory view keeps Opened up in a plain chat: nothing opened, a board was on, the view still shows', () => {
   resetDetailsMemoryForTests();
-  const onlyOpened = parseLayout({ columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['details'])] }] });
-  expect(onlyEmptyOpened(onlyOpened, 'chat-1')).toBe(true);
+  const onlyOpened = parseLayout({ columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['files'])] }] });
+  usePaneStore.setState({ filesViews: { 'chat:chat-1': 'opened', 'chat:chat-2': 'opened' } });
+  expect(onlyEmptyOpened(onlyOpened, 'chat:chat-1')).toBe(true);
   act(() => useSubagentBoard.getState().set(true));
   const open = vi.fn();
   act(() => showMemoryView(open, 'chat-1'));
   expect(open).toHaveBeenCalledTimes(1);
   expect(useSubagentBoard.getState().open).toBe(false); // the board would cover the view
-  expect(onlyEmptyOpened(onlyOpened, 'chat-1')).toBe(false);
-  expect(onlyEmptyOpened(onlyOpened, 'chat-2')).toBe(true); // another chat is still empty
+  expect(onlyEmptyOpened(onlyOpened, 'chat:chat-1')).toBe(false);
+  expect(onlyEmptyOpened(onlyOpened, 'chat:chat-2')).toBe(true); // another chat is still empty
   act(() => useMemoryShown.getState().set(null));
 });
 
@@ -456,7 +420,7 @@ it('ticket 1795: the Details column header has a close button that closes the pa
 });
 
 it('ticket 1795: each group header has a close button; a click closes that group only', () => {
-  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff', 'files'])] }] }) } });
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'work', 'terminal', 'files'])] }] }) } });
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   const kinds = groupsIn();
   expect(kinds.length).toBeGreaterThan(1);

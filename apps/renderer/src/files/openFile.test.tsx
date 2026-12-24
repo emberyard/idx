@@ -231,7 +231,7 @@ describe('ticket 365: the surfaces use it', () => {
     const ctx = { id: 't1', projectId: 'p1', cwd: ROOT };
     const { store } = renderWithIdx(<TerminalFileLinkHost />, { state: state() });
     openTerminalFile(ctx, `${ROOT}/src/a.ts`, 7, 2);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
     expect(useFileLine.getState().at).toMatchObject({ line: 7 });
     openTerminalFile(ctx, `${ROOT}/src/b.ts`, 1, 1, true);

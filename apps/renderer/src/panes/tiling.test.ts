@@ -17,22 +17,22 @@ describe('IDX-1259 tiling of groups', () => {
     expect(planTiles(['browser', 'terminal'], PANES.stackBelow)?.id).toBe('2h');
   });
   it('3 groups: one on top, two below (as drawn)', () => {
-    expect(shape(['browser', 'terminal', 'diff'], 900)).toEqual([['browser'], ['terminal', 'diff']]);
+    expect(shape(['browser', 'terminal', 'files'], 900)).toEqual([['browser'], ['terminal', 'files']]);
   });
   it('4 groups: 2 by 2', () => {
-    expect(shape(['browser', 'terminal', 'diff', 'files'], 900)).toEqual([['browser', 'terminal'], ['diff', 'files']]);
+    expect(shape(['browser', 'work', 'terminal', 'files'], 900)).toEqual([['browser', 'work'], ['terminal', 'files']]);
   });
   it('an area too narrow for two groups side by side becomes one column', () => {
-    expect(shape(['browser', 'terminal', 'diff'], PANES.groupMinW * 2 - 1)).toEqual([['browser'], ['terminal'], ['diff']]);
+    expect(shape(['browser', 'terminal', 'files'], PANES.groupMinW * 2 - 1)).toEqual([['browser'], ['terminal'], ['files']]);
   });
   it('groups come in a fixed order whatever order they were opened in, and Details is never a group', () => {
     const stack = (id: string, tabs: string[]) => ({ id, size: 1, tabs, active: tabs[0] });
     const old = parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['info', 'files', 'terminal', 'diff', 'browser'])] }] });
-    expect(groupKinds(old)).toEqual(['browser', 'terminal', 'diff', 'files']);
+    expect(groupKinds(old)).toEqual(['browser', 'terminal', 'files']);
   });
   it('an old mixed strip of five tabs becomes one group per kind: nothing that was open is lost', () => {
     const l = parseLayout({ columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['terminal', 'files', 'diff', 'browser', 'info'], active: 'info' }] }] });
-    expect(groupKinds(l).sort()).toEqual(['browser', 'diff', 'files', 'terminal']);
+    expect(groupKinds(l).sort()).toEqual(['browser', 'files', 'terminal']);
   });
   it('the Browser takes the larger share until dragged; a dragged weight wins', () => {
     const plan = planTiles(['browser', 'terminal'], 1200)!;
@@ -40,7 +40,7 @@ describe('IDX-1259 tiling of groups', () => {
     expect(w[0]!.weight).toBeGreaterThan(w[1]!.weight);
     const dragged = resolveWeights(plan, { [w[0]!.key]: 3, [w[1]!.key]: 1 }).rows[0]!.cells;
     expect([dragged[0]!.weight, dragged[1]!.weight]).toEqual([3, 1]);
-    const three = resolveWeights(planTiles(['browser', 'terminal', 'diff'], 1200)!, undefined).rows;
+    const three = resolveWeights(planTiles(['browser', 'terminal', 'files'], 1200)!, undefined).rows;
     expect(three[0]!.weight).toBeGreaterThan(three[1]!.weight);
   });
   it('a drag moves one divider: the pair keeps its total weight and neither side goes under the minimum', () => {
