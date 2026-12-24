@@ -1,7 +1,9 @@
+import type { ShellRun } from '@idx/protocol/check-runs';
 import { SHIP_HOST } from '@idx/protocol/config-review';
 import { sentences, spokenSummary } from '@idx/protocol/spoken';
 import type { Message, Session } from '@idx/protocol/schemas';
 import type { ReviewMark } from '@idx/protocol/schemas';
+import { shellRunsOf } from '../recap/turn-runs.js';
 import type { ShipHost } from './ship-host.js';
 
 /**
@@ -28,18 +30,10 @@ export function turnLines(messages: readonly Message[]): Array<{ ts: number; lin
   return out;
 }
 
-/** The shell commands a chat ran (any tool call whose input has a `command` string), oldest first. */
-export function commandsOf(messages: readonly Message[]): string[] {
-  const out: string[] = [];
-  for (const m of messages) {
-    if (m.role !== 'assistant') continue;
-    for (const p of m.parts) {
-      if (p.type !== 'tool_use') continue;
-      const c = (p.input as { command?: unknown } | null | undefined)?.command;
-      if (typeof c === 'string' && c.trim() !== '') out.push(c);
-    }
-  }
-  return out;
+/** The shell commands a chat ran (any tool call whose input has a `command` string), oldest first, with how each stands now. */
+export function commandsOf(messages: readonly Message[]): ShellRun[] {
+  const main = messages.filter((m) => m.parentToolUseId === undefined);
+  return shellRunsOf(main, main.flatMap((m) => m.parts.flatMap((p) => (p.type === 'files_changed' ? p.files.map((f) => f.path) : []))));
 }
 
 export interface ShipWiringDeps {

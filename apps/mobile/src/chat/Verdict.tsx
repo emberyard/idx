@@ -25,12 +25,14 @@ export const Verdict = memo(function Verdict({ id, conn, result, brief = false }
   const { pr, checks: prChecks } = usePr(id);
   const ship = pr ? phoneShip(pr, prChecks) : null;
   const checks = result?.detail?.checks ?? [];
+  const unproven = result?.detail?.unproven ?? [];
   const notDone = brief ? [] : result?.detail?.notDone ?? [];
   const question = brief ? null : result?.detail?.question ?? null;
   const files = result ? phoneCard(result) : null;
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
   const rows: React.ReactNode[] = [];
-  if (checks.length > 0) rows.push(
+  const noCheck = !!result?.detail && result.files.count > 0 && checks.length === 0 && unproven.length === 0;
+  if (checks.length > 0 || unproven.length > 0 || noCheck) rows.push(
     <View key="checks" style={[st.row, st.checks]} testID="verdict-checks">
       {checks.map((k) => (
         <View key={k.id} style={st.check} accessible accessibilityLabel={k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)} testID={`verdict-check-${k.id}`}>
@@ -38,6 +40,8 @@ export const Verdict = memo(function Verdict({ id, conn, result, brief = false }
           <T style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{k.label}</T>
         </View>
       ))}
+      {unproven.map((k) => <T key={k.id} testID={`verdict-check-${k.id}`} style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.checkUnproven(k.label, k.state)}</T>)}
+      {noCheck ? <T testID="verdict-no-check" style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.noCheck}</T> : null}
     </View>);
   if (files) rows.push(
     <Press key="files" label={`${V.files}, ${files.head}, +${files.add} \u2212${files.del}`} onPress={() => { if (summaryId) go({ name: 'changes', id, summaryId }); }} disabled={!summaryId} testID="verdict-files" hitSlop={0} style={st.row}>

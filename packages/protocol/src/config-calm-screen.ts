@@ -51,6 +51,10 @@ export const CALM_SCREEN = {
     checkOk: (name: string): string => `${name} passed`,
     checkFailed: (name: string): string => `${name} failed`,
     notDone: 'Not done',
+    /** ticket 1918: a check that ran and proves nothing now, and a change nothing checked. */
+    noCheck: 'No check ran',
+    editedAfter: 'Edited after checks',
+    checkUnproven: (name: string, state: 'unfinished' | 'unknown' | 'stale'): string => (state === 'unfinished' ? `${name} not finished` : state === 'unknown' ? `${name}: result not known` : `${name}: edited after checks`),
     fewer: 'Show fewer',
     moreNotDone: (n: number): string => `${n} more`,
     answerFiles: (n: number): string => count(n, 'file', 'files'),

@@ -2,6 +2,7 @@ import { Children, useEffect, useState, type ReactNode } from 'react';
 import { RpcNote } from './RpcNote';
 import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type PhoneShip } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf, useConn } from '../app';
@@ -33,14 +34,14 @@ function failing(result: ChatResult, ship: PhoneShip | null): boolean {
 function checksLine(result: ChatResult, ship: PhoneShip | null): string | null {
   if (ship?.text) return null;
   const listed = result.detail?.checks ?? [];
-  if (listed.length > 0) {
-    const bad = listed.filter((c) => !c.ok);
-    if (bad.length === 0) return C.chip.passed;
-    return C.chip.failing(bad.length);
-  }
+  const unproven = result.detail?.unproven ?? [];
+  const bad = listed.filter((c) => !c.ok);
+  if (bad.length > 0) return C.chip.failing(bad.length);
+  if (unproven.length > 0) return unproven.some((c) => c.state === 'stale') ? CALM_SCREEN.copy.editedAfter : CALM_SCREEN.copy.checkUnproven(unproven[0]!.label, unproven[0]!.state);
+  if (listed.length > 0) return C.chip.passed;
   if (ship?.kind === 'failing') return ship.text;
   if (ship?.kind === 'passing') return C.chip.passed;
-  return null;
+  return result.detail && result.files.count > 0 ? CALM_SCREEN.copy.noCheck : null;
 }
 
 /**

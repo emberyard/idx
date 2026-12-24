@@ -41,9 +41,10 @@ export const VerdictRows = memo(function VerdictRows({ sessionId }: { sessionId:
 export function Verdict({ r, onFiles }: { r: ChatResult | null; onFiles?: () => void }) {
   const [all, setAll] = useState(false);
   const checks = r?.detail?.checks ?? [];
+  const unproven = r?.detail?.unproven ?? [];
   const notDone = r?.detail?.notDone ?? [];
   const files = r && r.files.count > 0 && r.files.add + r.files.del > 0 ? r.files : null;
-  if (checks.length === 0 && notDone.length === 0 && !files) return null;
+  if (checks.length === 0 && unproven.length === 0 && notDone.length === 0 && !files) return null;
   const shown = all ? notDone : notDone.slice(0, MAX);
   return (
     <div data-facts-verdict className="flex min-w-0 flex-col">
@@ -65,6 +66,10 @@ export function Verdict({ r, onFiles }: { r: ChatResult | null; onFiles?: () => 
           ))}
         </div>
       ) : null}
+      {unproven.map((c) => (
+        <div key={c.id} data-check={c.id} data-state={c.state} className={cn(line, 'text-muted-foreground')}><CircleDashed aria-hidden className="size-icon-sm shrink-0" />{C.checkUnproven(c.label, c.state)}</div>
+      ))}
+      {r?.detail && files && checks.length === 0 && unproven.length === 0 ? <div data-facts-no-check className={cn(line, 'text-muted-foreground')}>{C.noCheck}</div> : null}
       {notDone.length > 0 ? (
         <>
           <div className={cn(line, 'text-muted-foreground')}>{C.notDone}</div>

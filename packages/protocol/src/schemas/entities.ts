@@ -820,6 +820,10 @@ export const FileChange = z.object({
   path: z.string().min(1),
   add: z.number().int().nonnegative(),
   del: z.number().int().nonnegative(),
+  /** ticket 1918: found on disk after the turn, not from an edit the agent reported (a command, a script). */
+  found: z.boolean().optional(),
+  /** ticket 1918: another chat worked in the folder during the turn, or hand edits cannot be ruled out: not counted as this chat's. */
+  shared: z.boolean().optional(),
 });
 export type FileChange = z.infer<typeof FileChange>;
 export const FilesChangedPart = z.object({
@@ -1181,6 +1185,8 @@ export const Attention = z.object({
   jobId: z.string().optional(),
   /** ticket 1879: a `done` item the person asked for (Mark unread): it stays until the chat is opened again. */
   marked: z.boolean().optional(),
+  /** ticket 1918: a `done` item the person has had in front: no unread mark any more, still to review until they judge it. */
+  seen: z.boolean().optional(),
   /** IDX-1627: that job's plain name (for Tell the agent). */
   jobName: z.string().optional(),
 });
@@ -1551,6 +1557,10 @@ export const FileDiff = z.object({
   generated: z.boolean().optional(),
   /** IDX-1166: sha1 of each hunk's text, in order; a revert or accept sends one so a changed diff is refused, never misapplied. */
   hunkHashes: z.array(z.string().min(1)).optional(),
+  /** ticket 1918: see `FileChange.found`. No copy from before the edit is kept, so it is not put back one file at a time. */
+  found: z.boolean().optional(),
+  /** ticket 1918: sha1 of the file's bytes now ('absent' = gone). A revert against the last commit sends it back and is refused if it moved. */
+  nowHash: z.string().optional(),
 });
 export type FileDiff = z.infer<typeof FileDiff>;
 

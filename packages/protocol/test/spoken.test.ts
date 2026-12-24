@@ -72,20 +72,20 @@ describe('resultDetail (IDX-746 P7)', () => {
     expect(d.question).toBe('Should I change the OG image too?');
   });
 
-  it('checks: the last run of each kind wins, other commands are not checks, unfinished calls are not passed in', () => {
+  it('checks: the last run of each kind wins, other commands are not checks, an unfinished call is listed as unproven', () => {
     const d = resultDetail('Done.', [
-      { command: 'pnpm test -- --maxWorkers=3', failed: true },
-      { command: 'git status', failed: false },
-      { command: 'pnpm test', failed: false },
-      { command: 'pnpm typecheck', failed: true },
-      { command: 'pnpm --dir apps/x build', failed: false },
+      { command: 'pnpm test -- --maxWorkers=3', result: { failed: true } },
+      { command: 'git status', result: { failed: false } },
+      { command: 'pnpm test', result: { failed: false } },
+      { command: 'pnpm typecheck', result: { failed: true } },
+      { command: 'pnpm --dir apps/x build', result: { failed: false } },
     ]);
     expect(d.checks).toEqual([{ id: 'tests', label: 'Tests', ok: true }, { id: 'types', label: 'Types', ok: false }, { id: 'build', label: 'Build', ok: true }]);
     expect(d.question).toBeNull();
   });
 
   it('is empty, not invented, for no reply; caps the lists and each item', () => {
-    expect(resultDetail(null)).toEqual({ happened: [], why: [], notDone: [], question: null, checks: [] });
+    expect(resultDetail(null)).toEqual({ happened: [], why: [], notDone: [], question: null, checks: [], unproven: [] });
     const many = Array.from({ length: 20 }, (_, i) => `- Step ${i} done.`).join('\n');
     expect(resultDetail(many).happened).toHaveLength(PHONE_REMOTE.results.detail.maxItems);
     const long = resultDetail(`${'word '.repeat(120)}.`).happened[0]!;

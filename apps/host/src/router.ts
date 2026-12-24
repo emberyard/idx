@@ -309,9 +309,10 @@ export function registerCoreHandlers(
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
   server.handle('context.pack', async (p) => {
     const r = await s.sessions.recap(p.chatId);
+    const state = await s.sessions.fileState(p.chatId);
     const toProfileId = p.toProfileId;
-    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath));
-    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before));
+    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath, state));
+    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before, state));
   });
   server.handle('context.linkFork', (p) => { known(() => linkContinued({ sessions: s.sessions, ledger: memory(), resume: s.resumeAt }, p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
@@ -864,7 +865,7 @@ export function registerCoreHandlers(
   server.handle('session.models', (p) => s.sessions.models(p.sessionId, p.profileId));
   // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
-  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk, { scope: p.scope, hunkHash: p.hunkHash }));
+  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk, { scope: p.scope, hunkHash: p.hunkHash, nowHash: p.nowHash }));
   // IDX-1166 (wave 5 lane B): review of what the agent changed.
   server.handle('session.revertUndo', (p) => s.sessions.review.revertUndo(p));
   server.handle('session.changes', (p) => s.sessions.review.changes(p));
@@ -926,6 +927,7 @@ export function registerCoreHandlers(
 
   server.handle('attention.list', () => s.attention.list());
   server.handle('attention.markUnread', (p) => { s.markUnread?.(p.sessionId); return ok; });
+  server.handle('attention.seen', (p) => { s.attention.seen(p.sessionId); return ok; });
   server.handle('attention.dismiss', (p) => {
     s.attention.dismiss(p.sessionId);
     s.sessions.dismissed(p.sessionId);
