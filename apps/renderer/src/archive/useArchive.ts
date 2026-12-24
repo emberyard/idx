@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 import type { Project } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { projectLabel } from '../store/selectors';
+import { isQuickChat, projectLabel } from '../store/selectors';
 import { toast } from '../ui';
 import { type ArchiveEntry, buildArchive, chatsInArchivedProjects } from './entries';
 
@@ -38,6 +38,8 @@ export function useArchiveOps() {
   const restore = useCallback(async (entries: readonly ArchiveEntry[], opts: { open?: boolean } = {}): Promise<ArchiveEntry[]> => {
     const done: ArchiveEntry[] = [];
     let failure: unknown = null;
+    // ticket 1973: restoring a chat also brings its archived project back; say which.
+    const hidden = entries.some((e) => e.kind === 'session') ? await client.call('project.list', { includeArchived: true }).then((all) => all.filter((p) => p.archived && !isQuickChat(p)), () => [] as Project[]) : [];
     for (const e of entries) {
       try {
         if (e.kind === 'project') {
@@ -62,11 +64,13 @@ export function useArchiveOps() {
       bump();
       const first = done[0]!;
       const open = () => void actions.openChat(first.projectId, first.kind === 'session' ? first.id : undefined);
+      const back = hidden.filter((p) => done.some((e) => e.kind === 'session' && e.projectId === p.id)).map(projectLabel);
       if (opts.open) open();
       else {
         toast({
           title: done.length === 1 ? `Restored “${first.title}”` : `Restored ${done.length} items`,
-          description: done.length === 1 && first.session?.fromProject ? ARCHIVE_PAGE.restoredWithProject(first.session.fromProject)
+          description: back.length > 0 ? ARCHIVE_PAGE.projectsBack(back)
+            : done.length === 1 && first.session?.fromProject ? ARCHIVE_PAGE.restoredWithProject(first.session.fromProject)
             : done.length === 1 ? `Back in ${first.kind === 'session' ? first.where : first.group === 'Chats' ? GLOSSARY.chats : first.group}, where it was.` : 'Back where they were.',
           tone: 'success', action: { label: 'Open', onClick: open },
         });

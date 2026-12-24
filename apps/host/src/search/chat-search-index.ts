@@ -296,8 +296,10 @@ export class ChatSearchIndex {
     }
     // ticket 1941: the best line of each matching chat, so one long chat cannot push others out. Snippets are cut only for the lines kept.
     const { tokens, limit, ...filters } = args;
-    const best = this.db.prepare(`WITH m AS MATERIALIZED (SELECT chat_fts.rowid AS rid, chat_fts.session_id AS sid, bm25(chat_fts) AS score ${from})
-      SELECT rid, min(score) AS score FROM m GROUP BY sid ORDER BY score LIMIT @limit`).all({ ...filters, limit: limit! }) as { rid: number }[];
+    // ticket 1973: the chat ranks by its best row, but a line really said is shown over its summary row (only a said line can be jumped to).
+    const best = this.db.prepare(`WITH m AS MATERIALIZED (SELECT chat_fts.rowid AS rid, chat_fts.session_id AS sid, chat_fts.message_id LIKE 'smart:%' AS summary, bm25(chat_fts) AS score ${from}),
+      r AS (SELECT rid, min(score) OVER (PARTITION BY sid) AS top, row_number() OVER (PARTITION BY sid ORDER BY summary, score) AS n FROM m)
+      SELECT rid FROM r WHERE n = 1 ORDER BY top LIMIT @limit`).all({ ...filters, limit: limit! }) as { rid: number }[];
     // The number is bound as a real; FTS5 ignores a rowid that is not an integer and would answer with the first match.
     const one = this.db.prepare(`${select} WHERE chat_fts MATCH @match AND chat_fts.rowid = CAST(@rid AS INTEGER)`);
     return best.map((b) => toHit(one.get({ match, tokens: tokens!, rid: b.rid }) as HitRow));

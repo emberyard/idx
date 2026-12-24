@@ -62,6 +62,8 @@ function useOutsideChats(path: string | null, on: boolean): { items: AllChatItem
 
 const NO_ENTRIES: readonly ArchiveEntry[] = [];
 
+const canPick = (c: AllChatItem): boolean => !c.archived?.viaProject;
+
 /** What the page showed when it was last left, per window: coming back (without new words or a filter) shows the same. */
 interface Kept { scope: string; query: string; filter: AllChatsFilter; activeId: string | null }
 const keptPages = new WeakMap<IdxStore, Kept>();
@@ -292,8 +294,10 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const pick = useCallback((c: AllChatItem) => setPicked((p) => { const n = new Set(p); if (!n.delete(c.id)) n.add(c.id); return n; }), []);
   // Only what is on screen is ever restored: a pick the words no longer show is not counted.
   const picking = filter === 'archived';
-  const chosen = picking ? list.filter((c) => picked.has(c.id)) : [];
-  const allPicked = list.length > 0 && chosen.length === list.length;
+  // ticket 1973: a chat that is out of sight only because its project is archived is restored one at a time: it brings the whole project back.
+  const pickable = picking ? list.filter(canPick) : [];
+  const chosen = pickable.filter((c) => picked.has(c.id));
+  const allPicked = pickable.length > 0 && chosen.length === pickable.length;
 
   const open = useCallback((idx: number) => {
     const line = lines[idx];
@@ -353,9 +357,9 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
       </div>
       {saved ? null : index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>
         : outsideOn && (outside.loading && outside.items.length === 0) ? <p role="status" className="type-caption text-muted-foreground">{C.outsideLoading}</p> : null}
-      {picking && list.length > 0 ? (
+      {pickable.length > 0 ? (
         <div className="flex items-center gap-3 px-3" data-testid="all-chats-bulk">
-          <label className="flex items-center gap-1.5 type-meta text-muted-foreground"><Check checked={allPicked} aria-label={C.selectAll} onChange={() => setPicked(allPicked ? new Set() : new Set(list.map((c) => c.id)))} />{C.selectAll}</label>
+          <label className="flex items-center gap-1.5 type-meta text-muted-foreground"><Check checked={allPicked} aria-label={C.selectAll} onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((c) => c.id)))} />{C.selectAll}</label>
           {chosen.length > 0 ? <Button size="sm" variant="secondary" disabled={restoring} onClick={() => void restore(chosen)}>{C.restoreSelected(chosen.length)}</Button> : null}
         </div>
       ) : null}
@@ -379,7 +383,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
                 <Truncate text={l.title} className="type-ui font-medium text-foreground" />
                 <span className="shrink-0 type-meta text-muted-foreground">{C.groupCount(l.count)}</span>
               </div>
-            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} showProject={scopeId === null && !noProject} onRestore={restoreOne} restoring={restoring} picked={picking ? picked.has(l.c.id) : null} onPick={pick} />} />
+            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} showProject={scopeId === null && !noProject} onRestore={restoreOne} restoring={restoring} picked={picking && canPick(l.c) ? picked.has(l.c.id) : null} onPick={pick} />} />
         )}
         <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>
