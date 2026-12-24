@@ -20,6 +20,7 @@ import { Button, Tooltip } from '../ui';
 import { Truncate, useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
 import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
+import { hasTyped, typedId } from '../store/typedDrafts';
 import { CardFrame, FrameHead, RiskChipView, RiskLabel } from './CardFrame';
 import { judgeContextOf, riskHint, riskReason, riskTier } from './riskWord';
 import { setCardUndoVisible } from './PendingAllowWatch';
@@ -68,7 +69,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const flow = useAnswerFlow(permission);
   const { tier, state } = flow;
   const sectionRef = useRef<HTMLElement>(null);
-  const [reason, setReason] = useState(false);
+  const [reason, setReason] = useState(() => hasTyped(typedId.why(permission.id)));
   const [showAll, setShowAll] = useState(false);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const armed = useArmed(permission.id);
@@ -227,7 +228,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           </div>
           {showAll ? reasonLine : null}
           {reason ? (
-            <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
+            <ReasonBox draftId={typedId.why(permission.id)} label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
               onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
           ) : null}
         </div>
@@ -248,7 +249,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           {flow.error && state === 'failed' ? <p data-testid="approval-error" role="alert" className="mt-2 text-right text-sm text-error-foreground">{flow.error}</p> : null}
           {flow.note ? <p data-testid="approval-note" role="status" className="mt-2 text-right text-sm text-muted-foreground">{flow.note}</p> : null}
           {reason ? (
-            <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
+            <ReasonBox draftId={typedId.why(permission.id)} label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
               onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
           ) : null}
           {variant === 'full' ? <StoppedNote sessionId={permission.sessionId} /> : null}

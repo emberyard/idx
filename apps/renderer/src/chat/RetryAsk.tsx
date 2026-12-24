@@ -53,7 +53,7 @@ export function retryCheck(client: HostClient, store: IdxStore, sessionId: strin
       });
       useRetryAsk.setState({ ask: null });
       if (choice !== 'back') return choice === 'as-is';
-      const paths = plan.files.map((f) => f.path);
+      const paths = ownFiles(plan).map((f) => f.path);
       const r = await client.call('session.snapshotRestore', { sessionId, messageId, paths });
       if (r.files > 0) markUndone(sessionId, messageId, { files: r.files, undoId: r.undoId });
       // A file changed between the look and the write: say so and send nothing.
@@ -67,15 +67,19 @@ export function retryCheck(client: HostClient, store: IdxStore, sessionId: strin
   };
 }
 
-/** The question itself, one per window. Every file is named; putting back is offered only when all of them can be. */
+/** ticket 1968: only what the reply's own edit tools wrote is put back. The rest may be the person's own work. */
+const ownFiles = (plan: SnapshotPlan) => plan.files.filter((f) => !f.unsure);
+
+/** The question itself, one per window. Every file is named; putting back is offered only when all of the reply's own can be. */
 export function RetryAsk() {
   const ask = useRetryAsk((s) => s.ask);
   const cancel = useRef<HTMLButtonElement>(null);
   if (!ask) return null;
   const { plan, root, done } = ask;
-  const canPutBack = plan.available && plan.files.length > 0 && plan.skipped.length === 0 && plan.files.every((f) => f.status === 'ready');
+  const own = ownFiles(plan);
+  const canPutBack = plan.available && own.length > 0 && plan.skipped.length === 0 && own.every((f) => f.status === 'ready');
   const rows = [
-    ...plan.files.map((f) => ({ path: f.path, reason: changedReason(f) ?? (f.unsure ? SNAPSHOTS.copy.unsure : null) })),
+    ...plan.files.map((f) => ({ path: f.path, reason: f.unsure ? C.left : changedReason(f) })),
     ...plan.skipped.map((path) => ({ path, reason: C.notSaved as string | null })),
   ];
   return (
@@ -88,7 +92,7 @@ export function RetryAsk() {
           </li>
         ))}
       </ul>
-      {canPutBack ? null : <p role="status" className="mt-2 px-4 text-sm text-muted-foreground">{plan.available ? C.blocked : plan.reason}</p>}
+      {canPutBack ? null : <p role="status" className="mt-2 px-4 text-sm text-muted-foreground">{!plan.available ? plan.reason : own.length === 0 && plan.files.length > 0 ? C.noneOwn : C.blocked}</p>}
       <DialogFooter>
         <Button ref={cancel} variant="quiet" onClick={() => done(null)}>{C.cancel}</Button>
         <Button variant="secondary" onClick={() => done('as-is')}>{C.asIs}</Button>

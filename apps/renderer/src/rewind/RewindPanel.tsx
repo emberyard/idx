@@ -163,6 +163,12 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
             <Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button>
           </div>
         </div>
+      ) : !options.some((o) => o.reason === null) ? (
+        // ticket 1972: nothing to restore here: the reason once, then only what works (below).
+        <>
+          <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{[...new Set(unavailable)].join(' ')}</p>
+          <div className="flex justify-end"><Button size="sm" variant="secondary" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button></div>
+        </>
       ) : (
         <>
           <div ref={group}>

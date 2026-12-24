@@ -8,6 +8,10 @@ export const WORKTREE_TASK = {
   labId: 'chats.worktree-per-task',
   /** Copies live under the data folder, never inside the project. */
   folder: 'chat-copies',
+  /** ticket 1968: what git does not hold is moved here before a copy is removed. */
+  keepFolder: 'copy-keep',
+  /** Installs and caches a command rebuilds: the only ignored folders not kept. */
+  rebuiltNames: ['node_modules', '.next', '.turbo'] as readonly string[],
   branchPrefix: 'idx/',
   /** Characters of the session id kept in the branch name. */
   branchSlugChars: 12,
@@ -18,7 +22,7 @@ export const WORKTREE_TASK = {
   /** ticket 1867: an empty index.lock in a copy older than this, with no git process there, is left over from a cut-off git. */
   staleLockMs: 60 * 60_000,
   gitTimeoutMs: 8_000,
-  maxBufferBytes: 1_000_000,
+  maxBufferBytes: 16_000_000,
   /** Undo after removing a copy. */
   undoMs: 10 * 60 * 1000,
   /** The setup command is one line. */
@@ -53,6 +57,8 @@ export const WORKTREE_TASK = {
     dirty: (files: string[]) => `Unsaved changes in ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''} would be overwritten. Save or set them aside first. Nothing was changed.`,
     conflict: (files: string[]) => `These files conflict: ${files.slice(0, 8).join(', ')}${files.length > 8 ? ` and ${files.length - 8} more` : ''}. Nothing was changed.`,
     failed: 'Could not bring the changes in. Nothing was changed.',
+    badName: (path: string) => `${path} cannot be applied under that name. Nothing was changed.`,
+    partly: 'Only some changes were applied. The copy is kept.',
     done: (n: number, branch: string) => (n === 0 ? `Nothing new in ${branch}.` : n === 1 ? `Brought in 1 file from ${branch}.` : `Brought in ${n} files from ${branch}.`),
     alreadyIn: (branch: string) => `${branch} is already in this folder.`,
   },
@@ -65,7 +71,7 @@ export const WORKTREE_TASK = {
     setupReset: 'Reset',
     remove: 'Remove this copy',
     removeTitle: 'Remove this copy',
-    removeHelp: 'Your changes are saved first. You can undo for 10 minutes.',
+    removeHelp: 'Your changes are saved first, ignored files too. You can undo for 10 minutes.',
     removeConfirm: 'Remove copy',
     cancel: 'Cancel',
     working: 'A chat in this copy is working or waiting on you, so it stays.',
@@ -80,6 +86,8 @@ export const WORKTREE_TASK = {
     halfMade: 'The copy was only half made.',
     off: 'Copies are off in Settings.',
     saveFailed: 'Could not save the work in this copy, so it was not removed.',
+    keepFailed: 'Could not keep the ignored files, so the copy stays.',
+    ownGit: (folder: string) => `${folder} has its own git folder, so the copy stays.`,
     ahead: (n: number) => `${n} ahead`,
     behind: (n: number) => `${n} behind`,
     dirty: 'unsaved',

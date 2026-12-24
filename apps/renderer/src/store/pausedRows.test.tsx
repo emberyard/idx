@@ -6,6 +6,7 @@ import { queuedCount } from '../composer/stopState';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { draftMemory } from './restoreMemory';
 
 /** ticket 1878: a message the agent never read stays in the chat, paused, with its actions; the box is left alone. */
 const paused = (id: string, text: string, ts: number) => makeMessage({
@@ -55,7 +56,7 @@ describe('a paused message', () => {
     const { host, user, store } = open();
     expect(store.getState().composerPut).toBeNull();
     await user.click(screen.getAllByTestId('paused-edit')[0]!);
-    await waitFor(() => expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'first words' }));
+    await waitFor(() => expect(draftMemory.get('s1')?.text).toBe('first words'));
     await act(async () => { await user.click(screen.getByTestId('paused-remove')); });
     expect(host.calls.filter((c) => c.method === 'session.cancelQueued').map((c) => (c.params as { messageId: string }).messageId)).toEqual(['one', 'two']);
     expect(screen.queryAllByTestId('paused-message')).toHaveLength(0);

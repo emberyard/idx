@@ -6107,6 +6107,8 @@ export const ARCHIVE_PAGE = {
   deletedProject: (name: string) => `${name} · deleted project`,
   chatsKept: 'Its chats are kept. All chats lists them with the archived ones.',
   restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
+  /** ticket 1973: restoring a chat of an archived project. */
+  projectsBack: (names: readonly string[]) => (names.length === 1 ? `The project ${names[0]} came back too.` : `These projects came back too: ${names.join(', ')}.`),
 } as const;
 
 export const LIST_CAPS = {
@@ -6196,6 +6198,8 @@ export const COMPOSER = {
   pastePathsMaxLines: 20,
   /** Attachments per message (images + files + pasted text). */
   maxAttachments: 20,
+  /** ticket 1969: a message handed back would not fit, so its bubble stays. */
+  handBackFull: 'No room for its files. Remove some from the box first.',
   /** Any attached file larger than this is refused (the CLI reads non-image files itself; this guards mistakes). */
   maxFileBytes: 50 * 1024 * 1024,
   maxFileLabel: '50 MB',
@@ -9511,6 +9515,9 @@ export const CLI_READINESS = {
   notInstalledGroup: 'Not installed',
   notInstalledRowHint: (name: string): string => `${name} is not installed. Install…`,
   signedInRetry: 'I signed in, try again',
+  /** ticket 1969: the notice for an agent with no card of its own. */
+  setPath: 'Set path in Settings',
+  tryAgain: 'Try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
     cursorOldBuild: (version: string): string => `Cursor ${version} is an old build. Update it yourself: \`${CURSOR_CLI.updateCommand}\``,
@@ -10647,7 +10654,7 @@ export const LIFECYCLE = {
   closedWindowsMax: 10,
   /** Composer drafts are written to local storage this long after the last keystroke. */
   draftSaveDebounceMs: 400,
-  /** A saved draft or scroll position older than this is dropped at launch. */
+  /** A saved scroll position older than this is dropped at launch. Drafts never expire. */
   restoreMaxAgeMs: 30 * 24 * 60 * 60 * 1000,
   /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
   draftKeyPrefix: 'idx.draft.',
@@ -11472,6 +11479,9 @@ export const SEARCH = {
   perChatLimit: 500,
   /** ticket 1941: with no index, the message scan of a `perChat` search reads at most this many matching messages. */
   perChatScanRows: 5000,
+  /** ticket 1969: a hit in a chat another window shows: how often that window is asked to go to it, and for how long. */
+  revealRetryMs: 400,
+  revealWaitMs: 10_000,
   /** Characters of context kept on each side of the match in a hit's snippet. */
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */
@@ -12430,7 +12440,7 @@ export const LIMIT_CARD = {
    * - freshMs: only a limit notice written this recently arms a continue (an old notice read back from history never does).
    * - tailRows: how many of the chat's last rows are read to find a prompt the CLI refused before answering.
    */
-  resume: { autoKey: 'limitAutoContinue', maxPending: 50, maxAheadMs: 8 * 24 * 3_600_000, graceMs: 60_000, checkMs: 30_000, maxOverdueMs: LIMIT_RESUME_OVERDUE_HOURS * 3_600_000, maxTries: LIMIT_RESUME_TRIES, freshMs: 10 * 60_000, tailRows: 12 },
+  resume: { autoKey: 'limitAutoContinue', maxPending: 50, maxAheadMs: 8 * 24 * 3_600_000, graceMs: 60_000, checkMs: 30_000, maxOverdueMs: LIMIT_RESUME_OVERDUE_HOURS * 3_600_000, maxTries: LIMIT_RESUME_TRIES, freshMs: 10 * 60_000, tailRows: 12, perCheck: 3 },
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
@@ -12456,12 +12466,13 @@ export const LIMIT_CARD = {
       moved: 'this chat moved to another account',
       // Ticket 1384
       agentGone: 'its agent is not installed on this Mac now',
+      metered: 'this account bills per use',
     },
     stoppedLine: (reason: string) => `Did not continue: ${reason}.`,
     setting: {
       label: 'Continue chats when a usage limit resets',
       help: 'Sends Continue once at the reset, even after a restart.',
-      more: `Chats in Run without asking or Auto wait and continue too, on their own account. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
+      more: `Chats in Run without asking or Auto wait and continue too, on their own account. A chat waiting for an approval never continues by itself, nor one billed per use. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
     },
   },
 } as const;
@@ -12820,6 +12831,7 @@ export const REWIND = {
     noFiles: 'No files needed restoring.',
     geminiUnavailable: 'Gemini checkpoints are not available in chat view; open in terminal and use /restore.',
     grokUnavailable: 'Grok keeps no checkpoints IDX can rewind to yet.',
+    cannot: (agent: string) => `${agent} cannot go back in a conversation.`,
     continueInTerminal: 'Continue in terminal',
     /** IDX-1269: the app's way back for an agent that cannot rewind a conversation: a new chat on the same agent from before this message. */
     restartHere: 'Start a new chat from here',
