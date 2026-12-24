@@ -77,15 +77,15 @@ beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoT
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('ticket 1600: five flat tabs', () => {
-  it('Overview, Work, Outputs, Usage, Context, Tools in a tablist; Overview opens first; one panel at a time; arrow keys move along the tabs', async () => {
+  it('Overview, Helpers, Context, Usage, Tools in a tablist; Overview opens first; one panel at a time; arrow keys move along the tabs', async () => {
     resetInfoTab();
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     const list = screen.getByRole('tablist', { name: 'Details sections' });
-    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
-    await openTab(user, 'Work');
-    screen.getByRole('tab', { name: 'Work' }).focus();
+    await openTab(user, 'Helpers');
+    screen.getByRole('tab', { name: 'Helpers' }).focus();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Outputs' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('data-info-tabpanel', 'outputs');
@@ -103,10 +103,10 @@ describe('ticket 1600: five flat tabs', () => {
   it('no fold is rendered inside a fold in any tab (the column has none), and a list has at most one "Show all (N)" link', async () => {
     const rows = [row(1, 'working', { doing: 'Running tests', model: 'model-x' }), row(2, 'done', { result: { outcome: 'done', text: 't', filesChanged: 2, finishedAt: NOW, folder: '/Users/someone/wt/two', files: [{ path: 'docs/a.md', status: 'added' }] } })];
     const { user, container } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(rows), state: base() });
-    for (const name of ['Work', 'Outputs', 'Usage', 'Context', 'Tools']) {
+    for (const name of ['Helpers', 'Context', 'Usage', 'Tools']) {
       await openTab(user, name);
-      if (name === 'Work') await waitFor(() => expect(document.querySelector('[data-helper-jobs-toggle]')).not.toBeNull());
-      if (name === 'Work') fireEvent.click(document.querySelector('[data-helper-jobs-toggle]')!);
+      if (name === 'Helpers') await waitFor(() => expect(document.querySelector('[data-helper-jobs-toggle]')).not.toBeNull());
+      if (name === 'Helpers') fireEvent.click(document.querySelector('[data-helper-jobs-toggle]')!);
       if (name === 'Context') await screen.findByText('Memory and instructions');
       expect(nestedFolds(container), name).toBe(0);
       expect(container.querySelectorAll('[data-kit="fold"]'), name).toHaveLength(0);
@@ -301,7 +301,7 @@ describe('ticket 1600: the person places the tabs', () => {
     expect(names()).toEqual(['Outputs', 'Overview', 'Work', 'Usage', 'Context', 'Tools']);
     expect(usePrefs.getState().infoTabOrder).toEqual(['outputs', 'overview', 'work', 'usage', 'context', 'tools']);
     for (let i = 0; i < 2; i++) { fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' })); await user.click(await menuItem('Move right')); }
-    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(names()).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(usePrefs.getState().infoTabOrder).toEqual([]);
     expect(isDefaultInfoTabs(usePrefs.getState())).toBe(true);
   });
@@ -314,7 +314,7 @@ describe('ticket 1600: the person places the tabs', () => {
     expect(usePrefs.getState().infoTabHidden).toEqual(['context']);
     await user.click(screen.getByRole('button', { name: 'Show hidden tabs (1)' }));
     await user.click(await menuItem('Show Context'));
-    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(names()).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(usePrefs.getState().infoTabHidden).toEqual([]);
     expect(screen.queryByRole('button', { name: /Show hidden tabs/ })).toBeNull();
     fireEvent.contextMenu(screen.getByRole('tab', { name: 'Overview' }));
@@ -322,17 +322,17 @@ describe('ticket 1600: the person places the tabs', () => {
     expect(screen.queryByRole('menuitem', { name: 'Move left' })).toBeNull();
   });
 
-  it('Work cannot be hidden while something in it needs you', async () => {
+  it('Helpers cannot be hidden while something in it needs you', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host([row(1, 'needs_you')]), state: base() });
     await waitFor(() => expect(document.querySelector(`[data-roster-row="${U(1)}"]`)).not.toBeNull());
-    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Work' }));
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Helpers' }));
     // The menu rule: a row that cannot work here is left out, not dimmed.
     await screen.findByRole('menuitem', { name: 'Move right' });
     expect(screen.queryByRole('menuitem', { name: 'Hide this tab' })).toBeNull();
     await user.keyboard('{Escape}');
     // A stored hidden Work still shows while it needs you.
     usePrefs.getState().update({ infoTabHidden: ['work'] });
-    expect(await screen.findByRole('tab', { name: 'Work' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Helpers' })).toBeInTheDocument();
   });
 
   it('Reset (Settings > Chats) puts the order and the hidden tabs back', () => {
