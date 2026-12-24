@@ -140,6 +140,8 @@ export function DetailsColumn({ views, alone = false }: { views: Partial<Record<
 export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, ReactNode>>; group?: PaneGroup }) {
   const frontTab = useIdx((s) => s.rightPanel.tab);
   const frontOpen = useIdx((s) => s.rightPanel.open);
+  // Every ask writes a new object, also one for the pane already named (ticket 1930: Changes, Reports and Opened all name Files).
+  const frontAsk = useIdx((s) => s.rightPanel);
   const passive = !!group && !group.focused;
   const maximized = useIdx((s) => s.panelMaximized) && !group;
   const projectId = useIdx((s) => s.activeProjectId);
@@ -166,7 +168,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
     const l = usePaneStore.getState().get(paneOwner);
     const next = openPane(l, tab, ASK_INTO_TABS, was?.tab);
     if (next !== l) usePaneStore.getState().set(paneOwner, next);
-  }, [open, tab, paneOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [frontAsk, open, tab, paneOwner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const size = useAreaSize(area);
