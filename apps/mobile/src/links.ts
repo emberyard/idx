@@ -1,9 +1,8 @@
 import { Linking } from 'react-native';
 import { pairTargetFromTyped, parsePairingUrl, type PairTarget } from '@idx/phone-core';
 import { compareVersions } from '@idx/protocol/config-compat';
-import type { Attention } from '@idx/protocol/schemas';
 import { APP_VERSION } from './appInfo';
-import { go, useApp, type Route } from './store';
+import { go, type Route } from './store';
 
 /**
  * A link that should open the pairing screen.
@@ -52,58 +51,6 @@ export function applyLink(raw: string): boolean {
   if (!route) return false;
   go(route);
   return true;
-}
-
-/** The one chat that is waiting, when there is exactly one. */
-export function singleWaitingId(attention: readonly Pick<Attention, 'kind' | 'sessionId'>[]): string | null {
-  const ids = [...new Set(attention.filter((a) => a.kind === 'permission').map((a) => a.sessionId))];
-  return ids.length === 1 ? ids[0]! : null;
-}
-
-/** Set when the reader pops back to the Inbox, so the same chat is not pushed again until the next foreground. */
-let skipAutoId: string | null = null;
-
-export function noteLeftChat(id: string): void {
-  skipAutoId = id;
-}
-
-export function clearAutoSkip(): void {
-  skipAutoId = null;
-}
-
-/**
- * IDX-1185 PH-06: on launch or foreground, one waiting request opens that chat (`listsAreFresh` says when).
- * Back from that chat stays on the Inbox until the app is foregrounded again.
- */
-export function openSingleWait(answering?: (id: string) => boolean): boolean {
-  const id = singleWaitingId(useApp.getState().attention);
-  if (!id || skipAutoId === id || answering?.(id)) return false;
-  if (useApp.getState().route.name !== 'inbox') return false;
-  go({ name: 'chat', id });
-  return true;
-}
-
-/** How long after a launch or a return the fresh lists may still open a chat. Later than this the person is already reading the Inbox. */
-const JUMP_WITHIN_MS = 3000;
-/** When the app last came to the front, until the lists have been looked at once. */
-let cameAt: number | null = null;
-export function cameToFront(now: number = Date.now()): void { cameAt = now; }
-/**
- * Ticket 1899: the lists on screen are true as of `at`. The first ones newer than the launch or return may open the one waiting chat; a
- * saved list never does (it may be a request already answered on the Mac), nor one this phone is `answering` just now. Once per launch or return.
- */
-export function listsAreFresh(at: number, answering?: (id: string) => boolean, now: number = Date.now()): boolean {
-  if (cameAt === null || at < cameAt) return false;
-  const inTime = now - cameAt <= JUMP_WITHIN_MS;
-  cameAt = null;
-  return inTime && useApp.getState().inboxQuery === '' && openSingleWait(answering);
-}
-
-/** Keep a row whose title matches the Inbox search. An empty query keeps every row. */
-export function narrowInbox<T extends { session: { title?: string | null } }>(rows: readonly T[], q: string): T[] {
-  const needle = q.trim().toLowerCase();
-  if (!needle) return [...rows];
-  return rows.filter((r) => (r.session.title ?? '').toLowerCase().includes(needle));
 }
 
 /** Which update screen: a Mac older than this app is the Mac's update, even if the protocol verdict says otherwise. */

@@ -4,8 +4,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
-import { largeOptions, projectsOptions, workOptions } from './nav';
-import { ProjectsScreen } from './screens/Projects';
+import { largeOptions, chatsOptions, workOptions } from './nav';
+import { ChatsScreen } from './screens/Chats';
 import { WorkScreen } from './screens/Work';
 import { useTheme } from './theme';
 
@@ -114,5 +114,5 @@ export const WORK_SCENES: Record<string, Scene> = {
   'inbox-cached': { data: queue, net: 'offline', screen: work(queue) },
   'inbox-unpaired': { data: queue, net: 'unpaired', screen: work(queue) },
   project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><WorkScreen conn={conn} projectId="p" /></Under> },
-  projects: { data: queue, screen: () => <Under options={projectsOptions()} pushed><ProjectsScreen conn={conn} /></Under> },
+  chats: { data: queue, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },
 };
