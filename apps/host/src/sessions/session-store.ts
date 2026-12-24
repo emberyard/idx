@@ -51,10 +51,10 @@ const parseHandoff = (raw: string | null | undefined): StoredHandoff | undefined
 const parseRestartInterrupt = (raw: string | null | undefined): Session['restartInterrupt'] => {
   if (!raw) return undefined;
   try {
-    const r = JSON.parse(raw) as { at?: unknown; was?: unknown; last?: unknown; held?: unknown };
+    const r = JSON.parse(raw) as { at?: unknown; was?: unknown; last?: unknown; held?: unknown; endless?: unknown };
     if (typeof r.at !== 'number' || (r.was !== 'working' && r.was !== 'waiting')) return undefined;
     const held = typeof r.held === 'string' && Object.hasOwn(RESTART_RESUME.copy.held, r.held) ? (r.held as RestartHeld) : undefined;
-    return { at: r.at, was: r.was, ...(typeof r.last === 'number' ? { last: r.last } : {}), ...(held ? { held } : {}) };
+    return { at: r.at, was: r.was, ...(typeof r.last === 'number' ? { last: r.last } : {}), ...(held ? { held } : {}), ...(r.endless === true ? { endless: true as const } : {}) };
   } catch {
     return undefined;
   }

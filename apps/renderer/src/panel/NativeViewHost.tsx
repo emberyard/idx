@@ -13,7 +13,8 @@ interface PlacedPart { src: string; left: number; top: number; width: number; he
 function anyCandidate(host: Element): boolean {
   if (useOverlayStore.getState().areas.size > 0) return true;
   const doc = host.ownerDocument;
-  for (const el of doc.body.children) if (!el.contains(host) && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') return true;
+  // The transcript's scroll probe lives on <body> for as long as a chat is open and covers nothing: counting it kept a frame loop running.
+  for (const el of doc.body.children) if (!el.contains(host) && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE' && !el.hasAttribute('data-pin-probe')) return true;
   return doc.querySelector('[data-toast-region] > *') !== null;
 }
 

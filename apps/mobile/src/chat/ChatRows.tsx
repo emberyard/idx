@@ -3,6 +3,7 @@ import { Image, Share, StyleSheet, View } from 'react-native';
 import { commentRef, rpcReason, stepTitleNow, type ChatRow, type OutgoingMessage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_CHAT_V2, PHONE_REMOTE, SENDING, UNITS } from '@idx/protocol/config';
@@ -49,7 +50,7 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
 type UserItem = Extract<ThreadItem, { kind: 'user' }>;
 /** What the buttons under a paused message do. One object that never changes, so a row is not drawn again because of it. */
 export interface PausedActions { resume: (keys: readonly string[]) => void; edit: (item: UserItem) => void; remove: (key: string) => void }
-export const PausedCtx = createContext<{ on: PausedActions; off: boolean; keys: readonly string[] } | null>(null);
+export const PausedCtx = createContext<{ on: PausedActions; off: boolean; keys: readonly string[]; /** The Mac sends a paused message's pictures itself. */ pictures: boolean } | null>(null);
 
 /**
  * One row of the thread. Drawn again only when its row object changes (`chatRows` keeps the object of a row that did not). `fresh`: it arrived while the
@@ -138,10 +139,10 @@ function PausedRow({ item }: { item: UserItem }) {
     <View testID={`paused-${item.key}`} style={st.user}>
       <UserRow item={item} />
       <T style={[TYPE.meta, { color: c['ink-3'] }]}>{item.paused?.resumeAt !== undefined ? P.sendsAt(limitWhenLabel(item.paused.resumeAt)) : P.label}</T>
-      {pictures ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{P.picturesOnMac}</T> : null}
+      {pictures && !ctx?.pictures ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{P.picturesOnMac}</T> : null}
       <View style={st.actions}>
-        {pictures ? null : <TextButton inline label={P.resume} disabled={off} onPress={() => ctx?.on.resume([item.key])} testID={`paused-resume-${item.key}`} />}
-        {!pictures && keys.length > 1 && keys.at(-1) === item.key ? <TextButton inline label={P.resumeAll} disabled={off} onPress={() => ctx?.on.resume(keys)} testID="paused-resume-all" /> : null}
+        {pictures && !ctx?.pictures ? null : <TextButton inline label={P.resume} disabled={off} onPress={() => ctx?.on.resume([item.key])} testID={`paused-resume-${item.key}`} />}
+        {(!pictures || ctx?.pictures) && keys.length > 1 && keys.at(-1) === item.key ? <TextButton inline label={P.resumeAll} disabled={off} onPress={() => ctx?.on.resume(keys)} testID="paused-resume-all" /> : null}
         {pictures ? null : <TextButton inline label={P.edit} disabled={off} onPress={() => ctx?.on.edit(item)} testID={`paused-edit-${item.key}`} />}
         <TextButton inline label={P.remove} disabled={off} onPress={() => ctx?.on.remove(item.key)} testID={`paused-remove-${item.key}`} />
       </View>
@@ -174,7 +175,7 @@ export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: rea
 /**
  * Ticket 1899: a message on its way, in its bubble from the frame Send was pressed. Under it nothing while it goes fast; "Sending" when it takes
  * longer; its wait while the Mac is away; and a send the Mac refused with its reason, Retry and Edit. A waiting one whose try was cut (`triedAt`)
- * may be on the Mac already, so it is not offered back.
+ * may be on the Mac already: it can be removed, with that said, but not edited. A held one (ticket 1920) has Send, Edit and Remove.
  */
 export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdit, onRemove }: { m: OutgoingMessage; online: boolean; onRetry: (id: string) => void; onEdit: (id: string) => void; onRemove: (id: string) => void }) {
   const { c } = useTheme();
@@ -190,8 +191,9 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
         <View style={st.user} testID="outgoing-failed" accessibilityRole="alert">
           <View style={st.actions}>
             <T style={[TYPE.meta, { color: c['danger-text'] }]}>{W.notSent}</T>
-            <TextButton inline label={W.retry} onPress={() => onRetry(m.clientId)} testID="outgoing-retry" />
+            <TextButton inline label={m.held ? PHONE_CONNECTION.sending.copy.send : W.retry} onPress={() => onRetry(m.clientId)} testID="outgoing-retry" />
             <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" />
+            <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" />
           </View>
           {m.error ? <T style={[TYPE.meta, st.reason, { color: c['ink-2'] }]} testID="outgoing-reason">{rpcReason(m.error).text}</T> : null}
         </View>
@@ -200,7 +202,8 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
           <View style={st.actions} testID="outgoing-waiting">
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{W.waiting}</T>
             {ours ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
-            {ours ? <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" /> : null}
+            <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" />
+            {ours ? null : <T style={[TYPE.meta, st.reason, { color: c['ink-3'] }]}>{PHONE_CONNECTION.sending.copy.mayBeOnMac}</T>}
           </View>
         ) : null}
     </View>

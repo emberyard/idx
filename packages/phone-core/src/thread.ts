@@ -113,6 +113,12 @@ export function continuePieceKey(items: readonly ThreadItem[], ready: boolean): 
   return null;
 }
 
+/**
+ * The chat itself: what a helper (sub-agent) said and did is not the main chat's words (ticket 1920). Each helper stands in the thread as
+ * the step that started it, with its state and result.
+ */
+export const mainRows = <M extends Pick<Message, 'parentToolUseId'>>(messages: readonly M[]): M[] => messages.filter((m) => m.parentToolUseId === undefined);
+
 /** The rows a virtualised thread paints. Tool-result messages are skipped (they live on the step). */
 const userRow = new WeakMap<Message, ThreadItem>();
 const agentRow = new WeakMap<Message, { sig: string; item: ThreadItem }>();

@@ -138,6 +138,8 @@ export const PHONE_V2 = {
       /** A day count that is not one of the chips above. */
       days: (n: number) => `${n} days`,
       scope: 'Chats and projects match by name. Messages match by their text.',
+      /** Ticket 1920: what a hit is, when it is not a line of a chat on the list. */
+      hitKind: { memory: 'Memory note', output: 'File', archived: 'Archived chat', past: 'Older chat · open on the Mac' },
       indexOff: 'Message search is off on the Mac (Settings ▸ Data and about). Chats and projects still work.',
       indexBuilding: 'The Mac is still building its message index. Message results may be incomplete.',
       failed: 'Message search did not answer. Chats and projects still work.',

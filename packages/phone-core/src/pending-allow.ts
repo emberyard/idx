@@ -172,6 +172,8 @@ export interface AnswerQueue {
   dropAll(): void;
   /** Kept because the Mac could not be reached, and certainly not sent yet. */
   list(): readonly HeldAnswer[];
+  /** An answer under this key is on its way, or kept. */
+  has(key: string): boolean;
   /** Something for this chat is on its way, or kept. */
   answering(chatId: string): boolean;
   /** Every chat with something on its way, or kept. */
@@ -183,8 +185,8 @@ const NO_REPLY = { everyMs: 1000, tries: 3 } as const;
 
 /**
  * Ticket 1899: answers on their way to the Mac. The Mac resolves a request once and refuses every later answer to the same id, so repeating
- * a try can never answer twice, and an answer to a request that is no longer waiting does nothing. In memory only: if iOS ends the app
- * while the Mac is away, nothing is sent later and the request still waits.
+ * a try can never answer twice, and an answer to a request that is no longer waiting does nothing. The queue itself is in memory; the app
+ * writes its answers down and puts them back after a restart (ticket 1920).
  */
 export function createAnswerQueue(o: { online: () => boolean; changed?: () => void }): AnswerQueue {
   interface Row { item: HeldAnswer; tries: number; busy: boolean; unsure: boolean; timer: ReturnType<typeof setTimeout> | null }
@@ -249,6 +251,7 @@ export function createAnswerQueue(o: { online: () => boolean; changed?: () => vo
       took.clear();
       changed();
     },
+    has: (key) => open.has(key),
     list: () => [...open.values()].filter((row) => !row.busy && !row.unsure).map((row) => row.item),
     answering: (chatId) => [...open.values()].some((row) => row.item.chatId === chatId),
     chats: () => [...open.values()].map((row) => row.item.chatId),

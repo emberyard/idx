@@ -14,6 +14,12 @@ export const SCHEDULES = {
   graceMs: 2 * MIN,
   /** A chat is still idle for a moment after the first message. Do not call the run finished before this. */
   settleMs: 8_000,
+  /** A run cut off by a restart is given this long to be carried on before it is recorded as cut off. */
+  cutOffWaitMs: 2 * MIN,
+  /** Notices raised at launch wait this long, so a window is connected to show them. */
+  noticeHoldMs: 20_000,
+  /** The Mac is kept awake (as Keep awake allows) when a run is due within this long. */
+  awakeAheadMs: 10 * MIN,
   /** How often the page asks again while it is open. */
   pollMs: 4_000,
   promptMax: 8_000,
@@ -28,13 +34,13 @@ export const SCHEDULES = {
   windows: { fiveHour: 'five_hour', sevenDay: 'seven_day' },
   copy: {
     title: 'Scheduled',
-    subtitle: 'Runs while this app is open',
+    subtitle: 'Runs while this app is open and the Mac is awake',
     palette: 'Scheduled',
     new: 'New schedule',
     empty: 'No schedules yet',
     loadFailed: "Schedules didn't load",
     tryAgain: 'Try again',
-    emptyHint: 'A schedule runs while this app is open. A missed one is caught up once, if you leave that on.',
+    emptyHint: 'A schedule runs while this app is open and the Mac is awake. A missed one is caught up once, if you leave that on.',
     pick: 'Pick a schedule, or make a new one.',
     loading: 'Loading schedules…',
     unavailable: 'Scheduled work is not available.',
@@ -103,6 +109,12 @@ export const SCHEDULES = {
     skippedRunning: 'The previous run is still going, so this one was skipped.',
     stillRunning: 'The previous run is still going.',
     stopped: (n: number) => `Stopped after ${n} minutes.`,
+    youStopped: 'You stopped it.',
+    cutOff: 'Cut off by a restart before it finished.',
+    skippedWaiting: 'The previous run is still waiting for you, so this one was skipped.',
+    didNotRun: (why: string) => `Did not run. ${why}`,
+    /** A phone alert carries the run's name and one of these, never an error's own text. */
+    alerts: { failed: 'Did not run', skipped: 'Skipped', stopped: 'Stopped before it finished', paused: 'Paused near a usage limit' },
     chatFailed: 'The chat failed.',
     chatGone: 'The chat is gone.',
     sameReplaced: 'The earlier chat was gone, so this run started a new one.',

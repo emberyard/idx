@@ -35,7 +35,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
+import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -62,6 +62,7 @@ import { conflict, invalid, notFound } from '../errors.js';
 import { SideQuestions } from './side-questions.js';
 import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
 import type { SideAnswer, SideExchange } from '@idx/protocol/driver';
+import { leanLaunch } from './lean-worker.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName } from '../projects/sandbox.js';
@@ -170,6 +171,9 @@ export interface SessionServiceDeps extends HostDeps {
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
   /** FS-12: the person chose the project folder for this chat after its copy failed (the copy service marks it "in the project folder"). */
   readonly copyInFolder?: ((sessionId: string) => void) | undefined;
+  /** Ticket 1916: this chat's own copy is gone and nobody chose the project folder; `restoreCopy` makes it again from its branch. */
+  readonly copyRemoved?: ((sessionId: string) => boolean) | undefined;
+  readonly restoreCopy?: ((sessionId: string) => Promise<void>) | undefined;
   readonly prepareCopy?: ((session: Session, opts?: string | { fromDir?: string; ownCopy?: boolean; shareFrom?: string }) => Promise<void>) | undefined;
   /** Saved per project. `undefined` means the person has not chosen (today's default). */
   readonly copyChoice?: ((projectId: string) => boolean | undefined) | undefined;
@@ -196,6 +200,8 @@ export interface SessionServiceDeps extends HostDeps {
     statusChanged(sessionId: string, status: SessionStatus): void;
     /** True when this chat was started as a worker. After a restart the in-memory mark is gone, so a later launch asks this. */
     isChild?(sessionId: string): boolean;
+    /** The person stopped or archived this chat: its queued workers are cancelled. */
+    cancelQueued?(sessionId: string): void;
   } | undefined;
   /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
   readonly memory?: { schedule(sessionId: string): void } | undefined;
@@ -905,7 +911,7 @@ export class SessionService {
       sdkChanged: (sessionId) => {
         this.restart.noteLive(sessionId, this.jobs.snapshot()
           .filter((j) => j.sessionId === sessionId && j.kind === 'sdk' && j.proven)
-          .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt })));
+          .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt, ...(j.endless && !j.helper ? { endless: true as const } : {}) })));
       },
       adopted: (sessionId, task, state) => { this.restart.noteAdopted(sessionId, task, state); },
       isLive: (id) => this.isLive(id),
@@ -1137,7 +1143,7 @@ export class SessionService {
    */
   private copyBlocked(session: Session): boolean {
     if (this.copyFolderChosen.has(session.id)) return false;
-    if (this.copyPending.has(session.id)) return true;
+    if (this.copyPending.has(session.id) || this.deps.copyRemoved?.(session.id)) return true;
     return session.status === 'error' && classifyStartFailure(session.lastError ?? '') === 'no-copy' && !this.deps.copyWorkspace?.(session.id);
   }
 
@@ -1145,12 +1151,25 @@ export class SessionService {
   private async copyGate(session: Session): Promise<void> {
     if (!this.copyBlocked(session)) return;
     try {
-      await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
+      if (this.deps.copyRemoved?.(session.id)) await this.deps.restoreCopy?.(session.id);
+      else await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
       this.copyPending.delete(session.id);
     } catch (err) {
       this.deps.log('per-chat copy was not made (retry)', err);
       if (!this.copyPending.has(session.id)) this.copyPending.set(session.id, { ownCopy: true });
       throw conflict(copyFailureMessage(err));
+    }
+  }
+
+  /** Ticket 1916: before a message runs in a chat whose copy was removed. A CLI still running from the old folder is stopped first. */
+  private async bringCopyBack(session: Session): Promise<void> {
+    if (this.live.has(session.id)) await this.stop(session.id);
+    try {
+      await this.copyGate(session);
+    } catch (err) {
+      // The chat's failed start offers "Start in the project folder instead".
+      this.apply(session.id, { type: 'launchFailed', error: launchError('Start', err) });
+      throw err;
     }
   }
 
@@ -1207,6 +1226,7 @@ export class SessionService {
     // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
     const { lastEventAt } = this.get(id);
     this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
+    this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: its `!` commands end with it
     await this.stop(id);
     this.apply(id, { type: 'archived' });
@@ -1518,6 +1538,11 @@ export class SessionService {
    */
   async send(id: string, input: HostSendInput, opts: { from?: number | undefined; replaces?: readonly string[] | undefined; /** ticket 1889: for the agent only, never shown (put after the text for a CLI that takes no hidden context). */ context?: string | undefined } = {}): Promise<{ messageId: string; saved?: false }> {
     this.get(id);
+    // Ticket 1920: a phone cannot name the Mac's files, so its Resume sends what the paused row itself holds, words and pictures.
+    if (input.via === 'phone' && input.resume === true && input.clientId !== undefined) {
+      const held = this.store.outboxPaused(id).find((e) => e.clientId === input.clientId);
+      if (held) input = { ...input, text: held.text, ...(held.images.length > 0 ? { images: held.images } : {}) };
+    }
     const record = this.personNext.has(id) || input.clientId !== undefined || input.via === 'phone' || opts.replaces !== undefined;
     let ran = false;
     const text = input.bundle?.map((b) => b.text).join('\n\n');
@@ -1542,6 +1567,7 @@ export class SessionService {
     if (byPerson) { if (session.status !== 'working' && session.status !== 'needs_you') this.turnOrigins.set(id, 'person'); else if (this.turnOrigins.get(id) !== 'auto') this.turnOrigins.set(id, 'person'); }
     else this.turnOrigins.set(id, 'auto');
     if (session.archived) throw conflict('Session is archived');
+    if (input.resume === true && input.text.trim() === '' && !input.images?.length) throw conflict(SEND_LATENCY.copy.blank); // its paused row is gone
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
     // IDX-1662: a phone may type into a CLAUDE terminal (below); every other writer stays locked out.
     if (session.handoff) {
@@ -1557,6 +1583,8 @@ export class SessionService {
     if (this.deps.fresh) { try { await this.deps.fresh.beforeSend(id); } catch (err) { this.deps.log(`fresh start check for ${id} failed`, err); } }
     // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
     await this.syncFromStore(id);
+    // Ticket 1916: a CLI still running from a copy that has since been removed is restarted, so the launch below brings the copy back.
+    if (this.deps.copyRemoved?.(id)) await this.bringCopyBack(session);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
     // IDX-1601: a start or resume still running is waited for first. The driver is registered before it is ready, so a second send (a retry, or
@@ -1695,6 +1723,7 @@ export class SessionService {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     if (session.kind === 'shell') throw conflict('This chat is a terminal: type the command there.');
+    await this.copyGate(session); // ticket 1916: never in the project folder because the chat's copy was removed
     const { messageId } = await this.shellRuns.run(id, command);
     this.touch(id);
     this.deps.metrics?.count('shell.run');
@@ -2395,6 +2424,7 @@ export class SessionService {
     const session = this.get(id);
     if (!redirect) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect) this.passing.stop(id); // IDX-1899
+    if (!redirect) this.deps.orchestration?.cancelQueued?.(id);
     if (!redirect && session.status === 'working') {
       this.apply(id, { type: 'stopAsked' });
       // Ticket 1382 (review K-1): the Stop survives a quit/crash before the turn's end is written, so a restart never carries this chat on.
@@ -3341,6 +3371,8 @@ export class SessionService {
    * (a send, the eager resume) joins the attempt that is running.
    */
   resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean } = {}): Promise<Session> {
+    // Ticket 1916: opening a chat never brings a removed copy back; a send, `!`, a terminal or the person's Retry does.
+    if (opts.restart !== true && this.deps.copyRemoved?.(id)) return Promise.resolve(this.get(id));
     const restart = opts.restart === true && this.launching.has(id) && this.store.getSession(id)?.status === 'error';
     const inFlight = this.resuming.get(id);
     if (inFlight && !restart) return inFlight;
@@ -3773,6 +3805,7 @@ export class SessionService {
 
   private async pauseForHandoffBase(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
+    await this.copyGate(session); // ticket 1916: the terminal opens in the chat's own copy, brought back if it was removed
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
     if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex') return this.stopForAcpTerminal(id, session.kind);
     if (session.kind !== 'claude') throw invalid(`Only Claude, Codex, Gemini, Grok, Cursor, Kimi and OpenCode sessions can be opened in a terminal (this one is ${session.kind})`);
@@ -4398,6 +4431,7 @@ export class SessionService {
     if (opts.force) this.returnForStop(id);
     if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
     if (opts.force) this.passing.stop(id); // IDX-1899: Stop chat ends the wait; closing a chat or its window does not
+    if (opts.force) this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
     if (opts.force) this.returnForStop(id); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
@@ -4818,6 +4852,7 @@ export class SessionService {
       const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
       if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
     }
+    if (session.kind === 'claude' && this.isWorkerChat(session.id)) opts.lean = leanLaunch({ cwd: opts.cwd, env: { ...process.env, ...opts.profileEnv }, mcpConfig: opts.mcpConfig, task: session.title });
   }
 
   /** ticket 1887: the running CLI answers; a stopped chat is asked on a throwaway fork launched exactly like a resume, saving nothing. */
