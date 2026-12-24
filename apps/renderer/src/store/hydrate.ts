@@ -31,6 +31,7 @@ import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADI
 import { columnsFromSaved } from './columns';
 import { setTryRuns } from '../compare/tryHide';
 import { startHistoryTrim } from './trimHistory';
+import { cursorOf, waits } from './reduce';
 import { closesOnArchive, isQuickChat, poppedSession, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
@@ -93,6 +94,18 @@ async function loadTryRuns(client: HostClient): Promise<void> {
   })));
 }
 
+type Cursor = NonNullable<History['cursor']>;
+/**
+ * ticket 1917: rows events left in the store that are older than a full newest page (an old task row updated): kept, they would sit above
+ * the page with everything between them missing. Their own page brings them.
+ */
+export function withoutStrays(live: readonly Message[], page: readonly Message[]): readonly Message[] {
+  const floor = cursorOf(page);
+  if (!floor || page.length < HISTORY.pageSize) return live;
+  const listed = new Set(page.map((m) => m.id));
+  return live.filter((m) => listed.has(m.id) || waits(m) || m.ts >= floor.ts);
+}
+
 /** First (newest) history page: bottom-first, `HISTORY.pageSize` messages plus the unresolved permissions. */
 export async function loadMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<void> {
   const set = store.setState;
@@ -104,12 +117,19 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
   try {
     const { messages, pendingPermissions } = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
     flushSessionEvents();
-    set((s) => ({
-      messages: { ...s.messages, [sessionId]: mergePage(messages, s.messages[sessionId] ?? [], queuedBefore) },
-      permissions: { ...s.permissions, [sessionId]: pendingPermissions.filter((p) => !p.resolvedAs) },
-      messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
-      history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false } },
-    }));
+    set((s) => {
+      const held = s.messages[sessionId] ?? [];
+      const floor = cursorOf(messages);
+      // A refresh of a chat scrolled further back keeps its place, as long as the new page still joins what is held.
+      const prior = wasReady ? s.history[sessionId]?.cursor : undefined;
+      const keep = prior && floor && prior.ts < floor.ts && messages.some((m) => held.some((h) => h.id === m.id)) ? prior : undefined;
+      return {
+        messages: { ...s.messages, [sessionId]: mergePage(messages, wasReady ? held : withoutStrays(held, messages), queuedBefore) },
+        permissions: { ...s.permissions, [sessionId]: pendingPermissions.filter((p) => !p.resolvedAs) },
+        messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
+        history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false, cursor: keep ?? floor } },
+      };
+    });
   } catch (e) {
     if (wasReady) return;
     set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: failed(e) } }));
@@ -199,7 +219,8 @@ export async function catchUpChat(client: HostClient, store: IdxStore, sessionId
       const listed = new Set(rows.map((m) => m.id));
       const oldest = rows[0]?.ts ?? 0;
       const olderKept = now.filter((m) => !listed.has(m.id) && held.has(m.id) && !whole && joined && m.ts <= oldest);
-      const arrived = now.filter((m) => !listed.has(m.id) && !held.has(m.id));
+      const unheld = now.filter((m) => !listed.has(m.id) && !held.has(m.id));
+      const arrived = olderKept.length > 0 || whole ? unheld : withoutStrays(unheld, rows);
       const answer = mergePage(rows, rows.flatMap((m) => byId.get(m.id) ?? [])).map((m) => same(byId.get(m.id), m));
       const next = [...olderKept, ...answer, ...arrived].sort((a, b) => a.ts - b.ts);
       const unchanged = next.length === now.length && next.every((m, i) => m === now[i]);
@@ -209,7 +230,7 @@ export async function catchUpChat(client: HostClient, store: IdxStore, sessionId
         messages: unchanged ? s.messages : { ...s.messages, [sessionId]: next },
         permissions: { ...s.permissions, [sessionId]: same(s.permissions[sessionId], cards) },
         messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
-        history: { ...s.history, [sessionId]: history ?? { hasMore: !whole, loadingOlder: false } },
+        history: { ...s.history, [sessionId]: history ?? { hasMore: !whole, loadingOlder: false, cursor: cursorOf(rows) } },
       };
     });
   } catch (e) {
@@ -353,12 +374,13 @@ function concatByTs(older: readonly Message[], current: readonly Message[]): Mes
 export async function loadOlderMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<number> {
   const s0 = store.getState();
   const h = s0.history[sessionId];
-  const oldest = s0.messages[sessionId]?.[0];
-  if (!h || !h.hasMore || h.loadingOlder || !oldest) return 0;
+  const from = h?.cursor ?? cursorOf(s0.messages[sessionId] ?? []);
+  if (!h || !h.hasMore || h.loadingOlder || !from) return 0;
   const setHistory = (next: History) => store.setState((s) => ({ history: { ...s.history, [sessionId]: next } }));
-  setHistory({ hasMore: true, loadingOlder: true });
+  setHistory({ hasMore: true, loadingOlder: true, cursor: from });
   try {
-    const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: oldest.ts, beforeId: oldest.id, limit: HISTORY.pageSize });
+    const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: from.ts, beforeId: from.id, limit: HISTORY.pageSize });
+    const next = cursorOf(page);
     let added = 0;
     store.setState((s) => {
       const current = s.messages[sessionId] ?? [];
@@ -367,12 +389,12 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
       added = older.length;
       return {
         messages: { ...s.messages, [sessionId]: concatByTs(older, current) },
-        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize && older.length > 0, loadingOlder: false } },
+        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize && older.length > 0, loadingOlder: false, cursor: next ?? from } },
       };
     });
     return added;
   } catch {
-    setHistory({ hasMore: true, loadingOlder: false });
+    setHistory({ hasMore: true, loadingOlder: false, cursor: from });
     return 0;
   }
 }
@@ -383,16 +405,18 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
  */
 export async function fullHistory(client: HostClient, store: IdxStore, sessionId: string): Promise<Message[]> {
   const loaded = store.getState().messages[sessionId] ?? [];
-  if (store.getState().history[sessionId]?.hasMore === false) return [...loaded];
+  const h = store.getState().history[sessionId];
+  if (h?.hasMore === false) return [...loaded];
   let older: Message[] = [];
-  let cursor = loaded[0];
+  // Rows of a chat never read by page are only what events left: read it from the newest.
+  let cursor: Cursor | undefined = h ? h.cursor ?? cursorOf(loaded) : undefined;
   for (;;) {
     const { messages: page } = await client.call('session.messages', {
       sessionId, limit: HISTORY.exportPageSize, ...(cursor ? { beforeTs: cursor.ts, beforeId: cursor.id } : {}),
     });
     older = [...page, ...older];
     if (page.length < HISTORY.exportPageSize || !page[0]) break;
-    cursor = page[0];
+    cursor = { ts: page[0].ts, id: page[0].id };
   }
   const have = new Set(loaded.map((m) => m.id));
   return concatByTs(older.filter((m) => !have.has(m.id)), loaded);
