@@ -897,11 +897,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
     jobsRunning: () => (sessionsRef?.jobsRunning() ?? 0) + (schedulesRef?.dueSoon() ?? 0),
     // What the app itself will start later: a limit reset, a carry-on after a passing error, an agent's own scheduled wake.
-    waiting: () => limitResume.list().filter((r) => r.state === 'waiting').length + (sessionsRef?.dueLater() ?? 0),
+    // A reset further off than the cap does not hold the Mac: the row is in the database and is sent at the first check after wake.
+    waiting: () => limitResume.list().filter((r) => r.state === 'waiting' && r.at - now() <= KEEP_AWAKE.maxWaitMs).length + (sessionsRef?.dueLater() ?? 0),
     chatExists: (id) => { if (!sessionsRef) return true; try { return sessionsRef.get(id) !== undefined; } catch { return false; } },
     // IDX-1185: Labs `phone.keep-awake` (ships Off) and a phone that can reach this Mac. Read on every tick, so Off works at once.
-    // A chat that waits for the person's answer holds it too: the answer may come from the phone.
-    phoneReach: () => (labs.state(KEEP_AWAKE.phoneLabId) !== 'off' || snoozeStore.listSessions({}).some((x) => x.status === 'needs_you' && !x.archived)) && (phoneReachRef?.() ?? false),
+    // A chat that waits for the person's answer holds it too, for a while: the answer may come from the phone.
+    phoneReach: () => (labs.state(KEEP_AWAKE.phoneLabId) !== 'off' || snoozeStore.listSessions({}).some((x) => x.status === 'needs_you' && !x.archived && now() - x.lastEventAt <= KEEP_AWAKE.maxWaitMs)) && (phoneReachRef?.() ?? false),
     broadcast: (e, payload) => deps.broadcast(e, payload),
     log,
   });

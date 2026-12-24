@@ -17913,7 +17913,10 @@ export const BROWSER_REPORTS = {
  * display sleep; `prevent-display-sleep` would also keep the screen on and wins over the other, so it is NOT used.
  * It never stops a manual sleep: Apple menu > Sleep and closing the lid on a MacBook still sleep the Mac (macOS ignores power assertions there).
  */
+/** Ticket 1914: the Mac is held for a limit reset, or an unanswered question, for at most this many hours. */
+const KEEP_AWAKE_MAX_WAIT_HOURS = 12;
 export const KEEP_AWAKE = {
+  maxWaitMs: KEEP_AWAKE_MAX_WAIT_HOURS * 3_600_000,
   /** Settings ▸ Chats (host setting `keepAwake`): Always / only on the power adapter / Never. */
   modes: ['always', 'ac', 'never'] as const,
   defaultMode: 'ac' as 'always' | 'ac' | 'never',
@@ -17929,7 +17932,7 @@ export const KEEP_AWAKE = {
   /** Test hook only: a hold must be released within this long of idle (grace + one tick). */
   copy: {
     label: 'Keep the Mac awake while chats work',
-    help: 'While a chat of any agent is working, or a background job it tracks is running, or a chat is waiting to carry on by itself, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
+    help: `While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. It also holds while a chat is due to carry on by itself. For a usage limit that is only when the reset is at most ${KEEP_AWAKE_MAX_WAIT_HOURS} hours away: further off, the Mac may sleep, and the chat carries on the first time it is awake after the reset with the app open. With a paired phone, a chat waiting for your answer holds it on the power adapter for up to ${KEEP_AWAKE_MAX_WAIT_HOURS} hours. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.`,
     modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
     reset: 'Reset',
     /** IDX-1265: the chat menu's switch. Only for this run of the app: quitting lets go. */
