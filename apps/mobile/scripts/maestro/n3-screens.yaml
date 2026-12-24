@@ -1,25 +1,18 @@
-# IDX-1185 native screens. testID only. Needs the shots build (EXPO_PUBLIC_PHONE_SHOTS=1) or a paired Mac. Projects is at the end of the Inbox list; Settings is in its top bar (ticket 1375). Fixture scene: home.
+# IDX-1185 native screens. testID only. Needs the shots build (EXPO_PUBLIC_PHONE_SHOTS=1) or a paired Mac. Chats and Settings are tabs (ticket 1942). Fixture scene: home.
 appId: dev.emberyard.idx.phone
 ---
 - launchApp
-- scrollUntilVisible:
-    element:
-      id: "home-projects"
 - tapOn:
-    id: "home-projects"
+    id: "tab-chats"
 - assertVisible:
-    id: "screen-projects"
+    id: "screen-chats"
 - swipe:
     direction: DOWN
-    id: "projects-list"
+    id: "chats-list"
 - assertVisible:
-    id: "screen-projects"
-- swipe:
-    direction: RIGHT
-    from:
-      point: "2%,50%"
+    id: "screen-chats"
 - tapOn:
-    id: "home-settings"
+    id: "tab-settings"
 - assertVisible:
     id: "settings-usage"
 - tapOn:

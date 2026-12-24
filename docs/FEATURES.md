@@ -958,8 +958,8 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
 | Inbox tab | Needs you, Working, Done; large title with system search bar | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
-| Projects tab | Project list with filter, pinned first, live status, pull to refresh | ✅ done | apps/mobile/src/screens/Projects.tsx | IDX-746 |
-| Bottom tab bar | Inbox and Projects tabs with needs-you count on Inbox | ✅ done | apps/mobile/src/tabs.tsx | IDX-1111 |
+| Chats tab | Search (names and message text), recent chats with one mark each, projects and chats with no project | ✅ done | apps/mobile/src/screens/Chats.tsx | IDX-1942 |
+| Bottom tab bar | Chats, Inbox (needs-you count), Settings; opens on the tab used last | ✅ done | apps/mobile/src/TabBar.tsx | IDX-1942 |
 | Needs-you cards | Risk chip, command, Allow, Deny, Review, Answer, Open per card | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
 | Swipe on Inbox row | Swipe moves a request to Later; a swipe never approves | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-746 |
 | Allow all safe | One button allows all low-risk waiting requests | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
