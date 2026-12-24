@@ -81,6 +81,35 @@ export function editsInsideProject(cwd: string, changes: readonly FileUpdateChan
 
 export interface StepView { name: string; input: Record<string, unknown> }
 
+export function helperName(prompt: string | undefined): string {
+  const line = prompt?.split('\n').map((l) => l.trim()).find((l) => l !== '') ?? CODEX_CLI.helperName
+  return line.length > CODEX_CLI.helperNameMaxChars ? `${line.slice(0, CODEX_CLI.helperNameMaxChars - 1)}\u2026` : line
+}
+
+export type HelperEnd = 'completed' | 'failed' | 'stopped'
+/** CollabAgentStatus.ts: how a helper ended; `pendingInit`, `running` and anything unknown are not an end. */
+const HELPER_ENDS: Readonly<Record<string, HelperEnd>> = { completed: 'completed', errored: 'failed', notFound: 'failed', shutdown: 'stopped', interrupted: 'stopped' }
+
+/** What a finished item says about helpers: the agents it spawned, and the ones it reports as ended (by agent thread id). */
+export function helperChanges(item: ItemInfo): { spawned: string[]; ended: Array<[string, HelperEnd]> } {
+  const r = item.raw
+  const out: { spawned: string[]; ended: Array<[string, HelperEnd]> } = { spawned: [], ended: [] }
+  if (item.type === 'subAgentActivity') {
+    const id = optStr(r.agentThreadId)
+    if (id !== undefined && (r.kind === 'completed' || r.kind === 'interrupted')) out.ended.push([id, r.kind === 'completed' ? 'completed' : 'stopped'])
+  }
+  if (item.type !== 'collabAgentToolCall') return out
+  const receivers = Array.isArray(r.receiverThreadIds) ? r.receiverThreadIds.filter((x): x is string => typeof x === 'string') : []
+  if (r.tool === 'spawnAgent' && r.status === 'completed') out.spawned = receivers
+  for (const [id, state] of Object.entries(isObject(r.agentsStates) ? r.agentsStates : {})) {
+    const end = isObject(state) ? HELPER_ENDS[optStr(state.status) ?? ''] : undefined
+    if (end) out.ended.push([id, end])
+  }
+  // A close with no state reported still ends it (after the states above: what Codex says wins).
+  if (r.tool === 'closeAgent' && r.status === 'completed') for (const id of receivers) out.ended.push([id, 'completed'])
+  return out
+}
+
 /** The `tool_use` row of an item: a command, a file change, an MCP call, a search; any other known item type shows as a plain step (never hidden). */
 export function stepOf(item: ItemInfo, cwd: string): StepView | undefined {
   const r = item.raw
@@ -95,9 +124,17 @@ export function stepOf(item: ItemInfo, cwd: string): StepView | undefined {
     case 'mcpToolCall': return { name: `mcp__${str(r.server, 'mcpToolCall.server')}__${str(r.tool, 'mcpToolCall.tool')}`, input: isObject(r.arguments) ? r.arguments : { arguments: r.arguments ?? null } }
     case 'webSearch': return { name: 'WebSearch', input: { query: optStr(r.query) ?? '', ...(isObject(r.action) ? { action: r.action } : {}) } }
     case 'dynamicToolCall': return { name: optStr(r.tool) ?? 'Tool', input: isObject(r.arguments) ? r.arguments : { arguments: r.arguments ?? null } }
-    case 'collabAgentToolCall': return { name: 'Task', input: { tool: optStr(r.tool) ?? '', ...(optStr(r.prompt) !== undefined ? { prompt: optStr(r.prompt) } : {}) } }
+    case 'collabAgentToolCall': {
+      const tool = optStr(r.tool) ?? ''
+      const prompt = optStr(r.prompt)
+      const input = prompt !== undefined ? { prompt } : {}
+      // Only a spawn starts a helper. Waiting for one or closing it must not count as another.
+      if (tool === 'spawnAgent') return { name: 'Task', input: { description: helperName(prompt), ...input } }
+      return { name: CODEX_CLI.helperSteps[tool] ?? CODEX_CLI.helperStep, input }
+    }
+    case 'subAgentActivity': return { name: CODEX_CLI.helperActivity[optStr(r.kind) ?? ''] ?? CODEX_CLI.helperStep, input: {} }
     case 'imageView': return { name: 'Read', input: { file_path: optStr(r.path) ?? '' } }
-    case 'imageGeneration': case 'sleep': case 'hookPrompt': case 'functionCallOutput': case 'subAgentActivity': case 'enteredReviewMode': case 'exitedReviewMode':
+    case 'imageGeneration': case 'sleep': case 'hookPrompt': case 'functionCallOutput': case 'enteredReviewMode': case 'exitedReviewMode':
       return { name: item.type, input: {} }
     default: return undefined // userMessage, agentMessage, reasoning, plan, contextCompaction: not tool rows
   }
@@ -127,6 +164,7 @@ export function resultOf(item: ItemInfo): { output: string; isError: boolean } |
     return { output: clipOutput(text) || (status === 'failed' ? 'Failed' : 'Done'), isError: status === 'failed' }
   }
   if (item.type === 'dynamicToolCall') return { output: status === 'failed' ? 'Failed' : 'Done', isError: status === 'failed' }
+  if (item.type === 'collabAgentToolCall' && (status === 'failed' || status === 'interrupted')) return { output: status === 'failed' ? 'Failed' : 'Stopped', isError: true }
   if (item.type === 'webSearch' || item.type === 'imageView') return { output: 'Done', isError: false }
   return stepOf(item, '/') === undefined ? undefined : { output: 'Done', isError: false }
 }

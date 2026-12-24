@@ -110,7 +110,7 @@ export const START_FAILURE = {
     keys: 'Enter tries again. Esc goes back.',
     installCopy: 'Copy install command',
     setPath: 'Set path in Settings',
-    openAccounts: 'Open Accounts',
+    openAccounts: 'Open Agents',
     signInGeneric: 'Open the agent once in a terminal and sign in there.',
     removeChat: 'Remove this chat',
     sidebarState: 'Did not start',

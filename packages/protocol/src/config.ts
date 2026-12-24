@@ -2546,7 +2546,7 @@ export const SIGN_IN_STOP = {
     signIn: 'Sign in…',
     /** IDX-1958: after Sign in was pressed on the card and the account checks out. */
     signedInNow: (account: string): string => `${account} is signed in. Press Retry.`,
-    openAccounts: 'Open Accounts',
+    openAccounts: 'Open Agents',
     /** When the chat's account is not known (removed). */
     thisAccount: 'This account',
   },
@@ -9063,6 +9063,17 @@ export const CODEX_CLI = {
   unsupportedHint: (version: string | undefined): string => `Codex ${version ?? '(version unknown)'} is not supported yet: it sent a message IDX does not know.`,
   quietHint: 'Codex has not reported a step for a while; it may still be thinking.',
   emptyTurn: 'Codex sent an empty reply. Send again; if it repeats, start a new chat.',
+  /** A helper's row is named by the first line of what it was asked, cut here; this word when Codex sent no words. */
+  helperName: 'Helper',
+  helperNameMaxChars: 80,
+  /** Codex's other helper operations (CollabAgentTool.ts), as plain steps: only a spawn is a helper. */
+  helperSteps: {
+    sendInput: 'Message to helper', sendMessage: 'Message to helper', followupTask: 'Follow-up to helper', resumeAgent: 'Resume helper',
+    wait: 'Wait for helper', closeAgent: 'Close helper', interruptAgent: 'Stop helper', listAgents: 'List helpers',
+  } as Readonly<Record<string, string>>,
+  helperStep: 'Helper step',
+  /** SubAgentActivityKind.ts, as plain steps. */
+  helperActivity: { started: 'Helper started', interacted: 'Helper replied', interrupted: 'Helper stopped', completed: 'Helper finished' } as Readonly<Record<string, string>>,
   /** Chats Codex ran itself: `~/.codex/sessions/<y>/<m>/<d>/rollout-<time>-<thread id>.jsonl` (read-only past-chat recall). */
   sessionsDir: '~/.codex/sessions',
   /** `codex resume <id>` (CLI reference); also what Copy resume command copies. */
@@ -11421,14 +11432,14 @@ export const CONNECTIONS = {
     stepMissing: (name: string) => `Install ${name}. This page does not install it.`,
     stepStale: (name: string) => `Update ${name}. This page does not update it.`,
     stepNoVersion: (name: string) => `${name} did not print a version. Reinstall it.`,
-    stepSignIn: 'An account is not signed in. Sign in from Settings, Accounts. This page does not sign in.',
-    stepCheck: 'An account has not been checked lately. Check it on Settings, Accounts. This page does not check it.',
+    stepSignIn: 'An account is not signed in. Sign in from Settings, Agents. This page does not sign in.',
+    stepCheck: 'An account has not been checked lately. Check it on Settings, Agents. This page does not check it.',
     stepMcp: 'A tool connection did not start. See it in the list below.',
     stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
     stepOk: 'Nothing needs a fix.',
-    openAccounts: 'Accounts',
+    openAccounts: 'Agents',
     openPhone: 'Phone',
-    accountsLink: 'Sign-in and plan are on Accounts.',
+    accountsLink: 'Sign-in and plan are on Agents.',
     phoneLink: 'Phone pairing is on Phone.',
     signIn: {
       'signed-in': 'Signed in',
@@ -14487,7 +14498,7 @@ export const USAGE_BAR = {
     sidebarTip: (line: string, plan: string) => `${line} · ${plan}`,
     windowWeek: 'this week',
     windowSession: 'the 5-hour window',
-    openAccounts: 'Open Accounts',
+    openAccounts: 'Open Agents',
     noWindows: 'No plan limits to show for this account.',
     autoNote: 'Refreshes when a chat sends or replies, and when you press Re-check.',
     measured: 'Reported by Claude',
