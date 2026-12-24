@@ -653,6 +653,7 @@ export class SessionService {
   /** ticket 1874: the one record of each message on its way. */
   private readonly records: MessageRecords;
   private deadSettled: Promise<void> = Promise.resolve();
+  private jobsAdopted: Promise<void> = Promise.resolve();
   /** Chats this process started as workers. The first launch happens before the worker row stores the chat id. */
   private readonly workerSessions = new Set<string>();
   private readonly jobLedger: JobLedger;
@@ -1185,12 +1186,17 @@ export class SessionService {
     this.copyPending.delete(id);
     this.copyFolderChosen.add(id);
     this.deps.copyInFolder?.(id);
+    this.copyNote(id, 'copy-in-folder', COPY_FAILURE.inFolderNote);
+    return this.resume(id, { restart: true });
+  }
+
+  /** One quiet line in the chat about where it works now. Never fails the start. */
+  private copyNote(id: string, key: string, title: string): void {
     try {
       const ts = this.deps.now();
-      const message: Message = { id: `copy-in-folder:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: COPY_FAILURE.inFolderNote, detail: new Date(ts).toISOString(), tone: 'info' }] };
+      const message: Message = { id: `${key}:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title, detail: new Date(ts).toISOString(), tone: 'info' }] };
       this.emit(id, { type: 'message', message: this.saveMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: folder line failed: ${(e as Error).message}`); }
-    return this.resume(id, { restart: true });
   }
 
   /** The chat's copy, written down as wanted before git is asked and crossed out once it is there. */
@@ -1219,8 +1225,11 @@ export class SessionService {
   private async copyGate(session: Session): Promise<void> {
     if (!this.copyBlocked(session)) return;
     try {
-      if (this.deps.copyRemoved?.(session.id)) await this.deps.restoreCopy?.(session.id);
-      else await this.makeCopy(session, this.copyPending.get(session.id) ?? { ownCopy: true });
+      if (this.deps.copyRemoved?.(session.id)) {
+        await this.deps.restoreCopy?.(session.id);
+        this.copyNote(session.id, 'copy-restored', COPY_FAILURE.restoredNote);
+        this.copyPending.delete(session.id);
+      } else await this.makeCopy(session, this.copyPending.get(session.id) ?? { ownCopy: true });
     } catch (err) {
       this.deps.log('per-chat copy was not made (retry)', err);
       if (!this.copyPending.has(session.id)) this.copyPending.set(session.id, { ownCopy: true });
@@ -2257,6 +2266,8 @@ export class SessionService {
 
   /** ticket 1874: resolves when the messages a dead host left in flight are settled (host start). */
   recordsSettled(): Promise<void> { return this.deadSettled; }
+  /** ticket 1933: the programs left running by the last host are watched again, so they can be counted. */
+  jobsSettled(): Promise<void> { return this.jobsAdopted; }
 
   /** ticket 1878: messages the person removed while this host ran (Undo). */
   private readonly removed = new Map<string, OutboxEntry>();
@@ -4505,7 +4516,7 @@ export class SessionService {
     // IDX-357: a `!` command that was still running when the host went away did not finish.
     for (const m of this.store.stopStaleShellRuns('IDX closed while it ran', this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
     // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
-    this.jobs.adopt(this.store.runningJobMessages());
+    this.jobsAdopted = this.jobs.adopt(this.store.runningJobMessages());
     this.passing.restore(); // ticket 1915
     return ids;
   }

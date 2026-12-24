@@ -101,19 +101,26 @@ export class OutputsService {
     }
   }
 
-  list(projectId?: string): OutputFile[] {
-    const rows = (projectId
-      ? this.d.db.prepare('SELECT * FROM chat_outputs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?').all(projectId, OUTPUTS.listLimit)
-      : this.d.db.prepare('SELECT * FROM chat_outputs ORDER BY created_at DESC LIMIT ?').all(OUTPUTS.listLimit)) as OutputRow[];
+  list(projectId?: string, query?: string): OutputFile[] {
+    const where: string[] = [];
+    const args: Array<string | number> = [];
+    if (projectId) { where.push('project_id = ?'); args.push(projectId); }
+    // ticket 1933: the words are asked of every file, not only of the newest rows on the page.
+    for (const w of query?.trim().split(/\s+/).filter(Boolean) ?? []) {
+      where.push("(name LIKE ? ESCAPE '\\' OR excerpt LIKE ? ESCAPE '\\' OR chat_title LIKE ? ESCAPE '\\')");
+      args.push(likeWord(w), likeWord(w), likeWord(w));
+    }
+    const rows = this.d.db.prepare(`SELECT * FROM chat_outputs ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT ?`)
+      .all(...args, OUTPUTS.listLimit) as OutputRow[];
     return rows.map((r) => this.toFile(r));
   }
 
   /** Words must all appear in the name or the kept excerpt. `agents` limits to chats of those agents. */
-  search(words: readonly string[], opts: { projectId?: string | undefined; since?: number | undefined; until?: number | undefined; agents?: readonly string[] | undefined; limit: number }): Array<OutputRow & { session_kind: string | null }> {
+  search(words: readonly string[], opts: { projectIds?: readonly string[] | undefined; since?: number | undefined; until?: number | undefined; agents?: readonly string[] | undefined; limit: number }): Array<OutputRow & { session_kind: string | null }> {
     if (words.length === 0) return [];
     const where: string[] = [];
     const args: Array<string | number> = [];
-    if (opts.projectId) { where.push('o.project_id = ?'); args.push(opts.projectId); }
+    if (opts.projectIds) { where.push(`o.project_id IN (${opts.projectIds.map(() => '?').join(', ')})`); args.push(...opts.projectIds); }
     if (opts.since !== undefined) { where.push('o.created_at >= ?'); args.push(opts.since); }
     if (opts.until !== undefined) { where.push('o.created_at <= ?'); args.push(opts.until); }
     if (opts.agents && opts.agents.length > 0) {
@@ -124,13 +131,13 @@ export class OutputsService {
       if (agy) parts.push(`s.profile_id IN (SELECT id FROM profiles WHERE kind LIKE 'antigravity%')`);
       if (parts.length > 0) where.push(`(${parts.join(' OR ')})`);
     }
-    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-    const rows = this.d.db.prepare(`SELECT o.*, s.kind AS session_kind FROM chat_outputs o LEFT JOIN sessions s ON s.id = o.session_id ${clause} ORDER BY o.created_at DESC LIMIT 400`).all(...args) as Array<OutputRow & { session_kind: string | null }>;
-    const need = words.map((w) => w.toLowerCase());
-    return rows.filter((r) => {
-      const hay = `${r.name}\n${r.excerpt ?? ''}`.toLowerCase();
-      return need.every((w) => hay.includes(w));
-    }).slice(0, opts.limit);
+    // ticket 1933: every word is in the query, before the limit, so an old file is found too.
+    for (const w of words) {
+      where.push("(o.name LIKE ? ESCAPE '\\' OR o.excerpt LIKE ? ESCAPE '\\')");
+      args.push(likeWord(w), likeWord(w));
+    }
+    return this.d.db.prepare(`SELECT o.*, s.kind AS session_kind FROM chat_outputs o LEFT JOIN sessions s ON s.id = o.session_id WHERE ${where.join(' AND ')} ORDER BY o.created_at DESC LIMIT ?`)
+      .all(...args, opts.limit) as Array<OutputRow & { session_kind: string | null }>;
   }
 
   preview(id: string): OutputPreview {
@@ -300,6 +307,8 @@ export class OutputsService {
       });
   }
 }
+
+const likeWord = (w: string): string => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /** IDX-1420: a file-system-safe name of at most 120 characters that keeps its extension (the kind and the app that opens it come from it). */
 export function safeName(name: string): string {
