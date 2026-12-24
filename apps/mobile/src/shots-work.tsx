@@ -1,0 +1,115 @@
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
+import type { Connection } from '@idx/phone-core';
+import { largeOptions, projectsOptions, workOptions } from './nav';
+import { ProjectsScreen } from './screens/Projects';
+import { WorkScreen } from './screens/Work';
+import { useTheme } from './theme';
+
+/**
+ * ticket 1904: the pictures of the Work screen (made-up data), drawn under the system's own header as in the app. `shots.tsx` spreads them into its scenes, so an
+ * id here wins over an older one.
+ */
+const now = Date.now();
+const min = 60_000;
+const hour = 60 * min;
+const project = (id: string, name: string): Project => ({ id, name, path: `/work/${name}`, kind: 'folder', createdAt: 1, lastOpenedAt: now - hour, pinned: id === 'p', archived: false }) as unknown as Project;
+const PROJECTS = [project('p', 'idx'), project('p2', 'marketing-site'), project('p3', 'billing-service'), project('p4', 'docs-site')];
+const chat = (id: string, projectId: string, kind: string, title: string, status: string, ago: number, extra: Partial<Session> = {}): Session =>
+  ({ id, projectId, kind, title, status, archived: false, pinned: false, lastEventAt: now - ago, createdAt: now - ago - hour, updatedAt: now - ago, permissionMode: 'ask', model: 'auto', profileId: 'acct', ...extra }) as unknown as Session;
+const mark = (sessionId: string, projectId: string, kind: string, ago: number, summary: string): Attention => ({ sessionId, projectId, kind, since: now - ago, summary }) as Attention;
+const asks = (sessionId: string, title: string, command: string, level: string, extra: Partial<Permission> = {}): Permission =>
+  ({ id: `w-${sessionId}`, sessionId, ts: now - 2 * min, tool: 'Bash', title, input: { command }, isQuestion: false, risk: { level, reason: '' }, ...extra }) as unknown as Permission;
+
+type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[] };
+const RESULTS: Array<[string, string, string, string, number]> = [
+  ['d1', 'p', 'claude', 'Hero image crop', 9], ['d2', 'p2', 'cursor', 'Rewrite the pricing table for the small phone', 14], ['d4', 'p', 'claude', 'Add an is_sorted helper', 31],
+  ['d5', 'p4', 'gemini', 'Draft the follow-up email', 48], ['d6', 'p', 'claude', 'Move the approval rules into one place', 75], ['d7', 'p3', 'codex', 'Totals are off by one cent', 130], ['d8', 'p2', 'claude', 'Alt text for every picture', 200],
+];
+const queue = (): Data => ({
+  projects: PROJECTS,
+  sessions: [
+    chat('n1', 'p', 'claude', 'Run the mobile tests after the tab bar fix', 'needs_you', 2 * min),
+    chat('n2', 'p2', 'cursor', 'Resize the hero images for the new landing page', 'needs_you', 4 * min),
+    chat('n3', 'p', 'claude', 'Clean the release branch', 'needs_you', min),
+    chat('n4', 'p4', 'claude', 'Pick a crop for the OG image', 'needs_you', 6 * min),
+    ...RESULTS.map(([id, p, kind, title, ago]) => chat(id, p, kind, title, 'idle', ago * min)),
+    chat('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000, { activity: { step: 'Running pnpm test', since: now - 72_000 }, turnStartedAt: now - 4 * min }),
+    chat('r2', 'p3', 'claude', 'Audit the billing export', 'working', min, { activity: { step: 'Reading export.ts', since: now - 41_000 }, turnStartedAt: now - 11 * min }),
+    ...['h1', 'h2', 'h3'].map((id, i) => chat(id, 'p3', 'claude', `Check part ${i + 1}`, 'working', min)),
+    chat('e1', 'p', 'claude', 'Release notes for this week', 'idle', 26 * hour, { pinned: true }),
+    chat('e2', 'p2', 'cursor', 'Fix the flaky sitemap test', 'error', 3 * hour),
+    ...Array.from({ length: 12 }, (_, i) => chat(`o${i}`, PROJECTS[i % 4]!.id, 'claude', ['Wire the usage meter into the header', 'Audit phone copy for developer words', 'Fix the sidebar order test', 'Check the build on the small phone'][i % 4]!, 'idle', (4 + i * 7) * hour)),
+  ],
+  attention: [
+    mark('n3', 'p', 'permission', min, 'Reset the branch'), mark('n1', 'p', 'permission', 2 * min, 'Run the tests'), mark('n2', 'p2', 'permission', 4 * min, 'Run the resize script on every image'), mark('n4', 'p4', 'question', 6 * min, 'Asks a question'),
+    ...RESULTS.map(([id, p, , , ago]) => mark(id, p, 'done', ago * min, 'Finished')),
+  ],
+  waiting: {
+    n1: asks('n1', 'Run the tests', 'pnpm --dir apps/mobile test', 'safe'),
+    n2: asks('n2', 'Run the resize script on every image', 'node resize.mjs --all --q 82', 'caution'),
+    n3: asks('n3', 'Reset the branch and delete build folders', 'git reset --hard origin/main && rm -rf ./build ./dist', 'serious'),
+    n4: asks('n4', 'Question', '', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box' }, { label: 'The old centre crop' }] }] } }),
+  },
+});
+/** Nothing waits: the results are at the top. */
+const review = (): Data => { const d = queue(); return { ...d, sessions: d.sessions.filter((x) => x.status !== 'needs_you'), attention: d.attention.filter((a) => a.kind === 'done'), waiting: {} }; };
+/** Nine requests: four rows and "5 more". */
+const many = (): Data => {
+  const d = queue();
+  const ids = Array.from({ length: 5 }, (_, i) => `m${i}`);
+  return {
+    ...d, sessions: [...d.sessions, ...ids.map((id, i) => chat(id, 'p3', 'claude', `Install the packages for part ${i + 1}`, 'needs_you', (20 + i) * min))],
+    attention: [...d.attention, ...ids.map((id, i) => mark(id, 'p3', 'permission', (20 + i) * min, 'Install packages'))],
+    waiting: { ...d.waiting, ...Object.fromEntries(ids.map((id) => [id, asks(id, 'Install packages', 'npm install --no-audit', 'safe')])) },
+  };
+};
+const EMPTY = (): Data => ({ sessions: [], attention: [], waiting: {}, projects: [] });
+
+const connOf = (data: () => Data): Connection => ({
+  call: async (method: string, params: { id?: string } = {}) => {
+    if (method === 'session.messages') { const p = data().waiting[params.id ?? '']; return { messages: [], pendingPermissions: p ? [p] : [] }; }
+    if (method === 'session.result') {
+      const [files, failed] = params.id === 'd1' ? [2, 1] : params.id === 'd2' ? [4, 0] : params.id === 'd6' ? [11, 2] : params.id === 'd5' ? [0, 0] : [3, 0];
+      return { files: { count: files }, detail: { checks: Array.from({ length: failed }, () => ({ ok: false })) } };
+    }
+    if (method === 'orchestration.links') return { rows: ['h1', 'h2', 'h3'].map((id) => ({ sessionId: id, mainId: 'r2' })) };
+    if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
+    return {};
+  },
+  on: () => () => undefined,
+  resume: async () => undefined,
+}) as unknown as Connection;
+
+const Stack = createNativeStackNavigator<{ root: undefined; page: undefined }>();
+/** The system header as `PhoneNav` sets it, with one screen (or that screen on top of another, for its Back). */
+function Under({ options, pushed, children }: { options: ReturnType<typeof largeOptions>; pushed?: boolean; children: ReactNode }) {
+  const { c } = useTheme();
+  const page = () => <>{children}</>;
+  return (
+    <NavigationContainer {...(pushed ? { initialState: { routes: [{ name: 'root' }, { name: 'page' }] } } : {})}>
+      <Stack.Navigator screenOptions={{ headerTintColor: c.foreground, headerStyle: { backgroundColor: c.background }, headerTitleStyle: { color: c['foreground-strong'] }, contentStyle: { backgroundColor: c.background } }}>
+        <Stack.Screen name="root" options={pushed ? {} : options}>{pushed ? () => <View /> : page}</Stack.Screen>
+        <Stack.Screen name="page" options={options}>{page}</Stack.Screen>
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+const work = (data: () => Data) => { const conn = connOf(data); return () => <Under options={workOptions()}><WorkScreen conn={conn} native /></Under>; };
+const conn = connOf(queue);
+
+type Scene = { data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'unpaired'; loaded?: boolean; screen: (k: string) => ReactNode };
+export const WORK_SCENES: Record<string, Scene> = {
+  inbox: { data: queue, screen: work(queue) },
+  'work-review': { data: review, screen: work(review) },
+  'work-many': { data: many, screen: work(many) },
+  'inbox-empty': { data: EMPTY, screen: work(EMPTY) },
+  'inbox-offline': { data: EMPTY, net: 'offline', loaded: false, screen: work(EMPTY) },
+  'inbox-cached': { data: queue, net: 'offline', screen: work(queue) },
+  'inbox-unpaired': { data: queue, net: 'unpaired', screen: work(queue) },
+  project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><WorkScreen conn={conn} native projectId="p" /></Under> },
+  projects: { data: queue, screen: () => <Under options={projectsOptions()} pushed><ProjectsScreen conn={conn} /></Under> },
+};

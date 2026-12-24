@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { chatsOf, needsYouCount, projectRows, matches, unreadIds, type Connection, type ProjectRow } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { chatsOf, needsYouCount, projectRows, matches, workOf, type Connection, type ProjectRow } from '@idx/phone-core';
+import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { loadCards } from '../net';
+import { useReview } from '../review';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { LargeHeader, Screen, ago, useCompactHeader } from '../ui';
@@ -22,8 +24,8 @@ export function statusLine(r: ProjectRow, branch: string | null | undefined, fre
 
 /** The same words in two parts, so a row can colour the "needs you" part and keep the rest quiet. */
 export function statusParts(r: ProjectRow, branch: string | null | undefined, fresh = 0): { needs: string | null; rest: string } {
-  // IDX-1592: unread replies count in words, as on the web phone ("2 new"); they are not Needs you.
-  const parts = [r.running > 0 ? P.running(r.running) : null, fresh > 0 ? PHONE_REMOTE.app.unreadCount(fresh) : null].filter(Boolean) as string[];
+  // Results nobody has looked at count in words; they are not Needs you.
+  const parts = [r.running > 0 ? P.running(r.running) : null, fresh > 0 ? `${fresh} ${PHONE_WORK.copy.bar.toReview}` : null].filter(Boolean) as string[];
   if (parts.length === 0 && r.needs === 0) parts.push(P.quiet);
   if (branch) parts.push(branch);
   return { needs: r.needs > 0 ? needsYouCount(r.needs) : null, rest: parts.join(' \u00b7 ') };
@@ -51,19 +53,27 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   // The branches: read when the Mac is there, and again each time it comes back.
   const online = state === 'online';
   useEffect(() => { if (conn && online) void loadCards(conn); }, [conn, online]);
-  const { pinned, rest } = useMemo(() => projectRows({ projects, sessions, attention }), [projects, sessions, attention]);
-  const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
-  const freshOf = (id: string) => chatsOf({ sessions }, id).filter((x) => unread.has(x.id)).length;
+  const snoozes = useApp((x) => x.snoozes);
+  const links = useReview((x) => x.links);
+  // ticket 1904: the counts are the Work screen's, so a project's page shows as many rows as its line says.
+  const { pinned, rest, fresh } = useMemo(() => {
+    const work = workOf({ projects, sessions, attention, snoozes }, { links });
+    const per = (rows: ReadonlyArray<{ session: { projectId: string } }>) => { const n = new Map<string, number>(); for (const r of rows) n.set(r.session.projectId, (n.get(r.session.projectId) ?? 0) + 1); return n; };
+    const [needs, running] = [per(work.needs), per(work.working)];
+    const count = (r: ProjectRow): ProjectRow => ({ ...r, needs: needs.get(r.project.id) ?? 0, running: running.get(r.project.id) ?? 0 });
+    const rows = projectRows({ projects, sessions, attention });
+    return { pinned: rows.pinned.map(count), rest: rows.rest.map(count), fresh: per(work.review) };
+  }, [projects, sessions, attention, snoozes, links]);
   const quick = useMemo(() => projects.filter((p) => p.quick && !p.archived).map((p) => ({ p, chats: chatsOf({ sessions }, p.id) })).filter((x) => x.chats.length > 0), [projects, sessions]);
   const keep = (r: ProjectRow) => !q.trim() || matches(r.project.name, q);
   const pin = pinned.filter(keep);
   const all = rest.filter(keep);
   const list = (rows: ProjectRow[]) => rows.map((r, i) => {
     const branch = cards[r.project.id]?.branch;
-    const { needs, rest } = statusParts(r, null, freshOf(r.project.id));
+    const { needs, rest } = statusParts(r, null, fresh.get(r.project.id));
     return (
       <Row key={r.project.id} testID={`project-${r.project.id}`} first={i === 0} onPress={() => go({ name: 'project', id: r.project.id })}
-        accessibilityLabel={`${r.project.name}, ${statusLine(r, cards[r.project.id]?.branch, freshOf(r.project.id))}, ${ago(r.lastAt)}`}>
+        accessibilityLabel={`${r.project.name}, ${statusLine(r, cards[r.project.id]?.branch, fresh.get(r.project.id))}, ${ago(r.lastAt)}`}>
         <View style={st.titleRow}>
           <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{r.project.name}</T>
           <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{ago(r.lastAt)}</T>

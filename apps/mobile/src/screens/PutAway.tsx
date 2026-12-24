@@ -26,7 +26,7 @@ export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now: number = Date.now()):
 export function PutAwayFold({ items, conn, online, profiles, projectName }: {
   items: ReadonlyArray<{ session: Session; project: Project | undefined; snooze: Snooze }>;
   conn?: Connection | undefined; online: boolean; profiles: readonly Profile[];
-  projectName: (p: Project | undefined) => string;
+  projectName: (p: Project | undefined) => string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
@@ -41,7 +41,7 @@ export function PutAwayFold({ items, conn, online, profiles, projectName }: {
           <View key={id} style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
               <Row testID={`away-${id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} detail={`${PHONE_WORDS.putAway.state} · ${snoozeWhen(r.snooze)}`}
-                title={r.session.title || GLOSSARY.newChat} accessory={null} macLine={mac} onPress={() => go({ name: 'chat', id })} />
+                title={r.session.title || GLOSSARY.newChat} macLine={mac} onPress={() => go({ name: 'chat', id })} />
             </View>
             {conn ? <View style={{ paddingRight: SPACE.md }}><TextButton label={PHONE_WORDS.putAway.back} disabled={!online} onPress={() => void wakeFromInbox(conn, id)} testID={`away-wake-${id}`} accessibilityLabel={`${PHONE_WORDS.putAway.back}: ${r.session.title || GLOSSARY.newChat}`} /></View> : null}
           </View>

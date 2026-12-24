@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PHONE_COMPAT, featureSince, legacyFeatures } from '@idx/protocol/config-compat';
-import { InboxV2 as InboxScreen } from '../src/screens/InboxV2';
+import { WorkScreen as InboxScreen } from '../src/screens/Work';
 import { UpdateNeededScreen, updateCopy } from '../src/screens/UpdateNeeded';
 import { useApp } from '../src/store';
 

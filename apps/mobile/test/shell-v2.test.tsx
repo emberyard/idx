@@ -6,7 +6,7 @@ import type { Connection } from '@idx/phone-core';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { InboxV2, safeBatchOf } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2, safeBatchOf } from '../src/screens/Work';
 import { filterGroups, moreGroups } from '../src/shell';
 import { runChoice } from '../src/kit';
 import { NO_FILTER } from '../src/store';

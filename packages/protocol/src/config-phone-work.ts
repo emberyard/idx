@@ -7,6 +7,14 @@ const W = WORK_COLUMN.copy;
  */
 export const PHONE_WORK = {
   rows: { needs: 4, review: 5, working: 5, earlier: 5 },
+  /** The list is built again at most this often (ms) while agents work; a new request shows at once. */
+  rebuildMs: 250,
+  /** News waits this long (ms) after his finger left the list, so a row never moves under a second tap; and never longer than this in all. */
+  hold: { afterMs: 400, maxMs: 8_000 },
+  /** How often the ages on resting rows are read again (ms). */
+  ageMs: 30_000,
+  /** Rows a search lists under Earlier. */
+  found: 50,
   /** Bar above the message box (pt). */
   barHeight: 44,
   copy: {
@@ -14,6 +22,12 @@ export const PHONE_WORK = {
     needs: W.needs, review: W.review, working: W.working, helpers: W.helpers, more: W.more, fewer: W.fewer, nothing: W.nothing, clearAll: W.clearAll,
     bar: W.bar,
     earlier: 'Earlier', seeAll: 'See all', pinned: 'Pinned',
+    seeAllOf: (n: number): string => `See all ${n}`,
+    days: { today: 'Today', yesterday: 'Yesterday', older: 'Older' },
+    filterAgent: 'Filter by agent',
+    files: (n: number): string => (n === 1 ? '1 file' : `${n} files`),
+    checksFailing: 'checks failing',
+    changed: (n: number): string => `${n} changed`, notPushed: (n: number): string => `${n} not pushed`,
     allClear: 'Nothing needs you',
     allClearBody: 'New work and finished results show here.',
     good: 'Good', cleared: (n: number): string => (n === 1 ? '1 result marked as reviewed' : `${n} results marked as reviewed`), undo: 'Undo',
