@@ -72,6 +72,9 @@ export class PrService {
   private timerAt = 0;
   private running = false;
   private readonly t: Timers;
+  /** ticket 1967: when each chat's pull request was last asked of gh, and the chats being re-read now. */
+  private readonly readAt = new Map<string, number>();
+  private readonly rereading = new Set<string>();
 
   constructor(private readonly d: PrDeps) {
     this.t = d.timers ?? { set: (fn, ms) => { const h = setTimeout(fn, ms); h.unref?.(); return h; }, clear: (x) => clearTimeout(x as ReturnType<typeof setTimeout>) };
@@ -272,8 +275,9 @@ export class PrService {
     const newPr = row?.prNumber !== info.number;
     this.d.store.set(p.sessionId, {
       prNumber: info.number, prUrl: info.url, base: p.base, pushedAt: this.d.store.get(p.sessionId)?.pushedAt ?? now, branch: head,
-      ...(newPr ? { fixSends: 0, fixSentAt: null, notifiedSha: null } : {}), lastChecksJson: JSON.stringify({ pr: info, checks: [] }),
+      ...(newPr ? { fixSends: 0, fixSentAt: null, notifiedSha: null } : {}), lastChecksJson: JSON.stringify({ pr: info, checks: [], sha: repo.head }),
     });
+    this.readAt.set(p.sessionId, now);
     this.remember(baseKey(s.projectId), p.base);
     this.remember(draftKey(s.projectId), p.draft ? '1' : '0');
     this.d.plans.consume(p.sessionId, 'pr', plan.token);
@@ -285,12 +289,16 @@ export class PrService {
 
   // ---- pr.checks and the poller -------------------------------------------------------------------------------------------------
 
-  /** The PR and its checks as last polled; null = no PR. Reads once from gh when nothing is known (a PR the owner opened by hand). */
+  /**
+   * The PR and its checks as last read; null = no PR. A read older than `freshMs` is answered at once and repeated behind it (the `pr` event
+   * brings what changed): this is only asked for a chat being looked at. Reads gh directly when nothing is known (a PR opened by hand).
+   */
   async checks(sessionId: string): Promise<PrChecksResult | null> {
     const row = this.d.store.get(sessionId);
     const cached = parseChecks(row?.lastChecksJson ?? null);
     if (cached !== null) {
       if (cached.pr.state === 'OPEN' && !this.tracked.has(sessionId) && row?.prNumber != null && (row.pushedAt === null || this.d.now() - row.pushedAt < REVIEW.checks.stopAfterMs)) this.track(sessionId, row.prNumber, row.pushedAt ?? this.d.now());
+      this.reread(sessionId);
       return cached;
     }
     const s = this.d.host.session(sessionId);
@@ -301,9 +309,56 @@ export class PrService {
     const c = await this.readChecks(repo.folder, v.info.number);
     const checks = 'checks' in c ? c.checks : [];
     const info = { ...v.info, checks: checksSummary(checks, undefined) === 'none' ? v.info.checks : checksSummary(checks, undefined) };
-    this.d.store.set(sessionId, { prNumber: info.number, prUrl: info.url, lastChecksJson: JSON.stringify({ pr: info, checks }), pushedAt: this.d.store.get(sessionId)?.pushedAt ?? this.d.now() });
+    this.d.store.set(sessionId, { prNumber: info.number, prUrl: info.url, lastChecksJson: JSON.stringify({ pr: info, checks, sha: v.sha }), pushedAt: this.d.store.get(sessionId)?.pushedAt ?? this.d.now() });
+    this.readAt.set(sessionId, this.d.now());
     this.track(sessionId, info.number, this.d.now());
     return { pr: info, checks };
+  }
+
+  /** ticket 1967: ask gh again about a cached pull request, at most once a minute per chat. */
+  private reread(sessionId: string): void {
+    const last = this.readAt.get(sessionId);
+    if (this.rereading.has(sessionId) || (last !== undefined && this.d.now() - last < REVIEW.checks.freshMs)) return;
+    this.readAt.set(sessionId, this.d.now());
+    this.rereading.add(sessionId);
+    void this.readAgain(sessionId)
+      .catch((err: unknown) => this.d.log(`ship: re-read of ${sessionId} failed`, err))
+      .finally(() => this.rereading.delete(sessionId));
+  }
+
+  /** A read gh could not answer changes nothing. A merged or closed PR also looks for a newer open one on the chat's branch. */
+  private async readAgain(sessionId: string): Promise<void> {
+    const s = this.d.host.session(sessionId);
+    const number = this.d.store.get(sessionId)?.prNumber;
+    if (s.archived || number == null) return;
+    const repo = await this.d.core.repo(s.cwd);
+    let v = await this.view(repo.folder, number);
+    if (v === null) return;
+    if (v.info.state !== 'OPEN') {
+      const own = await this.view(repo.folder, null);
+      if (own?.info.state === 'OPEN') v = own;
+    }
+    const c = await this.readChecks(repo.folder, v.info.number);
+    if ('error' in c) return;
+    const row = this.d.store.get(sessionId);
+    if (row === null || row === undefined) return;
+    const info: PrInfo = { ...v.info, checks: checksSummary(c.checks, undefined) === 'none' ? v.info.checks : checksSummary(c.checks, undefined) };
+    const newPr = row.prNumber !== info.number;
+    const moved = info.state === 'OPEN' && (newPr || this.moved(row.lastChecksJson, v.sha));
+    const before = parseChecks(row.lastChecksJson);
+    this.d.store.set(sessionId, {
+      prNumber: info.number, prUrl: info.url, lastChecksJson: JSON.stringify({ pr: info, checks: c.checks, sha: v.sha }),
+      ...(moved ? { pushedAt: this.d.now() } : {}), ...(newPr ? { fixSends: 0, fixSentAt: null, notifiedSha: null } : {}),
+    });
+    if (JSON.stringify([before?.pr, before?.checks]) !== JSON.stringify([info, c.checks])) this.d.broadcast('pr', { type: 'pr', sessionId, pr: info, checks: c.checks });
+    if (info.state !== 'OPEN') this.stop(sessionId);
+    else if (moved) this.track(sessionId, info.number, this.d.now());
+  }
+
+  /** The head commit is not the one last read: someone pushed (the agent's own `git push` included). */
+  private moved(json: string | null, sha: string): boolean {
+    if (sha === '') return false;
+    try { return (JSON.parse(json ?? '{}') as { sha?: unknown }).sha !== sha; } catch { return true; }
   }
 
   /** Start (or restart) watching a PR. Only PRs of chats that IDX opened or found; at most `maxPolled` at once (the one pushed longest ago is dropped first). */
@@ -351,9 +406,14 @@ export class PrService {
   private async pollOne(e: Tracked): Promise<void> {
     const now = this.d.now();
     let cwd: string;
-    // Stop: the chat is closed (archived or gone), or it is 6 hours since the last push.
+    // Stop: the chat is closed (archived or gone), or it is 6 hours since the last push (one last read if it still says running).
     try { const s = this.d.host.session(e.sessionId); if (s.archived) { this.tracked.delete(e.sessionId); return; } cwd = s.cwd; } catch { this.tracked.delete(e.sessionId); return; }
-    if (now - e.lastPushAt > REVIEW.checks.stopAfterMs) { this.tracked.delete(e.sessionId); return; }
+    const late = now - e.lastPushAt > REVIEW.checks.stopAfterMs;
+    if (late) {
+      this.tracked.delete(e.sessionId);
+      if (parseChecks(this.d.store.get(e.sessionId)?.lastChecksJson ?? null)?.pr.checks !== 'pending') return;
+    }
+    this.readAt.set(e.sessionId, now);
     const view = await this.view(cwd, e.number);
     const checks = view === null ? null : await this.readChecks(cwd, e.number);
     if (view === null || (checks !== null && 'error' in checks)) {
@@ -373,10 +433,14 @@ export class PrService {
     e.failures = 0;
     const list = (checks as { checks: PrCheck[] }).checks;
     const info: PrInfo = { ...view.info, checks: checksSummary(list, undefined) === 'none' ? view.info.checks : checksSummary(list, undefined) };
-    const key = JSON.stringify({ info, list });
+    const key = JSON.stringify({ info, list, sha: view.sha });
+    if (this.moved(this.d.store.get(e.sessionId)?.lastChecksJson ?? null, view.sha)) {
+      e.lastPushAt = now;
+      this.d.store.set(e.sessionId, { pushedAt: now });
+    }
     if (key !== e.lastKey) {
       e.lastKey = key;
-      this.d.store.set(e.sessionId, { lastChecksJson: JSON.stringify({ pr: info, checks: list }) });
+      this.d.store.set(e.sessionId, { lastChecksJson: JSON.stringify({ pr: info, checks: list, sha: view.sha }) });
       this.d.broadcast('pr', { type: 'pr', sessionId: e.sessionId, pr: info, checks: list });
       const bad = failing(list);
       const row = this.d.store.get(e.sessionId);
