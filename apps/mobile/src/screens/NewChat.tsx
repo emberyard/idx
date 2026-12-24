@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Image, Keyboard, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
-import { accountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, phoneTooLong, rememberBypass, rpcReason, voiceStatusWords, type Connection, type FirstSendMade } from '@idx/phone-core';
+import { accountFor, accountsFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, phoneTooLong, rememberBypass, rpcReason, voiceStatusWords, type Connection, type FirstSendMade } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
@@ -19,7 +19,7 @@ import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Composer } from '../chat/Composer';
 import { modeChoices } from '../chat/modes';
 import { RpcNote } from '../chat/RpcNote';
-import { Sheet } from '../chat/Sheet';
+import { Sheet } from '../kit';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { setDraft, useDraft } from '../drafts';
@@ -168,7 +168,12 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const [confirmBypass, setConfirmBypass] = useState(false);
   const wanted = (picked ?? (pid ? phoneStartMode(safety, pid, startable) : PHONE_REMOTE.defaultMode)) as PermissionModeId;
   const startMode = (wanted === 'bypass' && bypassAskNeeded(safety, pid) ? PHONE_REMOTE.defaultMode : wanted) as PermissionModeId;
-  const account = agent ? accountFor(profiles, agent) : undefined;
+  // More than one account of this agent: the one the newest chat of this project runs on, or what he picks on the line. Never unsaid.
+  const accounts = useMemo(() => (agent ? accountsFor(profiles, agent) : []), [profiles, agent]);
+  const lastAccount = useApp((x) => Object.values(x.sessions).filter((y) => y.kind === agent && (pid === null || y.projectId === pid)).sort((a, b) => b.lastEventAt - a.lastEventAt)
+    .find((y) => accounts.some((p) => p.id === y.profileId))?.profileId);
+  const [pickedAccount, setAccount] = useState<string | null>(null);
+  const account = accounts.find((p) => p.id === pickedAccount) ?? accounts.find((p) => p.id === lastAccount) ?? accounts[0];
   // The model picked here, else the one this agent was last started with, until the Mac's list says it is gone.
   const pickedModel = agent ? picks[agent] : undefined;
   const models = list && list.account === account?.id ? list.models : null;
@@ -202,6 +207,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const line: Array<{ id: Picker; label: string; a11y: string; strong?: boolean; gives?: boolean; fixed?: boolean }> = [
     { id: 'project', label: projectLabel, a11y: `${N.project}: ${projectLabel}`, strong: true, gives: true },
     ...(agent ? [{ id: 'agent' as const, label: AGENT_CHOICE_LABEL[agent], a11y: `${A.agent}: ${AGENT_CHOICE_LABEL[agent]}`, fixed: agents.length < 2 }] : []),
+    ...(account && accounts.length > 1 ? [{ id: 'account' as const, label: account.label, a11y: `${NC.account}: ${account.label}`, gives: true }] : []),
     ...((models?.length ?? 0) > 0 || model ? [{ id: 'model' as const, label: modelLabel, a11y: `${V.model}: ${providerMarkFor(agent, model)?.label ?? modelLabel}`, gives: true }] : []),
     { id: 'mode', label: modeLabel, a11y: `${A.mode}: ${modeLabel}` },
   ];
@@ -222,6 +228,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
       return (needle ? all.filter((p) => p.id === pid || p.label.toLowerCase().includes(needle)) : all)
         .map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }));
     }
+    if (open === 'account') return accounts.map((p) => ({ id: p.id, title: p.label, selected: account?.id === p.id, testID: `account-${p.id}`, onPress: () => setAccount(p.id) }));
     if (open === 'agent') return agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }));
     if (open === 'mode') return modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => { if (m.id === 'bypass' && bypassAskNeeded(safety, pid)) setConfirmBypass(true); else setMode(m.id); } }));
     if (open !== 'model') return [];
@@ -283,7 +290,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
         <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); rememberBypass(pid); setConfirmedTick((t) => t + 1); setMode('bypass'); }} />
       </Sheet>
-      <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={items}
+      <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'account' ? NC.account : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={items}
         {...(needle && items.every((x) => x.selected) ? { footer: <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{P.noMatch}</T> } : {})}>
         {searching ? <SearchField value={query} onChange={setQuery} placeholder={P.filterPlaceholder} testID="new-chat-project-search" /> : null}
       </MenuSheet>
@@ -291,8 +298,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   );
 }
 
-type Picker = 'project' | 'agent' | 'model' | 'mode';
-const noop = (): void => undefined;
+type Picker = 'project' | 'agent' | 'account' | 'model' | 'mode';
 
 /**
  * The box of New chat. It holds the words, the pictures and the voice note itself, so a letter typed here draws nothing else on the page. What was typed is
@@ -343,9 +349,9 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
   const failed = (e: unknown) => held.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text);
   return (
     <>
-      <Composer key={focus ? 'focused' : 'idle'} compact value={starting ? '' : text} onChangeText={change} placeholder={A.firstMessagePlaceholder} onSend={() => { if (canStart) onStart({ text: said, pictures: held.items.filter((i) => i.status === 'ready').map((i) => i.uri) }, held.clear); }}
-        sendEnabled={canStart} sendLabel={starting ? A.starting : A.start} working={false} onStop={noop} optionsLabel={ATTACH.copy.add} onOptions={() => { if (!starting) setAdding(true); }}
-        attachments={starting ? undefined : <AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} chips={NO_CHIPS} autoFocus={focus} notice={starting ? undefined : notice}
+      <Composer key={focus ? 'focused' : 'idle'} value={starting ? '' : text} onChangeText={change} placeholder={A.firstMessagePlaceholder} onSend={() => { if (canStart) onStart({ text: said, pictures: held.items.filter((i) => i.status === 'ready').map((i) => i.uri) }, held.clear); }}
+        sendEnabled={canStart} sendLabel={starting ? A.starting : A.start} optionsLabel={ATTACH.copy.add} onOptions={() => { if (!starting) setAdding(true); }}
+        attachments={starting ? undefined : <AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} autoFocus={focus} notice={starting ? undefined : notice}
         micSlot={(macVoice === false && !speech) || starting ? undefined : <VoiceMic v={voice} />} voice={recording ? <VoiceRow v={voice} /> : undefined} />
       <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(agent)} atMax={held.items.length >= ATTACH.max}
         onLibrary={() => { void pickers.current.library(ATTACH.max - held.items.length).then((got) => { if (got.length > 0) void held.add(got); }, failed); }}
@@ -353,8 +359,6 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
     </>
   );
 }
-/** Where the chat goes is said above the box. */
-const NO_CHIPS: never[] = [];
 
 const st = StyleSheet.create({
   /** The projects sit right above the line and the box, under the thumb. */

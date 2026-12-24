@@ -204,7 +204,8 @@ export class CodexDriver implements SessionDriver {
       try {
         await this.#request(this.#require(), 'turn/steer', { threadId: this.#threadId!, input: items, expectedTurnId: turn.id })
       } catch (e) {
-        if (this.#stopping) return
+        // ticket 1926: only an error answer says "not taken": after anything else Codex may have it, so it is not sent again.
+        if (this.#stopping || !(e instanceof CodexRequestError)) return
         this.#note(`Codex did not take the message into the running turn (${errMsg(e)}); it will go as the next turn.`)
         this.#goNext(turn, row, items)
       }

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { Transcript } from '../chat/Transcript';
 import type { Message } from '../host/rpc';
@@ -12,7 +12,7 @@ const g = globalThis as unknown as { CSS?: unknown; Highlight?: unknown };
 const saved = { CSS: g.CSS, Highlight: g.Highlight, scroll: Element.prototype.scrollIntoView };
 afterEach(() => { g.CSS = saved.CSS; g.Highlight = saved.Highlight; Element.prototype.scrollIntoView = saved.scroll; });
 
-it('a ⌘K message hit loads history back to the message, scrolls to it and highlights it for a moment (80 rows above the bottom)', async () => {
+it('a ⌘K message hit loads history back to the message, scrolls to it and highlights it until the person moves (80 rows above the bottom)', async () => {
   const painted = new Map<string, unknown>();
   g.CSS = { highlights: { set: (n: string, h: unknown) => painted.set(n, h), delete: (n: string) => painted.delete(n) } };
   g.Highlight = class { constructor(...r: Range[]) { (this as unknown as { ranges: Range[] }).ranges = r; } };
@@ -37,12 +37,14 @@ it('a ⌘K message hit loads history back to the message, scrolls to it and high
   await waitFor(() => expect(store.getState().transcriptTarget).toMatchObject({ sessionId: 's1', messageId: 'm59' }));
   expect(store.getState().messages.s1?.some((m) => m.id === 'm59')).toBe(true);
   expect(client.calls.filter((c) => c.method === 'session.messages').map((c) => c.params)).toEqual([
-    { sessionId: 's1', limit: 60 }, { sessionId: 's1', beforeTs: 81, beforeId: 'm80', limit: 60 },
+    { sessionId: 's1', limit: 60 }, { sessionId: 's1', beforeTs: 81, beforeId: 'm80', limit: 500 },
   ]);
   await waitFor(() => expect(scrolled.at(-1)).toContain('message number 59'));
   const row = screen.getByText('message number 59').closest('[data-revealed]');
   expect(row).not.toBeNull();
   expect((painted.get('idx-find-current') as { ranges: Range[] }).ranges[0]!.toString()).toBe('message');
-  await waitFor(() => expect(painted.size).toBe(0), { timeout: 3000 });
+  // ticket 1933: the mark stays until the person scrolls, clicks or types.
+  fireEvent.wheel(window);
+  expect(painted.size).toBe(0);
   expect(document.querySelector('[data-revealed]')).toBeNull();
 });

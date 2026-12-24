@@ -43,14 +43,6 @@ const PULL_PT = SPACE.xxl;
 
 export const SHEET_SIZES = { max: Math.round(PHONE_V2.sheet.tall * 100) } as const;
 
-/** Props passed to the native form sheet (react-native-screens). The Jest sheet asserts these. */
-export const SHEET_FORM = {
-  stackPresentation: 'formSheet',
-  sheetAllowedDetents: 'fitToContents',
-  sheetGrabberVisible: true,
-  sheetCornerRadius: 16,
-} as const;
-
 /** Where a sheet opens: `medium` (about half the screen, a menu or a picker) or `large` (a confirm that must show the whole command). */
 export type SheetDetent = 'medium' | 'large';
 

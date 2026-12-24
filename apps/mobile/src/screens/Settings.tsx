@@ -6,11 +6,12 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
-import { back, go, useApp } from '../store';
+import { go, useApp } from '../store';
+import { TabBar } from '../TabBar';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
-import { Grouped, limitTone, limitWords, Meter, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
+import { Grouped, limitTone, limitWords, Meter, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
@@ -31,7 +32,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const viewport = useProbe('viewport', 'settings-list', 'settings');
   const { c } = useTheme();
   const state = useApp((x) => x.conn);
-  const native = useApp((x) => x.nativeChrome);
+  const tab = useApp((x) => (x.history?.length ?? 0) <= 1);
   const host = useApp((x) => x.hosts?.[0] ?? null);
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
@@ -75,8 +76,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     ]);
   };
   return (
-    <Screen testID="screen-settings" {...(native ? { edges: ['left', 'right', 'bottom'] } : {})}>
-      {native ? null : <NavBar title={S.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />}
+    <Screen testID="screen-settings" edges={['left', 'right']}>
       <ConnectionLine />
       <ScrollView ref={viewport} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
         <Section first grouped title={PHONE_WORK.copy.limits} testID="settings-limits">
@@ -128,6 +128,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact icon="info" label={S.appVersion} value={APP_VERSION} testID="app-version" first />
         </Section>
       </ScrollView>
+      {tab ? <TabBar on="settings" /> : null}
     </Screen>
   );
 }

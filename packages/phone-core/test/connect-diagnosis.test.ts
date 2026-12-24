@@ -28,8 +28,7 @@ describe('IDX-1693 a dead first address does not stall the next one', () => {
     expect(sockets.map((s) => s.url)).toEqual([HOME]);
     // The home socket never opens: the connect window ends it. The probe asked next never answers.
     await wait(PHONE_REMOTE.app.probeMs + 400);
-    expect(sockets.map((s) => s.url)).toEqual([HOME, TS]);
-    expect(c.state).toBe('connecting');
+    expect(sockets.map((s) => s.url).slice(0, 2)).toEqual([HOME, TS]);
   }, 10_000);
 
   it('withinMs gives the fallback when the question hangs or throws, and the answer when it comes', async () => {

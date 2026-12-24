@@ -2,6 +2,7 @@ import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { phoneCard, phoneShip, type Connection } from '@idx/phone-core';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { PRODUCT_NAME } from '@idx/protocol/config';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { go } from '../store';
@@ -16,8 +17,8 @@ const V = PHONE_WORK.copy.verdict;
 const C = CALM_SCREEN.copy;
 
 /**
- * ticket 1904: did it work? The card at the start of the last answer, under his request: which checks ran and how each ended, what changed (opens Changes),
- * what the answer says it did not do, the question it ended on, and the pull request. All read from the Mac's stored rows by rules, never a model. A row with
+ * ticket 1904: did it work? The card at the start of the last answer, under his request. First what the Mac saw (which checks ran and how each ended, what
+ * changed, the pull request), then what the agent says (what it did not do, the question it ended on). All read from the Mac's stored rows by rules, never a model. A row with
  * nothing to say is not drawn; no rows, no card.
  */
 export const Verdict = memo(function Verdict({ id, conn, result, brief = false }: { id: string; conn: Connection; result: ChatResult | null; /** The whole answer stands right under the card: what it says itself is not repeated here. */ brief?: boolean }) {
@@ -37,7 +38,7 @@ export const Verdict = memo(function Verdict({ id, conn, result, brief = false }
       {checks.map((k) => (
         <View key={k.id} style={st.check} accessible accessibilityLabel={k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)} testID={`verdict-check-${k.id}`}>
           <Icon name={k.ok ? 'check' : 'x'} color={k.ok ? c['ok-text'] : c['danger-text']} size={SPACE.lg - SPACE.xs / 2} />
-          <T style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{k.label}</T>
+          <T style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)}</T>
         </View>
       ))}
       {unproven.map((k) => <T key={k.id} testID={`verdict-check-${k.id}`} style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.checkUnproven(k.label, k.state)}</T>)}
@@ -50,17 +51,26 @@ export const Verdict = memo(function Verdict({ id, conn, result, brief = false }
       </T>
       {summaryId ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : null}
     </Press>);
-  if (notDone.length > 0) rows.push(<Said key="notdone" head={V.notDone} text={notDone.join(notDone.length > 1 ? '\n' : '')} testID="verdict-notdone" />);
-  if (question) rows.push(
+  if (ship) rows.push(<PrRow key="pr" id={id} conn={conn} ship={ship} />);
+  // What was checked stands first, under its own name; the agent's own sentences come after, under theirs.
+  const said: React.ReactNode[] = [];
+  if (notDone.length > 0) said.push(<Said key="notdone" head={V.notDone} text={notDone.join(notDone.length > 1 ? '\n' : '')} testID="verdict-notdone" />);
+  if (question) said.push(
     <View key="asks" style={st.asks}>
       <Said head={V.asks} text={question} testID="verdict-asks" />
       <Button label={V.reply} accessibilityHint={question} onPress={() => focusBox(id)} testID="verdict-reply" style={st.reply} />
     </View>);
-  if (ship) rows.push(<PrRow key="pr" id={id} conn={conn} ship={ship} />);
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && said.length === 0) return null;
+  const part = (title: string, list: React.ReactNode[], testID: string) => (list.length === 0 ? null : (
+    <View testID={testID}>
+      <T style={[TYPE.metaStrong, st.cap, { color: c['ink-3'] }]} accessibilityRole="header">{title}</T>
+      {list.map((r, i) => <View key={i}>{i > 0 ? <View style={[st.line, { backgroundColor: c.hairline }]} /> : null}{r}</View>)}
+    </View>
+  ));
   return (
     <Lift radius={RADIUS.groupCard} innerStyle={st.card} testID="verdict">
-      {rows.map((r, i) => <View key={i}>{i > 0 ? <View style={[st.line, { backgroundColor: c.hairline }]} /> : null}{r}</View>)}
+      {part(V.saw(PRODUCT_NAME), rows, 'verdict-saw')}
+      {part(V.says, said, 'verdict-says')}
     </Lift>
   );
 });
@@ -83,6 +93,7 @@ function Said({ head, text, testID }: { head: string; text: string; testID: stri
 const st = StyleSheet.create({
   /** 16 pt inside; a row's own 44 pt gives the room above and below. */
   card: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.xs },
+  cap: { paddingTop: SPACE.sm },
   line: { height: HAIRLINE },
   row: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   checks: { flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: SPACE.xs, paddingVertical: SPACE.xs },

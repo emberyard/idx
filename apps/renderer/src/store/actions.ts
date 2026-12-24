@@ -4,7 +4,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
+import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -25,7 +25,8 @@ import { useHostUi } from '../host/hostSession';
 import { dismissSessionToasts, toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { plainSendFailure, plainStop } from '../lib/plainError';
-import { useCloseConfirm } from '../shell/closeProjectConfirm';
+import { useCloseConfirm, useMoveConfirm } from '../shell/closeProjectConfirm';
+import { checkChats } from '../shell/restartSheetState';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
@@ -216,6 +217,8 @@ export interface Actions {
   attachToComposer(paths: string[], skipped?: number): void;
   /** ticket 1879: `text` goes into chat `sessionId`'s message box as a Markdown quote above the caret. */
   quoteInComposer(sessionId: string, text: string): void;
+  /** ticket 1933: go to another chat and quote there; with no message box for it, the words are copied. */
+  quoteIntoChat(projectId: string, sessionId: string, text: string): Promise<void>;
   /** A dev server printed this URL in one of the project's terminals; a new URL un-dismisses. */
   /**
    * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
@@ -356,7 +359,7 @@ export interface Actions {
   stopShell(sessionId: string, messageId: string): Promise<void>;
   /** ticket 200: Ctrl+B for a running foreground task (or every one when `toolUseId` is omitted). True when something moved. */
   moveToBackground(sessionId: string, toolUseId?: string): Promise<boolean>;
-  answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<void>;
+  answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<boolean>;
   /** False when the agent did not take it (a toast says so). */
   setModel(model: string): Promise<boolean>;
   setMode(mode: PermissionMode): Promise<void>;
@@ -481,7 +484,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const kept = loadFailedOutgoing(get().windowId);
     if (Object.keys(kept).length > 0) set((s) => ({ outgoing: { ...kept, ...s.outgoing } }));
     let last = get().outgoing;
-    store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
+    // ticket 1925: Quick entry keeps its own words in its box until they have gone, so it keeps no second copy here.
+    store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; if (s.windowId !== QUICK_ENTRY.windowId) saveFailedOutgoing(s.windowId, s.outgoing); } });
     // ticket 1891: a window that came back with a new id takes over the messages its old self could not send. Not at once: other windows are opening too.
     holdFailedOutgoing(get().windowId);
     // ticket 1908: the Quick entry panel shows no chat, so it never takes over another window's unsent messages.
@@ -524,6 +528,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         off = client.onStatus((st) => { if (st === 'open') { clearTimeout(timer); off(); resolve(); } });
       });
       return client.call(method, params);
+    }
+  };
+  /**
+   * ticket 1915: a request the engine knows by the message's id. It goes again after a closed socket or a time-out (a frozen engine is restarted)
+   * and happens once: a send, and (ticket 1925) the chat a first message asks for.
+   */
+  const callNamed = async <M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']> => {
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await callAfterReconnect(method, params);
+      } catch (e) {
+        if (!isTimedOut(e) || tries >= SEND_LATENCY.timedOutTries) throw e;
+      }
     }
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
@@ -855,7 +872,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** The first send of a draft (or Start on a terminal draft): the session with exactly the chips' values. */
-  const createSession = async (opts: { as?: ChatSurface; adopt?: string; /** ticket 1879: the person has moved on: nothing comes to the front, and the caller reports a failure. */ background?: boolean } = {}): Promise<Session | null> => {
+  const createSession = async (opts: { as?: ChatSurface; adopt?: string; /** ticket 1925: the first message's id: asking again gets the same chat. */ clientId?: string | undefined; /** ticket 1879: the person has moved on: nothing comes to the front, and the caller reports a failure. */ background?: boolean } = {}): Promise<Session | null> => {
     const asked = focusAsk(); // ticket 1882
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
@@ -875,6 +892,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     try {
       const asMaster = s.masterPending !== null && s.masterPending.projectId === s.activeProjectId && !inTerminal && !agy;
       const createParams = {
+        ...(opts.clientId ? { clientId: opts.clientId } : {}),
         projectId: s.activeProjectId,
         profileId: s.draft.profileId,
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
@@ -894,7 +912,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 1587: the draft of a project's Master row: its first send makes the master chat (the host links it before its CLI starts). The same picks apply.
       const session = asMaster
         ? (await client.call('master.ensure', { projectId: createParams.projectId, profileId: createParams.profileId, kind: createParams.kind, permissionMode: createParams.permissionMode, asPicked: true, ...(s.draft.model && !agy ? { model: s.draft.model } : {}), ...('chatOptions' in createParams && createParams.chatOptions ? { chatOptions: createParams.chatOptions as ChatOptions } : {}) })).session
-        : await callAfterReconnect('session.create', createParams, isUnsent);
+        : await (opts.clientId ? callNamed('session.create', createParams) : callAfterReconnect('session.create', createParams, isUnsent));
       if (asMaster) set({ masterPending: null });
       openedDrafts.delete(session.projectId);
       const here = opts.background ? false : stillHere(s);
@@ -967,14 +985,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** One host call: the quick chat's folder (named from `firstPrompt` when there is text) and its session. */
-  const startChat = async (firstPrompt: string, adopt?: string, background = false): Promise<Session | null> => {
+  const startChat = async (firstPrompt: string, adopt?: string, background = false, clientId?: string): Promise<Session | null> => {
     const asked = focusAsk(); // ticket 1882
     const from = get();
     const { draft } = from;
     // ticket 1879: a background start never holds the next draft's Send back.
     if (!background) set({ startingChat: true });
     try {
-      const { project, session } = await callAfterReconnect('session.quickStart', {
+      const quick = {
+        ...(clientId ? { clientId } : {}),
         permissionMode: draft.mode,
         asPicked: true,
         ...(firstPrompt?.trim() ? { firstPrompt: nameHintOf(namingWords(firstPrompt)) } : {}),
@@ -982,7 +1001,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
         ...sendableOptions(draft.chatOptions, get().profiles.find((p) => p.id === draft.profileId)?.provider),
-      }, isUnsent);
+      };
+      const { project, session } = await (clientId ? callNamed('session.quickStart', quick) : callAfterReconnect('session.quickStart', quick, isUnsent));
       const here = background ? false : stillHere(from);
       set((st) => ({
         projects: { ...st.projects, [project.id]: project },
@@ -1023,15 +1043,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const params = { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) };
       // ticket 1899: a send that hit a closed socket (the engine restarting) goes again once it is back. The clientId makes it the same message, so the
       // engine never runs it twice (ticket 1874); without one it is not safe to repeat.
-      // ticket 1915: a frozen engine times a send out before it is restarted: it goes again under the same id, and runs once.
-      for (let tries = 1; ; tries += 1) {
-        try {
-          await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
-          break;
-        } catch (e) {
-          if (!clientId || !isTimedOut(e) || tries >= SEND_LATENCY.timedOutTries) throw e;
-        }
-      }
+      await (clientId ? callNamed('session.send', params) : client.call('session.send', params));
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
@@ -1058,7 +1070,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   interface MoveOn { id?: string; onDispatched(): void }
 
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode, moveOn?: MoveOn): Promise<SendResult> => {
-    const asked = focusAsk(); // ticket 1882
     // A first message on the New chat page goes where the In chip says. No project starts a chat of its own.
     if (!get().activeProjectId && selectActiveSessionId(get()) === null) {
       const target = homeTargetProject(get());
@@ -1079,64 +1090,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (moveOn) moveOn.id = id;
     const s0 = get();
     const out: Outgoing = {
-      id, text, attachments, mode, at: Date.now(), state: 'sending', cli: cliName(sessionId),
+      id, text, attachments, mode, at: Date.now(), state: 'sending', cli: cliName(sessionId), ...(sessionId === null && moveOn ? { place: front ?? '' } : {}),
       starting: sessionId === null || (s0.liveKnown && !s0.live[sessionId]),
     };
     set((s) => ({ outgoing: addOutgoing(s.outgoing, key, out) }));
-    // Ticket 777: an earlier copy that did not go goes first. It is tried on its own once; the new one waits behind it. ticket 1913: only one of the
-    // same outage: words typed hours or days ago stay "Not sent" until the person presses Retry, and never hold up the new message.
-    const place = (id: string): { key: string; sessionId: string | null } => {
-      for (const [k, list] of Object.entries(get().outgoing)) {
-        if (list.some((o) => o.id === id)) return { key: k, sessionId: get().sessions[k] ? k : null };
-      }
-      return { key, sessionId };
-    };
-    const aheadOf = (): Outgoing[] => {
-      const w = place(out.id);
-      const list = get().outgoing[w.key] ?? [];
-      const idx = list.findIndex((o) => o.id === out.id);
-      return idx < 0 ? [] : list.slice(0, idx).filter((o) => o.state === 'failed' && out.at - o.at <= SEND_LATENCY.resendAheadMs);
-    };
-    const holdNew = (reason: string | undefined): SendResult => {
-      const w = place(out.id);
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason ? redactCliOutput(reason) : undefined }) }));
-      return notSent(true);
-    };
-    let ahead = aheadOf();
-    if (ahead.length > 0 && ahead[0]!.tried) return holdNew(ahead[0]!.error);
-    while (ahead.length > 0) {
-      const w = place(out.id);
-      const r = await resendOutgoing(w.key, ahead[0]!, true);
-      if (!r.sent) {
-        if (r.kept !== true) {
-          // Signed out / CLI missing took the earlier copy off the screen. Put that text back; the new bubble would only duplicate it.
-          const lost = ahead[0]!;
-          const at = w.key;
-          const w2 = place(out.id);
-          // ticket 1868: `composerAttach` goes to the box in front; another chat's pictures wait in that chat's draft instead.
-          const front = at === (selectActiveSessionId(get()) ?? get().activeProjectId ?? '');
-          if (!front && lost.attachments.length > 0) {
-            const saved = draftMemory.get(at);
-            const files = lost.attachments.map((a) => ({ kind: a.kind, path: a.path, name: a.path.split('/').pop() ?? a.path }));
-            draftMemory.set(at, { text: saved?.text ?? '', attachments: [...files, ...(saved?.attachments ?? [])] }, true);
-          }
-          set((s) => ({
-            outgoing: removeOutgoing(s.outgoing, w2.key, out.id),
-            composerPut: putBack(at, lost.text, s.composerPut?.nonce),
-            composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1),
-            ...(front && lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
-          }));
-          return r;
-        }
-        return holdNew(lastFailure instanceof Error ? lastFailure.message : ahead[0]!.error);
-      }
-      ahead = aheadOf();
-    }
-    const w = place(out.id);
-    const current = get().outgoing[w.key]?.find((o) => o.id === out.id) ?? out;
-    if (!moveOn) return deliver(w.key, w.sessionId, current);
+    // ticket 1925: the new message goes by itself. An earlier one that did not go stays "Not sent" with its Retry, and never holds this one up.
+    if (!moveOn) return deliver(key, sessionId, out);
     // `deliver` reads the draft before its first await, so the next draft can be opened at once.
-    const going = deliver(w.key, w.sessionId, current, true);
+    const going = deliver(key, sessionId, out, true);
     moveOn.onDispatched();
     return going;
   };
@@ -1184,13 +1145,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return { sent: false, cliMissing: false, kept: true };
   };
 
-  /** Ticket 777: send one failed copy again. `markTried` is the automatic attempt a later message triggers. */
-  const resendOutgoing = async (key: string, out: Outgoing, markTried: boolean): Promise<SendResult> => {
+  /** Ticket 777: send one failed copy again (the person's Retry). */
+  const resendOutgoing = async (key: string, out: Outgoing): Promise<SendResult> => {
     const isChat = get().sessions[key] !== undefined;
-    const again: Outgoing = {
-      ...out, state: 'sending', error: undefined, at: Date.now(), ...(markTried ? { tried: true } : {}),
-      starting: !isChat || (get().liveKnown && !get().live[key]),
-    };
+    const again: Outgoing = { ...out, state: 'sending', error: undefined, at: Date.now(), starting: !isChat || (get().liveKnown && !get().live[key]) };
     set((s) => ({ outgoing: patchOutgoing(s.outgoing, key, out.id, again) }));
     lastFailure = null;
     return deliver(key, isChat ? key : null, again);
@@ -1231,7 +1189,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
       let pending = creating.get(key);
       if (!pending) {
-        pending = (get().activeProjectId ? createSession({ as: 'chat', adopt: key, background }) : startChat(out.text, key, background)).finally(() => creating.delete(key));
+        const made = UUID.test(out.id) ? out.id : undefined;
+        pending = (get().activeProjectId ? createSession({ as: 'chat', adopt: key, background, clientId: made }) : startChat(out.text, key, background, made)).finally(() => creating.delete(key));
         creating.set(key, pending);
       }
       const created = await pending;
@@ -1487,6 +1446,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     lastChat = { projectId: at.projectId, sessionId: at.sessionId };
     const next = !isChatWaiting(s, at.sessionId) || s.cameFrom?.sessionId === at.sessionId ? null : s.cameFrom ?? before;
     if (next !== s.cameFrom) store.setState({ cameFrom: next });
+  });
+
+  // ticket 1933: "quote where you were" belongs to the visit a search made: it goes once another chat is in front.
+  const unsubRevealedFrom = store.subscribe((s) => {
+    const at = s.revealedFrom ? currentPlace(s)?.sessionId : undefined;
+    if (at && at !== s.revealedFrom?.to) store.setState({ revealedFrom: null });
   });
 
   const historyStep = (dir: -1 | 1): boolean => {
@@ -1909,11 +1874,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const name = projectLabel(before);
       const destDir = await preload().pickFolder({ purpose: 'keep', title: `Keep “${name}” as a project`, buttonLabel: 'Keep Here' });
       if (!destDir) return;
+      // ticket 1926: the move stops every chat of the project: name the busy ones and ask first.
+      const running = await checkChats(client);
+      const busy = running === null ? null : running.filter((c) => !c.command && get().sessions[c.id]?.projectId === projectId).map((c) => c.title);
+      if ((busy === null || busy.length > 0) && !(await useMoveConfirm.getState().ask(name, busy))) return;
       const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't keep the sandbox as a project"));
       if (!p) return;
       // A kept quick chat is a project now: it gets this window's strip tab when it is here (it left Quick chats).
       set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.activeProjectId === p.id && !s.windowProjectIds.includes(p.id) ? [...s.windowProjectIds, p.id] : s.windowProjectIds }));
-      toast({ title: `Kept “${projectLabel(p)}” as a project`, description: `Moved to ${p.path}. Its chats came with it.`, tone: 'success' });
+      toast({ title: `Kept “${projectLabel(p)}” as a project`, description: `Moved to ${p.path}. Its chats came with it.${busy === null || busy.length > 0 ? ` ${PROJECT_MOVE.stopped}` : ''}`, tone: 'success' });
     },
     async discardProject(projectId) {
       if (!isSandbox(get().projects[projectId])) return;
@@ -2458,10 +2427,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const popped = poppedSession(get(), projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
       if (!(await placeHere(projectId, sessionId))) return;
+      // ticket 1933: the chat the person was in, so words found here can be quoted there.
+      const from = selectActiveSessionId(get());
       void openProject(projectId);
       selectSession(projectId, sessionId);
+      if (from && from !== sessionId) set({ revealedFrom: { from, to: sessionId } });
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
         set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+      } else {
+        toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' });
       }
     },
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
@@ -2471,6 +2445,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 } }));
     },
     quoteInComposer: (key, text) => set((s) => ({ composerQuote: { key, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })),
+    async quoteIntoChat(projectId, sessionId, text) {
+      await api.openChat(projectId, sessionId);
+      // Popped out, shown by another window, or in its terminal: nothing is left pending, the words go to the clipboard.
+      if (selectActiveSessionId(get()) !== sessionId || noMessageBoxReason(get(), projectId, sessionId)) {
+        toast({ title: QUOTE.noBox, tone: 'warning' });
+        void copyText(text, 'Quote');
+        return;
+      }
+      // The box of that chat is on screen first: a quote is taken by the box that holds its chat.
+      setTimeout(() => set((s) => ({ composerQuote: { key: sessionId, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })), 0);
+    },
     mentionInComposer: (text) => {
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
@@ -2479,10 +2464,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openProjects: (tab) => openProjects(tab),
     openHome,
     async send({ text, attachments, mode, moveOn }) {
-      // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
-      // A second Enter on the No project New chat page joins the start that is running (the `creating` map), like a project draft.
-      const joinsStart = creating.has('') && !get().activeProjectId && selectActiveSessionId(get()) === null;
-      if (get().startingChat && !joinsStart) return { sent: false, cliMissing: false };
       lastFailure = null;
       inSend += 1;
       const before = selectActiveSessionId(get());
@@ -2546,7 +2527,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
             if (hit) { at = k; cur = hit; break; }
           }
           if (!cur || cur.state !== 'failed') continue;
-          const r = await resendOutgoing(at, cur, false);
+          const r = await resendOutgoing(at, cur);
           if (!r.sent) {
             // Signed out / CLI missing took the bubble off the screen: its text AND its pictures and files go back to the box.
             if (r.kept !== true) {
@@ -2608,7 +2589,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const r = await client.call('session.continueOnSignIn', { sessionId });
         putSession(r.session);
         // A send that failed before the host took the message left it as this window's own "Not sent" bubble: that one is sent instead.
-        const held = r.resent || r.session.status === 'error' ? undefined : get().outgoing[sessionId]?.find((o) => o.state === 'failed');
+        // ticket 1925: only one typed a moment ago goes by itself; an older one waits for its Retry.
+        const held = r.resent || r.session.status === 'error' ? undefined : get().outgoing[sessionId]?.find((o) => o.state === 'failed' && Date.now() - o.at < SEND_LATENCY.resendAheadMs);
         if (held) await api.retryOutgoing(sessionId, held.id);
       } catch (e) {
         fail(SIGN_IN_SWITCH.failed)(e);
@@ -2808,11 +2790,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         clearAnswerDraft(permissionId);
         clearQuestionDrafts(sessionId);
         if (stopped) toast({ title: STOPPED_ASK.copy.sent, description: STOPPED_ASK.copy.sentDetail, tone: 'success' });
+        return true;
       } catch (e) {
         // Nothing was answered: no row may go on to say it was.
         useAnswered.getState().clear(sessionId);
         if (stopped) toast({ title: STOPPED_ASK.copy.failed, description: `${e instanceof Error ? e.message : String(e)} ${STOPPED_ASK.copy.failedDetail}`, tone: 'error' });
         else fail("Answer wasn't delivered")(e);
+        return false;
       } finally {
         if (stopped) bumpSending(sessionId, -1);
       }
@@ -3165,6 +3149,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       unsubViews();
       unsubHistory();
       unsubCameFrom();
+      unsubRevealedFrom();
     },
   };
   return api;

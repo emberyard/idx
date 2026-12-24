@@ -39,6 +39,7 @@ export const PHONE_V2 = {
   tabs: [
     { id: 'inbox', label: 'Inbox' },
     { id: 'projects', label: 'Projects' },
+    { id: 'settings', label: 'Settings' },
   ] as const,
   /** iOS tab bar content height, before the home-indicator inset. The icon sits above the label. */
   tabBarPt: 49,

@@ -1,6 +1,6 @@
-import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentRef } from 'react';
 import { reportMeasure } from '../truncation';
-import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import {
   allowStep,
   alwaysAllowOffered,
@@ -35,7 +35,7 @@ import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
 import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
-import { Sheet } from './Sheet';
+import { Sheet } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -315,7 +315,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   if (formOnMac) {
     body = <T style={muted} testID="form-on-mac">{P.formOnMac}</T>;
   } else if (qs.length > 0) {
-    body = <>{question.body}{question.actions}</>;
+    body = question.body;
+    footer = question.actions;
   } else if (isPlan) {
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
     const [left, right] = approvalButtons('plan');
@@ -324,14 +325,12 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         ? <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.approvePlan} disabled={off} onPress={() => answer('allow')} testID="approve-plan" style={s.grow} />
         : <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.keepPlanning} disabled={off} onPress={() => answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
     );
-    body = (
-      <>
-        {plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
-        <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
-          {planButton(left.action, left.emphasis)}
-          {planButton(right.action, right.emphasis)}
-        </AnswerRow>
-      </>
+    body = plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null;
+    footer = (
+      <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
+        {planButton(left.action, left.emphasis)}
+        {planButton(right.action, right.emphasis)}
+      </AnswerRow>
     );
   } else {
     const detail = p.description ?? requestDetail(p.input);
@@ -422,11 +421,14 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     );
   }
   const top = <>{head}{heading}{body}</>;
+  // The keyboard shortened the card while he types in a question's own field (its last thing): that end stays on screen.
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const showField = () => { if (qs.length > 0 && Keyboard.isVisible?.()) scroller.current?.scrollToEnd({ animated: false }); };
   const sheetUp = confirm !== null || holdPreview !== undefined;
   return (
     <View style={shot || onSheetClose ? st.shotOnly : null}>
       <StripeCard stripe={sheet ? undefined : stripe} flat={!!sheet} testID="permission">
-        {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
+        {cap ? <ScrollView ref={scroller} onLayout={showField} style={{ maxHeight: cap, flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
         {sheetUp ? null : footer}
         {sheetUp ? null : <PendingAllowToast />}
         {offline}

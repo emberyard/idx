@@ -59,6 +59,8 @@ export interface BranchBadge {
   ahead: number | null;
   behind: number | null;
   copy: boolean;
+  /** ticket 1925: the folder of this chat's own copy. */
+  folder?: string;
 }
 
 export interface CopyPreview {
@@ -99,6 +101,8 @@ export interface WorktreeDeps {
   allows: (projectId: string) => boolean;
   projects: { get(id: string): { id: string; path: string } };
   chats: () => Array<Pick<Session, 'id' | 'projectId' | 'status'>>;
+  /** ticket 1933: does this chat have a program or helper still running in the background? */
+  running?: ((sessionId: string) => boolean) | undefined;
   cwd: (session: Pick<Session, 'id' | 'projectId'>) => string;
   note: (sessionId: string, command: string, output: string, failed: boolean, durationMs: number) => void;
   git?: Git;
@@ -170,6 +174,11 @@ export class WorktreeService {
   }
 
   /** The live copy for this chat, or null. */
+  /** ticket 1925: every chat's own copy that is there now: windows may list files in them. */
+  folders(): string[] {
+    return (this.d.db.prepare('SELECT DISTINCT path FROM chat_copies WHERE removed_at IS NULL').all() as { path: string }[]).map((r) => r.path);
+  }
+
   pathFor(sessionId: string): string | null {
     const r = this.d.db.prepare('SELECT path FROM chat_copies WHERE session_id = ? AND removed_at IS NULL').get(sessionId) as { path: string } | undefined;
     return r?.path ?? null;
@@ -228,7 +237,13 @@ export class WorktreeService {
     const dir = join(this.d.root, W.folder, session.id);
     const branch = `${W.branchPrefix}${session.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, W.branchSlugChars)}`;
     mkdirSync(join(this.d.root, W.folder), { recursive: true });
-    await this.git(source, ['worktree', 'add', '-b', branch, dir, sha]);
+    // ticket 1925: a retry after the engine stopped mid-copy finds its own half: the branch, and perhaps the folder.
+    if (!existsSync(join(dir, '.git'))) {
+      const branched = await this.git(source, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
+      await this.git(source, branched ? ['worktree', 'add', dir, branch] : ['worktree', 'add', '-b', branch, dir, sha]);
+    } else if ((await this.git(dir, ['ls-files', '--deleted'])).trim() !== '') {
+      throw new Error(W.copy.halfMade);
+    }
     this.d.db.prepare('INSERT INTO chat_copies (session_id, project_id, path, branch, removed_at) VALUES (?, ?, ?, ?, NULL)').run(session.id, session.projectId, dir, branch);
     try {
       const seeded = await seedCopy((cwd, args) => this.git(cwd, args), source, dir, { maxBytes: W.seed.maxBytes, projectPath: project.path });
@@ -253,9 +268,10 @@ export class WorktreeService {
       if (!cwd) continue;
       const badge = await this.readBadge(cwd);
       if (!badge) continue;
-      const copy = this.pathFor(id) !== null || this.lane(id) !== null;
+      const folder = this.pathFor(id);
+      const copy = folder !== null || this.lane(id) !== null;
       if (!badge.worktree && badge.branch === badge.base) continue;
-      out.push({ sessionId: id, branch: badge.branch, worktree: badge.worktree, dirty: badge.dirty, ahead: badge.ahead, behind: badge.behind, copy });
+      out.push({ sessionId: id, branch: badge.branch, worktree: badge.worktree, dirty: badge.dirty, ahead: badge.ahead, behind: badge.behind, copy, ...(folder ? { folder } : {}) });
     }
     return { badges: out };
   }
@@ -567,6 +583,8 @@ export class WorktreeService {
       const chat = this.d.chats().find((c) => c.id === row.session_id);
       if (chat && (chat.status === 'working' || chat.status === 'needs_you')) continue;
       if (this.working(row.path)) continue;
+      // ticket 1933: a preview or a job left running in the copy keeps it.
+      if (this.d.running?.(row.session_id) || this.d.chats().some((c) => this.d.running?.(c.id) && this.safeCwd(c) === row.path)) continue;
       let at = this.usedAt(row.session_id);
       if (at <= 0) {
         try { at = statSync(row.path).mtimeMs; } catch { continue; }

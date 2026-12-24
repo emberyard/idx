@@ -107,6 +107,12 @@ export const DRAG_DROP_GRACE_MS = 150;
 export const UPDATE_CHECK_DELAY_MS = 5_000;
 export const UPDATE_PERIODIC_CHECK_MS = 4 * 60 * 60 * 1000;
 export const UPDATE_INSTALL_DELAY_MS = 3_000;
+/** ticket 1926: the installer's own fetch and check of the update, while everything still runs. Generous: a failure here costs nothing. */
+export const UPDATE_STAGE_TIMEOUT_MS = 10 * 60_000;
+/** ticket 1926: the app is still here this long after asking to install, with its engine stopped: start it again. */
+export const UPDATE_INSTALL_QUIT_TIMEOUT_MS = 60_000;
+/** ticket 1926: reads of the saved windows at start; after they fail, another every `laterMs`. Nothing is saved until one succeeds. */
+export const RESTORE_READ = { tries: 3, waitMs: 1_000, laterMs: 15_000 } as const;
 /** IDX-56: the published blockmap of a just-downloaded update (seeds the differential cache, see updater/diff-cache.ts). */
 export const UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS = 60_000;
 export const UPDATE_GITHUB_RELEASES_BASE = 'https://github.com';
@@ -341,7 +347,10 @@ export const UPDATE_RESTART_SHEET = {
   /** Titles listed in the sheet; the rest are counted. */
   maxListed: 5,
   /** What a restart does to one chat. A working chat is cut mid-step; it is resumed by itself only while "carry on after a restart" is on. */
-  stateWorking: (carryOn: boolean): string => (carryOn ? 'Continues by itself after' : 'Stops mid-step'),
+  /** ticket 1926: the host's own answer per chat (`restart.preview`); no answer promises nothing. */
+  stateWorking: (after: 'carries' | 'tab' | 'stops'): string => ({ carries: 'Continues by itself after', tab: 'Continues when you open its tab', stops: 'Stops mid-step' })[after],
+  /** ticket 1926: a command in a terminal tab or behind "!": the restart ends it. */
+  stateCommand: 'Running in a terminal \u00b7 stops',
   stateWaiting: 'Still waits for you after',
   /** IDX-1885: a chat that only holds a scheduled job: it cannot fire until the chat's agent runs again. */
   stateScheduled: 'Its scheduled job will not run until this chat starts again',
@@ -353,7 +362,7 @@ export const UPDATE_RESTART_SHEET = {
   /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
   jobsStop: (n: number): string => (n === 1 ? '1 background job will stop' : `${n} background jobs will stop`),
   /** Only when a chat is cut mid-step and does not go on by itself (the row says it otherwise). */
-  afterOff: 'After the restart, press Continue on each chat.',
+  afterOff: 'The ones that stop mid-step wait for you.',
   restartNow: 'Restart now',
   restartAnyway: 'Restart anyway',
   retry: 'Retry',
@@ -389,6 +398,8 @@ export const UPDATE_READY = {
   },
   /** IDX-1644: the running list has not answered (or failed): never read as "nothing is running". */
   unknown: 'Checking what is running\u2026',
+  /** ticket 1926: commands in terminal tabs and behind "!". */
+  commands: (n: number): string => (n === 1 ? '1 terminal command will stop' : `${n} terminal commands will stop`),
   restarting: 'Restarting\u2026',
 } as const;
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
-import { continuePieceKey, foldLabel, friendlyRpc, rpcReason, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
+import { continuePieceKey, foldLabel, friendlyRpc, rpcReason, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
 
 const msg = (id: string, parts: Message['parts']): Message => ({ id, sessionId: 's', role: 'assistant', parts, ts: 1 } as Message);
 
@@ -44,8 +44,6 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(rpcReason('[{"code":"invalid_type","path":["firstPrompt"]}]').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
     expect(rpcReason('Forbidden').text).toBe('This phone cannot do that.');
     expect(rpcReason('').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
-    expect(queueSend(['a'], '  b ')).toEqual(['a', 'b']);
-    expect(queueSend([], '  ')).toEqual([]);
   });
 
   it('uses the human model name and shortens a long one', () => {

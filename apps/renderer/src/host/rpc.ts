@@ -1,7 +1,7 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
 import type { IncidentRow } from '@idx/protocol/schemas';
 import type { IncidentKind } from '@idx/protocol/config-incidents';
-import type { RestartCutOff, MethodParams, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
+import type { RestartCutOff, MethodParams, MethodResult, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
@@ -177,7 +177,7 @@ export interface RpcMap {
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
-    params: { profileId?: string; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; firstPrompt?: string; meteredConsent?: boolean; asPicked?: boolean };
+    params: { clientId?: string; profileId?: string; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; firstPrompt?: string; meteredConsent?: boolean; asPicked?: boolean };
     result: { project: Project; session: Session };
   };
   'settings.get': { params: Empty; result: HostSettings };
@@ -219,7 +219,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; ownCopy?: boolean; rememberCopy?: boolean; copyFromSessionId?: string; continueFrom?: string };
+    params: { clientId?: string; projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; ownCopy?: boolean; rememberCopy?: boolean; copyFromSessionId?: string; continueFrom?: string };
     result: Session;
   };
   'session.send': {
@@ -241,6 +241,7 @@ export interface RpcMap {
   'session.dismissRestart': { params: { sessionId: string }; result: void };
   /** ticket 1765: the main chats the last restart cut off and what happened to each; the dismiss removes one row (or all) from that list. */
   'restart.cutOff': { params: Record<string, never>; result: RestartCutOff };
+  'restart.preview': { params: Record<string, never>; result: MethodResult<'restart.preview'> };
   'restart.cutOffDismiss': { params: { sessionId?: string }; result: void };
   /** Ticket 1382: the chats that carried on by themselves after this launch (null = none). */
   'session.restartCarriedOn': { params: Record<string, never>; result: { sessionIds: string[]; at: number } | null };
@@ -504,7 +505,7 @@ export interface RpcMap {
   'session.lineWhy': { params: { sessionId: string; messageId: string; path: string; side: 'new' | 'old'; line: number }; result: LineWhy };
   'session.snapshotUndo': { params: { sessionId: string; messageId: string; undoId: string }; result: SnapshotRestoreResult };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
-  'session.commands': { params: { projectId?: string; sessionId?: string }; result: SlashCommand[] };
+  'session.commands': { params: { projectId?: string; sessionId?: string; kind?: Session['kind'] }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
@@ -549,7 +550,7 @@ export interface RpcMap {
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
   'session.search': { params: { query: string; limit?: number; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean }; result: SessionSearchHit[] };
-  'output.list': { params: { projectId?: string }; result: OutputFile[] };
+  'output.list': { params: { projectId?: string; query?: string }; result: OutputFile[] };
   'output.preview': { params: { id: string }; result: OutputPreview };
   'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };
   'output.open': { params: { id: string }; result: { ok: boolean } };
@@ -714,7 +715,7 @@ export interface RpcMap {
   'yantra.projects': { params: Empty; result: { found: boolean; projects: YantraProject[] } };
   'yantra.add': { params: { paths: string[] }; result: { added: Project[]; already: Project[]; skipped: Array<{ path: string; reason: string }> } };
   /** Ticket 625. */
-  'branch.badges': { params: { ids: string[] }; result: { badges: Array<{ sessionId: string; branch: string; worktree: boolean; dirty: boolean; ahead: number | null; behind: number | null; copy: boolean }> } };
+  'branch.badges': { params: { ids: string[] }; result: { badges: Array<{ sessionId: string; branch: string; worktree: boolean; dirty: boolean; ahead: number | null; behind: number | null; copy: boolean; folder?: string }> } };
   'worktree.setupGet': { params: { projectId: string }; result: { command: string } };
   'worktree.setupSet': { params: { projectId: string; command: string }; result: { command: string } };
   'worktree.preview': { params: { id: string }; result: { sessionId: string; branch: string; path: string; dirtyLines: string[]; unpushed: string[]; unpushedNote: string; working: boolean } };
@@ -798,6 +799,8 @@ export interface EventMap {
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
   'disk.low': { level: 'low' | 'very-low'; freeBytes: number; appBytes: number | null; parts: Array<{ label: string; bytes: number }> };
+  /** ticket 1933 */
+  'usage.archiveFull': { line: string; capBytes: number };
   /** ticket 1446: memory is critical and another agent is starting. */
   'memory.low': { agents: number; maxLive: number };
   /** ticket 729 */

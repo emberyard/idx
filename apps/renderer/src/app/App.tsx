@@ -31,7 +31,7 @@ import { InAppGuide } from '../guide/InAppGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
-import { CloseProjectDialog } from '../shell/closeProjectConfirm';
+import { CloseProjectDialog, MoveProjectDialog } from '../shell/closeProjectConfirm';
 /**
  * The window keeps its drag strip and traffic-light inset. The service failure fills the rest with one next step, tries again by itself
  * (a visible countdown, "Try again" now), offers the logs (ticket 1419: readable here, main reads them, never a folder in Finder), and lists the chats this window last saw so the work is still in sight.
@@ -85,6 +85,24 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
             </ul>
           </section>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** ticket 1926: a window set to another machine, with that machine off: never a "Starting" that does not end. */
+function HostUnreachable({ label, onRetry, onThisMac }: { label: string; onRetry: () => void; onThisMac: () => void }) {
+  return (
+    <div data-testid="host-unreachable" className="flex h-full min-h-0 flex-col bg-background">
+      <div className="app-drag traffic-row flex shrink-0 items-center border-b border-border">
+        <TrafficInset />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-6">
+        <EmptyState centered icon={PlugZap} title={REMOTE_HOST.copy.unreachableTitle(label)} description={REMOTE_HOST.copy.unreachable}
+          action={<div className="flex items-center gap-2">
+            <Button onClick={onRetry}>{REMOTE_HOST.copy.tryAgain}</Button>
+            <Button variant="secondary" onClick={onThisMac}>{REMOTE_HOST.copy.useThisMac}</Button>
+          </div>} />
       </div>
     </div>
   );
@@ -351,6 +369,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <SnoozePicker />
       <ForkToCli />
       <CloseProjectDialog />
+      <MoveProjectDialog />
       <YantraPickerHost />
       <CompareDialogHost />
       <AttachTargetDialog />
@@ -507,6 +526,17 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
     if (client || endpoint || hostsApi) return undefined;
     return preload().onHost((h) => setEndpoint(endpointOf(h)));
   }, [client, endpoint, hostsApi]);
+  // ticket 1926: the machine this window is set to could not be reached: say so, with a way on.
+  const [unreachable, setUnreachable] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const useThisMac = (): void => {
+    void hostsApi?.use(null).then((choice) => {
+      stickTo(null);
+      useHostUi.getState().apply({ label: choice.label, remote: false, hostId: null });
+      setUnreachable(null);
+      setEndpoint(endpointOf(choice));
+    }, () => undefined); // this Mac's service is not up either: the button stays
+  };
   useEffect(() => {
     if (client || !hostsApi || endpoint) return undefined;
     let cancelled = false;
@@ -517,7 +547,8 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
       if (cur.remote && cur.hostId) {
         stickTo(cur.hostId);
         const choice = await hostsApi.use(cur.hostId).catch(() => null);
-        if (cancelled || !choice) return;
+        if (cancelled) return;
+        if (!choice) { setUnreachable(cur.label); return; }
         useHostUi.getState().apply({ label: choice.label, remote: choice.remote, hostId: choice.hostId });
         setEndpoint(endpointOf(choice));
         return;
@@ -529,12 +560,13 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
       setEndpoint({ port: preload().hostPort, token: preload().hostToken });
     })();
     return () => { cancelled = true; off(); };
-  }, [client, endpoint, hostsApi]);
+  }, [client, endpoint, hostsApi, attempt]);
   // ticket 549: the host refused idx.db (damaged, empty, newer…): the Recovery screen replaces everything until the person has acted.
   const [recovery, setRecovery] = useState<RecoveryReport | null>(() => (client ? null : preload().recovery.current));
   useEffect(() => (client ? undefined : preload().recovery.onChange(setRecovery)), [client]);
   if (recovery) return <RecoveryScreen report={recovery} />;
   if (client) return <Wired client={client} store={store} />;
+  if (!endpoint && unreachable !== null) return <HostUnreachable label={unreachable} onRetry={() => { setUnreachable(null); setAttempt((n) => n + 1); }} onThisMac={useThisMac} />;
   if (!endpoint) return <Starting queue={queued} />;
   return <Connected endpoint={endpoint} connect={connect} store={store} queued={queued} />;
 }

@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
-import { go, NO_FILTER, useApp, type InboxFilter } from './store';
+import { NO_FILTER, useApp, type InboxFilter } from './store';
 import { MenuButton, type MenuGroup } from './kit';
 
 const V = PHONE_V2.copy;
@@ -19,18 +18,14 @@ export function filterGroup(filter: InboxFilter, kinds: readonly string[], set: 
   ] };
 }
 
-/** ticket 1904: the Work screen's one menu: Projects, the agent filter (with more than one agent to choose from), Settings (the limits are there). */
+/** ticket 1904: the Inbox's one menu: the agent filter, when there is more than one agent to choose from. Projects and Settings are tabs. */
 export function WorkMoreButton() {
   const filter = useApp((x) => x.inboxFilter);
   // One string, so a chat that changes does not draw the menu again.
   const names = useApp((x) => [...new Set(Object.values(x.sessions).filter((s) => !s.archived).map((s) => s.kind))].sort().join(' '));
   const groups = useMemo((): MenuGroup[] => {
     const kinds = names.split(' ').filter(Boolean);
-    return [
-      { id: 'projects', items: [{ id: 'projects', title: V.projects.title, onPress: () => go({ name: 'projects' }) }] },
-      ...(kinds.length > 1 || filter.kind ? [filterGroup(filter, kinds, (next) => useApp.setState({ inboxFilter: next }))] : []),
-      { id: 'settings', items: [{ id: 'settings', title: PHONE_NATIVE.inbox.settings, onPress: () => go({ name: 'settings' }) }] },
-    ];
+    return kinds.length > 1 || filter.kind ? [filterGroup(filter, kinds, (next) => useApp.setState({ inboxFilter: next }))] : [];
   }, [filter, names]);
-  return <MenuButton icon="more" label={V.inbox.more} groups={groups} testID="inbox-more" marked={!!filter.kind} />;
+  return groups.length === 0 ? null : <MenuButton icon="more" label={V.inbox.more} groups={groups} testID="inbox-more" marked={!!filter.kind} />;
 }

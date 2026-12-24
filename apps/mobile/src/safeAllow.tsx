@@ -229,6 +229,8 @@ export function resetPendingAllows(): void {
   writeAnswers();
   store.dropAll();
   queue.dropAll();
+  lingering.clear();
+  cancelArmed();
   pressed.clear();
   failure = null;
   sender = () => undefined;
@@ -294,7 +296,7 @@ export function PendingAllowToast({ testID = APPROVAL_TEST_IDS.undo }: { testID?
 
 /**
  * Arm an action that is not an Allow (Later, Deny, Archive). It runs after `ms` unless Undo runs first.
- * Ticket 1819: arming a second action runs the first at once (its toast promised it), and leaving the screen does not cancel it:
+ * Ticket 1819: arming a second action (for something else) runs the first at once (its toast promised it), and leaving the screen does not cancel it:
  * the timer lives here, not in the screen, so the action still happens.
  */
 type Armed = { key: string | undefined; /** The chat it answers, when it is an answer. */ chatId: string | undefined; run: () => void; timer: ReturnType<typeof setTimeout> };
@@ -330,7 +332,8 @@ export function useArmedAction(ms: number) {
     return () => { armedListeners.delete(setNote); };
   }, []);
   const arm = useCallback((text: string, run: () => void, /** The request it answers and its chat, so a later Allow of it takes this back. */ of?: { key: string; chatId: string }) => {
-    commitArmed();
+    // Another choice (or the same tap twice) for the SAME request replaces the one still in its Undo time: only the last is sent.
+    if (of && armedNow?.key === of.key) cancelArmed(); else commitArmed();
     tapHaptic();
     const entry: Armed = { key: of?.key, chatId: of?.chatId, run, timer: setTimeout(() => { if (armedNow === entry) commitArmed(); }, ms) };
     armedNow = entry;

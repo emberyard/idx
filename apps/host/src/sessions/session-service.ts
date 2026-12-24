@@ -17,7 +17,7 @@ import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnM
 import type { RulesService } from '../rules/rules-service.js';
 import type { MasterService } from '../work/master-service.js';
 import type { MasterFresh } from '../work/master-fresh.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -388,7 +388,10 @@ export interface HandoffTerminals {
   quietMs?(terminalId: string): number;
   /** IDX-1675: a person has a half-typed line open in the tab (from the keystrokes the host relayed, never the screen). */
   lineOpen?(terminalId: string): boolean;
+  /** ticket 1932: true = no program runs in the tab (a paste would run in the shell); null = cannot tell. */
+  atShellPrompt?(terminalId: string): Promise<boolean | null>;
   writeAgent?(terminalId: string, data: string): void;
+  runningCommands?(held: ReadonlySet<string>): Promise<Array<{ id: string; command: string; projectId: string }>>;
 }
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
@@ -406,6 +409,8 @@ const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<Ph
 
 export interface CreateSessionInput {
   projectId: string;
+  /** ticket 1925: the `clientId` of the first message this chat is made for. The same one again gets the same chat, never a second. */
+  clientId?: string | undefined;
   /** IDX-1587: the chat is the project's master chat (the link is written before its CLI starts, so the start already reads the role). */
   role?: 'master' | undefined;
   /** IDX-1587 slice 4: with `role: 'master'`, the chat is the app-level master (linked under the app key, not its sandbox project). */
@@ -471,7 +476,7 @@ interface LiveDriver {
 /** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
 export type TerminalClaudeSignal =
   | { kind: 'session'; providerSessionId: string; source?: string | undefined }
-  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' }
+  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' | 'ended' }
   | { kind: 'error'; message?: string | undefined };
 
 /** IDX-1668: a driver refused an action because of its own state ("Cannot resume: the chat is running"), not because the CLI failed. */
@@ -523,6 +528,11 @@ const hooklessKind = (kind: Session['kind']): boolean => kind === 'codex' || kin
 const processUp = (entry: { paused: boolean; driver: SessionDriver }): boolean => !entry.paused && (entry.driver.status !== 'error' || entry.driver.running === true);
 // ticket 1915: never a failed chat: it keeps its error on screen until the person sends or presses Retry, which starts it.
 const eagerResumable = (s: Session): boolean => s.status !== 'error' && !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
+/** ticket 1925: settings row per first message whose chat was made and which has not reached it yet. */
+const MADE_FOR_KEY = 'madeFor:';
+/** ticket 1925: a chat that wants its own copy and has none yet. Stored, so a restart mid-copy never runs it in the project folder. */
+const COPY_PENDING_KEY = 'copyPending:';
+type CopyAsk = string | { fromDir?: string; ownCopy?: boolean };
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const isCursorNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CursorNotFound;
@@ -645,6 +655,7 @@ export class SessionService {
   /** ticket 1874: the one record of each message on its way. */
   private readonly records: MessageRecords;
   private deadSettled: Promise<void> = Promise.resolve();
+  private jobsAdopted: Promise<void> = Promise.resolve();
   /** Chats this process started as workers. The first launch happens before the worker row stores the chat id. */
   private readonly workerSessions = new Set<string>();
   private readonly jobLedger: JobLedger;
@@ -688,7 +699,14 @@ export class SessionService {
   /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
   private readonly createFailures = new Map<string, number>();
   /** FS-12: chats whose own copy could not be made, with what to ask for again (Retry). */
-  private readonly copyPending = new Map<string, string | { fromDir?: string; ownCopy?: boolean }>();
+  private readonly copyPending = {
+    get: (id: string): CopyAsk | undefined => { const v = this.store.ledgerGet(`${COPY_PENDING_KEY}${id}`); return v === undefined ? undefined : JSON.parse(v) as CopyAsk; },
+    has: (id: string): boolean => this.store.ledgerGet(`${COPY_PENDING_KEY}${id}`) !== undefined,
+    set: (id: string, ask: CopyAsk): void => this.store.ledgerSet(`${COPY_PENDING_KEY}${id}`, JSON.stringify(ask)),
+    delete: (id: string): void => this.store.ledgerSet(`${COPY_PENDING_KEY}${id}`, undefined),
+  };
+  /** ticket 1925: copies being made now: a send that arrives meanwhile waits for the same one. */
+  private readonly copyMaking = new Map<string, Promise<void>>();
   /** FS-12: chats the person sent to the project folder after their copy failed. */
   private readonly copyFolderChosen = new Set<string>();
   /** Whether a hand-over resumed the earlier provider session, or had to start a new one. Read once. */
@@ -718,7 +736,11 @@ export class SessionService {
   private readonly terminalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly terminalTypeDelayMs = RESTART_RESUME.terminalTypeDelayMs;
   /** IDX-77 live follow: rows read back during the current handoff (refreshed in place as the terminal finishes them). */
-  private readonly followed = new Map<string, Set<string>>();
+  private readonly followed = new Map<string, Map<string, string>>();
+  /** ticket 1932: Claude terminal tabs the last sweep found at a bare shell prompt (two in a row = the CLI is gone). */
+  private readonly atPrompt = new Set<string>();
+  /** ticket 1932: texts IDX itself sent to a Claude chat, so the CLI's copy under another id is not read back; each matches once. */
+  private readonly claudeSent = new Map<string, string[]>();
   private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
   private readonly following = new Set<string>();
   /** IDX-77: read-backs of a chat run one at a time (a follow tick racing Return never counts rows twice). */
@@ -787,6 +809,8 @@ export class SessionService {
   readonly restart: RestartService;
   /** Ticket 1382: chats whose restart note is being sent: it goes ahead of the messages queued before the restart. */
   private readonly noteAhead = new Set<string>();
+  /** A turn ended while its carry-on line was still being sent (`sendAhead`). */
+  private readonly endedAhead = new Set<string>();
   private carried: { sessionIds: string[]; at: number } | null = null;
   /** Ticket 1382: the chats that carried on by themselves after this launch (a window that opened late still shows the notice). */
   restartCarriedOn(): { sessionIds: string[]; at: number } | null { return this.carried; }
@@ -874,8 +898,7 @@ export class SessionService {
       emitMessage: (sessionId, message) => { this.emit(sessionId, { type: 'message', message }); },
       send: async (sessionId, text) => {
         // Ticket 1382: the note goes ahead of what was queued before the restart (those wait for the reply to the note).
-        this.noteAhead.add(sessionId);
-        try { return await this.send(sessionId, { text }); } finally { this.noteAhead.delete(sessionId); }
+        return this.sendAhead(sessionId, () => this.send(sessionId, { text }));
       },
       returnKeptQueue: (carried) => {
         for (const id of this.store.outboxSessions()) {
@@ -892,8 +915,10 @@ export class SessionService {
       terminals: () => {
         const t = this.terminals;
         if (!t?.write || !t.rerun || !t.listen) return undefined;
-        return { has: (id) => t.has(id), restoredPending: (id) => t.restoredPending?.(id) ?? false, rerun: (id) => t.rerun!(id), write: (id, d) => t.write!(id, d), listen: (id, cb) => t.listen!(id, cb) };
+        return { has: (id) => t.has(id), atShellPrompt: async (id) => await t.atShellPrompt?.(id) ?? null, restoredPending: (id) => t.restoredPending?.(id) ?? false, rerun: (id) => t.rerun!(id), write: (id, d) => t.write!(id, d), listen: (id, cb) => t.listen!(id, cb) };
       },
+      // ticket 1932: the note started a turn: a held phone message waits for the CLI's next Stop.
+      noteTyped: (sessionId) => { this.terminalReady.delete(sessionId); },
       isAntigravity: (s) => this.isAntigravity(s),
       meteredQuiet: (s) => this.meteredQuiet(s),
       agentGone: (s) => this.agentGoneFor(s),
@@ -1034,7 +1059,31 @@ export class SessionService {
     return modelIfListed(model, ids, [MODELS.defaultAlias, MODELS.autoAlias]);
   }
 
+  /** ticket 1925: chats being made for a window's first message, by that message's `clientId`. */
+  private readonly makingFor = new Map<string, Promise<unknown>>();
+
+  private onceFor<T>(clientId: string, make: () => Promise<T>): Promise<T> {
+    const going = this.makingFor.get(clientId) as Promise<T> | undefined;
+    if (going) return going;
+    const made = make().finally(() => this.makingFor.delete(clientId));
+    this.makingFor.set(clientId, made);
+    return made;
+  }
+
+  /** The chat already made for this message (also before a restart), until the message itself reaches it. */
+  private madeFor(clientId: string, profileId: string | undefined): Session | undefined {
+    const id = this.store.ledgerGet(`${MADE_FOR_KEY}${clientId}`);
+    const s = id === undefined ? undefined : this.store.getSession(id);
+    return s && !s.archived && (profileId === undefined || s.profileId === profileId) ? s : undefined;
+  }
+
   async create(raw: CreateSessionInput): Promise<Session> {
+    const { clientId } = raw;
+    if (clientId === undefined) return this.createNow(raw);
+    return this.onceFor(clientId, async () => this.madeFor(clientId, raw.profileId) ?? this.createNow(raw));
+  }
+
+  private async createNow(raw: CreateSessionInput): Promise<Session> {
     const input = { ...raw, kind: this.kindFor(raw.kind, raw.profileId) };
     if (input.kind === 'codex') this.requireCodex(input.projectId); // IDX-1167: refused before anything is recorded
     this.factoryFor(input.kind);
@@ -1064,6 +1113,8 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    this.store.pruneLedger(MADE_FOR_KEY, now - DAY_MS);
+    if (input.clientId !== undefined) this.store.ledgerSet(`${MADE_FOR_KEY}${input.clientId}`, session.id);
     if (input.role === 'master') {
       this.deps.master?.link(project.id, session.id, input.masterAll === true);
       // IDX-1587: the master's name is the app's word for it (the caller sets it): no first prompt and no CLI title replaces it.
@@ -1081,7 +1132,7 @@ export class SessionService {
       try {
         if (input.continueFrom) {
           copyAsk = input.continueFrom;
-          await this.deps.prepareCopy?.(session, input.continueFrom);
+          await this.makeCopy(session, input.continueFrom);
         } else {
           const worker = input.copyFromSessionId !== undefined;
           const remembered = this.deps.copyChoice?.(project.id);
@@ -1095,7 +1146,7 @@ export class SessionService {
               } catch { /* unknown chat: the copy starts from the project */ }
             }
             copyAsk = { ...(fromDir ? { fromDir } : {}), ownCopy: true };
-            await this.deps.prepareCopy?.(session, copyAsk);
+            await this.makeCopy(session, copyAsk);
           }
         }
       } catch (err) {
@@ -1144,12 +1195,29 @@ export class SessionService {
     this.copyPending.delete(id);
     this.copyFolderChosen.add(id);
     this.deps.copyInFolder?.(id);
+    this.copyNote(id, 'copy-in-folder', COPY_FAILURE.inFolderNote);
+    return this.resume(id, { restart: true });
+  }
+
+  /** One quiet line in the chat about where it works now. Never fails the start. */
+  private copyNote(id: string, key: string, title: string): void {
     try {
       const ts = this.deps.now();
-      const message: Message = { id: `copy-in-folder:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: COPY_FAILURE.inFolderNote, detail: new Date(ts).toISOString(), tone: 'info' }] };
+      const message: Message = { id: `${key}:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title, detail: new Date(ts).toISOString(), tone: 'info' }] };
       this.emit(id, { type: 'message', message: this.saveMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: folder line failed: ${(e as Error).message}`); }
-    return this.resume(id, { restart: true });
+  }
+
+  /** The chat's copy, written down as wanted before git is asked and crossed out once it is there. */
+  private makeCopy(session: Session, ask: CopyAsk): Promise<void> {
+    let going = this.copyMaking.get(session.id);
+    if (!going) {
+      this.copyPending.set(session.id, ask);
+      going = (async () => { await this.deps.prepareCopy?.(session, ask); this.copyPending.delete(session.id); })()
+        .finally(() => this.copyMaking.delete(session.id));
+      this.copyMaking.set(session.id, going);
+    }
+    return going;
   }
 
   /**
@@ -1166,9 +1234,11 @@ export class SessionService {
   private async copyGate(session: Session): Promise<void> {
     if (!this.copyBlocked(session)) return;
     try {
-      if (this.deps.copyRemoved?.(session.id)) await this.deps.restoreCopy?.(session.id);
-      else await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
-      this.copyPending.delete(session.id);
+      if (this.deps.copyRemoved?.(session.id)) {
+        await this.deps.restoreCopy?.(session.id);
+        this.copyNote(session.id, 'copy-restored', COPY_FAILURE.restoredNote);
+        this.copyPending.delete(session.id);
+      } else await this.makeCopy(session, this.copyPending.get(session.id) ?? { ownCopy: true });
     } catch (err) {
       this.deps.log('per-chat copy was not made (retry)', err);
       if (!this.copyPending.has(session.id)) this.copyPending.set(session.id, { ownCopy: true });
@@ -1201,6 +1271,15 @@ export class SessionService {
    * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
    */
   async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined; kind?: Session['kind'] | undefined } = {}): Promise<{ project: Project; session: Session }> {
+    const { clientId } = input;
+    if (clientId === undefined) return this.quickStartNow(input);
+    return this.onceFor(clientId, async () => {
+      const made = this.madeFor(clientId, input.profileId);
+      return made ? { project: this.deps.projects.get(made.projectId), session: made } : this.quickStartNow(input);
+    });
+  }
+
+  private async quickStartNow(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined; kind?: Session['kind'] | undefined }): Promise<{ project: Project; session: Session }> {
     const { firstPrompt, kind: asked, ...sessionInput } = input;
     // A phone names the assistant. The desktop still defaults to Claude, and a profile of another CLI still wins (kindFor).
     const kind = this.kindFor(asked ?? 'claude', sessionInput.profileId);
@@ -1210,7 +1289,7 @@ export class SessionService {
     await this.ensureCli(kind); // before the sandbox exists: a missing CLI leaves nothing behind
     const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true, firstPrompt });
     try {
-      const session = await this.create({ ...sessionInput, projectId: project.id, kind });
+      const session = await this.createNow({ ...sessionInput, projectId: project.id, kind });
       return { project: this.deps.projects.get(project.id), session };
     } catch (err) {
       await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
@@ -1240,7 +1319,9 @@ export class SessionService {
   async archive(id: string): Promise<Session> {
     // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
     const { lastEventAt } = this.get(id);
-    this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
+    // ticket 1932: its terminal tab is shown nowhere once the chat is archived: read it back and close it (Restore opens the chat view).
+    if (this.get(id).handoff) await this.returnToChat(id, { noResume: true });
+    this.stopFollow(id); // IDX-77: an archived chat is not followed
     this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: its `!` commands end with it
     await this.stop(id);
@@ -1485,8 +1566,7 @@ export class SessionService {
       const text = lineToSend(this.get(id).kind, messages, toolStillOpen(messages));
       this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: PASSING_RETRY.copy.carried }] });
       // Ahead of what was queued behind the failed turn: that goes when this one ends.
-      this.noteAhead.add(id);
-      try { await this.sendAgain(id, text); } finally { this.noteAhead.delete(id); }
+      await this.sendAhead(id, () => this.sendAgain(id, text));
     },
     changed: (items) => { this.deps.broadcast('passingRetry.changed', { items }); this.deps.workChanged?.(); },
     gaveUp: (id) => this.returnHeld(id, SENDING.returned.exited),
@@ -1583,6 +1663,7 @@ export class SessionService {
         throw err;
       });
     });
+    if (input.clientId !== undefined) this.store.ledgerSet(`${MADE_FOR_KEY}${input.clientId}`, undefined); // ticket 1925: the chat has it now
     if (!ran) this.personNext.delete(id);
     else if (person) this.passing.reset(id); // IDX-1899: the person's own message ends a wait and starts the count again
     return sent;
@@ -1879,7 +1960,9 @@ export class SessionService {
     if (why) throw conflict(why);
     if (this.restart.cliUp(tid) && this.terminals.acceptsPaste && !this.terminals.acceptsPaste(tid)) throw conflict(CHAT_SYNC.phoneTerminal.noPaste);
     const waiting = this.store.outboxQueued(id, 'host').length > 0;
-    if (!waiting && this.terminalIdle(session, tid)) {
+    // ticket 1932: the hooks are not enough: a CLI that exited leaves the shell, which would run the words. Looked at first, then checked again.
+    const running = !waiting && this.terminalIdle(session, tid) && await this.cliRunning(tid);
+    if (running && this.terminalIdle(this.get(id), tid) && this.store.outboxQueued(id, 'host').length === 0) {
       const messageId = randomUUID();
       this.touch(id);
       await this.records.handOver(() => this.typeIntoTerminal(id, tid, input.text));
@@ -1892,6 +1975,11 @@ export class SessionService {
     return { messageId };
   }
 
+  private async cliRunning(terminalId: string): Promise<boolean> {
+    const probe = this.terminals?.atShellPrompt;
+    return !probe || await this.terminals!.atShellPrompt!(terminalId) === false;
+  }
+
   /** IDX-1662: Claude in this tab has started (past the trust screen) and its hooks say no turn runs and nothing waits on the person. */
   private terminalIdle(session: Session, terminalId: string): boolean {
     // A positive ready signal from Claude's hooks (Stop, SessionStart or an interrupt), with nothing pending since: never inferred from silence.
@@ -1899,6 +1987,8 @@ export class SessionService {
     // Just typed: the CLI's own 'working' hook may not have arrived yet; a second message waits for it (or for the settle time).
     const left = (this.terminalTypedAt.get(session.id) ?? -Infinity) + CHAT_SYNC.phoneTerminal.settleMs - this.deps.now();
     if (left > 0) { this.scheduleTerminalDelivery(session.id, left); return false; }
+    // ticket 1932: the restart note is being typed into this tab: two texts at once would be sent as one prompt.
+    if (this.restart.typing(terminalId)) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs); return false; }
     // IDX-1675: a half-typed line is open (a person's keys, since their last Enter / Ctrl-C / Ctrl-U): held however long it has been quiet, and checked again later.
     if (this.terminals?.lineOpen?.(terminalId)) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs); return false; }
     // A person typed in this tab a moment ago: their line may be open. Held; checked again when the quiet time is over. IDX never clears their line.
@@ -1953,6 +2043,7 @@ export class SessionService {
     }
     this.terminalTyping.add(id);
     try {
+      if (!await this.cliRunning(tid) || this.store.getSession(id)?.handoff?.terminalId !== tid || !this.terminalIdle(this.get(id), tid)) return; // held
       if (!this.records.hand(next.id)) return; // taken before typing: at most once
       this.emit(id, { type: 'message_removed', messageId: next.id });
       await this.typeIntoTerminal(id, tid, next.text);
@@ -2001,11 +2092,26 @@ export class SessionService {
     this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...row, parts }) });
   }
 
+  /**
+   * A carry-on line goes ahead of what is queued, and that waits for the reply to it. A reply that ends before this send returns finds the
+   * queue still held and would leave it for good, so it is looked at once more here. Only after a send that went through: a failed one leaves
+   * the queue to its own path.
+   */
+  private async sendAhead<T>(id: string, send: () => Promise<T>): Promise<T> {
+    this.noteAhead.add(id);
+    this.endedAhead.delete(id);
+    let sent: T;
+    try { sent = await send(); } finally { this.noteAhead.delete(id); }
+    if (this.endedAhead.delete(id)) void this.dispatchHeld(id);
+    return sent;
+  }
+
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
   private async dispatchHeld(id: string): Promise<void> {
     if (this.store.getSession(id)?.handoff) { await this.deliverToTerminal(id); return; } // IDX-1662: the terminal holds the chat
     // A carry-on is coming or going out: it goes first, and what is held follows its turn.
-    if (this.dispatching.has(id) || this.holdDispatch.has(id) || this.noteAhead.has(id) || this.passing.isWaiting(id)) return;
+    if (this.noteAhead.has(id)) { this.endedAhead.add(id); return; }
+    if (this.dispatching.has(id) || this.holdDispatch.has(id) || this.passing.isWaiting(id)) return;
     const driver = this.usableDriver(id);
     if (this.store.outboxQueued(id, 'host').length === 0 || !driver) return;
     this.dispatching.add(id);
@@ -2195,6 +2301,8 @@ export class SessionService {
 
   /** ticket 1874: resolves when the messages a dead host left in flight are settled (host start). */
   recordsSettled(): Promise<void> { return this.deadSettled; }
+  /** ticket 1933: the programs left running by the last host are watched again, so they can be counted. */
+  jobsSettled(): Promise<void> { return this.jobsAdopted; }
 
   /** ticket 1878: messages the person removed while this host ran (Undo). */
   private readonly removed = new Map<string, OutboxEntry>();
@@ -2582,7 +2690,7 @@ export class SessionService {
   /** IDX-561: starts the sweep that sets a chat Working with nothing running a turn back to idle (host start). Idempotent. */
   startWorkingWatchdog(intervalMs: number = WORKING_WATCHDOG.sweepIntervalMs): void {
     if (this.watchdogTimer) return;
-    this.watchdogTimer = setInterval(() => { this.sweepWorking(); }, intervalMs);
+    this.watchdogTimer = setInterval(() => { this.sweepWorking(); void this.sweepTerminals().catch((err: unknown) => this.deps.log('terminal sweep failed', err)); }, intervalMs);
     this.watchdogTimer.unref?.();
   }
 
@@ -2610,6 +2718,29 @@ export class SessionService {
       out.push(s.id);
     }
     return out;
+  }
+
+  /**
+   * ticket 1932: a Claude killed or crashed in its tab sends no hook and the shell stays. A tab whose CLI had started and that two sweeps in
+   * a row find at a bare prompt has lost it; a held phone message is tried again on the same pass.
+   */
+  async sweepTerminals(): Promise<void> {
+    for (const s of this.store.listSessions({ includeArchived: false })) {
+      const tid = s.handoff?.terminalId;
+      if (!tid || s.kind !== 'claude' || !this.restart.cliUp(tid) || !this.terminals?.has(tid)) continue;
+      if (await this.terminals.atShellPrompt?.(tid) !== true) { this.atPrompt.delete(tid); await this.deliverToTerminal(s.id); continue; }
+      if (!this.atPrompt.has(tid)) { this.atPrompt.add(tid); continue; }
+      if (this.store.getSession(s.id)?.handoff?.terminalId === tid) this.cliGone(s.id, tid);
+    }
+  }
+
+  /** ticket 1932: the CLI left its tab: nothing is typed there, and an open turn or question ends with the reason. */
+  private cliGone(id: string, terminalId: string): void {
+    this.atPrompt.delete(terminalId);
+    this.restart.cliGone(terminalId);
+    this.terminalReady.delete(id);
+    const status = this.get(id).status;
+    if (status === 'working' || status === 'needs_you') this.apply(id, { type: 'terminalSignal', signal: 'error', message: CHAT_SYNC.terminalStopped });
   }
 
   /**
@@ -3045,19 +3176,19 @@ export class SessionService {
    * `/` menu (subsystem D, IDX-45): the live driver's `supportedCommands()`; while the session is not running (or
    * there is none yet) the last list this project's sessions reported, else the last list seen anywhere.
    */
-  async commands(projectId: string | undefined, id: string | undefined): Promise<SlashCommand[]> {
+  async commands(projectId: string | undefined, id: string | undefined, draftKind?: Session['kind']): Promise<SlashCommand[]> {
     const session = id ? this.get(id) : undefined;
     const project = session?.projectId ?? projectId;
     const driver = id ? this.usableDriver(id) : undefined;
     let list: SlashCommand[];
     if (driver && !isClaude(driver) && hasCatalog(driver)) list = toSlashCommands(await driver.supportedCommands());
-    else if (session && session.kind !== 'claude') list = []; // the cache holds Claude's commands
+    else if ((session?.kind ?? draftKind ?? 'claude') !== 'claude') list = []; // the cache holds Claude's commands
     else if (driver && isClaude(driver) && project) {
       const live = toSlashCommands(await driver.supportedCommands());
       this.commandCache.write(project, live);
       list = live.length > 0 ? live : this.commandCache.read(project);
     } else list = this.commandCache.read(project);
-    const extra = this.deps.toolboxCommands?.(session?.kind ?? null, project) ?? [];
+    const extra = this.deps.toolboxCommands?.(session?.kind ?? draftKind ?? null, project) ?? [];
     if (extra.length === 0) return list;
     const taken = new Set(list.map((c) => c.name));
     return [...list, ...extra.filter((c) => !taken.has(c.name))];
@@ -3706,12 +3837,15 @@ export class SessionService {
     if (held?.terminalId && held.terminalId !== terminalId && this.terminals?.has(held.terminalId)) {
       throw conflict('This chat is already open in another terminal tab');
     }
+    // ticket 1932: what IDX holds must not go out by itself after the terminal work (before the stop: its idle would send it).
+    if (!held) this.returnHeld(id, SENDING.returned.terminal);
     const target = await this.pauseForHandoffOnce(id);
     // A turn IDX was running when the terminal took over: its rows in the store are IDX's own, not the terminal's.
     if (this.sentSinceMark.has(id)) await this.recordMark(id);
     // IDX-77: catch up first (anything written outside since IDX's last turn), so the read-back after the terminal
     // starts from exactly what the chat shows now; then lock the chat until Return to chat.
     await this.syncFromStore(id);
+    this.claudeSent.delete(id); // ticket 1932: from here the words come from the terminal
     // No store state known yet (nothing on disk, or a chat from before IDX-77): an empty baseline, so whatever the
     // terminal writes is read back instead of becoming the first sighting.
     if ((this.get(id).kind === 'gemini' || this.get(id).kind === 'grok') && this.store.getTranscriptMark(id) === undefined) {
@@ -3746,6 +3880,17 @@ export class SessionService {
 
   /** IDX-1765: the main chats the last restart cut off and what happened to each. */
   restartCutOff(): ReturnType<RestartService['cutOff']> { return this.restart.cutOff(); }
+
+  /** ticket 1926: what a restart now would do: each working chat, and every command in a terminal tab or behind `!` (it ends). */
+  async restartPreview(): Promise<{ chats: ReturnType<RestartService['preview']>; commands: Array<{ id: string; command: string; projectId: string }> }> {
+    const held = new Set(this.store.listSessions({ includeArchived: false }).flatMap((s) => (s.handoff?.terminalId ? [s.handoff.terminalId] : [])));
+    const tabs = await this.terminals?.runningCommands?.(held) ?? [];
+    const shell = this.shellRuns.commands().flatMap((c) => {
+      const s = this.store.getSession(c.sessionId);
+      return s ? [{ id: c.id, command: c.command, projectId: s.projectId }] : [];
+    });
+    return { chats: this.restart.preview(), commands: [...tabs, ...shell].map((c) => ({ ...c, command: c.command.slice(0, RESTART_RESUME.cutTasks.nameChars) })) };
+  }
 
   /** IDX-1765: remove one row (or all) from that list. */
   dismissRestartCutOff(sessionId?: string): void { this.restart.dismissCutOff(sessionId); }
@@ -3786,7 +3931,7 @@ export class SessionService {
    * terminal (if still running) is closed so it stops writing, the turns it added are read back from the agent's own
    * store behind an "Updated from terminal" marker, and the chat's CLI restarts from that latest state.
    */
-  async returnToChat(id: string, opts: { terminalClosed?: boolean } = {}): Promise<Session> {
+  async returnToChat(id: string, opts: { terminalClosed?: boolean; noResume?: boolean } = {}): Promise<Session> {
     // IDX-1668: a pause still in progress (driver.pause() waits for the interrupt and the turn end) is finished first. Returning before it
     // ended read "no handoff", did nothing, and then the pause locked the chat to a terminal that was already gone.
     const pausing = this.handoffChain.get(id);
@@ -3832,7 +3977,7 @@ export class SessionService {
     const entry = this.live.get(id);
     // A CLI still running from before the handoff holds the old history: restart it from the store.
     if (entry && !entry.paused) await this.stop(id);
-    if (!eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
+    if (opts.noResume || !eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
     return this.resume(id, { quietIfCliMissing: true });
   }
 
@@ -3880,16 +4025,25 @@ export class SessionService {
       if (s.handoff && s.handoff.agent !== 'started') { const { agentWhy: _why, agentLastLine: _line, ...rest } = s.handoff; this.store.setHandoff(s.id, { ...rest, agent: 'started' }); this.update(s.id, {}); }
       switch (signal.kind) {
         case 'session':
+          if (signal.source === 'compact') return; // the same CLI, mid-turn: not a fresh prompt
+          const moved = s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId;
+          const owner = moved ? this.store.findByProviderSession(signal.providerSessionId) : undefined;
+          // ticket 1932: the tab shows another chat's conversation: nothing is typed there until it is back on this one's.
+          if (owner && owner.id !== s.id) { this.restart.cliGone(terminalId); this.terminalReady.delete(s.id); return; }
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
           this.restart.terminalReady(s.id, terminalId);
           // `/clear` (or a fork) in the terminal starts another conversation: the chat follows it, so a later Resume
           // or Return to chat opens what the terminal shows now, never the stale id (Yantra's resume bug).
-          if (s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId && (signal.source === 'clear' || signal.source === 'fork')) {
-            this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
-            this.update(s.id, { providerSessionId: signal.providerSessionId });
+          // ticket 1932: `/resume` moves the tab to an existing conversation: followed from where it stands now, so its history is not new.
+          if (moved) {
+            if (signal.source === 'clear' || signal.source === 'fork') {
+              this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+              this.update(s.id, { providerSessionId: signal.providerSessionId });
+            } else void this.followResumed(s.id, signal.providerSessionId);
           }
           this.terminalReady.add(s.id); void this.deliverToTerminal(s.id); // IDX-1662: SessionStart = a fresh prompt; a phone message held while the CLI started goes now
           return;
+        case 'ended': this.cliGone(s.id, terminalId); return;
         case 'working': case 'permission': case 'question': case 'error':
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
@@ -3903,6 +4057,22 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);
     }
+  }
+
+  /** ticket 1932: in line with the chat's read-backs, so no follow tick reads the new conversation against the old mark. */
+  private followResumed(id: string, providerSessionId: string): Promise<void> {
+    const prev = this.syncChain.get(id) ?? Promise.resolve();
+    const p = prev.catch(() => undefined).then(async () => {
+      const session = { ...this.get(id), providerSessionId };
+      let mark: Awaited<ReturnType<typeof transcriptMark>>;
+      try { mark = await transcriptMark(providerSessionId, { dir: this.cwdFor(session), fns: await this.transcriptFns(session) }); }
+      catch (err) { this.deps.log(`session ${id}: reading the resumed conversation failed`, err); }
+      this.store.setTranscriptMark(id, mark ?? undefined);
+      this.update(id, { providerSessionId });
+    }).catch((err: unknown) => this.deps.log(`session ${id}: following the terminal's /resume failed`, err));
+    const tail = p.finally(() => { if (this.syncChain.get(id) === tail) this.syncChain.delete(id); });
+    this.syncChain.set(id, tail);
+    return p;
   }
 
   /** IDX-1883: the person pressed Return in the terminal tab that holds a chat: that is their message there. */
@@ -4432,7 +4602,7 @@ export class SessionService {
     // IDX-357: a `!` command that was still running when the host went away did not finish.
     for (const m of this.store.stopStaleShellRuns('IDX closed while it ran', this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
     // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
-    this.jobs.adopt(this.store.runningJobMessages());
+    this.jobsAdopted = this.jobs.adopt(this.store.runningJobMessages());
     this.passing.restore(); // ticket 1915
     return ids;
   }
@@ -6214,10 +6384,19 @@ export class SessionService {
   }
 
   /** IDX-77: rows to refresh in place (shown during this handoff, possibly half-written then). */
-  private followSet(id: string): Set<string> {
+  private followSet(id: string): Map<string, string> {
     let set = this.followed.get(id);
-    if (!set) { set = new Set(); this.followed.set(id, set); }
+    if (!set) { set = new Map(); this.followed.set(id, set); }
     return set;
+  }
+
+  /** ticket 1932: rewrites and sends a followed row only when what the CLI's store holds for it changed. */
+  private refreshFollowed(id: string, m: { id: string; role: Message['role']; parts: Message['parts'] }, now: number): void {
+    const rows = this.followSet(id);
+    const seen = createHash('sha1').update(JSON.stringify(m.parts)).digest('base64');
+    if (rows.get(m.id) === seen) return;
+    rows.set(m.id, seen);
+    this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
   }
 
   /** IDX-77: where a Gemini chat's store lives for this chat's account (GEMINI_CLI_HOME / HOME of its env). */
@@ -6318,7 +6497,7 @@ export class SessionService {
       // Rows shown earlier in this handoff that the terminal has since finished (a longer reply, a tool result).
       const followed = this.followed.get(id);
       const refresh = followed ? grokRecordsToMessages(snap.records.filter((r) => followed.has(r.type === 'tool' ? `tool:${r.callId}` : `grok-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
-      for (const m of refresh) this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      for (const m of refresh) this.refreshFollowed(id, m, now);
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = grokRecordsToMessages(fresh, id, now);
       const count = fresh.filter((r) => r.type === 'user' || r.type === 'assistant').length;
@@ -6369,6 +6548,7 @@ export class SessionService {
   /** IDX-77: a prompt IDX hands to a Gemini or Grok CLI: its record (and the reply after it) is IDX's own turn when the store is read back. */
   private noteOwnPrompt(id: string, text: string): void {
     const kind = this.store.getSession(id)?.kind;
+    if (kind === 'claude') this.claudeSent.set(id, [...(this.claudeSent.get(id) ?? []), text.trim()].slice(-CHAT_SYNC.ownCommandLookBack));
     if (kind === 'gemini' || kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), text]);
   }
 
@@ -6433,7 +6613,7 @@ export class SessionService {
       // Rows shown earlier in this handoff that the terminal has since finished (tool results, longer text).
       const followed = this.followed.get(id);
       const refresh = followed ? geminiRecordsToMessages(snap.records.filter((r) => followed.has(`gemini-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
-      for (const m of refresh) this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      for (const m of refresh) this.refreshFollowed(id, m, now);
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = geminiRecordsToMessages(fresh, id, now);
       this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
@@ -6450,7 +6630,7 @@ export class SessionService {
    * IDX-1495: a slash command row the CLI wrote back under its own id ("/model fable") that IDX itself sent as one of the chat's newest
    * prompts. It is already on screen as the person's bubble: never a second bubble, never counted as a turn from a terminal.
    */
-  private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }): boolean {
+  private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }, fromTerminal: boolean): boolean {
     if (m.role !== 'user' || m.parts.length !== 1) return false;
     const p = m.parts[0]!;
     if (p.type !== 'text') return false;
@@ -6461,7 +6641,14 @@ export class SessionService {
     // new id (the blocks are already stripped from its text). A plain message equal to the chat's newest prompt is that one, already on screen.
     // Only the newest prompt counts for plain text, so a person who types the same words later in a terminal is still seen.
     const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(slash ? -CHAT_SYNC.ownCommandLookBack : -1);
-    return recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
+    const same = recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
+    if (slash || !same) return same;
+    // ticket 1932: plain words are an echo only when IDX sent them and no terminal is being read back ("continue", "yes" are typed again and again).
+    const sent = this.claudeSent.get(id);
+    const at = fromTerminal ? -1 : sent?.indexOf(text) ?? -1;
+    if (at < 0) return false;
+    sent!.splice(at, 1);
+    return true;
   }
 
   /** IDX-63/77: the "Updated from terminal" marker, then the rows read back (stored, so they survive a relaunch). */
@@ -6480,7 +6667,7 @@ export class SessionService {
     this.emit(id, { type: 'message', message: this.saveMessage(marker) });
     const followed = this.get(id).handoff ? this.followSet(id) : undefined;
     for (const m of rows) {
-      followed?.add(m.id);
+      followed?.set(m.id, createHash('sha1').update(JSON.stringify(m.parts)).digest('base64'));
       this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
     }
     this.update(id, { lastEventAt: o.now, ...(rows.some((m) => isActivityMessage(m)) ? { lastActivityAt: o.now } : {}) });
@@ -6489,35 +6676,37 @@ export class SessionService {
   private async syncFromTranscript(id: string, o: SyncOpts = {}): Promise<boolean> {
     const session = this.get(id);
     if (session.kind !== 'claude' || !session.providerSessionId) return false;
-    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined) return false;
+    // ticket 1932: a chat started in the terminal has nothing yet: read against an empty baseline that is stored only once there is a conversation
+    // (a stored empty mark would make the next open `--resume` a conversation that does not exist, IDX-375).
+    const unstarted = !this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined;
+    if (unstarted && !session.handoff && !o.markerKey?.startsWith('handoff-')) return false;
     const entry = this.live.get(id);
     if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
     try {
       const dir = this.cwdFor(session);
-      const known = this.store.getTranscriptMark(id);
+      const known = unstarted ? { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] } : this.store.getTranscriptMark(id);
       const fns = await this.transcriptFns(session); // IDX-1667: the folder that holds this chat's transcript, whichever sign-in wrote it
-      if (known && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, fns)) return false;
+      if (known && !unstarted && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, fns)) return false;
       const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
       if (!mark) return false;
       if (!known || mark === known || mark.leaf === known.leaf) {
-        if (mark !== known) this.store.setTranscriptMark(id, mark);
+        if (mark !== known && !unstarted) this.store.setTranscriptMark(id, mark);
         return false;
       }
       if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
       const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(fns ? { fns } : {}) });
+      if (unstarted && !history.messages.some((m) => m.role !== 'system')) return false;
       this.restoreSubagentSteps(id, history.subagentMessages);
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
       // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
       const followed = this.followed.get(id);
-      for (const m of followed ? history.messages.filter((x) => followed.has(x.id)) : []) {
-        this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
-      }
+      for (const m of followed ? history.messages.filter((x) => followed.has(x.id)) : []) this.refreshFollowed(id, m, now);
       // Only what comes after the newest message IDX already shows (older rows IDX hides, e.g. the CLI's
       // "[Request interrupted…]" notes, are not new).
       let lastKnown = -1;
       history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
-      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id) && !this.isOwnCommand(id, m));
+      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id) && !this.isOwnCommand(id, m, !!session.handoff || o.markerKey?.startsWith('handoff-') === true));
       this.store.setTranscriptMark(id, mark);
       await this.followTerminalModel(id, fresh);
       // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines

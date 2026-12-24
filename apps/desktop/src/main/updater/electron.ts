@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, net, session } from 'electron';
+import { app, autoUpdater as squirrel, net, session } from 'electron';
 import electronUpdater from 'electron-updater';
-import { UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS } from '@idx/protocol/config-desktop';
+import { UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS, UPDATE_STAGE_TIMEOUT_MS } from '@idx/protocol/config-desktop';
 import { updaterChannel } from './channel';
 import type { Log } from '../log';
 import { feedFromAppUpdateYml, reconcileDiffCache, seedDiffCache, zipNameOf, type UpdateFeed } from './diff-cache';
@@ -26,7 +26,31 @@ export function electronUpdaterLike(log: Log): UpdaterLike {
     autoUpdater.allowDowngrade = feed.allowDowngrade;
   }
   keepDiffCacheConsistent(autoUpdater, log);
+  if (app.isPackaged && process.platform === 'darwin') Object.assign(autoUpdater, { stage: squirrelStage() });
   return autoUpdater as unknown as UpdaterLike;
+}
+
+/**
+ * ticket 1926: electron-updater (autoInstallOnAppQuit off) asks Squirrel to fetch and check the zip only inside quitAndInstall, after the
+ * app is ready to go. Asking first, once its download is being served, makes quitAndInstall the instant swap it expects.
+ */
+function squirrelStage(): () => Promise<void> {
+  let staged = false;
+  squirrel.on('update-downloaded', () => { staged = true; });
+  electronUpdater.autoUpdater.on('update-downloaded', () => { staged = false; }); // a newer download: fetch that one
+  return () => staged ? Promise.resolve() : new Promise<void>((resolve, reject) => {
+    const done = (err?: Error): void => {
+      clearTimeout(timer);
+      squirrel.removeListener('update-downloaded', ok);
+      squirrel.removeListener('error', done);
+      if (err) reject(err); else resolve();
+    };
+    const ok = (): void => done();
+    const timer = setTimeout(() => done(new Error('The installer did not answer in time.')), UPDATE_STAGE_TIMEOUT_MS);
+    squirrel.on('update-downloaded', ok);
+    squirrel.on('error', done);
+    squirrel.checkForUpdates();
+  });
 }
 
 /** See diff-cache.ts: so differential updates verify instead of falling back to the full zip. Packaged prod only. */

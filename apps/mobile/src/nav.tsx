@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
@@ -8,7 +8,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { noteLeftChat } from './links';
 import { WorkMoreButton } from './shell';
-import { go, setNavDrivers, useApp, type Route } from './store';
+import { setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
 import { NewChatScreen } from './screens/NewChat';
@@ -65,8 +65,10 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
 }
 
 /** The pushed Projects list: the same large title as Work. */
-export const projectsOptions = (): NativeStackNavigationOptions => largeOptions(PHONE_V2.copy.projects.title);
+export const projectsOptions = (): NativeStackNavigationOptions => ({ ...largeOptions(PHONE_V2.copy.projects.title), ...TAB });
 
+/** A tab changes at once and has no back button: the tab bar is the way. */
+const TAB: NativeStackNavigationOptions = { animation: 'none', headerBackVisible: false };
 /** From this iOS version the system draws its own edge effect under a see-through bar. */
 const GLASS_IOS = 26;
 /** How far from the left edge a back swipe may start. */
@@ -107,7 +109,7 @@ const Stack = createNativeStackNavigator<PhoneParams>();
  * New chat is pushed on top of it from the field at its foot. The stack keeps it mounted, so back from a chat returns to the same scroll place.
  */
 function RootScreen() {
-  return <WorkScreen conn={useConn()} native />;
+  return <WorkScreen conn={useConn()} />;
 }
 function ProjectsNav() {
   return <ProjectsScreen conn={useConn()} />;
@@ -119,7 +121,7 @@ function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
 function ProjectScreenNav({ route, navigation }: { route: { params: PhoneParams['project'] }; navigation: { setOptions: (o: NativeStackNavigationOptions) => void } }) {
   const name = useApp((s) => { const p = s.projects.find((x) => x.id === route.params.id); return p ? (p.quick ? GLOSSARY.chats : p.name) : ''; });
   useEffect(() => { navigation.setOptions({ title: name }); }, [navigation, name]);
-  return <WorkScreen conn={useConn()} native projectId={route.params.id} />;
+  return <WorkScreen conn={useConn()} projectId={route.params.id} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
   return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;
@@ -155,7 +157,6 @@ export function PhoneNav({ conn }: { conn: Connection }) {
   }), [c, name]);
 
   useEffect(() => {
-    useApp.setState({ nativeChrome: true });
     setNavDrivers({
       go: (route) => {
         if (!navigationRef.isReady()) return false;
@@ -184,7 +185,6 @@ export function PhoneNav({ conn }: { conn: Connection }) {
     });
     return () => {
       setNavDrivers({ go: null, back: null, swap: null });
-      useApp.setState({ nativeChrome: false });
     };
   }, []);
 
@@ -212,14 +212,13 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
           <Stack.Screen name="usage" component={UsageNav} options={pushedOptions(PHONE_USAGE.copy.title)} />
-          <Stack.Screen name="settings" component={SettingsNav} options={pushedOptions(PHONE_REMOTE.v2.settings.title)} />
+          <Stack.Screen name="settings" component={SettingsNav} options={({ navigation }) => {
+            // A tab only when it stands on the Inbox; opened from a project (its Mac card) it is a page, with its Back.
+            const { routes, index } = navigation.getState();
+            return { ...pushedOptions(PHONE_REMOTE.v2.settings.title), ...(routes[index - 1]?.name === 'root' ? TAB : null) };
+          }} />
         </Stack.Navigator>
       </NavigationContainer>
     </Conn.Provider>
   );
-}
-
-/** @deprecated The stack replaced the hand-made pan. Kept so a stray import still mounts the system navigator's child. */
-export function NavFrame({ children }: { children: ReactNode }) {
-  return <>{children}</>;
 }

@@ -1,8 +1,9 @@
 import { aliasKey, aliasVersion, movedText, type ModelSeen, type SeenAlias } from '@idx/protocol/model-alias';
 import { MODEL_ALIAS } from '@idx/protocol/config-model-alias';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useClient } from '../store/context';
+import { useCatchUp } from '../store/resync';
 import { usePrefs } from '../theme/prefs';
 
 /** ticket 1860: the window's copy of the host's record of which exact model each alias last answered as. */
@@ -11,9 +12,9 @@ const useStore = create<{ seen: ModelSeen }>(() => ({ seen: {} }));
 /** `key` changes when there may be something new (a turn ended, the picker opened); the host is asked again then. */
 export function useModelSeen(key: unknown): ModelSeen {
   const client = useClient();
-  useEffect(() => {
-    void client.call('settings.get', {}).then((s) => { if (s?.modelSeen) useStore.setState({ seen: s.modelSeen }); }, () => undefined);
-  }, [client, key]);
+  const read = useCallback(async () => { const s = await client.call('settings.get', {}); if (s?.modelSeen) useStore.setState({ seen: s.modelSeen }); }, [client]);
+  useEffect(() => { void read().catch(() => undefined); }, [read, key]);
+  useCatchUp('model-seen', read);
   return useStore((s) => s.seen);
 }
 

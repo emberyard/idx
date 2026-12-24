@@ -15,18 +15,28 @@ export interface ClaudeHookEvent {
   sessionId?: string | undefined
   source?: string | undefined
   notificationType?: string | undefined
+  /** SessionEnd: why the session ended. */
+  reason?: string | undefined
   message?: string | undefined
 }
 
-/** The settings file `claude --settings` reads: HTTP hooks for the events IDX needs. */
+/**
+ * The settings file `claude --settings` reads: HTTP hooks for the events IDX needs. SessionStart takes no HTTP hook (Claude Code skips it),
+ * so it posts the same body with curl; the token goes through a config on fd 3, never on the command line, and nothing is printed
+ * (SessionStart output would reach the model).
+ */
 export function hookSettings(url: string): Record<string, unknown> {
   const hook = {
     type: 'http', url, timeout: CLAUDE_HOOKS.timeoutSec,
     headers: { Authorization: 'Bearer $IDX_HOOK_TOKEN', 'X-IDX-Terminal': '$IDX_TERMINAL_ID' },
     allowedEnvVars: ['IDX_HOOK_TOKEN', 'IDX_TERMINAL_ID'],
   }
+  const command = {
+    type: 'command', timeout: CLAUDE_HOOKS.timeoutSec,
+    command: `curl -s --noproxy '*' -m ${CLAUDE_HOOKS.timeoutSec} -o /dev/null -K /dev/fd/3 --data-binary @- '${url}' 3<<IDX_HOOK || true\nheader = "Authorization: Bearer $IDX_HOOK_TOKEN"\nheader = "X-IDX-Terminal: $IDX_TERMINAL_ID"\nheader = "Content-Type: application/json"\nIDX_HOOK`,
+  }
   // Flag layer: a tab's `claude` must not register a phone session from the user's global setting; `--remote-control` still can.
-  return { ...PHONE_ACCESS.startupOverride, ...CLAUDE_HOOKS.bypassSettings, hooks: Object.fromEntries(CLAUDE_HOOKS.events.map((e) => [e, [{ hooks: [hook] }]])) }
+  return { ...PHONE_ACCESS.startupOverride, ...CLAUDE_HOOKS.bypassSettings, hooks: Object.fromEntries(CLAUDE_HOOKS.events.map((e) => [e, [{ hooks: [CLAUDE_HOOKS.commandEvents.includes(e) ? command : hook] }]])) }
 }
 
 const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' ? v.slice(0, max) : undefined)
@@ -44,6 +54,7 @@ export function parseHookBody(terminalId: string, raw: string): ClaudeHookEvent 
     ...(sid && /^[A-Za-z0-9-]+$/.test(sid) ? { sessionId: sid } : {}),
     ...(str(o.source, CLAUDE_HOOKS.fieldMax) ? { source: str(o.source, CLAUDE_HOOKS.fieldMax) } : {}),
     ...(str(o.notification_type, CLAUDE_HOOKS.fieldMax) ? { notificationType: str(o.notification_type, CLAUDE_HOOKS.fieldMax) } : {}),
+    ...(str(o.reason, CLAUDE_HOOKS.fieldMax) ? { reason: str(o.reason, CLAUDE_HOOKS.fieldMax) } : {}),
     ...(str(o.message, CLAUDE_HOOKS.messageMax) ? { message: str(o.message, CLAUDE_HOOKS.messageMax) } : {}),
   }
 }
@@ -128,7 +139,7 @@ export class ClaudeHookServer {
 /** IDX-116: hook events and keystrokes of one tab, reduced to chat signals (mirrors the session service's type). */
 export type HookSignal =
   | { kind: 'session'; providerSessionId: string; source?: string | undefined }
-  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' }
+  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' | 'ended' }
   | { kind: 'error'; message?: string | undefined }
 
 type Shown = 'working' | 'prompt' | 'done' | 'quiet'
@@ -178,7 +189,13 @@ export class HookSignals {
     if (e.event !== 'SessionStart') this.#cancelInterrupt(id) // any real activity: the turn was not (or is no longer) interrupted
     switch (e.event) {
       case 'SessionStart':
+        if (e.source === 'startup' || e.source === 'resume') this.forget(id) // a new process or conversation: nothing shown before still holds
         if (e.sessionId) this.#emit(id, { kind: 'session', providerSessionId: e.sessionId, source: e.source })
+        return
+      case 'SessionEnd':
+        if ((CLAUDE_HOOKS.endStaysReasons as readonly string[]).includes(e.reason ?? '')) return
+        this.forget(id)
+        this.#emit(id, { kind: 'ended' })
         return
       case 'PreToolUse':
         // Fires BEFORE the permission dialog: it must not cancel the prompt that follows, nor flip a shown one back to working.
