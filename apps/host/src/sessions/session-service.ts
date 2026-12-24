@@ -62,6 +62,7 @@ import { conflict, invalid, notFound } from '../errors.js';
 import { SideQuestions } from './side-questions.js';
 import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
 import type { SideAnswer, SideExchange } from '@idx/protocol/driver';
+import { leanLaunch } from './lean-worker.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName } from '../projects/sandbox.js';
@@ -4796,6 +4797,7 @@ export class SessionService {
       const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
       if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
     }
+    if (session.kind === 'claude' && this.isWorkerChat(session.id)) opts.lean = leanLaunch({ cwd: opts.cwd, env: { ...process.env, ...opts.profileEnv }, mcpConfig: opts.mcpConfig, task: session.title });
   }
 
   /** ticket 1887: the running CLI answers; a stopped chat is asked on a throwaway fork launched exactly like a resume, saving nothing. */
