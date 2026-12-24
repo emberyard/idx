@@ -1,4 +1,4 @@
-import { ACTION_COPY, DANGER_DIALOGS, LIMIT_CONTINUE, OUTPUTS, PROJECTS_PAGE } from '#config';
+import { DANGER_DIALOGS, LIMIT_CONTINUE, OUTPUTS, PROJECTS_PAGE } from '#config';
 import { LimitOrderDialog } from './LimitOrder';
 import { folderShown } from '@idx/protocol/config';
 import { Ellipsis, FolderOpen, MessageSquare, Trash2 } from 'lucide-react';
@@ -12,27 +12,10 @@ import { sessionRowEntries } from '../sidebar/SessionRow';
 import { preload } from '../host/preload';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, type MenuEntry, toast, TruncatePath } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, type MenuEntry, toast, TruncatePath } from '../ui';
 
-/**
- * ticket 565: the ⋯ menu of a row in a list (the Projects page, the project browser): "Open in new window", Pin and the rest of the place menu
- * live here, never as a button beside Open, where a stray click opened a window. The same entries as the sidebar and the tab strip (placeMenu).
- */
 /** ticket 639: Close project is offered where the project is open in this window (the Projects page lists closed ones too). */
 const openHere = (s: { openByWindow: Record<string, string[]>; windowId: string }, id: string): boolean => (s.openByWindow[s.windowId] ?? []).includes(id);
-
-export function ProjectRowMenu({ project }: { project: Project }) {
-  const actions = useActions();
-  const store = useIdxStore();
-  const openIn = useOpenInEntries();
-  const [open, setOpen] = useState(false);
-  const label = `Project actions: ${projectLabel(project)}`;
-  return (
-    <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen}
-      entries={open ? placeMenu(project, actions, { openIn, places: placeTargets(store.getState(), project.id), ...(openHere(store.getState(), project.id) ? { close: () => actions.closeProject(project.id) } : {}) }) : []}
-      trigger={(p) => <IconButton {...p} label={label} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
-  );
-}
 
 /** ticket 565: a chat's ⋯ menu in the chat browser: the one chat-actions builder (Pop out to new window is an entry there), same as the sidebar row. */
 export function ChatRowMenu({ session, rename, extra }: { session: Session; rename: () => void; /** ticket 1587: entries the page adds after the builder's (a separator first). */ extra?: MenuEntry[] }) {

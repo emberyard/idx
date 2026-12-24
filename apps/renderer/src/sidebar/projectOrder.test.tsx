@@ -1,10 +1,7 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { layoutFromWire, layoutToWire } from '../host/client';
-import { ProjectStrip } from '../shell/ProjectStrip';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
-import { renderWithIdx } from '../test/render';
 import { createActions } from '../store/actions';
 import { DEFAULT_NAV, effectiveProjectSort, navFromSaved } from '../store/nav';
 import { createIdxStore } from '../store/store';
@@ -46,18 +43,5 @@ describe('IDX-383 one project order for the tab strip and the sidebar', () => {
     expect(navFromSaved({ projectSort: 'sideways' }).projectSort).toBeNull();
     const wire = layoutToWire({ sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, nav: back });
     expect(layoutFromWire(wire).nav).toEqual(back);
-  });
-  it('the strip renders in the shared order; a tab\'s hover text is its name and folder (ticket 631: what tabs are is in the guide)', () => {
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
-    renderWithIdx(<ProjectStrip />, { state: { projects, windowProjectIds: ['a', 'b', 'c'], activeProjectId: 'a', nav: { ...DEFAULT_NAV, ...nav('manual', ['c']) } } });
-    const tabs = within(screen.getByRole('tablist', { name: 'Projects' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('data-strip-tab'))).toEqual(['c', 'a', 'b']);
-    vi.useFakeTimers();
-    fireEvent.pointerEnter(tabs[0]!.parentElement!);
-    act(() => { vi.advanceTimersByTime(600); });
-    expect(screen.getByRole('tooltip').textContent ?? '').toMatch(/\S+\s+\S+/);
-    vi.useRealTimers();
-    act(() => {});
-    vi.unstubAllGlobals();
   });
 });

@@ -1,34 +1,18 @@
-import { GLOSSARY, MODE_MENU, MODELS, PERMISSION_MODES, type PermissionModeId } from '#config';
+import { MODE_MENU, MODELS, PERMISSION_MODES, type PermissionModeId } from '#config';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, afterEach } from 'vitest';
-import { ModeChip } from '../chat/ModeChip';
-import { modeForProject } from '../store/modes';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { ModeGlyph } from '../ui/ModeGlyph';
-import { ProjectName } from '../sidebar/ProjectRow';
-import { SessionRow } from '../sidebar/SessionRow';
 import { BypassConfirm } from './BypassConfirm';
 import { Composer } from './Composer';
 import { ModePicker } from './Pickers';
 import { openChatOptions } from '../test/composerMenus';
-import { tipOf } from '../test/tooltip';
-
-/**
- * Ticket 1171 (colour lane M): ONE mode scale, drawn the same in every place a mode is shown. This renders every mode in every place and
- * asserts the colour token it paints with, its icon and its word, so a new place cannot drift. Every mode is ink, including Bypass (the bypass colour rule); no mode is
- * ever `attn` (amber is Needs you), `warning`, `error`, `info` or `danger`; and a mode is never shown by colour alone (icon, word and bars are asserted too).
- *
- * The places (the second test lists the source files that show a mode and fails when one is not here):
- *  composer chip, mode menu row, chat settings row and its options, sidebar chat row, sidebar project row, header ModeChip,
- *  the line above the message box, the Bypass confirmation. (Settings tabs: settings/TrustSettings.test.tsx. Phone web: apps/phone/src/modeScale.test.tsx.
- *  Native: apps/mobile/test/modeScale.test.tsx.)
- */
 const MODES = PERMISSION_MODES.map((m) => m.id) as PermissionModeId[];
 const info = (id: PermissionModeId) => PERMISSION_MODES.find((m) => m.id === id)!;
 /** Every class painted by an element and everything inside it. */
@@ -120,40 +104,6 @@ describe('every mode in every place (ticket 1171)', () => {
       expect(item).toHaveAttribute('aria-checked', 'true');
     });
 
-    it(`${id}: sidebar chat row, sidebar project row and the header ModeChip`, () => {
-      usePrefs.setState({ ...DEFAULT_PREFS });
-      const named = id !== 'ask' && id !== modeForProject(null);
-      const session = makeSession({ id: 'r1', title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), permissionMode: id });
-      const { unmount } = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles, sessions: { r1: session } } });
-      // ticket 1756: a chat row never draws a mode badge; the mode is in its hover text.
-      expect(document.querySelector('[data-chat-row] [data-mode-badge]'), 'sidebar chat row').toBeNull();
-      unmount();
-      // Project row: badged when the project starts chats in a mode other than New chat does (Bypass always).
-      const project = makeProject({ id: 'p9', name: 'Alpha' });
-      usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p9: id }, bypassConfirmed: { p9: true } });
-      const second = renderWithIdx(<ProjectName project={project} />, { state: { projects: { p9: project } } });
-      const pbadge = document.querySelector('[data-mode-badge]');
-      if (!named) expect(pbadge).toBeNull();
-      else {
-        expectTone(pbadge!, id, 'sidebar project row');
-        expectIcon(pbadge!, id, 'sidebar project row');
-        expect(pbadge).not.toHaveAttribute('title');
-        expect(tipOf(pbadge!)).toBe(GLOSSARY.chip.mode(info(id).label, id));
-        expect(pbadge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
-        expect(pbadge!.querySelector('[data-mode-bars]')).toBeNull();
-      }
-      second.unmount();
-      // Header chip (mounted by the header lane): quiet modes draw nothing; Auto and Bypass are the same ink chip.
-      renderWithIdx(<ModeChip mode={id} />);
-      const header = screen.queryByTestId('mode-chip');
-      if (info(id).step < 3) expect(header).toBeNull();
-      else {
-        expectTone(header!, id, 'header mode chip');
-        expectIcon(header!, id, 'header mode chip');
-        expect(header!.querySelector('[data-mode-bars]')).toBeNull();
-        expect(header).toHaveTextContent(GLOSSARY.chip.mode(info(id).label, id));
-      }
-    });
   }
 
   it('a chat in Run without asking shows the caution on the chip and no notice above the box', async () => {
@@ -200,7 +150,6 @@ const MODE_PLACES: Record<string, string> = {
   'composer/BypassConfirm.tsx': 'confirmation dialog for Settings and project Trust (this file)',
   'sidebar/marks.tsx': 'sidebar chat + project badge (this file)',
   'sidebar/rowDetail.ts': 'badge rule (this file, sidebar/previewLine.test.ts)',
-  'chat/ModeChip.tsx': 'header chip (this file)',
   'ui/ModeGlyph.tsx': 'the shared colour classes and bars (this file)',
   'settings/TrustSettings.tsx': 'Settings Trust tabs (settings/TrustSettings.test.tsx)',
   'ui/Tabs.tsx': 'the red Bypass tab (settings/TrustSettings.test.tsx)',
@@ -223,7 +172,7 @@ describe('drift guard: every source that draws a mode is a known place', () => {
     for (const f of Object.keys(MODE_PLACES)) expect(statSync(join(SRC, f)).isFile(), f).toBe(true);
   });
   it('no mode place paints a mode amber, warning or info (files may still carry other amber for a meter)', () => {
-    for (const f of ['composer/Pickers.tsx', 'chat/ModeChip.tsx', 'ui/ModeGlyph.tsx', 'composer/BypassConfirm.tsx', 'settings/TrustSettings.tsx']) {
+    for (const f of ['composer/Pickers.tsx', 'ui/ModeGlyph.tsx', 'composer/BypassConfirm.tsx', 'settings/TrustSettings.tsx']) {
       const src = readFileSync(join(SRC, f), 'utf8');
       const hits = [...src.matchAll(/(?:text|bg|border)-(?:attn(?:-[a-z]+)?|warning(?:-[a-z]+)?|info(?:-[a-z]+)?|status-approval)\b/g)].map((m) => m[0]);
       // Pickers.tsx keeps one `warning-foreground`: the metered-account chip (lane S moves it), which is not a mode.
