@@ -6,7 +6,6 @@ import { settledNow } from './settled';
 import { sectionIndex } from './sections';
 import { applyManualOrder } from './manualOrder';
 import { usePrefs } from '../theme/prefs';
-import { waitingChats } from '../store/needsYou';
 import { sortByTurn, turnRanks } from './turnSort';
 import { keepListed } from './listKeep';
 import { orderedActive } from './useChatOrder';
@@ -46,20 +45,12 @@ export function adjacentChat(order: readonly string[], current: string | null, d
   return order[(at + dir + order.length) % order.length] ?? null;
 }
 
-/** One stop of the walk: a chat and its project (the Needs you group holds chats of every project). */
+/** One stop of the walk: a chat and its project. */
 export interface WalkStop { projectId: string; sessionId: string }
 
-/**
- * ticket 1183 (R2A2): the chats ⌥⌘↑ / ⌥⌘↓ walk, in the order the sidebar shows them: the Needs you group first (every project, oldest wait first), then the
- * rows of the project in front. A waiting chat is listed once (in the group), so it appears once here; no chat the sidebar shows is skipped.
- */
+/** The chats ⌥⌘↑ / ⌥⌘↓ walk: the rows of the project in front, in the order the sidebar shows them. */
 export function walkOrder(st: IdxState, projectId: string | null, now: number): WalkStop[] {
-  const waiting = waitingChats(st);
-  const group: WalkStop[] = waiting.map((w) => ({ projectId: w.projectId, sessionId: w.sessionId }));
-  // ticket 1728: a pinned chat is first in its own project's rows (no separate Pinned group any more).
-  const inGroup = new Set(waiting.map((w) => w.sessionId));
-  const rows: WalkStop[] = projectId ? visibleChatIds(st, projectId, now).filter((sessionId) => !inGroup.has(sessionId)).map((sessionId) => ({ projectId, sessionId })) : [];
-  return [...group, ...rows];
+  return projectId ? visibleChatIds(st, projectId, now).map((sessionId) => ({ projectId, sessionId })) : [];
 }
 
 /** The stop before / after the chat in front in a walk; wraps; none in front = the first / last. */
