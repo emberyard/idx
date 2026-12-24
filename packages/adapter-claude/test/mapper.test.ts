@@ -57,3 +57,18 @@ describe('TranscriptMapper — assistant/system/result', () => {
     ]);
   });
 });
+
+describe('ticket 1915: a reply that goes on after a tool result', () => {
+  it('keeps the blocks already stored under that message id', () => {
+    const m = new TranscriptMapper('idx-s1', () => 1);
+    const block = (content: unknown, parent: string | null = null): SDKMessage =>
+      ({ type: 'assistant', parent_tool_use_id: parent, message: { id: 'msg_1', content: [content] } }) as unknown as SDKMessage;
+    const result = (id: string, parent: string | null = null): SDKMessage =>
+      ({ type: 'user', parent_tool_use_id: parent, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } }) as unknown as SDKMessage;
+    for (const parent of [null, 'toolu_agent']) {
+      const events = [block({ type: 'tool_use', id: 'a', name: 'Read', input: {} }, parent), result('a', parent), block({ type: 'text', text: 'and then' }, parent)].flatMap((x) => m.handle(x));
+      const last = events.flatMap((e) => (e.kind === 'message' && e.message.role === 'assistant' ? [e.message] : [])).at(-1)!;
+      expect(last.parts.map((p) => p.type)).toEqual(['tool_use', 'text']);
+    }
+  });
+});
