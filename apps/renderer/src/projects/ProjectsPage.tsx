@@ -28,8 +28,6 @@ export function ProjectsPage() {
   const archive = useArchive();
   const total = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   const [adding, setAdding] = useState(legacy === 'found');
-  // An old link's legacy tab is used once.
-  useEffect(() => { if (legacy) store.setState({ projectsLegacyTab: null }); }, [legacy, store]);
   const allChats = (id: string | null): void => actions.openAllChats(id, undefined, { noProject: id === null });
   // Chats of projects that are not open in this window are not in the store yet: loaded once.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
@@ -40,8 +38,14 @@ export function ProjectsPage() {
   // ticket 1259 round 2: picking a project shows its page: beside the list on a big window (the most recently opened one until another is picked),
   // instead of the list on a smaller one (with Back).
   const [picked, setPicked] = useState<string | null>(null);
+  // A link's target is used once. "Archive" leaves a project's page on a narrow window: the fold it points at is under the list.
+  useEffect(() => {
+    if (!legacy) return;
+    if (legacy === 'archived') setPicked(null);
+    store.setState({ projectsLegacyTab: null });
+  }, [legacy, store]);
   const sideBySide = split !== null && total > 0;
-  const pageId = picked && projects[picked] ? picked : sideBySide ? recentId ?? null : null;
+  const pageId = picked && projects[picked] && isListedProject(projects[picked]) ? picked : sideBySide ? recentId ?? null : null;
   const list = <ProjectsTable onAllChats={allChats} onAdd={() => setAdding(true)} selectedId={pageId} onSelect={setPicked} />;
   const panel = (
     <>

@@ -114,7 +114,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     { kind: 'separator', id: 'sep-end' },
     ...(o.close ? [{ kind: 'item' as const, id: 'close', label: 'Close project', description: 'Leaves the sidebar and tabs; chats keep running', icon: X, onSelect: o.close }] : []),
     sandbox
-      ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
+      ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Archives it; restore from Projects', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
   ]);
 }

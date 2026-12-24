@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, PROJECTS_PAGE } from '#config';
 import { InboxPage } from '../inbox/InboxPage';
@@ -162,6 +162,16 @@ describe('Projects page (ticket 1165)', () => {
     expect(await screen.findByTestId('projects-chats-drill')).toHaveAttribute('data-drill', 'p2');
     await user.click(screen.getByTestId('projects-chats-back'));
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
+  });
+
+  it('ticket 1946: the "Archive" link leaves a project page, so the fold it opens can be seen', async () => {
+    const client = createFakeHost({ 'project.list': () => [{ ...projects.p3, archived: true }], 'session.list': () => [] });
+    const { user, store } = renderWithIdx(<ProjectsPage />, { state, client });
+    await user.click(rowsOf()[1]!.querySelector<HTMLElement>('[data-projects-open]')!);
+    expect(screen.queryByRole('table', { name: 'Projects' })).toBeNull();
+    act(() => store.setState({ archivedProjectsOpen: true, projectsLegacyTab: 'archived' }));
+    expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
+    expect(await screen.findByTestId('projects-archived')).toBeInTheDocument();
   });
 
   it('Remove from list… asks first (Cancel has focus), then archives and deletes through the host', async () => {

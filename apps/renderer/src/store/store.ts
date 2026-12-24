@@ -180,7 +180,7 @@ export interface IdxState {
   /** ticket 1946: the archived chat open read only, or null. */
   archivedRead: ArchivedRead | null;
   /** ticket 1165, until lane L4 replaces them: the two tabs that left the list (Chats with no project, Found folders) still show from here, so nothing is lost. Not persisted. */
-  projectsLegacyTab: 'found' | null;
+  projectsLegacyTab: 'found' | 'archived' | null;
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
   /** Whether the card read has answered. `error` means the cell stays empty instead of "Reading…" forever. */

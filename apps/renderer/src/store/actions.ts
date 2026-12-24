@@ -1998,7 +1998,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       toast({
         // ticket 108: one word per kind. A sandbox is discarded to the Archive (deleted only from Settings ▸ Archive).
         title: sandbox ? `Discarded “${projectLabel(before)}”` : `Archived “${projectLabel(before)}”`,
-        description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good at the foot of Projects.' : 'Hidden from your lists. The folder is kept.',
+        description: sandbox ? 'Archived with its chats and files. Delete it for good at the foot of Projects.' : 'Hidden from your lists. The folder is kept.',
         durationMs: tuned('archiveToastMs'),
         secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchivedProjects() },
         action: {
@@ -2983,7 +2983,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set({ paletteOpen: false });
       api.openAllChats(projectId ?? null, 'archived');
     },
-    openArchivedProjects() { set({ view: 'projects', archivedProjectsOpen: true, projectsLegacyTab: null, paletteOpen: false }); },
+    openArchivedProjects() { set({ view: 'projects', archivedProjectsOpen: true, projectsLegacyTab: 'archived', paletteOpen: false }); },
     closeArchivedChat() { set({ archivedRead: null }); },
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async newSandbox(opts) {
