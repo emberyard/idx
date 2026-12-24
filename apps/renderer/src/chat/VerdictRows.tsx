@@ -11,25 +11,35 @@ const C = CALM_SCREEN.copy;
 const MAX = CALM_SCREEN.card.maxNotDone;
 const line = 'flex min-h-control-sm min-w-0 items-center gap-2 px-2';
 
-/**
- * ticket 1903: the last finished answer, judged in one look: which checks it ran and how the last run of each ended, how much it changed, and what it says
- * it did not do. All from the stored rows by rules (host `session.result`), never a model. Read once when a turn ends; nothing to say, nothing drawn.
- */
-export const VerdictRows = memo(function VerdictRows({ sessionId }: { sessionId: string }) {
+/** ticket 1903: the last finished answer's result with its checks, read once when a turn ends; null while a turn runs or before the host answered. */
+export function useAnswerResult(sessionId: string, turn: string): { loaded: boolean; result: ChatResult | null } {
   const client = useClient();
-  const actions = useActions();
-  const turn = useIdx((s) => lastSummaryId(s.messages[sessionId]));
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
-  const [got, setGot] = useState<{ turn: string; result: ChatResult | null } | null>(null);
-  const [all, setAll] = useState(false);
+  const [got, setGot] = useState<{ sessionId: string; turn: string; result: ChatResult | null } | null>(null);
   useEffect(() => {
     if (turn === '' || working) return undefined;
     let live = true;
-    client.call('session.result', { id: sessionId, detail: true }).then((result) => { if (live) setGot({ turn, result }); }, () => undefined);
+    client.call('session.result', { id: sessionId, detail: true }).then((result) => { if (live) setGot({ sessionId, turn, result }); }, () => { if (live) setGot({ sessionId, turn, result: null }); });
     return () => { live = false; };
   }, [client, sessionId, turn, working]);
   // The answer before this one says nothing about the turn that runs now.
-  const r = !working && got?.turn === turn ? got.result : null;
+  return !working && got?.turn === turn && got.sessionId === sessionId ? { loaded: true, result: got.result } : { loaded: false, result: null };
+}
+
+/**
+ * ticket 1903: the last finished answer, judged in one look: which checks it ran and how the last run of each ended, how much it changed, and what it says
+ * it did not do. All from the stored rows by rules (host `session.result`), never a model. Nothing to say, nothing drawn.
+ */
+export const VerdictRows = memo(function VerdictRows({ sessionId }: { sessionId: string }) {
+  const actions = useActions();
+  const turn = useIdx((s) => lastSummaryId(s.messages[sessionId]));
+  const { result } = useAnswerResult(sessionId, turn);
+  return <Verdict r={result} onFiles={() => actions.openPanel('diff')} />;
+});
+
+/** The rows themselves, also in the look at a result from the work column. */
+export function Verdict({ r, onFiles }: { r: ChatResult | null; onFiles?: () => void }) {
+  const [all, setAll] = useState(false);
   const checks = r?.detail?.checks ?? [];
   const notDone = r?.detail?.notDone ?? [];
   const files = r && r.files.count > 0 && r.files.add + r.files.del > 0 ? r.files : null;
@@ -38,7 +48,7 @@ export const VerdictRows = memo(function VerdictRows({ sessionId }: { sessionId:
   return (
     <div data-facts-verdict className="flex min-w-0 flex-col">
       {files ? (
-        <Button look="text" variant="quiet" size="sm" data-facts-answer-files onClick={() => actions.openPanel('diff')} className="min-w-0 justify-start gap-2 font-normal text-muted-foreground">
+        <Button look="text" variant="quiet" size="sm" data-facts-answer-files disabled={!onFiles} onClick={onFiles} className="min-w-0 justify-start gap-2 font-normal text-muted-foreground">
           <span className="flex-1 text-left">{C.lastAnswer}</span>
           <span className="tabular-nums text-foreground">{C.answerFiles(files.count)}</span>
           <span className="tabular-nums text-success-foreground">+{files.add}</span>
@@ -67,4 +77,4 @@ export const VerdictRows = memo(function VerdictRows({ sessionId }: { sessionId:
       ) : null}
     </div>
   );
-});
+}

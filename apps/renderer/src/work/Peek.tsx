@@ -1,0 +1,160 @@
+import { WORK_COLUMN } from '@idx/protocol/config-work-column';
+import { RENDERER } from '#config';
+import { type FocusEvent, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { useNow } from '../lib/useNow';
+import { formatElapsed } from '../lib/format';
+import { liveStepOf } from '../inbox/liveStep';
+import { useWorkingMessages } from '../inbox/useWorkingMessages';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
+import { Button, Input, Popover, Tooltip } from '../ui';
+import { toast } from '../ui/Toast';
+import { useAnswerResult, Verdict } from '../chat/VerdictRows';
+import { useReview } from './review';
+
+const P = WORK_COLUMN.peek;
+const C = WORK_COLUMN.copy.peek;
+
+export interface PeekTarget { sessionId: string; projectId: string; kind: 'review' | 'working'; startedAt: number }
+
+/**
+ * ticket 1903: a look at a row without leaving the chat in front. It opens after the pointer rests on a row, moves at once to the next row while it is open, and
+ * closes when the pointer leaves both; words typed in it hold it open. It never takes the focus by itself.
+ */
+export function usePeek(): {
+  target: PeekTarget | null; anchor: RefObject<HTMLElement | null>; hold: RefObject<boolean>; close(): void; stay(): void; leave(): void;
+  row(t: PeekTarget): { onPointerEnter(e: PointerEvent<HTMLElement>): void; onPointerLeave(): void; onPointerDown(): void; onFocus(e: FocusEvent<HTMLElement>): void };
+} {
+  const [target, setTarget] = useState<PeekTarget | null>(null);
+  const anchor = useRef<HTMLElement | null>(null);
+  const timer = useRef(0);
+  const hold = useRef(false);
+  const open = useRef(false);
+  open.current = target !== null;
+  const stay = useCallback(() => window.clearTimeout(timer.current), []);
+  const close = useCallback(() => { window.clearTimeout(timer.current); hold.current = false; setTarget(null); }, []);
+  const leave = useCallback(() => { window.clearTimeout(timer.current); if (!hold.current) timer.current = window.setTimeout(() => { if (!hold.current) setTarget(null); }, P.closeMs); }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const show = (t: PeekTarget, el: HTMLElement, ms: number): void => {
+    window.clearTimeout(timer.current);
+    if (hold.current) return;
+    timer.current = window.setTimeout(() => { anchor.current = el.querySelector<HTMLElement>('[data-peek-anchor]') ?? el; setTarget(t); }, ms);
+  };
+  return {
+    target, anchor, hold, close, stay, leave,
+    row: (t) => ({
+      onPointerEnter: (e) => { if (e.pointerType === 'mouse' && e.buttons === 0) show(t, e.currentTarget, open.current ? P.switchMs : P.openMs); },
+      onPointerLeave: leave,
+      onPointerDown: close,
+      onFocus: (e) => { if (e.target.matches(':focus-visible')) show(t, e.currentTarget, P.openMs); },
+    }),
+  };
+}
+
+export function Peek({ peek }: { peek: ReturnType<typeof usePeek> }) {
+  const { target, anchor, close, stay, leave } = peek;
+  const session = useIdx((s) => (target ? s.sessions[target.sessionId] : undefined));
+  const title = session ? sessionLabel(session) : '';
+  const open = target !== null && session !== undefined && !session.archived;
+  return (
+    <Popover open={open} onOpenChange={(o) => { if (!o) close(); }} anchorRef={anchor} label={C.label(title)} focus="stay" className="w-96">
+      <div data-testid="work-peek" data-session={target?.sessionId} onPointerEnter={stay} onPointerLeave={leave} className="flex flex-col gap-2 p-3">
+        {open ? <Body key={`${target.sessionId}:${target.kind}`} target={target} title={title} peek={peek} /> : null}
+      </div>
+    </Popover>
+  );
+}
+
+function Body({ target, title, peek }: { target: PeekTarget; title: string; peek: ReturnType<typeof usePeek> }) {
+  const actions = useActions();
+  const { sessionId, projectId, kind } = target;
+  const where = useIdx((s) => { const p = s.projects[projectId]; return p && !isQuickChat(p) ? projectLabel(p) : ''; });
+  const now = useNow(RENDERER.clockTickMs);
+  const review = kind === 'review';
+  const openIt = (): void => { peek.close(); if (review) actions.reviewOpen(projectId, sessionId); else void actions.openChat(projectId, sessionId); };
+  const files = (messageId: string | null): void => {
+    peek.close();
+    void actions.openChat(projectId, sessionId).then(() => { if (messageId) actions.openDiff({ sessionId, messageId }); });
+  };
+  const good = (): void => {
+    peek.close();
+    if (useReview.getState().held?.sessionId === sessionId) { actions.reviewNext(); return; }
+    void actions.dismissAttention(sessionId);
+  };
+  return (
+    <>
+      <div className="flex min-w-0 items-baseline gap-2">
+        <h3 className="card-title line-clamp-2 min-w-0 flex-1 break-words">{title}</h3>
+        <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{[where, review ? '' : formatElapsed(Math.max(0, now - target.startedAt))].filter(Boolean).join(' \u00b7 ')}</span>
+      </div>
+      {review ? <Finished sessionId={sessionId} startedAt={target.startedAt} onFiles={files} /> : <Running sessionId={sessionId} now={now} />}
+      <Reply sessionId={sessionId} title={title} review={review} peek={peek} />
+      <div className="flex justify-end gap-1">
+        <Button size="sm" variant="quiet" data-testid="work-peek-open" onClick={openIt}>{C.open}</Button>
+        {review ? <Tooltip label={C.goodHelp}><Button size="sm" variant="secondary" data-testid="work-peek-good" onClick={good}>{C.good}</Button></Tooltip> : null}
+      </div>
+    </>
+  );
+}
+
+/** The answer's own first sentences, then its files, checks and what it did not do. Rules only, from the stored rows. */
+function Finished({ sessionId, startedAt, onFiles }: { sessionId: string; startedAt: number; onFiles(summaryId: string | null): void }) {
+  const { loaded, result } = useAnswerResult(sessionId, String(startedAt));
+  if (!loaded) return <p className="type-ui text-muted-foreground">{C.loading}</p>;
+  const said = result?.detail?.happened.join(' ') || result?.spokenSummary;
+  const question = result?.detail?.question;
+  return (
+    <>
+      <p data-peek-said className="type-ui line-clamp-6 break-words text-foreground">{said || C.noAnswer}</p>
+      {question ? <p data-peek-question className="type-ui break-words text-foreground"><span className="text-muted-foreground">{C.asks}: </span>{question}</p> : null}
+      <div className="-mx-2 type-meta empty:hidden"><Verdict r={result} onFiles={() => onFiles(result?.summaryId ?? null)} /></div>
+    </>
+  );
+}
+
+function Running({ sessionId, now }: { sessionId: string; now: number }) {
+  const store = useIdxStore();
+  useWorkingMessages([sessionId]);
+  const step = liveStepOf(store.getState(), sessionId, now);
+  const asked = useIdx((s) => {
+    const list = s.messages[sessionId] ?? [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i]!;
+      if (m.role !== 'user') continue;
+      const t = m.parts.find((p) => p.type === 'text');
+      if (t && t.type === 'text' && t.text.trim()) return t.text.trim();
+    }
+    return '';
+  });
+  return (
+    <>
+      {asked ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.asked}: </span>{asked}</p> : null}
+      <p data-peek-step className="type-ui line-clamp-2 break-words text-muted-foreground">{step ?? WORK_COLUMN.copy.working}</p>
+    </>
+  );
+}
+
+/** One line to that chat, sent as the person (the same `session.send` as its own message box); it works on while you stay where you are. */
+function Reply({ sessionId, title, review, peek }: { sessionId: string; title: string; review: boolean; peek: ReturnType<typeof usePeek> }) {
+  const client = useClient();
+  const actions = useActions();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { hold, close } = peek;
+  const type = (v: string): void => { hold.current = v.trim() !== ''; setText(v); };
+  const send = (): void => {
+    const t = text.trim();
+    if (!t || busy) return;
+    setBusy(true);
+    client.call('session.send', { sessionId, text: t, attachments: [] }).then(
+      () => { if (review) void actions.dismissAttention(sessionId); close(); toast({ title: C.sent(title) }); },
+      () => { setBusy(false); toast({ title: C.notSent, tone: 'error' }); },
+    );
+  };
+  return (
+    <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <Input size="sm" className="min-w-0 flex-1" value={text} data-testid="work-peek-reply" onChange={(e) => type(e.target.value)} placeholder={review ? C.replyReview : C.replyWorking} aria-label={review ? C.replyReview : C.replyWorking} />
+      {text.trim() !== '' ? <Button type="submit" size="sm" variant="primary" disabled={busy}>{C.send}</Button> : null}
+    </form>
+  );
+}

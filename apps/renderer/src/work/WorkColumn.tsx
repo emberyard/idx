@@ -22,6 +22,7 @@ import { waitReason } from '../sidebar/nextUp';
 import { RowEnd } from '../sidebar/RowEnd';
 import { useReviewRows } from './useReviewRows';
 import { useReview } from './review';
+import { Peek, usePeek } from './Peek';
 
 const W = WORK_COLUMN;
 const C = W.copy;
@@ -90,9 +91,10 @@ export function WorkNeeds() {
           const kind = needsKind(e.waiting, fetched);
           const ask = needsAsk(e.waiting, kind, e.waiting.attention?.summary ?? e.session.lastError ?? null).replace(/\s+/g, ' ');
           return (
-            <li key={e.sessionId} data-work-row={e.sessionId}>
+            <li key={e.sessionId} data-work-row={e.sessionId} className="relative">
+              <PeekAnchor />
               <Row variant="list" size="lg" selected={e.sessionId === front} title={name} titleFull={[name, where, ask].filter(Boolean).join(' \u00b7 ')} description={ask || where}
-                onClick={(ev: MouseEvent<HTMLElement>) => { if (inline(e)) { anchor.current = ev.currentTarget; setAnswering(e.sessionId); } else go(e); }}
+                onClick={(ev: MouseEvent<HTMLElement>) => { if (inline(e)) { anchor.current = ev.currentTarget.closest('li')?.querySelector<HTMLElement>('[data-peek-anchor]') ?? ev.currentTarget; setAnswering(e.sessionId); } else go(e); }}
                 controlProps={{ className: rowClass, 'data-roving': 'chat', 'aria-label': [name, where, N.reason[reason], ask].filter(Boolean).join(', ') }}
                 leading={<RowMark kind={markOf(e)} label={N.reason[reason]} reason={reason} />}
                 meta={<ReasonWord reason={reason} rest={kind === 'error'} />}
@@ -111,11 +113,15 @@ export function WorkNeeds() {
   );
 }
 
+/** Where the look at a row (and the answer card) opens: beside the column at the row's own height, never over the rows below it. */
+const PeekAnchor = () => <span aria-hidden data-peek-anchor className="absolute top-0 right-0 h-0 w-px" />;
+
 export function WorkGroups() {
-  return <><ReviewGroup /><WorkingGroup /></>;
+  const peek = usePeek();
+  return <><ReviewGroup peek={peek} /><WorkingGroup peek={peek} /><Peek peek={peek} /></>;
 }
 
-function ReviewGroup() {
+function ReviewGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const actions = useActions();
   const rows = useReviewRows();
   const now = useNow(RENDERER.ageTickMs);
@@ -129,7 +135,8 @@ function ReviewGroup() {
         const name = sessionLabel(r.session);
         const where = place(projects[r.projectId]);
         return (
-          <li key={r.session.id} data-work-row={r.session.id}>
+          <li key={r.session.id} data-work-row={r.session.id} className="relative" {...(r.session.id === front ? {} : peek.row({ sessionId: r.session.id, projectId: r.projectId, kind: 'review', startedAt: r.at }))}>
+            <PeekAnchor />
             <Row variant="list" size="md" selected={r.session.id === front} title={name} titleFull={[name, where].filter(Boolean).join(' \u00b7 ')} onClick={() => actions.reviewOpen(r.projectId, r.session.id)}
               controlProps={{ className: rowClass, 'data-roving': 'chat', 'aria-label': C.openReview(name) }}
               leading={<AgentSlot session={r.session} />} meta={<RowEnd dropEmptyR2 r1={<RestAge at={r.at} now={now} />} />} />
@@ -141,7 +148,7 @@ function ReviewGroup() {
 }
 
 /** What runs now, oldest first. A worker is counted on its lead's row, never a row of its own; the lead is listed while any worker runs. */
-function WorkingGroup() {
+function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const actions = useActions();
   const store = useIdxStore();
   const needs = useNeedsYouList();
@@ -172,7 +179,8 @@ function WorkingGroup() {
         const where = place(projects[r.session.projectId]);
         const step = r.helpers > 0 ? C.helpers(r.helpers) : liveStepOf(store.getState(), r.session.id, now);
         return (
-          <li key={r.session.id} data-work-row={r.session.id}>
+          <li key={r.session.id} data-work-row={r.session.id} className="relative" {...(r.session.id === front ? {} : peek.row({ sessionId: r.session.id, projectId: r.session.projectId, kind: 'working', startedAt: r.startedAt }))}>
+            <PeekAnchor />
             <Row variant="list" size="md" selected={r.session.id === front} title={name} titleFull={[name, where, step].filter(Boolean).join(' \u00b7 ')}
               onClick={() => { if (front !== r.session.id) hintSwitch('chat'); void actions.openChat(r.session.projectId, r.session.id); }}
               controlProps={{ className: rowClass, 'data-roving': 'chat', 'aria-label': [name, where, C.working, step].filter(Boolean).join(', ') }}
