@@ -7,6 +7,7 @@ import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, com
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, SIDEBAR_NAV } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -20,6 +21,7 @@ import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
 import { Sheet } from '../chat/Sheet';
 import { useDrafts } from '../drafts';
+import { useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadCards, loadHome, tidyFromInbox } from '../net';
 import { macLineOf } from '../macOnly';
@@ -286,13 +288,14 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   const session = useApp((x) => x.sessions[id]);
   const profiles = useApp((x) => x.profiles);
   const gauge = useGauge(id);
+  const held = useWaitsForMac(id);
   if (!session) return null;
   const since = session.activity?.since ?? session.turnStartedAt ?? session.lastEventAt;
   const step = session.activity?.step ?? (helpers > 0 ? undefined : ST.working);
   const away = () => act.putAway(id);
   return (
     <Swipe left={{ word: PUT.action, run: away }}>
-      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={[helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
+      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
         onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: PUT.action, icon: 'later', onPress: away }]} />
     </Swipe>
   );
@@ -304,6 +307,7 @@ const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; pl
   const session = useApp((x) => x.sessions[id]);
   const profiles = useApp((x) => x.profiles);
   const draft = useDrafts()[id]?.trim();
+  const held = useWaitsForMac(id);
   const prFails = usePrFailing(id);
   const gauge = useGauge(id);
   if (!session) return null;
@@ -311,7 +315,7 @@ const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; pl
   const archive = () => act.archive(id);
   return (
     <Swipe left={act.conn ? { word: CHAT_ACTIONS.archive.label, run: archive } : undefined}>
-      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(session.lastEventAt)} detail={draft ? ST.draft(draft) : failed ?? statusWord(session.status) ?? undefined} detailTone={!draft && failed ? 'error' : undefined}
+      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(session.lastEventAt)} detail={held ? PHONE_CHAT.copy.waiting : draft ? ST.draft(draft) : failed ?? statusWord(session.status) ?? undefined} detailTone={!held && !draft && failed ? 'error' : undefined}
         pinned={session.pinned} gauge={gauge} macLine={macLineOf(session, profiles)} onPress={() => openChat(id)} onPressIn={() => warmChat(id)}
         menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: archive }]} />
     </Swipe>
