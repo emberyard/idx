@@ -23,6 +23,7 @@ import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { AskRow, DecisionRow, MethodName, MethodParams, MethodResult, ModelInfo, WorkRow } from '@idx/protocol/schemas';
+import { SECRET_MARK, secretSpans } from '@idx/protocol/secret-mask';
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
 import { personNamedChat, type ProjectMemory } from '../search/project-memory.js';
@@ -84,6 +85,8 @@ export interface CliBridgeDeps {
   memoryItems?: MemoryItems | undefined;
   /** IDX-1587: did the person start this chat's current turn (a message typed in a window)? Absent = never, so the old ceiling holds. */
   turnByPerson?: ((chatId: string) => boolean) | undefined;
+  /** A chat stops another chat's turn (`turn`) or program (`chat`): written as that chat's stop, not the person's. Absent = the window's own methods. */
+  stopForAgent?: { turn: (chatId: string, byChat: string) => Promise<void>; chat: (chatId: string, byChat: string) => Promise<{ stopped: boolean; reason?: string | undefined }> } | undefined;
   /** IDX-1587: puts a question card in a chat that only the person answers (the held note: "Send this note to <chat>?"). Absent = such a note is refused. */
   askPerson?: ((chatId: string, spec: { question: string; header: string; options: Array<{ label: string; description: string }>; onAnswer: (picked: string | null) => void | Promise<void> }) => string) | undefined;
   /** IDX-1587: a quiet row in a chat's transcript (the "on the Owner's request" line). */
@@ -134,7 +137,7 @@ interface Caller { chat: string | undefined; claimed: string | undefined; verifi
 const fail = (error: string, code: NonNullable<Extract<CliBridgeCallResult, { ok: false }>['code']> = 'failed', retryAfterMs?: number): CliBridgeCallResult =>
   ({ ok: false, error, code, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
 /** ticket 1761: chat-changing tools a chat may not aim at a chat of another project (unless the person named it). */
-const OTHER_PROJECT_GUARDED: readonly string[] = ['idx_chat_rename', 'idx_chat_pin', 'idx_chat_put_away', 'idx_chat_bring_back', 'idx_chat_move', 'idx_chat_archive', 'idx_chat_dismiss_error', 'idx_chat_set', 'idx_chat_attach'];
+const OTHER_PROJECT_GUARDED: readonly string[] = ['idx_chat_rename', 'idx_chat_pin', 'idx_chat_put_away', 'idx_chat_bring_back', 'idx_chat_move', 'idx_chat_archive', 'idx_chat_dismiss_error', 'idx_chat_set', 'idx_chat_attach', 'idx_chat_interrupt', 'idx_job_stop'];
 const DEFAULT_MODE = 'ask';
 const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'approve', question: 'answer', error: 'error' };
 const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
@@ -321,7 +324,6 @@ export class CliBridge {
       const data = maskSecrets(await fn());
       if ('error' in data && typeof data.error === 'string') return fail(data.error, 'not_allowed');
       const text = JSON.stringify(data);
-      if (CLI_BRIDGE.secretPatterns.some((p) => p.test(text))) return fail(CLI_BRIDGE.copy.withheld, 'not_allowed');
       if (text.length > L.answerMaxBytes) return fail(CONTROL_COPY.tooBig, 'too_big');
       return { ok: true, data };
     } catch (err) {
@@ -684,13 +686,17 @@ export class CliBridge {
     const started = this.d.now();
     for (;;) {
       const x = await this.session(id);
-      let done = x.status !== 'working';
+      // Helpers are part of the turn's work. A background job (a dev server) may never end, so it is counted in the answer, not waited for.
+      let done = x.status !== 'working' && (x.status === 'needs_you' || x.status === 'error' || this.runningOf(id).helpers === 0);
       if (done && x.status !== 'needs_you' && x.status !== 'error') {
         const last = (await this.rpc()('session.messages', { id, limit: 1 })).messages.at(-1);
         if (last?.role === 'user') done = false;
       }
       if (done || this.d.now() - started >= timeoutSec * UNITS.secondMs) {
-        return { ...(await this.chatStatus(id, titles)), waitedMs: this.d.now() - started, timedOut: !done };
+        const status = await this.chatStatus(id, titles);
+        const jobs = this.runningOf(id).jobs;
+        if (done && jobs > 0) Object.assign(status, { state: controlChatState(x.status, status.state === 'needs_you'), backgroundJobs: jobs });
+        return { ...status, waitedMs: this.d.now() - started, timedOut: !done };
       }
       await (this.d.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))))(L.waitPollMs);
     }
@@ -885,16 +891,14 @@ export class CliBridge {
     }
   }
 
-  /** A mode a coordinator asked for, clamped to the strictest of its own limits and the person's default for new chats. */
+  /** A mode a coordinator asked for, clamped to its own chat's mode (naming a mode never gives less than leaving it out would allow). */
   private async workerMode(asked: string | undefined, sw: Switches, caller: string | undefined): Promise<{ mode?: string; inherited?: boolean; lowered?: { asked: string; used: string } }> {
     // ticket 1739: no mode named = the lead's own mode (inheriting is never more than the lead has, so it needs no clamp).
     if (asked === undefined) {
       const mine = caller ? await this.inheritedMode(caller, undefined) : undefined;
       return mine ? { mode: mine, inherited: true } : {};
     }
-    const own = await this.modeCeiling(sw, caller);
-    const person = await this.rpc()('safety.get', {}).then((x) => x.defaultMode ?? DEFAULT_MODE, () => DEFAULT_MODE);
-    const used = stricterMode(asked, own ? stricterMode(own, person) : person);
+    const used = stricterMode(asked, await this.askedCeiling(sw, caller, undefined) ?? asked);
     return { mode: used, ...(used !== asked ? { lowered: { asked, used } } : {}) };
   }
 
@@ -1020,10 +1024,18 @@ export class CliBridge {
     return own;
   }
 
+  /**
+   * The most permissive mode a chat may NAME for a chat it starts: what it would pass on by naming none (its own mode, under the
+   * other-project rule). A caller nobody verified gets the default, unless "Act for me" is on.
+   */
+  private async askedCeiling(sw: Switches, caller: string | undefined, projectId: string | undefined): Promise<string | undefined> {
+    const mine = caller ? await this.inheritedMode(caller, projectId) : undefined;
+    return mine ?? (sw.dangerous ? undefined : DEFAULT_MODE);
+  }
+
   private async create(a: Record<string, unknown>, sw: Switches, caller: string | undefined, claimed?: string | undefined): Promise<Data> {
     const rpc = this.rpc();
-    if (a.mode === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
-    const ceiling = await this.modeCeiling(sw, caller);
+    const ceiling = await this.askedCeiling(sw, caller, a.projectId as string);
     // ticket 1739: what the agent leaves out follows the calling chat (mode always; account, model and effort when it is the same CLI).
     const from = caller ? await this.session(caller).catch(() => undefined) : undefined;
     const sameCli = from !== undefined && from.kind === a.cli;
@@ -1073,13 +1085,15 @@ export class CliBridge {
     });
     const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} chat`, caller, group: mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
     let messageId: string | null = null;
+    let notSent: string | undefined;
     if (typeof a.message === 'string') {
       // ticket 1758: a chat started by another chat is told which one and how to read it.
       const source = from && caller ? chatLinkMarkdown(from.title, caller) : null;
       const text = source ? `${a.message}\n\n${CHAT_LINK.copy.sourceLine(source)}\n${CHAT_LINK.copy.readIt}` : a.message;
-      messageId = (await rpc('session.send', { id: session.id, input: { text } })).messageId;
+      // The chat exists by now: a failed send answers with it, so it is not left behind unnamed.
+      try { messageId = (await rpc('session.send', { id: session.id, input: { text } })).messageId; } catch (e) { notSent = clip(e instanceof Error ? e.message : String(e), L.errorChars); }
     }
-    return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(inheritedFrom === undefined && mode !== asked ? { modeLowered: { asked, used: mode } } : {}), ...this.inheritNote(from, { mode: inheritedFrom !== undefined, account: account !== undefined && account === inheritedAccount, model: typeof a.model !== 'string' && model !== undefined, effort: typeof a.effort !== 'string' && effort !== undefined }), messageId, changeId: change.id };
+    return { ...(notSent === undefined ? {} : { messageNotSent: `The chat was created, but the message was not sent: ${notSent}` }), chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(inheritedFrom === undefined && mode !== asked ? { modeLowered: { asked, used: mode } } : {}), ...this.inheritNote(from, { mode: inheritedFrom !== undefined, account: account !== undefined && account === inheritedAccount, model: typeof a.model !== 'string' && model !== undefined, effort: typeof a.effort !== 'string' && effort !== undefined }), messageId, changeId: change.id };
   }
 
   /** ticket 1739: one short field telling the agent what its new chat took from the calling chat. Nothing inherited = no field. */
@@ -1092,7 +1106,7 @@ export class CliBridge {
   private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined, attach?: unknown, approved = false): Promise<Data> {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
-    if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
+    if (x.archived) throw new ControlError('conflict', 'That chat is archived. The person can bring it back in the app, or start a new chat.');
     // IDX-1420: never type into an Antigravity chat (terminal-only; its terms forbid it), whoever asks. A chat the app started sends only
     // into chats whose approvals the app controls, the same rule as idx_chat_create and idx_worker_start.
     const profiles = await this.rpc()('profile.list', {}).catch(() => []);
@@ -1176,7 +1190,8 @@ export class CliBridge {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
     if (x.status !== 'working' && x.status !== 'needs_you') return { chatId, stopped: false, state: controlChatState(x.status, false) };
-    await this.rpc()('session.interrupt', { id: chatId, everything: true });
+    if (this.d.stopForAgent && caller) await this.d.stopForAgent.turn(chatId, caller);
+    else await this.rpc()('session.interrupt', { id: chatId, everything: true });
     this.record({ key: 'idx_chat_interrupt', tool: 'idx_chat_interrupt', what: 'Stopped a chat\'s turn', caller, group: 'chats' });
     return { chatId, stopped: true };
   }
@@ -1389,7 +1404,7 @@ export class CliBridge {
     if (chatId) {
       this.notSelf(caller, chatId);
       await this.session(chatId);
-      const r = await rpc('processes.stop', { sessionId: chatId });
+      const r = this.d.stopForAgent && caller ? await this.d.stopForAgent.chat(chatId, caller) : await rpc('processes.stop', { sessionId: chatId });
       this.record({ key: 'idx_job_stop', tool: 'idx_job_stop', what: 'Stopped a chat\'s program', caller, group: 'chats' });
       return { chatId, result: r as unknown as Json };
     }
@@ -1413,6 +1428,9 @@ export class CliBridge {
     if (this.reachOf(caller, 'idx_running_stop') === 'own') {
       const own = await this.masterScope(caller);
       if (own === undefined || item.projectId !== own) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
+    } else if (caller && this.scopeCaller(caller) === 'ordinary') {
+      const mine = (await this.session(caller).catch(() => undefined))?.projectId;
+      if (mine !== undefined && item.projectId != null && item.projectId !== mine && !(item.sessionId && personNamedChat(this.d.db, caller, item.sessionId))) throw new ControlError('not_allowed', CONTROL_COPY.otherProjectChange);
     }
     const r = await rpc('running.stop', { id: jobId });
     if (!r.stopped) throw new ControlError('not_found', CONTROL_COPY.notFound('running program', clip(jobId, L.echoIdChars)));
@@ -1589,11 +1607,12 @@ export class CliBridge {
       ...(att.images.length > 0 ? { images: att.images } : {}), ...(att.files.length > 0 ? { files: att.files } : {}),
     });
     if (r.status === 'ask') throw new ControlError('needs_person', ORCH_MCP.quotaAsk(r.message));
-    if (record) this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli} worker`, caller, group: 'orchestrate' });
+    const failed = r.row.state === 'failed';
+    if (record && !failed) this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli} worker`, caller, group: 'orchestrate' });
     // IDX-1587: the Worker's chat id and link come with the answer, in the shape the list tools use, so a coordinator can show it without a second call (a queued Worker has no chat yet).
     const made = r.row.sessionId ? await this.session(r.row.sessionId).catch(() => undefined) : undefined;
     return {
-      status: r.status, ...this.workerRow(r.row, made ? { x: made, needs: new Map(), titles: sw.chatText } : undefined),
+      status: failed ? 'failed' : r.status, ...this.workerRow(r.row, made ? { x: made, needs: new Map(), titles: sw.chatText } : undefined),
       chosen: H.copy.chosen(AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli, r.row.model ?? model ?? null),
       ...(att.names.length > 0 ? { attached: att.names, ...(att.images.length > 0 ? { note: H.copy.pictureNote } : {}) } : {}),
       ...(chosenMode.lowered ? { modeLowered: chosenMode.lowered, modeNote: H.copy.modeLowered } : {}),
@@ -1608,7 +1627,10 @@ export class CliBridge {
     for (let i = 0; i < list.length; i++) {
       const w = list[i]!;
       try {
-        workers.push(await this.startOne(w, caller, o, sw, false));
+        const one = await this.startOne(w, caller, o, sw, false);
+        if (one.status !== 'failed') { workers.push(one); continue; }
+        const why = (one.result as { error?: string | null } | null)?.error;
+        refused.push({ cli: one.cli as string, task: typeof w.task === 'string' ? w.task : '', error: why ?? CONTROL_COPY.failed, code: 'failed', workerId: one.workerId as string, chatId: one.chatId as string | null });
       } catch (e) {
         const err = e instanceof ControlError ? e : new ControlError('failed', (e as Error).message);
         const row = { cli: typeof w.cli === 'string' ? w.cli : '', task: typeof w.task === 'string' ? w.task : '', error: err.message, code: err.code };
@@ -1620,11 +1642,12 @@ export class CliBridge {
         refused.push(row);
       }
     }
-    if (workers.length === 0) {
+    // Workers that were made and failed stay in the answer (their ids), so only a list where nothing was made is an error.
+    if (workers.length === 0 && !refused.some((x) => x.workerId !== undefined)) {
       const first = refused[0];
       throw new ControlError((first?.code as ControlError['code']) ?? 'failed', String(first?.error ?? LEAD.needOne), undefined);
     }
-    this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started ${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`, caller, group: 'orchestrate' });
+    if (workers.length > 0) this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started ${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`, caller, group: 'orchestrate' });
     return { workers, refused };
   }
 
@@ -1771,9 +1794,23 @@ export class CliBridge {
     try { f = await this.rpc()('files.read', { root, path, as: 'text' }); } catch (e) { throw this.fileFailure(e); }
     if (f.kind === 'binary') return { projectId: id, path, kind: 'binary', size: f.size, reason: FILES.tools.copy.binary };
     if (f.kind === 'too_large') return { projectId: id, path, kind: 'too_large', size: f.size, reason: FILE_ERRORS.copy['too-large'] };
-    // Lines that look like a key or token are hidden, as every other tool hides them; the rest of the file is returned as it is.
-    let masked = 0;
-    const text = (f.content ?? '').split('\n').map((line) => (CLI_BRIDGE.secretPatterns.some((p) => p.test(line)) ? (masked++, FILES.tools.copy.hiddenLine) : line)).join('\n');
+    // Keys and tokens are hidden, as every other tool hides them: the whole file is read at once (a private key spans lines), only the
+    // secret itself is replaced, and line numbers stay as they are.
+    const content = f.content ?? '';
+    let text = '';
+    let at = 0;
+    const lines = new Set<number>();
+    for (const [from, to] of secretSpans(content)) {
+      const before = content.slice(at, from);
+      text += before;
+      const first = text.split('\n').length;
+      const breaks = content.slice(from, to).split('\n').length - 1;
+      for (let n = 0; n <= breaks; n++) lines.add(first + n);
+      text += SECRET_MARK + '\n'.repeat(breaks);
+      at = to;
+    }
+    text += content.slice(at);
+    const masked = lines.size;
     const cut = text.length > maxChars;
     return {
       projectId: id, path, kind: 'text', size: f.size, text: cut ? text.slice(0, maxChars) : text, truncated: cut || f.shownBytes !== undefined,
@@ -1826,7 +1863,7 @@ export class CliBridge {
     if (!m) throw new ControlError('failed', CONTROL_COPY.failed);
     const text = (a.text as string).trim();
     const why = typeof a.why === 'string' ? a.why.trim() : undefined;
-    if (CLI_BRIDGE.secretPatterns.some((p) => p.test(text) || (why !== undefined && p.test(why)))) throw new ControlError('not_allowed', ORCH_MCP.memorySecret);
+    if (secretSpans(text).length > 0 || (why !== undefined && secretSpans(why).length > 0)) throw new ControlError('not_allowed', ORCH_MCP.memorySecret);
     const scope = a.scope as 'user' | 'project';
     const projectId = await this.callerProject(caller);
     if (scope === 'project' && !projectId) throw new ControlError('not_verified', PROJECT_MEMORY.copy.noCaller);

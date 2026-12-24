@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CLI_BRIDGE, PRODUCT_NAME } from '@idx/protocol/config';
+import { SCOPED_REFUSED_TOOLS } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS, type ControlTool } from '@idx/protocol/control-tools';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { z } from 'zod';
@@ -38,7 +39,7 @@ export function createBridgeServer(call: BridgeCall, version: string, extra: rea
       const r = await call(tool, args);
       if (r.ok) {
         const data = asObject(r.data);
-        return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
+        return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
       }
       const error = { code: r.code ?? 'failed', message: r.error, ...(r.retryAfterMs !== undefined ? { retryAfterMs: r.retryAfterMs } : {}) };
       return { isError: true, content: [{ type: 'text', text: r.error }], structuredContent: { error } };
@@ -47,7 +48,7 @@ export function createBridgeServer(call: BridgeCall, version: string, extra: rea
       return { isError: true, content: [{ type: 'text', text: message }], structuredContent: { error: { code: 'not_running', message } } };
     }
   };
-  if (opts?.control !== false) for (const t of CONTROL_TOOLS) registerControlTool(server, t, run);
+  if (opts?.control !== false) for (const t of CONTROL_TOOLS) if (!SCOPED_REFUSED_TOOLS.includes(t.name)) registerControlTool(server, t, run); // a chat is always refused these
   for (const t of extra) {
     server.registerTool(t.name, {
       title: t.title,

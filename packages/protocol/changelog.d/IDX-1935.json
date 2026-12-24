@@ -1,0 +1,12 @@
+{
+  "headline": "Other agents and agent tools behave like Claude",
+  "fixed": [
+    "Gemini and Antigravity chats now get your working rules, memory, project context and the output of ! commands.",
+    "Sending now instead of waiting no longer writes Stopped by you on Codex, Cursor, Gemini, OpenCode, Kimi or Antigravity chats.",
+    "A pasted file path at the start of a message no longer drops the notes that travel with it.",
+    "Chats on an account that uses an existing Claude folder can be resumed again.",
+    "When one chat stops another, the row says which chat did it, and a chat cannot stop another project's chat unless you named it.",
+    "Agent tools no longer blank whole messages or file lines over ordinary words, and private keys in files are fully hidden.",
+    "A DeepSeek Harness chat that cannot be reopened starts fresh and says so."
+  ]
+}

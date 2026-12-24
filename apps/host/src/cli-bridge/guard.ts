@@ -1,4 +1,5 @@
-import { CLI_BRIDGE, UNITS } from '@idx/protocol/config';
+import { UNITS } from '@idx/protocol/config';
+import { hideSecrets, hideSecretsIn } from '@idx/protocol/secret-mask';
 import type { ControlErrorCode } from '@idx/protocol/config-control';
 
 /** IDX-932: a refusal with a stable code. The bridge turns it into `{ ok: false, error, code }`; anything else thrown becomes `failed`. */
@@ -56,16 +57,19 @@ export class Idempotency<T> {
 
 export const HIDDEN = '•••• (hidden)';
 
-/** Every string that looks like a key or token, anywhere in the value, becomes `HIDDEN`. Keys of objects are checked too. */
+/**
+ * A key or token anywhere in the value becomes `HIDDEN`: only the secret itself, never the text around it. The same rules as every record
+ * the app keeps (`secret-mask`), first on every string and key, then by field name (`password`, `apiKey`).
+ */
 export function maskSecrets<T>(v: T): T {
-  const looks = (s: string): boolean => CLI_BRIDGE.secretPatterns.some((p) => p.test(s));
+  const hide = (s: string): string => hideSecrets(s, { mark: HIDDEN });
   const walk = (x: unknown): unknown => {
-    if (typeof x === 'string') return looks(x) ? HIDDEN : x;
+    if (typeof x === 'string') return hide(x);
     if (Array.isArray(x)) return x.map(walk);
-    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, y]) => [looks(k) ? HIDDEN : k, walk(y)]));
+    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, y]) => [hide(k), walk(y)]));
     return x;
   };
-  return walk(v) as T;
+  return walk(hideSecretsIn(v, { mark: HIDDEN })) as T;
 }
 
 /** Structural equality for JSON values (settings, alert kinds). */
