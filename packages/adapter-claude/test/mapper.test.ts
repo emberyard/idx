@@ -9,7 +9,7 @@ describe('TranscriptMapper — assistant/system/result', () => {
     const m = mk();
     m.handle(assistant('msg_1', { type: 'thinking', thinking: 'hmm', signature: 'sig' }));
     const evs = m.handle(assistant('msg_1', { type: 'text', text: 'Hello' }));
-    expect(evs[0]).toEqual({ kind: 'message', message: { id: 'msg_1', sessionId: 'idx-s1', role: 'assistant', ts: 42, partial: true, parts: [{ type: 'thinking', text: 'hmm' }, { type: 'text', text: 'Hello' }] } });
+    expect(evs[0]).toEqual({ kind: 'message', message: { id: 'msg_1', sessionId: 'idx-s1', role: 'assistant', ts: 42, partial: true, limitRuledOut: true, parts: [{ type: 'thinking', text: 'hmm' }, { type: 'text', text: 'Hello' }] } });
     expect(evs).toContainEqual({ kind: 'assistantText', text: 'Hello' });
   });
   it('emits toolUse for tool_use blocks', () => {
@@ -44,7 +44,7 @@ describe('TranscriptMapper — assistant/system/result', () => {
     const m = mk();
     m.handle(assistant('msg_1', { type: 'text', text: 'one' }));
     const evs = m.handle(assistant('msg_2', { type: 'text', text: 'two' }));
-    expect(evs[0]).toEqual({ kind: 'message', message: { id: 'msg_1', sessionId: 'idx-s1', role: 'assistant', ts: 42, partial: false, parts: [{ type: 'text', text: 'one' }] } });
+    expect(evs[0]).toEqual({ kind: 'message', message: { id: 'msg_1', sessionId: 'idx-s1', role: 'assistant', ts: 42, partial: false, limitRuledOut: true, parts: [{ type: 'text', text: 'one' }] } });
     expect(evs[1]).toMatchObject({ kind: 'message', message: { id: 'msg_2', partial: true } });
   });
   it('closes the growing assistant message before the turn result', () => {
@@ -52,7 +52,7 @@ describe('TranscriptMapper — assistant/system/result', () => {
     m.handle(assistant('msg_1', { type: 'text', text: 'done' }));
     const r = result();
     expect(m.handle(r)).toEqual([
-      { kind: 'message', message: { id: 'msg_1', sessionId: 'idx-s1', role: 'assistant', ts: 42, partial: false, parts: [{ type: 'text', text: 'done' }] } },
+      { kind: 'message', message: { id: 'msg_1', sessionId: 'idx-s1', role: 'assistant', ts: 42, partial: false, limitRuledOut: true, parts: [{ type: 'text', text: 'done' }] } },
       { kind: 'result', result: r },
     ]);
   });

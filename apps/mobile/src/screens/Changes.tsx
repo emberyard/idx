@@ -15,7 +15,7 @@ import { useShotPicked } from '../shotFixture';
 import { back, swap, useApp } from '../store';
 import { HAIRLINE, HIT, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { ConnectionLine, Screen, s } from '../ui';
-import { Button, Chevron, EmptyState, Icon, NavBar, Press, Skeleton, T } from '../kit';
+import { Button, Chevron, EmptyState, Icon, Press, Skeleton, T } from '../kit';
 import { useProbe } from '../probe';
 
 const A = PHONE_REMOTE.app;
@@ -73,7 +73,6 @@ export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection;
   const list = useRef<FlatList<Item>>(null);
   const session = useApp((x) => x.sessions[id]);
   const online = useApp((x) => x.conn === 'online');
-  const native = useApp((x) => x.nativeChrome);
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [problem, setProblem] = useState<'gone' | 'failed' | null>(null);
   const [looked, setLooked] = useState<readonly string[]>(() => lookedIn(summaryId));
@@ -161,15 +160,14 @@ export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection;
     if (item.kind === 'end') return <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]}>{A.changesReadOnly}</T>;
     return (
       <View style={st.top}>
-        {native ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} cutOk testID="changes-chat">{session?.title || GLOSSARY.newChat}</T> : null}
+        <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} cutOk testID="changes-chat">{session?.title || GLOSSARY.newChat}</T>
         {total ? <T style={[TYPE.secondary, TYPE.num, { color: c['ink-2'] }]} testID="changes-total">{A.filesCount(shown.length)} · +{total.add} −{total.del}</T> : null}
       </View>
     );
-  }, [picked, pick, fold, look, c, native, session?.title, total?.add, total?.del, shown.length]);
+  }, [picked, pick, fold, look, c, session?.title, total?.add, total?.del, shown.length]);
 
   return (
-    <Screen testID="screen-changes" edges={native ? ['left', 'right', 'bottom'] : ['top', 'left', 'right', 'bottom']}>
-      {native ? null : <NavBar title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} onBack={back} backLabel={A.back} />}
+    <Screen testID="screen-changes" edges={['left', 'right', 'bottom']}>
       <ConnectionLine />
       {files !== null ? (
         files.length === 0 ? <EmptyState title={A.noChanges} testID="changes-empty" /> : (

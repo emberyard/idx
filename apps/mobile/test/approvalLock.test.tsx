@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { StyleSheet } from 'react-native';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -21,14 +21,16 @@ const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0
 const CUT = Array.from({ length: 12 }, (_, i) => `pnpm --filter pkg-${i} run build`).join('\n');
 const perm = (level: 'safe' | 'caution' | 'serious', command = 'pnpm -r test'): Permission =>
   ({ id: 'p1', tool: 'Bash', input: { command }, title: 'Run the test suite?', risk: { level, reason: 'Reads files and runs tests.' } } as unknown as Permission);
+/** The request on the card: the Mac is asked what still waits before an answer goes (IDX-1920). */
+let shown: Permission | null = null;
 const setup = () => {
   const calls: Array<[string, unknown]> = [];
-  const conn = { call: jest.fn(async (m: string, p: unknown) => { calls.push([m, p]); return {}; }) } as unknown as Connection;
+  const conn = { call: jest.fn(async (m: string, p: unknown) => { calls.push([m, p]); return m === 'session.messages' ? { messages: [], pendingPermissions: [shown] } : {}; }) } as unknown as Connection;
   useApp.setState({ conn: 'online' });
   return { conn, calls };
 };
 const view = async (level: 'safe' | 'caution' | 'serious', conn: Connection, command?: string) =>
-  await render(<SafeAreaProvider initialMetrics={frame}><Approval p={perm(level, command)} sessionId="s" conn={conn} /></SafeAreaProvider>);
+  await render(<SafeAreaProvider initialMetrics={frame}><Approval p={(shown = perm(level, command))} sessionId="s" conn={conn} /></SafeAreaProvider>);
 const answers = (calls: Array<[string, unknown]>) => calls.filter(([k]) => k === 'session.answerPermission');
 const flat = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
 
@@ -117,7 +119,7 @@ describe('approval lock (native)', () => {
     await fireEvent.press(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-serious')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('allow-serious-scrim', { includeHiddenElements: true }));
-    expect(screen.queryByTestId('allow-serious')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('allow-serious')).toBeNull()); // the sheet slides away
     expect(answers(calls)).toHaveLength(0);
   });
 
