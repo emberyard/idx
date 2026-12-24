@@ -12,7 +12,12 @@ export const PHONE_OUTPUT = {
   fullMaxChars: 100_000,
   /** The iPhone draws at most this many lines after "Show all"; Copy still takes everything that arrived. */
   fullMaxLines: 400,
+  /** A turn's changes on a phone: one line is cut to this many characters, and past `diffMaxBytes` in all a file is "too large". */
+  diffLineMaxChars: 2000,
+  diffMaxBytes: 600_000,
   copy: {
+    /** The answer is larger than the sealed connection can carry. */
+    tooBig: 'Too big to show here. Open it on your Mac.',
     showAll: (lines: number): string => (lines > 1 ? `Show all ${lines} lines` : 'Show all'),
     loading: 'Loading…',
     failed: 'Could not load the rest. Try again.',

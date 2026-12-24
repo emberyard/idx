@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { cleanAddress, orderedOrigins, wayOf } from '@idx/protocol/phone-ways';
+import { cleanAddress, isPlainHome, orderedOrigins, wayOf } from '@idx/protocol/phone-ways';
 import { deviceSecurity, relayRandom } from './secure/device';
 
 /** IDX-1685: sealed pairings (home seal or relay) live in their own Keychain list, read only by a binary that can use them. */
@@ -39,11 +39,13 @@ export interface PairedHost {
  * The addresses to try for one Mac, in order: home first, then Tailscale, then away. Plain http to the internet is dropped here.
  * IDX-1344: once the Mac has sent its current list, those come before the pairing address of the same kind (a home IP that changed
  * is tried last of the home ones, after the Mac's `.local` name and its new IP).
+ * Plain http home addresses are used only by a phone paired over one (or with the seal, which then carries them): a phone paired over
+ * https or the relay never sends its token in the clear, whatever the Mac lists or whoever answers at that private address.
  */
 export const originsOf = (h: PairedHost): string[] => {
   const told = h.addresses ?? [];
-  if (h.addressesAt === undefined || told.length === 0) return orderedOrigins(h.origin, told);
-  return orderedOrigins(told[0]!, [...told.slice(1), h.origin]);
+  const all = h.addressesAt === undefined || told.length === 0 ? orderedOrigins(h.origin, told) : orderedOrigins(told[0]!, [...told.slice(1), h.origin]);
+  return h.link !== undefined || isPlainHome(h.origin) ? all : all.filter((o) => !isPlainHome(o));
 };
 
 /** IDX-1682: this phone has an address for the Mac that works away from home (Tailscale or an away address). */

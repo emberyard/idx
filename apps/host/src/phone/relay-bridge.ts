@@ -160,6 +160,7 @@ class RelayLeg {
     const leg = this;
     this.link = {
       get readyState() { return leg.ended ? 3 : leg.live ? 1 : 0; },
+      maxBytes: PHONE_RELAY.maxPlain,
       send: (data) => leg.sendRpc(data),
       close: () => leg.drop(),
       terminate: () => leg.drop(),
