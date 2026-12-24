@@ -27,7 +27,7 @@ function ForgetConfirm({ cli, name, onDone }: { cli: AgentChoice; name: string; 
       <p className="min-w-0 flex-1 type-meta text-muted-foreground"><span className="text-foreground">{LAST_USED.confirm(name)}</span> {LAST_USED.resetHint}</p>
       <div className="flex items-center gap-2">
         <Button variant="secondary" size="sm" onClick={onDone}>{LAST_USED.cancel}</Button>
-        <Button size="sm" aria-label={`${LAST_USED.reset}: ${name}`} onClick={() => { resetCliMemory(agentOf(cli)); onDone(); }}>{LAST_USED.resetOne(name)}</Button>
+        <Button variant="primary" size="sm" aria-label={`${LAST_USED.reset}: ${name}`} onClick={() => { resetCliMemory(agentOf(cli)); onDone(); }}>{LAST_USED.resetOne(name)}</Button>
       </div>
     </div>
   );
