@@ -1,6 +1,6 @@
 {
   "headline": "A reply is the work line, the answer and one result",
-  "changed": [
+  "improved": [
     "Every reply that changed files, old ones too, keeps its file list, Undo and Commit under the answer.",
     "The work line is shorter. Cost, model and what the agent expected are on hover.",
     "A queued message shows Queued, with Send now and a button that takes it back.",
