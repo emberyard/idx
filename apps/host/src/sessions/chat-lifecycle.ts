@@ -11,6 +11,8 @@ export interface LiveChatState {
   idleMs: number;
   /** Why it must keep running now (undefined = it may stop). */
   busy?: string | undefined;
+  /** Its last turn failed: over the cap it stops before any healthy chat. */
+  failed?: boolean | undefined;
 }
 
 export function pickStops(live: readonly LiveChatState[], o: { idleStopMs: number; maxLive: number }): { idle: string[]; overCap: string[] } {
@@ -18,7 +20,7 @@ export function pickStops(live: readonly LiveChatState[], o: { idleStopMs: numbe
   const left = live.filter((c) => !idle.includes(c.id));
   const excess = left.length - Math.max(0, o.maxLive);
   if (excess <= 0) return { idle, overCap: [] };
-  const overCap = left.filter((c) => !c.busy).sort((a, b) => a.lastUsed - b.lastUsed).slice(0, excess).map((c) => c.id);
+  const overCap = left.filter((c) => !c.busy).sort((a, b) => Number(b.failed ?? false) - Number(a.failed ?? false) || a.lastUsed - b.lastUsed).slice(0, excess).map((c) => c.id);
   return { idle, overCap };
 }
 
