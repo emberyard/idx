@@ -77,7 +77,6 @@
       "packages/protocol/test/first-send-limits.test.ts",
       "packages/phone-core/test/approval-rules.test.ts",
       "packages/phone-core/test/pending-allow.test.ts",
-      "packages/phone-core/test/outbox.test.ts",
       "packages/phone-core/test/first-send.test.ts",
       "packages/phone-core/test/ticket1920.test.ts",
       "packages/phone-core/test/restart-needs.test.ts",

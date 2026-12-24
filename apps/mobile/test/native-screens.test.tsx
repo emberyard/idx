@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_USAGE } from '@idx/protocol/config';
-import { phoneOutbox, workingLine } from '../src/screens/ChatV2';
+import { workingLine } from '../src/screens/ChatV2';
+import { phoneOutbox } from './queue';
 import { Prose } from '../src/screens/ChatParts';
 import { ProjectsScreen } from '../src/screens/Projects';
 import { SettingsScreen } from '../src/screens/Settings';

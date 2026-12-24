@@ -13,6 +13,8 @@ export const PHONE_WORK = {
   hold: { afterMs: 400, maxMs: 8_000 },
   /** How often the ages on resting rows are read again (ms). */
   ageMs: 30_000,
+  /** A question's options are buttons on its row when there are no more than these, each this short; else the row says Answer. */
+  choices: { max: 3, chars: 24 },
   /** Rows a search lists under Earlier. */
   found: 50,
   /** Bar above the message box (pt). */
@@ -24,7 +26,7 @@ export const PHONE_WORK = {
   /** An answer up to this long (characters) is read whole in one look, under the card: its "Not done" and its question are not said again in the card. */
   verdictBriefChars: 600,
   copy: {
-    title: 'Work',
+    title: 'Inbox',
     needs: W.needs, review: W.review, working: W.working, helpers: W.helpers, more: W.more, fewer: W.fewer, nothing: W.nothing, clearAll: W.clearAll,
     bar: W.bar,
     earlier: 'Earlier', seeAll: 'See all', pinned: 'Pinned',
@@ -42,8 +44,8 @@ export const PHONE_WORK = {
     newChatIn: (project: string): string => `New chat in ${project}`,
     newChat: 'New chat',
     speak: 'Speak a new chat',
-    verdict: { title: 'This result', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes', showAll: 'Show all of it' },
-    steps: 'Steps so far', chat: 'This chat', allowAsk: (what: string): string => `Allow: ${what}`,
+    verdict: { title: 'This result', saw: (app: string): string => `${app} saw`, says: 'The agent says', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes', showAll: 'Show all of it' },
+    steps: 'Steps so far', chat: 'This chat', allowAsk: (what: string): string => `Allow: ${what}`, answerAsk: (what: string): string => `Answer: ${what}`,
     answer: { of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
       /** What the sheet says once he has answered. It stays open; the next request opens only with a tap. */
       said: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answer sent', skip: 'Skipped', plan: 'Plan approved', keep: 'Keeps planning', again: 'Sent again', fix: 'Asked it to fix', carryOn: 'Carries on' },

@@ -163,7 +163,7 @@ export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: rea
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T>
             {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
             {onNow && item.text && !item.pictures && !item.files && !item.comments ? <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item)} testID={`queue-now-${item.key}`} /> : null}
-            <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />
+            {item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
             <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
           </View>
         </View>
@@ -222,13 +222,14 @@ export function useLater(on: boolean, ms: number): boolean {
 }
 
 /** A failed run: one plain sentence in the danger ink, then the two ways on. */
-export function RunFailed({ why, onRetry, onAskFix, busy }: { /** The plain reason, when one is known. */ why: string | null; onRetry: () => void; onAskFix: () => void; busy: boolean }) {
+export function RunFailed({ why, onRetry, onAskFix, busy, onContinue }: { /** The plain reason, when one is known. */ why: string | null; onRetry: () => void; onAskFix: () => void; busy: boolean; /** The agent had done work: this leads, and the message again stands behind it. */ onContinue?: (() => void) | undefined }) {
   const { c } = useTheme();
   return (
     <View style={[st.text, st.failed]} testID="run-failed">
       <T style={[TYPE.reading, { color: c['danger-text'] }]} accessibilityRole="alert">{why ?? C.runFailed}</T>
       <View style={st.failActions}>
-        <Button variant="primary" label={C.sendAgain} onPress={onRetry} disabled={busy} testID="error-retry" />
+        {onContinue ? <Button variant="primary" label={PHONE_WEB.copy.needs.restartContinue} onPress={onContinue} disabled={busy} testID="error-continue" /> : null}
+        <Button {...(onContinue ? {} : { variant: 'primary' as const })} label={C.sendAgain} onPress={onRetry} disabled={busy} testID="error-retry" />
         <Button label={C.askFix} onPress={onAskFix} testID="error-ask-fix" />
       </View>
     </View>
