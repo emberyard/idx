@@ -75,7 +75,7 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
   const ask = needsAsk(entry.waiting, kind, entry.waiting.attention?.summary ?? plainStop(entry.session.lastError));
   const failed = kind === 'error';
   return (
-    <li ref={root} data-testid="home-needs-row" data-session={entry.sessionId} data-kind={kind} data-active={active || undefined} data-open={open || undefined} className={cn('flex flex-col', active && 'row-current')}>
+    <li ref={root} tabIndex={-1} data-testid="home-needs-row" data-session={entry.sessionId} data-kind={kind} data-active={active || undefined} data-open={open || undefined} className={cn('flex flex-col rounded-lg focus-ring', active && 'row-current')}>
       <Line testId="home-needs-line" session={entry.sessionId}>
         <StatusGlyph kind={failed ? 'error' : 'approval'} label={failed ? HOME_PAGE.copy.failedChip : HOME_PAGE.copy.needsChip} mark="dot" />
         <Truncate text={ask} className="min-w-0 text-sm text-foreground" data-testid="home-ask" />

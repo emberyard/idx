@@ -430,8 +430,10 @@ function Body() {
         deny.click();
         return;
       }
-      if (cur === null) return;
-      const id = cur.slice(2);
+      // With no row picked yet, Enter on a focused Needs you line (where the Inbox key lands) opens that chat.
+      const onLine = e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('[data-testid="home-needs-row"]') ? e.target.dataset.session : undefined;
+      const id = cur?.slice(2) ?? onLine;
+      if (id === undefined) return;
       const s = ss[id];
       if (!s) return;
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void actions.openChat(s.projectId, id); }
