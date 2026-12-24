@@ -1,9 +1,14 @@
 import { File, Paths } from 'expo-file-system';
 import type { Connection, CoreState } from '@idx/phone-core';
-import type { Session } from '@idx/protocol/schemas';
+import { trimForSaving } from '@idx/phone-core';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
+import type { Message, Session } from '@idx/protocol/schemas';
+import { closeDrafts, flushDrafts, openDrafts } from './drafts';
 import { forgetHost } from './hosts';
 import { cancelPhoneLoads } from './net';
-import { resetData, setHome, useApp } from './store';
+import { closePhoneStore, deletePhoneStore, dropKept, fileSafe, listKept, openPhoneStore, openStoreOf, readKept, writeKept } from './phoneStore';
+import { closeSender, openSender } from './sender';
+import { resetData, setHome, setSavedChat, useApp } from './store';
 
 /**
  * Round 2: the last lists the Mac sent, kept on this phone so a relaunch with the Mac asleep still shows them, marked with their
@@ -14,18 +19,14 @@ const VERSION = 1;
 type Saved = { v: number; origin: string; at: number; v2: boolean; labs: CoreLabs } & Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] };
 type CoreLabs = Array<{ id: string; state: string; projects: string[] }> | null;
 
-/** Cache names are case-insensitive on iOS, and `-` would otherwise collide with `.`. Every other character is hex. */
-export function listCacheName(origin: string): string {
-  const body = [...origin].map((ch) => (/[a-z0-9]/.test(ch) ? ch : `_${ch.charCodeAt(0).toString(16)}`)).join('');
-  return `idx-lists-${body}.json`;
-}
+export const listCacheName = (origin: string): string => `idx-lists-${fileSafe(origin)}.json`;
 
 const fileFor = (origin: string): File => new File(Paths.cache, listCacheName(origin));
 
 /** Writes the lists held now, if they came from the Mac. A failure only means no saved copy. */
 export async function saveLists(origin: string): Promise<void> {
   const s = useApp.getState();
-  if (!s.homeLoaded || s.homeAt === null) return;
+  if (!s.homeLoaded || s.homeAt === null || s.conn === 'unpaired') return;
   const saved: Saved = { v: VERSION, origin, at: s.homeAt, v2: s.v2, labs: s.labs, projects: s.projects, attention: s.attention, profiles: s.profiles, snoozes: s.snoozes, sessions: Object.values(s.sessions) };
   try {
     await fileFor(origin).write(JSON.stringify(saved));
@@ -55,12 +56,61 @@ export function forgetLists(origin: string): void {
   } catch { /* already gone */ }
 }
 
+/** Ticket 1899: opens what is kept for this Mac (typed text, waiting messages, saved chats). Called before the first screen draws. */
+export function openKeptFor(origin: string): void {
+  if (openStoreOf() === origin) return;
+  flushDrafts(); // what was typed for another Mac goes into that Mac's folder first
+  openPhoneStore(origin);
+  openDrafts();
+  openSender();
+}
+
+const CHATS = 'chats';
+const chatFile = (id: string): string => `${CHATS}/${fileSafe(id)}.json`;
+type SavedChat = { v: number; id: string; messages: Message[] };
+
+/**
+ * Ticket 1899: keeps the newest rows of a chat the Mac sent, so it opens with them next time, also with the Mac away. The chats opened
+ * last are kept; an older one is deleted. A failure only means no saved copy. `origin` = the Mac the chat is on: nothing is written once
+ * another Mac's folder is open, or the phone was unpaired.
+ */
+export function saveChat(id: string, origin: string | null): void {
+  const { chats, conn } = useApp.getState();
+  const chat = chats[id];
+  if (!chat?.loaded || origin === null || openStoreOf() !== origin || conn === 'unpaired') return;
+  const S = PHONE_CONNECTION.savedChats;
+  const saved: SavedChat = { v: VERSION, id, messages: trimForSaving(chat.messages, S) };
+  try {
+    writeKept(chatFile(id), JSON.stringify(saved));
+    for (const f of listKept(CHATS).slice(S.max)) dropKept(`${CHATS}/${f.name}`);
+  } catch { /* nothing saved this time */ }
+}
+
+/** Puts the saved copy of a chat on the screen, only while the Mac has not sent it. Runs at once, so the first frame has it. */
+export function restoreChat(id: string): void {
+  if (useApp.getState().chats[id]?.loaded) return;
+  try {
+    const d = JSON.parse(readKept(chatFile(id)) ?? 'null') as Partial<SavedChat> | null;
+    if (d?.v !== VERSION || d.id !== id || !Array.isArray(d.messages)) return;
+    setSavedChat(id, d.messages.filter((m) => typeof m?.id === 'string' && typeof m.ts === 'number' && Array.isArray(m.parts)));
+  } catch { /* a damaged copy reads as none */ }
+}
+
+/**
+ * The Mac said this phone is no longer paired: what the Mac sent is deleted from the phone at once (saved chats and lists). What the person
+ * typed and did not send stays until they pair again or forget the Mac, so a wrong answer on the way never costs them their words.
+ */
+export function forgetMacText(origin: string): void {
+  forgetLists(origin);
+  for (const f of listKept(CHATS)) dropKept(`${CHATS}/${f.name}`);
+}
+
 /** How long Forget this Mac waits for the Mac to answer before it clears the phone anyway. */
 const FORGET_WAIT_MS = 3000;
 
 /**
  * Forget this Mac on the phone: it first asks the Mac to remove this phone's own row (best effort, ticket 1819: a Mac that is off, far away or
- * too old does not stop the phone from forgetting), then clears its token, its saved lists and everything on screen, then back to pairing.
+ * too old does not stop the phone from forgetting), then clears its token, its saved lists and chats, text typed or waiting, and everything on screen, then back to pairing.
  */
 export async function unpairMac(origin: string, conn?: Pick<Connection, 'call'> | null): Promise<void> {
   if (conn && useApp.getState().conn === 'online' && useApp.getState().compat?.features.has('phone.forgetSelf')) {
@@ -73,6 +123,11 @@ export async function unpairMac(origin: string, conn?: Pick<Connection, 'call'> 
   }
   cancelPhoneLoads();
   const hosts = await forgetHost(origin);
+  // First nothing writes any more, then the files go: a late save must not bring typed text back.
+  closePhoneStore();
+  closeSender();
+  closeDrafts();
+  deletePhoneStore(origin, hosts.length === 0);
   forgetLists(origin);
   resetData();
   useApp.setState({ hosts, conn: hosts.length ? 'offline' : 'unpaired' });
