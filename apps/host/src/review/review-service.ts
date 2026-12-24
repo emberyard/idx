@@ -83,9 +83,9 @@ export class ReviewService {
   }
 
   /** Paths this chat changed (its turns' `files_changed`), relative to the folder. */
-  chatFiles(sessionId: string, cwd: string): string[] {
+  chatFiles(sessionId: string, cwd: string, summaries: readonly Message[] = this.host.filesChanged(sessionId)): string[] {
     const out = new Set<string>();
-    for (const m of this.host.filesChanged(sessionId)) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.shared) out.add(this.relOf(cwd, f.path));
+    for (const m of summaries) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.shared) out.add(this.relOf(cwd, f.path));
     return [...out];
   }
 
@@ -102,7 +102,8 @@ export class ReviewService {
   async changes(p: SessionChangesParams): Promise<SessionChangesResult> {
     const s = this.host.session(p.sessionId);
     const ws = p.ignoreWhitespace === true;
-    const chatFiles = this.chatFiles(p.sessionId, s.cwd);
+    const summaries = this.host.filesChanged(p.sessionId); // ticket 1936: one scan of the chat per call
+    const chatFiles = this.chatFiles(p.sessionId, s.cwd, summaries);
     const empty = (label: string, source: SessionChangesResult['source'], unavailable?: string): SessionChangesResult => ({
       source, files: [], base: { label, at: null, sha: null }, chatFiles, truncated: false, ...(unavailable === undefined ? {} : { unavailable }),
     });
@@ -111,14 +112,13 @@ export class ReviewService {
       try { return await this.changesCommit(s, ws, chatFiles); } catch (err) { if (err instanceof GitCouldNotCheck) return empty('', 'git', REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
     }
     if (p.scope === 'chat') return this.changesChat(s, ws, chatFiles, empty);
-    return this.changesTurn(s, p.messageId, ws, chatFiles, empty);
+    return this.changesTurn(s, p.messageId, ws, chatFiles, summaries, empty);
   }
 
   private async changesTurn(
-    s: { id: string; projectId: string; cwd: string }, messageId: string | undefined, ws: boolean, chatFiles: string[],
+    s: { id: string; projectId: string; cwd: string }, messageId: string | undefined, ws: boolean, chatFiles: string[], summaries: readonly Message[],
     empty: (label: string, source: SessionChangesResult['source'], unavailable?: string) => SessionChangesResult,
   ): Promise<SessionChangesResult> {
-    const summaries = this.host.filesChanged(s.id);
     const summary = messageId === undefined ? summaries.at(-1) : this.host.getMessage(messageId);
     if (messageId !== undefined && (!summary || summary.sessionId !== s.id)) throw notFound('turn', messageId);
     // 1. The per-turn copies (exact; they also revert).

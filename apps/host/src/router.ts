@@ -27,6 +27,7 @@ import { openCodeConfigPath, readCustomProviders, saveCustomProvider } from '@id
 import type { DshCliService } from './dsh/dsh-cli-service.js';
 import type { ShellEnvService } from './env/shell-env.js';
 import { loginEnvReady } from './env/login-shell.js';
+import { handoffExtras } from './recap/handoff-extras.js';
 import type { ProfileService } from './profiles/profile-service.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { ProjectService } from './projects/project-service.js';
@@ -442,7 +443,7 @@ export function registerCoreHandlers(
     const mac = s.macActivity;
     return s.usage.exportActivity(p, p.query.scope === 'mac' && mac ? (q) => mac.query(q) : undefined);
   });
-  server.handle('schedule.list', () => ({ items: s.sessions.scheduleList() }));
+  server.handle('schedule.list', async (p) => ({ items: await s.sessions.scheduleListSettled(p.sessionId) }));
   const schedules = (): ScheduleService => {
     if (!s.schedules) throw new RpcError(RpcErrorCode.Conflict, SCHEDULES.copy.unavailable);
     return s.schedules;
@@ -833,7 +834,12 @@ export function registerCoreHandlers(
   // ticket 1887: a side question never touches the chat.
   server.handle('session.sideAsk', (p) => s.sessions.side.ask(p));
   server.handle('session.sideCancel', (p) => s.sessions.side.cancel(p.id, p.requestId));
-  server.handle('session.recap', (p) => s.sessions.recap(p.id));
+  server.handle('session.recap', async (p) => {
+    const facts = await s.sessions.recap(p.id);
+    let extras = {};
+    try { extras = handoffExtras(s.memory?.read({ chatId: p.id }).entries ?? [], s.contextChanges?.view(p.id)?.current?.compactionSummary); } catch { /* a memory record that cannot be read leaves the plain hand-off */ }
+    return { ...facts, ...extras };
+  });
   // IDX-674 P0: the phone's result card and catch-up list (stored rows only, rules only).
   server.handle('session.result', (p) => s.sessions.result(p.id, { detail: p.detail === true }));
   server.handle('session.results', (p) => s.sessions.results(p));
@@ -895,6 +901,7 @@ export function registerCoreHandlers(
     };
   };
   server.handle('session.search', async (p) => {
+    if (p.sessionId) return s.sessions.search(p.query, p.limit, p.sessionId).map(readable);
     if (s.library) return (await s.library.search(p)).map(readable);
     const base = s.sessions.search(p.query, p.limit);
     return (await (s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base)).map(readable);

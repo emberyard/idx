@@ -26,7 +26,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { appendedRows, cliHasAccountSwitch, listClaudeSessions, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { appendedRows, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -259,7 +259,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-63: host settings (phone access default). */
   readonly settings?: { get(): HostSettings; set?(patch: Pick<HostSettings, 'modelSeen'>): unknown } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
-  readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
+  readonly rules?: (Pick<RulesService, 'pack' | 'recordSent'> & Partial<Pick<RulesService, 'markDue' | 'due' | 'clearDue'>>) | undefined;
   /** IDX-1587: the project's master chat: its link, and what it starts with. Absent in tests that do not use it. */
   readonly master?: Pick<MasterService, 'link' | 'restrictionFor'> | undefined;
   /** IDX-1608: a coordinator chat starts a new conversation by rule, handed a brief built from stored rows. Absent in tests that do not use it. */
@@ -1382,7 +1382,10 @@ export class SessionService {
     const session = this.store.getSession(id);
     if (!session?.providerSessionId || session.kind !== 'claude') return null;
     try {
-      const dir = this.deps.projects.get(session.projectId).path;
+      // ticket 1936: the file's end, not the whole conversation (that parse held every chat on each compaction).
+      const dir = this.cwdFor(session);
+      const folder = findTranscriptDir(await this.claudeConfigDirs(session), dir, session.providerSessionId);
+      if (folder) return await latestCompactSummary(transcriptFilePath(folder, dir, session.providerSessionId));
       const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => this.deps.now(), fns: await this.transcriptFns(session) });
       return history.compactSummary;
     } catch {
@@ -1448,12 +1451,13 @@ export class SessionService {
   }
 
   /** Full-text search over message text (⌘K, audit Later). */
-  search(query: string, limit?: number): SessionSearchHit[] {
+  search(query: string, limit?: number, sessionId?: string): SessionSearchHit[] {
     const n = limit ?? SEARCH.defaultLimit;
+    const one = sessionId === undefined ? {} : { sessionIds: [sessionId] };
     // IDX-700: the index answers once it is switched on and filled; until then (or switched off) the old scan does, on the words alone.
-    if (this.store.search.ready()) return this.store.search.search(query, { limit: n });
+    if (this.store.search.ready()) return this.store.search.search(query, { limit: n, ...one });
     const text = parseSearchQuery(query).text;
-    return text.length < SEARCH.minQueryChars ? [] : this.store.searchMessages(text, { limit: n, radius: SEARCH.snippetRadiusChars });
+    return text.length < SEARCH.minQueryChars ? [] : this.store.searchMessages(text, { limit: n, radius: SEARCH.snippetRadiusChars, sessionId });
   }
 
   /** IDX-705 O1: the recap card's facts (stored rows only). The Claude transcript path is given only when the file is there. */
@@ -1772,10 +1776,13 @@ export class SessionService {
       this.wakeKeys.delete(id); // IDX-650: turns the CLI runs on its own after this message get a divider of their own
       const shellContext = this.takeShellContext(id, driver);
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
-      const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
+      // ticket 1936: after a compaction the same goes once more (never in front of a slash command, which must go alone).
+      const again = !first && driver.acceptsContext === true && channelFor(session.kind) === 'first-turn' && !input.text.startsWith('/') && this.deps.rules?.due?.(id) === true;
+      const intro = first || again;
+      const rules = intro && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
       // Notes the app keeps. Claude already has them in the system prompt. Everyone else who can take context gets them once, here.
-      const mem = first ? this.memoryFor(session) : null;
+      const mem = intro ? this.memoryFor(session) : null;
       const memText = mem && mem.channel === 'preface' && driver.acceptsContext === true && mem.text !== '' ? mem.text : undefined;
       const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
       // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
@@ -1783,8 +1790,8 @@ export class SessionService {
       const noteInContext = note !== null && driver.acceptsContext === true;
       // IDX-1587: a master chat on another agent gets its instructions once, hidden, with the first message (it cannot be limited to reading there).
       // IDX-1836: where the chat is, once and hidden, for the CLIs without a system-prompt channel (Claude gets it at launch).
-      const whereText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.projectContext(session) : undefined;
-      const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
+      const whereText = intro && session.kind !== 'claude' && driver.acceptsContext === true ? this.projectContext(session) : undefined;
+      const masterText = intro && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
       // IDX-1608: the brief of a fresh start goes first, once, hidden (the chat shows only what the person typed; the divider row shows the brief).
       const freshBrief = this.deps.fresh?.takeBrief(id);
       const context = [cutNote, whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined, driver.acceptsContext === true ? extra : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
@@ -1794,6 +1801,7 @@ export class SessionService {
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
       freshBrief?.commit(sent.messageId);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
+      if (again) this.deps.rules?.clearDue?.(id);
       if (mem && mem.channel !== 'system-prompt') {
         const handed = mem.channel === 'preface' && driver.acceptsContext !== true ? { ...mem, channel: 'none' as const, text: '', itemIds: [] as string[] } : mem;
         this.rememberGiven(id, session.kind, handed);
@@ -3307,8 +3315,7 @@ export class SessionService {
 
   /** A chat's prompts in order (the person's own text messages), for "turn N". */
   private promptsOf(sessionId: string): Message[] {
-    return this.store.listMessages(sessionId, { limit: LINE_WHY.scanMessages })
-      .filter((m) => m.role === 'user' && !m.parentToolUseId && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+    return this.store.userRows(sessionId).filter((m) => m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
   }
 
   /**
@@ -4891,10 +4898,11 @@ export class SessionService {
   }
 
   /** ticket 1165: every waiting scheduled job across the running chats (the Activity page's Scheduled list), soonest first. A chat that fails to read is skipped. */
-  scheduleList(): Array<{ sessionId: string; projectId: string; job: ReturnType<typeof scheduledJobs>[number] }> {
+  scheduleList(sessionId?: string): Array<{ sessionId: string; projectId: string; job: ReturnType<typeof scheduledJobs>[number] }> {
     const now = this.deps.now();
     const out: Array<{ sessionId: string; projectId: string; job: ReturnType<typeof scheduledJobs>[number] }> = [];
     for (const id of this.live.keys()) {
+      if (sessionId !== undefined && id !== sessionId) continue;
       try {
         const s = this.store.getSession(id);
         if (!s) continue;
@@ -4902,6 +4910,15 @@ export class SessionService {
       } catch { /* one unreadable chat must not hide the others */ }
     }
     return out.sort((x, y) => (x.job.nextAt ?? Infinity) - (y.job.nextAt ?? Infinity));
+  }
+
+  /** ticket 1936: the same, after the big chats' histories have been read in the background: asking never holds the engine for every running chat at once. */
+  async scheduleListSettled(sessionId?: string): Promise<ReturnType<SessionService['scheduleList']>> {
+    for (const id of [...this.live.keys()]) {
+      if (sessionId !== undefined && id !== sessionId) continue;
+      while (!this.store.busyReady(id)) await new Promise((r) => setTimeout(r, CHAT_PROCESSES.historyRead.gapMs));
+    }
+    return this.scheduleList(sessionId);
   }
 
   private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
@@ -5490,6 +5507,9 @@ export class SessionService {
     if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); this.labeler.schedule(sessionId); this.smartTitles.note(sessionId); }
     if (!m.partial && !m.queued && out.parts.some((p) => p.type === 'notice' && p.kind === 'compact')) {
       try { this.deps.contextChanges?.schedule(sessionId, 'compaction'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
+      // ticket 1936: Claude has the rules in its system prompt; the others got them in a message the compaction may have dropped.
+      const kind = this.store.getSession(sessionId)?.kind;
+      if (kind && channelFor(kind) === 'first-turn') this.deps.rules?.markDue?.(sessionId);
     }
   }
 

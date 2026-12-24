@@ -444,7 +444,7 @@ export interface RpcMap {
   'usage.ledgerHealth': { params: Empty; result: UsageLedgerHealth };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
   'usage.macStatus': { params: Empty; result: MacActivityStatus };
-  'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
+  'schedule.list': { params: { sessionId?: string }; result: ScheduleListResult };
   'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
   'schedules.save': { params: ScheduleDraft; result: ScheduleItem };
   'schedules.remove': { params: { id: string }; result: { ok: true } };
@@ -549,7 +549,7 @@ export interface RpcMap {
   'session.cliLoaded': { params: { sessionId: string }; result: CliLoaded };
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
-  'session.search': { params: { query: string; limit?: number; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean }; result: SessionSearchHit[] };
+  'session.search': { params: { query: string; limit?: number; sessionId?: string; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean }; result: SessionSearchHit[] };
   'output.list': { params: { projectId?: string }; result: OutputFile[] };
   'output.preview': { params: { id: string }; result: OutputPreview };
   'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };
