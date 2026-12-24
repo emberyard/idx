@@ -289,10 +289,10 @@ export type DriverEvents = {
   /** IDX-63: a queued user message was withdrawn before delivery (cancel/edit, pause); the host drops it. */
   messageRemoved: [{ id: string }];
   /**
-   * Ticket 1869: a message already shown as sent that the agent never took, because the person stopped the turn. The host takes it out of the
-   * chat and gives it back to the message box. Optional: only drivers that steer emit it.
+   * Ticket 1869: a steered message the agent never took, because the person stopped the turn. The host pauses it in the chat. `maybeRead`
+   * (ticket 1956): the CLI had it and nothing proves the agent did or did not read it. Optional: only drivers that steer emit it.
    */
-  messageReturned: [{ id: string; text: string; images: string[] }];
+  messageReturned: [{ id: string; text: string; images: string[]; maybeRead?: boolean | undefined }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */
   activity: [ActivityShape];
   /** IDX-404: tokens reported so far for the running turn (Claude: the API's message_start / message_delta usage). Optional: a CLI that streams none never emits it. */

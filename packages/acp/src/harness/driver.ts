@@ -3,13 +3,14 @@ import { editPathsOf } from '@idx/protocol/safe-path'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
-import { picturesLeftOut, unreadablePictures } from '@idx/protocol'
+import { picturesLeftOut, SteeredMessages, unreadablePictures } from '@idx/protocol'
 import { ACP_TURN, ELICITATION, INTERRUPT, refusalMessage, safeModelId } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   EffortId, PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
+import type { SteeredRow } from '@idx/protocol'
 import { acpMcpServers } from '@idx/protocol/driver'
 import type { DriverStop } from '@idx/protocol/driver'
 import { buildBundle } from '@idx/protocol/send-bundle'
@@ -77,7 +78,7 @@ const errInfo = (e: unknown): HarnessErrorInfo => {
   const d = e instanceof AcpRequestError && e.data !== null && typeof e.data === 'object' ? e.data as { errorName?: unknown; status?: unknown } : {}
   return { ...(typeof d.errorName === 'string' ? { errorName: d.errorName } : {}), ...(typeof d.status === 'number' ? { status: d.status } : {}) }
 }
-interface PendingPermission { options: AcpRequestPermission['options']; key: string | null; card: DriverPermission; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; card: DriverPermission; resolve(o: AcpPermissionOutcome): void }
 
 /** The file an edit will write, from a diff or the first location. Empty when the CLI has not said yet. */
 function editTarget(t: AcpToolCall | undefined): string | undefined {
@@ -122,6 +123,11 @@ export class AcpHarnessDriver implements SessionDriver {
   #version = ''
   #loadSession = false
   #steering = false
+  /** ticket 1956: follow-ups handed to the running turn, queued until the agent takes its next step. */
+  readonly #steered = new SteeredMessages({
+    message: (m) => { this.events.emit('message', m) },
+    returned: (r) => { this.events.emit('messageReturned', r) },
+  })
   #turn: Turn | null = null
   #permissions = new Map<string, PendingPermission>()
   /** ticket 1906: questions the CLI asked (`elicitation/create`), waiting for the person. */
@@ -130,7 +136,6 @@ export class AcpHarnessDriver implements SessionDriver {
   /** The handshake is over: what streams now is the CLI at work, not a saved chat played back. */
   #ready = false
   #stopping = false
-  #alwaysAllowed = new Set<string>()
   #shipHold: ((tool: string, input: unknown) => string | null) | undefined
   /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or the auto-approve rule. */
   setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
@@ -259,8 +264,8 @@ export class AcpHarnessDriver implements SessionDriver {
     }
   }
 
-  /** Builds the prompt blocks of one send and puts its rows on screen at once. */
-  async #prepare(input: SendInput, beforeRows?: () => void): Promise<{ messageId: string; blocks: AcpContentBlock[]; rows: Array<{ id: string; text: string; images: string[] }> }> {
+  /** Builds the prompt blocks of one send and its rows. `show` puts a row on screen (default: at once, as sent). */
+  async #prepare(input: SendInput, show: (row: DriverMessage, back: SteeredRow) => void = (row) => { this.events.emit('message', row) }): Promise<{ messageId: string; blocks: AcpContentBlock[]; rows: SteeredRow[] }> {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     // IDX-1626: messages sent together keep their own row and pictures; one prompt reads them in order.
@@ -268,17 +273,16 @@ export class AcpHarnessDriver implements SessionDriver {
     const bundled = await buildBundle(input, (text, imgs) => this.#promptBlocks(text, imgs), (item) => (canSee ? item.imagePaths : []))
     const prompt = { blocks: bundled.blocks }
     const rowIds = bundled.items.map((_, i) => (i === 0 ? messageId : (this.#d.newId ?? randomUUID)()))
-    beforeRows?.()
+    const rows = bundled.items.map((item, i) => ({ id: rowIds[i]!, text: item.text, images: [...item.imagePaths] }))
     bundled.items.forEach((item, i) => {
       const parts: Part[] = [{ type: 'text', text: item.text }, ...item.imagePaths.map((path) => ({ type: 'image' as const, path }))]
       const leftOut = item.imagePaths.length > 0 && !canSee ? (this.#cfg.copy.imagesLeftOut ?? picturesLeftOut(this.#cfg.label, item.imagePaths)) : undefined
       const unread = bundled.unread[i]!.length > 0 ? unreadablePictures(bundled.unread[i]!) : undefined
       const said = leftOut ?? unread
       if (said) parts.push({ type: 'notice', kind: 'info', title: said, tone: 'warning' })
-      this.events.emit('message', { id: rowIds[i]!, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+      show({ id: rowIds[i]!, sessionId: this.sessionId, role: 'user', ts: now(), parts }, rows[i]!)
     })
     if (input.context && this.acceptsContext) prompt.blocks.unshift({ type: 'text', text: input.context })
-    const rows = bundled.items.map((item, i) => ({ id: rowIds[i]!, text: item.text, images: [...item.imagePaths] }))
     return { messageId, blocks: prompt.blocks, rows }
   }
 
@@ -302,36 +306,44 @@ export class AcpHarnessDriver implements SessionDriver {
   }
 
   /**
-   * IDX-1811: a message sent while a turn runs goes into that turn (`steeringMethod`, read at the CLI's next step). Its row shows at once.
+   * IDX-1811: a message sent while a turn runs goes into that turn (`steeringMethod`, read at the CLI's next step).
    * When the CLI says there is no running turn any more, or refuses, the message is never lost: it waits for the turn to end and goes as the next prompt.
-   * Ticket 1869: the assistant row being written closes first, so what the agent says next stands below the message; and a turn the person
-   * stopped hands the message back instead of starting a new turn. Only a clear "not taken" counts (never sent, an error answer, or
-   * `promptRequired`): after a timeout or an answer IDX does not know, the agent may have it, so it is neither sent again nor handed back.
+   * ticket 1956: its row is queued until the agent takes a step after accepting it, so a Stop can give it back. Only a clear "not taken" sends
+   * it again (never sent, an error answer, or `promptRequired`): after a timeout or an answer IDX does not know, the agent may have it.
    */
   async #steer(input: SendInput): Promise<{ messageId: string }> {
     const missed = this.#turn
-    const { messageId, blocks, rows } = await this.#prepare(input, () => { if (this.#turn) this.#closeOpen(this.#turn) })
+    // ticket 1869: the reply being written closes first, so what the agent says next stands below the message.
+    const { messageId, blocks, rows } = await this.#prepare(input, (row, back) => { if (this.#turn) this.#closeOpen(this.#turn); this.#steered.hold(row, back) })
     void (async () => {
       let refused = false
+      let taken = false
       let sent = false
+      for (const row of rows) this.#steered.sending(row.id)
       try {
         const conn = this.#require()
         sent = !conn.closed
         const r = await conn.request<{ outcome?: string } | null>(this.#cfg.capabilities.steeringMethod!, { sessionId: this.#acpSessionId, prompt: blocks }, this.#handshakeMs())
         refused = r?.outcome === 'promptRequired'
+        taken = r?.outcome === 'injected'
       } catch (err) { refused = !sent || err instanceof AcpRequestError }
-      if (!refused) return
+      if (!refused) {
+        for (const row of rows) { if (taken) this.#steered.accepted(row.id); else this.#steered.delivered(row.id) }
+        return
+      }
+      for (const row of rows) this.#steered.refused(row.id)
       if (this.#turn?.wake) this.#endWake(this.#turn) // no turn runs there: the wake is over
       // Not taken: hand it to the ordinary send path (one send at a time), after the turn it missed.
       const release = await this.#enterSend()
       try {
         let last = missed
         while (this.#turn) { last = this.#turn; await last.done }
-        if (missed?.stopped || last?.stopped) { for (const row of rows) this.events.emit('messageReturned', row); return }
-        if (this.#stopping) return
+        // A Stop gives it back as its turn ends (`#endTurn`); one that came before this message was handed over is checked here.
+        if (missed?.stopped || last?.stopped) for (const row of rows) this.#steered.giveBack(row.id)
         const conn = this.#conn
-        if (!conn || conn.closed || this.#stopping) return
+        if (!conn || conn.closed || this.#stopping || !rows.some((row) => this.#steered.has(row.id))) return
         await this.#settlePrevious(conn)
+        for (const row of rows) this.#steered.delivered(row.id)
         this.#begin(conn, blocks)
       } finally { release() }
     })().catch(() => undefined)
@@ -363,7 +375,6 @@ export class AcpHarnessDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always' && p.key !== null) this.#alwaysAllowed.add(p.key)
     p.resolve(permissionOutcome(this.#cfg, p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     this.#afterAnswer()
@@ -483,6 +494,7 @@ export class AcpHarnessDriver implements SessionDriver {
     this.#stopping = true
     this.#cancelPending()
     if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
+    this.#steered.clear() // the host pauses what is still queued
     this.#teardown()
     conn.kill('SIGTERM')
     const hard = setTimeout(() => conn.kill('SIGKILL'), t.killGraceMs)
@@ -667,16 +679,16 @@ export class AcpHarnessDriver implements SessionDriver {
     const input = fromText ? { ...shown.input, command: fromText } : shown.input
     const command = typeof input.command === 'string' ? input.command : undefined
     const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
-    if (!this.#shipHeld(name, input) && ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall)))) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
+    if (!this.#shipHeld(name, input) && autoApproves(this.#cfg, this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall))) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
     const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
-      // A placeholder has no command to remember. "Always" would otherwise store a key that matches every later shell call.
+      // A placeholder has no command to remember, so "Always" is not offered for it.
       allowAlways: key !== null && req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, key, card: permission, resolve })
+      this.#permissions.set(id, { options: req.options, card: permission, resolve })
       this.events.emit('permission', permission)
       // Bypass may answer inside the emit above; a late needs_you would then outlive the request.
       if (this.#permissions.has(id)) this.#setStatus('needs_you')
@@ -867,17 +879,16 @@ export class AcpHarnessDriver implements SessionDriver {
     this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
   }
 
-  /** IDX-1002: `tool_call_update` carried the real command. The step and any open card show it; "Always" remembers that command only. */
+  /** IDX-1002: `tool_call_update` carried the real command. The step and any open card show it; "Always" is offered for that command. */
   #commandArrived(turn: Turn, t: AcpToolCall, presented: { name: string; input: Record<string, unknown> }): void {
     this.#showAgain(turn, t, presented)
     const command = presented.input.command
     if (typeof command !== 'string') return
     for (const pending of this.#permissions.values()) {
       if (pending.card.toolUseId !== t.toolCallId) continue
-      pending.key = allowKey(t.kind, t.title, command, t.toolCallId)
       const card: DriverPermission = {
         ...pending.card, input: presented.input, title: t.title ?? pending.card.title,
-        allowAlways: pending.key !== null && pending.options.some((o) => o.kind === 'allow_always'),
+        allowAlways: allowKey(t.kind, t.title, command, t.toolCallId) !== null && pending.options.some((o) => o.kind === 'allow_always'),
       }
       pending.card = card
       this.events.emit('permission', card)
@@ -896,6 +907,8 @@ export class AcpHarnessDriver implements SessionDriver {
   #toolUpdate(turn: Turn, u: AcpToolCall): void {
     const t = this.#trackTool(turn, u)
     if (u.status !== 'completed' && u.status !== 'failed') return
+    // ticket 1956: a step is done, so the agent's next one reads what it had accepted.
+    this.#steered.stepped()
     const failed = u.status === 'failed'
     const now = this.#d.now ?? Date.now
     this.events.emit('message', {
@@ -933,6 +946,8 @@ export class AcpHarnessDriver implements SessionDriver {
     this.#turn = null
     turn.wake?.finish()
     this.#cancelPending()
+    // Before the status below: the host reads its queue when it hears the turn is over.
+    this.#steered.turnEnded(turn.interrupted ? 'stopped' : err !== undefined ? 'failed' : 'done', turn.stopped !== true)
     const now = this.#d.now ?? Date.now
     const durationMs = Math.max(0, now() - turn.startedAt)
     const parts: Part[] = []
