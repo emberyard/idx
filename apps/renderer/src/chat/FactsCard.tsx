@@ -28,6 +28,7 @@ import { useBackgroundCount, plainJobName } from './backgroundCount';
 import { shortBranch, useBranchBadge } from './branchBadge';
 import { jobTitle } from './jobs';
 import { lastSummaryId, MeasuredChip } from './MeasuredChip';
+import { VerdictRows } from './VerdictRows';
 import { startFreshWithNotes } from './RecapCard';
 import { buildTimeline } from './timeline';
 import { useMessageFacts } from './useMessageFacts';
@@ -192,6 +193,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
           </div>
         ) : null}
       </Part>
+      <VerdictRows sessionId={sessionId} />
       <MadeRows sessionId={sessionId} workers={workers} />
       {rows.length > 0 ? (
         <Part>
