@@ -1696,4 +1696,9 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX sent_ids_message ON sent_ids(message_id);
 `,
+  // IDX-1900: a chat's messages of one kind (the person's, the app's) without reading the rest of the chat. The recap, the turn totals and the
+  // review ask for a few hundred of a long chat's rows and read all of them. Measured on 484,000 messages: under 1 s to build, 28 MB.
+  `
+  CREATE INDEX messages_session_role_ts ON messages(session_id, role, ts);
+`,
 ];
