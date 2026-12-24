@@ -338,18 +338,21 @@ function Changes({ projectId }: { projectId: string }) {
   const [pickedLine, setPickedLine] = useState<{ messageId: string; pick: PickedLine } | null>(null);
   const pickedLn = pickedLine && pickedLine.messageId === messageId ? pickedLine.pick : null;
   const readOnly = scope === 'chat';
-  const abs = (p: string): string => (p.startsWith('/') ? p : joinPath(root, p));
+  // ticket 1934: paths are relative to the chat's folder, which for a chat in its own copy is not the project's.
+  const abs = (p: string): string => (p.startsWith('/') ? p : joinPath(changes.data?.folder ?? root, p));
+  // ticket 1934: a turn's diff read from snapshots has no copies to revert from: no Revert that can only fail.
+  const noRevert = scope === 'turn' && changes.data?.source === 'shadow';
   const actions = useActions();
   const ctx: BodyCtx = {
-    scope, readOnly, whitespaceHidden: ignoreWs, chatFiles, cursor, charPx, viewportW, contentW, mode, wrap,
+    scope, readOnly, noRevert, whitespaceHidden: ignoreWs, chatFiles, cursor, charPx, viewportW, contentW, mode, wrap,
     isFileAccepted: (fm) => review.fileAccepted(fm.path, fm.hunks.map((h) => h.hash)),
     reverted, refused, confirming,
     fileCommentCount: (path) => review.comments.filter((c) => c.path === path && c.state !== 'resolved').length,
     pinNumber: (c) => pinNo.get(c.id) ?? 1, expandedPins, picked: pickedLn, targetPath, dragRange: drag,
     act: {
       acceptHunk, acceptFile,
-      revertHunk: (fm, h) => void doRevert(fm, h),
-      revertFile: (fm) => { if (scope === 'commit' && fm.status === 'added') setConfirming(fm.path); else void doRevert(fm); },
+      revertHunk: (fm, h) => { if (!noRevert && !fm.file.found) void doRevert(fm, h); },
+      revertFile: (fm) => { if (noRevert || (scope === 'turn' && fm.file.found)) return; if (scope === 'commit' && fm.status === 'added') setConfirming(fm.path); else void doRevert(fm); },
       confirmRevertFile: (fm) => { setConfirming(null); void doRevert(fm); },
       cancelConfirm: () => setConfirming(null),
       undoRevert: (k) => void undo(k),
@@ -486,7 +489,7 @@ function Changes({ projectId }: { projectId: string }) {
           outsideOpen={outsideOpen} onOutsideOpen={setOutsideOpen}
           current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
           isAccepted={ctx.isFileAccepted} revertedFiles={new Set([...reverted].filter(([, v]) => v.file).map(([k]) => k))} comments={ctx.fileCommentCount}
-          canRevert={!readOnly} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
+          canRevert={!readOnly && !noRevert} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
       </div>
     </div>
   ) : null;
@@ -499,6 +502,7 @@ function Changes({ projectId }: { projectId: string }) {
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
       {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
       {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
+      {noRevert && state === 'ready' && turns.some((t) => t.messageId === messageId) ? <p data-testid="revert-by-discard" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.revertByDiscard}</p> : null}
       {sessionId ? <ShipBar sessionId={sessionId} end={column ? null : summary} /> : null}
       {state === 'loading' ? (
         <div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>

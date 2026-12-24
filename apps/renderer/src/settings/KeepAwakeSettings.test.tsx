@@ -6,7 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { SettingsView } from './SettingsView';
 
-describe('IDX-699: Settings > General > Keep the Mac awake while chats work', () => {
+describe('IDX-699: Settings > This Mac > Keep the Mac awake while chats work', () => {
   const setup = (initial: Partial<HostSettings> = {}) => {
     let saved: Partial<HostSettings> = initial;
     const client = createFakeHost({
@@ -14,7 +14,7 @@ describe('IDX-699: Settings > General > Keep the Mac awake while chats work', ()
       'settings.set': (p: Partial<HostSettings>) => { saved = { ...saved, ...p }; return { sandboxCleanupDays: 14, ...saved }; },
       'settings.reset': (p: { keys: string[] }) => { for (const k of p.keys) delete (saved as Record<string, unknown>)[k]; return { sandboxCleanupDays: 14, ...saved }; },
     } as never);
-    return { ...renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } }), client };
+    return { ...renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'mac' } }), client };
   };
 
   it('defaults to "On power adapter only", says a manual sleep and the lid still sleep the Mac, and lists the three choices', async () => {

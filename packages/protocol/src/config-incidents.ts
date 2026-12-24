@@ -32,7 +32,7 @@ export const INCIDENTS = {
   /** The tool's help (the person reads the tool list). */
   copy: {
     toolHelp: 'What went wrong in the app, newest first: failed starts, terminal timeouts, host restarts, window errors, failed sends. Kind, short code, repeat count, time, version, chat and project. No message text. Use it to file tickets.',
-    off: 'Incident recording is off (Settings > Diagnostics, usage tracking).',
+    off: 'Incident recording is off (Settings > Data and about > Recorded activity).',
   },
 } as const;
 

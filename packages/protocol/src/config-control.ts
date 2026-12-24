@@ -187,7 +187,7 @@ export const ORCH_MCP = {
   otherProject: 'That chat is in another project.',
   briefCut: 'Cut to fit maxChars: ask for more with a bigger maxChars or fetch detail by id.',
   workerCannotLead: 'A worker chat cannot start workers of its own.',
-  /** ticket 1916: workers over "Workers at once" wait in the queue; this many may wait per lead, so a runaway lead stops here. */
+  /** ticket 1916: workers over "Helpers at once" wait in the queue; this many may wait per lead, so a runaway lead stops here. */
   queuedWorkersPerLead: 16,
   tooManyWorkers: (n: number) => `This chat already has ${n} workers waiting for a slot. Wait for one to start, or reuse one: send it a note with idx_worker_note.`,
   ownApproval: 'A lead cannot answer requests of its own workers. They come to the person.',
@@ -358,7 +358,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   modelSeen: { access: 'hidden', default: null, help: '' },
   approvalBypassOffered: { access: 'hidden', default: null, help: '' },
   agentsControlMacApps: { access: 'person', why: 'safety', default: false, help: 'Agents may script other Mac apps (osascript).' },
-  agentProgressSummaries: { access: 'change', default: true, help: 'A running sub-agent shows a short progress line.' },
+  agentProgressSummaries: { access: 'change', default: true, help: 'A running helper shows a short progress line.' },
   claudeChrome: { access: 'hidden', default: true, help: '' }, // IDX-1566: browser control; only the Settings switch changes it, never a tool
   shellMode: { access: 'person', why: 'safety', default: true, help: '! shell mode in the message box.' },
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },

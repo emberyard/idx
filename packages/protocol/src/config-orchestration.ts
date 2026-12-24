@@ -103,7 +103,7 @@ export const ORCHESTRATION = {
     cardFilesKept: 30,
   },
   errors: {
-    labOff: 'Orchestration is off. Turn it on in Settings > Chats > Beta features.',
+    labOff: 'Orchestration is switched off.',
     noMain: 'The main chat is not here any more.',
     notMain: 'A worker chat cannot hand work on to another worker.',
     badCli: 'A worker must be a chat on Claude, Gemini, Grok or Cursor.',

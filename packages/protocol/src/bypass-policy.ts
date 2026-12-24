@@ -53,7 +53,7 @@ export interface BypassContext extends JudgeContext {
 }
 
 /** Internal: where a walk puts the risky kinds that run (IDX-916); a kind that holds stops the walk instead. `line` = the whole line being read. */
-interface WalkContext extends BypassContext { found?: BypassVerdict[] | undefined; line?: string | undefined }
+interface WalkContext extends BypassContext { found?: BypassVerdict[] | undefined; line?: string | undefined; /** Read every step: none stops the walk (`heldSteps`). */ all?: boolean | undefined }
 
 /** The request stops here: a held verdict whose kind is held (or the full table, or the person's own always-ask rule). */
 const holds = (v: BypassVerdict, ctx: BypassContext): boolean => v.held && (v.category === undefined || v.category === 'always-ask' || ctx.heldCategories === undefined || ctx.heldCategories.includes(v.category));
@@ -61,7 +61,7 @@ const holds = (v: BypassVerdict, ctx: BypassContext): boolean => v.held && (v.ca
 /** IDX-916: a risky step whose kind runs is noted and the walk goes on (a later step may be a kind that holds); true = stop here. */
 function stopAt(v: BypassVerdict, ctx: WalkContext): boolean {
   if (!v.held) return false;
-  if (holds(v, ctx)) return true;
+  if (!ctx.all && holds(v, ctx)) return true;
   ctx.found?.push(v);
   return false;
 }
@@ -90,6 +90,14 @@ export function bypassVerdict(rawTool: string, rawInput: unknown, ctx: BypassCon
   if (notices.length === 0) return v;
   const first = found[0]!;
   return { held: false, ruleId: first.ruleId, level: first.level, reason: first.reason, learnable: false, notices };
+}
+
+/** Every step of a request that would stop it, so one remembered Allow never carries another held step through (ticket 1928). */
+export function heldSteps(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict[] {
+  const found: BypassVerdict[] = [];
+  const v = verdictOf(rawTool, rawInput, { ...ctx, found, all: true });
+  if (v.held) found.push(v);
+  return found.filter((f) => holds(f, ctx));
 }
 
 function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): BypassVerdict {

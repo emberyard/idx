@@ -17,7 +17,7 @@ export type SettingsRoute =
   | { view: 'projects'; tab: ProjectsTab; query?: string };
 
 /** The ids that are real entries or pages of Settings. */
-const SAME: readonly SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const SAME: readonly SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'mac', 'labs', 'diagnostics', 'about'];
 
 export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = {
   general: { view: 'settings', section: 'general' },
@@ -30,6 +30,7 @@ export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = 
   rules: { view: 'settings', section: 'rules' },
   permissions: { view: 'settings', section: 'permissions' },
   data: { view: 'settings', section: 'data' },
+  mac: { view: 'settings', section: 'mac' },
   // Ticket 1680: the Labs page is gone; its switches sit in a Beta fold on the page each belongs to. The id opens Chats at the first Beta fold.
   labs: { view: 'settings', section: 'general', reveal: { section: 'Beta features' } },
   diagnostics: { view: 'settings', section: 'diagnostics' },

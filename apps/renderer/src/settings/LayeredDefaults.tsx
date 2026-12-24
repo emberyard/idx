@@ -55,7 +55,7 @@ function ItemRow({ item, onSave }: { item: LayeredItemView; onSave: (text: strin
         <div className="flex flex-col gap-2">
           <Textarea variant="code" aria-label={`${C.edit}: ${item.title}`} rows={5} maxLength={LAYERED_DEFAULTS.textMaxChars} value={draft} onChange={(e) => setDraft(e.target.value)} />
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
+            <Button variant="primary" size="sm" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>{C.cancel}</Button>
           </div>
         </div>
