@@ -10,7 +10,7 @@ const C = VIEWER.copy;
  * ticket 1899: the one row above a file, the same for every kind: previous and next, what the file is, zoom (a picture or a page), its source,
  * its versions, point at a part, Ask, and one menu with every way out of here. A control that cannot apply to this kind is not drawn.
  */
-export function ViewerBar({ set, onStep, facts, tip, zoom, source, versions, point, onAsk, more, note }: {
+export function ViewerBar({ set, onStep, facts, tip, zoom, source, versions, point, onAsk, askOff, more, note }: {
   set: FileSet | null; onStep?: ((delta: 1 | -1) => void) | undefined;
   /** What the file is, short, and its full path on hover. */
   facts: string; tip: string;
@@ -19,6 +19,8 @@ export function ViewerBar({ set, onStep, facts, tip, zoom, source, versions, poi
   versions?: readonly MenuEntry[] | undefined;
   point?: { on: boolean; onToggle(): void; count?: number } | undefined;
   onAsk?: (() => void) | undefined;
+  /** Why Ask cannot run here: the button stays, dimmed, and says so. */
+  askOff?: string | null | undefined;
   more: readonly MenuEntry[];
   /** One quiet word beside the facts (the file was drawn again). */
   note?: string | undefined;
@@ -59,7 +61,7 @@ export function ViewerBar({ set, onStep, facts, tip, zoom, source, versions, poi
         </Tooltip>
       ) : null}
       {/* The press keeps a text selection: Ask then asks about that part. */}
-      {onAsk ? <Tooltip label={C.askHelp}><Button size="sm" variant="secondary" data-testid="file-ask" className="ml-1 shrink-0" onMouseDown={(e) => e.preventDefault()} onClick={onAsk}><MessageSquarePlus aria-hidden />{C.ask}</Button></Tooltip> : null}
+      {onAsk ? <Tooltip label={askOff ?? C.askHelp}><Button size="sm" variant="secondary" data-testid="file-ask" aria-disabled={askOff ? true : undefined} className="ml-1 shrink-0 aria-disabled:opacity-50" onMouseDown={(e) => e.preventDefault()} onClick={askOff ? undefined : onAsk}><MessageSquarePlus aria-hidden />{C.ask}</Button></Tooltip> : null}
       <DropdownMenu label={C.more} align="end" entries={[...more]}
         trigger={(p) => <Tooltip label={C.more}><IconButton {...p} label={C.more} size="sm" variant="quiet" data-testid="file-open-in"><Ellipsis /></IconButton></Tooltip>} />
     </div>
