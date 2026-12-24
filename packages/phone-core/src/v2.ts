@@ -114,7 +114,10 @@ export interface WorkAsk {
 export function workOf(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, ask: WorkAsk = {}): WorkLists {
   const links = ask.links ?? [];
   const query = (ask.query ?? '').trim().toLowerCase();
-  const keep = (x: Session): boolean => (!ask.projectId || x.projectId === ask.projectId) && (!ask.kind || x.kind === ask.kind) && (!query || (x.title ?? '').toLowerCase().includes(query));
+  // Ticket 1942: a chat with no project may have a folder of its own: the page of one such folder is the page of all of them.
+  const loose = new Set(s.projects.filter((p) => p.quick).map((p) => p.id));
+  const mine = (x: Session): boolean => !ask.projectId || x.projectId === ask.projectId || (loose.has(ask.projectId) && loose.has(x.projectId));
+  const keep = (x: Session): boolean => mine(x) && (!ask.kind || x.kind === ask.kind) && (!query || (x.title ?? '').toLowerCase().includes(query));
   const all = needsYou(s, ask.facts);
   const used = new Set(all.map((r) => r.session.id));
   const take = <R extends { session: Session }>(rows: R[]): R[] => { for (const r of rows) used.add(r.session.id); return rows.filter((r) => keep(r.session)); };

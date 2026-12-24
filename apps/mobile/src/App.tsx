@@ -21,8 +21,8 @@ import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
-import { applyLink, cameToFront, clearAutoSkip, listsAreFresh, subscribeLinks, updateKind } from './links';
-import { answersLinkBack, dropHeldAnswers, isAnswering, restoreAnswers, sendHeldAnswers } from './safeAllow';
+import { applyLink, subscribeLinks, updateKind } from './links';
+import { answersLinkBack, dropHeldAnswers, restoreAnswers, sendHeldAnswers } from './safeAllow';
 import { useNightlyUpdates } from './nightly/updates';
 import { useRefind } from './find/refind';
 import { AnswerSheet } from './chat/AnswerSheet';
@@ -63,7 +63,7 @@ function Paired({ host }: { host: PairedHost }) {
   const conn = useMemo(() => { openKeptFor(host.origin); restoreLists(host.origin); const c = connect(host); setLiveConnection(c); return c; }, [host.origin, host.token]);
   useLive(conn, host);
   useSavedLists(host.origin);
-  useOpenWaiting();
+  useChatLinks();
   useNightlyUpdates(host);
   // IDX-1356: a Mac paired by finding it on this Wi-Fi is found again while the app is in front (a changed IP or port heals itself).
   useRefind(conn, host);
@@ -84,32 +84,9 @@ function Paired({ host }: { host: PairedHost }) {
   );
 }
 
-/** One waiting request opens that chat on launch and each time the app comes to the front, once the Mac has said who waits. A chat link does the same. */
-export function useOpenWaiting(): void {
-  useEffect(() => {
-    const open = (url: string | null | undefined) => { if (url) applyLink(url); };
-    return subscribeLinks(open);
-  }, []);
-  // Ticket 1819: once per launch or return. A later change in who is waiting never pulls the person into a chat.
-  useEffect(() => {
-    cameToFront();
-    // Only a real return counts: a glance at Notification Center is `inactive`, and must not pull him into the chat he just left.
-    let away = false;
-    const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'background') away = true;
-      if (st !== 'active' || !away) return;
-      away = false;
-      clearAutoSkip();
-      cameToFront();
-    });
-    let last = useApp.getState().homeAt;
-    const unsub = useApp.subscribe((st) => {
-      if (st.homeAt === last) return;
-      last = st.homeAt;
-      if (last !== null && st.conn === 'online') listsAreFresh(last, isAnswering);
-    });
-    return () => { sub.remove(); unsub(); };
-  }, []);
+/** A chat link opens that chat. Nothing else opens one by itself (ticket 1942). */
+export function useChatLinks(): void {
+  useEffect(() => subscribeLinks((url) => { if (url) applyLink(url); }), []);
 }
 
 /** Round 2: saves each fresh load from the Mac (`restoreLists` shows it at the next start until the Mac answers). */
@@ -156,9 +133,8 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
       // timers with it, so an answer still in its Undo time goes now.
       if (st === 'background') sendHeldAnswers();
       if (st !== 'active') { flushDrafts(); return; }
-      // A new socket makes the screens read again by itself; the same one kept needs one read, and what waits may go now. It also brought
-      // every change meanwhile before it answered, so the lists held are the Mac's of this moment.
-      void conn.resume().then((r) => { if (r === 'kept') { emitWake(); kickSender(); answersLinkBack(); listsAreFresh(Date.now(), isAnswering); } });
+      // A new socket makes the screens read again by itself; the same one kept needs one read, and what waits may go now.
+      void conn.resume().then((r) => { if (r === 'kept') { emitWake(); kickSender(); answersLinkBack(); } });
     });
     setLiveConnection(conn);
     conn.start();
