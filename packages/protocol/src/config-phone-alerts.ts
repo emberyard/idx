@@ -103,7 +103,7 @@ export const PHONE_ALERTS = {
       openSettings: 'Open iOS Settings',
       blockedNote: 'Alerts for this app are off in iOS Settings. Turn them on there.',
       noKey: 'Not set up on your Mac',
-      noKeyNote: 'Your Mac has no Apple push key yet. On the Mac, open Settings, then Phone, then iPhone alerts.',
+      noKeyNote: 'Your Mac has no Apple push key yet. On the Mac, open Settings and search for iPhone alerts.',
       oldMac: 'Needs a newer Mac app',
       oldMacNote: 'Update the app on your Mac to get alerts on this iPhone.',
       failed: 'This iPhone could not turn alerts on. Try again.',
