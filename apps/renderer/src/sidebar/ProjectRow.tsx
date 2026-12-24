@@ -33,7 +33,6 @@ import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
 import { useSectionIndex } from './sections';
-import { useListedAbove } from '../work/standing';
 import { nestedUnder, useNestRev, workersUnder } from './nest';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
@@ -136,11 +135,10 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const workingCount = useMemo(() => projectChats({ sessions, pendingArchive: pending }, project.id).filter((x) => isRunning({ chatAgents }, x)).length, [sessions, chatAgents, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const sectioned = useSectionIndex();
-  const above = useListedAbove(); // ticket 1923: a chat in Needs you, To review or Working is not listed again here
   const nestRev = useNestRev();
   const masterOn = useMasterOn(); // ticket 1587: the master chat has its own Master row, not a place in this list
   // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
-  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return expanded ? projectChats(st, project.id).filter((s) => !above.has(s.id) && !isMasterShown(s, masterOn) && !sectioned.has(s.id) && nestedUnder(s, st, sectioned) === null && (!tag || s.smart?.tags.includes(tag))) : []; }, [expanded, sessions, pending, project.id, tag, sectioned, hideRev, nestRev, masterOn, above]);
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return expanded ? projectChats(st, project.id).filter((s) => !isMasterShown(s, masterOn) && !sectioned.has(s.id) && nestedUnder(s, st, sectioned) === null && (!tag || s.smart?.tags.includes(tag))) : []; }, [expanded, sessions, pending, project.id, tag, sectioned, hideRev, nestRev, masterOn]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renamingHere, setRenaming] = useState(false);

@@ -135,7 +135,7 @@ describe('IDX-1163 Inbox model (pure)', () => {
     expect(t[0]).toMatchObject({ key: 'IDX-9', state: 'running' });
     expect(ticketRows(chats, { waiting: new Set(['a']), attention: [], now: NOW })[0]?.state).toBe('needs_you');
   });
-  it('J and K walk Needs you, then Working, then Done', () => {
-    expect(walkOrder(['a', 'b'], ['c'], ['d'])).toEqual(['n:a', 'n:b', 'w:c', 'd:d']);
+  it('J and K walk Needs you, To review, Working, then Done', () => {
+    expect(walkOrder(['a', 'b'], ['r'], ['c'], ['d'])).toEqual(['n:a', 'n:b', 'd:r', 'w:c', 'd:d']);
   });
 });
