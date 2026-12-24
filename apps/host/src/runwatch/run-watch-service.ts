@@ -114,7 +114,7 @@ export class RunWatchService {
     let got: readonly PidResource[] = [];
     try { got = items.length > 0 && this.d.resources ? await this.d.resources(items.map((i) => i.pid!)) : []; } catch (err) { this.d.log('run watch resource look failed', err); }
     const byPid = new Map(got.map((g) => [g.pid, g]));
-    const rows = items.flatMap((i) => { const g = byPid.get(i.pid!); return g ? [{ id: i.id, pid: g.pid, cpuPct: g.cpuPct, rssBytes: g.rssBytes, ports: g.ports }] : []; });
+    const rows = items.flatMap((i) => { const g = byPid.get(i.pid!); return g ? [{ id: i.id, pid: g.pid, cpuPct: g.cpuPct, rssBytes: g.rssBytes, ports: g.ports, ...(g.open ? { open: g.open } : {}) }] : []; });
     const value = { at: now, rows };
     this.resCache = { at: now, value };
     return value;
@@ -236,7 +236,7 @@ export class RunWatchService {
 
     for (const a of agents) {
       facts.push({
-        id: `proc:${a.sessionId}:${a.pid}`, kind: a.kind === 'agent' ? 'agent' : 'detached', name: clip(a.name, NAME_MAX), sessionId: a.sessionId, ...proj(a.sessionId), startedBy: by(a.sessionId),
+        id: `proc:${a.sessionId}:${a.pid}`, kind: a.kind === 'agent' ? 'agent' : 'detached', name: clip(a.name, NAME_MAX), ...(a.role ? { role: a.role } : {}), command: a.program, ...(a.folder ? { folder: a.folder } : {}), sessionId: a.sessionId, ...proj(a.sessionId), startedBy: by(a.sessionId),
         startedAt: a.startedAt, lastActivityAt: a.statusAt ?? null, activityObserved: a.statusAt !== undefined, tokens: null,
         parent: parentOf(a.sessionId), alive: this.d.alive(a.pid) ? 'proven' : 'record', pid: a.pid, turn: false, canStop: true, canClear: false,
       });

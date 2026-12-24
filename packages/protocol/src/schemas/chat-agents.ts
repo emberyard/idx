@@ -23,6 +23,8 @@ export const ChatAgentProc = z.object({
   /** What the row is called: the prompt start, else the folder name, else the program. */
   name: z.string().max(200),
   folder: z.string().max(1024).optional(),
+  /** IDX-1912: a job that serves a folder (`preview`: safe to stop and start again) or an app of its own (`app`: Docker, a bridge). */
+  role: z.enum(['preview', 'app', 'program']).optional(),
   statusLine: z.string().max(400).optional(),
   statusAt: z.number().optional(),
   /** The STATUS.log path (absolute), for Open log. */

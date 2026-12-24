@@ -21,8 +21,8 @@ export const CHAT_AGENTS = {
   /** Output of `ps -E` larger than this is not read (an environment per process). */
   psMaxBytes: 32_000_000,
   lsofTimeoutMs: 4_000,
-  /** At most this many programs are kept per scan (the rest are counted in the log, never listed). */
-  maxPrograms: 40,
+  /** At most this many programs are kept per scan (the rest are counted in the log, never listed). IDX-1912: was 40, which a real Mac passed, so the newest were missing. */
+  maxPrograms: 200,
   /** How far up the parent chain is walked (a loop guard). */
   maxDepth: 64,
   /** The worker's own status file in its working folder: IDX shows its last line. `DONE` as that line means finished. */
