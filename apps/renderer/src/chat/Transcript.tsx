@@ -319,7 +319,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const scroller = scrollParent(logRef.current);
     if (scroller) {
       scroller.dataset.moreBelow = moreBelow ? '1' : '';
-      if (toBottom.current && !moreBelow) { toBottom.current = false; scroller.scrollTop = scroller.scrollHeight; }
+      if (toBottom.current && !moreBelow) {
+        toBottom.current = false;
+        scroller.scrollTop = scroller.scrollHeight;
+        // The jump wins over holding the reader's row: otherwise the effect below scrolls straight back to it.
+        prevStart.current = start;
+        tailAnchor.current = null;
+      }
     }
     if (sessionId && load?.status === 'ready') { if (moreBelow) sliceMemory.set(sessionId, slice!); else sliceMemory.delete(sessionId); }
   });

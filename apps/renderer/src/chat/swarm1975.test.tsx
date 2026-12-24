@@ -43,6 +43,43 @@ describe('ticket 1975', () => {
     scroller.remove();
   });
 
+  it('Latest ends at the newest row even when the row in view stays mounted', async () => {
+    Element.prototype.scrollIntoView = () => undefined;
+    const all = Array.from({ length: 200 }, (_, i) => msg(i));
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    document.body.appendChild(scroller);
+    // jsdom has no layout: every mounted row is 100 px high in a 400 px view.
+    const height = () => scroller.querySelectorAll('[data-row-id]').length * 100;
+    let top = 0;
+    Object.defineProperty(scroller, 'scrollHeight', { get: height });
+    Object.defineProperty(scroller, 'clientHeight', { get: () => 400 });
+    Object.defineProperty(scroller, 'scrollTop', { get: () => top, set: (v: number) => { top = Math.max(0, Math.min(v, height() - 400)); } });
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = [...scroller.querySelectorAll('[data-row-id]')].indexOf(this);
+      const y = at < 0 ? 0 : at * 100 - top;
+      return { top: y, bottom: at < 0 ? 400 : y + 100, height: at < 0 ? 400 : 100, left: 0, right: 0, width: 0, x: 0, y, toJSON: () => ({}) };
+    });
+    const u = renderWithIdx(<Transcript sessionId="s1" />, {
+      client: createFakeHost({ 'session.messages': async () => ({ messages: all, pendingPermissions: [] }) }),
+      state: { sessions: { s1: makeSession({ id: 's1', status: 'idle' }) } },
+    });
+    scroller.appendChild(u.container);
+    await screen.findByText('msg 199');
+    await act(async () => { u.store.setState({ transcriptTarget: { sessionId: 's1', messageId: 's1-m0050', nonce: 1 } }); });
+    fireEvent.click(screen.getByText(LONG_CHAT.showLater));
+    fireEvent.click(screen.getByText(LONG_CHAT.showLater));
+    expect(scroller.dataset.moreBelow).toBe('1');
+    await act(async () => {
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new CustomEvent(RENDERER.showLatestEvent));
+    });
+    expect(scroller.dataset.moreBelow).toBe('');
+    expect(scroller.scrollTop).toBe(scroller.scrollHeight - 400);
+    rects.mockRestore();
+    scroller.remove();
+  });
+
   it('a hit near the end still mounts to the end', () => {
     expect(sliceFor(1000, 990, 32, 48)).toBeNull();
     expect(sliceFor(1000, 10, 32, 48)).toEqual({ start: 0, end: 58 });
