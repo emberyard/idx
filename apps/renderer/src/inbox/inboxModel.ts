@@ -234,8 +234,8 @@ export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<
 /* ── the keyboard order across columns ──────────────────────────────────────────────────────────────────────── */
 
 /** Rows in reading order, top to bottom across the columns: Needs you, Working, Done today. J / K walk this list. */
-export function walkOrder(needs: readonly string[], working: readonly string[], done: readonly string[]): string[] {
-  return [...needs.map((id) => `n:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
+export function walkOrder(needs: readonly string[], review: readonly string[], working: readonly string[], done: readonly string[]): string[] {
+  return [...needs.map((id) => `n:${id}`), ...review.map((id) => `d:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
 }
 
 /**

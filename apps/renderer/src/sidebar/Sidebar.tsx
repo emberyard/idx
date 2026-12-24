@@ -2,9 +2,9 @@ import { useCalmScreen } from '../store/calmScreen';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { ACTION_COPY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { ACTION_COPY, keysFor, NEEDS_YOU, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Bell, ChevronDown, CircleAlert, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { ChevronDown, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -12,9 +12,8 @@ import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { useNeedsYouList } from '../store/attention';
-import { attentionBadge } from '@idx/protocol/chat-facts';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { IconButton, Row, Tooltip } from '../ui';
+import { Button, IconButton, Row, Tooltip } from '../ui';
 import { useHintSlotStore } from '../ui/Toast';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
@@ -26,12 +25,7 @@ import { SidebarHold, useSidebarHold } from './stableOrder';
 import { IdleRunsFeeder } from './useIdleHide';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
-import { CutOffLine } from './CutOffLine';
 import { useChatWarm } from '../store/chatWarm';
-import { NextUpLine } from './NextUpLine';
-import { WorkGroups, WorkNeeds } from '../work/WorkColumn';
-import { useWorkColumn } from '../work/columnOn';
-import { ColumnSettle } from '../work/standing';
 import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
@@ -55,8 +49,7 @@ function NavItem({ icon, label, keys, current, onClick, testId, roving, strong =
 
 
 /**
- * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat, Inbox (ticket 1163) and Projects (ticket 456), NEEDS YOU
- * (only when a chat in any project waits; pinned at the top of the scroll area), THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
+ * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat, THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
  * ticket 564: above the projects), OPEN PROJECTS (one closed line each, a fold), then Archived, Settings and Shortcuts.
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
@@ -68,7 +61,6 @@ import { LimitDot, useBuildLabel, useLowestAccount } from '../usage/lowLimit';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
-  const work = useWorkColumn();
   const calm = useCalmScreen(); // ticket 1877: titles-first rows (styles.css)
   const inFront = useIdx(thisProjectId);
   // ticket 564: a chat with no project (or New chat) has no project in front, but it must not rearrange the projects: the one that was in
@@ -117,19 +109,12 @@ export function Sidebar() {
             <AppMasterRow />
           </div>
         )}
-        {focused || !work ? null : <ColumnSettle column={ref} lists={scroller} />}
-        {/* ticket 1748: Next up is one fixed line above the scrolling lists (it never scrolls away and never changes height). */}
-        {/* ticket 1903: the work column's Needs you replaces that line (Labs ▸ Work column). */}
-        {focused ? null : work ? <WorkNeeds /> : <NextUpLine />}
-        {focused ? null : <CutOffLine />}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-sidebar-gap-group pr-2 pl-3">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
-          {/* ticket 1903: finished results to look at, then what runs now; they scroll with the lists. */}
-          {focused || !work ? null : <WorkGroups />}
-          <div data-settle="lists">
+          <div>
             <UserSections />
             {focused ? (
               <>
@@ -155,8 +140,8 @@ export function Sidebar() {
         {/* The foot is one row of icons: Activity (its near-limit dot) and Settings, the phone until one is paired; at the right the update button when one is ready.
             Memory opens from Settings ▸ Tools and memory and the command search, Scheduled from the Activity page and the command search. */}
         <footer data-testid="sidebar-footer" data-sidebar-footer className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3">
-          {/* ticket 1899: with the work column on, Needs you, To review and Working stand above; the Home page says the same and stays on its key and in the command search. */}
-          {work && !focused ? null : <InboxIcon />}
+          {/* ticket 1931: the sidebar lists projects and chats only; what waits for you is on the Inbox page, opened from here. */}
+          <InboxButton />
           <ActivityIcon current={onActivity} />
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
             <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" aria-pressed={onSettings} onClick={() => actions.openSettings()}>
@@ -172,7 +157,7 @@ export function Sidebar() {
 }
 
 /**
- * ticket 1563: the main window's one column under Needs you: the Chats and Projects sections in the order the person set (default Chats, Projects). Chats fills the column and
+ * ticket 1563: the main window's one column under New chat and Search: the Chats and Projects sections in the order the person set (default Chats, Projects). Chats fills the column and
  * pages in more rows while Projects is folded or hidden; with Projects open beside it, it lists the newest few (Settings ▸ Chats shown under Chats).
  */
 function ColumnSections() {
@@ -225,21 +210,18 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
 
 const footIcon = 'relative shrink min-w-6';
 
-/** The Inbox: what waits on you. A foot icon with the one Needs you count as a small badge (red with the alert mark when every item is a failure). */
-function InboxIcon() {
+/** The Inbox page (what waits for you, results to review, what runs): one quiet word with the number that waits. */
+function InboxButton() {
   const actions = useActions();
-  const items = useNeedsYouList();
+  const n = useNeedsYouList().length;
   const on = useIdx((s) => s.view === 'home');
-  const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const badge = attentionBadge(items.length, failed);
   const name = shortcutInfo('inbox.go').label;
-  const label = badge.count > 0 ? `${name}, ${badge.title}` : name;
   return (
-    <Tooltip label={label} keys={keysFor('inbox.go')}>
-      <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-inbox" aria-pressed={on} onClick={() => actions.openHome()}>
-        <Bell />
-        {badge.count > 0 ? <span aria-hidden data-nav-count={badge.count} data-tone={badge.allFailed ? 'danger' : 'attn'} className={cn('pointer-events-none absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums', badge.allFailed ? 'text-danger' : 'text-attn-text')}>{badge.allFailed ? <CircleAlert aria-hidden data-glyph="error" className="inline size-3 align-[-2px] text-danger" /> : null}{badge.count}</span> : null}
-      </IconButton>
+    <Tooltip label={name} keys={keysFor('inbox.go')}>
+      <Button size="sm" variant="quiet" className="shrink-0 gap-1.5 px-2 text-sidebar-muted-foreground" data-testid="nav-inbox" aria-pressed={on} aria-label={n > 0 ? `${name}, ${NEEDS_YOU.count(n)}` : name} onClick={() => actions.openHome()}>
+        {name}
+        {n > 0 ? <span data-nav-count={n} className="type-caption tabular-nums">{n}</span> : null}
+      </Button>
     </Tooltip>
   );
 }

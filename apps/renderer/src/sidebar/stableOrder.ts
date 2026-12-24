@@ -69,8 +69,9 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
  * rows that stayed waits until the sidebar is not held, then `LISTS.resortIdleMs` more. Clicking or focusing a row
  * never changes `wanted` (it sorts by genuine activity), and even when activity does, nothing moves under the pointer.
  */
-export function useStableOrder(wanted: readonly string[], resetKey = '', opts: { newOnTop?: boolean; /** Session ids that already existed when this list first saw them. A row that returns (woken, un-parked) is one of these, so it is appended. A chat created later is not, so it can lead. */ known?: ReadonlySet<string> } = {}): string[] {
-  const holding = useContext(SidebarHold);
+export function useStableOrder(wanted: readonly string[], resetKey = '', opts: { newOnTop?: boolean; /** Session ids that already existed when this list first saw them. A row that returns (woken, un-parked) is one of these, so it is appended. A chat created later is not, so it can lead. */ known?: ReadonlySet<string>; /** A hold of the caller's own (a list outside the sidebar). */ holding?: boolean } = {}): string[] {
+  const sidebar = useContext(SidebarHold);
+  const holding = opts.holding ?? sidebar;
   const [order, setOrder] = useState<string[]>(() => [...wanted]);
   // ticket 298: a deliberate move (drag, key, menu) shows at once, hold or not. `resetKey` changes only then.
   const [seenKey, setSeenKey] = useState(resetKey);

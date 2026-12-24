@@ -18,7 +18,6 @@ import { useOtherModel } from '../chat/otherModel';
 import { ContinueButton, useRetry, useTurn } from '../chat/StopErrorCard';
 import { useAnswerResult, Verdict } from '../chat/VerdictRows';
 import { markGood } from './review';
-import { useHoldColumn } from './standing';
 
 const P = WORK_COLUMN.peek;
 const C = WORK_COLUMN.copy.peek;
@@ -200,7 +199,6 @@ function Reply({ sessionId, title, placeholder, review, peek }: { sessionId: str
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const { hold, close } = peek;
-  useHoldColumn(text.trim() !== ''); // the look hangs on its row: a row that moved away took the words with it
   const type = (v: string): void => { hold.current = v.trim() !== ''; setText(v); };
   const send = (): void => {
     const t = text.trim();

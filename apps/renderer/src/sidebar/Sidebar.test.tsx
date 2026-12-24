@@ -146,9 +146,8 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(document.querySelector('[data-project-row="p1"] [data-reveal-narrow]')).toBeNull();
   });
 
-  it('design v5 + ticket 1563: an open waiting chat is current once, in its project list, with the amber dot; the Needs you section above lists it too', () => {
+  it('design v5 + ticket 1563: an open waiting chat is current once, in its project list, with the amber dot', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'question', since: now })] } });
-    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
     const current = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true' && /Fix login/.test(b.textContent ?? ''));
     expect(current).toHaveLength(1);
     expect(current[0]!.closest('[data-chat-row="a"]')).not.toBeNull();
@@ -223,11 +222,10 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(store.getState().view).toBe('chats');
   });
 
-  it('design v5 + ticket 1563: a quick chat waiting on you stays in Chats with the amber dot, and the Needs you section lists it too', () => {
+  it('design v5 + ticket 1563: a quick chat waiting on you stays in Chats with the amber dot', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
-    expect(screen.getByRole('region', { name: 'Next up' })).toHaveAttribute('data-count', '1');
     expect(document.querySelector('[data-quick-chat="c5"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
@@ -283,7 +281,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     const icons = [...footer.querySelectorAll('button')];
     expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'settings-button']);
     // Every icon is the same kit size, has a name, and is a normal Tab stop.
-    for (const b of icons) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'md'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
+    for (const b of icons.filter((x) => x.getAttribute('data-testid') !== 'nav-inbox')) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'md'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
     expect(screen.queryByTestId('activity-button')).toBeNull();
     expect(screen.queryByTestId('scheduled-button')).toBeNull();
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
