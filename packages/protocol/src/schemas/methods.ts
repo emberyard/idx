@@ -19,6 +19,7 @@ import {
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
+import { phoneApnsMethods } from './phone-apns.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
 import { phoneOutputMethods } from './phone-output.js';
@@ -1567,6 +1568,7 @@ export const methods = {
   ...trustMethods,
   /** IDX-1247: voice notes from the phone (`voice.status` and `voice.transcribe` are phone methods; config is Mac only). */
   ...voiceMethods,
+  ...phoneApnsMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
   ...phoneOutputMethods,

@@ -128,6 +128,7 @@ import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
 import { WorktreeService } from './worktree/worktree-service.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LinksService } from './links/links-service.js';
+import { ApnsKeyStore } from './phone/apns-key.js';
 import { VoiceService } from './voice/voice-service.js';
 import { PhoneAttachments, imagePreview } from './phone/attachments.js';
 import { toolOutput } from './phone/tool-output.js';
@@ -1137,6 +1138,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, labs, secrets,
     session: (id) => { try { const s = sessions.get(id); return s ? { projectId: s.projectId, cwd: sessions.cwdFor(s) } : undefined; } catch { return undefined; } },
   });
+  // Ticket 1899: the person's Apple push key, sealed in the secret store. Constructing it reads nothing.
+  const apnsKey = new ApnsKeyStore({ db, secrets });
   // IDX-1247: voice notes from the phone, behind Labs `phone.voice-notes`. Constructing it reads and runs nothing.
   const voice = new VoiceService({
     db, now, log, labs, secrets,
@@ -1638,6 +1641,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       atMac: () => macPresence.atMac(),
       // IDX-747 P6: the "hit a usage limit" alert only while Labs ▸ Phone usage is on.
       limitAlerts: () => labs.allows(PHONE_USAGE.labId),
+      apnsKey,
+      // Ticket 1899: the oldest waiting request, only to choose the buttons of an iPhone alert (its text never leaves the Mac).
+      waiting: (sessionId) => {
+        try { return sessions.messages(sessionId, { limit: 1 }).pendingPermissions.filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts)[0]; } catch { return undefined; }
+      },
       ...(options.phonePushTransport ? { transport: options.phonePushTransport } : {}),
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },
@@ -1727,6 +1735,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.fcm.get', (p) => phone.push.fcmGet(p.deviceId));
   server.handle('phone.alerts.fcm.subscribe', (p) => phone.alertsChanged(phone.push.fcmSubscribe(p.deviceId, p.subscription)));
   server.handle('phone.alerts.fcm.unsubscribe', (p) => phone.alertsChanged(phone.push.fcmUnsubscribe(p.deviceId)));
+  // Ticket 1899: iPhone alerts. The three `phone.alerts.apns.*` answer a phone about itself; `phone.apns.*` is Settings on this Mac only.
+  server.handle('phone.alerts.apns.get', (p) => phone.push.apnsGet(p.deviceId));
+  server.handle('phone.alerts.apns.subscribe', (p) => phone.alertsChanged(phone.push.apnsSubscribe(p.deviceId, p.subscription)));
+  server.handle('phone.alerts.apns.unsubscribe', (p) => phone.alertsChanged(phone.push.apnsUnsubscribe(p.deviceId)));
+  server.handle('phone.apns.config', () => apnsKey.config());
+  server.handle('phone.apns.save', async (p) => phone.push.apnsKeyChanged(await apnsKey.save(p)));
+  server.handle('phone.apns.clear', () => phone.alertsChanged(phone.push.apnsKeyChanged(apnsKey.clear())));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
   const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, askFirst: () => settings.get().quietFilesAskFirst ?? QUIET_FILES.askFirstDefault, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); chatFocus.set(w, { focused: f, sessionId: s }); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept), bypassLog: () => bypassNotifier.entries() } });
   // IDX-736 Shared instructions: point the other CLIs at the person's own CLAUDE.md. status/preview write nothing; apply is one click per CLI.

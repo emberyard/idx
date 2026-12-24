@@ -88,13 +88,16 @@ const JUMP_WITHIN_MS = 3000;
 /** When the app last came to the front, until the lists have been looked at once. */
 let cameAt: number | null = null;
 export function cameToFront(now: number = Date.now()): void { cameAt = now; }
+/** Ticket 1899: an alert was pressed. It says where to go, so the launch or return it caused opens nothing by itself (the press may be told just before or just after it). */
+let alertAt: number | null = null;
+export function cameFromAlert(now: number = Date.now()): void { alertAt = now; }
 /**
  * Ticket 1899: the lists on screen are true as of `at`. The first ones newer than the launch or return may open the one waiting chat; a
  * saved list never does (it may be a request already answered on the Mac), nor one this phone is `answering` just now. Once per launch or return.
  */
 export function listsAreFresh(at: number, answering?: (id: string) => boolean, now: number = Date.now()): boolean {
   if (cameAt === null || at < cameAt) return false;
-  const inTime = now - cameAt <= JUMP_WITHIN_MS;
+  const inTime = now - cameAt <= JUMP_WITHIN_MS && (alertAt === null || Math.abs(cameAt - alertAt) > JUMP_WITHIN_MS);
   cameAt = null;
   return inTime && useApp.getState().inboxQuery === '' && openSingleWait(answering);
 }

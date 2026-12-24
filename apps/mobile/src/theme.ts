@@ -190,6 +190,8 @@ export const CHROME_SCALE = ios.chromeFontScale;
 export const CODE_SCALE = ios.codeFontScale;
 /** Hit targets: Apple's 44 pt minimum (11 token steps); big buttons are the iOS large button height. */
 export const HIT = step * 11;
+/** How far from the left edge a back swipe may start (nav.tsx), and where a row's own swipe therefore may not. */
+export const BACK_SWIPE_PT = HIT * 2;
 export const BIG = pt(ios.button);
 /**
  * Phone v2 radii: buttons and controls 12, cards and grouped lists 14, the code well 8, the composer and the bubble 20 (16 + one step), pills round.

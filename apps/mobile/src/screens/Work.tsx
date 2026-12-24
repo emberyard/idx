@@ -1,9 +1,9 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { Animated, LayoutAnimation, PanResponder, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, dayOf, denyNoteMessage, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
+import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, dayOf, denyNoteMessage, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, SIDEBAR_NAV } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -20,7 +20,7 @@ import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
 import { Sheet } from '../chat/Sheet';
 import { useDrafts } from '../drafts';
-import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
+import { allowSentHaptic, denyHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadCards, loadHome, tidyFromInbox } from '../net';
 import { macLineOf } from '../macOnly';
 import { openNewChat } from '../newChatOpen';
@@ -31,10 +31,11 @@ import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArme
 import { usePr } from '../ship';
 import { WorkMoreButton } from '../shell';
 import { back, go, NO_FILTER, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { BACK_SWIPE_PT, CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, statusWord, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
 import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, NavBar, Press, Row, SearchField, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
+import { closeOpenSwipeRow, SwipeEdge, SwipeRow } from '../kit/SwipeRow';
 import { MessageHits } from './MessageHits';
 import { PutAwayFold } from './PutAway';
 
@@ -64,63 +65,6 @@ const ST = PHONE_INBOX.state;
 /** Scrolled this far down, rows that arrive above do not push what he reads. */
 const DOWN_PT = SPACE.xxl;
 const KEEP_PLACE = { minIndexForVisible: 0 } as const;
-
-const SWIPE_PX = SPACE.xxl * 2;
-/** A released row settles back quickly and without a bounce (the system list feel), not the default springy overshoot. */
-const SWIPE_SPEED = 20;
-
-type SwipeAction = { word: string; run: () => void };
-
-/**
- * A row that moves sideways. Right and left each take an action (or none). The words only show while the row is moving; a tick marks the moment the
- * action is within reach and another confirms it. The action decides what is safe: a swipe here never sends an allow by itself (see `needsSwipeRight`).
- * VoiceOver cannot swipe a row: the row's menu has the same actions, and each entry is a custom action on it.
- */
-function Swipe({ right, left, children }: { right?: SwipeAction | undefined; left?: SwipeAction | undefined; children: React.ReactNode }) {
-  const settle = (v: Animated.Value) => Animated.spring(v, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: SWIPE_SPEED }).start();
-  const onRight = useRef(right);
-  onRight.current = right;
-  const onLeft = useRef(left);
-  onLeft.current = left;
-  const x = useRef(new Animated.Value(0)).current;
-  const armedTick = useRef(false);
-  const canRight = !!right;
-  const canLeft = !!left;
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2 && (g.dx > 0 ? canRight : canLeft),
-    onPanResponderMove: (_e, g) => {
-      x.setValue(g.dx > 0 ? (canRight ? g.dx : 0) : (canLeft ? g.dx : 0));
-      const past = Math.abs(g.dx) >= SWIPE_PX;
-      if (past && !armedTick.current) holdStartHaptic();
-      armedTick.current = past;
-    },
-    onPanResponderRelease: (_e, g) => {
-      armedTick.current = false;
-      const goRight = canRight && swipeDecision(g.dx, SWIPE_PX) === 'later';
-      const goLeft = canLeft && swipeDecision(-g.dx, SWIPE_PX) === 'later';
-      settle(x);
-      if (goRight) { denyHaptic(); onRight.current?.run(); } else if (goLeft) { denyHaptic(); onLeft.current?.run(); }
-    },
-    onPanResponderTerminate: () => { armedTick.current = false; settle(x); },
-  }), [x, canRight, canLeft]);
-  const { c } = useTheme();
-  return (
-    <View>
-      {right ? (
-        <Animated.View style={[st.reveal, { backgroundColor: c.fill, opacity: x.interpolate({ inputRange: [0, SPACE.lg, SWIPE_PX], outputRange: [0, 0.6, 1], extrapolate: 'clamp' }) }]} pointerEvents="none">
-          <T style={[TYPE.button, { color: c['foreground-strong'] }]}>{right.word}</T>
-        </Animated.View>
-      ) : null}
-      {left ? (
-        <Animated.View style={[st.reveal, st.revealEnd, { backgroundColor: c.fill, opacity: x.interpolate({ inputRange: [-SWIPE_PX, -SPACE.lg, 0], outputRange: [1, 0.6, 0], extrapolate: 'clamp' }) }]} pointerEvents="none">
-          <T style={[TYPE.button, { color: c['foreground-strong'] }]}>{left.word}</T>
-        </Animated.View>
-      ) : null}
-      {/* The moving layer paints the page, so the words underneath only show once it has moved. */}
-      <Animated.View style={{ transform: [{ translateX: x }], backgroundColor: c.background }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
-    </View>
-  );
-}
 
 type CardAction = { kind: 'allow' } | { kind: 'review' } | { kind: 'answer'; label: string } | { kind: 'open' } | { kind: 'checking' };
 
@@ -245,9 +189,9 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : allow && p ? <Button variant="primary" label={B.allow} disabled={!online} onPress={() => act.allow(id, p, step)} testID={`row-allow-${id}`} style={st.action} accessibilityLabel={`${B.allow}: ${what}`} />
       : reading ? undefined : <Button label={word} onPress={open} testID={`row-open-${id}`} style={st.action} accessibilityLabel={`${word}: ${title}`} />;
   return (
-    <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }} left={deniable ? { word: B.deny, run: () => act.deny(id, deniable) } : undefined}>
+    <SwipeRow leading={[{ id: 'last', label: PW.bar.later, icon: 'later', run: () => putLast(id, since) }]} trailing={deniable ? [{ id: 'deny', label: B.deny, icon: 'close', tone: 'danger', run: () => act.deny(id, deniable) }] : []}>
       <Row testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} trailing={trailing} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
-    </Swipe>
+    </SwipeRow>
   );
 });
 
@@ -270,11 +214,11 @@ const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: 
   const open = () => openReview(id);
   const good = () => act.good([id]);
   return (
-    <Swipe right={{ word: PW.good, run: good }} left={{ word: CHAT_ACTIONS.archive.label, run: () => act.archive(id) }}>
+    <SwipeRow leading={[{ id: 'good', label: PW.good, icon: 'check', tone: 'main', run: good }]} trailing={[{ id: 'archive', label: CHAT_ACTIONS.archive.label, icon: 'archive', run: () => act.archive(id) }]}>
       <Row testID={`review-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(at)} note={facts?.files ? PW.files(facts.files) : undefined} detail={failed} detailTone={failed ? 'error' : undefined}
         gauge={gauge} macLine={macLineOf(session, profiles)} onPress={open} onPressIn={() => warmChat(id)}
         menu={[{ id: 'open', title: V.open, icon: 'open', onPress: open }, { id: 'good', title: PW.good, icon: 'check', onPress: good }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: () => act.archive(id) }]} />
-    </Swipe>
+    </SwipeRow>
   );
 });
 
@@ -289,10 +233,10 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   const step = session.activity?.step ?? (helpers > 0 ? undefined : ST.working);
   const away = () => act.putAway(id);
   return (
-    <Swipe left={{ word: PUT.action, run: away }}>
+    <SwipeRow trailing={[{ id: 'put-away', label: PUT.action, icon: 'later', run: away }]}>
       <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={[helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
         onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: PUT.action, icon: 'later', onPress: away }]} />
-    </Swipe>
+    </SwipeRow>
   );
 });
 
@@ -308,11 +252,11 @@ const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; pl
   const failed = session.status === 'error' ? ST.failed : prFails ? PW.checksFailing : undefined;
   const archive = () => act.archive(id);
   return (
-    <Swipe left={act.conn ? { word: CHAT_ACTIONS.archive.label, run: archive } : undefined}>
+    <SwipeRow trailing={act.conn ? [{ id: 'archive', label: CHAT_ACTIONS.archive.label, icon: 'archive', run: archive }] : []}>
       <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(session.lastEventAt)} detail={draft ? ST.draft(draft) : failed ?? statusWord(session.status) ?? undefined} detailTone={!draft && failed ? 'error' : undefined}
         pinned={session.pinned} gauge={gauge} macLine={macLineOf(session, profiles)} onPress={() => openChat(id)} onPressIn={() => warmChat(id)}
         menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: archive }]} />
-    </Swipe>
+    </SwipeRow>
   );
 });
 
@@ -384,6 +328,7 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
   const { note: undoNote, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
   useWorkReads(root ? conn : undefined);
   const { lists, hold, release } = useWorkLists({ projectId, kind, query });
+  const beginScroll = useCallback(() => { closeOpenSwipeRow(); hold(); }, [hold]);
 
   // The project's branch line: read when the Mac is there, and again each time it comes back.
   useEffect(() => { if (!root && conn && online) void loadCards(conn); }, [root, conn, online]);
@@ -569,14 +514,16 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
           <WorkMoreButton />
         </View>
       ) : <NavBar title={name} onBack={back} backLabel={A.back} />}
+      <SwipeEdge.Provider value={root ? 0 : BACK_SWIPE_PT}>
       <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="automatic"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top} ListFooterComponent={foot}
         contentContainerStyle={[st.list, firstRun ? st.listFirst : null, { paddingBottom: listEnd }]}
         // Nothing moves under his finger: news is taken in once it has left the list.
-        onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={hold} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
+        onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={beginScroll} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
         onScroll={onScroll} scrollEventThrottle={32} {...(down ? { maintainVisibleContentPosition: KEEP_PLACE } : {})}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
+      </SwipeEdge.Provider>
       {/* The toasts float over the list, just above the New chat field, so a row never jumps while one is up. */}
       <View style={[st.toasts, { bottom: (showBar ? bandH : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
@@ -660,8 +607,6 @@ const st = StyleSheet.create({
   sectionNext: { marginTop: SPACE.md },
   day: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.xs },
   more: { paddingHorizontal: SPACE.lg },
-  reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg },
-  revealEnd: { left: undefined, right: 0, paddingLeft: 0, paddingRight: SPACE.lg, alignItems: 'flex-end' },
   toasts: { position: 'absolute', left: 0, right: 0 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   action: { minWidth: ACTION_W, paddingHorizontal: SPACE.lg },

@@ -17,6 +17,7 @@ import { useSettingReveal } from './reveal';
 import { PlacedLabs } from './LabsSettings';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
 import { PhoneTailscaleSetup } from './PhoneTailscaleSetup';
+import { ApnsCard } from './ApnsCard';
 import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
@@ -430,6 +431,9 @@ export function PhoneSettings() {
             ))}
           </Section>
         ) : null}
+
+      {/* ticket 1899: the Apple push key this Mac signs iPhone alerts with. */}
+      <ApnsCard />
 
       {/* ticket 1356: phones turned away three times from the Wi-Fi prompt; Clear lets one ask again. */}
       {findPairingOn() && s.findIgnored && s.findIgnored.length > 0 ? (

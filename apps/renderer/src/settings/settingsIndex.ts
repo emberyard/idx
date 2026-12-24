@@ -3,6 +3,7 @@ import { labAlreadyDrawn, labHeld, labHome, labStaysInLabs } from '@idx/protocol
 import { CONTROL_SETTINGS } from '@idx/protocol/config-control';
 import { SETTINGS_LOOK, SETTINGS_PAGES, settingsPageLabel, type LookId } from '@idx/protocol/config-settings-look';
 import { DICTATION, VOICE_NOTES } from '@idx/protocol/config-voice';
+import { PHONE_APNS } from '@idx/protocol/config-phone-alerts';
 import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { Home } from '@idx/protocol/config-settings-homes';
@@ -142,6 +143,7 @@ function placeEntries(): SettingEntry[] {
     P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'chats', filter: 'outside' }, 'All chats › Outside'),
     // ticket 1268: the voice card (desktop dictation and phone voice notes) has no home key of its own: found by its section on both pages.
     { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
+    { id: 'section:iphone-alerts', page: 'phone', title: PHONE_APNS.copy.title, section: 'iPhone alerts', words: PHONE_APNS.searchWords, sometimes: true },
     { id: 'section:voice-notes', page: 'phone', title: VOICE_NOTES.copy.settings.title, section: 'Voice notes', words: DICTATION.copy.searchWords, sometimes: true },
     // ticket 1356: Settings ▸ Phone rows (no home keys; found by their section). Shown only while phone access is on; the last three in Advanced.
     // ticket 1362: finding follows phone access; its off-switch is in Advanced ▸ Home Wi-Fi.

@@ -16,7 +16,7 @@ import { ProjectsScreen } from './screens/Projects';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { WorkScreen } from './screens/Work';
-import { HIT, useTheme } from './theme';
+import { BACK_SWIPE_PT, useTheme } from './theme';
 
 /** Stack param list. `root` is Work; everything else is pushed on top of it (there is no tab bar). */
 export type PhoneParams = {
@@ -69,8 +69,6 @@ export const projectsOptions = (): NativeStackNavigationOptions => largeOptions(
 
 /** From this iOS version the system draws its own edge effect under a see-through bar. */
 const GLASS_IOS = 26;
-/** How far from the left edge a back swipe may start. */
-const BACK_SWIPE_PT = HIT * 2;
 const glass = (): boolean => Number.parseInt(String(Platform.Version), 10) >= GLASS_IOS;
 
 /** The system header of Work, and of Work for one project: a large title that shrinks on scroll. */
