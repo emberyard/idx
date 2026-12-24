@@ -5,7 +5,7 @@ import type { Connection } from '@idx/phone-core';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission, Session } from '@idx/protocol/schemas';
 import { Approval } from '../src/chat/Approval';
-import { InboxV2 } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { SettingsScreen } from '../src/screens/Settings';
 import { useApp } from '../src/store';
 import { statusWord } from '../src/ui';

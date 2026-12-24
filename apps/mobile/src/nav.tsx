@@ -1,27 +1,24 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { noteLeftChat } from './links';
-import { InboxMoreButton } from './shell';
+import { WorkMoreButton } from './shell';
 import { go, setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
-import { InboxV2 } from './screens/InboxV2';
 import { NewChatScreen } from './screens/NewChat';
-import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
-import { ResultDetailScreen } from './screens/ResultDetail';
-import { ResultsScreen } from './screens/Results';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
+import { WorkScreen } from './screens/Work';
 import { useTheme } from './theme';
 
-/** Stack param list. `root` is the Inbox; everything else is pushed on top of it (there is no tab bar). */
+/** Stack param list. `root` is Work; everything else is pushed on top of it (there is no tab bar). */
 export type PhoneParams = {
   root: undefined;
   projects: undefined;
@@ -29,8 +26,6 @@ export type PhoneParams = {
   project: { id: string };
   'new-chat': { projectId?: string };
   changes: { id: string; summaryId: string; path?: string };
-  results: undefined;
-  result: { id: string };
   usage: undefined;
   settings: undefined;
 };
@@ -51,8 +46,6 @@ function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> |
   if (name === 'project' && p?.id) return { name: 'project', id: p.id };
   if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
   if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId, ...(p.path ? { path: p.path } : {}) };
-  if (name === 'results') return { name: 'results' };
-  if (name === 'result' && p?.id) return { name: 'result', id: p.id };
   if (name === 'usage') return { name: 'usage' };
   if (name === 'settings') return { name: 'settings' };
   return { name: 'inbox' };
@@ -65,8 +58,6 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
     case 'project': return { name: 'project', params: { id: route.id } };
     case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
     case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId, ...(route.path ? { path: route.path } : {}) } };
-    case 'results': return { name: 'results' };
-    case 'result': return { name: 'result', params: { id: route.id } };
     case 'usage': return { name: 'usage' };
     case 'settings': return { name: 'settings' };
     default: return { name: 'root' };
@@ -81,15 +72,22 @@ export function projectsOptions(): NativeStackNavigationOptions {
 /** From this iOS version the system draws its own edge effect under a see-through bar. */
 const GLASS_IOS = 26;
 
-/** Ticket 1899: the Inbox's system header: a large title that shrinks on scroll, the system search field under it and one More menu. */
-export function inboxOptions(): NativeStackNavigationOptions {
+/** The system header of Work, and of Work for one project: a large title that shrinks on scroll. */
+export function largeOptions(title: string): NativeStackNavigationOptions {
   return {
-    headerShown: true, headerLargeTitleEnabled: true, title: PHONE_NATIVE.inbox.title, headerShadowVisible: false,
+    headerShown: true, headerLargeTitleEnabled: true, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false,
     // The large title only draws over a see-through bar (measured on the iOS 26 simulator); older systems need their own blur behind it.
     headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, ...(Number.parseInt(String(Platform.Version), 10) < GLASS_IOS ? { headerBlurEffect: 'systemChromeMaterial' as const } : null),
-    headerRight: () => <InboxMoreButton />,
+  };
+}
+
+/** ticket 1904: the root's header: the one ⋯ menu, and the system search field, out of sight until he pulls the list down. */
+export function workOptions(): NativeStackNavigationOptions {
+  return {
+    ...largeOptions(PHONE_WORK.copy.title),
+    headerRight: () => <WorkMoreButton />,
     headerSearchBarOptions: {
-      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', hideWhenScrolling: false, autoCapitalize: 'none',
+      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', hideWhenScrolling: true, autoCapitalize: 'none',
       onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
       onCancelButtonPress: () => useApp.setState({ inboxQuery: '' }),
     },
@@ -104,11 +102,11 @@ export function pushedOptions(title: string): NativeStackNavigationOptions {
 const Stack = createNativeStackNavigator<PhoneParams>();
 
 /**
- * The root: the Inbox (ticket 1375, owner 23 Nov: "mobile home page should not be new chat"). What needs you, what is running, what finished;
- * New chat is pushed on top of it from the bar at its foot. The stack keeps it mounted, so back from a chat returns to the same scroll place.
+ * The root: Work (ticket 1375, owner 23 Nov: "mobile home page should not be new chat"). What needs you, results to judge, what is running;
+ * New chat is pushed on top of it from the field at its foot. The stack keeps it mounted, so back from a chat returns to the same scroll place.
  */
 function RootScreen() {
-  return <InboxV2 conn={useConn()} native />;
+  return <WorkScreen conn={useConn()} native />;
 }
 function ProjectsNav() {
   return <ProjectsScreen conn={useConn()} />;
@@ -116,23 +114,17 @@ function ProjectsNav() {
 function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
   return <ChatV2 id={route.params.id} conn={useConn()} />;
 }
-/** A project's page. It opens with its own "New chat in <project>" row, so it has no second floating New chat button. */
+/** ticket 1904: a project's page is Work for that project. */
 function ProjectScreenNav({ route, navigation }: { route: { params: PhoneParams['project'] }; navigation: { setOptions: (o: NativeStackNavigationOptions) => void } }) {
   const name = useApp((s) => { const p = s.projects.find((x) => x.id === route.params.id); return p ? (p.quick ? GLOSSARY.chats : p.name) : ''; });
   useEffect(() => { navigation.setOptions({ title: name }); }, [navigation, name]);
-  return <ProjectDetail id={route.params.id} conn={useConn()} />;
+  return <WorkScreen conn={useConn()} native projectId={route.params.id} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
   return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;
 }
 function ChangesNav({ route }: { route: { params: PhoneParams['changes'] } }) {
   return <ChangesScreen conn={useConn()} id={route.params.id} summaryId={route.params.summaryId} path={route.params.path} />;
-}
-function ResultsNav() {
-  return <ResultsScreen conn={useConn()} />;
-}
-function ResultNav({ route }: { route: { params: PhoneParams['result'] } }) {
-  return <ResultDetailScreen conn={useConn()} id={route.params.id} />;
 }
 function UsageNav() {
   return <UsageScreen conn={useConn()} />;
@@ -165,7 +157,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
         if (!navigationRef.isReady()) return false;
         const next = paramsOf(route);
         if (next.name === 'root') { navigationRef.navigate('root'); return true; }
-        // Ticket 1899: another chat (or project, result) goes ON TOP, so Back returns to this one. A second tap finds it already there.
+        // Ticket 1899: another chat (or project) goes ON TOP, so Back returns to this one. A second tap finds it already there.
         const current = navigationRef.getCurrentRoute();
         const open = (current?.params as { id?: string } | undefined)?.id;
         const wanted = (next.params as { id?: string } | undefined)?.id;
@@ -208,15 +200,13 @@ export function PhoneNav({ conn }: { conn: Connection }) {
         }}
       >
         <Stack.Navigator initialRouteName="root" screenOptions={screenOptions}>
-          <Stack.Screen name="root" component={RootScreen} options={inboxOptions()} />
+          <Stack.Screen name="root" component={RootScreen} options={workOptions()} />
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal' }} />
           <Stack.Screen name="projects" component={ProjectsNav} options={projectsOptions()} />
-          <Stack.Screen name="project" component={ProjectScreenNav} options={pushedOptions('')} />
+          <Stack.Screen name="project" component={ProjectScreenNav} options={largeOptions('')} />
           {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
-          <Stack.Screen name="results" component={ResultsNav} options={pushedOptions(PHONE_REMOTE.native.copy.results)} />
-          <Stack.Screen name="result" component={ResultNav} options={pushedOptions(PHONE_REMOTE.app.result)} />
           <Stack.Screen name="usage" component={UsageNav} options={pushedOptions(PHONE_USAGE.copy.title)} />
           <Stack.Screen name="settings" component={SettingsNav} options={pushedOptions(PHONE_REMOTE.v2.settings.title)} />
         </Stack.Navigator>

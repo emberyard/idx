@@ -8,7 +8,7 @@ import type { Attention, Message, Permission, Session } from '@idx/protocol/sche
 import { Approval } from '../src/chat/Approval';
 import { BypassConfirmBody } from '../src/chat/BypassConfirm';
 import { ChatV2 } from '../src/screens/ChatV2';
-import { InboxV2, rowAllow } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2, rowAllow } from '../src/screens/Work';
 import { NewChatScreen } from '../src/screens/NewChat';
 import { resetPendingAllows } from '../src/safeAllow';
 import { useApp } from '../src/store';

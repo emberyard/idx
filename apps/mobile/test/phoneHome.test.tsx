@@ -13,7 +13,7 @@ import { SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { InboxV2 } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { afterOpen, SEEN_ON_OPEN } from '../src/attention';
 import { applyLink } from '../src/links';
 import { PhoneNav, navigationRef } from '../src/nav';

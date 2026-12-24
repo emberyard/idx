@@ -1,6 +1,7 @@
 import { requestTier } from '@idx/protocol/approval-tier';
 import { PHONE_V2, type PhoneRiskWord } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
+import { leadOf, reviewRows, workingChats, type HelperLink, type ReviewRow, type WorkingChat } from './review.ts';
 import { inboxOf, needsYou, type CoreState, type Inbox, type NeedsYouFacts, type NeedsYouRow } from './state.ts';
 
 /** IDX-746: pure logic of the phone v2 shell (no React, no platform). */
@@ -87,6 +88,65 @@ export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'project
     else if (anyAge || now - r.session.lastEventAt <= PHONE_V2.doneWindowMs) done.push({ ...r, failed: r.session.status === 'error' });
   }
   return { needsYou: base.needsYou, running, done: done.slice(0, max), doneMore: Math.max(0, done.length - max), putAway: base.putAway };
+}
+
+export interface WorkLists {
+  needs: NeedsYouRow[];
+  review: ReviewRow[];
+  working: WorkingChat[];
+  /** Every other live chat: pinned first, then the newest. */
+  earlier: Session[];
+  putAway: Inbox['putAway'];
+}
+export interface WorkAsk {
+  projectId?: string | undefined;
+  kind?: string | null | undefined;
+  /** Words of a chat's name. A search also finds helper chats. */
+  query?: string | undefined;
+  links?: readonly HelperLink[] | undefined;
+  facts?: NeedsYouFacts | undefined;
+}
+
+/**
+ * ticket 1904: the Work screen's groups. A chat is in exactly one of them; a helper that does not need him is in none (its lead says how many run). Working
+ * stands by when each turn began, so a row keeps its place while its agent works.
+ */
+export function workOf(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, ask: WorkAsk = {}): WorkLists {
+  const links = ask.links ?? [];
+  const query = (ask.query ?? '').trim().toLowerCase();
+  const keep = (x: Session): boolean => (!ask.projectId || x.projectId === ask.projectId) && (!ask.kind || x.kind === ask.kind) && (!query || (x.title ?? '').toLowerCase().includes(query));
+  const all = needsYou(s, ask.facts);
+  const used = new Set(all.map((r) => r.session.id));
+  const take = <R extends { session: Session }>(rows: R[]): R[] => { for (const r of rows) used.add(r.session.id); return rows.filter((r) => keep(r.session)); };
+  const away = new Map(s.snoozes.map((z) => [z.sessionId, z]));
+  const review = take(reviewRows(s, null, links).filter((r) => !used.has(r.session.id)));
+  const began = (x: Session): number => x.turnStartedAt ?? x.createdAt;
+  const working = take(workingChats(s, links).filter((r) => !used.has(r.session.id) && !away.has(r.session.id)))
+    .sort((a, b) => began(b.session) - began(a.session) || a.session.id.localeCompare(b.session.id));
+  const projects = new Map(s.projects.map((p) => [p.id, p]));
+  const helpers = new Set(links.map((l) => l.sessionId));
+  const putAway: WorkLists['putAway'] = [];
+  const earlier: Session[] = [];
+  for (const x of Object.values(s.sessions)) {
+    if (used.has(x.id) || x.archived || x.kind === 'shell' || !keep(x)) continue;
+    const z = away.get(x.id);
+    if (z && x.status !== 'needs_you' && x.status !== 'error') { putAway.push({ session: x, project: projects.get(x.projectId), snooze: z }); continue; }
+    if (projects.get(x.projectId)?.archived) continue;
+    if (!query && (x.status === 'working' || (helpers.has(x.id) && leadOf(x, s.sessions, links)))) continue;
+    earlier.push(x);
+  }
+  putAway.sort((a, b) => (a.snooze.wakeAt ?? Infinity) - (b.snooze.wakeAt ?? Infinity));
+  earlier.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastEventAt - a.lastEventAt || a.id.localeCompare(b.id));
+  return { needs: all.filter((r) => keep(r.session)), review, working, earlier, putAway };
+}
+
+/** The day group of an earlier chat. */
+export function dayOf(at: number, now: number): 'today' | 'yesterday' | 'older' {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  if (at >= day.getTime()) return 'today';
+  day.setDate(day.getDate() - 1);
+  return at >= day.getTime() ? 'yesterday' : 'older';
 }
 
 /**
