@@ -5,7 +5,7 @@ import type {
 } from '@idx/protocol/schemas';
 import { parseColumn } from '../util/tolerant.js';
 import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatSmart as ChatSmartSchema, Part } from '@idx/protocol/schemas';
-import { ACCOUNTS, CHAT_PROCESSES, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, type RestartHeld } from '@idx/protocol/config';
+import { ACCOUNTS, CHAT_PROCESSES, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, TASK_ENDS, type RestartHeld } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { skipLead } from '@idx/protocol/config-chatstd';
 import { plainChatText } from '@idx/protocol/config-chat-links';
@@ -713,6 +713,25 @@ export class SessionStore {
    * IDX-1900: every chat at once runs at each start, so the ids come from the primary-key index first and only task rows are read. For one chat
    * the busy scan already knows which tasks run, when it has read that chat.
    */
+  /**
+   * ticket 1905: the same at a start, for the rows stored since the last start only (every older one was settled then; `sweepOldTasks` looks at those again
+   * later, off the start path). Reading every task row ever stored held each start for a second on a large history.
+   */
+  stopStaleTasksAtStart(reason: string, now: number): Message[] {
+    const top = this.topRow();
+    const saved = Number(this.ledgerGet(TASK_ENDS.settledRowKey) ?? 0);
+    if (!(saved > 0 && saved <= top)) { const all = this.stopStaleTasks(reason, now); this.ledgerSet(TASK_ENDS.settledRowKey, String(top)); return all; }
+    const out = this.stopTasksIn(saved, top, reason, now);
+    this.ledgerSet(TASK_ENDS.settledRowKey, String(top));
+    return out;
+  }
+
+  /** Task rows stored in (from, to] still marked running, stopped; `skip` = chats that run now. */
+  stopTasksIn(from: number, to: number, reason: string, now: number, skip: (sessionId: string) => boolean = () => false): Message[] {
+    const rows = this.db.prepare(`SELECT * FROM messages WHERE rowid > ? AND rowid <= ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' ORDER BY rowid`).all(from, to) as MessageRow[];
+    return rows.map(toMessage).filter((m) => !skip(m.sessionId)).map((m) => this.upsertMessage({ ...m, parts: m.parts.map((p) => (p.type === 'task' && p.status === 'running' ? { ...p, status: 'stopped' as const, endedAt: now, error: reason } : p)) }));
+  }
+
   stopStaleTasks(reason: string, now: number, sessionId?: string): Message[] {
     const known = sessionId !== undefined && this.busyScans.has(sessionId) ? [...this.busyScanOf(sessionId).running] : null;
     const rows = (sessionId === undefined
@@ -935,7 +954,7 @@ export class SessionStore {
     return false;
   }
 
-  private topRow(): number { return Number((this.stmt('SELECT max(rowid) AS r FROM messages').get() as { r: number | null }).r ?? 0); }
+  topRow(): number { return Number((this.stmt('SELECT max(rowid) AS r FROM messages').get() as { r: number | null }).r ?? 0); }
 
   /**
    * IDX-235: the messages that schedule or cancel a job (CronCreate / CronDelete / ScheduleWakeup calls) and the results of those calls,

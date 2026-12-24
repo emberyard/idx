@@ -25,6 +25,14 @@ export const EVENT_FEED = {
   tickMs: 30_000,
   /** The first pass after a start reads this many past local days (a crash-closed span or a late record lands in its own day's file). */
   startLookbackDays: 7,
+  /** ticket 1905: the first pass after a start waits this long; the settings row with the time of the last whole pass, saved this often. */
+  firstPassMs: 6_000,
+  /** The whole window is read in pieces: this much of one chat at a time, this long (ms) before a pause of this long. */
+  collectSliceMs: 15 * 60_000,
+  collectBudgetMs: 12,
+  collectPauseMs: 8,
+  passKey: 'eventFeed.lastPass',
+  passSaveMs: 5 * 60_000,
   /** Every later pass reads today and this many days before it. */
   tickLookbackDays: 1,
   /** Ticket 1851: after the first pass, the tool-call scan (it reads every tool row of every active chat) looks back only this far; a tool call that runs longer is still written by the start-up pass. */
