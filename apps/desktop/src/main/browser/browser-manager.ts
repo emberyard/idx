@@ -445,7 +445,8 @@ export class BrowserManager {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, actBy - Date.now())); });
       try { raw = await Promise.race([view.run(script), late]); } catch { return fail(PANES_DRIVE.copy.noAnswer, { tabId: t.id }); } finally { clearTimeout(timer); }
-      if (raw === null) return fail(req.op === 'read' ? PANES_DRIVE.copy.stillLoading : PANES_DRIVE.copy.tooSlow, { tabId: t.id });
+      // No answer by now is not "nothing happened": a click that opened a dialog cannot return. Only the page's own late answer says so.
+      if (raw === null) return fail(req.op !== 'read' ? PANES_DRIVE.copy.unsure : loaded ? PANES_DRIVE.copy.noAnswer : PANES_DRIVE.copy.stillLoading, { tabId: t.id });
       const parsed = parsePageAnswer(raw);
       const base = this.told(req.id, t);
       if (!parsed.ok) return { ...base, ok: false, error: parsed.error ?? PANES_DRIVE.copy.noAnswer };

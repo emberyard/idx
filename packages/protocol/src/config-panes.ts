@@ -47,6 +47,7 @@ export const PANES_DRIVE = {
     timedOut: 'The browser did not answer in time.',
     stillLoading: 'The page is still loading.',
     tooSlow: 'The page is still loading. Nothing was clicked or typed.',
+    unsure: 'The page did not answer in time. It may have acted. Read the page before trying again.',
   },
 } as const;
 
