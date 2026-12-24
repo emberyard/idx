@@ -127,6 +127,7 @@ export const PHONE_NATIVE = {
     /** Under Start while it cannot be pressed: what is missing, in one line. */
     needsText: 'Write what it should do, then Start.',
     choose: (what: string): string => `Choose the ${what.toLowerCase()}`,
+    account: 'Account',
   },
   usage: {
     /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */

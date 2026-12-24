@@ -293,11 +293,17 @@ export function chatsOf(s: Pick<CoreState, 'sessions'>, projectId: string): Sess
   return Object.values(s.sessions).filter((x) => x.projectId === projectId && listable(x)).sort((a, b) => b.lastEventAt - a.lastEventAt || naturalCompare(a.title, b.title));
 }
 
-/** The account a phone starts a chat with: the CLI's first account that is not billed per token (else its first). Never Antigravity. */
-export function accountFor(profiles: readonly Profile[], kind: string): Profile | undefined {
+/** The accounts of a CLI a phone may start a chat with: those not billed per token (the Mac refuses a billed one), else all of them. */
+export function accountsFor(profiles: readonly Profile[], kind: string): Profile[] {
   // Ticket 1384: never an account whose agent is missing or broken on the Mac (the host marks it).
   const mine = profiles.filter((p) => p.provider === kind && !String(p.kind ?? '').startsWith('antigravity') && p.available !== false);
-  return mine.find((p) => !p.metered) ?? mine[0];
+  const free = mine.filter((p) => !p.metered);
+  return free.length > 0 ? free : mine;
+}
+
+/** The account a phone starts a chat with: the CLI's first account that is not billed per token (else its first). Never Antigravity. */
+export function accountFor(profiles: readonly Profile[], kind: string): Profile | undefined {
+  return accountsFor(profiles, kind)[0];
 }
 
 /**
