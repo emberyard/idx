@@ -8,7 +8,7 @@ import { loadPr, markFixSent, usePrs } from '../ship';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { ActionRow, Button, Chevron, Press, T } from '../kit';
-import { Sheet } from './Sheet';
+import { Sheet } from '../kit';
 import { RpcNote } from './RpcNote';
 
 const C = REVIEW.copy;

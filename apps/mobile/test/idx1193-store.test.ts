@@ -35,7 +35,7 @@ describe('store navigation, home rows, and forgetting a Mac', () => {
     mockSecure.clear();
     setNavDrivers({ go: null, back: null });
     resetData();
-    useApp.setState({ hosts: null, conn: 'connecting', nativeChrome: false });
+    useApp.setState({ hosts: null, conn: 'connecting' });
   });
   afterEach(() => { setNavDrivers({ go: null, back: null }); });
 
@@ -80,7 +80,7 @@ describe('store navigation, home rows, and forgetting a Mac', () => {
 
   it('forgetting the Mac clears the inbox filter and the last-seen stamp, and leaves the phone chrome and the host list for the caller', () => {
     useApp.setState({
-      hosts: [host()], conn: 'offline', nativeChrome: true, inboxQuery: 'crop', offlineSince: 90,
+      hosts: [host()], conn: 'offline', inboxQuery: 'crop', offlineSince: 90,
       projects: [{ id: 'p', name: 'Crop' } as never], route: { name: 'chat', id: 's' }, history: [{ route: { name: 'inbox' }, tab: 'inbox' }],
       homeLoaded: true, labs: [{ id: 'phone.chat-v2', state: 'on', projects: [] }], waiting: { s: { id: 'perm' } as never },
     });
@@ -90,7 +90,6 @@ describe('store navigation, home rows, and forgetting a Mac', () => {
     expect(s.offlineSince).toBeNull();
     expect(s.hosts).toEqual([host()]);
     expect(s.conn).toBe('offline');
-    expect(s.nativeChrome).toBe(true);
     expect(s.projects).toEqual([]);
     expect(s.route).toEqual({ name: 'inbox' });
     expect(s.history).toEqual([]);

@@ -76,13 +76,11 @@ export interface AppState extends CoreState {
   cards: Record<string, ProjectCard>;
   /** ticket 746: what the handshake learned about the Mac (null until it ran). */
   compat: Negotiated | null;
-  /** IDX-1185: the system navigation bar is showing (large title and search). Screens then hide their own large title. */
-  nativeChrome: boolean;
   /** Inbox search text from the system search bar. */
   inboxQuery: string;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, inboxQuery: '' }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.

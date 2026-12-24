@@ -458,9 +458,9 @@ describe('startup check shortcut (IDX-1676)', () => {
     await expect(run(dir)).resolves.toBeUndefined();
     expect(readMarker(dir)?.checkedAt).toBe(NOW - 60_000); // a skipped check does not renew the date
   });
-  it('control: without the proof the same damaged file is caught (no clean stop, a changed time, an old check, no check on record, another schema)', async () => {
+  it('control: without the proof the same damaged file is caught (no clean stop, a changed time, an old check, no check on record, a newer schema)', async () => {
     for (const [name, over] of Object.entries({
-      noClean: { clean: false }, moved: { mtimeShift: 1000 }, old: { checkedAgoMs: DB_SAFETY.startCheckSkipMs + 1 }, never: { checkedAgoMs: null }, other: { schema: schema - 1 },
+      noClean: { clean: false }, moved: { mtimeShift: 1000 }, old: { checkedAgoMs: DB_SAFETY.startCheckSkipMs + 1 }, never: { checkedAgoMs: null }, newer: { schema: schema + 1 },
     })) {
       await expect(run(damagedLookingClean(name, over)), name).rejects.toBeInstanceOf(DbProblemError);
     }

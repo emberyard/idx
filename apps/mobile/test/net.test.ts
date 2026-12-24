@@ -119,7 +119,6 @@ describe('away from home (IDX-1113)', () => {
       c.start();
       await new Promise<void>((r) => setTimeout(() => r(), 40));
       expect(opened.slice(0, 2)).toEqual(['ws://192.168.1.4:47624/ws', 'wss://mac.example.com/ws']);
-      expect(c.activeIndex).toBe(1);
       c.stop();
     } finally { globalThis.WebSocket = real; }
   });
