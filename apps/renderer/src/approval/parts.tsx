@@ -9,7 +9,7 @@ import { Button, Fold, Kbd, Textarea, Tooltip } from '../ui';
 import { agentOfSession } from '../ui/CliMark';
 import { useIdx } from '../store/context';
 import { useStoppedChat } from '../chat/stoppedAsk';
-import { clearTyped, hasTyped, useTypedText } from '../store/typedDrafts';
+import { clearTyped, hasTyped, typedId, useTypedText } from '../store/typedDrafts';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
 import { CHANGED_FILES } from '#config';
@@ -32,6 +32,9 @@ export function KeyHint({ keys, tone = 'default' }: { keys: string; tone?: 'defa
 }
 export const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 
+/** The open note box of one request, if any. */
+export const noteBox = (permissionId: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-reason-box="${typedId.why(permissionId)}"]`);
+
 /** Window keys while this card is the active one. The handler sees each key; typing in a field is ignored. */
 export function useCardKeys(active: boolean, id: string, onKey: (e: KeyboardEvent) => boolean, deps: readonly unknown[]) {
   const ref = useRef(onKey);
@@ -46,6 +49,13 @@ export function useCardKeys(active: boolean, id: string, onKey: (e: KeyboardEven
       // Typing in a field is not an answer; a focused radio / checkbox (after a click on an option) still takes 1/2/3.
       const choice = e.target instanceof HTMLInputElement && (e.target.type === 'radio' || e.target.type === 'checkbox');
       if (e.metaKey || e.ctrlKey || e.altKey || (isEditableTarget(e.target) && !choice)) return;
+      // ticket 1971: a note box that came back has its words but not the keyboard. While it is open no key answers the card (the person
+      // may be typing on into it); Enter and Esc go to the box, where they do what it says.
+      const box = noteBox(id);
+      if (box) {
+        if ((e.key === 'Enter' || e.key === 'Escape') && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) { e.preventDefault(); box.querySelector('textarea')?.focus(); }
+        return;
+      }
       if (ref.current(e)) e.preventDefault();
     };
     window.addEventListener('keydown', h);
@@ -76,7 +86,7 @@ export function ReasonBox({ draftId, label, placeholder, submitLabel, onSubmit, 
     else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   };
   return (
-    <div data-reason-box className="mt-3 flex flex-col gap-2">
+    <div data-reason-box={draftId} className="mt-3 flex flex-col gap-2">
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
       <Textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />

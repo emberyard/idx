@@ -137,7 +137,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     const h = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
       const card = root.current?.querySelector('[data-testid="approval-card"]');
-      if (!card) return;
+      if (!card || card.querySelector('[data-reason-box]')) return; // ticket 1971: no key answers while a note box is open
       const state = card.getAttribute('data-state');
       const risk = card.getAttribute('data-risk-level');
       const commits = e.key === KEYS.deny || (e.key === KEYS.allow && (state === 'confirm' || state === 'undo' || (state === 'idle' && risk === 'safe')));
