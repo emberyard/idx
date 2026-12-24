@@ -22,7 +22,7 @@ export const AnswerProof = memo(function AnswerProof({ sessionId, itemId }: { se
   const { result } = useAnswerResult(sessionId, turn);
   const detail = result?.detail;
   // Only the answer this result was read from.
-  if (!result || !detail || !result.replyId || !itemId.startsWith(result.replyId)) return null;
+  if (!result || !detail || !result.replyId || !itemId.startsWith(`${result.replyId}-`)) return null;
   const { checks, notDone, question } = detail;
   const unproven = detail.unproven ?? [];
   const files = result.files.count > 0 ? result.files : null;
