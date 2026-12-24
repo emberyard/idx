@@ -213,8 +213,8 @@ export class TimeLedger {
     const db = this.d.db;
     const hb = (db.prepare('SELECT heartbeat_ts AS h FROM time_state WHERE id = 1').get() as { h: number | null } | undefined)?.h ?? null;
     const closed = db.prepare('UPDATE time_spans SET end_ts = MAX(start_ts, COALESCE(hb_ts, start_ts)), closed_by_restart = 1 WHERE end_ts IS NULL').run().changes;
-    const lastEnd = (db.prepare('SELECT MAX(end_ts) AS e FROM time_spans').get() as { e: number | null }).e;
-    const lastAlive = hb ?? lastEnd;
+    // ticket 1905: the newest span is looked for (it reads them all) only when there is no heartbeat.
+    const lastAlive = hb ?? (db.prepare('SELECT MAX(end_ts) AS e FROM time_spans').get() as { e: number | null }).e;
     if (closed > 0) this.d.log(`time ledger: closed ${closed} span(s) left open by the last run at their last heartbeat`);
     if (lastAlive !== null && now - lastAlive >= TIME_LEDGER.closedGapMinMs) this.insert({ id: randomUUID(), kind: 'gap', start: lastAlive, basis: 'exact', cause: 'closed' }, now);
   }

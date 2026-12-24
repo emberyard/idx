@@ -8,7 +8,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Permission, Project, Session } from '@idx/protocol/schemas';
 import { useOpenWaiting } from '../src/App';
-import { InboxV2 } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { ResultsScreen } from '../src/screens/Results';
 import { copyText } from '../src/screens/ChatParts';
 import { pendingAllows, resetArmedActions, resetPendingAllows, useArmedAction } from '../src/safeAllow';

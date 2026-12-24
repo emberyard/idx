@@ -1445,7 +1445,10 @@ export class SessionService {
   /** IDX-1899: a turn just failed. Wait and carry on only for a busy service or a dropped network, with nothing of the person's waiting. */
   private notePassingError(id: string, stopKind: string | undefined, hadQueued: boolean): void {
     const s = this.store.getSession(id);
-    if (!s || s.status !== 'error' || s.kind === 'shell' || s.handoff || hadQueued || this.atPlanLimit(id)) return;
+    if (!s || s.status !== 'error') return;
+    // ticket 1906: only the kind is kept, so the time chats stand still can be told by cause.
+    this.deps.incident?.('turn-stopped', stopKind === 'refusal' ? 'stop.refusal' : this.atPlanLimit(id) ? 'stop.limit' : `stop.${failureClassOf({ message: s.lastError })}`, { sessionId: id, projectId: s.projectId });
+    if (s.kind === 'shell' || s.handoff || hadQueued || this.atPlanLimit(id)) return;
     if (this.deps.settings?.get().retryPassingErrors === false || !s.lastError || !isPassingError(s.lastError, stopKind, this.deps.now())) return;
     this.passing.failed(id, s.lastError);
   }
@@ -4071,7 +4074,7 @@ export class SessionService {
       }
     }
     // IDX-62: tasks (subagents, background shells) died with the previous host's CLIs.
-    for (const m of this.store.stopStaleTasks(AGENT_RUNS.restartReason, this.deps.now())) {
+    for (const m of this.store.stopStaleTasksAtStart(AGENT_RUNS.restartReason, this.deps.now())) {
       if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
     }
     // IDX-357: a `!` command that was still running when the host went away did not finish.
@@ -4079,6 +4082,22 @@ export class SessionService {
     // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
     this.jobs.adopt(this.store.runningJobMessages());
     return ids;
+  }
+
+  /** ticket 1905: the rows older than the last start, looked at again in slices once the app is up (an old row can have been marked running again). A chat that runs now is left alone. */
+  sweepOldTasks(): void {
+    let high = this.store.topRow();
+    const started = this.deps.now();
+    const step = (): void => {
+      if (high <= 0) return;
+      const from = Math.max(0, high - TASK_ENDS.sweepRows);
+      try {
+        for (const m of this.store.stopTasksIn(from, high, AGENT_RUNS.restartReason, started, (id) => this.live.has(id))) this.emit(m.sessionId, { type: 'message', message: m });
+      } catch (err) { this.deps.log('old task rows were not looked at', err); return; }
+      high = from;
+      setTimeout(step, TASK_ENDS.sweepPauseMs).unref?.();
+    };
+    step();
   }
 
   /** IDX-1866: once per data folder, rows copied by older forks that still say Running are settled. Run off the start path. */

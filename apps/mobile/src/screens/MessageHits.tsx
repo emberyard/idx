@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
+import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Press, T } from '../kit';
+import { ago } from '../ui';
+import { Row, T } from '../kit';
 
 const W = PHONE_V2.copy.search;
 /** Fewest typed letters before the Mac is asked (the same line the hint says). */
 const MIN_CHARS = 2;
+/** Lines of the text that matched. */
+const SNIPPET_LINES = 3;
 
 /** Hits worth a row: a chat message of an IDX chat (not memory, output files, past or outside chats), one per chat, newest first as the Mac sent them. */
 export function chatHits(hits: readonly SessionSearchHit[]): SessionSearchHit[] {
@@ -43,20 +47,18 @@ export function MessageHits({ conn, query }: { conn?: Connection | undefined; qu
   const note = !done ? W.searching : !done.ok ? W.failed : done.index === 'off' ? W.indexOff : done.index === 'building' ? W.indexBuilding : null;
   return (
     <View style={st.wrap} testID="message-hits">
-      {rows.length > 0 ? <T style={[TYPE.meta, { color: c['ink-2'] }]} accessibilityRole="header">{W.messagesCount(rows.length)}</T> : null}
+      {rows.length > 0 ? <T style={[TYPE.section, st.head, { color: c['ink-2'] }]} accessibilityRole="header">{W.messagesCount(rows.length)}</T> : null}
       {rows.map((h) => (
-        <Press key={h.sessionId} onPress={() => go({ name: 'chat', id: h.sessionId })} testID={`hit-${h.sessionId}`} style={[st.row, { backgroundColor: c.card }]}>
-          <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={1}>{sessions[h.sessionId]?.title || h.title || ''}</T>
-          <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={2}>{h.snippet}</T>
-        </Press>
+        <Row key={h.sessionId} onPress={() => go({ name: 'chat', id: h.sessionId })} testID={`hit-${h.sessionId}`} kind={sessions[h.sessionId]!.kind} title={sessions[h.sessionId]!.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={h.snippet} detailMark={q} detailLines={SNIPPET_LINES} />
       ))}
-      {note ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
-      {done?.ok && rows.length === 0 && !note ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
+      {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
+      {done?.ok && rows.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  wrap: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, gap: SPACE.sm },
-  row: { borderRadius: SPACE.md, padding: SPACE.md, gap: SPACE.xs },
+  wrap: { paddingTop: SPACE.md },
+  head: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
+  note: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
 });

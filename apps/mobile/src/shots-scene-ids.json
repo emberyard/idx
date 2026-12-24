@@ -56,6 +56,17 @@
  "chat-voice-holding",
  "chat-voice-working",
  "chat-voice-error",
+ "answer-low",
+ "answer-high",
+ "answer-high-long",
+ "answer-question",
+ "answer-plan",
+ "answer-error",
+ "answer-changed",
+ "answer-elsewhere",
+ "new-words",
+ "new-starting",
+ "new-recording",
  "home",
  "home-quiet",
  "chat-voice-wrote",
@@ -66,5 +77,8 @@
  "chat-asks-keyboard",
  "chat-changes",
  "chat-changes-picked",
- "chat-changes-many"
+ "chat-changes-many",
+ "work-review",
+ "work-many",
+ "work-calm"
 ]

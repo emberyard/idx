@@ -102,27 +102,3 @@ function GeminiShellKey({ account }: { account: Pick<Profile, 'kind' | 'provider
     </p>
   );
 }
-
-/** "What this account can do": billing, usage, and each feature (greyed with its reason when it does not apply). Closed by default. */
-export function CapabilityFold({ account }: { account: Pick<Profile, 'kind' | 'provider' | 'label'> }) {
-  const [open, setOpen] = useState(false);
-  const caps = capabilitiesOf(account);
-  return (
-    <div data-testid="capability-fold" className="flex flex-col gap-1 text-xs">
-      <TextLink aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="my-0 inline-flex h-control-xs items-center self-start py-0" onClick={() => setOpen((v) => !v)}>
-        {CAPABILITY_COPY.heading}
-      </TextLink>
-      {open ? (
-        <ul className="flex flex-col gap-0.5">
-          <li className="text-muted-foreground">{CAPABILITY_COPY.billing[caps.billing]}</li>
-          {capabilityViews(account).map((v) => (
-            <li key={v.id} data-capability={v.id} data-state={v.cell.state} aria-disabled={!v.enabled} className={v.enabled ? 'text-foreground' : 'text-muted-foreground'}>
-              <span title={v.hint}>{v.label}</span>
-              {v.note ? <span className="text-muted-foreground"> · {v.note}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}

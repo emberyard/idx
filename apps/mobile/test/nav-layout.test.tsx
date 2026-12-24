@@ -11,7 +11,7 @@ import { CliMark } from '../src/ui';
 import { Sheet } from '../src/chat/Sheet';
 import { PairScreen } from '../src/screens/Pair';
 import { SettingsScreen } from '../src/screens/Settings';
-import { InboxV2 } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { back, go, useApp } from '../src/store';
 import { PALETTES, setThemeChoice, themeChoice } from '../src/theme';
 

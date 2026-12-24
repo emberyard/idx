@@ -6,6 +6,7 @@ import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
+import { useHostUi } from '../host/hostSession';
 import { HostChip } from './HostsDialog';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
@@ -85,6 +86,8 @@ export function TopBar() {
   const crumb = useIdx(crumbProjectOf);
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
+  const frontProject = useIdx((s) => s.activeProjectId !== null);
+  const remote = useHostUi((s) => s.remote);
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   // The panel buttons belong to a chat: a new chat (no chat yet) shows none, unless a panel is already open there (so it can be closed the same way).
   const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat' && (selectActiveSessionId(s) !== null || selectPanelOpen(s)));
@@ -110,15 +113,18 @@ export function TopBar() {
   useEffect(() => { setScrolled(false); }, [view, focusedId]);
 
   const buildEntries = (): MenuEntry[] => [
-    { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
+    // ticket 1899: Search and the projects are rows of the sidebar; this menu has them only while it is not on screen (its icon rail has the projects).
+    ...(sidebarShown ? [] : [{ kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) } satisfies MenuEntry]),
     // ticket 1207: with a project in front, the ⋯ menu also starts a Claude chat in a terminal (the Start card, the same as ⌥⌘T).
     ...(store.getState().activeProjectId !== null ? [{ kind: 'item', id: 'app-new-terminal-chat', label: TOP_BAR.copy.newTerminalChat, icon: SquareTerminal, keys: keysFor('claude.terminal'), onSelect: () => void actions.newTerminalChat() } satisfies MenuEntry] : []),
-    { kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') },
+    ...(sidebarHere ? [] : [{ kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') } satisfies MenuEntry]),
     ...(projectCount > 1 || tilesOn ? [{ kind: 'item', id: 'app-tiles', label: tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle, icon: LayoutGrid,
       onSelect: () => void (tilesOn ? (focusedId ? actions.openProject(focusedId) : store.setState({ view: 'chat' })) : store.setState({ view: 'tiles' })) } satisfies MenuEntry] : []),
     ...(windowEntries ? [{ kind: 'separator', id: 'app-sep-window' } satisfies MenuEntry, ...windowEntries()] : []),
     ...(awake ? [{ kind: 'separator', id: 'app-sep-awake' } satisfies MenuEntry, { kind: 'item', id: 'app-keep-awake', label: 'Keeping this Mac awake', description: awake.why, icon: Coffee, disabled: true, onSelect: () => undefined } satisfies MenuEntry] : []),
   ];
+  // A menu with nothing in it is not drawn.
+  const hasMenu = !sidebarShown || frontProject || projectCount > 1 || tilesOn || windowEntries !== null || awake !== null;
   return (
     <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
       style={{ paddingLeft: headerInset }}
@@ -158,9 +164,10 @@ export function TopBar() {
         <span ref={useHeaderSlot.getState().setTrailEl} data-testid="topbar-trail" className="flex shrink-0 items-center gap-2 empty:hidden" />
         {chatView && !groupsOn ? <PanelToggles /> : null}
         {/* ticket 1570: in a chat the machine it runs on is a row of the panel group's More menu; a page keeps its own chip. */}
-        {chatView && !groupsOn ? null : <HostChip compact={compact} />}
+        {/* ticket 1899: "This Mac" says nothing while everything runs on it; the chip names another machine. The chat's ⋯ menu and the command search open the list. */}
+        {remote && !(chatView && !groupsOn) ? <HostChip compact={compact} /> : null}
         <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
-      {claimed ? null : (
+      {claimed || !hasMenu ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
           trigger={(p) => (

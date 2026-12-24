@@ -85,12 +85,14 @@ const linkOk = (v: unknown): boolean => {
 };
 
 async function readList(key: string): Promise<PairedHost[]> {
-  let raw: string | null = null;
   try {
-    raw = await SecureStore.getItemAsync(key, KEYCHAIN_OPTIONS);
+    return parsed(await SecureStore.getItemAsync(key, KEYCHAIN_OPTIONS));
   } catch {
     return [];
   }
+}
+
+function parsed(raw: string | null): PairedHost[] {
   if (!raw) return [];
   try {
     const v = JSON.parse(raw) as unknown;
@@ -110,8 +112,24 @@ async function writeList(key: string, hosts: readonly PairedHost[]): Promise<voi
  * pairings are kept under their own Keychain key, read only by a binary with the native parts (an older build never sees them).
  */
 export async function loadHosts(): Promise<PairedHost[]> {
-  const sealed = sealable() ? (await readList(SEALED_KEY)).filter(isSealed) : [];
-  const plain = (await readList(KEY)).filter((h) => !isSealed(h) && !sealed.some((s) => s.origin === h.origin));
+  return joined(sealable() ? await readList(SEALED_KEY) : [], await readList(KEY));
+}
+
+/**
+ * ticket 1904: the same list, read at once, so the first frame is the person's own list and not an empty screen. Null = the Keychain cannot
+ * be read now (the phone is locked): the caller then reads it the other way (`loadHosts`), and nothing is taken for "not paired".
+ */
+export function hostsNow(): PairedHost[] | null {
+  try {
+    return joined(sealable() ? parsed(SecureStore.getItem(SEALED_KEY, KEYCHAIN_OPTIONS)) : [], parsed(SecureStore.getItem(KEY, KEYCHAIN_OPTIONS)));
+  } catch {
+    return null;
+  }
+}
+
+function joined(sealedList: readonly PairedHost[], plainList: readonly PairedHost[]): PairedHost[] {
+  const sealed = sealedList.filter(isSealed);
+  const plain = plainList.filter((h) => !isSealed(h) && !sealed.some((s) => s.origin === h.origin));
   // IDX-1356: one entry per Mac identity. Two lists written by different builds can both hold the same Mac: the latest pairing is shown.
   const all = [...sealed, ...plain];
   return all.filter((h, i) => !all.some((o, j) => j !== i && sameMac(o, h) && (o.pairedAt > h.pairedAt || (o.pairedAt === h.pairedAt && j < i))))

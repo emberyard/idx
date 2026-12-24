@@ -72,6 +72,8 @@ export function WorkNeeds() {
   const [answering, setAnswering] = useState<string | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const peek = usePeek();
+  const retryAt = useIdx((s) => s.retryAt);
   const entry = answering !== null && answering !== front ? list.find((e) => e.sessionId === answering) : undefined;
   const close = (): void => {
     if (answering !== null && view !== 'home') useAnswered.getState().clear(answering);
@@ -89,9 +91,10 @@ export function WorkNeeds() {
           const name = sessionLabel(e.session);
           const where = place(projects[e.projectId]);
           const kind = needsKind(e.waiting, fetched);
-          const ask = needsAsk(e.waiting, kind, e.waiting.attention?.summary ?? e.session.lastError ?? null).replace(/\s+/g, ' ');
+          // ticket 1899: the host carries on by itself after a passing error; the row says so instead of the error.
+          const ask = retryAt[e.sessionId] !== undefined ? C.carryingOn : needsAsk(e.waiting, kind, e.waiting.attention?.summary ?? e.session.lastError ?? null).replace(/\s+/g, ' ');
           return (
-            <li key={e.sessionId} data-work-row={e.sessionId} className="relative">
+            <li key={e.sessionId} data-work-row={e.sessionId} className="relative" {...(kind === 'error' && e.sessionId !== front ? peek.row({ sessionId: e.sessionId, projectId: e.projectId, kind: 'failed', startedAt: e.since }) : {})}>
               <PeekAnchor />
               <Row variant="list" size="lg" selected={e.sessionId === front} title={name} titleFull={[name, where, ask].filter(Boolean).join(' \u00b7 ')} description={ask || where}
                 onClick={(ev: MouseEvent<HTMLElement>) => { if (inline(e)) { anchor.current = ev.currentTarget.closest('li')?.querySelector<HTMLElement>('[data-peek-anchor]') ?? ev.currentTarget; setAnswering(e.sessionId); } else go(e); }}
@@ -104,12 +107,23 @@ export function WorkNeeds() {
           );
         })}
       </Group>
+      <Peek peek={peek} />
       <Popover open={entry !== undefined} onOpenChange={(o) => { if (!o) close(); }} anchorRef={anchor} label={entry ? N.answerPanel(sessionLabel(entry.session)) : N.label} initialFocusRef={body} className="w-96">
         <div ref={body} tabIndex={-1} data-testid="next-up-answer" className="p-1 outline-none">
           {entry ? <AnswerCard entry={entry} kind={needsKind(entry.waiting, fetched)} onOpen={() => { close(); go(entry); }} /> : null}
         </div>
       </Popover>
     </div>
+  );
+}
+
+/** The right end of a row: the project where the sidebar is wide enough for the title to keep its room, then the time. */
+function End({ where, time }: { where: string; time: ReactNode }) {
+  return (
+    <span className="inline-flex min-w-0 items-center justify-end gap-1.5">
+      {where ? <span data-work-where className="hidden max-w-32 truncate type-caption text-sidebar-subtle-foreground @xs:inline">{where}</span> : null}
+      <RowEnd dropEmptyR2 r1={time} />
+    </span>
   );
 }
 
@@ -139,7 +153,7 @@ function ReviewGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
             <PeekAnchor />
             <Row variant="list" size="md" selected={r.session.id === front} title={name} titleFull={[name, where].filter(Boolean).join(' \u00b7 ')} onClick={() => actions.reviewOpen(r.projectId, r.session.id)}
               controlProps={{ className: rowClass, 'data-roving': 'chat', 'aria-label': C.openReview(name) }}
-              leading={<AgentSlot session={r.session} />} meta={<RowEnd dropEmptyR2 r1={<RestAge at={r.at} now={now} />} />} />
+              leading={<AgentSlot session={r.session} />} meta={<End where={where} time={<RestAge at={r.at} now={now} />} />} />
           </li>
         );
       })}
@@ -159,7 +173,10 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const front = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const now = useNow(RENDERER.ageTickMs);
   const nest = useNestRev();
+  const review = useReviewRows();
   const rows = useMemo(() => {
+    // A chat stands in one group: a finished answer nobody has looked at is To review, even while programs it started still run.
+    const finished = new Set(review.map((r) => r.session.id));
     const waiting = new Set(needs.map((e) => e.sessionId));
     const out = new Map<string, { session: Session; startedAt: number; helpers: number }>();
     for (const r of workingRows({ sessions, projects, pendingArchive, waiting, agents })) {
@@ -169,9 +186,9 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
       const helpers = (had?.helpers ?? 0) + (lead ? 1 : r.agents.length);
       out.set(session.id, { session, startedAt: had && lead ? had.startedAt : lead ? r.startedAt : Math.min(r.startedAt, had?.startedAt ?? Infinity), helpers });
     }
-    return [...out.values()].filter((r) => !waiting.has(r.session.id));
+    return [...out.values()].filter((r) => !waiting.has(r.session.id) && !finished.has(r.session.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `nest`: which chats are workers is module state (nest.ts)
-  }, [needs, sessions, projects, pendingArchive, agents, nest]);
+  }, [needs, sessions, projects, pendingArchive, agents, nest, review]);
   return (
     <Group id="working" label={C.working} count={rows.length} cap={W.rows.working}>
       {(shown) => rows.slice(0, shown).map((r) => {
@@ -184,7 +201,7 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
             <Row variant="list" size="md" selected={r.session.id === front} title={name} titleFull={[name, where, step].filter(Boolean).join(' \u00b7 ')}
               onClick={() => { if (front !== r.session.id) hintSwitch('chat'); void actions.openChat(r.session.projectId, r.session.id); }}
               controlProps={{ className: rowClass, 'data-roving': 'chat', 'aria-label': [name, where, C.working, step].filter(Boolean).join(', ') }}
-              leading={<RowMark kind="running" label={C.working} />} meta={<RowEnd dropEmptyR2 r1={<RestAge at={r.startedAt} now={now} />} />} />
+              leading={<RowMark kind="running" label={C.working} />} meta={<End where={where} time={<RestAge at={r.startedAt} now={now} />} />} />
           </li>
         );
       })}

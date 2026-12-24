@@ -20,7 +20,7 @@ import { GROK_SPEC, GrokClaudeSetupRow } from '../GrokCliPath';
 import { KIMI_SPEC } from '../KimiSettings';
 import { OPENCODE_SPEC, OpenCodeCustomForm } from '../OpenCodeSettings';
 import { PickerScopeSettings } from '../PickerScopeSettings';
-import { AgentSwitches } from '../AgentSwitches';
+import { AgentSwitchesProvider } from '../AgentSwitches';
 import { PlacedLabs } from '../LabsSettings';
 import { AdvancedFold, type Choice, Section, Sections, SelectRow, SwitchRow, useHostSettings } from '../row';
 import { advancedCount } from './count';
@@ -132,7 +132,6 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
     <Sections>
       <AccountsIntro />
       <Section name="New chats" heading={false}><SelectRow k="newChatCli" options={CLIS} more={NEW_CHAT_CLI.hint} /></Section>
-      <AgentSwitches />
       <div className="flex flex-col gap-4">
         {present.map((c) => <div key={c.id}>{c.node}</div>)}
         {added.map((agent) => <AddedAgentCard key={agent.id} agent={agent} onChanged={onChanged} />)}
@@ -176,7 +175,7 @@ export function Accounts() {
     <AccountsController>
       <CliRefreshContext.Provider value={nonce}>
         <HeadActions onDetected={() => setNonce((n) => n + 1)} onAdded={() => setNonce((n) => n + 1)} />
-        <Body tick={nonce} onChanged={() => setNonce((n) => n + 1)} />
+        <AgentSwitchesProvider><Body tick={nonce} onChanged={() => setNonce((n) => n + 1)} /></AgentSwitchesProvider>
       </CliRefreshContext.Provider>
     </AccountsController>
   );
