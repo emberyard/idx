@@ -13,6 +13,7 @@ import { s } from '../ui';
 import { Bubble, Button, EnterFade, Press, T, TextButton, WorkLine } from '../kit';
 import { Prose, copyText } from '../screens/ChatParts';
 import { ThreadPicture } from './ThreadPicture';
+import { standsIn } from './attach';
 import { ToolCard } from './ToolCard';
 
 const C = PHONE_CHAT_V2.copy;
@@ -49,7 +50,7 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
 
 type UserItem = Extract<ThreadItem, { kind: 'user' }>;
 /** What the buttons under a paused message do. One object that never changes, so a row is not drawn again because of it. */
-export interface PausedActions { resume: (keys: readonly string[]) => void; edit: (item: UserItem) => void; remove: (key: string) => void }
+export interface PausedActions { resume: (keys: readonly string[]) => void; edit?: ((item: UserItem) => void) | undefined; remove: (key: string) => void }
 export const PausedCtx = createContext<{ on: PausedActions; off: boolean; keys: readonly string[]; /** The Mac sends a paused message's pictures itself. */ pictures: boolean } | null>(null);
 
 /**
@@ -137,7 +138,7 @@ function PausedRow({ item }: { item: UserItem }) {
       <View style={st.actions}>
         {pictures && !ctx?.pictures ? null : <TextButton inline label={P.resume} disabled={off} onPress={() => ctx?.on.resume([item.key])} testID={`paused-resume-${item.key}`} />}
         {(!pictures || ctx?.pictures) && keys.length > 1 && keys.at(-1) === item.key ? <TextButton inline label={P.resumeAll} disabled={off} onPress={() => ctx?.on.resume(keys)} testID="paused-resume-all" /> : null}
-        {pictures ? null : <TextButton inline label={P.edit} disabled={off} onPress={() => ctx?.on.edit(item)} testID={`paused-edit-${item.key}`} />}
+        {pictures || !ctx?.on.edit ? null : <TextButton inline label={P.edit} disabled={off} onPress={() => ctx.on.edit?.(item)} testID={`paused-edit-${item.key}`} />}
         <TextButton inline label={P.remove} disabled={off} onPress={() => ctx?.on.remove(item.key)} testID={`paused-remove-${item.key}`} />
       </View>
     </View>
@@ -145,7 +146,7 @@ function PausedRow({ item }: { item: UserItem }) {
 }
 
 /** Messages the Mac holds until the agent reads them: the words, and Send now, Stop and send, Edit and Remove under each. */
-export function QueuedRows({ items, kind, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; /** The chat's agent. */ kind: string | undefined; off: boolean; /** While it works: this one goes in at once, or stops what runs and goes in. */ onNow?: ((item: UserItem, delivery: SendDelivery) => void) | undefined; onEdit: (item: UserItem) => void; onRemove: (key: string) => void }) {
+export function QueuedRows({ items, kind, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; /** The chat's agent. */ kind: string | undefined; off: boolean; /** While it works: this one goes in at once, or stops what runs and goes in. */ onNow?: ((item: UserItem, delivery: SendDelivery) => void) | undefined; /** Absent: there is no box to edit in. */ onEdit?: ((item: UserItem) => void) | undefined; onRemove: (key: string) => void }) {
   const { c } = useTheme();
   if (items.length === 0) return null;
   return (
@@ -164,7 +165,7 @@ export function QueuedRows({ items, kind, off, onNow, onEdit, onRemove }: { item
                     <TextButton inline label={PHONE_WORK.copy.send.stop} disabled={off} onPress={() => onNow(item, 'redirect')} testID={`queue-stop-${item.key}`} />
                   </>
                 ) : null}
-                {item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
+                {!onEdit || item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
                 <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
               </>
             ) : null}
@@ -184,6 +185,8 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
   const { c } = useTheme();
   const slow = useLater(m.state === 'sending' || m.state === 'queued', PHONE_CHAT.sendingAfterMs);
   const ours = m.triedAt === undefined && m.takenAt === undefined;
+  // "Send now" on a message that still waits on the Mac: editing this copy would have it read twice.
+  const edit = standsIn(m) ? undefined : onEdit;
   return (
     <View style={[st.turn, st.user]} testID="outgoing">
       {m.pictures.length > 0 ? (
@@ -195,7 +198,7 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
           <View style={st.actions}>
             <T style={[TYPE.meta, { color: c['danger-text'] }]}>{W.notSent}</T>
             <TextButton inline label={m.held ? PHONE_CONNECTION.sending.copy.send : W.retry} onPress={() => onRetry(m.clientId)} testID="outgoing-retry" />
-            {onEdit ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
+            {edit ? <TextButton inline label={W.edit} onPress={() => edit(m.clientId)} testID="outgoing-edit" /> : null}
             <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" />
           </View>
           {m.error ? <T style={[TYPE.meta, st.reason, { color: c['ink-2'] }]} testID="outgoing-reason">{rpcReason(m.error).text}</T> : null}
@@ -204,7 +207,7 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
         : slow ? (
           <View style={st.actions} testID="outgoing-waiting">
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{W.waiting}</T>
-            {ours && onEdit ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
+            {ours && edit ? <TextButton inline label={W.edit} onPress={() => edit(m.clientId)} testID="outgoing-edit" /> : null}
             <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" />
             {ours ? null : <T style={[TYPE.meta, st.reason, { color: c['ink-3'] }]}>{PHONE_CONNECTION.sending.copy.mayBeOnMac}</T>}
           </View>

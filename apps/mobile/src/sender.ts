@@ -161,7 +161,7 @@ export function sendMessage(chatId: string, input: { text: string; pictures?: re
   // Ticket 1970: a draft's picture is deleted when the box is emptied, so a message that could not copy it is not taken.
   if (pictures.some((p) => p.uri.includes('/draft-pictures/'))) {
     for (const p of pictures) if (p.uri.startsWith(`${PICTURES}/`)) dropKept(p.uri);
-    return { ok: false, reason: 'notKept', message: PHONE_CONNECTION.sending.copy.notKept };
+    return { ok: false, reason: 'notKept', message: PHONE_CONNECTION.sending.copy.pictureNotKept };
   }
   const r = queue.add(chatId, { text: input.text, pictures, delivery: input.delivery, replaces: input.replaces, once: input.once });
   // Copies no waiting message holds: refused, or it was already on its way.
