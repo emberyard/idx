@@ -1580,7 +1580,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     jobs: () => sessions.jobs.snapshot(),
     agents: () => chatAgents.current(),
     workers: (limit) => (orchestrationRef ? orchestrationRef.runningChildren(limit) : []),
-    tokens: (ids) => readTokens(db, ids),
+    tokens: (ids, helperChats) => readTokens(db, ids, helperChats),
     alive: (pid) => { try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; } },
     resources: (pids) => readPidResources(pids),
     stopChat: (id) => sessions.release(id, { force: true }),
