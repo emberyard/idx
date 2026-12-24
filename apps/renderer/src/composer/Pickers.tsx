@@ -90,9 +90,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const starAgent: string = account ? kindInfo(account).agent : provider;
   const pinned = usePrefs((p) => p.starredModels[starAgent]) ?? NO_STARS;
   const recentExtra = usePrefs((p) => p.recentModelIds);
-  const sessions = useIdx((s) => s.sessions);
-  const messages = useIdx((s) => s.messages);
-  const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
+  // ticket 1975: read once, not on every streamed word of any chat.
+  const stats = useMemo(() => tallyModelUse(store.getState().sessions, store.getState().messages, projectId), [store, projectId]);
   const pin = (id: string) => toggleStar(starAgent, id);
   const remember = (id: string) => {
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);

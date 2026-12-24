@@ -1,4 +1,5 @@
 import { DETAILS, CHECKLIST, FILE_OPEN } from '#config';
+import { useMessageFacts } from '../chat/useMessageFacts';
 import { Code, Copy, Download, Eye } from 'lucide-react';
 import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChecklistItemRow } from '../chat/ChatStatus';
@@ -17,7 +18,6 @@ import { useEditor } from '../lib/editor';
 import { plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, Meter, StatusGlyph } from '../ui';
 import { agentTickMs } from './agentFacts';
 import { OpenChip } from './OpenChip';
@@ -157,7 +157,7 @@ export function PlanView({ call, live }: { call: ToolCall; live: boolean }) {
 
 /** ticket 262: the agent's checklist for the whole chat, live (the same list as the header's To-do chip). */
 export function TodosView({ chat }: { chat: string }) {
-  const messages = useIdx((s) => s.messages[chat] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(chat);
   const list = useMemo(() => chatChecklist(messages), [messages]);
   if (list.items.length === 0) return <div data-testid="todos-view" className="p-3"><p className="text-xs text-muted-foreground">{DETAILS.copy.todos.empty}</p></div>;
   const pct = Math.round((list.done / list.items.length) * 100);

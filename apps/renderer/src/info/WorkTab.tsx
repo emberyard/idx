@@ -1,4 +1,5 @@
 import { AGENT_RUNS, BACKGROUND_WORK, CHAT_INFO } from '#config';
+import { useMessageFacts } from '../chat/useMessageFacts';
 import { LEAD } from '@idx/protocol/config-lead';
 import { Bot, Ellipsis } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -20,7 +21,6 @@ import { copyText } from '../lib/clipboard';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, DropdownMenu, IconButton, type MenuEntry, StopConfirm, Truncate, useStopConfirm } from '../ui';
 import { RowDetail } from './RowDetail';
 import { Note, useCapped } from './shared';
@@ -100,7 +100,7 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   const toggleOpen = (key: string) => useWorkOpen.getState().set(sessionId, openKey === key ? null : key);
   const follow = useAgentsView(sessionId).follow;
   const stopAll = useStopConfirm();
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const procs = useChatAgents(sessionId);
   const dismissed = useDismissedJobs((s) => s.ids);
   const model = useMemo(() => workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages)), [messages, procs]);
