@@ -54,7 +54,7 @@ import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
 import { JobsChip } from './JobsChip';
 import { LinkedChatsChip } from './LinkedChats';
-import { lastSummaryId } from './MeasuredChip';
+import { lastSummaryId, readMeasured } from './MeasuredChip';
 import { startFreshWithNotes } from './RecapCard';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { limitTextTone } from '../ui';
@@ -325,12 +325,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
   const awake = useKeepAwake();
   // ticket 1900: once per finished turn (the newest turn summary), like the Worked chip. Every row used to ask, and each answer reads the whole chat.
-  const measuredKey = useIdx((st) => (sessionId ? `${sessionId}:${lastSummaryId(st.messages[sessionId])}` : ''));
+  const measuredKey = useIdx((st) => (sessionId ? lastSummaryId(st.messages[sessionId]) : ''));
   const sync = useResync('header-measured');
   useEffect(() => {
     if (!sessionId) { setMeasuredRow(null); return; }
     let live = true;
-    client.call('session.measured', { sessionId }).then((m) => {
+    readMeasured(client, sessionId, measuredKey).then((m) => {
       if (!live) return;
       if (!m || m.turns === 0) { setMeasuredRow(null); return; }
       setMeasuredRow({ label: chatClockLabel(m.ms, false), title: measuredTitle(m, undefined, { metered }) });
