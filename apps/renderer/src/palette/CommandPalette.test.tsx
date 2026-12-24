@@ -30,7 +30,7 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Write launch post');
   expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Recent chats', 'Projects', 'Commands']);
   await user.type(input, 'launch post');
-  expect(screen.getAllByRole('option')).toHaveLength(1);
+  expect(screen.getAllByRole('option')).toHaveLength(2); // the chat, then All results
   await user.keyboard('{Enter}');
   expect(store.getState().activeSessionByProject.p2).toBe('s1');
   expect(client.calls.some((c) => c.method === 'project.open')).toBe(true);
@@ -331,8 +331,14 @@ it('is a fixed comfortable width from the token, with the project as a suffix in
   expect(row.querySelector('[data-palette-agent]')!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(row.lastElementChild).toBe(row.querySelector('[data-option-meta]'));
 });
-it('lists Needs you only when something needs you; the count is for screen readers only', () => {
-  renderWithIdx(<CommandPalette />, { state });
+it('ticket 1941: no Needs you group; a typed search ends with All results, which opens All chats on the same words', async () => {
+  const { user, store } = renderWithIdx(<CommandPalette />, { state });
   expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
+  expect(screen.queryByRole('option', { name: 'All results' })).toBeNull();
   expect(screen.getByTestId('palette-count')).toHaveClass('sr-only');
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), Object.values(state.sessions!)[0]!.title);
+  const all = screen.getByRole('option', { name: 'All results' });
+  expect(screen.getAllByRole('option').at(-1)).toBe(all);
+  await user.click(all);
+  expect(store.getState()).toMatchObject({ view: 'chats', chatsStartQuery: Object.values(state.sessions!)[0]!.title, paletteOpen: false });
 });

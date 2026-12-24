@@ -1,15 +1,11 @@
 import { DAY_MS, OUTSIDE_CHATS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
-import type { GlyphKind } from '../ui';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
   id: string;
-  /** ticket 1163: 'Needs you' = every waiting chat, from the one Needs you list; first section, never capped. */
-  group: 'Needs you' | 'Projects' | 'Chats' | 'Settings' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
-  /** ticket 1163: a Needs you row's state mark (the shape of its most serious request). */
-  glyph?: { kind: GlyphKind; label: string };
+  group: 'Projects' | 'Chats' | 'Settings' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
   /** ticket 935: the heading the row is drawn under when it is not the group's own name (a chat under "Chats in billing-api"). */
   heading?: string;
   label: string;
@@ -61,7 +57,7 @@ export interface PaletteItem {
   /** ticket 1327: how many identical hits this row stands for (absent = one). */
   repeats?: number;
 }
-const GROUP_ORDER = { 'Needs you': 0, Projects: 1, Chats: 2, Settings: 3, 'From terminal': 4, Commands: 5, Messages: 6, 'Past chats': 7, Archive: 8 } as const;
+const GROUP_ORDER = { Projects: 0, Chats: 1, Settings: 2, 'From terminal': 3, Commands: 4, Messages: 5, 'Past chats': 6, Archive: 7 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 /** ticket 539: what a habit adds to a typed match (small and capped: a better match still wins). */
@@ -199,7 +195,7 @@ export function oncePerChat<T extends Pick<PaletteItem, 'chatKey' | 'repeats'>>(
  */
 export function foldHitsIntoChats(top: readonly PaletteItem[], hits: readonly PaletteItem[]): { top: PaletteItem[]; hits: PaletteItem[] } {
   const merged = oncePerChat(hits);
-  const listed = new Set(top.filter((r) => r.group === 'Chats' || r.group === 'Needs you').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
+  const listed = new Set(top.filter((r) => r.group === 'Chats').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
   const folded = new Map<string, PaletteItem>();
   const rest: PaletteItem[] = [];
   for (const h of merged) {

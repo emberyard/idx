@@ -288,6 +288,8 @@ export interface IdxState {
   chatsOpened: number;
   /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
   chatsStartFilter: AllChatsFilter | null;
+  /** ticket 1941: the words the All chats page opens with (⌘K's All results). */
+  chatsStartQuery: string;
   /** The Outputs page's project, or null for every project. */
   outputsFor: string | null;
   /** The file to show when the page opens. */
@@ -411,6 +413,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     chatsNoProject: false,
     chatsOpened: 0,
     chatsStartFilter: null,
+    chatsStartQuery: '',
     outputsFor: null,
     outputsFocus: null,
     outputsOpened: 0,

@@ -63,14 +63,14 @@ describe('ticket 935 / clean chat rows', () => {
     // grouped by kind, not by project: no "Chats in <project>" heading.
     expect(screen.queryByRole('group', { name: /^Chats in / })).toBeNull();
     const rows = within(chats).getAllByRole('option');
-    expect(rows.map((o) => o.querySelector('[data-option-title]')?.textContent)).toEqual(['Pricing sheet draft', 'Pricing for the API tier', 'Plan the pricing page']);
+    expect(rows.map((o) => o.querySelector('[data-option-title]')?.textContent)).toEqual(['Pricing copy review', 'Pricing sheet draft', 'Pricing for the API tier', 'Plan the pricing page']);
     // the project sits in its own column on every row
-    expect(rows.map((o) => o.querySelector('[data-palette-project]')?.textContent)).toEqual(['billing-api', 'stenograph', 'billing-api']);
+    expect(rows.map((o) => o.querySelector('[data-palette-project]')?.textContent)).toEqual(['billing-api', 'billing-api', 'stenograph', 'billing-api']);
     // every row wears its state glyph (an idle chat too), so the titles share one left edge
     for (const r of rows) expect(within(r).getByRole('img')).toBeInTheDocument();
-    // IDX-1163: a chat that waits on you is listed once, in the Needs you section above, not again under Chats
-    expect(within(chats).queryByRole('option', { name: /Pricing copy review/ })).toBeNull();
-    expect(within(within(screen.getByRole('group', { name: 'Needs you' })).getByRole('option', { name: /Pricing copy review/ })).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
+    // ticket 1941: no Needs you group; a waiting chat is a chat row with its own mark
+    expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
+    expect(within(chats).getByRole('option', { name: /Pricing copy review/ })).toBeInTheDocument();
     // the age is the sidebar's: last activity, its short form
     expect(screen.getByRole('option', { name: /Plan the pricing page/ }).querySelector('[data-option-meta]')).toHaveTextContent(formatAge(5 * 60_000));
     // a title match is one line: no second line without a message match
