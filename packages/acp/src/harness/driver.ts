@@ -167,6 +167,11 @@ export class AcpHarnessDriver implements SessionDriver {
       throw new Error(message)
     }
     if (this.#cfg.capabilities.resume === 'none') {
+      // A process that still runs this very chat (its last turn failed) needs no resume: the next message goes to it.
+      if (this.running && opts.providerSessionId === this.#providerSessionId && opts.fork !== true) {
+        if (this.#status === 'error') this.#setStatus('idle')
+        return
+      }
       const message = `${label} chats cannot be resumed from IDX.`
       this.events.emit('failure', { message, code: 'unsupported' })
       throw new Error(message)
@@ -945,7 +950,7 @@ export class AcpHarnessDriver implements SessionDriver {
         if (rows.length > 0 && !this.#stopping) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts: rows, ts: (this.#d.now ?? Date.now)() })
       }, () => undefined)
     }
-    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (err === undefined && (turn.stopped === true || (!turn.interrupted && result?.stopReason === 'cancelled'))) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (err !== undefined) {
