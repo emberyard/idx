@@ -1,9 +1,10 @@
 import { PANES } from '#config';
 import type { PanelTab } from '../host/rpc';
+import { paneOfTab } from './filesViews';
 
 /**
- * The right side as tiles: columns of stacks, each stack a set of tabs with one in front. Every tool (Details, Changes, Files, Browser,
- * Reports, Terminal, Opened) is one pane that lives in exactly one stack. Sizes are fractions (they always add up to 1), so a saved
+ * The right side as tiles: columns of stacks, each stack a set of tabs with one in front. Every tool (Details, Files, Browser,
+ * Terminal) is one pane that lives in exactly one stack. Sizes are fractions (they always add up to 1), so a saved
  * layout fits any window. Pure functions only: every change returns a new layout and never mutates.
  *
  * What is SAVED is what the person arranged; what is SHOWN is that layout fitted to the room there is now (`fitLayout`), so a narrow
@@ -224,9 +225,14 @@ export function parseLayout(raw: unknown): PaneLayout {
     for (const s of (c as { stacks: unknown[] }).stacks) {
       if (!s || typeof s !== 'object' || !Array.isArray((s as Stack).tabs)) continue;
       const tabs: PaneKind[] = [];
-      for (const t of (s as Stack).tabs) if (KINDS.includes(t) && !seen.has(t)) { seen.add(t); tabs.push(t); }
+      for (const raw of (s as Stack).tabs) {
+        if (!KINDS.includes(raw)) continue;
+        const t = paneOfTab(raw); // ticket 1930: an old Changes, Reports or Opened pane is Files now
+        if (!seen.has(t)) { seen.add(t); tabs.push(t); }
+      }
       if (tabs.length === 0) continue;
-      const active = KINDS.includes((s as Stack).active) && tabs.includes((s as Stack).active) ? (s as Stack).active : tabs[0]!;
+      const front = KINDS.includes((s as Stack).active) ? paneOfTab((s as Stack).active) : null;
+      const active = front && tabs.includes(front) ? front : tabs[0]!;
       stacks.push({ id: typeof (s as Stack).id === 'string' ? (s as Stack).id : nid('s'), tabs, active, size: num((s as Stack).size) ? (s as Stack).size : 1 });
     }
     if (stacks.length > 0) columns.push({ id: typeof (c as Column).id === 'string' ? (c as Column).id : nid('c'), stacks, size: num((c as Column).size) ? (c as Column).size : 1 });

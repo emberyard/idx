@@ -3,6 +3,7 @@ import { GitBranch } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { shortHexTail } from '../chat/branchBadge';
 import { MiddleText, Tooltip } from '../ui';
+import { useViewShown } from '../panel/GroupSlot';
 import { middle } from './model';
 import { PrChip } from './PrChip';
 import { failingRunIds, ShipAction, ShipSheets, FixStatus, useShipState } from './ShipParts';
@@ -30,7 +31,9 @@ export function BranchChip({ branch, className }: { branch: string; className?: 
  */
 export function ShipBar({ sessionId, end }: { sessionId: string; end?: ReactNode }) {
   const { git, pr, checks, ui, review, state } = useShipState(sessionId);
-  useEffect(() => registerShipBar(sessionId), [sessionId]);
+  // Behind another view of Files its sheets cannot be seen: the chat shows them then.
+  const shown = useViewShown();
+  useEffect(() => (shown ? registerShipBar(sessionId) : undefined), [sessionId, shown]);
   if (git !== null && !git.repo) return end ? <div data-testid="ship-bar-plain" className="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-border px-3"><span className="flex-1" />{end}</div> : null;
   const fixSends = review?.fixSends ?? 0;
   const runIds = failingRunIds(checks);

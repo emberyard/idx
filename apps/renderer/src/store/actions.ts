@@ -46,8 +46,10 @@ import { listFor, modelStillListed, preferredModel, rememberModel } from '../com
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
-import { paneKey, usePaneStore } from '../panes/paneStore';
+import { filesViewOf, paneKey, usePaneStore } from '../panes/paneStore';
+import { type FilesViewName, paneOfTab, viewOfTab } from '../panes/filesViews';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
+import { detailsMemory } from '../details/detailsMemory';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
 import { focusAreaItem, focusNewTerminal, frontPanelTab, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
@@ -374,7 +376,8 @@ export interface Actions {
   signInAccount(accountId: string): Promise<string | null>;
   /** ticket 78: the CLI's own sign-out for this account (`claude auth logout`), in a terminal tab. */
   signOutAccount(accountId: string): Promise<string | null>;
-  openPanel(tab: PanelTab): void;
+  /** ticket 1930: Changes, Reports and Opened open Files on that view; `view` picks Files' view when the tab is 'files' (else it stays). */
+  openPanel(tab: PanelTab, view?: FilesViewName): void;
   /** ticket 151: a web page (or a local file:// page) in a new tab of the project's Browser panel, in front. */
   /** ticket 598: `forChat` = the chat this page is shown for; the tab the app opens is closed when that chat is put away (Labs switch). */
   openUrlInPanel(projectId: string, url: string, forChat?: string | null): void;
@@ -473,6 +476,12 @@ function openingTab(s: IdxState): PanelTab {
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
   const { getState: get, setState: set } = store;
+  /** ticket 1930: the panel as asked for. Changes, Reports and Opened are views of Files. */
+  const panelOn = (tab: PanelTab, view: FilesViewName | null = viewOfTab(tab)): { open: true; tab: PanelTab } => {
+    const key = paneKey(get());
+    if (view && key) usePaneStore.getState().setFilesView(key, view);
+    return { open: true, tab: paneOfTab(tab) };
+  };
   // ticket 663: bubbles that did not go come back after a reload; every change to them is kept.
   {
     const kept = loadFailedOutgoing(get().windowId);
@@ -1350,7 +1359,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
     switch (e.kind) {
       case 'chat': selectSession(e.projectId, e.sessionId); break;
-      case 'panel': set({ view: 'chat', rightPanel: { open: true, tab: e.tab } }); break;
+      case 'panel': set({ view: 'chat', rightPanel: panelOn(e.tab) }); break;
       case 'drawer': if (!get().drawer.open) api.toggleDrawer(); break;
       case 'browser':
         preload().browser.newTab(e.projectId, e.url || undefined);
@@ -1561,10 +1570,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (s.activeProjectId !== view.projectId || !s.windowProjectIds.includes(view.projectId)) await openProject(view.projectId);
       const p = view.projectId;
       if (view.kind === 'session' && view.ref.sessionId) selectSession(p, view.ref.sessionId);
-      else if (view.kind === 'diff') set({ rightPanel: { open: true, tab: 'diff' } });
+      else if (view.kind === 'diff') set({ rightPanel: panelOn('diff') });
       else if (view.kind === 'file' && view.ref.path) {
         const path = view.ref.path;
-        set((st) => ({ rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId: p, path, nonce: (st.fileTarget?.nonce ?? 0) + 1 } }));
+        set((st) => ({ rightPanel: panelOn('files', 'files'), fileTarget: { projectId: p, path, nonce: (st.fileTarget?.nonce ?? 0) + 1 } }));
       } else if (view.kind === 'browser' && view.ref.tabId) {
         // ticket 65: the tab comes home to the panel's Browser tab, in front.
         set({ rightPanel: { open: true, tab: 'browser' } });
@@ -2029,7 +2038,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async closeFocused(pane, stripProjectId, kind) {
       const asked = focusAsk();
       notePane(pane, kind); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
-      const step = nextClose(get(), pane, stripProjectId, kind);
+      // ticket 1930: with an item up in Files' Opened view, ⌘W closes that item's tab first.
+      const chatUp = selectActiveSessionId(get());
+      const itemUp = pane === 'panel' && (kind ?? get().rightPanel.tab) === 'files' && filesViewOf(paneKey(get())) === 'opened' && !!chatUp && detailsMemory.get(chatUp).active !== null;
+      const step = nextClose(get(), pane, stripProjectId, itemUp ? 'details' : kind);
       // Pane groups: the group in focus goes, the others stay; the panel goes with the last one. A group that is not open: nothing to close.
       const closeGroup = (k: PanelTab): boolean => {
         const key = paneKey(get());
@@ -2058,12 +2070,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (kind) holdPanelFocus();
           const gone = frontPanelTab(kind);
           const r = await closePanelTab(step.tab);
+          const group = paneOfTab(step.tab);
           // The group in focus was closed already (its last tab went): nothing to close, never another group or the chat.
-          if (r === 'none' && kind && !groupOpen(step.tab)) { noteNothing('close'); return 'none'; }
+          if (r === 'none' && kind && !groupOpen(group)) { noteNothing('close'); return 'none'; }
           if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
           // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel (pane groups: that group) goes and the area keeps the key.
-          if (r === 'none' || r === 'last') { if (!closeGroup(step.tab)) api.closePanel(); }
-          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab, asked, gone);
+          if (r === 'none' || r === 'last') { if (!closeGroup(group)) api.closePanel(); }
+          else if (r === 'closed') focusAreaItem('panel', kind ?? group, asked, gone);
           break;
         }
         case 'group':
@@ -2884,34 +2897,34 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return openLaunchTab({ type: 'account-login', accountId });
     },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
-    openPanel: (tab) => { if (tab === 'browser') void preloadBrowserView(); set((s) => ({ rightPanel: { open: true, tab }, panelAsked: selectActiveSessionId(s) })); },
+    openPanel: (tab, view) => { if (tab === 'browser') void preloadBrowserView(); set({ rightPanel: panelOn(tab, view) }); },
     openUrlInPanel(projectId, url, forChat) {
       void preloadBrowserView();
       notePageAsked(projectId);
       if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
       else preload().browser.newTab(projectId, url);
       // ticket 1331: a local HTML file is a report and shows in the Reports tab; asking for the Browser tab left the pane on an empty New tab beside it.
-      set({ rightPanel: { open: true, tab: isReportUrl(url) ? 'reports' : 'browser' } });
+      set({ rightPanel: panelOn(isReportUrl(url) ? 'reports' : 'browser') });
     },
     openFileInPanel: (projectId, path, line) => set((st) => ({
-      rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
+      rightPanel: panelOn('files', 'files'), fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
     })),
     showFolderInPanel: (projectId, path) => set((st) => ({
-      rightPanel: { open: true, tab: 'files' }, panelAsked: selectActiveSessionId(st), fileTarget: { projectId, path, dir: true, nonce: (st.fileTarget?.nonce ?? 0) + 1 },
+      rightPanel: panelOn('files', 'files'), fileTarget: { projectId, path, dir: true, nonce: (st.fileTarget?.nonce ?? 0) + 1 },
     })),
     // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
     // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
     togglePanel: () => set((s) => (selectPanelOpen(s)
       ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
-      : { rightPanel: { open: true, tab: openingTab(s) }, panelAsked: selectActiveSessionId(s) })),
+      : { rightPanel: { open: true, tab: openingTab(s) } })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
     toggleMaximizePanel: () => set((s) => (selectPanelOpen(s)
       ? { panelMaximized: !s.panelMaximized }
-      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true, panelAsked: selectActiveSessionId(s) })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),
-    openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
+    openDiff: (target) => set({ diffTarget: target, rightPanel: panelOn('diff') }),
     openSettings(section, opts) {
       const r = resolveSettingsTarget(section ?? get().settingsSection);
       if (r.view === 'activity') { api.openActivity(r.region); return; }

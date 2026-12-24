@@ -27,8 +27,6 @@ export const PHONE_INBOX = {
     results: 'Finished results',
     nothingNeeds: 'Nothing needs you',
     emptyHint: 'Chats that are running, or finished in the last day, show here. Older chats are in Projects.',
-    clearFilter: 'Clear filter',
-    filtered: 'The list is filtered',
   },
   newChat: {
     cancel: 'Cancel',

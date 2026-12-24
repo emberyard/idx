@@ -1,3 +1,4 @@
+import { usePaneStore } from '../panes/paneStore';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, screen, within } from '@testing-library/react';
 import { renderWithIdx } from '../test/render';
@@ -38,7 +39,7 @@ const swap = tab({ id: 'r1', url: 'file:///Users/me/p/research/swap/report.html'
 
 describe('Reports tab and Browser tab (ticket 658, ticket 1247: a browser is a browser)', () => {
   const mount = async (tabs: BrowserTab[], kind: 'reports' | 'sites' = 'reports') => {
-    const r = renderWithIdx(<BrowserView projectId="p1" kind={kind} />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/p' } }, rightPanel: { open: true, tab: kind === 'reports' ? 'reports' : 'browser' } } as never });
+    const r = renderWithIdx(<BrowserView projectId="p1" kind={kind} />, { state: { activeProjectId: 'p1', projects: { p1: { id: 'p1', path: '/Users/me/p' } }, rightPanel: { open: true, tab: kind === 'reports' ? 'reports' : 'browser' } } as never });
     act(() => push(state(tabs)));
     await act(async () => { await Promise.resolve(); });
     return r;
@@ -56,7 +57,8 @@ describe('Reports tab and Browser tab (ticket 658, ticket 1247: a browser is a b
   it('a report coming to the front while the Browser tab is open moves to the Reports tab', async () => {
     const { store } = await mount([{ ...site, active: true }, swap], 'sites');
     act(() => push(state([site, { ...swap, active: true }])));
-    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'reports' });
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' });
+    expect(Object.values(usePaneStore.getState().filesViews)).toContain('reports');
   });
 
   it('closing the last report leaves the Reports tab on its list; a site that only came to the front does not move the panel', async () => {

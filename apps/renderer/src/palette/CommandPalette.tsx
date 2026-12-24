@@ -249,7 +249,7 @@ export function CommandPalette() {
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       // ticket 294: the link last opened, the other way (built-in browser <-> your browser).
       cmd('open-link-other', OPEN_LINKS.copy.paletteOther, () => { if (!openLastTheOtherWay()) toast({ title: OPEN_LINKS.copy.paletteNone }); }),
-      sc('panel.files', shortcutInfo('panel.files').label, () => actions.openPanel('files')),
+      sc('panel.files', shortcutInfo('panel.files').label, () => actions.openPanel('files', 'files')),
       sc('panel.browser', shortcutInfo('panel.browser').label, () => actions.openPanel('browser')),
       sc('panel.diff', shortcutInfo('panel.diff').label, () => actions.openPanel('diff')),
       sc('panel.details', shortcutInfo('panel.details').label, () => actions.openPanel('details')),

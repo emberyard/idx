@@ -1,3 +1,4 @@
+import { paneOfTab } from '../panes/filesViews';
 import { RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RewindMode, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
@@ -129,7 +130,7 @@ function drawerTerminalsFromWire(v: unknown): Record<string, string> | undefined
   return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''));
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
-  const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
+  const tab: PanelTab = paneOfTab(w?.rightPanel ?? w?.rightPanelTab ?? 'files'); // ticket 1930: an old Changes, Reports or Opened tab is Files now
   const pinned = Array.isArray(w?.pinnedChats) ? w.pinnedChats.filter((x): x is string => typeof x === 'string') : undefined;
   const fresh = !w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject' || k === 'windowRole' || k === 'displayId' || k === 'displayOriginX' || k === 'displayOriginY');
   return {

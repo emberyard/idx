@@ -1,5 +1,6 @@
 import { GROUPS, PANES } from '#config';
 import { create } from 'zustand';
+import { type FilesViewName, FILES_VIEWS, viewInSavedLayout } from './filesViews';
 import { EMPTY_LAYOUT, type PaneLayout, parseLayout } from './paneLayout';
 
 /**
@@ -15,6 +16,20 @@ function read(): Record<string, PaneLayout> {
   } catch {
     return {};
   }
+}
+
+/** ticket 1930: the view Files shows, per chat. A layout saved before Files had views says which one it had open. */
+function readFilesViews(): Record<string, FilesViewName> {
+  const out: Record<string, FilesViewName> = {};
+  try {
+    const layouts: unknown = JSON.parse(localStorage.getItem(PANES.storageKey) ?? '{}');
+    if (typeof layouts === 'object' && layouts !== null) for (const [k, v] of Object.entries(layouts)) { const view = viewInSavedLayout(v); if (view) out[k] = view; }
+    const saved: unknown = JSON.parse(localStorage.getItem(PANES.filesViewKey) ?? '{}');
+    if (typeof saved === 'object' && saved !== null) for (const [k, v] of Object.entries(saved)) if (FILES_VIEWS.includes(v as FilesViewName)) out[k] = v as FilesViewName;
+    // Kept at once: the next save of a layout no longer holds the old pane names.
+    if (Object.keys(out).length > 0) localStorage.setItem(PANES.filesViewKey, JSON.stringify(out));
+  } catch { /* the panes still open, on the tree */ }
+  return out;
 }
 
 function readHidden(): Record<string, true> {
@@ -75,6 +90,9 @@ interface PaneStore {
   /** Forget one divider (double-click) or every divider of a chat. */
   resetWeights(key: string, ids?: readonly string[]): void;
   byChat: Record<string, PaneLayout>;
+  /** ticket 1930: what Files shows, per chat (the same key as the layout); none = the tree. */
+  filesViews: Record<string, FilesViewName>;
+  setFilesView(key: string, view: FilesViewName): void;
   /** The pane the person last pressed in (a new pane with no room joins its stack). */
   focused: string | null;
   get(key: string | null): PaneLayout;
@@ -137,6 +155,14 @@ export const usePaneStore = create<PaneStore>((set, get) => ({
     set({ sizes: next });
     saveSizes(next);
   },
+  // Before `byChat`: it reads the layouts as they were saved.
+  filesViews: readFilesViews(),
+  setFilesView: (key, view) => {
+    if ((get().filesViews[key] ?? 'files') === view) return;
+    const next = { ...get().filesViews, [key]: view };
+    set({ filesViews: next });
+    try { localStorage.setItem(PANES.filesViewKey, JSON.stringify(next)); } catch { /* not remembered */ }
+  },
   byChat: read(),
   focused: null,
   get: (key) => (key ? get().byChat[key] ?? EMPTY_LAYOUT : EMPTY_LAYOUT),
@@ -161,6 +187,11 @@ export const usePaneStore = create<PaneStore>((set, get) => ({
   groupsOn: false,
   setGroupsOn: (groupsOn) => { if (get().groupsOn !== groupsOn) set({ groupsOn }); },
 }));
+
+export const filesViewOf = (key: string | null): FilesViewName => (key ? usePaneStore.getState().filesViews[key] ?? 'files' : 'files');
+
+/** The view Files shows for this pane key. */
+export const useFilesView = (key: string | null): FilesViewName => usePaneStore((s) => (key ? s.filesViews[key] ?? 'files' : 'files'));
 
 /** ticket 1273: the pane key of one chat group: its chat, or its project for a draft. */
 export const groupKey = (chat: string | null, projectId: string | null): string | null => (chat ? `chat:${chat}` : projectId ? `project:${projectId}` : null);

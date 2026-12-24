@@ -6,7 +6,7 @@ const W = WORK_COLUMN.copy;
  * ticket 1904: the iPhone app as a queue he empties: what needs him, results to judge, what runs. Words the Mac already has come from `WORK_COLUMN`, never typed again.
  */
 export const PHONE_WORK = {
-  rows: { needs: 4, review: 5, working: 5, earlier: 5 },
+  rows: { needs: 4, review: 5, working: 5 },
   /** The list is built again at most this often (ms) while agents work; a new request shows at once. */
   rebuildMs: 250,
   /** News waits this long (ms) after his finger left the list, so a row never moves under a second tap; and never longer than this in all. */
@@ -15,8 +15,6 @@ export const PHONE_WORK = {
   ageMs: 30_000,
   /** A question's options are buttons on its row when there are no more than these, each this short; else the row says Answer. */
   choices: { max: 3, chars: 24 },
-  /** Rows a search lists under Earlier. */
-  found: 50,
   /** Bar above the message box (pt). */
   barHeight: 44,
   /** "Send now" and "Stop and send" mean this moment: a message that could not leave within this time (ms) goes the ordinary way. */
@@ -28,17 +26,14 @@ export const PHONE_WORK = {
   copy: {
     title: 'Inbox',
     needs: W.needs, review: W.review, working: W.working, helpers: W.helpers, more: W.more, fewer: W.fewer, nothing: W.nothing, clearAll: W.clearAll,
-    bar: W.bar,
-    earlier: 'Earlier', seeAll: 'See all', pinned: 'Pinned',
-    seeAllOf: (n: number): string => `See all ${n}`,
-    days: { today: 'Today', yesterday: 'Yesterday', older: 'Older' },
-    filterAgent: 'Filter by agent',
+    /** Ticket 1943: on the phone a result is Done or Skip, and a waiting chat passed over is Skip. "Later" is only the hide-until-it-replies act. */
+    bar: { ...W.bar, good: 'Done', goodLast: 'Done', later: 'Skip' },
+    pinned: 'Pinned',
     files: (n: number): string => (n === 1 ? '1 file' : `${n} files`),
     checksFailing: 'checks failing',
     changed: (n: number): string => `${n} changed`, notPushed: (n: number): string => `${n} not pushed`,
     allClear: 'Nothing needs you',
-    allClearBody: 'New work and finished results show here.',
-    good: 'Good', cleared: (n: number): string => (n === 1 ? '1 result marked as reviewed' : `${n} results marked as reviewed`), undo: 'Undo',
+    good: 'Done', cleared: (n: number): string => (n === 1 ? '1 result marked as reviewed' : `${n} results marked as reviewed`), undo: 'Undo',
     checkFailed: (n: number): string => (n === 1 ? '1 check failed' : `${n} checks failed`),
     moreNeedYou: (n: number): string => (n === 1 ? '1 more needs you' : `${n} more need you`),
     newChatIn: (project: string): string => `New chat in ${project}`,
@@ -46,9 +41,10 @@ export const PHONE_WORK = {
     speak: 'Speak a new chat',
     verdict: { title: 'This result', saw: (app: string): string => `${app} saw`, says: 'The agent says', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes', showAll: 'Show all of it' },
     steps: 'Steps so far', chat: 'This chat', allowAsk: (what: string): string => `Allow: ${what}`, answerAsk: (what: string): string => `Answer: ${what}`,
-    answer: { of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
+    answer: { /** The question card's way out, which declines it. Not "Skip": on this phone that passes a chat over and sends nothing. */
+      decline: 'Don’t answer', of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
       /** What the sheet says once he has answered. It stays open; the next request opens only with a tap. */
-      said: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answer sent', skip: 'Skipped', plan: 'Plan approved', keep: 'Keeps planning', again: 'Sent again', fix: 'Asked it to fix', carryOn: 'Carries on' },
+      said: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answer sent', skip: 'Declined', plan: 'Plan approved', keep: 'Keeps planning', again: 'Sent again', fix: 'Asked it to fix', carryOn: 'Carries on' },
       sending: 'Sending…',
       waits: 'Your Mac is away. The answer goes when it is back.',
       failed: { title: 'Not answered', body: 'The answer did not go through. Nothing was allowed or denied by it.', again: 'Show it again' },

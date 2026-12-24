@@ -244,7 +244,7 @@ describe('right panel (ticket 1265): the workspace fits its panes to the room it
   const project = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
   const three = { columns: [
     { id: 'a', size: 0.25, stacks: [{ id: 'sa', size: 1, tabs: ['info' as const], active: 'info' as const }] },
-    { id: 'b', size: 0.375, stacks: [{ id: 'sb', size: 1, tabs: ['diff' as const], active: 'diff' as const }] },
+    { id: 'b', size: 0.375, stacks: [{ id: 'sb', size: 1, tabs: ['browser' as const], active: 'browser' as const }] },
     { id: 'c', size: 0.375, stacks: [{ id: 'sc', size: 0.5, tabs: ['terminal' as const], active: 'terminal' as const }, { id: 'sd', size: 0.5, tabs: ['files' as const], active: 'files' as const }] },
   ] };
   const state = { ...ready, ...project, rightPanel: { open: true, tab: 'terminal' as const } };
@@ -254,11 +254,11 @@ describe('right panel (ticket 1265): the workspace fits its panes to the room it
     ro.resizeAll(1500);
     expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-groups', '3');
     expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '3');
-    expect([...document.querySelectorAll('[data-group-header]')].map((h) => h.getAttribute('data-group-header'))).toEqual(['terminal', 'diff', 'files']);
+    expect([...document.querySelectorAll('[data-group-header]')].map((h) => h.getAttribute('data-group-header'))).toEqual(['browser', 'terminal', 'files']);
     expect(screen.queryByText('info')).toBeNull();
     // The rows share the height by their weights (a broken flex value left an empty strip at the bottom edge).
     const rows = [...document.querySelectorAll<HTMLElement>('[data-pane-row]')];
-    expect(rows.map((r) => r.style.flex)).toEqual(['1 1 0%', '1 1 0%']);
+    expect(rows.map((r) => r.style.flex)).toEqual(['2 1 0%', '1 1 0%']); // the Browser's row is the bigger one
   });
   it('narrow (420): two groups stack and three become one column; the saved arrangement is untouched, so a wider window gets it back', () => {
     usePaneStore.setState({ byChat: { 'project:p1': three } });

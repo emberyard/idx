@@ -64,15 +64,14 @@ export const PHONE_WORDS = {
     askFix: PHONE_WEB.copy.runError.askFix,
     pairAgain: PHONE_NATIVE.mac.pairAgain,
   },
-  /** IDX-1828 N10: put away a chat and bring it back, in the desktop's words (`PUT_AWAY`), for the iPhone app. */
-  putAway: {
-    action: PUT_AWAY.copy.menu,
-    back: PUT_AWAY.copy.back,
-    row: PUT_AWAY.copy.row,
-    state: PUT_AWAY.copy.state,
+  /** Ticket 1943: hide a chat until it replies (never called Archive: an archived chat does not come back by itself), for the iPhone app. */
+  later: {
+    action: PHONE_V2.copy.later,
+    back: 'Show now',
+    row: (n: number): string => `Later \u00b7 ${n}`,
     untilReply: PUT_AWAY.copy.untilReply,
-    undo: PHONE_V2.copy.undoPutAway,
-    failed: PHONE_V2.copy.putAwayFailed,
+    undo: PHONE_V2.copy.undoLater,
+    failed: PHONE_V2.copy.laterFailed,
   },
   /** Words the phones must not say (`phone.json` vocabulary): use the word in `PHONE_WORDS` instead. The parity tests fail on a literal copy. */
   drop: ['Not now', 'Running', 'Stopped with an error', 'Asked for you', 'Start chat'],

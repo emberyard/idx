@@ -10,17 +10,17 @@ import { useActions, useIdx } from '../store/context';
 import { useDetailsFit, useShell } from '../shell/AppShell';
 import { Button, IconButton, ResizeHandle, Tooltip } from '../ui';
 import { activate, allPanes, closePane, EMPTY_LAYOUT, hasPane, type Limits, openPane, type PaneLayout } from '../panes/paneLayout';
-import { groupKey, paneKey, usePaneStore } from '../panes/paneStore';
+import { filesViewOf, groupKey, paneKey, usePaneStore } from '../panes/paneStore';
 import { type GroupKind, groupKinds } from '../panes/tiling';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
-import { detailsMemory, useChatDetails } from '../details/detailsMemory';
+import { detailsMemory } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { type PanelExpand, PaneTiles } from './PaneGroups';
 import { focusIsLost } from '../ui/focus';
 import { openedByApp } from '../usage/UsageTimelineRecorder';
 
 /**
- * The right side is a pane area of GROUPS, one per kind of tool (Browser, Terminal, Changes, Files, Reports, Opened). Each group has its own
+ * The right side is a pane area of GROUPS, one per kind of tool (Browser, Terminal, Files). Each group has its own
  * header (its kind, its own tabs, enlarge, close). Groups tile by how many are open and how wide the area is (panes/tiling.ts) and resize by the
  * hairlines between them. Details is not a group: it is a fixed column beside the chat (DetailsColumn).
  *
@@ -140,6 +140,8 @@ export function DetailsColumn({ views, alone = false }: { views: Partial<Record<
 export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, ReactNode>>; group?: PaneGroup }) {
   const frontTab = useIdx((s) => s.rightPanel.tab);
   const frontOpen = useIdx((s) => s.rightPanel.open);
+  // Every ask writes a new object, also one for the pane already named (ticket 1930: Changes, Reports and Opened all name Files).
+  const frontAsk = useIdx((s) => s.rightPanel);
   const passive = !!group && !group.focused;
   const maximized = useIdx((s) => s.panelMaximized) && !group;
   const projectId = useIdx((s) => s.activeProjectId);
@@ -159,31 +161,18 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   // (PanesFollowChat), so only a change of `open` or `tab` for the same chat adds one.
   const paneOwner = useScopedPaneKey();
   const asked = useRef<{ key: string | null; open: boolean; tab: PanelTab } | null>(null);
-  // ticket 1274: Opened was asked for in this run (a click, a key), not brought back by a restore.
-  const [openedAsked, setOpenedAsked] = useState(false);
   useLayoutEffect(() => {
     const was = asked.current;
     asked.current = { key: paneOwner, open, tab };
-    const asks = was !== null && open && tab === 'details' && (was.tab !== tab || !was.open || was.key !== paneOwner);
-    if (asks) setOpenedAsked(true); else if (tab !== 'details') setOpenedAsked(false);
     if (passive || !open || !paneOwner || (was && was.key !== paneOwner)) return;
     const l = usePaneStore.getState().get(paneOwner);
-    // Opened alone and empty, not asked for in this run (a restored layout, a chat coming back): no column of "Nothing opened yet".
-    if (!asks && tab === 'details' && onlyEmptyOpened(l, sessionId)) { actions.closePanel(); return; }
     const next = openPane(l, tab, ASK_INTO_TABS, was?.tab);
     if (next !== l) usePaneStore.getState().set(paneOwner, next);
-  }, [open, tab, paneOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [frontAsk, open, tab, paneOwner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const size = useAreaSize(area);
-  // ticket 1274 (real-app sweep 16): Opened with nothing in it never holds a place of its own beside other panes. It comes back where it was
-  // as soon as something is opened in it, or when it is asked for.
-  const details = useChatDetails(sessionId);
-  const board = useSubagentBoard((s) => s.open);
-  const memoryShown = useMemoryShown((s) => sessionId !== null && s.chat === sessionId);
-  const openedEmpty = details.active === null && !board && !memoryShown && !openedAsked;
-  const base = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, ASK_INTO_TABS)), [saved, tab]);
-  const visible = useMemo(() => (openedEmpty ? withoutEmptyOpened(base) : base), [base, openedEmpty]);
+  const visible = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, ASK_INTO_TABS)), [saved, tab]);
   const kinds = useMemo(() => groupKinds(visible), [visible]);
   // Closing a group returns its space; the tool's own shells and pages keep running and come back when it is opened again.
   // ticket 1882: a group that closed itself (its last tab) sends focus to the message box only when that left focus nowhere. A ⌘W
@@ -215,15 +204,10 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   );
 }
 
-/** Opened left out of what is drawn, when other panes are there to show (the saved layout keeps its place). */
-export function withoutEmptyOpened(l: PaneLayout): PaneLayout {
-  const kinds = l.columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs));
-  return kinds.includes('details') && kinds.length > 1 ? closePane(l, 'details') : l;
-}
-
-/** The layout holds no pane but Opened, and nothing is opened in it (no item, no sub-agent board): drawing it would be an empty column. */
-export function onlyEmptyOpened(l: PaneLayout, chat: string | null): boolean {
-  if (!allPanes(l).every((k) => k === 'details')) return false;
+/** Files on its Opened view with nothing opened (no item, no sub-agent board), and no other pane: a chat coming to the front does not bring that back. */
+export function onlyEmptyOpened(l: PaneLayout, key: string): boolean {
+  if (!allPanes(l).every((k) => k === 'files') || filesViewOf(key) !== 'opened') return false;
+  const chat = key.startsWith('chat:') ? key.slice(5) : null;
   const active = chat ? detailsMemory.get(chat).active : null;
   return active === null && !useSubagentBoard.getState().open && (chat === null || useMemoryShown.getState().chat !== chat);
 }
@@ -247,9 +231,8 @@ export function PanesFollowChat() {
     // A draft has no chat, so its panes are kept per project: a switch between two drafts keeps the window's panel as the person left it (open stays open, closed stays closed).
     if (was !== null && was.startsWith('project:') && key.startsWith('project:')) return;
     const l = usePaneStore.getState().get(key);
-    // A layout of Opened alone, with nothing opened in it, is no panes at all: the chat comes back without an empty column.
-    const chatId = key.startsWith('chat:') ? key.slice(5) : null;
-    const first = onlyEmptyOpened(l, chatId) ? undefined : allPanes(l)[0];
+    // A layout of an empty Opened view alone is no panes at all: the chat comes back without an empty column.
+    const first = onlyEmptyOpened(l, key) ? undefined : allPanes(l)[0];
     // ticket 1273: a chat whose panes were put away (⌘J) keeps them away when it comes to the front again.
     if (!first || usePaneStore.getState().hidden[key]) { actions.closePanel(); return; }
     openedByApp(() => actions.openPanel(first));
