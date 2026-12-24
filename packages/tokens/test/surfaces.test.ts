@@ -22,7 +22,7 @@ const L = (c: { r: number; g: number; b: number }) => srgbToOklch(c).l;
 
 describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 of lightness', () => {
   const TOUCH: Array<[keyof typeof SURFACES, keyof typeof SURFACES]> = [
-    ['sidebar', 'window'], ['window', 'card'], ['card', 'popover'], ['window', 'popover'], ['window', 'well'], ['card', 'well'], ['window', 'message'],
+    ['sidebar', 'window'], ['window', 'card'], ['card', 'popover'], ['window', 'popover'], ['window', 'well'], ['window', 'message'],
   ];
   for (const c of CASES.filter((x) => x.theme === 'dark')) {
     for (const [a, b] of TOUCH) {
@@ -32,7 +32,7 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
         const dl = Math.abs(L(pa) - L(pb));
         // The Balanced theme is a lifted dark (not selectable, kept for later cleanup): it keeps its own, closer ladder and is held to the old 1.04 step.
         // Design v5 (the owner's mock): sheet -> raised -> lifted step about .03 of lightness (1.07 to 1.09), and the code well sits .036 under the sheet (1.066).
-        const mockStep = (a === 'window' && (b === 'card' || b === 'well')) || (a === 'card' && b === 'popover');
+        const mockStep = (a === 'window' && b === 'card') || (a === 'card' && b === 'popover');
         const floor = c.name === 'live balanced' ? 1.04 : a === 'sidebar' && c.theme === 'dark' ? 1.07 : mockStep && c.theme === 'dark' ? 1.03 : 1.08;
         expect(ratio, `${c.name} ${a}/${b} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(floor);
         // IDX-1191: sidebar oklch 0.24 vs window 0.205 is the specified step. Painted sRGB dL lands at 0.0346, just under the old 0.035 floor.
@@ -41,8 +41,14 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
       });
     }
   }
-  it('is a ladder: sidebar (the desk) < well (recessed) < window (the sheet) < card < message < popover (design v4)', () => {
-    const ls = ['sidebar', 'well', 'window', 'card', 'message', 'popover'].map((k) => L(paint('dark', SURFACES[k]!)));
+  // Ticket 1899: the code well is about the same fill as a card, so its hairline carries the edge there (the same rule as PAIRS).
+  for (const c of CASES.filter((x) => x.theme === 'dark')) {
+    it(`${c.name}: a code well on a card is told apart by its hairline`, () => {
+      expect(contrast(paint('dark', ['card', 'well-border'], c.palette), paint('dark', ['card'], c.palette))).toBeGreaterThanOrEqual(1.15);
+    });
+  }
+  it('is a ladder: sidebar (the desk) < window (the sheet) < card < well = popover < message (design v5)', () => {
+    const ls = ['sidebar', 'window', 'card', 'well', 'popover', 'message'].map((k) => L(paint('dark', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
   });
   it('message bubble stands off the window by at least 1.09', () => {

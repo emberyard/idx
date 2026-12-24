@@ -1,0 +1,6 @@
+{
+  "headline": "Cost estimates cover the newest models, past days included",
+  "fixed": [
+    "Activity: replies from the newest Claude models now have a cost estimate, long 1-hour caching is counted at its own price, and older days correct themselves in the background."
+  ]
+}

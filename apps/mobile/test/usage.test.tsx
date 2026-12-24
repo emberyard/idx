@@ -57,7 +57,8 @@ describe('Settings limits', () => {
     useApp.setState({
       profiles: [{ id: 'p1', label: 'Personal', provider: 'claude', kind: 'claude' } as never],
       usage: { enabled: true, accounts: [{ label: 'Personal', provider: 'claude', windows: [{ id: 'seven_day', percent: 81 }], reportedAt: now }] },
-      accountUsage: [{ accountId: 'p1', updatedAt: now, windows: [{ id: 'seven_day', percent: 81, at: now - 30 * 60_000 }] }],
+      // Ticket 1864: an old reading with no reset time is not shown at all, so this one says when its window resets.
+      accountUsage: [{ accountId: 'p1', updatedAt: now, windows: [{ id: 'seven_day', percent: 81, at: now - 30 * 60_000, resetsAt: now + 3 * 60 * 60_000 }] }],
     });
     await render(wrap(<LimitSections />));
     expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^81% used · 19% left$/);

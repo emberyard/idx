@@ -103,6 +103,7 @@ import { FileScan } from './usage/file-scan.js';
 import { FileArchive } from './usage/file-archive.js';
 import { LastingUsage } from './usage/lasting-usage.js';
 import { UsageRollup } from './usage/usage-rollup.js';
+import { Reprice } from './usage/reprice.js';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import { SupervisorService } from './supervisor/supervisor-service.js';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
@@ -1312,7 +1313,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     capBytes: () => (settings.get().usageArchiveCapGb ?? USAGE_LEDGER_STORE.capGb.default) * 1e9,
   });
   const usageRollup = new UsageRollup({ db, now, log });
-  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, rollup: usageRollup, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
+  const reprice = new Reprice({ ledger: msgLedger, log, busy: () => (loadavg()[0] ?? 0) > cpus().length });
+  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, rollup: usageRollup, reprice, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
     // IDX-1595: the Usage tab's one question asks the older source only for what the ledger does not cover.
     activity: {
       metered: (id) => { try { return profiles.isMetered(id); } catch { return undefined; } },

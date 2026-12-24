@@ -102,7 +102,7 @@ describe('park in the sidebar', () => {
     await user.click(screen.getByRole('menuitem', { name: CHAT_LIST.copy.parkBulk }));
     const dialog = screen.getByRole('dialog', { name: CHAT_LIST.copy.parkTitle });
     expect(within(dialog).getByText(CHAT_LIST.copy.parkPreview(2))).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('tab', { name: CHAT_LIST.copy.parkDays(30) }));
+    await user.click(within(dialog).getByRole('radio', { name: CHAT_LIST.copy.parkDays(30) }));
     expect(within(dialog).getByText(CHAT_LIST.copy.parkPreview(1))).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: CHAT_LIST.copy.parkConfirm(1) }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.archive').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual(['c']));

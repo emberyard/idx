@@ -3,7 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
-import { openModelTray, trayRow, trayRows } from '../test/modelTray';
+import { openModelTray, trayRow, trayRows, MODEL_WORD, findModelWord } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { modelForProject } from './modelPrefs';
@@ -44,11 +44,11 @@ describe('composer menus', () => {
     await user.click(trayRow(tray, 'Fam B 4.6'));
     expect(store.getState().draft.model).toBe('fam-b-4-6');
     expect(modelForProject('p1')).toBe('fam-b-4-6');
-    expect(screen.getByRole('button', { name: 'Model: Fam B 4.6' })).toBeInTheDocument();
+    expect(await findModelWord('Fam B 4.6')).toBeInTheDocument();
   });
   it('model chip names the agent when no list was ever cached (never "Default model", never "Model: default", never the mode name Auto)', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    expect(await screen.findByRole('button', { name: 'Model: list not read yet' })).toBeInTheDocument();
+    expect(await findModelWord('list not read yet')).toBeInTheDocument();
   });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
@@ -86,7 +86,7 @@ describe('composer menus', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
     // ticket 76 / 1266: the agent in the rail, Default first and explained (now in front, ticked), then Latest; search is always there.
-    expect(within(tray).getByRole('group', { name: 'Claude' })).toBeInTheDocument(); // ticket 1573: the agent is a group heading, no row of marks
+    expect(within(tray).getByRole('group', { name: 'Claude · Personal' })).toBeInTheDocument(); // ticket 1953: two Claude accounts, the heading names the one listed // ticket 1573: the agent is a group heading, no row of marks
     expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toHaveFocus();
     const def = trayRow(tray, /^Default model/);
     // Ticket 1379: one line; what the Default row means is its tooltip.
@@ -103,7 +103,7 @@ describe('composer menus', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
     // v5: the agent is the mark on the one model chip; once the session exists it is marked fixed (another agent continues the chat from the panel).
-    const chip = screen.getByRole('button', { name: /^Model: / });
+    const chip = screen.getByRole('button', { name: MODEL_WORD });
     expect(chip).toHaveAttribute('data-cli', 'claude');
     expect(chip).toHaveAttribute('data-locked', 'true');
     expect(chip).toBeEnabled();
@@ -111,7 +111,7 @@ describe('composer menus', () => {
   });
   it('before the first send the model chip is not fixed: the agent can change from the panel', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
-    const chip = await screen.findByRole('button', { name: /^Model: / });
+    const chip = await screen.findByRole('button', { name: MODEL_WORD });
     expect(chip).toBeEnabled();
     expect(chip).toHaveAttribute('data-cli', 'claude');
     expect(chip).not.toHaveAttribute('data-locked');

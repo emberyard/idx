@@ -52,7 +52,7 @@ describe('IDX-1627 plain tool names', () => {
 describe('IDX-1627 a job is never named by a word of its output', () => {
   const none = (): unknown => undefined;
   it('"done" is not a name', () => {
-    expect(jobTitleFrom({ description: 'done', summary: 'FAIL src/x.test.ts' }, none)).toBe('Background job');
+    expect(jobTitleFrom({ description: 'done', summary: 'FAIL src/x.test.ts' }, none)).toBe('Background task');
   });
   it('the agent\'s own sentence wins, then the command\'s first words', () => {
     expect(jobTitleFrom({ toolUseId: 't1', description: 'done' }, () => ({ description: 'Run the footer tests', command: 'pnpm test footer' }))).toBe('Run the footer tests');

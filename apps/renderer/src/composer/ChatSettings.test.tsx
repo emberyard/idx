@@ -1,4 +1,4 @@
-import { AGY_CHAT, COMPOSER, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES } from '#config';
+import { AGY_CHAT, COMPOSER, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES, CLI_CHIP } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -8,6 +8,7 @@ import { renderWithIdx } from '../test/render';
 import { ChatSettingsChip } from './ChatSettings';
 import { Composer } from './Composer';
 import { openChatOptions } from '../test/composerMenus';
+import { findModelWord } from '../test/modelTray';
 
 /** ticket 504: the Chat settings chip lists every setting with its value (or the reason it is dimmed) and changes it in place. */
 const CLAUDE_LIST = [
@@ -100,9 +101,9 @@ describe('ticket 504: Chat settings', () => {
 
   it('the model chip\'s hover also carries the CLI\'s words, never ours', async () => {
     renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build-fast') });
-    const chip = await screen.findByRole('button', { name: 'Model: Grok 4.7 Fast' });
+    const chip = await findModelWord('Grok 4.7 Fast');
     expect(chip.getAttribute('aria-description')).toContain('Fast variant. 2x the price.');
-    expect(chip.getAttribute('aria-description')).toMatch(/^Model: Grok 4\.7 Fast\./);
+    expect(chip.getAttribute('aria-description')).toContain(CLI_CHIP.fixed('Grok'));
     expect(chip).not.toHaveAttribute('title');
   });
 

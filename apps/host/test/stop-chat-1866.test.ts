@@ -50,14 +50,15 @@ describe('IDX-1866: a message sent while an idle chat is being stopped', () => {
 });
 
 describe('IDX-1866: the working watchdog still settles a chat whose agent is up but idle', () => {
-  it('Working with a live, idle driver goes to idle', async () => {
+  it('Working with a live, idle driver is settled as cut off', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(s.id);
     expect(env.sessions.sweepWorking()).toEqual([]);
     env.tick(WORKING_WATCHDOG.idleGraceMs + 1);
     expect(env.sessions.sweepWorking()).toEqual([s.id]);
-    expect(env.sessions.get(s.id).status).toBe('idle');
+    expect(env.sessions.get(s.id).status).toBe('error'); // ticket 1921: a lost end with no finished reply is said, not hidden
+    expect(env.sessions.messages(s.id).messages.flatMap((m) => m.parts)).toContainEqual(expect.objectContaining({ type: 'notice', title: WORKING_WATCHDOG.cutOff }));
   });
 });
 

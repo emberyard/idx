@@ -4,6 +4,7 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
+import { ACTION_COPY } from '#config';
 
 /*
  * ticket 1757 (alignment pass): both shelves share one 24 px indent ladder, every row's right edge is the same two fixed columns (R2 mark, R1 time),
@@ -58,10 +59,10 @@ describe('ticket 1757: "N more chats" only when chats are hidden', () => {
     expect(line).toHaveAttribute('data-hidden-count', '4');
     expect(line).toHaveTextContent('4 more chats');
   });
-  it('ticket 1767: the line starts at the chat icon column: no empty leading slot before its text, same indent as the chat rows', () => {
+  it('ticket 1767: the line starts at the chat icon column: its empty leading slot keeps its text on the one text edge (ticket 1903), same indent as the chat rows', () => {
     renderWithIdx(<Sidebar />, { state: chats(9) });
     const line = screen.getByTestId('all-chats-line-p1');
-    expect(line.querySelector('[data-row-leading]')).toBeNull();
+    expect(line.querySelector('[data-row-leading]')?.textContent).toBe('');
     const chat = document.querySelector('[data-chat-row="c0"] > button')!;
     expect(line.className).toContain('ms-[calc(var(--spacing-tree-indent)*2)]');
     expect(chat.className).toContain('ms-[calc(var(--spacing-tree-indent)*2)]');
@@ -76,6 +77,6 @@ describe('ticket 1757: the shelf headers keep + and one ⋯ menu', () => {
     expect(within(head).queryByTestId('projects-page')).toBeNull();
     expect(within(head).queryByTestId('sidebar-new-sandbox')).toBeNull();
     await user.click(within(head).getByTestId('projects-head-menu'));
-    for (const name of [/Projects/, /New sandbox/]) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    for (const name of [/Projects/, new RegExp(ACTION_COPY.newSandbox)]) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
   });
 });

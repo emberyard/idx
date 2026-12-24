@@ -52,6 +52,8 @@ describe('every scene draws something of its own', () => {
       seed(id);
       const sc = sceneOf(id)!;
       await render(<SafeAreaProvider initialMetrics={frame}>{sc.screen(id)}</SafeAreaProvider>);
+      // A scene may change once by itself shortly after it is drawn (a request that changed under the sheet).
+      await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
       const tree = sig(screen.toJSON() as Json | Json[] | null);
       const twin = seen.get(tree);
       expect({ id, twin }).toEqual({ id, twin: undefined });

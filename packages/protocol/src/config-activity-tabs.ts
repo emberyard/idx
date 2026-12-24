@@ -42,6 +42,8 @@ export const ACTIVITY_TABS = {
     costPlan: 'list-price estimate · not billed on a plan',
     /** Under the cost figure when no account in range is on a plan: still the list price, not what the agent billed. */
     costList: 'list-price estimate',
+    /** Added to the note when some replies had no price of their own yet. */
+    guessed: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'} at a similar model’s price`,
     notReported: 'Not reported',
   },
 
@@ -67,7 +69,7 @@ export const ACTIVITY_TABS = {
     written: 'Tokens written',
     cacheShare: 'From cache',
     estimate: 'Estimate',
-    estimateHint: 'List-price estimate from what the agent reported. Not what a plan bills.',
+    estimateHint: 'List-price estimate from what the agent reported, at standard speed. Not what a plan bills.',
     total: 'Total',
     /** The totals row says which rows it leaves out. */
     totalLeaves: (n: number) => (n === 1 ? 'includes 1 row not shown' : `includes ${n} rows not shown`),

@@ -7,7 +7,10 @@ import type { Attention, Permission, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { WorkScreen as InboxV2, safeBatchOf } from '../src/screens/Work';
-import { allowFromInbox, laterFromInbox, loadLabs } from '../src/net';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { setLiveConnection } from '../src/live';
+import { laterFromInbox, loadLabs } from '../src/net';
+import { pendingAllows, resetPendingAllows } from '../src/safeAllow';
 import { useApp } from '../src/store';
 import { clock } from '../src/ui';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -29,22 +32,20 @@ beforeEach(() => {
   useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, homeAt: Date.now(), offlineSince: null, v2: true, tab: 'inbox', waiting: {}, inboxNote: null, route: { name: 'inbox' }, projects: [], snoozes: [],
     sessions: { a: session('a', { status: 'needs_you' }), r: session('r', { status: 'working' }), d: session('d') }, attention: [attn('a', 'permission', 1)] });
 });
-afterEach(() => { jest.useRealTimers(); });
+afterEach(() => { resetPendingAllows(); setLiveConnection(null); jest.useRealTimers(); });
 
 const layoutLines = async (id: string, n: number) => {
   await act(async () => { fireEvent(screen.getByTestId(`needs-measure-${id}`, { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: Array.from({ length: n }, () => ({ text: 'x' })) } }); });
 };
 describe('v2 Inbox', () => {
-  it('lists Needs you, Working and Done with the old testIDs', async () => {
+  it('lists Needs you, To review and Working with their testIDs', async () => {
+    useApp.setState({ attention: [attn('a', 'permission', 1), attn('d', 'done', 2)] });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('needs-a')).toBeTruthy();
     expect(screen.getByTestId('chat-r')).toBeTruthy();
-    expect(screen.getByTestId('chat-d')).toBeTruthy();
+    expect(screen.getByTestId('review-d')).toBeTruthy();
     expect(screen.getByTestId('new-chat')).toBeTruthy();
-    expect(screen.getByTestId('open-results')).toBeTruthy();
-    expect(screen.getByTestId('inbox-running')).toBeTruthy();
-    expect(within(screen.getByTestId('inbox-running')).queryAllByText(PHONE_WORDS.groups.working, { exact: false }).length + screen.getAllByText(new RegExp(PHONE_WORDS.groups.working)).length).toBeGreaterThan(0);
-    expect(screen.getByTestId('inbox-done')).toBeTruthy();
+    for (const group of ['needs', 'review', 'working']) expect(screen.getByTestId(`work-${group}`)).toBeTruthy();
     // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
     expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
     // Connected: the Mac card is hidden. It shows when the Mac is offline or this phone was removed.
@@ -76,13 +77,14 @@ describe('v2 Inbox', () => {
     await fireEvent.press(screen.getByTestId('needs-a'));
     expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
   });
-  it('a swipe right on a needs-you row opens the chat and never sends an answer', async () => {
+  it('a swipe right on a needs-you row skips it (it stays waiting) and never sends an answer', async () => {
     const created = jest.spyOn(PanResponder, 'create');
     const { conn, calls } = answerFake(only());
     await render(wrap(<InboxV2 conn={conn} />));
     await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
+    expect(useApp.getState().route).toEqual({ name: 'inbox' });
+    expect(screen.getByTestId('needs-a')).toBeTruthy();
     created.mockRestore();
   });
   it('offline: a needs-you row cannot be swiped to Deny', async () => {
@@ -139,13 +141,15 @@ describe('v2 Inbox', () => {
     expect(calls.filter((c) => c[0] === 'session.answerPermission').map((c) => (c[1] as { decision: string }).decision)).toEqual(['deny']);
     created.mockRestore();
   });
-  it('a working row swipes right to Later after Undo', async () => {
+  it('a working row swipes left to Later after Undo', async () => {
     jest.useFakeTimers();
     const created = jest.spyOn(PanResponder, 'create');
     useApp.setState({ sessions: { r: session('r', { status: 'working' }) }, attention: [], waiting: {} });
     const { conn, calls } = fakeConn({ 'snooze.set': () => [] });
+    Object.assign(conn, { state: 'online' });
+    setLiveConnection(conn as never);
     await render(wrap(<InboxV2 conn={conn} />));
-    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: -240 }); });
     expect(calls.map((c) => c[0])).not.toContain('snooze.set');
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).toContain('snooze.set');
@@ -174,13 +178,14 @@ describe('laterFromInbox', () => {
   it('snoozes until the chat replies and keeps the host list', async () => {
     const items = [{ sessionId: 'a', projectId: 'p', wakeAt: null, since: 1 }];
     const { conn, calls } = fakeConn({ 'snooze.set': (p) => { expect(p).toEqual({ sessionId: 'a', wakeAt: null }); return items; } });
-    expect(await laterFromInbox(conn, 'a')).toBe(true);
+    await laterFromInbox(conn, 'a');
     expect(calls[0]?.[0]).toBe('snooze.set');
     expect(useApp.getState().snoozes).toEqual(items);
   });
-  it('is false when the Mac has no snooze.set', async () => {
+  it('fails when the Mac has no snooze.set, so the row can say so', async () => {
     const { conn } = fakeConn({});
-    expect(await laterFromInbox(conn, 'a')).toBe(false);
+    await expect(laterFromInbox(conn, 'a')).rejects.toThrow('no snooze.set');
+    expect(useApp.getState().snoozes).toEqual([]);
   });
 });
 
@@ -194,22 +199,39 @@ describe('Later on a Needs-you row', () => {
   });
 });
 
-describe('allowFromInbox', () => {
-  it('does not allow a high risk, a question or a request that changed meanwhile', async () => {
-    for (const p of [perm({ risk: { level: 'serious', reason: 'x' } }), perm({ isQuestion: true }), perm({ risk: undefined as never })]) {
-      const { conn, calls } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [p] }) });
-      expect(await allowFromInbox(conn, 'a', p.id)).toBe(false);
-      expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+/** The Allow of a list row, once its Undo time is over: the real send path, on a connection that is in reach. */
+describe('an Allow from the Inbox', () => {
+  const press = async (answers: Parameters<typeof fakeConn>[0], id: string, shown?: Permission) => {
+    const { conn, calls } = fakeConn(answers);
+    Object.assign(conn, { state: 'online' });
+    setLiveConnection(conn as never);
+    useApp.setState({ inboxNote: null, waiting: shown ? { a: shown } : {} });
+    await act(async () => { pendingAllows.pressAllow(id, 'a'); pendingAllows.runNow(id); });
+    return calls.map((c) => c[0]);
+  };
+  it('sends a low request that still says the same', async () => {
+    const calls = await press({ 'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }), 'session.answerPermission': () => ({}) }, 'perm1', perm());
+    expect(calls).toContain('session.answerPermission');
+  });
+  it('does not allow a high risk, a question, an unrated request or a request that changed meanwhile', async () => {
+    const changed = perm({ input: { command: 'ls -a' } });
+    for (const [now, shown] of [[perm({ risk: { level: 'serious', reason: 'x' } })], [perm({ isQuestion: true })], [perm({ risk: undefined as never })], [changed, perm({ input: { command: 'ls' } })]] as const) {
+      resetPendingAllows();
+      const calls = await press({ 'session.messages': () => ({ messages: [], pendingPermissions: [now] }) }, 'perm1', shown);
+      expect(calls).toContain('session.messages');
+      expect(calls).not.toContain('session.answerPermission');
+      expect(useApp.getState().inboxNote).toBeTruthy();
     }
   });
   it('IDX-1183: never answers a request other than the one pressed (a newer one took its place during Undo)', async () => {
-    const { conn, calls } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [perm({ id: 'newer' })] }) });
-    expect(await allowFromInbox(conn, 'a', 'pressed')).toBe(false);
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    const calls = await press({ 'session.messages': () => ({ messages: [], pendingPermissions: [perm({ id: 'newer' })] }) }, 'pressed');
+    expect(calls).toContain('session.messages');
+    expect(calls).not.toContain('session.answerPermission');
   });
-  it('is false when the answer fails', async () => {
-    const { conn } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }), 'session.answerPermission': () => { throw new Error('gone'); } });
-    expect(await allowFromInbox(conn, 'a', perm().id)).toBe(false);
+  it('says so when the Mac refuses the answer', async () => {
+    await press({ 'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }), 'session.answerPermission': () => { throw new RpcError(RpcErrorCode.Conflict, 'gone'); } }, 'perm1', perm());
+    await act(async () => {});
+    expect(useApp.getState().inboxNote).toBeTruthy();
   });
 });
 

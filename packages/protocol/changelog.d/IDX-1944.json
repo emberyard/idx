@@ -1,6 +1,6 @@
 {
   "headline": "One calm chat: no summary card, no header chips",
-  "changed": [
+  "improved": [
     "The card beside the chat is gone. The branch is in the header. Goal, time, cost and recap are in Details.",
     "Reports and pictures a chat made are listed under its newest answer.",
     "One line at the foot of the chat shows what is still running, with Open.",

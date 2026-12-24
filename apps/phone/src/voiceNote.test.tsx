@@ -51,6 +51,8 @@ function mount(answer: (m: string, p: Record<string, unknown>) => unknown) {
   const calls: Array<{ m: string; p: Record<string, unknown> }> = [];
   const conn = { call: vi.fn(async (m: string, p: Record<string, unknown>) => { calls.push({ m, p }); return answer(m, p); }) } as unknown as Connection;
   render(<ConnContext.Provider value={conn}><ChatScreen id="s1" /></ConnContext.Provider>);
+  // Typed text is kept per chat (ticket 1961), so each case empties the box it opens.
+  fireEvent.change(screen.getByTestId('composer'), { target: { value: '' } });
   return calls;
 }
 const ready = { ready: true, engine: 'assemblyai', reason: null, maxSeconds: 300, maxBytes: VOICE_NOTES.maxBytes, chunkBytes: VOICE_NOTES.chunkBytes };

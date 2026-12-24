@@ -178,7 +178,7 @@ function monitor(opts: { read?: (id: string) => Promise<unknown>; pollOn?: boole
   const m = new UsageMonitor({
     now: r.now, log: () => undefined,
     readable: () => opts.readable ?? ['a1'],
-    ...(opts.read ? { read: async (id: string) => { calls++; return opts.read!(id); } } : {}),
+    ...(opts.read ? { read: async (id: string) => { calls++; return opts.read!(id); }, readLive: async (id: string) => { calls++; return opts.read!(id); } } : {}),
     pollOn: () => opts.pollOn === true,
     accounts: { recordReading: (id, i) => r.accounts.recordReading(id, i), recordCheckFailure: (id, s, k, n) => r.accounts.recordCheckFailure(id, s, k, n), recordNextCheck: (id, n) => r.accounts.recordNextCheck(id, n), usageOf: (id) => r.accounts.usageOf(id) },
     broadcast: (u) => { sent.push(u.accountId); },

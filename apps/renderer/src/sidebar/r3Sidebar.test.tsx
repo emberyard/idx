@@ -60,9 +60,9 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     await user.keyboard('{ArrowLeft}{Shift>}{F10}{/Shift}');
     expect(screen.getByRole('menu', { name: 'Chat actions' })).toBeInTheDocument();
     await user.keyboard('{Escape}{Tab}');
-    // The five foot icons are Tab stops after the chat list; then the page.
+    // The foot icons are Tab stops after the chat list; then the page.
     expect(screen.getByTestId('nav-inbox')).toHaveFocus();
-    for (let i = 0; i < 5; i++) await user.tab();
+    for (let i = 0; i < 3; i++) await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' }));
   });
 });
@@ -77,7 +77,7 @@ describe('IDX-1183 R3-27 collapsed header', () => {
     expect(within(bar).queryByRole('button', { name: 'Search' })).toBeNull();
     // IDX-1259: the panel buttons replace the generic toggle (⌘J still toggles).
     expect(within(bar).queryByRole('button', { name: 'Toggle right panel' })).toBeNull();
-    await user.click(within(bar).getByRole('button', { name: 'More: search, project tabs, window' }));
+    await user.click(within(bar).getByRole('button', { name: TOP_BAR.copy.moreMenu }));
     expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
     // IDX-1207: the one entry with these words is New chat in terminal (the Start card of a terminal chat), not a second New chat.
     expect(screen.queryByRole('menuitem', { name: (n) => /New chat/.test(n) && !n.startsWith(TOP_BAR.copy.newTerminalChat) })).toBeNull();

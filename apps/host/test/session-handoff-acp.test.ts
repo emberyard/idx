@@ -292,7 +292,7 @@ describe('IDX-561: a chat cannot stay Working with nothing running a turn', () =
     } finally { vi.useRealTimers(); }
   });
 
-  it('the sweep sets a Working chat idle only after the grace, and only when its process is not running a turn', async () => {
+  it('the sweep settles a Working chat only after the grace, and only when its process is not running a turn', async () => {
     const { projectId } = setup();
     const s = await sessions.create({ projectId, kind: 'grok', profileId: 'grok' });
     await sessions.send(s.id, { text: '!hold' });
@@ -306,6 +306,7 @@ describe('IDX-561: a chat cannot stay Working with nothing running a turn', () =
     expect(sessions.sweepWorking()).toEqual([]);
     env.tick(10);
     expect(sessions.sweepWorking()).toEqual([s.id]);
-    expect(sessions.get(s.id).status).toBe('idle');
+    expect(sessions.get(s.id).status).toBe('error'); // ticket 1921: a lost end with no finished reply is said, not hidden
+    expect(sessions.messages(s.id).messages.flatMap((m) => m.parts)).toContainEqual(expect.objectContaining({ type: 'notice', title: WORKING_WATCHDOG.cutOff }));
   });
 });

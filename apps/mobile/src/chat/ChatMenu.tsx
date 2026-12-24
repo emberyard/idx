@@ -30,7 +30,7 @@ const NO_MESSAGES: readonly Message[] = [];
 const answerOf = (messages: readonly Message[]): string | null => lastAnswerText(repairReplays([...messages]).messages);
 
 /**
- * The chat's "..." button and its system menu: Pin, Rename, Copy last answer, Later (or Show now), Archive / Bring back and, while it works, Stop, with the Mac's own names (`CHAT_ACTIONS`, through phone-core `chatMenuItems`). Every call is one the phone may already make
+ * The chat's "..." button and its system menu: Pin, Rename, Copy last answer, Later (or Show now), Archive / Restore and, while it works, Stop, with the Mac's own names (`CHAT_ACTIONS`, through phone-core `chatMenuItems`). Every call is one the phone may already make
  * (`PHONE_REMOTE.methods`); an older Mac dims Pin, Rename and Bring back with the reason. Nothing here deletes a chat or touches a file.
  */
 export function ChatMenu({ id, conn, online, onNote, onStopError }: {
