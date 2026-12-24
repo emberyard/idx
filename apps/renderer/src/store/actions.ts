@@ -991,7 +991,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[], delivery?: SendDelivery, clientId?: string, quiet = false) => {
     bumpSending(sessionId, 1);
     try {
-      await client.call('session.send', { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) });
+      const params = { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) };
+      // ticket 1899: a send that hit a closed socket (the engine restarting) goes again once it is back. The clientId makes it the same message, so the
+      // engine never runs it twice (ticket 1874); without one it is not safe to repeat.
+      await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
