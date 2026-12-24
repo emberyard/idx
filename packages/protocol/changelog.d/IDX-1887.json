@@ -1,0 +1,7 @@
+{
+  "headline": "Ask a side question while the agent works",
+  "new": [
+    "Ask about a Claude chat without adding to it or stopping the agent: the chat menu, its shortcut, or /btw in the message box. The answer opens in a card above the message box, with Copy and Put in the chat."
+  ],
+  "switches": ["chats.side-question"]
+}

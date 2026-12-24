@@ -5,11 +5,10 @@ import type { Message } from '../host/rpc';
 import { preload } from '../host/preload';
 import { formatDuration, formatTokens } from '../lib/format';
 import { useNow } from '../lib/useNow';
-import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, Truncate } from '../ui';
 import { chatTasks, type TaskPart } from './timeline';
+import { useMessageFacts } from './useMessageFacts';
 
 const C = WORKFLOW_ROWS.copy;
 
@@ -70,7 +69,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
  */
 export function WorkflowRows({ sessionId }: { sessionId: string }) {
   const on = useLab(WORKFLOW_ROWS.labId).state !== 'off';
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const rows = useMemo(() => (on ? workflowTasks(messages) : []), [on, messages]);
   const running = rows.some((t) => t.status === 'running');
   const now = useNow(running ? WORKFLOW_ROWS.clockTickMs : WORKFLOW_ROWS.idleTickMs);

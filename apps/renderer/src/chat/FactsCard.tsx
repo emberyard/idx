@@ -26,6 +26,7 @@ import { shortBranch, useBranchBadge } from './branchBadge';
 import { jobTitle } from './jobs';
 import { lastSummaryId, MeasuredChip } from './MeasuredChip';
 import { startFreshWithNotes } from './RecapCard';
+import { useMessageFacts } from './useMessageFacts';
 import { EMPTY_MESSAGES } from '../store/store';
 
 const P = CALM_SCREEN.card;
@@ -37,7 +38,7 @@ interface Running { id: string; name: string; since: number | null; stop?: (() =
 function useRunning(sessionId: string): { rows: Running[]; helpers: number; jobs: number } {
   const { entries, counts } = useChatRoster(sessionId);
   const bg = useBackgroundCount(sessionId);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const actions = useActions();
   const panes = usePaneCommands();
   const details = useDetails(sessionId);

@@ -7,6 +7,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayou
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
+import { limitMessages } from '../../accounts/limit';
 import { useAccountMeta, whenText } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
 import { accountTag } from '../../accounts/shortName';
@@ -244,7 +245,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [now] = useState(() => Date.now());
   // ticket 1340: every row reads the same limit the limit bar reads (usage plus the chats' own limit notices), never room the bar denies.
   const sessionsAll = useIdx((s) => s.sessions);
-  const messagesAll = useIdx((s) => s.messages);
+  const messagesAll = useIdx((s) => limitMessages(s.messages));
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   // ticket 1371 zero setup: Ollama running on this Mac with no account for it yet shows as one more account ("Ollama (local)") with its live
   // models. Nothing is created until a model is picked; nothing shows when no server answers or the setting is off (the host decides).

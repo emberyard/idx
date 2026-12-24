@@ -5,7 +5,7 @@ import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
 import { Check, ChevronDown, Laptop } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { accountTag, agentNameOf } from '../../accounts/shortName';
-import { whenText } from '../../accounts/limit';
+import { limitMessages, whenText } from '../../accounts/limit';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { accountRefusal, planOf, useAccountMeta } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
@@ -87,7 +87,7 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
   const now = useNow(USAGE_STRIP.tickMs);
   // ticket 1340: an account the chat's own limit notice says is used up is shown as reached, as the limit bar says, whatever the last report still shows.
   const sessionsAll = useIdx((s) => s.sessions);
-  const messagesAll = useIdx((s) => s.messages);
+  const messagesAll = useIdx((s) => limitMessages(s.messages));
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   const modelCaps = useMemo(() => accountModelCaps(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   const [askMetered, setAskMetered] = useState<Profile | null>(null);

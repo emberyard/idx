@@ -3,17 +3,17 @@ import { useEffect, useState } from 'react';
 import { HISTORY, NO_ANSWER } from '#config';
 import { useClient, useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, StatusGlyph, StopConfirm, Tooltip, useStopConfirm } from '../ui';
 import { useBackgroundCount } from './backgroundCount';
 import { noAnswerOf, workGoingOn } from './noAnswer';
+import { useMessageFacts } from './useMessageFacts';
 
 /**
  * ticket 1642: the last message got no output from the CLI (it ended with nothing, or the agent is silent past `NO_ANSWER.silentMs`).
  * One plain line with Retry, at the end of the chat, never a silent gap. Retry stops a still-running turn first, then sends the message again.
  */
 export function NoAnswerCard({ sessionId }: { sessionId: string }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
   const held = useIdx((s) => s.sessions[sessionId]?.restartInterrupt != null);
   // A copy still on its way or marked Not sent has its own line and Retry.
