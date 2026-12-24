@@ -6,7 +6,7 @@ import { editedPath } from '../details/itemKinds';
 import type { OrchRow } from '../host/rpc';
 
 /**
- * ticket 1600: every file this chat and its helpers reported, for the Outputs tab. Read from what the app already holds and nothing else:
+ * ticket 1600: every file this chat and its helpers reported, for the summary card and the Overview tab. Read from what the app already holds and nothing else:
  *  - the chat's own Write / Edit calls and the files it sent (`SendUserFile`),
  *  - the same calls inside each sub-agent's steps (a helper started by a reply), named by the helper,
  *  - the files a worker chat it leads reported as changed (`OrchResult.files`), named by its task.
@@ -33,7 +33,8 @@ const callAt = (c: ToolCall): number | null => c.endedAt ?? c.startedAt ?? null;
 
 function fromCall(call: ToolCall, root: string, by: string | null, out: OutputRow[]): void {
   const edited = editedPath(call);
-  if (edited) out.push({ path: edited, kind: kindOfFile(edited), by, at: callAt(call) });
+  // A write that failed or was refused made nothing.
+  if (edited && !call.isError) out.push({ path: edited, kind: kindOfFile(edited), by, at: callAt(call) });
   if (call.name === CHAT_LINKS.sendFileTool && call.output !== null && !call.isError) {
     for (const f of sentFiles(call.input)?.files ?? []) {
       const p = resolveMentioned(root, f);

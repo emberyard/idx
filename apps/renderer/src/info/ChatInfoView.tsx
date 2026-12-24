@@ -1,32 +1,20 @@
-import { AGENT_CHOICE_LABEL, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, INFO_TABS_LAYOUT, LIMIT_REACHED, MCP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, INFO_TABS_LAYOUT, LIMIT_REACHED, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
-import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
-import { isAutoModel } from '@idx/protocol/model-names';
 import { BrandIcon } from '../ui/BrandIcon';
 import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
-import { latestUsage } from '../chat/usage';
-import { modelLabel } from '../composer/models';
-import { ChevronDown, GitBranch, Laptop } from 'lucide-react';
+import { ChevronDown, Laptop } from 'lucide-react';
 import { type MouseEvent, useMemo, useRef, useState } from 'react';
 import { resetText } from '../accounts/meta';
-import { accountTag, withAccount } from '../accounts/shortName';
-import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
-import { copyText } from '../lib/clipboard';
 import { latestLimit } from '../chat/timeline';
 import { useChatLimit } from '../accounts/limit';
-import { useChatTimeline } from '../details/useChatItems';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
 import { useFreshLimitReading } from './useFreshLimits';
 import { EMPTY_MESSAGES } from '../store/store';
-import { useAccountCapabilities } from '../accounts/capabilities';
-import { agentOfSession, CliMark } from '../ui/CliMark';
 import { agentLine } from '../agentruns/agentName';
-import { runningChatAgents, useChatAgents } from '../chat/chatAgents';
-import { liveStepText } from '../chat/ToolStep';
 import { isMasterShown, useMasterOn } from '../master/useMaster';
-import { Button, IconButton, Switch, TextLink, Tabs, Truncate } from '../ui';
+import { Button, TextLink, Tabs, Truncate } from '../ui';
 import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
@@ -35,16 +23,14 @@ import { useBackgroundFailed } from '../chat/BackgroundWork';
 import { usePrefs } from '../theme/prefs';
 import { ContextTab } from './ContextTab';
 import { type InfoTab, hiddenTabs, hideInfoTab, moveInfoTab, shownTabs, showInfoTab, useInfoTab } from './infoTab';
-import { OutputsTab } from './OutputsTab';
 import { OverviewTab } from './OverviewTab';
-import { limitIsReached, useChatCli } from './shared';
-import { ToolsTab } from './ToolsTab';
+import { limitIsReached } from './shared';
 import { UsageTab } from './UsageTab';
 import { WorkTab } from './WorkTab';
 
 /**
- * ticket 1265, ticket 1600: the chat's Details column. Above, what the chat is doing and what it runs on; below, FIVE FLAT TABS, one open at a time
- * (remembered per window): Work, Outputs, Usage, Context, Tools. No fold sits inside a fold anywhere in it, and a list shows at most one
+ * ticket 1265, ticket 1600: the chat's Details column. Above, only what needs the person; below, FOUR FLAT TABS, one open at a time
+ * (remembered per window): Overview, Work, Usage, Context. No fold sits inside a fold anywhere in it, and a list shows at most one
  * "Show all (N)" link for its tail. Every number is reported by the CLI or the host; a CLI that reports less says so.
  */
 export function ChatInfoView() {
@@ -67,16 +53,13 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
 
 // ---------------------------------------------------------------- Top line
 
-/** A quiet chip of the top line: state, model, branch. Only a state that needs you (amber) or failed (red) takes colour. */
-const CHIP = 'inline-flex min-h-control-xs min-w-0 max-w-full items-center gap-1 rounded-md bg-overlay-hover px-1.5 type-meta';
-
 const legAgent = (name: string): AgentChoice | null => (Object.entries(AGENT_CHOICE_LABEL).find(([, n]) => n === name)?.[0]
   ?? Object.entries(CLI_MARK.names).find(([, n]) => n === name)?.[0] ?? null) as AgentChoice | null;
 
 /**
- * ticket 1600: the top of the column is ONE compact line: the state, the model and the branch, as quiet chips. The sentence under it shows only
- * for a state that needs you, a limit or a failure. "Runs on" and the phone switch are not here: the phone is the chat menu's Phone entry. An
- * earlier agent of a chat that went on in other agents (ticket 1266) is still listed under the line, each openable.
+ * ticket 1600, ticket 1899: above the tabs stands only what is said nowhere else: a state that needs you, a limit or a failure, with its sentence. The
+ * model is in the message box and the branch in the summary card, so neither is repeated here. An earlier agent of a chat that went on in other
+ * agents (ticket 1266) is listed too, each openable. With none of these there is no top line.
  */
 function TopLine({ sessionId }: { sessionId: string }) {
   const actions = useActions();
@@ -86,67 +69,27 @@ function TopLine({ sessionId }: { sessionId: string }) {
   const limit = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
   // The one limit rule (accounts/limit.ts): a refusal ends at its reset, on a newer reading with room, or on a later real reply.
   const { reach, now } = useChatLimit(sessionId);
-  const items = useChatTimeline(sessionId);
-  // ticket 1399: agents and jobs this chat started on its own; while any runs, an idle chat never reads Ready.
-  const ownAgents = useChatAgents(sessionId);
-  const agentsRunning = useMemo(() => runningChatAgents(ownAgents).length, [ownAgents]);
-  const step = useMemo(() => {
-    const work = items.findLast((it) => it.kind === 'work' && it.live);
-    const call = work && work.kind === 'work' ? work.entries.findLast((e) => e.kind === 'tool' && e.call.output === null) : undefined;
-    if (!call || call.kind !== 'tool') return null;
-    const said = (call.call.input as { description?: unknown } | null)?.description;
-    return typeof said === 'string' && said.trim() !== '' ? said.trim() : liveStepText(call.call);
-  }, [items]);
-  const session = useIdx((s) => s.sessions[sessionId]);
-  const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
-  const profiles = useIdx((s) => s.profiles);
-  const models = useIdx((s) => s.models);
-  const { name: cliName } = useChatCli(sessionId);
-  const badge = useBranchBadge(sessionId);
-  const cardBranch = useIdx((s) => {
-    const c = session?.projectId ? s.projectCards[session.projectId] : undefined;
-    return c?.git && c.branch ? shortBranch(c.branch) : null;
-  });
+  const projectId = useIdx((s) => s.sessions[sessionId]?.projectId);
   // ticket 1266: a chat that went on in other agents lists each leg, oldest first; here the newest comes first.
   const legsKey = useIdx((s) => JSON.stringify(earlierLegs(s, sessionId)));
   const legs = useMemo(() => (JSON.parse(legsKey) as EarlierLeg[]).reverse(), [legsKey]);
-  // ticket 1600: the CHAT'S own model. A model the chat was set to run on wins. Only a chat that lets the agent pick (Auto, default) reads the model
-  // of its latest reply: a reply's model can be a helper's (the agent's reply carried only the busiest model of the turn), never the chat's own pick then.
-  const picked = useIdx((s) => s.sessions[sessionId]?.model);
-  const replied = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? null);
-  const nowModel = picked && !isAutoModel(picked) ? picked : replied ?? picked ?? null;
   // "Limit reached" is said only when the limit IS reached (the agent refused); a warning that it is near belongs to the Limits block, in amber.
-  const limitOn = reach !== null;
   const limitTitle = limit !== null && limitIsReached(limit) ? limit.title : LIMIT_REACHED.copy.title(reach?.name ?? '', null);
   const limitResets = reach?.resetsAt ?? limit?.resetsAt;
   const c = CHAT_INFO.status;
-  const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'attn' as const }
-    : limitOn ? { word: c.limit, text: limitResets ? `${limitTitle} \u00b7 ${CHAT_INFO.limits.resets(resetText(limitResets, now) ?? '')}` : limitTitle, tone: 'attn' as const }
-    : status === 'error' ? { word: c.failed, text: plainStop(lastError) || CHAT_INFO.waiting.error, tone: 'danger' as const }
-    : status === 'working' ? { word: c.working, text: step ?? c.workingNoStep, tone: 'none' as const }
-    : agentsRunning > 0 ? { word: CHAT_AGENTS.copy.count(agentsRunning), text: CHAT_AGENTS.copy.countText, tone: 'none' as const }
-    : { word: c.ready, text: c.readyText, tone: 'none' as const };
-  if (!session) return null;
-  const agent = agentOfSession(session, profiles);
-  const branchText = badge ? (isOwnCopyBranch(badge) ? (cardBranch ? branchChipText(cardBranch, true) : CHAT_SURFACE.copy.suffix) : shortBranch(badge.branch)) : null;
-  const modelText = withAccount(agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null), accountTag(profiles.find((p) => p.id === session.profileId), profiles));
+  const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'text-attn-text' }
+    : reach !== null ? { word: c.limit, text: limitResets ? `${limitTitle} \u00b7 ${CHAT_INFO.limits.resets(resetText(limitResets, now) ?? '')}` : limitTitle, tone: 'text-attn-text' }
+    : status === 'error' ? { word: c.failed, text: plainStop(lastError) || CHAT_INFO.waiting.error, tone: 'text-danger-text' }
+    : null;
+  if (view === null && legs.length === 0) return null;
   return (
-    <section aria-label="Status" data-info-status data-state={status} data-agents-running={agentsRunning > 0 ? agentsRunning : undefined} className="flex flex-col gap-1.5 pb-3 pt-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <span data-info-status-word className={cn(CHIP, 'font-medium', view.tone === 'attn' ? 'text-attn-text' : view.tone === 'danger' ? 'text-danger-text' : 'text-foreground')}>{view.word}</span>
-        <span data-agent-leg="current" data-info-model className={cn(CHIP, 'text-muted-foreground')}>
-          {agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop aria-hidden className="size-icon-sm shrink-0" />}
-          <Truncate text={modelText} className="min-w-0" />
-        </span>
-        {branchText ? (
-          <span data-info-branch className={cn(CHIP, 'text-muted-foreground')} title={[badge!.branch, badge!.worktree ? CHAT_INFO.env.worktreeHelp : null, badge!.dirty ? CHAT_INFO.env.unsaved : null].filter(Boolean).join(' \u00b7 ')}>
-            <GitBranch aria-hidden className="size-icon-sm shrink-0" />
-            <Truncate text={branchText} className="min-w-0 font-mono" />
-            {badge!.dirty ? <span aria-hidden className="shrink-0 text-subtle-foreground">{'\u00b7'} {CHAT_INFO.env.unsaved}</span> : null}
-          </span>
-        ) : null}
-      </div>
-      {view.tone !== 'none' ? <p data-info-status-text className="type-meta text-muted-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}</p> : null}
+    <section aria-label="Status" data-info-status data-state={status} className="flex flex-col gap-1.5 pb-1 pt-3">
+      {view ? (
+        <div className="flex flex-col type-meta">
+          <span data-info-status-word className={cn('font-medium', view.tone)}>{view.word}</span>
+          <p data-info-status-text className="text-muted-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}</p>
+        </div>
+      ) : null}
       {legs.length > 0 ? (
         <ul className="flex flex-col">
           {legs.map((l) => {
@@ -155,7 +98,7 @@ function TopLine({ sessionId }: { sessionId: string }) {
               <li key={l.sessionId} data-agent-leg="earlier" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
                 {mark === 'acp' ? <span aria-hidden className="inline-flex size-4 items-center justify-center type-caption">Aa</span> : mark ? <BrandIcon id={mark} size="icon" /> : <Laptop aria-hidden className="size-icon-sm" />}
                 <Truncate text={agentLine(l.cli, l.model)} className="min-w-0 flex-1" />
-                {project ? <TextLink onClick={() => void actions.openChat(project.id, l.sessionId)}>{CHAT_INFO.agents.open}</TextLink> : null}
+                {projectId ? <TextLink onClick={() => void actions.openChat(projectId, l.sessionId)}>{CHAT_INFO.agents.open}</TextLink> : null}
               </li>
             );
           })}
@@ -169,7 +112,7 @@ function TopLine({ sessionId }: { sessionId: string }) {
 // ---------------------------------------------------------------- Tabs
 
 /**
- * The five tabs, in the person's order (right-click a tab: Move left, Move right, Hide this tab; "Show hidden tabs" brings one back). A master
+ * The four tabs, in the person's order (right-click a tab: Move left, Move right, Hide this tab; "Show hidden tabs" brings one back). A master
  * chat shows its own Work column (the master panel), so its Work tab is left out here; Work cannot be hidden while something in it needs you.
  */
 function InfoTabs({ sessionId }: { sessionId: string }) {
@@ -222,7 +165,7 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
     setMenu({ kind: 'tab', id: el.getAttribute('data-info-tab') as InfoTab });
   };
   return (
-    <section data-info-tabs className="border-t border-separator pt-1.5">
+    <section data-info-tabs className="pt-1.5">
       <div onContextMenu={onContextMenu}>
         <div ref={setStripEl} data-info-strip className="flex min-w-0 items-center gap-1">
           <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="min-w-0 gap-0 [&_[role=tab]]:px-1"
@@ -239,10 +182,8 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
       <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className="pt-3 focus-visible:outline-2 focus-visible:outline-ring">
         {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={set} />
           : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
-          : tab === 'outputs' ? <OutputsTab sessionId={sessionId} />
           : tab === 'usage' ? <UsageTab sessionId={sessionId} />
-          : tab === 'context' ? <ContextTab sessionId={sessionId} />
-          : <ToolsTab sessionId={sessionId} />}
+          : <ContextTab sessionId={sessionId} />}
       </div>
     </section>
   );
