@@ -9,6 +9,8 @@ import { useNow } from '../lib/useNow';
 import { ChatMark, RowAgentMark } from '../sidebar/marks';
 import { lookOf } from '../ui/attentionVisual';
 import { useElementWidth } from '../lib/useElementWidth';
+import { InlineEdit } from '../ui/InlineEdit';
+import { useSidebarHold } from '../sidebar/stableOrder';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatAttention } from '../store/attention';
 import { loadAllSessions } from '../store/hydrate';
@@ -82,6 +84,7 @@ interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; ac
 const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHover, workOn, view, link, showProject }: RowProps) {
   const actions = useActions();
   const client = useClient();
+  const [renaming, setRenaming] = useState(false);
   const outside = c.kind === 'outside';
   // The state is the one attention state of an app chat (ATTENTION_STATE words); an outside chat has none the app could know.
   const att = useChatAttention(c.session?.id ?? '');
@@ -108,7 +111,11 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
       </span>
       <span data-chat-line className="flex min-w-0 flex-1 items-baseline gap-2.5">
         <span className="flex min-w-0 max-w-2/3 shrink-0 items-center gap-1.5">
-          <Truncate text={c.title} className="type-ui font-medium text-foreground" />
+          {renaming ? (
+            <span onClick={(e: MouseEvent) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+              <InlineEdit value={c.title} label="Rename chat" className="w-full" onDone={(next) => { setRenaming(false); if (next && c.session) void actions.renameSession(c.session.id, next); }} />
+            </span>
+          ) : <Truncate text={c.title} className="type-ui font-medium text-foreground" />}
           {c.pinned ? <Tooltip bare label={C.pinnedGroup}><span data-testid="row-pinned-mark" role="img" aria-label={C.pinnedGroup} className="inline-flex shrink-0 text-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
         </span>
         {c.summary ? <span data-chat-summary className="min-w-0 flex-1 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
@@ -135,7 +142,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
           </Tooltip>
         ) : null}
         <Button size="sm" variant="secondary" data-testid="all-chats-open" aria-label={`${C.open}: ${c.title}`} onClick={() => onOpen(idx)}>{C.open}</Button>
-        {c.session ? <ChatRowMenu session={c.session} rename={() => undefined} extra={extra} /> : null}
+        {c.session ? <ChatRowMenu session={c.session} rename={() => setRenaming(true)} extra={extra} /> : null}
       </span>
     </div>
   );
@@ -195,7 +202,11 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const [query, setQuery] = useState('');
   const startFilter = useIdx((s) => s.chatsStartFilter);
   const [filter, setFilter] = useState<AllChatsFilter>(startFilter ?? 'all');
-  const [active, setActive] = useState(0);
+  // ticket 1923: the highlight is a chat, not a row number, and no chat changes place under the pointer while agents write.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const listEl = useRef<HTMLDivElement>(null);
+  const held = useSidebarHold(listEl);
+  const sortedAt = useRef(new Map<string, number>());
   const handle = useRef<VirtualListHandle>(null);
   const pageEl = useRef<HTMLElement>(null);
   const pageW = useElementWidth(pageEl);
@@ -211,31 +222,42 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const outsideOn = index.on === true;
   const outside = useOutsideChats(scopeId === null ? null : path, outsideOn && !noProject && (scopeId === null || path !== null));
   const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, scopeId, noProject), [sessions, projects, pendingArchive, profiles, waiting, scopeId, noProject, hideRev]);
-  const all = useMemo(() => [...live, ...outside.items], [live, outside.items]);
+  const all = useMemo(() => {
+    const rows = [...live, ...outside.items];
+    if (!held) sortedAt.current = new Map();
+    return rows.map((c) => {
+      const at = sortedAt.current.get(c.id);
+      if (at === undefined) { sortedAt.current.set(c.id, c.lastAt); return c; }
+      return held ? { ...c, lastAt: at } : c;
+    });
+  }, [live, outside.items, held]);
   const list = useMemo(() => listChats(all, { filter, query }), [all, filter, query]);
-  const outsideTotal = outsideOn && !noProject ? outsideCount(index, scopeId === null ? null : path, live.map((c) => c.session!)) : null;
+  const outsideTotal = outsideOn && !noProject ? outsideCount(index, scopeId === null ? null : path) : null;
   const counts = useMemo(() => filterCounts(all, query, outsideTotal), [all, query, outsideTotal]);
 
   // ticket 1587: the Chats | Work switch and the work list; off = the page as it was.
   const workOn = useLab(MASTER_CHAT.labId).state !== 'off';
   const [pick, setPick] = useState<PageView>(readView);
   const view: PageView = workOn ? pick : 'chats';
-  const setView = (v: PageView) => { setPick(v); setActive(0); try { localStorage.setItem(MASTER_CHAT.workView.viewKey, v); } catch { /* private mode */ } };
+  const setView = (v: PageView) => { setPick(v); setActiveId(null); try { localStorage.setItem(MASTER_CHAT.workView.viewKey, v); } catch { /* private mode */ } };
   const work = useWorkRows(scopeId, workOn);
   const links = useMemo(() => linkIndex(work.rows), [work.rows]);
   const lines = useMemo<WorkLine[]>(() => (view === 'work' ? workLines(list, work.rows, links) : dayLines(list, now)), [view, list, work.rows, links, now]);
-  useEffect(() => { if (active >= lines.length) setActive(Math.max(0, lines.length - 1)); }, [lines.length, active]);
-  useEffect(() => { if (lines[active]?.t === 'group') setActive(firstChat(lines)); }, [lines, active]);
+  const found = activeId === null ? -1 : lines.findIndex((l) => l.t === 'chat' && l.c.id === activeId);
+  const active = found >= 0 ? found : Math.max(0, firstChat(lines));
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  const select = useCallback((i: number): void => { const l = linesRef.current[i]; if (l?.t === 'chat') setActiveId(l.c.id); }, []);
 
   const open = useCallback((idx: number) => {
     const line = lines[idx];
     if (!line || line.t !== 'chat') return;
     const c = line.c;
     if (c.hit) { openPastChat(c.hit.id, c.hit.seq, ''); return; }
-    if (c.project) void actions.openChat(c.project.id, c.quick ? undefined : c.id);
+    if (c.project) void actions.openChat(c.project.id, c.id);
   }, [lines, actions]);
-  const move = useCallback((i: number) => { setActive(i); handle.current?.scrollToIndex(i); }, []);
-  const hover = useCallback((idx: number) => setActive(idx), []);
+  const move = useCallback((i: number) => { select(i); handle.current?.scrollToIndex(i); }, [select]);
+  const hover = select;
 
   const keys = (e: KeyboardEvent<HTMLElement>, inSearch: boolean) => {
     const n = lines.length;
@@ -270,13 +292,13 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />}
         </>} />
       <div className="flex flex-wrap items-center gap-2" data-testid="all-chats-filters">
-        <Tabs idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActive(0); }}
+        <Tabs idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); }}
           items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, badge: counts[f] }))} />
       </div>
       {saved ? null : index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>
         : outsideOn && (outside.loading && outside.items.length === 0) ? <p role="status" className="type-caption text-muted-foreground">{C.outsideLoading}</p> : null}
       {saved ? <PastChatsTab /> : <div className="flex min-h-0 min-w-0 flex-1 gap-5">
-      <div className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
+      <div ref={listEl} className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
         <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-3 type-caption text-muted-foreground">
           <span className="w-4 shrink-0" /><span className="w-5 shrink-0" />
           <span className="min-w-0 flex-1">{C.columns.chat}</span>

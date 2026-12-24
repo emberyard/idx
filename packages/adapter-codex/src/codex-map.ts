@@ -176,7 +176,7 @@ export function cardOf(req: ApprovalRequest, cwd: string, tracked: JsonObject | 
     const changes = tracked !== undefined ? readChanges(tracked.changes, 'fileChange.changes') : []
     const first = changes[0]
     const name = changes.length === 1 && first?.kind.type === 'add' ? 'Write' : 'Edit'
-    const files = changes.map((c) => ({ path: resolvedChangePath(cwd, c.path), kind: c.kind.type, diff: clip(c.diff) }))
+    const files = changes.map((c) => ({ path: resolvedChangePath(cwd, c.path), kind: c.kind.type, ...(c.kind.move_path ? { move_path: resolvedChangePath(cwd, c.kind.move_path) } : {}), diff: clip(c.diff) }))
     return {
       tool: name, input: { ...(first ? { file_path: resolvedChangePath(cwd, first.path) } : {}), changes: files, ...(typeof p.grantRoot === 'string' ? { grantRoot: p.grantRoot } : {}) },
       title: files.length === 0 ? 'Codex wants to change files' : files.length === 1 ? `${name} ${files[0]!.path}` : `Change ${files.length} files`, description: reason,

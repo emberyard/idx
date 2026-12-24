@@ -387,6 +387,7 @@ export class GrokDriver implements SessionDriver {
     if (!conn) return
     this.#stopping = true
     this.#cancelPermissions()
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#teardown()
     conn.kill('SIGTERM')
     const t = setTimeout(() => conn.kill('SIGKILL'), GROK_CLI.killGraceMs)
@@ -538,7 +539,13 @@ export class GrokDriver implements SessionDriver {
     this.#modeMismatches += 1
     if (this.#modeMismatches === 1 && !this.#turn) { this.#conn?.notify(GROK_CLI.modeChangedMethod, { sessionId: this.#acpSessionId, yolo_mode: false, auto_mode: CANONICAL[this.#mode] === 'auto', permission_mode: CANONICAL[this.#mode] }); return }
     this.#cancelPermissions()
-    this.#conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    // The stop has to hold: asking Grok to cancel let its own turn end read as "Stopped by you" and start the next queued prompt, still
+    // in always-approve. End the turn here and the process with it; the next send starts a new one in the chat's mode.
+    const conn = this.#conn
+    conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    if (this.#turn) this.#endTurn(this.#turn, undefined, new AcpClosedError('unsafe mode'))
+    this.#teardown()
+    conn?.kill('SIGKILL')
     this.events.emit('failure', { message: GROK_CLI.unsafeModeText, code: 'unsafe_config' })
     this.#setStatus('error', GROK_CLI.unsafeModeText)
   }
@@ -799,6 +806,12 @@ export class GrokDriver implements SessionDriver {
     // IDX-505: Grok goes on with its own queue after a finished or cancelled turn (docs/user-guide 03: "the rest of the queue keeps running"): the next
     // message is delivered now and the chat stays Working. After a failure the host hands every waiting message back, so none is kept here.
     const failed = err !== undefined || result?.stopReason === 'refusal'
+    if (failed && this.#waiting.length > 0) {
+      // The host hands every waiting message back, but Grok still holds them as prompts and would run them: end its process. The next
+      // send starts a clean one. (After an exit there is nothing left to end.)
+      const conn = this.#conn
+      if (!(err instanceof AcpClosedError)) { this.#teardown(); conn?.kill('SIGKILL') }
+    }
     if (failed) this.#waiting.length = 0
     else if (this.#waiting.length > 0) { this.#beginNext(); return }
     if (err !== undefined) {

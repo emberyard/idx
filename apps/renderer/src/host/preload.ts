@@ -180,7 +180,7 @@ export interface IdxPreload {
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
   /** ticket 699: main's note that it is (or is no longer) keeping the Mac awake, and for how much work. */
-  onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number }) => void): () => void;
+  onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number; waiting?: number | undefined }) => void): () => void;
   /** ticket 104: another window asked this one to start a new chat in its project. */
   onNewChatIn(cb: (target: { projectId: string }) => void): () => void;
   /** The agent opened or drove a page: show this project's browser. */

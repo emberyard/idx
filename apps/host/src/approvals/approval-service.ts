@@ -142,7 +142,12 @@ export class ApprovalService {
   entries(): ApprovalEntry[] { return [...this.#entries.values()].sort((a, b) => b.ts - a.ts).slice(0, APPROVALS.logMax); }
 
   judge(tool: string, input: unknown, cwd: string): Judgement {
-    const j = judgeTool(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath });
+    const ctx = { cwd, home: this.d.home, resolvePath: this.d.resolvePath };
+    const read = judgeTool(tool, input, ctx);
+    // A shell line is never rated below what the card would call it (cd, bash -c, deletes, unknown commands).
+    const command = tool === 'Bash' && typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : null;
+    const raised = command ? approvalForCommand(command, ctx) : null;
+    const j = raised && worseLevel(read.level, raised.level) !== read.level ? { ...read, level: raised.level, reason: raised.reason } : read;
     return (this.d.settings.get().approvalAlwaysAsk ?? []).includes(j.ruleId)
       ? { level: 'serious', ruleId: j.ruleId, reason: 'You asked to always be asked for this kind' } : j;
   }
@@ -157,9 +162,6 @@ export class ApprovalService {
     const stops = this.#selfKill(permission.tool, permission.input, sessionId);
     if (stops !== null) return { level: 'serious', reason: stops, ruleId: SELF_KILL.ruleId };
     const j = this.judge(permission.tool, permission.input, info.cwd);
-    const command = typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
-    const raised = permission.tool === 'Bash' && command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
-    if (raised && worseLevel(j.level, raised.level) !== j.level) return { level: raised.level, reason: raised.reason, ruleId: j.ruleId };
     return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
@@ -352,11 +354,8 @@ export class ApprovalService {
     if (!info || info.mode === 'bypass') return {};
     const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
     const stops = shipHeld === null ? this.#selfKill(permission.tool, permission.input, sessionId) : null;
-    const judged = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
+    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
       : stops !== null ? { level: 'serious' as const, ruleId: SELF_KILL.ruleId, reason: stops } : this.judge(permission.tool, permission.input, info.cwd);
-    const command = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
-    const raised = command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
-    const j = raised && worseLevel(judged.level, raised.level) !== judged.level ? { ...judged, level: raised.level, reason: raised.reason } : judged;
     const entry: ApprovalEntry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input),
       level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked', ...(shipHeld !== null ? { shipHold: true } : {}), ...(stops !== null ? { selfKill: true } : {}),

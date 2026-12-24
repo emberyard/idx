@@ -475,6 +475,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const t = this.#cfg.timing
     this.#stopping = true
     this.#cancelPending()
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#teardown()
     conn.kill('SIGTERM')
     const hard = setTimeout(() => conn.kill('SIGKILL'), t.killGraceMs)

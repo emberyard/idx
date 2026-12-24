@@ -273,7 +273,7 @@ describe('IDX-1172: the sidebar row picks the mark by state, and every pick land
     });
   }
   it('a chat that needs you is a blocker whatever it waits for; a failed start is red, not amber', () => {
-    for (const reason of ['approve', 'answer', 'stuck', 'failing'] as const) {
+    for (const reason of ['approve', 'answer', 'quiet', 'unsent'] as const) {
       const d = rowDot({ ...base, attn: { state: 'needs_you', reason } });
       expect(d.blocker).toBe(true);
       expect(GLYPHS[d.kind].hue).toBe('attn');

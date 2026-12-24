@@ -51,6 +51,7 @@ export class GeminiSession implements SessionDriver {
   }
 
   get status(): SessionStatus { return this.#inner?.status ?? 'idle' }
+  get running(): boolean | undefined { return (this.#inner as SessionDriver | null)?.running }
   get providerSessionId(): string | undefined { return this.#inner?.providerSessionId }
   get transport(): GeminiTransport | undefined {
     if (this.#inner === null) return undefined

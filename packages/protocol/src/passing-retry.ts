@@ -1,5 +1,6 @@
 import { ACCOUNTS, INTERRUPT, openCodeFailureOf, openCodeFailurePasses, SIGN_IN_STOP, stopIsRetryable } from './config.js';
 import { detectLimitMessage } from './config-limit-continue.js';
+import { AGENT_EXIT } from './config-passing-retry.js';
 import { SIGN_IN_SWITCH } from './config-start-failure.js';
 import type { Message } from './schemas/entities.js';
 
@@ -12,7 +13,7 @@ export function isPassingError(raw: string, stopKind: string | undefined, now: n
   if (stopKind !== 'refusal' && openCodeFailureOf(raw)) return openCodeFailurePasses(raw); // ticket 1906: OpenCode's failures are named, never guessed from their words
   if (stopKind === 'refusal' || SIGN_IN_STOP.pattern.test(raw) || SIGN_IN_SWITCH.refused.test(raw)) return false;
   if (ACCOUNTS.usage.limitText.test(raw) || detectLimitMessage(raw, now) !== null) return false;
-  return stopIsRetryable(raw);
+  return AGENT_EXIT.test(raw) || stopIsRetryable(raw);
 }
 
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();

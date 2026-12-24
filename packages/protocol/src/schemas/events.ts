@@ -11,7 +11,7 @@ import { AgentUpdatesState } from './agent-updates.js';
 import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
-import { SupervisorFlag } from '../supervisor.js';
+import { SupervisorFlag, SupervisorStuck } from '../supervisor.js';
 import { RunFlag } from '../run-watch.js';
 import { PrEvent } from './review.js';
 import { BrowserDriveEvent } from '../browser-drive.js';
@@ -47,7 +47,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
 export type SessionEvent = z.infer<typeof SessionEvent>;
 
 /** IDX-699 */
-export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), mode: z.enum(KEEP_AWAKE.modes), held: z.number().int().nonnegative().optional(), phone: z.boolean().optional() });
+export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), waiting: z.number().int().nonnegative().optional(), mode: z.enum(KEEP_AWAKE.modes), held: z.number().int().nonnegative().optional(), phone: z.boolean().optional() });
 
 export const events = {
   'session.event': z.object({ sessionId: Id, event: SessionEvent }),
@@ -125,6 +125,7 @@ export const events = {
   'profiles.changed': z.object({ profiles: z.array(Profile) }),
   /** ticket 506: the Supervisor raised a new flag on a working chat (the app shows one attention note). */
   'supervisor.flag': SupervisorFlag,
+  'supervisor.stuck': SupervisorStuck,
   /** IDX-1604: the running list changed (debounced); a window that shows it reads `running.list` again. */
   'running.changed': z.object({ at: z.number() }),
   /** IDX-1604: a new no-owner or token-cap flag (the only two that reach the person). */

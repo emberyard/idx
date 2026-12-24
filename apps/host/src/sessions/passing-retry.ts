@@ -8,13 +8,20 @@ export interface PassingRetryDeps {
   /** Sends the Continue through the normal send, in the chat's own mode. */
   carryOn: (sessionId: string) => Promise<unknown>;
   changed: (items: Array<{ sessionId: string; at: number }>) => void;
+  /** No carry-on is coming after all: what was held for it goes back to the person. */
+  gaveUp: (sessionId: string) => void;
+  /** ticket 1915: the waits, kept over a restart. `write(undefined)` forgets them. */
+  read: () => string | undefined;
+  write: (value: string | undefined) => void;
 }
+
+interface Kept { id: string; at: number; error: string; tries: number }
 
 interface Waiting { at: number; error: string; timer: ReturnType<typeof setTimeout> }
 
 /**
- * IDX-1899: after a passing error the chat carries on by itself, after each wait in `PASSING_RETRY.delaysMs` and no more often. Kept in memory
- * only, on purpose: a restart forgets every wait, so nothing is ever sent by surprise. Anything the person does in the chat ends the wait.
+ * IDX-1899: after a passing error the chat carries on by itself, after each wait in `PASSING_RETRY.delaysMs` and no more often. A wait under
+ * way is kept over a restart, with its count (ticket 1915), so a promised carry-on still happens. Anything the person does in the chat ends it.
  */
 export class PassingRetry {
   private readonly waiting = new Map<string, Waiting>();
@@ -28,14 +35,32 @@ export class PassingRetry {
     return [...this.waiting].map(([sessionId, w]) => ({ sessionId, at: w.at }));
   }
 
+  isWaiting(sessionId: string): boolean { return this.waiting.has(sessionId); }
+
   /** A turn failed with a passing error. */
   failed(sessionId: string, error: string): void {
     const delay = PASSING_RETRY.delaysMs[this.tries.get(sessionId) ?? 0];
     if (delay === undefined || this.stopped.has(sessionId) || this.waiting.has(sessionId)) return;
+    this.wait(sessionId, error, delay);
+    this.emit();
+  }
+
+  /** At host start: the waits the last host had promised. A time that has passed is due now; `stillWanted` is still asked. */
+  restore(): void {
+    let kept: Kept[] = [];
+    try { const v = JSON.parse(this.d.read() ?? '[]') as unknown; if (Array.isArray(v)) kept = v as Kept[]; } catch { /* unreadable: nothing was promised */ }
+    for (const k of kept) {
+      if (this.waiting.has(k.id)) continue;
+      this.tries.set(k.id, k.tries);
+      this.wait(k.id, k.error, Math.max(0, k.at - this.d.now()));
+    }
+    if (kept.length > 0) this.emit();
+  }
+
+  private wait(sessionId: string, error: string, delay: number): void {
     const timer = setTimeout(() => this.fire(sessionId), delay);
     timer.unref?.();
     this.waiting.set(sessionId, { at: this.d.now() + delay, error, timer });
-    this.emit();
   }
 
   private fire(sessionId: string): void {
@@ -43,13 +68,20 @@ export class PassingRetry {
     if (!w) return;
     this.cancel(sessionId);
     try {
-      if (!this.d.stillWanted(sessionId, w.error)) return;
+      if (!this.d.stillWanted(sessionId, w.error)) { this.d.gaveUp(sessionId); return; }
       this.tries.set(sessionId, (this.tries.get(sessionId) ?? 0) + 1);
-      void this.d.carryOn(sessionId).catch((e: unknown) => this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`));
+      void this.d.carryOn(sessionId).catch((e: unknown) => { this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`); this.d.gaveUp(sessionId); });
     } catch (e) { this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`); }
   }
 
-  /** Drop the wait (Cancel, a turn running again, a dismissed card). */
+  /** The person cancelled the wait or dismissed the error. */
+  drop(sessionId: string): void {
+    if (!this.waiting.has(sessionId)) return;
+    this.cancel(sessionId);
+    this.d.gaveUp(sessionId);
+  }
+
+  /** End the wait without a word (a turn running again, a Stop, a reset). */
   cancel(sessionId: string): void {
     const w = this.waiting.get(sessionId);
     if (!w) return;
@@ -76,5 +108,8 @@ export class PassingRetry {
     this.waiting.clear();
   }
 
-  private emit(): void { this.d.changed(this.list()); }
+  private emit(): void {
+    this.d.write(this.waiting.size === 0 ? undefined : JSON.stringify([...this.waiting].map(([id, w]): Kept => ({ id, at: w.at, error: w.error, tries: this.tries.get(id) ?? 0 }))));
+    this.d.changed(this.list());
+  }
 }
