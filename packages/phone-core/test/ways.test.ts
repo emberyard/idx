@@ -101,7 +101,7 @@ describe('a Mac with a home and an away address', () => {
     c.stop();
   });
 
-  it('a lost connection on the away address comes back home first (the phone is back on the home network)', async () => {
+  it('a lost connection comes back on the address that worked, then moves home when home answers', async () => {
     const alive = new Set([urls[1]!]);
     const { c, sockets } = make(alive);
     c.start();
@@ -111,7 +111,8 @@ describe('a Mac with a home and an away address', () => {
     sockets.at(-1)!.close();
     await tick(retryDelay(0) + 60);
     expect(c.state).toBe('online');
-    expect(c.activeIndex).toBe(0);
+    expect(c.activeIndex).toBe(1);
+    expect(await c.tryBetter()).toBe(0);
     c.stop();
   });
 
