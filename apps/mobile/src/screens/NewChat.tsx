@@ -11,6 +11,9 @@ import { CHROME_SCALE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardHeight } from '../ui';
 import { newChatPrefs, rememberNewChat } from '../newChatPrefs';
+import { setDraft, useDraft } from '../drafts';
+import { sendMessage } from '../sender';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { Icon, MenuSheet, NavBar, Press, T, TextButton, type IconName, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
 import { AttachSheet, AttachStrip } from '../chat/AttachParts';
@@ -61,7 +64,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const projectId = pickedProject !== undefined ? pickedProject : choices.some((p) => p.id === last.projectId) ? last.projectId : null;
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
-  const [text, setText] = useState('');
+  // What was typed is kept: Cancel, a swipe down or a restart loses nothing.
+  const [text, setText] = useDraft(PHONE_CONNECTION.drafts.newChatKey);
   const [pickedModel, setModel] = useState<string | null>(null);
   const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -130,10 +134,17 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         const scratch = await conn.call('project.createSandbox', {});
         return conn.call('session.create', { projectId: scratch.id, ...opts });
       };
+      // Ticket 1899: words alone go to the app's sender, so the chat opens at once with the bubble. Pictures go up first, from here.
+      const words = held.items.length === 0;
       const session = await firstSend({
         made: made.current, key: firstSendKey([pid, agent, account?.id, model, startMode]), create,
         onMade: (m) => { made.current = m; upsertSession(m.session); },
         send: async (s) => {
+          if (words) {
+            // Not taken (the queue is full): the text waits in that chat's own message box.
+            if (!sendMessage(s.id, { text: text.trim() }).ok) setDraft(s.id, text);
+            return undefined;
+          }
           const ids = await held.upload((m, p) => conn.call(m, { ...p, deviceId: 'self' }), s.id);
           return conn.call('session.send', { id: s.id, input: { text: text.trim(), clientId: newClientId(), ...(ids.length > 0 ? { attachments: ids } : {}) } });
         },

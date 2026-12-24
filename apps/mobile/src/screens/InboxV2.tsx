@@ -18,6 +18,7 @@ import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
 import { usePr } from '../ship';
 import { useNeedsFacts } from '../attention';
+import { useDrafts } from '../drafts';
 import { Approval, cardTitle, COMMAND_FOLD_LINES, CommandWell, kindInk, RiskLabel, RiskPill, tierOf, type CardKind } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
@@ -75,7 +76,9 @@ const SWIPE_SPEED = 20;
 function DoneRow({ r, word, projectName, gauge, macLine }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: LimitBar | undefined; macLine?: string | undefined }) {
   const { pr, checks } = usePr(r.session.id);
   const ship = pr ? phoneShip(pr, checks) : null;
-  const detail = r.unread ? A.newReply : r.failed ? ST.failed : word ?? ST.finished;
+  // Something typed there and not sent is the thing to know about that chat.
+  const draft = useDrafts()[r.session.id]?.trim();
+  const detail = draft ? ST.draft(draft) : r.unread ? A.newReply : r.failed ? ST.failed : word ?? ST.finished;
   return (
     <Row testID={`chat-${r.session.id}`} kind={r.session.kind} strong={r.unread} accessory={null} gauge={gauge} macLine={macLine}
       eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}

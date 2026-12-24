@@ -19,6 +19,7 @@ export const PHONE_INBOX = {
     finished: 'Finished',
     failed: 'Failed',
     working: 'Working',
+    draft: (text: string): string => `Draft: ${text}`,
   },
   inbox: {
     working: 'Working',
