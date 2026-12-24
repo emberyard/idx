@@ -414,7 +414,13 @@ export const WALKS = {
         check(await app.eval(`(() => { const n = document.querySelector('[data-testid=prompt-rail]').getBoundingClientRect(); return [...document.querySelectorAll('[data-prompt-tick]')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= n.top - 1 && r.bottom <= n.bottom + 1; }); })()`), 'the marks spill out of their strip');
         const step500 = 500 * dpr / (await app.eval('devicePixelRatio')); // the display size may zoom a wide window
         let jumps = 0; let worst = 0;
-        for (let i = 0; i < 25; i++) { const a = await mark(); await wheel(-500); await sleep(60); await still(); const now = a ? await where(a.text) : null; if (a && (now === null || Math.abs(now - a.top - step500) > 3)) { jumps++; worst = Math.max(worst, now === null ? 9999 : Math.abs(now - a.top - step500)); } }
+        for (let i = 0; i < 25; i++) {
+          const a = await mark(); const before = await page('return sc.scrollTop;'); await wheel(-500); await sleep(60); await still(); const now = a ? await where(a.text) : null;
+          if (!a) continue;
+          // Less than a full step only where the wheel hit the top of what was mounted.
+          const moved = now === null ? null : now - a.top;
+          if (moved === null || (Math.abs(moved - step500) > 3 && !(before < step500 && moved >= before - 3 && moved < step500 + 3))) { jumps++; worst = Math.max(worst, moved === null ? 9999 : Math.abs(moved - step500)); }
+        }
         check(jumps === 0, `${jumps} of 25 wheel steps jumped (worst ${Math.round(worst)} px)`);
         const a = await mark(); await app.open(other); await long(); await sleep(300); await still();
         const d = await where(a.text);
