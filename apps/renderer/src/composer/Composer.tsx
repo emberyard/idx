@@ -836,7 +836,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // Answer the card first: the text stays; the keyboard goes to the card (it takes 1 / 2 / 3), and comes back here once it is answered.
     setChoice(null);
-    const card = sessionId ? document.querySelector<HTMLElement>(`[data-permission-card="${sessionId}"]`) : null;
+    const card = sessionId ? [...document.querySelectorAll<HTMLElement>(`[data-permission-card="${sessionId}"]`)].find((c) => !c.closest('[hidden]')) : undefined;
     if (card) { card.scrollIntoView({ block: 'nearest' }); card.focus({ preventScroll: true }); } else focusBox();
   };
 
