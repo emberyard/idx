@@ -1,5 +1,5 @@
 import { TURN_ACTUALS, WORK_ROW } from '#config';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { memo, type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd } from '../lib/format';
 import { Badge, Button, FoldChevron, Tooltip, useFold } from '../ui';
@@ -23,7 +23,7 @@ const hiddenText = (item: TurnFoldItem): string => {
  * ticket 1877: the one line of a turn. Finished: "Worked for 2m 14s · 9 steps · 1 failed". Running: the live line with the steps so far as
  * a toggle at its end. Open (by hand, or at a Detail level that opens steps) it shows every row the turn had, in order.
  */
-export function CalmTurn({ item, sessionId, live, row, reveal = false, onRevealed }: {
+function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }: {
   item: TurnFoldItem; sessionId: string; /** The running turn's live line. */ live?: ReactNode; row: (r: QuietItem) => ReactNode;
   /** A jump (search, a link) points at a row inside: open, then say so. */
   reveal?: boolean; onRevealed?: (() => void) | undefined;
@@ -87,3 +87,6 @@ export function CalmTurn({ item, sessionId, live, row, reveal = false, onReveale
     </div>
   );
 }
+
+/** Memoised: a finished turn is not drawn again while a later reply streams. */
+export const CalmTurn = memo(CalmTurnImpl);

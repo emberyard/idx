@@ -151,7 +151,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         {showCommands ? (
           <>
             <p data-testid="ship-sends">{S.sends(plan.repo)}</p>
-            <pre data-testid="ship-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
+            <pre data-testid="ship-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md border border-well-border bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
             {plan.pushed ? null : <p className="type-caption text-muted-foreground">{REVIEW.copy.sheet.pushCannotUndo}</p>}
           </>
         ) : null}
@@ -162,7 +162,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         detail={showCommands ? (
           <div className="flex flex-col gap-2 text-sm">
             <p data-testid="ship-sends-hold">{S.sends(plan.repo)}</p>
-            <pre data-testid="ship-commands-hold" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
+            <pre data-testid="ship-commands-hold" className="overflow-x-auto whitespace-pre-wrap rounded-md border border-well-border bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
           </div>
         ) : null}
         onConfirm={create} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }}>

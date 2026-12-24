@@ -123,6 +123,9 @@ function costRepliesOf(messages: readonly { parts: readonly Part[] }[]): CostRep
   return replies;
 }
 
+/** The corrected copy of a message, kept while its costs stay the same: an unchanged row is the same object at every read. */
+const costCopies = new WeakMap<object, { parts: readonly Part[]; costs: ReadonlyArray<number | null>; copy: unknown }>();
+
 /** The messages with each usage part's cost corrected by the rule. Returns the same array when nothing changes. `agent` is the chat's agent (its session kind). */
 export function withCorrectedCosts<T extends { parts: readonly Part[] }>(messages: readonly T[], agent: string | undefined): readonly T[] {
   if (agent === undefined || !RUNNING_TOTAL_AGENTS.includes(agent)) return messages;
@@ -138,7 +141,13 @@ export function withCorrectedCosts<T extends { parts: readonly Part[] }>(message
       parts ??= [...m.parts];
       parts[k] = { ...p, costUsd: cost };
     });
-    if (parts) { out ??= [...messages]; out[i] = { ...m, parts }; }
+    if (!parts) return;
+    const costs = (parts as Part[]).flatMap((p) => (p.type === 'usage' ? [p.costUsd] : []));
+    const hit = costCopies.get(m);
+    const copy = hit && hit.parts === m.parts && hit.costs.length === costs.length && hit.costs.every((c, k) => c === costs[k]) ? hit.copy as T : { ...m, parts };
+    if (copy !== hit?.copy) costCopies.set(m, { parts: m.parts, costs, copy });
+    out ??= [...messages];
+    out[i] = copy;
   });
   return out ?? messages;
 }

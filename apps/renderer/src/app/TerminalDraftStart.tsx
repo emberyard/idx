@@ -47,8 +47,8 @@ export function TerminalDraftStart() {
   return (
     <div data-testid="terminal-draft" className={cn('mx-auto flex w-full flex-col px-gutter pb-4 text-left', width)}>
       <ContextStrip sessionId={null} figures="meter" />
-      <div className="composer-surface flex flex-col">
-        <div className="flex min-h-[calc(var(--idx-size-spacing)*19.5)] flex-col gap-1 ps-6 pe-3.5 pt-5">
+      <div className="composer-surface mt-2 flex flex-col">
+        <div className="flex flex-col gap-1 ps-5.5 pe-3.5 pt-4">
           <p className="flex items-center gap-2 text-read font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
           <p className="type-meta text-muted-foreground">{TERMINAL_DRAFT.copy.hint(cli)}</p>
         </div>

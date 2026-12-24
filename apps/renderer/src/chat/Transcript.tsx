@@ -27,7 +27,7 @@ import { NoMessagesYet } from './EmptyThreadTitle';
 import { EarlierParts, useHasEarlier } from './EarlierParts';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
-import { buildTimeline } from './timeline';
+import { buildTimeline, type TimelineItem } from './timeline';
 import { useRawTranscript } from './replayRepair';
 import { usePrefs } from '../theme/prefs';
 import { TranscriptRow } from './TranscriptRow';
@@ -42,7 +42,8 @@ import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
-import { groupAgents, itemOwnsMessage, leaveMemory } from './longChat';
+import { groupAgents, itemOwnsMessage, leaveMemory, type QuietItem } from './longChat';
+import { rowsWithWords } from './streamedRows';
 import { heldStart, tailForIndex, tailStart } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
 
@@ -65,6 +66,7 @@ const StaleNotSentMemo = memo(StaleNotSent);
 const WorkflowRowsMemo = memo(WorkflowRows);
 const ScheduledWorkMemo = memo(ScheduledWork);
 const TranscriptStopErrorMemo = memo(TranscriptStopError);
+const LiveStatusLineMemo = memo(LiveStatusLine);
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -98,9 +100,21 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // Turns that ended while the reader was further up are drawn as they were while running, so what they read does not move.
   const heldTurns = useRef<{ sessionId: string | null; ids: Set<string>; running: string[] }>({ sessionId: null, ids: new Set(), running: [] });
   if (heldTurns.current.sessionId !== sessionId) heldTurns.current = { sessionId: sessionId ?? null, ids: new Set(), running: [] };
-  const grouped = useMemo(() => groupAgents(items).filter((r) => !(cardShown && r.kind === 'agents-block' && r.items.every((x) => x.live))), [items, cardShown]);
+  // ticket 1901: a streamed word changes one row; the grouping before it is kept (see streamedRows.ts).
+  const lastGroup = useRef<{ from: readonly TimelineItem[]; rows: QuietItem[]; cardShown: boolean } | null>(null);
+  const grouped = useMemo(() => {
+    const was = lastGroup.current;
+    const rows = (was && was.cardShown === cardShown ? rowsWithWords(was.from, was.rows, items) : null)
+      ?? groupAgents(items).filter((r) => !(cardShown && r.kind === 'agents-block' && r.items.every((x) => x.live)));
+    lastGroup.current = { from: items, rows, cardShown };
+    return rows;
+  }, [items, cardShown]);
+  const lastCalm = useRef<{ from: readonly QuietItem[]; rows: CalmItem[]; working: boolean; sessionId: string | null } | null>(null);
   const calmShown = useMemo<CalmItem[]>(() => {
-    if (!calm) return grouped;
+    if (!calm) { lastCalm.current = null; return grouped; }
+    const was = lastCalm.current;
+    const same = was && was.working === working && was.sessionId === sessionId ? rowsWithWords(was.from, was.rows, grouped) : null;
+    if (same) { lastCalm.current = { from: grouped, rows: same, working, sessionId }; return same; }
     let next = calmTurns(grouped, { working, held: heldTurns.current.ids });
     const ended = heldTurns.current.running.filter((id) => next.some((r) => r.id === id && r.kind === 'turn-fold' && !r.running));
     if (ended.length > 0) {
@@ -112,8 +126,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       }
     }
     heldTurns.current.running = next.flatMap((r) => (r.kind === 'turn-fold' && r.running ? [r.id] : []));
+    lastCalm.current = { from: grouped, rows: next, working, sessionId };
     return next;
-  }, [grouped, calm, working]);
+  }, [grouped, calm, working, sessionId]);
   const shown = calmShown;
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
@@ -310,6 +325,10 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     // Re-run per request (nonce), not on every streamed delta.
   }, [target?.nonce, target?.messageId, tail, revealed]);
 
+  // The same elements from one streamed word to the next, so a turn line that did not change is not drawn again.
+  const innerRow = useCallback((r: QuietItem) => (r.kind === 'agents-block' ? <AgentsBlock items={r.items} sessionId={sessionId ?? ''} /> : <TranscriptRow item={r} sessionId={sessionId ?? ''} latest={false} />), [sessionId]);
+  const liveLine = useMemo(() => <LiveStatusLineMemo sessionId={sessionId ?? ''} items={stableItems} slot="turn" />, [sessionId, stableItems]);
+
   if (!sessionId) {
     return <EmptyState icon={Sparkles} title={`Start a chat in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;
   }
@@ -366,8 +385,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
                 {item.id === lastUserId ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
                 {item.id === dividerItemId ? <NewSinceDivider /> : null}
                 {item.kind === 'turn-fold'
-                  ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? <LiveStatusLine sessionId={sessionId} items={items} slot="turn" /> : undefined} reveal={item.id === revealFold} onRevealed={onRevealed}
-                    row={(r) => (r.kind === 'agents-block' ? <AgentsBlock items={r.items} sessionId={sessionId} /> : <TranscriptRow item={r} sessionId={sessionId} latest={false} />)} />
+                  ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? liveLine : undefined} reveal={item.id === revealFold} onRevealed={onRevealed} row={innerRow} />
                   : item.kind === 'agents-block'
                   ? <AgentsBlock items={item.items} sessionId={sessionId} />
                   : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={windowed[i + 1] !== undefined && windowed[i + 1]!.kind !== 'user'} enter={seen !== null && !seen.has(item.id)} />}
@@ -377,7 +395,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
               <>
                 {windowed.slice(0, split).map((item, i) => row(item, i))}
                 {/* The live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-                {windowed.some((it) => it.kind === 'turn-fold' && it.live) ? null : <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />}
+                {windowed.some((it) => it.kind === 'turn-fold' && it.live) ? null : liveLine}
                 {windowed.slice(split).map((item, i) => row(item, split + i))}
               </>
             );
@@ -393,7 +411,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <TranscriptStopErrorMemo sessionId={sessionId} />
         {/* ticket 1642: the last message got nothing back: said in words, with Retry. */}
         {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
-        <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
+        <LiveStatusLineMemo sessionId={sessionId} items={stableItems} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
         {cardShown ? null : <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />}
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
