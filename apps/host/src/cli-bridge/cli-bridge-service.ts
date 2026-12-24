@@ -494,7 +494,7 @@ export class CliBridge {
       chats: sessions.length,
       working: sessions.filter((s) => s.status === 'working').length,
       needYou: waiting.length,
-      newReplies: this.d.attention.list().filter((a) => a.kind === 'done').length,
+      newReplies: this.d.attention.list().filter((a) => a.kind === 'done' && !a.seen).length,
       needYouList: needs,
       usage: spend ? { todayUsd: spend.dayUsd, monthUsd: spend.monthUsd } : null,
     };

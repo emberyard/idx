@@ -259,6 +259,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'files.watch': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'files.watchDirs': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'attention.dismiss': { result: ok },
+  'attention.seen': { result: ok },
   'attention.markUnread': { result: ok },
   'window.list': { result: (r: WireWindow[]) => r.map(windowFromWire) },
 };

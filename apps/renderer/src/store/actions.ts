@@ -448,6 +448,8 @@ export interface Actions {
   dismissAttention(sessionId: string): Promise<void>;
   /** ticket 1879: the chat gets its New reply mark again, in every window, until it is opened next. */
   markUnread(sessionId: string): Promise<void>;
+  /** ticket 1918: the finished reply was in front: no unread mark, still to review. */
+  seeAttention(sessionId: string): Promise<void>;
   /** ticket 46: restart the session in front (Try again after fixing Claude Code); a missing CLI shows the notice again. */
   retrySession(): Promise<void>;
   dispose(): void;
@@ -3104,7 +3106,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const to = nextReview(reviewRows(get(), held), held);
       if (held) {
         if (opts?.later) void api.markUnread(held.sessionId);
-        else if (isUnread(get(), held.sessionId)) void api.dismissAttention(held.sessionId);
+        else if (get().attention.some((a) => a.sessionId === held.sessionId && a.kind === 'done')) void api.dismissAttention(held.sessionId);
       }
       if (to) {
         // Only results put off are left: they are gone through again, counted from one.
@@ -3122,6 +3124,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } catch (e) {
         fail(CHAT_ACTIONS.reasons.markUnreadFailed)(e);
       }
+    },
+    async seeAttention(sessionId) {
+      set({ attention: get().attention.map((a) => (a.sessionId === sessionId && a.kind === 'done' ? { ...a, seen: true, marked: false } : a)) });
+      // Not told (the Mac's engine is away): the next list puts the mark back, which is the truth.
+      try { await callAfterReconnect('attention.seen', { sessionId }); } catch { /* the mark comes back */ }
     },
     async dismissAttention(sessionId) {
       const before = get().attention;
