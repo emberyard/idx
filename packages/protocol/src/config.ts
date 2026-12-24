@@ -2527,7 +2527,7 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
  * plain "Claude reported <code>" line. `claude auth login` is the sign-in command of `claude auth login --help` (14 Oct 2026).
  */
 export const CLAUDE_REPORTED = {
-  signInExpired: 'Your Claude sign-in has expired. Sign in again (in a terminal: `claude auth login`), then send your message again.',
+  signInExpired: 'Claude is not signed in. Sign in, then send your message again.',
   codeLine: (code: string): string => `Claude reported ${code}`,
   /** The words for a code Claude put on a reply. */
   words: (code: string): string => (code === 'authentication_failed' ? CLAUDE_REPORTED.signInExpired : CLAUDE_REPORTED.codeLine(code)),
@@ -2541,13 +2541,15 @@ export const CLAUDE_REPORTED = {
  */
 export const SIGN_IN_STOP = {
   /** A stop reason that blames the sign-in: Claude's `authentication_failed` words, an API 401, or the CLI's login lines. */
-  pattern: /sign-in has expired|not logged in|login expired|please run \/login|API Error:?\s*401\b|authentication_failed|not signed in, or its key was refused/i,
+  pattern: /sign-in has expired|claude is not signed in|not logged in|login expired|please run \/login|API Error:?\s*401\b|authentication_failed|not signed in, or its key was refused/i,
   copy: {
     checking: (account: string): string => `Checking whether ${account} is still signed in…`,
     stillSignedIn: (account: string): string => `${account} is still signed in. The agent could not read its sign-in for a moment. Retry should work.`,
     signedOut: (account: string): string => `${account} is signed out. Sign in again on the account, then Retry.`,
     couldNotCheck: (account: string): string => `The agent said it is not signed in, and ${account} could not be checked just now. Retry, or check it in Accounts.`,
     signIn: 'Sign in…',
+    /** IDX-1958: after Sign in was pressed on the card and the account checks out. */
+    signedInNow: (account: string): string => `${account} is signed in. Press Retry.`,
     openAccounts: 'Open Accounts',
     /** When the chat's account is not known (removed). */
     thisAccount: 'This account',
@@ -2592,6 +2594,8 @@ export const CLAUDE_CLI = {
   authTimeoutMs: 8000,
   /** IDX-274: Retry after a timeout, and the check that follows a finished sign-in, wait this long. */
   authRetryTimeoutMs: 30000,
+  /** IDX-1958: the pre-flight check's one more try; with the first it stays under the window's call limit (RPC_TIMEOUT_MS). */
+  checkRetryMs: 15000,
   /** IDX-274: Diagnose shows the last of the CLI's stderr, cut to this many characters (secrets replaced first). */
   stderrTailChars: 600,
   /** IDX-274: the short stderr tail inside a one-line check message. */
