@@ -2690,11 +2690,12 @@ export class SessionService {
     if (!redirect && session.status === 'needs_you') this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now()));
     // IDX-839: a Stop is a real stop from every caller (the phone and a chat's tools call this directly, not `takeQueued`): what IDX itself
     // holds for an agent that cannot read a message mid-turn pauses in the chat instead of being sent the moment the turn ends.
-    if (!redirect) this.returnHeld(id, SENDING.returned.stopped);
+    // ticket 1962: another chat's Stop ends the turn only. What the person queued stays queued and goes next.
+    if (!redirect && byChat === undefined) this.returnHeld(id, SENDING.returned.stopped);
     const driver = this.usableDriver(id);
     const onCard = byChat !== undefined && !redirect && this.waitsOnCard(id);
     // IDX-948: the same for what the agent itself queued (Claude, Grok): without this they ran right after a Stop from the phone or a chat tool.
-    if (!redirect && driver) await this.returnAgentQueued(id, driver, SENDING.returned.stopped);
+    if (!redirect && byChat === undefined && driver) await this.returnAgentQueued(id, driver, SENDING.returned.stopped);
     // IDX-839: the window's Redirect is "interrupt (redirect), then send (redirect)". Between the two the turn ends, and what IDX held would go
     // out first, only to be cut by the redirect a moment later. Hold it until the redirect's own send (or a short grace) instead.
     if (redirect && driver && driver.midTurnInput !== true && this.store.outboxQueued(id, 'host').length > 0) this.holdForRedirect(id);
