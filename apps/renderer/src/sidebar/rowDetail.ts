@@ -38,7 +38,7 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   if (!isUnresolvedModelId(effective, ctx.models) && label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
   // ticket 474: the five CLIs are named by the CliMark after the title (tooltip and accessible name), no longer repeated in this line.
   // A plain terminal (`shell`) is not one of them, so it keeps its word.
-  if (session.kind === 'shell') out.push({ text: 'Shell', danger: false, hint: 'Agent for this chat' });
+  if (session.kind === 'shell') out.push({ text: 'Terminal', danger: false, hint: 'Agent for this chat' });
   return out;
 }
 

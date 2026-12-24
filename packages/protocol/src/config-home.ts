@@ -53,8 +53,8 @@ export const HOME_PAGE = {
   summaryChars: 180,
   copy: {
     title: 'Inbox',
-    navLabel: 'Home',
-    paletteCommand: 'Home',
+    navLabel: 'Inbox',
+    paletteCommand: 'Inbox',
     countsNothing: 'Nothing needs you',
     /** IDX-1259 (pages): the page's keys, said once under Needs you. The card's own keys sit on its buttons. */
     keyHints: [
@@ -66,7 +66,7 @@ export const HOME_PAGE = {
     ],
     /** The working and done pieces of the counts line, after the needs-you piece. */
     countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
-    columns: { needs: 'Needs you', working: 'Working', done: 'Finished today', failed: 'Failed' },
+    columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },
     /** IDX-1602: the one list. Three plain groups, each an empty line when it has nothing (no icon over it). */
     list: {
       emptyNeeds: 'Nothing needs you',
@@ -77,7 +77,7 @@ export const HOME_PAGE = {
       review: 'Review',
       hideAnswer: 'Hide',
       /** A work item whose owner chat finished its turn with nothing pending (it does not close the item). */
-      ready: 'Ready for review',
+      ready: 'To review',
       working: 'Working now',
       helpers: (n: number) => (n === 1 ? '1 helper' : `${n} helpers`),
       /** The agent and model line of a working row: reported names only; nothing reported = nothing said. */

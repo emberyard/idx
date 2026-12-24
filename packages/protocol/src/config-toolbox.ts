@@ -202,7 +202,7 @@ export const TOOLBOX = {
     notFound: 'That item is no longer in the Toolbox.',
     offForAgent: 'That is off for this agent.',
     offForChat: 'That is off for this chat.',
-    noCaller: 'This tool works only from a chat the app started.',
+    noCaller: `This only works from a chat inside ${PRODUCT_NAME}.`,
     remoteNotStarted: 'This server has an address. The app does not start remote servers.',
     programMissing: (command: string): string => `The program was not found (${command}).`,
     timedOut: 'The tool server did not answer in time.',
