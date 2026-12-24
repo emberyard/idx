@@ -170,6 +170,9 @@ export interface SessionServiceDeps extends HostDeps {
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
   /** FS-12: the person chose the project folder for this chat after its copy failed (the copy service marks it "in the project folder"). */
   readonly copyInFolder?: ((sessionId: string) => void) | undefined;
+  /** Ticket 1916: this chat's own copy is gone and nobody chose the project folder; `restoreCopy` makes it again from its branch. */
+  readonly copyRemoved?: ((sessionId: string) => boolean) | undefined;
+  readonly restoreCopy?: ((sessionId: string) => Promise<void>) | undefined;
   readonly prepareCopy?: ((session: Session, opts?: string | { fromDir?: string; ownCopy?: boolean; shareFrom?: string }) => Promise<void>) | undefined;
   /** Saved per project. `undefined` means the person has not chosen (today's default). */
   readonly copyChoice?: ((projectId: string) => boolean | undefined) | undefined;
@@ -1134,7 +1137,7 @@ export class SessionService {
    */
   private copyBlocked(session: Session): boolean {
     if (this.copyFolderChosen.has(session.id)) return false;
-    if (this.copyPending.has(session.id)) return true;
+    if (this.copyPending.has(session.id) || this.deps.copyRemoved?.(session.id)) return true;
     return session.status === 'error' && classifyStartFailure(session.lastError ?? '') === 'no-copy' && !this.deps.copyWorkspace?.(session.id);
   }
 
@@ -1142,7 +1145,8 @@ export class SessionService {
   private async copyGate(session: Session): Promise<void> {
     if (!this.copyBlocked(session)) return;
     try {
-      await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
+      if (this.deps.copyRemoved?.(session.id)) await this.deps.restoreCopy?.(session.id);
+      else await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
       this.copyPending.delete(session.id);
     } catch (err) {
       this.deps.log('per-chat copy was not made (retry)', err);
@@ -1552,6 +1556,8 @@ export class SessionService {
     if (this.deps.fresh) { try { await this.deps.fresh.beforeSend(id); } catch (err) { this.deps.log(`fresh start check for ${id} failed`, err); } }
     // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
     await this.syncFromStore(id);
+    // Ticket 1916: a CLI still running from a copy that has since been removed is restarted, so the launch below brings the copy back.
+    if (this.live.has(id) && this.deps.copyRemoved?.(id)) await this.stop(id);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
     // IDX-1601: a start or resume still running is waited for first. The driver is registered before it is ready, so a second send (a retry, or
@@ -1677,6 +1683,7 @@ export class SessionService {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     if (session.kind === 'shell') throw conflict('This chat is a terminal: type the command there.');
+    await this.copyGate(session); // ticket 1916: never in the project folder because the chat's copy was removed
     const { messageId } = await this.shellRuns.run(id, command);
     this.touch(id);
     this.deps.metrics?.count('shell.run');
@@ -3752,6 +3759,7 @@ export class SessionService {
 
   private async pauseForHandoffBase(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
+    await this.copyGate(session); // ticket 1916: the terminal opens in the chat's own copy, brought back if it was removed
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
     if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex') return this.stopForAcpTerminal(id, session.kind);
     if (session.kind !== 'claude') throw invalid(`Only Claude, Codex, Gemini, Grok, Cursor, Kimi and OpenCode sessions can be opened in a terminal (this one is ${session.kind})`);
