@@ -4910,6 +4910,8 @@ export class SessionService {
         this.apply(sessionId, { type: 'compactionChanged', run: entry.run, on: activity.kind === 'compacting' });
         this.emit(sessionId, { type: 'activity', activity });
       }),
+      // IDX-1886: a heartbeat is proof of life for the status line and the Stuck rules. No row.
+      on('alive', () => { this.store.updateSession(sessionId, { lastEventAt: this.deps.now() }); this.emit(sessionId, { type: 'alive' }); }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
       on('apiUsage', (u) => { this.recordApiUsage(sessionId, u); }),
       // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
@@ -4986,7 +4988,7 @@ export class SessionService {
     // ticket 1867: shown first, so a write that fails below never hides the message.
     this.emit(sessionId, { type: 'message', message: out });
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
-    if (!m.partial && !m.queued && m.role === 'assistant' && m.parentToolUseId === undefined) this.noteSpokenLimit(sessionId, out);
+    if (!m.partial && !m.queued && m.role === 'assistant' && m.parentToolUseId === undefined && m.limitRuledOut !== true) this.noteSpokenLimit(sessionId, out);
     this.noteStep(sessionId, m);
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });

@@ -151,6 +151,12 @@ export const LIMIT_SIM_LINES: Record<string, LimitSimLine> = {
  */
 export const LIMIT_SENTENCE = { maxChars: 600 } as const;
 
+/**
+ * IDX-1886: what Claude says about a reply before its words are read. The CLI's own error lines come with the model name `cliModel` and,
+ * on newer CLIs, an error code; only these codes can be a plan or extra-usage limit. A reply under a real model name is the model talking.
+ */
+export const LIMIT_REPLY = { cliModel: '<synthetic>', errorCodes: ['rate_limit', 'billing_error', 'unknown'] as readonly string[] } as const;
+
 const SOURCE = /limitStatus|expect\(|\bfunction\b|=>|\.tsx\b|\.ts\b|\bimport |\bfrom ['"]|console\./;
 const EXTRA = /out of extra usage|extra usage.{0,40}(covered|overage)|covered by extra usage/i;
 const PLAN = [

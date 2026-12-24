@@ -8048,8 +8048,8 @@ export const ABOUT = {
  * nothing is blocked by a newer CLI. Bump a value only after the gate and the live harnesses pass on that release.
  */
 export const HARNESS_VERIFIED = {
-  /** IDX-1736 (16 Dec 2026): max moved to 2.1.348 with the Agent SDK 0.3.348 bump (changelogs 2.1.297..2.1.348 read; unit gate green; live suites not run in that PR). */
-  claudeCode: { min: '2.1.283', max: '2.1.348' },
+  /** IDX-1886 (23 Dec 2026): max moved to 2.1.357 with the Agent SDK 0.3.357 bump (changelogs 0.3.349..0.3.357 read; result, interrupt, /clear and retry shapes captured from the bundled CLI against a local fake API). */
+  claudeCode: { min: '2.1.283', max: '2.1.357' },
   /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
   agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
@@ -11226,6 +11226,23 @@ export const CHAT_SETTINGS = {
   modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
 
+/** IDX-1886: the divider a `/clear` leaves. The CLI starts a new conversation; what is on screen stays. */
+export const CLEARED_ROW = {
+  title: 'Conversation cleared',
+  detail: 'Claude starts fresh from here. Earlier messages stay on screen, but it no longer has them.',
+} as const;
+
+/** IDX-1886: the CLI says it could not save (`session_writes_lost`): the disk or the quota is full. */
+export const WRITES_LOST = {
+  title: (code: string, transcript: boolean): string =>
+    `${code === 'EDQUOT' ? 'Your disk quota is reached' : 'Your disk is full'}: ${transcript ? 'part of this chat was not saved' : 'Claude could not save its settings'}`,
+  detail: (transcript: boolean): string =>
+    `Free some space, then carry on. ${transcript ? 'What was written while it was full is missing from the saved chat, so a resume may not have it.' : 'A change made while it was full may be gone next time.'}`,
+} as const;
+
+/** IDX-1886: how much of a structured tool result is kept beside its text (see `KEPT_RESULTS` in the Claude adapter). */
+export const KEPT_RESULT = { rows: 20, textChars: 300 } as const;
+
 /**
  * ticket 243: the agent's own checklist. Claude's task tools (tools-reference, read 15 Oct 2026: TaskCreate / TaskGet / TaskList /
  * TaskUpdate, "Permission required: No"; TodoWrite instead when CLAUDE_CODE_ENABLE_TASKS=0) and Gemini's `write_todos` (geminicli.com
@@ -11714,6 +11731,8 @@ export const CROSS_ORG_NOTE = {
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {
+  /** IDX-1886: a helper's line while the API call behind it is being retried (the CLI's `subagent_retry`). */
+  retryLine: (attempt: number, max: number): string => `Retrying · attempt ${attempt} of ${max}`,
   /** SDK tool names that start a subagent (renamed Task → Agent; both are matched). */
   subagentTools: ['Agent', 'Task'],
   /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */

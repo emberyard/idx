@@ -37,6 +37,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live'), live: z.boolean(), why: z.string().optional() }),
   /** IDX-62: transient activity of a working chat (retrying, compacting); never persisted. */
   z.object({ type: z.literal('activity'), activity: Activity }),
+  /** IDX-1886: the CLI says the chat's turn is still going (a long tool's heartbeat). Never persisted, nothing to draw. */
+  z.object({ type: z.literal('alive') }),
   /** IDX-404: tokens the CLI has reported so far for the running turn; never persisted, cleared when the chat stops working. */
   z.object({ type: z.literal('turn_usage'), usage: LiveUsage }),
   /** IDX-401: the CLI's predicted next messages for the turn that just ended (Labs: Next-step chips); never persisted, an empty list clears. */

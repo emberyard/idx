@@ -627,12 +627,13 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
         case 'notice':
           this.#onNotice(ev.id, ev.part, ev.deferred === true);
-          // A compaction changes the window at once: ask for the new figure now, not after the next reply.
-          if (ev.part.kind === 'compact' && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
+          // A compaction (or a clear) changes the window at once: ask for the new figure now, not after the next reply.
+          if ((ev.part.kind === 'compact' || ev.part.cleared) && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
           break;
         case 'toolImages': this.#keepImages(ev); break;
         case 'activity': this.#compacting = ev.activity.kind === 'compacting'; this.events.emit('activity', ev.activity); break;
         case 'compacted': break;
+        case 'alive': this.events.emit('alive'); break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: CLAUDE_REPORTED.words(ev.code), code: ev.code }); break;
