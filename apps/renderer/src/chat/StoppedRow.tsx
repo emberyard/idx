@@ -22,9 +22,9 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     const ms = s.messages[sessionId] ?? [];
     for (let i = ms.length - 1; i >= 0; i--) {
       const m = ms[i]!;
-      if (isQuietMessage(m)) continue;
+      if (isQuietMessage(m) || m.paused !== undefined) continue; // ticket 1899: Stop pauses what was queued under this row; it never went, so it did not come after
       if (m.id !== messageId) return null;
-      for (let j = i - 1; j >= 0; j--) if (ms[j]!.role === 'user' && !ms[j]!.queued && !ms[j]!.parts.some((p) => p.type === 'tool_result')) return ms[j]!.id;
+      for (let j = i - 1; j >= 0; j--) if (ms[j]!.role === 'user' && !ms[j]!.queued && ms[j]!.paused === undefined && !ms[j]!.parts.some((p) => p.type === 'tool_result')) return ms[j]!.id;
       return '';
     }
     return null;

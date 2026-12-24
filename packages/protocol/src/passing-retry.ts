@@ -16,9 +16,9 @@ export function isPassingError(raw: string, stopKind: string | undefined, now: n
 
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
 
-/** The message that started the turn: the newest one of the person's that is not a bare "Continue". */
+/** The message that started the turn: the newest one of the person's that is not a bare "Continue" and that the agent did read (not queued, not paused). */
 export function turnPrompt(messages: readonly Message[]): Message | undefined {
-  return messages.findLast((m) => m.role === 'user' && m.parentToolUseId === undefined && m.queued !== true && textOf(m) !== INTERRUPT.continuePrompt);
+  return messages.findLast((m) => m.role === 'user' && m.parentToolUseId === undefined && m.queued !== true && m.paused === undefined && textOf(m) !== INTERRUPT.continuePrompt);
 }
 
 /** Did the agent run a tool or write text since that message? An "API Error" line is the failure itself, not work. */
