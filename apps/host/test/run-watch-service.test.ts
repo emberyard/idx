@@ -1,3 +1,4 @@
+import { oldPreviews } from '@idx/protocol/run-watch';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import type { ChatAgentProc } from '@idx/protocol/schemas';
 import { describe, expect, it } from 'vitest';
@@ -228,5 +229,12 @@ describe('IDX-1604 tokens from the per-reply usage record', () => {
     expect(t.has('nobody')).toBe(false);
     const many = readTokens(db, Array.from({ length: RUN_WATCH.tokenChunk * 2 + 3 }, (_, i) => `x${i}`).concat('a'));
     expect(many.get('a')).toMatchObject({ total: 1_650 });
+  });
+});
+
+describe('ticket 1919: a preview server started with & is offered to Stop old previews', () => {
+  it('keeps the job role on the row', () => {
+    const r = rig({ jobs: [job({ id: 'd1', kind: 'detached', helper: false, name: 'python3 -m http.server', pid: 7001, role: 'preview', startedAt: 100 * H - 48 * H })] });
+    expect(oldPreviews(r.svc.list().items, 100 * H).map((i) => i.id)).toEqual(['task:d1']);
   });
 });

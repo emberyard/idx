@@ -228,7 +228,7 @@ export class RunWatchService {
       const kind = j.kind === 'detached' ? 'detached' : j.helper ? 'helper' : 'job';
       const helperTokens = j.tokens ?? tokens.get(j.sessionId)?.helpers.get(j.id) ?? null;
       facts.push({
-        id: `task:${j.id}`, kind, name: clip(j.name, NAME_MAX), sessionId: j.sessionId, ...proj(j.sessionId), startedBy: by(j.sessionId),
+        id: `task:${j.id}`, kind, name: clip(j.name, NAME_MAX), ...(j.role ? { role: j.role } : {}), sessionId: j.sessionId, ...proj(j.sessionId), startedBy: by(j.sessionId),
         startedAt: j.startedAt, lastActivityAt: j.seenAt, activityObserved: j.kind === 'sdk', tokens: helperTokens,
         parent: parentOf(j.sessionId), alive: j.proven ? 'proven' : 'record', pid: j.pid, turn: false, canStop: j.proven, canClear: !j.proven,
       });
