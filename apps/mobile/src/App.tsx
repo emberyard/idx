@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { loadThemeChoice } from './theme';
 import { loadVoicePrefs } from './chat/voice';
 import { PhoneNav } from './nav';
@@ -13,13 +13,14 @@ import { flushDrafts } from './drafts';
 import { connect, learnAddresses, loadHome, loadLabs, type PhoneConnection } from './net';
 import { emitWake, liveConnection, setLiveConnection } from './live';
 import { kickSender } from './sender';
-import { noteGaps, onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
+import { noteGaps, onAttention, onProject, onProjectRemoved, onSessionEvent, onSnoozes, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
-import { applyLink, clearAutoSkip, openSingleWait, subscribeLinks, updateKind } from './links';
+import { applyLink, cameToFront, clearAutoSkip, listsAreFresh, subscribeLinks, updateKind } from './links';
+import { answersLinkBack, dropHeldAnswers, isAnswering, sendHeldAnswers } from './safeAllow';
 import { useNightlyUpdates } from './nightly/updates';
 import { useRefind } from './find/refind';
 
@@ -62,28 +63,27 @@ function Paired({ host }: { host: PairedHost }) {
   return <PhoneNav conn={conn} />;
 }
 
-/** One waiting request opens that chat on launch and each time the app comes to the front. A chat link does the same. */
+/** One waiting request opens that chat on launch and each time the app comes to the front, once the Mac has said who waits. A chat link does the same. */
 export function useOpenWaiting(): void {
-  const homeLoaded = useApp((s) => s.homeLoaded);
-  const launched = useRef(false);
   useEffect(() => {
     const open = (url: string | null | undefined) => { if (url) applyLink(url); };
     return subscribeLinks(open);
   }, []);
-  // Ticket 1819: once, when the first lists have loaded (launch). A later change in who is waiting never pulls the person into a chat;
-  // coming back to the front (below) is the only other time.
+  // Ticket 1819: once per launch or return. A later change in who is waiting never pulls the person into a chat.
   useEffect(() => {
-    if (!homeLoaded || launched.current) return;
-    launched.current = true;
-    openSingleWait();
-  }, [homeLoaded]);
-  useEffect(() => {
+    cameToFront();
     const sub = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
       clearAutoSkip();
-      openSingleWait();
+      cameToFront();
     });
-    return () => sub.remove();
+    let last = useApp.getState().homeAt;
+    const unsub = useApp.subscribe((st) => {
+      if (st.homeAt === last) return;
+      last = st.homeAt;
+      if (last !== null && st.conn === 'online') listsAreFresh(last, isAnswering);
+    });
+    return () => { sub.remove(); unsub(); };
   }, []);
 }
 
@@ -117,10 +117,10 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
       conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); }),
       conn.onState((st) => { if (st === 'unpaired') forgetMacText(host.origin); }),
       // Ticket 1899: first, before any screen reads a chat again: events may have been missed, and every waiting message goes now.
-      conn.onOnline(() => { noteGaps(); kickSender(); void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
+      conn.onOnline(() => { noteGaps(); kickSender(); answersLinkBack(); void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
-      conn.on('attention.changed', (p) => useApp.setState({ attention: p.items })),
-      conn.on('snooze.changed', (p) => useApp.setState({ snoozes: p.items })),
+      conn.on('attention.changed', (p) => onAttention(p.items)),
+      conn.on('snooze.changed', (p) => onSnoozes(p.items)),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
       // IDX-1166: the Mac pushes a chat's pull request and checks when they change; the app never polls.
@@ -128,9 +128,13 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
     ];
     // Back in front: check the socket (a frozen one is replaced) and reload what the screens show.
     const sub = AppState.addEventListener('change', (st) => {
+      // Ticket 1899: out of sight (not a glance at the notifications, which is `inactive`): iOS stops the app in a few seconds, and its
+      // timers with it, so an answer still in its Undo time goes now.
+      if (st === 'background') sendHeldAnswers();
       if (st !== 'active') { flushDrafts(); return; }
-      // A new socket makes the screens read again by itself; the same one kept needs one read, and what waits may go now.
-      void conn.resume().then((r) => { if (r === 'kept') { emitWake(); kickSender(); } });
+      // A new socket makes the screens read again by itself; the same one kept needs one read, and what waits may go now. It also brought
+      // every change meanwhile before it answered, so the lists held are the Mac's of this moment.
+      void conn.resume().then((r) => { if (r === 'kept') { emitWake(); kickSender(); answersLinkBack(); listsAreFresh(Date.now(), isAnswering); } });
     });
     setLiveConnection(conn);
     conn.start();
@@ -138,6 +142,7 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
       for (const off of offs) off();
       sub.remove();
       flushDrafts();
+      dropHeldAnswers(); // they were for this Mac
       conn.stop();
       if (liveConnection() === conn) setLiveConnection(null);
     };

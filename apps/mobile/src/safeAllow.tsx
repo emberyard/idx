@@ -1,30 +1,136 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
+import { requestTier } from '@idx/protocol/approval-tier';
+import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import type { Permission } from '@idx/protocol/schemas';
 import {
   allowingRow,
   APPROVAL_TEST_IDS,
+  createAnswerQueue,
   createPendingAllows,
+  needsSwipeLeft,
   type AllowSend,
+  type AnswerOutcome,
+  type Connection,
   type PendingAllows,
 } from '@idx/phone-core';
 import { allowSentHaptic, tapHaptic } from './haptic';
 import { Button, Toast } from './kit';
+import { liveConnection } from './live';
+import { answerRequest, asked, type Answer } from './net';
+import { useApp } from './store';
 
 /**
  * IDX-1185 PH-01: one store for the whole app. The timer is not in a screen, so leaving the chat
  * does not cancel an Allow and does not send it early. Undo sends nothing. Run now sends once.
+ *
+ * Ticket 1899: leaving the APP sends what is held at once (`sendHeldAnswers`), because iOS stops the timers. Every answer goes through one
+ * queue: with the Mac out of reach it is kept and tried again when the Mac is back. What makes that safe is the Mac's own rule: a request
+ * is resolved once, by its id, and every later answer to that id is refused. Each try also reads the request first and sends nothing when
+ * it is gone, was replaced, or no longer reads as it did when Allow was pressed.
  */
 const listeners = new Set<() => void>();
 const emit = (): void => { for (const l of listeners) l(); };
+/** A screen drawn without the app around it (pictures) sends by itself; in the app the live connection does. */
 let sender: (item: AllowSend) => void = () => undefined;
+
+const settled = new Set<() => void>();
+/** An answer was taken, refused, or found nothing waiting: what waits may have changed. */
+export function onAnswerSettled(l: () => void): () => void {
+  settled.add(l);
+  return () => { settled.delete(l); };
+}
+const queue = createAnswerQueue({
+  online: () => liveConnection()?.state === 'online',
+  changed: () => { emit(); for (const l of settled) l(); },
+});
+
+/** What the request said when Allow was pressed, by request id. */
+const pressed = new Map<string, string>();
+function shownRequest(sessionId: string, requestId: string): Permission | undefined {
+  const { chats, waiting, route } = useApp.getState();
+  const row = waiting[sessionId]?.id === requestId ? waiting[sessionId] : undefined;
+  const card = chats[sessionId]?.pending.find((p) => p.id === requestId);
+  return route.name === 'chat' && route.id === sessionId ? card ?? row : row ?? card;
+}
+
+/** An answer that did not go, for the chat it belongs to. */
+let failure: { sessionId: string; text: string } | null = null;
+function fail(sessionId: string, text: string): void {
+  failure = { sessionId, text };
+  emit();
+  useApp.setState({ inboxNote: text });
+}
+
+/** Allow or Deny, sent now. `may` is asked about the request as the Mac has it at that moment. The last answer to a request wins. */
+export function sendAnswer(conn: Connection, a: Answer, may?: (p: Permission) => boolean): void {
+  if (store.list().some((r) => r.requestId === a.permissionId)) store.undo(a.permissionId);
+  if (armedNow?.key === a.permissionId) cancelArmed();
+  failure = null;
+  useApp.setState({ inboxNote: null });
+  queue.send({
+    key: a.permissionId, chatId: a.sessionId, say: a.decision,
+    run: (wanted) => answerRequest(conn, a, wanted, may),
+    failed: (why, said) => fail(a.sessionId, a.decision === 'allow' ? APPROVAL_FLOW.copy.failed
+      : why === 'refused' ? PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.deny)
+        : said === undefined ? PHONE_WEB.copy.approval.answeredElsewhere : APPROVAL_FLOW.copy.tooLate),
+  });
+}
+
+/** An action on a chat itself (Archive, Put away), kept the same way. `run` does one try. */
+export function sendTidy(chatId: string, say: string, run: (wanted: () => boolean, again: boolean) => Promise<AnswerOutcome>, failedText: string): void {
+  useApp.setState({ inboxNote: null });
+  queue.send({ key: `chat:${chatId}`, chatId, say, run, failed: () => useApp.setState({ inboxNote: failedText }) });
+}
+
+/** An Allow whose Undo time is over. Only a plain tool request that is still low risk and still asks for the same thing is allowed. */
+export function sendArmedAllow(conn: Connection, item: AllowSend): void {
+  const was = pressed.get(item.requestId);
+  pressed.delete(item.requestId);
+  sendAnswer(conn, { sessionId: item.sessionId, permissionId: item.requestId, decision: 'allow' },
+    (p) => needsSwipeLeft(p) !== null && !p.held && requestTier(p) === 'low' && (was === undefined || was === asked(p)));
+}
 
 const store: PendingAllows = createPendingAllows((item) => {
   allowSentHaptic();
-  sender(item);
+  const conn = liveConnection();
+  if (conn) sendArmedAllow(conn, item); else sender(item);
   emit();
 });
+
+/** The app leaves the screen: everything still in its Undo time is sent now, and Undo ends. */
+export function sendHeldAnswers(): void {
+  store.flush();
+  commitArmed();
+}
+/** Connected again: answers the Mac did not get are tried again. */
+export const answersLinkBack = (): void => queue.linkBack();
+/** An answer for this chat is on its way: it does not wait on the person any more, whatever the list says for a moment. */
+export const isAnswering = (chatId: string): boolean => queue.answering(chatId);
+/** This Mac is no longer the one in use: nothing meant for it is sent. */
+export function dropHeldAnswers(): void {
+  store.dropAll();
+  cancelArmed();
+  queue.dropAll();
+  pressed.clear();
+  failure = null;
+  emit();
+}
+
+function press(items: readonly AllowSend[]): void {
+  failure = null;
+  for (const { requestId, sessionId } of items) {
+    // A Deny still in its Undo time, or waiting for the Mac: Allow is the later word.
+    if (armedNow?.key === requestId) cancelArmed();
+    queue.drop(requestId, 'allow');
+    const p = shownRequest(sessionId, requestId);
+    if (p) pressed.set(requestId, asked(p)); else pressed.delete(requestId);
+  }
+}
 
 function touch<T>(value: T): T {
   emit();
@@ -33,12 +139,17 @@ function touch<T>(value: T): T {
 
 export const pendingAllows = {
   pressAllow(requestId: string, sessionId: string): boolean {
+    if (!store.list().some((r) => r.requestId === requestId)) press([{ requestId, sessionId }]);
     return touch(store.pressAllow(requestId, sessionId));
   },
   pressAllowAll(items: readonly AllowSend[]): string | null {
+    const armed = new Set(store.list().map((r) => r.requestId));
+    press(items.filter((x) => !armed.has(x.requestId)));
     return touch(store.pressAllowAll(items));
   },
+  /** Also takes back an answer that is waiting for the Mac. */
   undo(requestId: string) {
+    queue.drop(requestId);
     return touch(store.undo(requestId));
   },
   undoBatch(batchId: string) {
@@ -58,7 +169,7 @@ export const pendingAllows = {
   secondsLeft: (requestId: string, now?: number) => store.secondsLeft(requestId, now),
 };
 
-/** The screen that can reach the Mac registers this. Unmount does not clear it: the send still happens. */
+/** A screen that has its own way to the Mac registers this. Used only while the app has no live connection of its own (`live.ts`). */
 export function bindAllowSender(fn: (item: AllowSend) => void): void {
   sender = fn;
 }
@@ -66,6 +177,9 @@ export function bindAllowSender(fn: (item: AllowSend) => void): void {
 /** Tests start from an empty window. */
 export function resetPendingAllows(): void {
   store.dropAll();
+  queue.dropAll();
+  pressed.clear();
+  failure = null;
   sender = () => undefined;
   emit();
 }
@@ -88,9 +202,14 @@ function listSnapshot() {
 /**
  * The undo line for whatever Allow is armed, on whichever screen is showing.
  * One row: "Allowing in N s", Undo, Run now. A batch uses the Allow-all sentence.
+ * Ticket 1899: with nothing armed, the line says when an answer waits for the Mac (Undo takes it back), or did not go in this chat.
  */
 export function PendingAllowToast({ testID = APPROVAL_TEST_IDS.undo }: { testID?: string }) {
   const rows = useSyncExternalStore(subscribe, listSnapshot);
+  const kept = useSyncExternalStore(subscribe, () => queue.list().length);
+  const failed = useSyncExternalStore(subscribe, () => failure);
+  const route = useApp((x) => x.route);
+  const away = useApp((x) => x.conn !== 'online');
   const [, setTick] = useState(0);
   useEffect(() => {
     if (rows.length === 0) return undefined;
@@ -98,7 +217,11 @@ export function PendingAllowToast({ testID = APPROVAL_TEST_IDS.undo }: { testID?
     return () => clearInterval(timer);
   }, [rows.length]);
   const first = rows[0];
-  if (!first) return null;
+  if (!first) {
+    if (kept > 0 && away) return <Toast note={PHONE_CHAT_V2.copy.queuedSend} onAction={() => { for (const x of queue.list()) queue.drop(x.key); }} actionLabel={PHONE_WORDS.buttons.undo} testID="answer-waits" />;
+    if (failed && route.name === 'chat' && route.id === failed.sessionId) return <Toast variant="error" note={failed.text} testID="answer-failed" />;
+    return null;
+  }
   const seconds = store.secondsLeft(first.requestId);
   const row = allowingRow(seconds);
   const batch = first.batchId;
@@ -123,7 +246,7 @@ export function PendingAllowToast({ testID = APPROVAL_TEST_IDS.undo }: { testID?
  * Ticket 1819: arming a second action runs the first at once (its toast promised it), and leaving the screen does not cancel it:
  * the timer lives here, not in the screen, so the action still happens.
  */
-type Armed = { run: () => void; timer: ReturnType<typeof setTimeout> };
+type Armed = { key: string | undefined; run: () => void; timer: ReturnType<typeof setTimeout> };
 let armedNow: Armed | null = null;
 const armedListeners = new Set<(note: string | null) => void>();
 let armedNote: string | null = null;
@@ -154,10 +277,10 @@ export function useArmedAction(ms: number) {
     armedListeners.add(setNote);
     return () => { armedListeners.delete(setNote); };
   }, []);
-  const arm = useCallback((text: string, run: () => void) => {
+  const arm = useCallback((text: string, run: () => void, /** The request it answers, so a later Allow of it takes this back. */ key?: string) => {
     commitArmed();
     tapHaptic();
-    const entry: Armed = { run, timer: setTimeout(() => { if (armedNow === entry) commitArmed(); }, ms) };
+    const entry: Armed = { key, run, timer: setTimeout(() => { if (armedNow === entry) commitArmed(); }, ms) };
     armedNow = entry;
     setArmedNote(text);
   }, [ms]);
