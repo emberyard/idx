@@ -35,7 +35,7 @@ import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
-import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
+import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, type IconName } from '../kit';
 import { Sheet } from '../kit';
 
 const A = PHONE_REMOTE.app;
@@ -264,7 +264,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'medium' | 'serious' | null>(openSheet ?? null);
   useEffect(() => { if (confirm === null) onSheetClose?.(); }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [noteOpen, setNoteOpen] = useState(false);
   // Pictures build only: Always allow's height and its distance below the Deny / Allow row.
   const answersBox = useRef<{ y: number; height: number } | null>(null);
   const alwaysBox = useRef<{ y: number; height: number } | null>(null);
@@ -274,7 +273,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     reportMeasure('alwaysHeight', b.height);
     reportMeasure('alwaysGapBelowAnswers', b.y - (a.y + a.height));
   };
-  const [note, setNote] = useState('');
   useEffect(() => {
     bindAllowSender((item) => {
       sendArmedAllow(conn, item);
@@ -295,7 +293,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
-  const question = useQuestion(p, { off, onSend: (answers) => answer('allow', { answers }), onSkip: () => denyWithNote(denyNoteMessage('')) });
+  const question = useQuestion(p, { off, onSend: (answers) => answer('allow', { answers }), onSkip: () => { denyHaptic(); answer('deny', { message: denyNoteMessage('') }); } });
   // A 3 pt stripe on the left edge says the risk before the words do (never colour alone: the words name it too). Same table as the desktop.
   const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
   const stripe = kindInk(c, kind).stripe;
@@ -309,7 +307,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   );
   const offline = online ? null : <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="approval-more">{C.more(more)}</T> : null;
-  function denyWithNote(message: string): void { denyHaptic(); setNoteOpen(false); setNote(''); answer('deny', { message }); }
+  // Ticket 1947: "no, do this" is written in the Answer sheet (typed or spoken), never behind a hold. An Allow still in its Undo time is taken back.
+  const instead = <TextButton label={PHONE_WORK.copy.answer.instead} disabled={off} onPress={() => { pendingAllows.undo(p.id); openAnswer(sessionId); }} testID={APPROVAL_TEST_IDS.denyNote} />;
 
   let body;
   let footer: React.ReactNode = null;
@@ -328,10 +327,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     );
     body = plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null;
     footer = (
-      <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
-        {planButton(left.action, left.emphasis)}
-        {planButton(right.action, right.emphasis)}
-      </AnswerRow>
+      <>
+        <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
+          {planButton(left.action, left.emphasis)}
+          {planButton(right.action, right.emphasis)}
+        </AnswerRow>
+        {instead}
+      </>
     );
   } else {
     const detail = p.description ?? requestDetail(p.input);
@@ -356,12 +358,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       <>
         {reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
         {detail ? <CommandWell text={detail} /> : null}
-        <Sheet visible={noteOpen} hug onClose={() => setNoteOpen(false)} testID={APPROVAL_TEST_IDS.denyNote}>
-          <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{APPROVAL_FLOW.copy.denyNote}</T>
-          <Textarea value={note} onChangeText={setNote} placeholder={APPROVAL_FLOW.copy.denyNote}
-            accessibilityLabel={APPROVAL_FLOW.copy.denyNote} testID="deny-note-field" />
-          <Button size="big" variant="primary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => denyWithNote(denyNoteMessage(note))} testID="deny-note-send" />
-        </Sheet>
         {confirm === 'medium' ? (
         <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}
           footer={
@@ -401,7 +397,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     const denyButton = (
       <Button variant={left.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.deny} disabled={off}
         onPress={() => { denyHaptic(); pendingAllows.undo(p.id); answer('deny'); }}
-        onLongPress={() => setNoteOpen(true)} testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
+        testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
     );
     const allowButton = serious
       ? <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.review} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} accessibilityLabel={`${PHONE_WORDS.buttons.review}: ${title}`} />
@@ -412,6 +408,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           {left.action === 'deny' ? denyButton : allowButton}
           {right.action === 'deny' ? denyButton : allowButton}
         </AnswerRow>
+        {instead}
         {/* IDX-1343: one visible tap, 44 pt tall, set apart from Deny and Allow by its own gap so a thumb on either cannot reach it. */}
         {offerAlways ? (
           <View style={st.always} onLayout={(e) => { alwaysBox.current = e.nativeEvent.layout; reportAlways(); }}>

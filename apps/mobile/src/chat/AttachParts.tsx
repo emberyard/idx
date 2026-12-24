@@ -28,14 +28,13 @@ export function AttachStrip({ items, notice, onRemove }: { items: readonly Attac
   );
 }
 
-/** The "+" in the chat: Photo library and Take photo, then the chat's own options under a hairline. A chat on an agent that cannot read pictures dims both photo rows and says why. */
-export function AttachSheet({ visible, onClose, reads, onLibrary, onCamera, onOptions, atMax }: { visible: boolean; onClose: () => void; reads: boolean; onLibrary: () => void; onCamera: () => void; /** Left out on New chat, whose own choices are the chips above the box. */ onOptions?: () => void; atMax: boolean }) {
+/** The "+" in a message box: Photo library and Take photo. A chat on an agent that cannot read pictures dims both rows and says why. */
+export function AttachSheet({ visible, onClose, reads, onLibrary, onCamera, atMax }: { visible: boolean; onClose: () => void; reads: boolean; onLibrary: () => void; onCamera: () => void; atMax: boolean }) {
   const off = !reads || atMax;
   const why = !reads ? ATTACH.copy.noImages : atMax ? ATTACH.copy.tooMany(ATTACH.max) : undefined;
   const items: MenuItem[] = [
     { id: 'library', title: ATTACH.copy.library, icon: 'photo', disabled: off, ...(why ? { detail: why } : {}), onPress: onLibrary, testID: 'attach-library' },
     { id: 'camera', title: ATTACH.copy.camera, icon: 'camera', disabled: off, ...(why ? { detail: why } : {}), onPress: onCamera, testID: 'attach-camera' },
-    ...(onOptions ? [{ id: 'options', title: ATTACH.copy.options, icon: 'gear' as const, onPress: onOptions, testID: 'attach-options' }] : []),
   ];
   return <MenuSheet visible={visible} onClose={onClose} items={items} testID="attach-sheet" />;
 }

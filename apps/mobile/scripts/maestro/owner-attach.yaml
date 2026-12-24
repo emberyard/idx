@@ -11,8 +11,6 @@ appId: dev.emberyard.idx.phone
     id: attach-library
 - assertVisible:
     id: attach-camera
-- assertVisible:
-    id: attach-options
 - tapOn:
     id: attach-library
 - extendedWaitUntil:

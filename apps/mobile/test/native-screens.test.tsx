@@ -29,12 +29,11 @@ describe('IDX-1185 native screens', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('Settings has a Usage row', async () => {
-    useApp.setState({ conn: 'offline', hosts: [{ origin: 'https://mac.ts.net', label: 'Studio' } as never], compat: null });
+  it('Settings shows the limits itself, with no page behind them', async () => {
+    useApp.setState({ conn: 'offline', hosts: [{ origin: 'https://mac.ts.net', label: 'Studio' } as never], compat: null, usage: null });
     await wrap(<SettingsScreen conn={conn} origin="https://mac.ts.net" />);
-    expect(screen.getByTestId('settings-usage')).toHaveTextContent(PHONE_USAGE.copy.title);
-    await fireEvent.press(screen.getByTestId('settings-usage'));
-    expect(useApp.getState().route).toEqual({ name: 'usage' });
+    expect(screen.getByTestId('settings-limits')).toBeTruthy();
+    expect(screen.getByTestId('usage-empty')).toHaveTextContent(PHONE_USAGE.copy.empty);
   });
 
   it('the live line names the step and the elapsed time', () => {

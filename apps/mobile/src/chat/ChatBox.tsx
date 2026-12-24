@@ -34,10 +34,10 @@ export interface ChatBoxApi { putBack: (m: OutgoingMessage) => void }
  * Send hands the message to the app's one sender and empties the box in the same frame; the sender puts the pictures on the Mac and says how it went
  * under the bubble. A message it did not take stays here with the reason.
  */
-export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError, onOptions, api }: {
+export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError, api }: {
   id: string; conn: Connection; kind: string | undefined; online: boolean; working: boolean;
   /** A call that failed in this chat, in the Mac's words. */ error: string | null; onError: (raw: string | null) => void;
-  /** "This chat". */ onOptions: () => void; api: RefObject<ChatBoxApi | null>;
+  api: RefObject<ChatBoxApi | null>;
 }) {
   const { c } = useTheme();
   const [text, setText] = useDraft(id);
@@ -139,12 +139,12 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
     <View ref={at} onLayout={measure} style={st.box}>
       <Composer inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
         onSend={() => send()} onHoldSend={canCut ? () => { tapHaptic(); setWays(true); } : undefined} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
-        optionsLabel={CN.options} onOptions={() => setAdding(true)}
+        optionsLabel={ATTACH.copy.add} onOptions={() => setAdding(true)}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
         notice={notice} />
-      <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(kind)} atMax={pictures.items.length >= ATTACH.max} onLibrary={fromLibrary} onCamera={fromCamera} onOptions={onOptions} />
+      <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(kind)} atMax={pictures.items.length >= ATTACH.max} onLibrary={fromLibrary} onCamera={fromCamera} />
       <MenuSheet visible={ways} onClose={() => setWays(false)} title={S.hold} items={wayItems} testID="send-ways" />
     </View>
   );

@@ -66,7 +66,7 @@ export function detailsOf(r: ChatResult | null): DetailsView {
     pictures: list.filter((f) => DOC.test(f.path)).map((f) => f.path),
     // ticket 1918: a check that proves nothing now is listed with its words and no mark (`ok` null).
     checks: [...(r?.detail?.checks ?? []), ...(r?.detail?.unproven ?? []).map((c) => ({ id: c.id, label: CALM_SCREEN.copy.checkUnproven(c.label, c.state), ok: null }))],
-    canOpenChanges: !!r && r.files.diff && !!r.summaryId && list.length > 0,
+    canOpenChanges: !!r?.files?.diff && !!r.summaryId && list.length > 0,
   };
 }
 
