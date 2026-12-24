@@ -56,7 +56,8 @@ export function RestartSheet() {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async (): Promise<void> => {
-      const chats = await checkChats(client);
+      // ticket 1926: only a chat's work holds it. A terminal or `!` command may never end; the card says it will stop.
+      const chats = (await checkChats(client))?.filter((c) => !c.command) ?? null;
       if (!live) return;
       if (chats !== null && chats.length === 0) {
         disarmUpdate();

@@ -382,6 +382,22 @@ describe('UpdaterController install failure (IDX-48, verify-refute)', () => {
     expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.2.0', applyError: 'code signature did not validate' });
   });
 
+  it('ticket 1926: work started while the installer prepared is asked about again; declined, nothing stops', async () => {
+    const { u, deps } = setup();
+    let busy = ['one'];
+    const confirmRestart = vi.fn(async () => false);
+    Object.assign(u, { stage: async () => { busy = ['one', 'two']; } });
+    const c = new UpdaterController({ ...deps, working: async () => busy, confirmRestart });
+    c.check();
+    u.emit('update-downloaded', { version: '0.2.0' });
+    const p = c.install({ confirmed: true });
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    expect(confirmRestart).toHaveBeenCalledOnce();
+    expect(deps.prepareForQuit).not.toHaveBeenCalled();
+    expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.2.0' });
+  });
+
   it('ticket 1926: a failure after the host was stopped starts the app again', async () => {
     const { c, u, deps } = setup();
     const relaunch = vi.fn();

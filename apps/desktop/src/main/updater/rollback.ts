@@ -36,7 +36,8 @@ export interface RollbackDeps {
   /** Flush windows and stop the host (the database must be closed before it is replaced). */
   stopEverything(): Promise<void>;
   /** `restoreBackup` from the host's file-only recovery module: atomic, the current file is kept as idx.db.replaced-<time>. */
-  restore(name: string): void;
+  /** Puts the backup in place; the returned call puts the current database back. */
+  restore(name: string): (() => void) | void;
   relaunch(): void;
   quit(): void;
   openExternal(url: string): Promise<void>;
@@ -119,9 +120,9 @@ export class RollbackController {
     // app does not keep accepting older builds from the feed.
     u.allowDowngrade = false;
     this.d.emit({ phase: 'installing', version });
-    // The older app is downloaded. If the installer refuses it or stopping fails, nothing has been restored yet: give the updater back.
+    // ticket 1926: the installer gets the older build only once the database it needs is in place. What Squirrel holds it installs at the next
+    // start whatever happens here, so: stop, restore, then hand over; a hand-over that fails puts the database back.
     try {
-      await u.stage?.(); // ticket 1926: before anything is stopped
       await this.d.stopEverything();
     } catch (err) {
       this.putBack();
@@ -130,22 +131,34 @@ export class RollbackController {
       this.d.emit({ phase: 'failed', version, message: why });
       return { ok: false, message: why };
     }
+    let undo: (() => void) | void = undefined;
+    const startAgain = (why: string): RollbackResult => {
+      this.d.relaunch();
+      this.d.quit();
+      return { ok: false, message: why };
+    };
     if (plan.info.restore.kind === 'required') {
       try {
-        this.d.restore(plan.info.restore.backup.name);
+        undo = this.d.restore(plan.info.restore.backup.name);
         this.d.log('info', `rollback to ${version}: restored ${plan.info.restore.backup.name}`);
       } catch (err) {
-        // restoreBackup changes nothing when it fails: start this version again on the data as it was.
+        // restoreBackup changes nothing when it fails, and the installer has nothing: start this version again on the data as it was.
         this.d.log('error', `rollback to ${version}: restore failed, not switching: ${String(err)}`);
-        this.d.relaunch();
-        this.d.quit();
-        return { ok: false, message: String(err) };
+        return startAgain(String(err));
       }
+    }
+    try {
+      await u.stage?.();
+    } catch (err) {
+      this.d.log('error', `rollback to ${version}: the installer refused it: ${String(err)}`);
+      try { if (undo) undo(); } catch (e) { this.d.log('error', `rollback to ${version}: could not put the database back (it is kept beside it): ${String(e)}`); }
+      return startAgain(String(err));
     }
     this.d.log('info', `rollback: installing ${version}`);
     u.quitAndInstall(true, true);
-    // ticket 1926: still here with everything stopped: start again rather than sit dead.
-    setTimeout(() => { this.d.relaunch(); this.d.quit(); }, UPDATE_INSTALL_QUIT_TIMEOUT_MS).unref?.();
+    // ticket 1926: still here with everything stopped: quit. The installer holds the older build and the data is ready for it, so this
+    // build is not started again after a restore.
+    setTimeout(() => { if (!undo) this.d.relaunch(); this.d.quit(); }, UPDATE_INSTALL_QUIT_TIMEOUT_MS).unref?.();
     return { ok: true };
   }
 

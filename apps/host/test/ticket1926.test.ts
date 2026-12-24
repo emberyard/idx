@@ -1,4 +1,8 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { dbFile, moveAside, undoRestore } from '../src/db/recovery-files.js';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -33,5 +37,19 @@ describe('ticket 1926: restart preview', () => {
     const s = await working();
     for (let i = 0; i < 3; i++) env.sessions.restart.noteLaunch();
     expect((await env.sessions.restartPreview()).chats).toEqual([{ sessionId: s.id, after: 'stops' }]);
+  });
+});
+
+describe('ticket 1926: undoing a restore', () => {
+  it('brings the replaced database back with its side file and keeps the restored one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-undo-'));
+    try {
+      const db = dbFile(dir);
+      writeFileSync(db, 'new'); writeFileSync(`${db}-wal`, 'new-wal');
+      const aside = moveAside(dir, 'replaced', 1_000)!;
+      writeFileSync(db, 'old');
+      undoRestore(dir, aside, 2_000);
+      expect([readFileSync(db, 'utf8'), readFileSync(`${db}-wal`, 'utf8'), existsSync(aside)]).toEqual(['new', 'new-wal', false]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

@@ -111,8 +111,8 @@ export const UPDATE_INSTALL_DELAY_MS = 3_000;
 export const UPDATE_STAGE_TIMEOUT_MS = 10 * 60_000;
 /** ticket 1926: the app is still here this long after asking to install, with its engine stopped: start it again. */
 export const UPDATE_INSTALL_QUIT_TIMEOUT_MS = 60_000;
-/** ticket 1926: reads of the saved windows at start before giving up on saving any this run. */
-export const RESTORE_READ = { tries: 3, waitMs: 1_000 } as const;
+/** ticket 1926: reads of the saved windows at start; after they fail, another every `laterMs`. Nothing is saved until one succeeds. */
+export const RESTORE_READ = { tries: 3, waitMs: 1_000, laterMs: 15_000 } as const;
 /** IDX-56: the published blockmap of a just-downloaded update (seeds the differential cache, see updater/diff-cache.ts). */
 export const UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS = 60_000;
 export const UPDATE_GITHUB_RELEASES_BASE = 'https://github.com';
@@ -399,7 +399,7 @@ export const UPDATE_READY = {
   /** IDX-1644: the running list has not answered (or failed): never read as "nothing is running". */
   unknown: 'Checking what is running\u2026',
   /** ticket 1926: commands in terminal tabs and behind "!". */
-  commands: (n: number): string => (n === 1 ? '1 terminal command is still running' : `${n} terminal commands are still running`),
+  commands: (n: number): string => (n === 1 ? '1 terminal command will stop' : `${n} terminal commands will stop`),
   restarting: 'Restarting\u2026',
 } as const;
 

@@ -164,6 +164,15 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
       expect(p.update.install).not.toHaveBeenCalled();
     });
 
+    it('ticket 1926: a dev server in a terminal tab does not hold it for ever; only a chat does', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { p, host } = setup(() => []);
+      host.handlers['restart.preview'] = () => ({ chats: [], commands: [{ id: 't1', command: 'node', projectId: 'p1' }] });
+      await act(async () => { armUpdate(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs); });
+      expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
+    });
+
     it('Cancel update disarms it, and nothing installs afterwards', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       let rows = [row('a', 'working')];

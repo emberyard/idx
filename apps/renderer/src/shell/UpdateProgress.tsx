@@ -129,7 +129,8 @@ export function ReadyCard({ version, notes, restartOnly, applyError, commands = 
   const facts = useIdx(useShallow((st) => restartFacts(st)));
   const { list } = useRunList();
   const run = runCuts(list);
-  const idle = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs + commands === 0;
+  const busyless = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
+  const idle = busyless && commands === 0;
   return (
     <section aria-label="Update" role="status" data-testid="update-progress" data-update-card data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
       <div className="flex min-w-0 items-start gap-2">
@@ -144,7 +145,7 @@ export function ReadyCard({ version, notes, restartOnly, applyError, commands = 
         <Button size="sm" data-testid="update-ready-restart" onClick={(e) => requestRestart(e.currentTarget)}>{applyError ? UPDATE_PILL.tryAgain : UPDATE_READY.restartNow}</Button>
         {waiting
           ? <Button size="sm" variant="secondary" data-testid="update-ready-cancel" onClick={onCancel}>{UPDATE_RESTART_SHEET.armedCancel}</Button>
-          : idle ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => armUpdate()}>{UPDATE_READY.whenFinish}</Button>}
+          : idle || busyless ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => armUpdate()}>{UPDATE_READY.whenFinish}</Button>}
         {waiting ? null : <Button size="sm" variant="quiet" data-testid="update-ready-later" onClick={() => putOffCard(version)}>{UPDATE_READY.later}</Button>}
       </div>
     </section>

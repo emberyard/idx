@@ -1,6 +1,6 @@
 import type { UpdateStatus } from '../../shared/bridge';
 import { parseHeadlines } from '@idx/protocol/changelog';
-import { UPDATE_INSTALL_QUIT_TIMEOUT_MS, UPDATE_NO_RELEASE, UPDATE_REASON_MAX } from '@idx/protocol/config-desktop';
+import { QUIT_GUARD, UPDATE_INSTALL_QUIT_TIMEOUT_MS, UPDATE_NO_RELEASE, UPDATE_REASON_MAX } from '@idx/protocol/config-desktop';
 import type { Level, Log } from '../log';
 
 export type UpdaterEvent = 'checking-for-update' | 'update-available' | 'update-not-available' | 'download-progress' | 'update-downloaded' | 'error';
@@ -40,6 +40,8 @@ export interface UpdaterDeps {
   skipStore?: { get(): string | undefined; set(version: string): void };
   /** IDX-226: true while any chat is mid-turn: a background "ready" is then never announced (the footer shows it quietly). */
   chatsWorking?: () => Promise<boolean>;
+  /** ticket 1926: one label per chat working or waiting now; looked at again after the installer's fetch, before anything stops. */
+  working?: () => Promise<readonly string[]>;
   emit(s: UpdateStatus): void;
   resetNetwork(): Promise<void>;
   /**
@@ -128,6 +130,13 @@ const versionOf = (info: unknown): string =>
   typeof info === 'object' && info !== null && typeof (info as { version?: unknown }).version === 'string' ? (info as { version: string }).version : 'unknown';
 const percentOf = (p: unknown): number =>
   typeof p === 'object' && p !== null && typeof (p as { percent?: unknown }).percent === 'number' ? (p as { percent: number }).percent : 0;
+
+/** A chat is in `after` that was not in `before` (by label, counted), or nobody could say. */
+function startedSince(before: readonly string[] | null, after: readonly string[] | null): boolean {
+  if (after === null) return true;
+  const left = [...(before ?? [])];
+  return after.some((label) => { const i = left.indexOf(label); if (i < 0) return true; left.splice(i, 1); return false; });
+}
 
 export class UpdaterController {
   private status: UpdateStatus = { phase: 'idle' };
@@ -245,12 +254,19 @@ export class UpdaterController {
     }
     const version = this.status.version;
     this.set({ phase: 'installing', version });
+    const before = await this.busyNow();
     try {
       await new Promise<void>((resolve) => { setTimeout(resolve, this.d.installDelayMs); }); // let the UI show "Installing…"
       if (this.paused) { this.set(this.readyStatus(version)); return; }
       // ticket 1926: everything that can refuse the update (signature, disk, location) refuses here, while the chats still run.
       await this.d.updater.stage?.();
       if (this.paused) { this.set(this.readyStatus(version)); return; }
+      // The fetch can take minutes: work that started meanwhile was not in the question the person answered, so ask again.
+      if (this.d.confirmRestart && startedSince(before, await this.busyNow()) && !(await this.d.confirmRestart())) {
+        this.d.log('info', 'update restart declined (new work started while the update was prepared)');
+        this.set(this.readyStatus(version));
+        return;
+      }
       this.stopped = true;
       await this.d.prepareForQuit();
       // silent=true: our own UI, avoids a squirrel.mac race; forceRunAfter=true: relaunch.
@@ -259,6 +275,14 @@ export class UpdaterController {
     } catch (err) {
       this.installFailed(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /** null = the host did not say: never read as "nothing". */
+  private async busyNow(): Promise<readonly string[] | null> {
+    if (!this.d.working) return [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), QUIT_GUARD.checkTimeoutMs); });
+    try { return await Promise.race([this.d.working(), late]); } catch { return null; } finally { clearTimeout(timer); }
   }
 
   /** Never a "Restart" button over a stopped app: before the stop, back to ready with the reason; after it, start again. */
