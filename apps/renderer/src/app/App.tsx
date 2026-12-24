@@ -12,6 +12,8 @@ import { CompareDialogHost } from '../compare/CompareDialog';
 import { AttachDeliveryEngine } from '../attachments/AttachDeliveryEngine';
 import { FileRevealEngine } from '../files/FileRevealEngine';
 import { SidebarFoldEngine } from '../sidebar/SidebarFoldEngine';
+import { BackgroundEngines } from './BackgroundEngines';
+import { useOpenWaitingOnLaunch } from './useOpenWaitingOnLaunch';
 import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
@@ -249,6 +251,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useObservability();
   useIdleArchiveNotice();
   useMarkSeen();
+  useOpenWaitingOnLaunch();
   useReviewHold(); // ticket 1903: the finished result in front stays in To review while it is in front
   useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
@@ -356,6 +359,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AttachDeliveryEngine />
       <FileRevealEngine />
       <SidebarFoldEngine />
+      <BackgroundEngines />
       <ProjectTrustDialog />
       <OpenNowDialog />
       <BgAgentsDialog />

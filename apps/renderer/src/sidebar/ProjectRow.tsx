@@ -10,7 +10,7 @@ import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { activityAt, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
+import { activityAt, projectLabel, projectChats, isRunning, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { TryRows } from '../compare/TryRows';
 import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { Row, StatusGlyph, Tooltip, Truncate } from '../ui';
@@ -33,6 +33,7 @@ import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
 import { useSectionIndex } from './sections';
+import { useListedAbove } from '../work/standing';
 import { nestedUnder, useNestRev, workersUnder } from './nest';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
@@ -130,14 +131,16 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const tag = useSmartTag();
   // ticket 1496 (H2): when the newest chat in this project was last active: a folded project says it at rest, so the list reads where the latest work was.
   const latestAt = useMemo(() => { const own = projectChats({ sessions, pendingArchive: pending }, project.id); return own.length > 0 ? Math.max(...own.map(activityAt)) : null; }, [sessions, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chatAgents = useIdx((s) => s.chatAgents);
   // ticket 1746: how many chats of this project work now (a folded project says it at its right when nothing waits on you).
-  const workingCount = useMemo(() => projectChats({ sessions, pendingArchive: pending }, project.id).filter((x) => x.status === 'working').length, [sessions, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const workingCount = useMemo(() => projectChats({ sessions, pendingArchive: pending }, project.id).filter((x) => isRunning({ chatAgents }, x)).length, [sessions, chatAgents, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const sectioned = useSectionIndex();
+  const above = useListedAbove(); // ticket 1923: a chat in Needs you, To review or Working is not listed again here
   const nestRev = useNestRev();
   const masterOn = useMasterOn(); // ticket 1587: the master chat has its own Master row, not a place in this list
   // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
-  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return expanded ? projectChats(st, project.id).filter((s) => !isMasterShown(s, masterOn) && !sectioned.has(s.id) && nestedUnder(s, st, sectioned) === null && (!tag || s.smart?.tags.includes(tag))) : []; }, [expanded, sessions, pending, project.id, tag, sectioned, hideRev, nestRev, masterOn]);
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return expanded ? projectChats(st, project.id).filter((s) => !above.has(s.id) && !isMasterShown(s, masterOn) && !sectioned.has(s.id) && nestedUnder(s, st, sectioned) === null && (!tag || s.smart?.tags.includes(tag))) : []; }, [expanded, sessions, pending, project.id, tag, sectioned, hideRev, nestRev, masterOn, above]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renamingHere, setRenaming] = useState(false);
@@ -171,7 +174,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const rollup = rollupFor(byProject, [project.id]);
   const tryNeeds = tryNeedsCount(project.id, sessions);
   const waiting = (rollup?.waiting ?? 0) + tryNeeds;
-  const mark = expanded ? null : projectMarkKind({ waiting, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
+  const mark = expanded ? null : projectMarkKind({ waiting, failed: rollup?.failed ?? 0, working: workingCount > 0 });
   const folded = !expanded;
   // ticket 1889: a folded project says a chat in it finished: the quiet ink dot, under any louder mark (needs you, failed, working).
   const fresh = folded && !mark ? rollup?.fresh ?? 0 : 0;
@@ -259,7 +262,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           ))}
           <ChatListTail projectId={project.id} listed={shown.length} total={shown.length + sections.snoozed.length + sections.parked.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} idle={sections.idle.length} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
-          {chats.length === 0 && triesFor(project.id).length === 0 ? (
+          {summary.chats === 0 && triesFor(project.id).length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.newChatRow} leading={<Plus aria-hidden />}
               onClick={newChat.run} controlProps={{ className: cn(ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': project.id, 'data-testid': 'new-chat-row', 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
           ) : null}

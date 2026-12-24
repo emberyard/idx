@@ -1,3 +1,4 @@
+import { useListedAbove } from '../work/standing';
 import { CHAT_LIST, SIDEBAR_COLUMN, SNOOZE, resolveChatListPerProject, resolveChatsSectionShown } from '#config';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
@@ -5,7 +6,7 @@ import type { Session } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useCalmScreen } from '../store/calmScreen';
 import { useActions, useIdx } from '../store/context';
-import { chatSections, projectLabel } from '../store/selectors';
+import { chatSections, isQuickChat, projectLabel } from '../store/selectors';
 import { effectiveChatSort } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
 import { useAllChatsCount } from '../browse/outside';
@@ -39,7 +40,13 @@ export function AllChatsLine({ projectId, nested = false, noProject = false, idl
   const name = useIdx((s) => (projectId ? projectLabel(s.projects[projectId]) : ''));
   const calm = useCalmScreen(); // the words start under the titles of the chats they count
   const C = SIDEBAR_COLUMN.copy;
-  const hidden = n - listed;
+  // ticket 1923: the ones standing in Needs you, To review or Working above are listed too.
+  const above = useListedAbove();
+  const sessions = useIdx((s) => s.sessions);
+  const projects = useIdx((s) => s.projects);
+  let up = 0;
+  for (const id of above) { const x = sessions[id]; if (x && (projectId === null ? noProject && isQuickChat(projects[x.projectId]) : x.projectId === projectId)) up++; }
+  const hidden = n - listed - up;
   if (hidden <= 0) return null;
   const scope = projectId === null ? C.moreChatsScopeLoose : C.moreChatsScopeProject(name);
   return (

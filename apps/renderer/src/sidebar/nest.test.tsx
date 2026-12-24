@@ -9,6 +9,7 @@ import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { parseNestFolds, usePrefs } from '../theme/prefs';
 import { childStatus, nestDefaultOpen, nestDot, nestedUnder, nestOpen, setNestFold, setWorkerLinks, workersUnder } from './nest';
+import { BackgroundEngines } from '../app/BackgroundEngines';
 import { Sidebar } from './Sidebar';
 
 // IDX-1329: a lead chat's workers and a try's runs are listed under their parent, one level in, with a fold, a count and a rolled-up dot.
@@ -88,7 +89,7 @@ describe('IDX-1329 the nesting rules (pure)', () => {
 describe('IDX-1329 workers under their lead in the sidebar', () => {
   it('lists the workers under the lead with a guide and an elbow each, a fold button and a count on the lead row; never level with the lead', async () => {
     const sessions = { ...base, w1: { ...base.w1, status: 'working' as const } };
-    const { user } = renderWithIdx(<Sidebar />, { client: host(), state: state(sessions) });
+    const { user } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: state(sessions) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
     const nest = nestOf('lead')!;
     expect([...nest.querySelectorAll('[data-chat-row]')].map((r) => r.getAttribute('data-chat-row'))).toEqual(['w1', 'w2']);
@@ -110,7 +111,7 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     expect(usePrefs.getState().nestFolds).toEqual({ lead: false });
   });
   it('is closed when every worker is finished, opens on a click, and the choice is remembered over the default', async () => {
-    const { user, store } = renderWithIdx(<Sidebar />, { client: host(), state: state({ ...base, w1: { ...base.w1, status: 'done' as const } }) });
+    const { user, store } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: state({ ...base, w1: { ...base.w1, status: 'done' as const } }) });
     await waitFor(() => expect(chatRow('lead')!.querySelector('[data-nest-count]')).not.toBeNull());
     expect(nestOf('lead')).toBeNull();
     expect(toggle('lead')).toHaveAttribute('aria-expanded', 'false');
@@ -124,7 +125,7 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
   it('a worker that needs the person or failed marks its own row, and the folded lead carries that mark with words', async () => {
     usePrefs.setState({ nestFolds: { lead: true } });
     const needs = { ...base, w1: { ...base.w1, status: 'needs_you' as const }, w2: { ...base.w2, status: 'error' as const } };
-    const { store } = renderWithIdx(<Sidebar />, { client: host(), state: state(needs) });
+    const { store } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: state(needs) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
     expect(chatRow('w2')!.querySelector('[data-row-mark-kind="failed"]')).not.toBeNull();
     expect(chatRow('lead')!.querySelector('[data-nest-dot]')).toBeNull(); // open: each worker says it on its own row
@@ -139,7 +140,7 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     expect(chatRow('lead')!.querySelector('[data-nest-dot]')).toBeNull();
   });
   it('without a link from the host every chat is a row of its own', async () => {
-    renderWithIdx(<Sidebar />, { client: host([]), state: state() });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host([]), state: state() });
     await waitFor(() => expect(chatRow('w1')).not.toBeNull());
     expect(document.querySelector('[data-nest-list]')).toBeNull();
     expect(document.querySelector('[data-nest-toggle]')).toBeNull();
@@ -150,7 +151,7 @@ describe('IDX-1329 nesting of a pinned lead, in a window of one project, and the
   const taskLinks = [{ childId: 'c2', mainId: 'lead', sessionId: 'w2', task: 'Update the API docs with the new limit headers and examples, and link them from the README' }, { childId: 'c1', mainId: 'lead', sessionId: 'w1' }];
   it('a pinned lead keeps its workers under it, in its project, and they are listed once', async () => {
     const sessions = { ...base, lead: { ...base.lead, pinned: true }, w1: { ...base.w1, status: 'working' as const } };
-    renderWithIdx(<Sidebar />, { client: host(), state: state(sessions) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: state(sessions) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
     const pinned = document.querySelector('[data-project-row="p1"]')!;
     expect(pinned.contains(chatRow('lead'))).toBe(true);
@@ -160,7 +161,7 @@ describe('IDX-1329 nesting of a pinned lead, in a window of one project, and the
   });
   it('a window of one project nests the same way', async () => {
     const sessions = { ...base, w1: { ...base.w1, status: 'working' as const } };
-    renderWithIdx(<Sidebar />, { client: host(), state: { ...state(sessions), dedicatedProjectId: 'p1', windowProjectIds: ['p1'] } });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: { ...state(sessions), dedicatedProjectId: 'p1', windowProjectIds: ['p1'] } });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
     expect(document.querySelector('nav[aria-label="Sidebar"]')).toHaveAttribute('data-window-role', 'project'); // its own window: no project line above the chats
     expect(document.querySelector('[data-this-project-row]')).toBeNull();
@@ -170,7 +171,7 @@ describe('IDX-1329 nesting of a pinned lead, in a window of one project, and the
   });
   it('a worker row\'s hover text is the whole task, not the title the host cut', async () => {
     const sessions = { ...base, w1: { ...base.w1, status: 'working' as const }, w2: { ...base.w2, title: 'Update the API docs with the new limit headers and exampl…' } };
-    renderWithIdx(<Sidebar />, { client: host(taskLinks), state: state(sessions) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(taskLinks), state: state(sessions) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
     // ticket 1496 (H1): the whole task first, then when the chat was last active.
     const tip = await hoverTip(chatRow('w2')!.querySelector('[data-row-title]')!);

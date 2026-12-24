@@ -9,7 +9,7 @@ export function chatSwitchBusy(s: WaitFacts & Pick<IdxState, 'chatAgents'>, sess
   const session = s.sessions[sessionId];
   if (!session) return null;
   // A question or approval holds the turn; a failed chat (cause error) has nothing running to cut.
-  if (waitingChats(s).some((w) => w.sessionId === sessionId && w.cause !== 'error')) return 'waiting';
+  if (waitingChats(s).some((w) => w.sessionId === sessionId && (w.cause === 'permission' || w.cause === 'question'))) return 'waiting';
   if (session.status === 'working') return 'working';
   if (runningChatAgents(chatAgentsOf(s, sessionId)).length > 0) return 'background';
   return null;

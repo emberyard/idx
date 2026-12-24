@@ -24,6 +24,23 @@ export const WORK_COLUMN = {
     nothing: 'Nothing to review',
     carryingOn: 'Carries on by itself in a moment',
     dismiss: 'Put this failure aside',
+    /** ticket 1923: what stopped quietly, said under Needs you with its next steps. */
+    stall: {
+      silent: (age: string): string => `Silent ${age}`,
+      unsent: 'Not sent',
+      checkOn: 'Check on it',
+      /** What "Check on it" sends into the chat. */
+      checkMessage: 'Are you still working on this? Say where you are, then carry on.',
+      wait: 'Wait',
+      waitHint: 'Not said again for 30 minutes',
+      stop: 'Stop',
+      send: 'Send',
+      edit: 'Edit',
+      discard: 'Discard',
+      failed: "Couldn't do that",
+    },
+    clearedToast: (n: number): string => (n === 1 ? '1 result marked as reviewed' : `${n} results marked as reviewed`),
+    undo: 'Undo',
     walk: 'Go through',
     walkHelp: 'Open the results one after another',
     toReviewLabel: (n: number): string => (n === 1 ? 'To review, 1 result' : `To review, ${n} results`),

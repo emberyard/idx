@@ -9,8 +9,10 @@ export function useWaitingChats(projectIds?: readonly string[]): WaitingChat[] {
   const attention = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);
   const pendingArchive = useIdx((s) => s.pendingArchive);
+  const quiet = useIdx((s) => s.quiet);
+  const outgoing = useIdx((s) => s.outgoing);
   const key = projectIds?.join('\n');
   const hideRev = useTryHideRev();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is `projectIds` by value
-  return useMemo(() => waitingChats({ sessions, attention, permissions, pendingArchive }, projectIds), [sessions, attention, permissions, pendingArchive, key, hideRev]);
+  return useMemo(() => waitingChats({ sessions, attention, permissions, pendingArchive, quiet, outgoing }, projectIds), [sessions, attention, permissions, pendingArchive, quiet, outgoing, key, hideRev]);
 }
