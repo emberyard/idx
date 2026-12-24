@@ -6,7 +6,7 @@ import { parseFeed, summarizeDay, type DaySummary, type FeedEvent } from '@idx/p
 import { localDay } from '@idx/protocol/observability';
 import type { HostSettings } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
-import { EventReader } from './event-reader.js';
+import { type CollectedTools, EventReader } from './event-reader.js';
 
 export interface EventFeedDeps {
   db: Db;
@@ -64,6 +64,9 @@ export class EventFeed {
   private readonly seen = new Map<string, Set<string>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private started = false;
+  private first: ReturnType<typeof setTimeout> | null = null;
+  private passSavedAt = 0;
+  private stopped = false;
 
   constructor(private readonly d: EventFeedDeps) {
     this.dir = join(d.root, EVENT_FEED.dir);
@@ -85,8 +88,11 @@ export class EventFeed {
   start(): void {
     if (this.started) return;
     this.started = true;
-    this.flush(EVENT_FEED.startLookbackDays);
-    if (this.d.timers !== false) {
+    if (this.d.timers === false) this.flush(EVENT_FEED.startLookbackDays);
+    else {
+      // ticket 1905: the wide first pass runs once the app is up; it held every start for up to two seconds.
+      this.first = setTimeout(() => { this.first = null; this.flush(EVENT_FEED.startLookbackDays); }, EVENT_FEED.firstPassMs);
+      this.first.unref?.();
       this.timer = setInterval(() => { this.flush(); }, EVENT_FEED.tickMs);
       this.timer.unref?.();
     }
@@ -94,19 +100,49 @@ export class EventFeed {
 
   stop(): void {
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (this.first) { clearTimeout(this.first); this.first = null; }
+    this.collecting = null;
+    this.stopped = true;
     this.flush();
+    this.savePass(this.d.now(), true);
+  }
+
+  /** The gathering under way (one at a time; a wider one asked for meanwhile is asked for again by the next pass). */
+  private collecting: Generator<void, CollectedTools> | null = null;
+  private gather(from: number, to: number): void {
+    if (this.collecting || this.stopped) return;
+    const it = this.reader.collectTools(from, to);
+    this.collecting = it;
+    const step = (): void => {
+      if (this.collecting !== it) return; // stopped
+      try {
+        const until = Date.now() + EVENT_FEED.collectBudgetMs;
+        while (Date.now() < until) {
+          const r = it.next();
+          if (!r.done) continue;
+          this.collecting = null;
+          this.flush(EVENT_FEED.tickLookbackDays, r.value);
+          return;
+        }
+      } catch (err) { this.collecting = null; this.d.log('event feed gathering failed', err); return; }
+      setTimeout(step, EVENT_FEED.collectPauseMs).unref?.();
+    };
+    setTimeout(step, EVENT_FEED.collectPauseMs).unref?.();
   }
 
   /** The path of one day's file. */
   fileOf(day: string): string { return join(this.dir, `${day}${EVENT_FEED.fileExt}`); }
 
   /** Appends what is new. Returns how many lines were written. Never throws. */
-  flush(lookbackDays: number = EVENT_FEED.tickLookbackDays): number {
+  flush(lookbackDays: number = EVENT_FEED.tickLookbackDays, got?: CollectedTools): number {
     try {
       const now = this.d.now();
       const since = this.writableSince(now);
       if (since === null) return 0;
-      const from = Math.max(since, startOfDay(now - lookbackDays * DAY_MS));
+      // ticket 1905: what the last run had written is not read again: a first pass goes back to a day before its last pass, not the whole look back.
+      const before = this.warm ? null : this.lastPass();
+      const from = got ? Math.max(since, startOfDay(got.from)) : Math.max(since, startOfDay(now - lookbackDays * DAY_MS), before === null ? 0 : startOfDay(before - DAY_MS));
+      const toolsFrom = before === null ? from : Math.max(from, before - EVENT_FEED.toolWindowMs);
       const byDay = new Map<string, string[]>();
       // Ticket 1851 / IDX-1900: the first pass reads every tool call of the look back, one pass in `toolFullMs` the last `toolWindowMs`, and every
       // other pass only the messages stored since the last one (with an overlap).
@@ -114,11 +150,17 @@ export class EventFeed {
       const fullAt = this.toolsFullAt;
       const top = this.reader.topRow();
       const cold = wide || !this.warm;
-      const full = cold || fullAt === null || now - fullAt >= EVENT_FEED.toolFullMs || now < fullAt || this.marks.length === 0 || this.marks.some((m) => m.row > top);
+      const due = cold || fullAt === null || now - fullAt >= EVENT_FEED.toolFullMs || now < fullAt || this.marks.length === 0 || this.marks.some((m) => m.row > top);
       this.toolsFullAt = null; // until this pass is through
-      const events = this.reader.read(from, now + 1, cold ? from : now - EVENT_FEED.toolWindowMs, full ? null : this.marks[0]!.row);
-      if (full) this.marks = [];
-      this.marks.push({ at: now, row: top });
+      // ticket 1905: with timers on, the whole window is never read in one go: it is gathered in slices, and the pass that has it all comes when it is ready.
+      // Until then a pass reads only what was stored since the last one (nothing on the very first).
+      const later = due && !got && this.d.timers !== false;
+      const full = due && !later;
+      const usable = this.marks.length > 0 && !this.marks.some((m) => m.row > top);
+      const events = this.reader.read(from, now + 1, got ? got.from : cold ? toolsFrom : now - EVENT_FEED.toolWindowMs, full ? null : usable ? this.marks[0]!.row : top, got);
+      if (later) this.gather(cold ? toolsFrom : now - EVENT_FEED.toolWindowMs, now + 1);
+      if (full || !usable) this.marks = [];
+      this.marks.push({ at: now, row: got ? got.top : top });
       // Keep one mark at least the overlap old, and everything newer.
       while (this.marks.length > 1 && this.marks[1]!.at <= now - EVENT_FEED.toolOverlapMs) this.marks.shift();
       for (const { ms, event } of events) {
@@ -144,7 +186,7 @@ export class EventFeed {
         }
       }
       this.warm = true;
-      if (!failed) this.toolsFullAt = full ? now : fullAt;
+      if (!failed) { this.toolsFullAt = full ? now : fullAt; if (!later) this.savePass(now); }
       return n;
     } catch (err) {
       this.d.log('event feed pass failed', err);
@@ -196,6 +238,18 @@ export class EventFeed {
   // ---- internals ----
 
   /** The earliest time the feed may write, or null while it is off. Kept in the settings table so a restart keeps it. */
+  /** When the last run's last whole pass ended; null = never (or the clock went back). */
+  private lastPass(): number | null {
+    const v = Number((this.d.db.prepare('SELECT value FROM settings WHERE key = ?').get(EVENT_FEED.passKey) as { value: string } | undefined)?.value ?? 0);
+    return v > 0 && v <= this.d.now() ? v : null;
+  }
+
+  private savePass(now: number, always = false): void {
+    if (!this.warm || this.toolsFullAt === null || (!always && now - this.passSavedAt < EVENT_FEED.passSaveMs)) return;
+    this.passSavedAt = now;
+    this.d.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(EVENT_FEED.passKey, String(now));
+  }
+
   private writableSince(now: number): number | null {
     const db = this.d.db;
     const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(EVENT_FEED.sinceKey) as { value: string } | undefined;

@@ -46,6 +46,10 @@ const RESULT = join(CH, 'apply-result.json');
 const APP_BINARY = join(INSTALLED, 'Contents/MacOS', APP_NAME);
 /** U-1: "Try again" left by a second --apply while this run holds the lock. */
 const RETRY = join(CH, 'apply-retry');
+/** IDX-1838: names the build being put in place, just before the app is asked to quit: the app then leaves its engine (and the chats) running if it can. */
+const APPLYING = join(CH, 'applying.json');
+/** IDX-1838: how long a new build waits for the open app to say whether it can go in while chats work (the app writes its activity every 30 s). */
+const KEEPS_WAIT_MS = 45_000;
 const BUILT = join(REPO, 'apps/desktop/release/mac-arm64', `${APP_NAME}.app`);
 /** Inside the bundle; written into apps/desktop/out before packaging, so the signature covers it and nothing changes after signing. */
 const INFO_IN_APP = 'Contents/Resources/app/out/nightly-build.json';
@@ -120,16 +124,18 @@ function listApp() {
   return classifyAppProcesses({ comm: ps('comm'), args: ps('args'), binary: APP_BINARY, selfPid: process.pid });
 }
 function nightlyPids() { return listApp().filter((p) => p.kind === 'app').map((p) => p.pid); }
-function usage() {
+/** `sha`: the build that would be installed. IDX-1838: chats and jobs do not count when the app says they keep running through this one. */
+function usage(sha) {
   const pids = nightlyPids();
   if (pids.length === 0) return { running: false, busy: false, why: 'Nightly is not open' };
   const a = readJson(ACTIVITY);
   if (!a || Date.now() - a.at > ACTIVITY_FRESH_MS) return { running: true, busy: true, why: 'Nightly is open and its activity is unknown (older build or not answering)' };
-  if (a.chats > 0 || a.jobs > 0) return { running: true, busy: true, why: `Nightly is running ${a.chats} chat(s) and ${a.jobs} job(s)` };
+  const keeps = typeof sha === 'string' && a.keeps === sha;
+  if (!keeps && (a.chats > 0 || a.jobs > 0)) return { running: true, busy: true, why: `Nightly is running ${a.chats} chat(s) and ${a.jobs} job(s)` };
   if (a.focused) return { running: true, busy: true, why: 'a Nightly window is in front' };
   const idle = Date.now() - a.lastFocusedAt;
   if (idle < IDLE_MS) return { running: true, busy: true, why: `Nightly was in front ${Math.round(idle / 1000)} s ago` };
-  return { running: true, busy: false, why: `Nightly is open but idle for ${Math.round(idle / 60_000)} min with nothing running` };
+  return { running: true, busy: false, why: `Nightly is open but idle for ${Math.round(idle / 60_000)} min with ${a.chats > 0 || a.jobs > 0 ? 'its running chats staying up through the update' : 'nothing running'}` };
 }
 /** U-5: the Apple-event quit and whether macOS delivered it (a denied Automation permission or a timeout is its own reason). */
 function requestQuit() {
@@ -177,6 +183,18 @@ function takeLock() {
 }
 
 // ---- Swap ----
+/** IDX-1838: a build made this minute is not in the app's last activity yet: wait for its next line, only when chats are all that holds the update back. */
+async function usageFor(sha) {
+  const seen = readJson(ACTIVITY);
+  let u = usage(sha);
+  const until = Date.now() + KEEPS_WAIT_MS;
+  while (u.busy && seen && 'keeps' in seen && Date.now() < until && (readJson(ACTIVITY)?.at ?? 0) <= seen.at) {
+    await new Promise((r) => setTimeout(r, 1000));
+    u = usage(sha);
+  }
+  return usage(sha);
+}
+
 async function install(build, how) {
   const prs = build.prs.map((p) => `#${p.number}`).join(',');
   const m = readJson(MANIFEST) ?? {};
@@ -190,7 +208,7 @@ async function install(build, how) {
   const r = await applyStaged({
     sha: build.short,
     listApp,
-    requestQuit,
+    requestQuit: () => { try { writeJson(APPLYING, { sha: build.sha, at: Date.now() }); } catch { /* the app then asks about its chats, as before */ } return requestQuit(); },
     sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
     now: () => Date.now(),
     swap: () => swap.swap(),
@@ -427,7 +445,7 @@ async function build(target) {
 async function main() {
   if (args.has('--status')) {
     const m = readJson(MANIFEST);
-    console.log(JSON.stringify({ installed: existsSync(INSTALLED) ? INSTALLED : null, manifest: m, usage: usage() }, null, 2));
+    console.log(JSON.stringify({ installed: existsSync(INSTALLED) ? INSTALLED : null, manifest: m, usage: usage(m?.staged?.sha) }, null, 2));
     return;
   }
   takeLock();
@@ -457,13 +475,21 @@ async function main() {
     // 30-min gap: it installs as soon as Nightly is closed or idle.
     const stagedForTip = m?.staged?.sha === target && existsSync(STAGED);
     if (AUTO && !stagedForTip) {
-      // IDX-1701: no fixed gap. Build when dev has been still for a few minutes, or when the oldest unbuilt commit has waited too long.
+      // IDX-1701: no fixed gap. Build when dev has been still for a moment, or when the oldest unbuilt commit has waited too long.
+      // ticket 1903: the wait happens in this run (it used to end, and the next look was ten minutes later).
       const baseSha = m?.staged?.sha ?? m?.sha;
-      const tipAt = Number(git('log', '-1', '--format=%ct', target)) * 1000;
-      let oldestUnbuiltAt = tipAt;
-      try { oldestUnbuiltAt = Number(git('log', '--reverse', '--format=%ct', ...(baseSha ? [`${baseSha}..${target}`] : ['-1', target])).split('\n')[0]) * 1000 || tipAt; } catch { /* base not in this clone: use the tip */ }
-      const d = decideBuild({ now: Date.now(), tipAt, oldestUnbuiltAt });
-      if (!d.build) { say(`${d.why}; next check in the schedule`); return; }
+      let d;
+      for (;;) {
+        const tipAt = Number(git('log', '-1', '--format=%ct', target)) * 1000;
+        let oldestUnbuiltAt = tipAt;
+        try { oldestUnbuiltAt = Number(git('log', '--reverse', '--format=%ct', ...(baseSha ? [`${baseSha}..${target}`] : ['-1', target])).split('\n')[0]) * 1000 || tipAt; } catch { /* base not in this clone: use the tip */ }
+        d = decideBuild({ now: Date.now(), tipAt, oldestUnbuiltAt });
+        if (d.build) break;
+        say(`${d.why}; waiting ${Math.ceil(d.waitMs / 1000)} s`);
+        await new Promise((r) => setTimeout(r, d.waitMs + 1000));
+        try { gitFetch(); } catch (err) { noteOffline(err); process.exit(1); }
+        target = git('rev-parse', 'origin/dev');
+      }
       say(`building ${target.slice(0, 9)}: ${d.why}`);
     }
     // IDX-1342 (finding 9): only a dev tip GitHub merged and signed for a trusted account is built and signed here.
@@ -480,7 +506,7 @@ async function main() {
     info = (await quickBuild(target, m)) ?? await build(target);
   }
   const first = !existsSync(INSTALLED);
-  const u = usage();
+  const u = await usageFor(info.sha);
   if (first || NOW || !u.busy) {
     const safe = !first && !NOW && m?.staged?.sha === info.sha;
     if (safe) logLine('staged-apply', { sha: info.short, why: `staged update applied at the next safe moment: ${u.why}` });

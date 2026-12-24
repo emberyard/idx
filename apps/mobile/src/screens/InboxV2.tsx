@@ -12,7 +12,6 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { WAY_COPY } from '@idx/protocol/phone-ways';
 import type { Permission, Session } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
@@ -22,14 +21,14 @@ import { useDrafts } from '../drafts';
 import { Approval, cardTitle, COMMAND_FOLD_LINES, CommandWell, kindInk, RiskLabel, RiskPill, tierOf, type CardKind } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
-import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
-import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedAction } from '../safeAllow';
+import { asked, attentionMark, laterFromInbox, loadHome, loadWaiting, tidyFromInbox } from '../net';
+import { bindAllowSender, onAnswerSettled, pendingAllows, PendingAllowToast, sendAnswer, sendArmedAllow, sendTidy, UndoToast, useArmedAction } from '../safeAllow';
 import { narrowInbox } from '../links';
 import { InboxMoreButton } from '../shell';
 import { go, NO_FILTER, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, s, statusWord, useLate } from '../ui';
-import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, Press, Row, SearchField, Skeleton, T, Textarea, TextButton, type MenuItem } from '../kit';
+import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, Press, Row, SearchField, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
 import { macLineOf } from '../macOnly';
 import { PutAwayFold } from './PutAway';
 import { MessageHits } from './MessageHits';
@@ -37,6 +36,8 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /** Ticket 1375: the New chat bar at the foot of the page (a 52 pt field-like capsule), used to keep the toasts and the list's end above it. */
 const BAR_H = HIT + SPACE.sm;
+/** The most finished chats a search lists. */
+const FOUND_MAX = 50;
 /** The most projects the New chat bar's hold menu offers (most recently opened first). */
 const NEW_IN_MAX = 6;
 /** The fade above the New chat band: its height and the opacity of each step, top to bottom. */
@@ -310,7 +311,8 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
   const online = state === 'online';
   const query = useApp((x) => x.inboxQuery);
   const filter = useApp((x) => x.inboxFilter);
-  const searching = query !== '';
+  const searching = query.trim() !== '';
+  const onInbox = useApp((x) => x.route.name === 'inbox');
   const [newIn, setNewIn] = useState(false);
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const hasResults = has(useApp((x) => x.compat), 'results.v1');
@@ -319,14 +321,15 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
   const [more, setMore] = useState(false);
   const inbox = useMemo(() => {
     // IDX-1529: "See all N" asks for every finished chat (inboxV2Of cut the list to doneMax before, so the button showed nothing new).
-    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), more ? Number.MAX_SAFE_INTEGER : undefined, facts);
+    // Ticket 1899: a search looks through every chat that is not archived, however long ago it finished.
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), more || searching ? Number.MAX_SAFE_INTEGER : undefined, facts, searching);
     // The search bar and the Filter menu both narrow every section the same way.
     const pass = <R extends { session: { projectId: string; kind: string } }>(rows: R[]): R[] => rows.filter((r) => (!filter.projectId || r.session.projectId === filter.projectId) && (!filter.kind || r.session.kind === filter.kind));
     const narrow = <R extends { session: { title?: string | null; projectId: string; kind: string } }>(rows: R[]): R[] => pass(narrowInbox(rows, query));
     return { ...base, needsYou: narrow(base.needsYou), running: narrow(base.running), done: narrow(base.done), putAway: narrow(base.putAway) };
-  }, [sessions, attention, projects, snoozes, query, filter, facts, more]);
+  }, [sessions, attention, projects, snoozes, query, searching, filter, facts, more]);
   const [refreshing, setRefreshing] = useState(false);
-  const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string; reason?: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; p: Permission; command: string; title: string; reason?: string } | null>(null);
   const [review, setReview] = useState<{ id: string; p: Permission } | null>(null);
   const [denyNote, setDenyNote] = useState<{ id: string; permissionId: string } | null>(null);
   const [denyText, setDenyText] = useState('');
@@ -339,34 +342,31 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
     seenIds.current = ids;
     if (!reduce) LayoutAnimation.configureNext(LayoutAnimation.create(LIST_MS, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
   }
-  useEffect(() => { if (conn && online && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids, online]);
+  // What each row asks for, read again whenever it may have changed: who waits, a request made or answered anywhere, an answer from here.
+  const readWaiting = useRef<() => void>(() => undefined);
+  readWaiting.current = () => { if (conn && online && ids) void loadWaiting(conn, ids.split(',')); };
+  useEffect(() => { readWaiting.current(); }, [conn, ids, online, attention]);
   useEffect(() => {
-    if (!conn) return;
-    // Ticket 1819: an armed Allow that fails says so in plain words (it used to vanish after "Allowing in 5 s").
-    bindAllowSender((item) => {
-      useApp.setState({ inboxNote: null });
-      void allowFromInbox(conn, item.sessionId, item.requestId).then((ok) => { if (!ok) useApp.setState({ inboxNote: V.approveFailed }); });
-    });
+    const read = () => readWaiting.current();
+    const offs = [onAnswerSettled(read), conn?.on?.('session.event', (e) => { if (e.event.type === 'permission') read(); })];
+    return () => { for (const off of offs) off?.(); };
   }, [conn]);
+  useEffect(() => { if (conn) bindAllowSender((item) => sendArmedAllow(conn, item)); }, [conn]);
+  // A note clears by itself, but only once the person has had it in front of them.
+  useEffect(() => {
+    if (!note || !onInbox) return undefined;
+    const t = setTimeout(() => useApp.setState((x) => (x.inboxNote === note ? { inboxNote: null } : {})), APPROVAL_FLOW.sentLineMs);
+    return () => clearTimeout(t);
+  }, [note, onInbox]);
 
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined) => (p && !p.quick ? p.name : GLOSSARY.noProject);
-  const allow = async (id: string, permissionId: string) => {
+  // `p` = the request as the person saw it: one that reads differently by now, or is held or serious, is not allowed.
+  const allow = (id: string, p: Permission) => { if (conn) sendAnswer(conn, { sessionId: id, permissionId: p.id, decision: 'allow' }, (now) => swipeApprovable(now) && asked(now) === asked(p)); };
+  const deny = (id: string, permissionId: string, message?: string) => { if (conn) sendAnswer(conn, { sessionId: id, permissionId, decision: 'deny', message }); };
+  const later = (id: string) => {
     if (!conn) return;
-    useApp.setState({ inboxNote: null });
-    const ok = await allowFromInbox(conn, id, permissionId);
-    if (!ok) { useApp.setState({ inboxNote: V.approveFailed }); go({ name: 'chat', id }); }
-  };
-  const deny = async (id: string, permissionId: string) => {
-    if (!conn) return;
-    useApp.setState({ inboxNote: null });
-    const ok = await denyFromInbox(conn, id, permissionId);
-    if (!ok) { useApp.setState({ inboxNote: V.approveFailed }); go({ name: 'chat', id }); }
-  };
-  const later = async (id: string) => {
-    if (!conn) return;
-    useApp.setState({ inboxNote: null });
-    const ok = await laterFromInbox(conn, id);
-    if (!ok) useApp.setState({ inboxNote: PHONE_WORDS.putAway.failed });
+    const mark = attentionMark(useApp.getState().attention, id);
+    sendTidy(id, 'later', (wanted, again) => tidyFromInbox(conn, id, mark, () => laterFromInbox(conn, id), wanted, again), PHONE_WORDS.putAway.failed);
   };
   // Ticket 1382: Continue on a chat a restart cut off (the Mac sends its one restart note; nothing is answered for you).
   const continueRestart = async (id: string) => {
@@ -374,10 +374,10 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
     useApp.setState({ inboxNote: null });
     try { await conn.call('session.continueAfterRestart', { id }); } catch { useApp.setState({ inboxNote: PHONE_WEB.copy.needs.restartFailed }); }
   };
-  const archive = async (id: string) => {
+  const archive = (id: string) => {
     if (!conn) return;
-    useApp.setState({ inboxNote: null });
-    try { upsertSession(await conn.call('session.archive', { id })); } catch { useApp.setState({ inboxNote: V.archiveFailed }); }
+    const mark = attentionMark(useApp.getState().attention, id);
+    sendTidy(id, 'archive', (wanted, again) => tidyFromInbox(conn, id, mark, async () => { upsertSession(await conn.call('session.archive', { id })); }, wanted, again), V.archiveFailed);
   };
   const refresh = async () => {
     if (!conn) return;
@@ -395,7 +395,7 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
 
   const lowBatch = safeBatchOf(inbox.needsYou.map((r) => r.session.id), waiting);
   const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
-  const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
+  const done = searching ? inbox.done.slice(0, FOUND_MAX) : more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   const hasNeeds = inbox.needsYou.length > 0;
   const hasWorking = inbox.running.length > 0;
   const hasDone = done.length > 0;
@@ -409,7 +409,7 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
     { id: 'needs', ...(hasNeeds ? { title: A.needsYou, count: inbox.needsYou.length, testID: 'needs-heading' } : {}), data: inbox.needsYou.map((r): Item => ({ kind: 'need', key: `need-${r.session.id}`, r })) },
     { id: 'links', data: links },
     { id: 'running', title: PI.working, count: inbox.running.length, testID: 'inbox-running', data: inbox.running.map((r): Item => ({ kind: 'run', key: `run-${r.session.id}`, r })) },
-    { id: 'done', title: PI.finished, count: inbox.done.length + inbox.doneMore, testID: 'inbox-done', data: done.map((r): Item => ({ kind: 'done', key: `done-${r.session.id}`, r })) },
+    { id: 'done', title: PI.finished, count: searching ? done.length : inbox.done.length + inbox.doneMore, testID: 'inbox-done', data: done.map((r): Item => ({ kind: 'done', key: `done-${r.session.id}`, r })) },
   ] satisfies Part[]).filter((x) => x.data.length > 0 || x.id === 'needs');
 
   const needsRow = (r: NeedsYouRow) => {
@@ -418,17 +418,17 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
     return (
       <NeedsRow r={r} p={p} online={online} projectName={projectName}
         // A swipe left is Deny, but nothing is sent until the Undo time is up.
-        onSwipeDeny={() => { if (p) { const pid = p.id; armed.arm(V.undoDeny, () => void deny(sid, pid)); } }}
-        onLater={() => armed.arm(PHONE_WORDS.putAway.undo, () => void later(sid))}
+        onSwipeDeny={() => { if (p) { const pid = p.id; pendingAllows.undo(pid); armed.arm(V.undoDeny, () => deny(sid, pid), pid); } }}
+        onLater={() => armed.arm(PHONE_WORDS.putAway.undo, () => later(sid))}
         onContinue={() => void continueRestart(sid)}
         onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: sid, permissionId: p.id }); } }}
-        onDeny={() => { if (p) { pendingAllows.undo(p.id); void deny(sid, p.id); } }}
+        onDeny={() => { if (p) deny(sid, p.id); }}
         onAllow={(step) => {
           if (!p) return;
           if (step === 'undo') { pendingAllows.pressAllow(p.id, sid); return; }
-          if (step === 'send') { allowSentHaptic(); void allow(sid, p.id); return; }
+          if (step === 'send') { allowSentHaptic(); allow(sid, p); return; }
           if (step === 'review') { setReview({ id: sid, p }); return; }
-          setConfirm({ id: sid, permissionId: p.id, command: requestDetail(p.input) ?? p.description ?? cardTitle(p), title: cardTitle(p), ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
+          setConfirm({ id: sid, p, command: requestDetail(p.input) ?? p.description ?? cardTitle(p), title: cardTitle(p), ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
         }} />
     );
   };
@@ -444,16 +444,16 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
     if (item.kind === 'need') return needsRow(item.r);
     if (item.kind === 'link') return linkRow(item.key);
     const r = item.r;
-    const putAway = { word: PHONE_WORDS.putAway.action, run: () => armed.arm(PHONE_WORDS.putAway.undo, () => void later(r.session.id)) };
+    const putAway = { word: PHONE_WORDS.putAway.action, run: () => armed.arm(PHONE_WORDS.putAway.undo, () => later(r.session.id)) };
     if (item.kind === 'run') {
       return (
         <Swipe right={putAway}>
-          <RunningRow r={item.r} projectName={projectName} gauge={gaugeOf(r.session)} macLine={macLineOf(r.session, profiles)} onLater={() => void later(r.session.id)} />
+          <RunningRow r={item.r} projectName={projectName} gauge={gaugeOf(r.session)} macLine={macLineOf(r.session, profiles)} onLater={() => later(r.session.id)} />
         </Swipe>
       );
     }
     return (
-      <Swipe right={putAway} left={conn ? { word: CHAT_ACTIONS.archive.label, run: () => armed.arm(I.undoArchive, () => void archive(r.session.id)) } : undefined}>
+      <Swipe right={putAway} left={conn ? { word: CHAT_ACTIONS.archive.label, run: () => armed.arm(I.undoArchive, () => archive(r.session.id)) } : undefined}>
         <DoneRow r={item.r} word={statusWord(r.session.status)} projectName={projectName} gauge={gaugeOf(r.session)} macLine={macLineOf(r.session, profiles)} />
       </Swipe>
     );
@@ -487,7 +487,6 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
         : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={newChat} testID="inbox-welcome" />
           : total === 0 && narrowed && online ? <EmptyState title={N.emptyTitle} hint={N.emptyHint} testID="inbox-empty" />
             : total === 0 && online ? <EmptyState icon="check" title={PI.nothingNeeds} hint={PI.emptyHint} testID="inbox-nothing-recent" /> : null}
-      {lists && note ? <T style={[TYPE.secondary, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
       {/* Offline, an empty Needs you is only true as of the saved lists, so it says when. */}
       {lists && !hasNeeds && total > 0 ? <T style={[TYPE.secondary, st.quiet, { color: c['ink-2'] }]} testID="needs-you-empty">{online ? PI.nothingNeeds : homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T> : null}
     </>
@@ -523,6 +522,7 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
       {/* The toasts float over the list, just above the New chat bar, so a row never jumps while one is up. */}
       <View style={[st.toasts, { bottom: (showBar ? bandH : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
+        <Toast variant="error" note={note} testID="inbox-note" />
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
       {showBar ? (
@@ -546,13 +546,13 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={
           <>
-            <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={!online} onPress={() => { const row = confirm; setConfirm(null); if (row) { denyHaptic(); void deny(row.id, row.permissionId); } }} testID="inbox-confirm-deny" />
-            <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={!online} onPress={() => { const row = confirm; setConfirm(null); if (row) { allowSentHaptic(); void allow(row.id, row.permissionId); } }} testID="inbox-confirm-send" />
+            <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={!online} onPress={() => { const row = confirm; setConfirm(null); if (row) { denyHaptic(); deny(row.id, row.p.id); } }} testID="inbox-confirm-deny" />
+            <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={!online} onPress={() => { const row = confirm; setConfirm(null); if (row) { allowSentHaptic(); allow(row.id, row.p); } }} testID="inbox-confirm-send" />
             <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="inbox-confirm-later" />
           </>
         }>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
-        <RiskPill risk={confirm && waiting[confirm.id] ? tierOf(waiting[confirm.id]!) : 'medium'} />
+        <RiskPill risk={confirm ? tierOf(confirm.p) : 'medium'} />
         {confirm?.title ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
         {confirm?.reason ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="inbox-confirm-reason">{confirm.reason}</T> : null}
@@ -564,13 +564,7 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
         <Button size="big" variant="primary" label={PHONE_WORDS.buttons.deny} onPress={() => {
           const row = denyNote;
           setDenyNote(null);
-          if (row && conn) {
-            denyHaptic();
-            void conn.call('session.answerPermission', { id: row.id, permissionId: row.permissionId, decision: 'deny', message: denyNoteMessage(denyText) }).catch(() => {
-              useApp.setState({ inboxNote: V.approveFailed });
-              go({ name: 'chat', id: row.id });
-            });
-          }
+          if (row) { denyHaptic(); deny(row.id, row.permissionId, denyNoteMessage(denyText)); }
         }} testID="deny-note-send" />
       </Sheet>
     </Screen>
@@ -578,22 +572,19 @@ export function InboxV2({ conn, native }: { conn?: Connection; /** The stack dra
 }
 
 /**
- * Ticket 1375: one quiet line under the title: the Mac's name and how this phone reaches it (a dot, or the small loader while connecting).
- * A tap opens Settings (the Mac and this phone). Hidden while the Mac card is up (offline, removed), which says the same thing with its actions.
+ * Ticket 1899: says "Connecting" under the title, and only when it takes a moment; a tap opens Settings. Connected says nothing (Settings
+ * names the Mac and the way to it), and the Mac card speaks when the Mac is away or this phone was removed.
  */
 export function MacLine() {
   const { c } = useTheme();
-  const conn = useApp((x) => x.conn);
-  const way = useApp((x) => x.way);
   const host = useApp((x) => x.hosts?.[0] ?? null);
-  const slow = useLate(conn === 'connecting', PHONE_INBOX.reconnectingAfterMs);
-  if (conn === 'offline' || conn === 'unpaired') return null;
+  const slow = useLate(useApp((x) => x.conn === 'connecting'), PHONE_INBOX.reconnectingAfterMs);
+  if (!slow) return null;
   const name = host?.label ? host.label.replace(/:\d+$/, '') : MC.fallbackName;
-  const how = conn === 'connecting' ? (slow ? MC.connecting : null) : way === null || way === 'home' ? MC.connected : WAY_COPY.line('online', way);
   return (
-    <Press onPress={() => go({ name: 'settings' })} testID={`mac-line-${conn}`} label={how ? `${name}, ${how}` : name} hint={MC.openSettings} hitSlop={SPACE.xs} style={st.macLine}>
-      {conn === 'connecting' ? (slow ? <Loader size="tiny" /> : null) : <View style={[st.macDot, { backgroundColor: c.ok }]} />}
-      <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]} numberOfLines={1} cutOk>{how ? `${name}  ·  ${how}` : name}</T>
+    <Press onPress={() => go({ name: 'settings' })} testID="mac-line-connecting" label={`${name}, ${MC.connecting}`} hint={MC.openSettings} hitSlop={SPACE.xs} style={st.macLine}>
+      <Loader size="tiny" />
+      <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]} numberOfLines={1} cutOk>{`${name}  ·  ${MC.connecting}`}</T>
     </Press>
   );
 }
@@ -602,7 +593,6 @@ const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, minHeight: HIT + SPACE.md },
   /** The Mac line: quiet, one line, a full touch target tall, lined up with the title. */
   macLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%', minHeight: HIT - SPACE.md, paddingHorizontal: SPACE.lg, marginBottom: SPACE.xs },
-  macDot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   /** The New chat bar's band at the foot, in the page colour with a hairline above: the list ends above it (its bottom padding), so no row hides under it. */
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm },
   fade: { position: 'absolute', left: 0, right: 0, top: -FADE_H, height: FADE_H },

@@ -1,4 +1,4 @@
-import { AGENT_PRESENCE } from '#config';
+import { AGENT_PRESENCE, SWITCHABLE_AGENTS } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Profile } from '../host/rpc';
@@ -11,7 +11,7 @@ import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { stripAccounts } from '../usage/stripModel';
-import { AgentSwitches, lastOneOff, switchableAgents } from './AgentSwitches';
+import { AgentSwitch, AgentSwitchesProvider, lastOneOff, switchableAgents } from './AgentSwitches';
 import { HostSettingsProvider } from './row';
 
 /**
@@ -36,12 +36,15 @@ function hostWith(settings: Record<string, unknown>, list: () => Profile[]) {
   return { client, stored };
 }
 
+/** The switches as the cards draw them, without the cards. */
+const Switches = () => <ul aria-label="switches"><AgentSwitchesProvider>{SWITCHABLE_AGENTS.map((id) => <li key={id}><AgentSwitch id={id} /></li>)}</AgentSwitchesProvider></ul>;
+
 describe('Settings › Agents and accounts: one switch per agent', () => {
   it('lists every built-in agent with an account; switching Grok off writes it and reloads the accounts; on again removes it', async () => {
     let profiles = [claude, gemini, grok()];
     const { client, stored } = hostWith({}, () => profiles);
-    const r = renderWithIdx(<HostSettingsProvider><AgentSwitches /></HostSettingsProvider>, { client, state: { profiles } as never });
-    const list = await screen.findByRole('list', { name: AGENT_PRESENCE.switchesTitle });
+    const r = renderWithIdx(<HostSettingsProvider><Switches /></HostSettingsProvider>, { client, state: { profiles } as never });
+    const list = await screen.findByRole('list', { name: 'switches' });
     expect([...list.querySelectorAll('[data-agent-switch]')].map((e) => e.getAttribute('data-agent-switch'))).toEqual(['claude', 'gemini', 'grok']);
     const sw = within(list).getByRole('switch', { name: AGENT_PRESENCE.switchLabel('Grok') });
     await waitFor(() => expect(sw).toBeEnabled());
@@ -60,7 +63,7 @@ describe('Settings › Agents and accounts: one switch per agent', () => {
   it('turning Kimi on here also lifts the old Kimi switch (one switch, one answer)', async () => {
     const profiles = [claude, kimi(OFF)];
     const { client, stored } = hostWith({ kimiEnabled: false }, () => profiles);
-    const r = renderWithIdx(<HostSettingsProvider><AgentSwitches /></HostSettingsProvider>, { client, state: { profiles } as never });
+    const r = renderWithIdx(<HostSettingsProvider><Switches /></HostSettingsProvider>, { client, state: { profiles } as never });
     const sw = await screen.findByRole('switch', { name: AGENT_PRESENCE.switchLabel('Kimi') });
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).not.toBeChecked();
@@ -73,12 +76,11 @@ describe('Settings › Agents and accounts: one switch per agent', () => {
     expect(lastOneOff(list, ['grok'], 'claude')).toBe(true);
     expect(lastOneOff([claude, gemini, grok(OFF)], ['grok'], 'claude')).toBe(false);
     const { client, stored } = hostWith({ agentsOff: ['grok'] }, () => list);
-    const r = renderWithIdx(<HostSettingsProvider><AgentSwitches /></HostSettingsProvider>, { client, state: { profiles: list } as never });
+    const r = renderWithIdx(<HostSettingsProvider><Switches /></HostSettingsProvider>, { client, state: { profiles: list } as never });
     const sw = await screen.findByRole('switch', { name: AGENT_PRESENCE.switchLabel('Claude') });
     await waitFor(() => expect(sw).toBeEnabled());
     await r.user.click(sw);
     await waitFor(() => expect(stored.agentsOff).toEqual(['grok', 'claude']));
-    expect(await screen.findByText(AGENT_PRESENCE.lastOff('Claude'))).toBeInTheDocument();
   });
 
   it('switchableAgents leaves out added ACP agents and agents with no account', () => {

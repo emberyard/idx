@@ -77,14 +77,14 @@ export interface InboxV2 {
   putAway: Inbox['putAway'];
 }
 
-/** The three sections of the v2 Inbox. Same rows as `inboxOf`; they are only split by state. */
-export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max: number = PHONE_V2.doneMax, facts?: NeedsYouFacts): InboxV2 {
+/** The three sections of the v2 Inbox. Same rows as `inboxOf`; they are only split by state. `anyAge` (a search) also lists what finished before today. */
+export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max: number = PHONE_V2.doneMax, facts?: NeedsYouFacts, anyAge = false): InboxV2 {
   const base = inboxOf(s, Number.MAX_SAFE_INTEGER, facts);
   const running: InboxV2['running'] = [];
   const done: InboxV2['done'] = [];
   for (const r of base.recent) {
     if (r.session.status === 'working') running.push({ session: r.session, project: r.project });
-    else if (now - r.session.lastEventAt <= PHONE_V2.doneWindowMs) done.push({ ...r, failed: r.session.status === 'error' });
+    else if (anyAge || now - r.session.lastEventAt <= PHONE_V2.doneWindowMs) done.push({ ...r, failed: r.session.status === 'error' });
   }
   return { needsYou: base.needsYou, running, done: done.slice(0, max), doneMore: Math.max(0, done.length - max), putAway: base.putAway };
 }

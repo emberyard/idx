@@ -13,6 +13,9 @@ export interface HostLock {
   token?: string;
   version?: string;
   protocol?: number;
+  /** IDX-1838: this engine was started to outlive the app (from its own copy of the build), and the main file it runs. */
+  stays?: boolean;
+  entry?: string;
 }
 
 export function parseHostLock(raw: string): HostLock | null {
@@ -23,7 +26,7 @@ export function parseHostLock(raw: string): HostLock | null {
     return null;
   }
   if (typeof data !== 'object' || data === null) return null;
-  const { pid, port, token: given, bridgeToken, version, protocol } = data as Record<string, unknown>;
+  const { pid, port, token: given, bridgeToken, version, protocol, stays, entry } = data as Record<string, unknown>;
   // IDX-1334: a current host writes its bridge-only token as `token` too (so an older build sees it alive): that is not a full token.
   const token = typeof given === 'string' && given === bridgeToken ? undefined : given;
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null;
@@ -33,6 +36,8 @@ export function parseHostLock(raw: string): HostLock | null {
   if (typeof token === 'string') lock.token = token;
   if (typeof version === 'string') lock.version = version;
   if (typeof protocol === 'number') lock.protocol = protocol;
+  if (stays === true) lock.stays = true;
+  if (typeof entry === 'string' && entry !== '') lock.entry = entry;
   return lock;
 }
 

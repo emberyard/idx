@@ -32,7 +32,12 @@ export function RestartSheet() {
   useEffect(() => {
     if (!asking || !client) return;
     let live = true;
-    void checkChats(client, undefined, { scheduled: true }).then((chats) => {
+    void (async () => {
+      // ticket 1838: nothing is cut by this restart, so there is nothing to list. Not `confirmed`: main looks again and asks itself if that changed.
+      const update = await preload().update.getStatus().catch(() => null);
+      if (!live) return;
+      if (update?.state === 'ready' && update.keepsChats) { setInstalling(); try { await preload().update.install(); } finally { closeSheet(); } return; }
+      const chats = await checkChats(client, undefined, { scheduled: true });
       if (!live) return;
       if (chats === null) { showUnknown(); return; }
       if (chats.length === 0) { void installNow(); return; }
@@ -40,7 +45,7 @@ export function RestartSheet() {
         if (!live) return;
         showChats(chats, { carryOn, keeps, jobsStop: store ? restartFacts(store.getState()).jobsStop : 0 });
       });
-    });
+    })();
     return () => { live = false; };
   }, [asking, s.run, client]);
 

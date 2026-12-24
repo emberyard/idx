@@ -22,7 +22,7 @@ import { ExistingFolder } from '../accounts/ExistingFolder';
 import { ClaudeSignInsOnMac, type PickedSignIn } from '../accounts/ClaudeSignInsOnMac';
 import { ShareSetup } from '../accounts/ShareSetup';
 import { isolationOf, ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
-import { CapabilityFold, UsageArea } from '../accounts/capabilities';
+import { UsageArea } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
 import { ProfileEnvEditor } from './ProfileEnv';
@@ -536,7 +536,6 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
           {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} asOf className="mt-1 max-w-md" />} />}
-          <CapabilityFold account={account} />
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {info.signIn && !signedIn ? (
@@ -743,11 +742,8 @@ export function AccountsController({ children }: { children: ReactNode }) {
 export function AccountsIntro() {
   const { accounts } = useAccountsCtx();
   const secrets = useSecretsStatus();
-  const notSetUp = useCliReadiness((r) => r.notSetUp);
   return (
     <div className="flex flex-col gap-3">
-      {/* ticket 1162: moved here from under the New chat message box. */}
-      {notSetUp.length > 0 ? <p data-testid="cli-not-set-up" className="text-xs text-muted-foreground">{CLI_READINESS.notSetUp(notSetUp.map((c) => AGENT_CHOICE_LABEL[c]).join(', '))}</p> : null}
       {/* ticket 1183 r2: the test-key note names an env variable (developer text), so it sits behind Details; a real problem keeps its line. */}
       {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service'
         ? (secrets.state === 'insecure' || secrets.state === 'keyfile' ? <Fold id="accounts-secrets-note" label="Saved keys"><div className="pt-1"><SecretsNote status={secrets} /></div></Fold> : <SecretsNote status={secrets} />)

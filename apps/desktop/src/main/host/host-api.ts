@@ -244,6 +244,10 @@ export class HostConnection implements HostApi {
         try { cb(parsed.data); } catch { /* a listener must not break the others */ }
       }
     }));
+    if (this.labListeners.length > 0) {
+      this.unsubs.push(client.on('labs.changed', (raw) => { this.noteLabs(raw); }));
+      void this.call('labs.get', {}).then((raw) => { this.noteLabs(raw); }, () => { /* the last value seen stands */ });
+    }
     // IDX-699: the host's keep-awake answer (what work runs, and the choice).
     this.unsubs.push(client.on('power.keepAwake', (raw) => {
       const parsed = KeepAwakeWorkSchema.safeParse(raw);
@@ -358,6 +362,19 @@ export class HostConnection implements HostApi {
   onDisconnected(cb: () => void): () => void {
     this.disconnectListeners.add(cb);
     return () => { this.disconnectListeners.delete(cb); };
+  }
+
+  /** IDX-1838: one Labs switch as the host holds it, now and on every change. Not called for a host that does not know the switch. */
+  onLab(id: string, cb: (on: boolean) => void): void {
+    this.labListeners.push((raw) => {
+      const rows = isObj(raw) && Array.isArray(raw['features']) ? (raw['features'] as unknown[]) : [];
+      const row = rows.find((r) => isObj(r) && r['id'] === id);
+      if (isObj(row) && typeof row['state'] === 'string') cb(row['state'] !== 'off');
+    });
+  }
+  private readonly labListeners: ((raw: unknown) => void)[] = [];
+  private noteLabs(raw: unknown): void {
+    for (const cb of this.labListeners) { try { cb(raw); } catch { /* a listener must not break the others */ } }
   }
 
   onSecretsChanged(cb: (s: SecretsStatus) => void): () => void {

@@ -16,6 +16,8 @@ export interface NightlyUpdaterDeps {
   /** Shut down and start the app again: the new files are already on disk, so there is nothing for the script to swap. */
   restart(): void;
   consent: InstallConsent;
+  /** IDX-1838: the build (full sha) that can go in place while the chats keep working; null = none. */
+  keeps?: () => string | null;
   changed(s: Status): void;
   log: Log;
 }
@@ -36,7 +38,7 @@ export function createNightlyUpdater(d: NightlyUpdaterDeps) {
     if (!b) return null;
     const label = nightlyLabel({ builtAt: b.builtAt, buildOfDay: b.buildOfDay, baseVersion: b.baseVersion, sha: b.sha, prCount: b.prs?.length });
     // IDX-1363: a Restart that did not install shows why (from the update script), with "Try again".
-    return { sha: b.sha.slice(0, 9), label, restartOnly: !i.staged, ...(i.staged && i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) };
+    return { sha: b.sha.slice(0, 9), keepsChats: d.keeps?.() === b.sha, label, restartOnly: !i.staged, ...(i.staged && i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) };
   };
 
   const getStatus = (): Status => {
@@ -44,7 +46,7 @@ export function createNightlyUpdater(d: NightlyUpdaterDeps) {
     if (!st) return { phase: 'current', version: d.version(), checkedAt: Date.now() };
     const err = st.applyError ?? launchError?.why;
     // IDX-1630: the build is named by date and build of the day; the commit id is detail only.
-    return { phase: 'ready', version: st.label.title, notes: [st.label.changes, st.label.detail].filter((x): x is string => !!x), ...(st.restartOnly ? { restartOnly: true } : {}), ...(err ? { applyError: err, failedAt: st.failedAt ?? launchError?.at ?? 0 } : {}) };
+    return { phase: 'ready', version: st.label.title, notes: [st.label.changes, st.label.detail].filter((x): x is string => !!x), ...(st.restartOnly ? { restartOnly: true } : {}), ...(st.keepsChats ? { keepsChats: true } : {}), ...(err ? { applyError: err, failedAt: st.failedAt ?? launchError?.at ?? 0 } : {}) };
   };
 
   const checkNow = (): boolean => d.startScript('update');
@@ -71,7 +73,7 @@ export function createNightlyUpdater(d: NightlyUpdaterDeps) {
       const s = ready();
       if (s?.failedAt !== undefined && s.failedAt !== lastFailedAt) d.consent.clear();
       lastFailedAt = s?.failedAt;
-      const key = s ? `${s.sha}:${s.restartOnly}:${s.failedAt ?? ''}` : null;
+      const key = s ? `${s.sha}:${s.restartOnly}:${s.keepsChats}:${s.failedAt ?? ''}` : null;
       if (key !== lastKey) { lastKey = key; d.changed(getStatus()); }
     },
   };
