@@ -1,3 +1,4 @@
+import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
 import { MODELS, PERMISSION_MODES } from '#config';
 import {
   SCHEDULES, cadenceError, describeCadence, formatOnce, parseOnce, scheduleTitle,
@@ -314,7 +315,7 @@ export function ScheduledPage() {
               size="lg"
               title={scheduleTitle(item.prompt)}
               description={item.nextAt === null ? C.notScheduled : describeCadence(item.cadence)}
-              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : undefined}
+              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : item.waitingRoom ? <span>{WAITING_FOR_ROOM}</span> : undefined}
               selected={selected === item.id}
               testId={`schedule-row-${item.id}`}
               onClick={() => pick(item.id)}
