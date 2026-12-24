@@ -111,7 +111,7 @@ describe('sidebar session row menu', () => {
     const { user } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
     await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy chat reference' }));
-    expect(await navigator.clipboard.readText()).toBe('[Fix login](idx://chat/a)\na');
+    expect(await navigator.clipboard.readText()).toBe('[Fix login](idx://chat/a)');
     openVia('hover', 'Fix login');
     await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('claude --resume prov-123');

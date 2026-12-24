@@ -32,3 +32,4 @@ export * from './chatMenu.ts';
 export * from './chatSync.ts';
 export * from './answerLayout.ts';
 export * from './model-pick.ts';
+export * from './chat-names.ts';

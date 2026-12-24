@@ -62,7 +62,7 @@ import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName } from '../projects/sandbox.js';
-import { CHAT_LINK } from '@idx/protocol/config-chat-links';
+import { CHAT_LINK, plainChatText } from '@idx/protocol/config-chat-links';
 import { carriedFirst } from '../context/fork-pack.js';
 import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/chat-title.js';
 import { newId } from '../util/ids.js';
@@ -2916,7 +2916,7 @@ export class SessionService {
 
   /** The prompt as plain words: its text parts, shortened. */
   private quotePrompt(message: Message, chars: number): string {
-    const prompt = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ').replace(/\s+/g, ' ').trim();
+    const prompt = plainChatText(message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ')).replace(/\s+/g, ' ').trim();
     return prompt.length > chars ? `${prompt.slice(0, chars).trimEnd()}…` : prompt;
   }
 

@@ -2,6 +2,7 @@
  * Phone chat markdown (ticket 806). A small line parser shared by the native app and the web phone app.
  * Fences that have not closed yet stay code, so a streaming block does not flash as prose.
  */
+import { chatTextParts, type ChatTextPart } from '@idx/protocol/config-chat-links';
 
 export type Inline =
   | { t: 'text'; s: string }
@@ -10,7 +11,9 @@ export type Inline =
   | { t: 'code'; s: string }
   | { t: 'link'; s: string; href: string }
   | { t: 'url'; href: string }
-  | { t: 'path'; s: string };
+  | { t: 'path'; s: string }
+  /** IDX-1884: a named chat, drawn as one chip. `bare`: a lone id, a chip only for a chat the phone knows (else `raw` is shown). */
+  | { t: 'chat'; id: string; label: string | null; raw: string; bare: boolean };
 
 export interface ListItem { ordered: boolean; task: boolean | null; in: Inline[]; children: ListItem[] }
 
@@ -80,16 +83,37 @@ function inlines(src: string): Inline[] {
     if (last?.t === 'text') last.s += s;
     else out.push({ t: 'text', s });
   };
+  // IDX-1884: where each named chat starts, found once for the whole run.
+  const chats = new Map<number, Extract<ChatTextPart, { kind: 'chat' }>>();
+  let at = 0;
+  for (const p of chatTextParts(src, () => true)) {
+    if (p.kind === 'chat') chats.set(at, p);
+    at += p.raw.length;
+  }
+  const holdsChat = (from: number, to: number): boolean => [...chats.keys()].some((k) => k >= from && k < to);
   while (i < src.length) {
     const rest = src.slice(i);
+    const chat = chats.get(i);
+    if (chat) { out.push({ t: 'chat', id: chat.id, label: chat.label, raw: chat.raw, bare: chat.bare }); i += chat.raw.length; continue; }
     if (src.startsWith('**', i) || src.startsWith('__', i)) {
       const mk = src.slice(i, i + 2);
       const end = src.indexOf(mk, i + 2);
-      if (end > i + 2) { out.push({ t: 'strong', s: src.slice(i + 2, end) }); i = end + 2; continue; }
+      if (end > i + 2) {
+        // A chip inside bold wins over the bold: its words must not show as a raw link.
+        if (holdsChat(i + 2, end)) out.push(...inlines(src.slice(i + 2, end)));
+        else out.push({ t: 'strong', s: src.slice(i + 2, end) });
+        i = end + 2;
+        continue;
+      }
     }
     if (src[i] === '*' && src[i + 1] !== '*' && src[i + 1] !== ' ') {
       const end = src.indexOf('*', i + 1);
-      if (end > i + 1 && !src.slice(i + 1, end).includes('*')) { out.push({ t: 'em', s: src.slice(i + 1, end) }); i = end + 1; continue; }
+      if (end > i + 1 && !src.slice(i + 1, end).includes('*')) {
+        if (holdsChat(i + 1, end)) out.push(...inlines(src.slice(i + 1, end)));
+        else out.push({ t: 'em', s: src.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
     }
     if (src[i] === '`') {
       const end = src.indexOf('`', i + 1);

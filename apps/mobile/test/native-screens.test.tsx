@@ -62,3 +62,19 @@ describe('IDX-1185 native screens', () => {
     expect(phoneOutbox.replay('chat-1')).toEqual(['hold this', 'and this']);
   });
 });
+
+describe('IDX-1884 a named chat on the iPhone', () => {
+  const ID = 'a2e141a4-2b97-4a7a-a1ed-4e3b58ad0f2a';
+
+  it('a sent message shows the chat by name, never a raw link or id, and a press opens it', async () => {
+    useApp.setState({ sessions: { [ID]: { id: ID, projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Conversations and replies' } as never } });
+    await wrap(<Prose text={`for [old name](idx://chat/${ID})\n${ID} please`} />);
+    console.log('TREE', String(JSON.stringify(screen.toJSON())).slice(0, 700), 'ROOT', useApp.getState().route.name);
+    const chip = screen.getByTestId('chat-chip');
+    expect(chip).toHaveTextContent(/Conversations and replies/);
+    expect(screen.queryByText(/idx:\/\//)).toBeNull();
+    expect(screen.queryByText(new RegExp(ID))).toBeNull();
+    await fireEvent.press(chip);
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: ID });
+  });
+});

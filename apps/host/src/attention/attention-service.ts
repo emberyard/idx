@@ -1,4 +1,5 @@
 import { ATTENTION } from '@idx/protocol/config';
+import { plainChatText } from '@idx/protocol/config-chat-links';
 import type { Attention, AttentionKind, Session, SessionStatus } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 
@@ -90,7 +91,7 @@ export class AttentionService {
       if (current || session.status === 'working') return false;
     } else {
       if (current && current.kind !== 'done' && current.kind !== 'error') return false;
-      this.jobErrors.set(session.id, { summary, jobId, jobName, turnSeen: false, workingAtRaise: session.status === 'working' });
+      this.jobErrors.set(session.id, { summary: summary === undefined ? undefined : plainChatText(summary), jobId, jobName, turnSeen: false, workingAtRaise: session.status === 'working' });
     }
     this.deps.db
       .prepare(`INSERT INTO attention (session_id, project_id, kind, since) VALUES (?, ?, ?, ?)

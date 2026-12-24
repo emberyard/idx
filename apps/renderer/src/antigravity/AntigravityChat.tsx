@@ -1,4 +1,4 @@
-import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LATENCY } from '#config';
+import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LATENCY, plainChatText } from '#config';
 import { plainStop } from '../lib/plainError';
 import { Orbit } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +23,7 @@ function useKeptDraft(): { text: string; attachments: number } | null {
   const key = useIdx((s) => s.activeProjectId ?? '');
   const parked = useIdx((s) => s.composerDrafts[key]);
   const saved = draftMemory.get(key);
-  const text = decodeBox(parked ?? saved?.text ?? '').text.trim();
+  const text = plainChatText(decodeBox(parked ?? saved?.text ?? '').text).trim();
   const attachments = saved?.attachments.length ?? 0;
   return text === '' && attachments === 0 ? null : { text, attachments };
 }

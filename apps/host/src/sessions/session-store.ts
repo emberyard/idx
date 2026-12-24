@@ -8,6 +8,7 @@ import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatS
 import { ACCOUNTS, CHAT_PROCESSES, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, type RestartHeld } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { skipLead } from '@idx/protocol/config-chatstd';
+import { plainChatText } from '@idx/protocol/config-chat-links';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
@@ -118,9 +119,10 @@ const toSqlValue = (v: unknown): string | number | null =>
 
 function toSession(r: SessionRow): Session {
   return {
-    id: r.id, projectId: r.project_id, profileId: r.profile_id, kind: r.kind, title: r.title, status: r.status,
+    // IDX-1884: a title or preview never shows a raw chat link; rows stored before are cleaned as they are read.
+    id: r.id, projectId: r.project_id, profileId: r.profile_id, kind: r.kind, title: plainChatText(r.title), status: r.status,
     ...(r.title_source === 'user' || r.title_source === 'cli' || r.title_source === 'auto-local' ? { titleSource: r.title_source } : {}),
-    ...(r.title_full ? { titleFull: r.title_full } : {}),
+    ...(r.title_full ? { titleFull: plainChatText(r.title_full) } : {}),
     ...(r.provider_session_id === null ? {} : { providerSessionId: r.provider_session_id }),
     ...(r.model === null ? {} : { model: r.model }),
     ...(r.permission_mode === null ? {} : { permissionMode: r.permission_mode }),
@@ -132,7 +134,7 @@ function toSession(r: SessionRow): Session {
     ...(r.archived === 1 && r.archived_reason ? { archivedReason: r.archived_reason } : {}),
     ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
     ...(parseChatOptions(r.chat_options) ? { chatOptions: parseChatOptions(r.chat_options)! } : {}),
-    ...(r.preview ? { preview: r.preview } : {}),
+    ...(r.preview ? { preview: plainChatText(r.preview) } : {}),
     ...(r.origin_project_name ? { fromProject: r.origin_project_name } : {}),
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
     ...(parseRestartInterrupt(r.restart_interrupt) ? { restartInterrupt: parseRestartInterrupt(r.restart_interrupt)! } : {}),
@@ -142,7 +144,7 @@ function toSession(r: SessionRow): Session {
 }
 
 /** IDX-76: a chat's preview from its first prompt (whitespace collapsed, cut to LISTS.previewChars at a word). */
-export const previewFromPrompt = (text: string): string => titleFromPrompt(skipLead(text), LISTS.previewChars);
+export const previewFromPrompt = (text: string): string => titleFromPrompt(plainChatText(skipLead(text).slice(0, LISTS.previewChars * 20)), LISTS.previewChars);
 
 /**
  * IDX-80: a stored part that no longer matches the wire schema (e.g. a context reading saved with missing numbers,

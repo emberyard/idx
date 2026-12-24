@@ -49,7 +49,7 @@ const VIA_ASYNC = 'The read runs inside a useAsync in another function, which re
 export const RESYNC_EXCEPTIONS: Readonly<Record<string, string>> = {
   'accounts/SwitchAccount.tsx': CLICK,
   'browse/RowMenus.tsx': CLICK,
-  'chat/ChatRefLink.tsx': CLICK,
+  'chat/ChatRefLink.tsx': SELF,
   'chat/ForkToCli.tsx': CLICK,
   'chat/NoAnswerCard.tsx': CLICK,
   'chat/WorktreeDialogs.tsx': CLICK,

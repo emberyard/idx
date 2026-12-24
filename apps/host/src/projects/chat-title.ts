@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { CHAT_TITLE, DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
+import { plainChatText } from '@idx/protocol/config-chat-links';
 
 /**
  * IDX-180: the one place a chat title is made from text. Pure (no model call, no I/O): a first message, a CLI's own
@@ -122,7 +123,8 @@ function cleanHead(text: string): string {
   // every later step is bounded, so a huge first message can never hold up the host.
   let t = text.replace(/\r\n?/g, '\n');
   t = t.replace(/```[\s\S]*?(?:```|$)/g, '\n').replace(/~~~[\s\S]*?(?:~~~|$)/g, '\n');
-  t = t.slice(0, CHAT_TITLE.readMaxChars);
+  // IDX-1884: a chat named in the message is its name in the title, never its link or id.
+  t = plainChatText(t.slice(0, CHAT_TITLE.readMaxChars * 2)).slice(0, CHAT_TITLE.readMaxChars);
   t = t.replace(PASTE_LABEL_RE, ' ');
   t = t.replace(MARKER_RE, ' ');
   // A leading slash command ("/review the diff") names the work, not the title.
