@@ -296,7 +296,7 @@ export interface RpcMap {
   'context.pack': { params: { chatId: string; before?: string; toProfileId?: string }; result: ForkPack };
   /** Continue this chat in another agent. Resumes that agent's own session when it can, and returns the pack and pictures for the next message. */
   'session.handover': {
-    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean };
+    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean; replaces?: boolean };
     result: { session: Session; pack: ForkPack; images: string[]; resumed: boolean; fallback: string | null };
   };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
