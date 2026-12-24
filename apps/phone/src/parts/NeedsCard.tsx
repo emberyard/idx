@@ -138,10 +138,7 @@ function FailedActions({ sessionId, online, onOpen }: { sessionId: string; onlin
       if (!text) throw new Error('nothing to send');
       // Ticket 1920: through the one queue, so a cut try is repeated as the same message.
       bindOutbox(conn);
-      // Ticket 1961: a second tap while the first copy is still on its way adds nothing.
-      const held = sendQueue.items().find((m) => m.chatId === sessionId && m.text === text);
-      if (held) { if (held.state === 'failed') sendQueue.retry(held.clientId); return; }
-      if (!sendQueue.add(sessionId, { text }).ok) throw new Error('not taken');
+      if (!sendQueue.add(sessionId, { text, once: true }).ok) throw new Error('not taken');
     } catch { setNote(N.failedRetryFailed); } finally { setBusy(false); }
   };
   const dismiss = async () => {

@@ -177,7 +177,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
           await file.write(got.data, { encoding: 'base64' });
           pictures.push({ uri: file.uri });
         }
-        const r = sendMessage(id, { text, pictures });
+        const r = sendMessage(id, { text, pictures, once: true });
         if (!r.ok && r.message) setError(r.message);
       } catch {
         setError(W.picturesGone);
@@ -188,7 +188,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
     })();
   }, [conn, id]);
   const askFix = useCallback(() => {
-    const r = sendMessage(id, { text: C.askFixText });
+    const r = sendMessage(id, { text: C.askFixText, once: true });
     setError(r.ok ? null : r.message || null);
   }, [id]);
   const box = useRef<ChatBoxApi | null>(null);

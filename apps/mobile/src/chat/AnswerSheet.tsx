@@ -396,7 +396,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {at.problem ? <T style={[TYPE.secondary, { color: c['danger-text'] }]} accessibilityRole="alert" testID="answer-problem">{at.problem}</T> : null}
       </>
     );
-    const fix = <Button size="big" variant="secondary" label={W.fix} disabled={!online || busy} onPress={() => act('fix', async () => refusal(sendMessage(chatId, { text: PHONE_CHAT_V2.copy.askFixText })))} testID="answer-fix" />;
+    const fix = <Button size="big" variant="secondary" label={W.fix} disabled={!online || busy} onPress={() => act('fix', async () => refusal(sendMessage(chatId, { text: PHONE_CHAT_V2.copy.askFixText, once: true })))} testID="answer-fix" />;
     foot = failed ? (
       <>
         {/* A failed background job is not a failed run: there is no message to send again. */}
@@ -493,7 +493,7 @@ async function sendLastAgain(conn: Connection, id: string): Promise<string | nul
       pictures.push({ uri: file.uri });
     }
   } catch { return PHONE_CHAT.copy.picturesGone; }
-  return refusal(sendMessage(id, { text, pictures }));
+  return refusal(sendMessage(id, { text, pictures, once: true }));
 }
 
 const st = StyleSheet.create({
