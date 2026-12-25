@@ -216,7 +216,8 @@ export function stepsLabel(cards: readonly ToolCardData[]): string {
   const W = PHONE_CHAT.copy;
   const failed = cards.filter((x) => x.state === 'failed').length;
   const end = failed > 0 ? ` \u00b7 ${W.failedSteps(failed)}` : '';
-  if (cards.length === 1) return `${stepTitle(cards[0]!.name, cards[0]!.input)}${end}`;
+  // A lone command is counted like several: the raw command is read in the opened step, never as the line.
+  if (cards.length === 1 && C.foldKinds[cards[0]!.name]?.one !== 'command') return `${stepTitle(cards[0]!.name, cards[0]!.input)}${end}`;
   const groups = new Map<string, { verb: string; one: string; many: string; loose: number; files: Set<string>; steps: number }>();
   let other = 0;
   for (const card of cards) {
@@ -261,12 +262,21 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
   let files = 0;
   const push = (row: ChatRow) => { out.push(row); lead = false; };
   const putSteps = (cards: ToolCardData[]) => { if (cards.length > 0) push({ key: `steps:${cards[0]!.id}`, kind: 'steps', cards, label: stepsLabel(cards), lead }); };
-  const flushSteps = () => { putSteps(steps); steps = []; };
+  // A reply has at most one work line: it stands where the turn's first steps were and takes every later one (not the ones that wait).
+  let work: { at: number; cards: ToolCardData[] } | null = null;
+  const flushSteps = () => {
+    if (steps.length === 0) return;
+    if (work) work.cards.push(...steps);
+    else { work = { at: out.length, cards: [...steps] }; putSteps(work.cards); }
+    steps = [];
+  };
   /** The turn is over: its last step, when it failed, is said in the open; then the one summary line. */
   const endTurn = () => {
     const last = steps.at(-1);
     if (last?.state === 'failed') { steps.pop(); flushSteps(); push({ key: `failed:${last.id}`, kind: 'failed', card: last, lead }); }
     else flushSteps();
+    if (work) out[work.at] = { ...(out[work.at] as Extract<ChatRow, { kind: 'steps' }>), cards: [...work.cards], label: stepsLabel(work.cards) };
+    work = null;
     if (worked !== null || files > 0) {
       const text = [worked !== null ? PHONE_CHAT.copy.worked(worked) : null, files > 0 ? C.copy.filesChanged(files) : null].filter(Boolean).join(' \u00b7 ');
       push({ key: `sum:${sumKey}`, kind: 'summary', text, files, lead });
