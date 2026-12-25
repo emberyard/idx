@@ -4,7 +4,7 @@ import { heldAgentLab } from '@idx/protocol/config-default-on';
 import { useLabsStore } from '../../store/labs';
 import { useRef, useState, type ReactNode } from 'react';
 import { useClient, useIdx } from '../../store/context';
-import { Button, toast } from '../../ui';
+import { Button, Fold, toast } from '../../ui';
 import { AccountList, AccountsController, AccountsIntro, AddAccountButton, RetiredAccountFolders, ShareSetupList, useAccountsRefresh } from '../Accounts';
 import { AddAgentButton, AddedAgentCard, AgentVersionLine, useAddedAgents, useAgentInventory } from '../AddedAgents';
 import { AnotherAccount } from '../AnotherAccount';
@@ -145,7 +145,8 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
         {missing.length > 0 ? (
           <Section name={`Not installed (${missing.length})`} bare>{missing.map((c) => <div key={c.id}>{c.node}</div>)}</Section>
         ) : null}
-        <Section name={AGENT_FEATURES.title} bare><CapabilityTable /></Section>
+        {/* ticket 2006: a nine by eight table is for looking something up, so it stands closed under its name. */}
+        <Section name={AGENT_FEATURES.title} bare><Fold id="agent-capabilities" label="Compare agents"><CapabilityTable /></Fold></Section>
         <RetiredAccountFolders />
         <PickerScopeSettings />
         <PlacedLabs home="profiles" name="OpenCode models" />

@@ -1,7 +1,7 @@
 import { LAYOUT } from '#config';
 import { size } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor, sizesFromSaved } from './layout';
+import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panePlacement, sidebarBounds, sidebarWidthFor, sizesFromSaved } from './layout';
 
 const px = (v: string) => Number.parseInt(v, 10);
 
@@ -42,18 +42,11 @@ describe('responsive panel', () => {
     expect(defaultPanelWidth(800, 0)).toBe(LAYOUT.rightPanel.min); // 300 → the minimum
     expect(defaultPanelWidth(1100, 256)).toBe(Math.max(LAYOUT.rightPanel.min, 1100 - 256 - LAYOUT.mainMin)); // capped so the chat keeps mainMin (ticket 1274: 560)
   });
-  it('IDX-1183 R2-63/64: the panel pushes the chat from splitMinWindow wide and replaces it under that, never overlays', () => {
-    expect(LAYOUT.rightPanel.splitMinWindow).toBe(1200);
-    expect(panelPlacement(1920)).toBe('dock');
-    expect(panelPlacement(1440)).toBe('dock'); // was a floating sheet over the transcript and the message box
-    expect(panelPlacement(1200)).toBe('dock');
-    expect(panelPlacement(1199)).toBe('replace');
-    expect(panelPlacement(1024)).toBe('replace');
-    expect(panelPlacement(626)).toBe('replace');
-    // IDX-1259: a dragged-wide sidebar on a small window would leave the chat under 520 beside the smallest panel: the panel takes the chat's place instead.
-    expect(panelPlacement(1200, 420)).toBe('replace');
-    expect(panelPlacement(1200, 280)).toBe('dock');
-    expect(panelPlacement(1440, 420)).toBe('dock');
+  it('ticket 2006: a pane stands beside the chat wherever both fit, at any window width; it takes the chat\'s place only when they cannot', () => {
+    expect(panePlacement(1920, 268, false, true)).toBe('dock');
+    expect(panePlacement(1100, 240, false, true)).toBe('dock');
+    expect(panePlacement(800, 56, false, true)).toBe('replace');
+    expect(panePlacement(1200, 420, false, true)).toBe('replace');
   });
 });
 

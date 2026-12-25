@@ -11,7 +11,7 @@ import { useDetailsFit, useShell } from '../shell/AppShell';
 import { Button, IconButton, ResizeHandle, Tooltip } from '../ui';
 import { activate, allPanes, closePane, EMPTY_LAYOUT, hasPane, type Limits, openPane, type PaneLayout } from '../panes/paneLayout';
 import { filesViewOf, groupKey, paneKey, usePaneStore } from '../panes/paneStore';
-import { type GroupKind, groupKinds } from '../panes/tiling';
+import { type GroupKind, groupKinds, groupsThatFit } from '../panes/tiling';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { detailsMemory } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
@@ -174,6 +174,19 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   const size = useAreaSize(area);
   const visible = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, ASK_INTO_TABS)), [saved, tab]);
   const kinds = useMemo(() => groupKinds(visible), [visible]);
+  // ticket 2006: one more pane than the area can show usably: the one opened first is put away (its button brings it back), never the one asked for.
+  const before = useRef({ key: paneOwner, kinds });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { key: paneOwner, kinds };
+    if (!paneOwner || !size || was.key !== paneOwner || was.kinds.length === 0) return;
+    const added = kinds.filter((k) => !was.kinds.includes(k));
+    if (added.length !== 1) return;
+    let next = usePaneStore.getState().get(paneOwner);
+    const oldest = allPanes(next).filter((k) => k !== 'info' && k !== added[0]);
+    for (let over = kinds.length - groupsThatFit(size.w, size.h); over > 0 && oldest.length > 0; over--) next = closePane(next, oldest.shift()!);
+    if (next !== usePaneStore.getState().get(paneOwner)) usePaneStore.getState().set(paneOwner, next);
+  }, [kinds, paneOwner, size]);
   // Closing a group returns its space; the tool's own shells and pages keep running and come back when it is opened again.
   // ticket 1882: a group that closed itself (its last tab) sends focus to the message box only when that left focus nowhere. A ⌘W
   // holds focus on the panel, so it stays there.

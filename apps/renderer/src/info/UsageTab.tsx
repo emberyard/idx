@@ -160,6 +160,16 @@ function Limits({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** ticket 2006: nothing for the Usage tab to show: no reply, and no limit reading or notice for the chat's account. */
+export function useUsageEmpty(sessionId: string): boolean {
+  const messages = useMessageFacts(sessionId);
+  const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
+  const read = useAccountMeta((s) => (profileId ? s.usage[profileId] !== undefined : false));
+  const notice = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES) !== null);
+  const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  return !read && !notice && chatTotals(messages, 0, kind).turns === 0;
+}
+
 export function UsageTab({ sessionId }: { sessionId: string }) {
   const { name } = useChatCli(sessionId);
   return (

@@ -1,3 +1,4 @@
+import { forPeople } from '../lib/plainError';
 import { limitBar, limitFigureText, limitReached, limitUsed } from '@idx/protocol/limit-view';
 import { ACCOUNTS, ANTIGRAVITY, CLI_MARK, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
@@ -131,7 +132,7 @@ export function StatusLine({ status, pending = false, omit, compact = false, hid
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
   const usageUnknown = status.detail === ANTIGRAVITY.copy.unknownCheck;
   const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status, agent);
-  const detail = usageUnknown || hideDetail ? '' : detailWithout(status.detail, omit);
+  const detail = usageUnknown || hideDetail ? '' : forPeople(detailWithout(status.detail, omit));
   const when = `checked ${clockText(status.checkedAt)}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
