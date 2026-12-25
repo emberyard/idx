@@ -4857,7 +4857,7 @@ export const RENDERER = {
     closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
     restart: 'Restart',
     restartHint: 'Restarts the background service. Replies in progress can stop.',
-    answered: 'The background service answered. It was not restarted.',
+    answered: 'The background service was not restarted.',
   },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,

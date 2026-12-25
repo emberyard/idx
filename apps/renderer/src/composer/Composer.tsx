@@ -201,7 +201,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const leaveTerminal = useOpenInTerminalConfirm();
   const blocked = handedOff;
   const engineDown = useEngine((s) => s.down !== null);
-  const cannotWait = engineDown && (!sessionId || !!shell || !!coordinator);
   // Length and history signature stay put while a reply streams, so the box does not re-render on every token.
   const messageCount = useIdx((s) => (sessionId ? s.messages[sessionId]?.length ?? 0 : 0));
   const promptSig = useIdx((s) => historySig(sessionId ? s.messages[sessionId] : undefined));
@@ -266,6 +265,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, []);
   // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
+  /** ticket 2023: while the service is silent only a message in an open chat can be sent (it waits); a new chat, shell mode and the coordinator cannot. */
+  const cannotWait = engineDown && (!sessionId || shell || coordinator);
   // ticket 1884: `text` is the whole draft; a tagged chat's link sits at its end and the box shows only what is before it (`shown`).
   const tag = useCallback((t: string) => tagChats(t, (id) => idxStoreForDraft.getState().sessions[id]?.title), [idxStoreForDraft]);
   const [text, setDraft] = useState(() => tag(blankless(decodeBox(initial.current?.text ?? '').text)));
