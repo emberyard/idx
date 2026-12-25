@@ -27,20 +27,23 @@ export function Screen({ children, testID, edges = ['top', 'left', 'right', 'bot
   );
 }
 
-/** Ticket 2015: the keyboard's state, heard from the start: a card or a page that arrives with the keyboard already up gets no event of its own. */
-let keyboardIsUp = false;
+/**
+ * Ticket 2015: the keyboard as its own events last said (height 0 while down or going down), heard from the start: a card or a page that arrives with the keyboard already up gets no
+ * event of its own. Never `Keyboard.metrics()` or `isVisible()`: they still say "up" while it is closing, and a page opened then stayed raised.
+ */
+const kb = { up: false, height: 0 };
 const SHOW = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
 const HIDE = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-Keyboard.addListener(SHOW, () => { keyboardIsUp = true; });
-Keyboard.addListener(HIDE, () => { keyboardIsUp = false; });
-const upNow = (): boolean => keyboardIsUp || (Keyboard.isVisible?.() ?? false);
+Keyboard.addListener(SHOW, (e) => { kb.up = true; kb.height = e?.endCoordinates?.height ?? 0; });
+Keyboard.addListener(HIDE, () => { kb.up = false; kb.height = 0; });
 
 /** True while the iOS keyboard is up (the composer then drops the home-indicator padding: the keyboard covers it). */
 export function useKeyboardUp(): boolean {
-  const [up, setUp] = useState(upNow);
+  const [up, setUp] = useState(kb.up);
   useEffect(() => {
     const show = Keyboard.addListener(SHOW, () => setUp(true));
     const hide = Keyboard.addListener(HIDE, () => setUp(false));
+    setUp(kb.up); // an event may have passed between the first draw and listening
     return () => { show.remove(); hide.remove(); };
   }, []);
   return up;
@@ -48,10 +51,11 @@ export function useKeyboardUp(): boolean {
 
 /** The same, read when needed: it draws nothing again. */
 export function useKeyboardRef(): { readonly current: boolean } {
-  const up = useRef(upNow());
+  const up = useRef(kb.up);
   useEffect(() => {
     const show = Keyboard.addListener(SHOW, () => { up.current = true; });
     const hide = Keyboard.addListener(HIDE, () => { up.current = false; });
+    up.current = kb.up;
     return () => { show.remove(); hide.remove(); };
   }, []);
   return up;
@@ -63,7 +67,7 @@ export function useKeyboardRef(): { readonly current: boolean } {
  */
 export function KeyboardRoom({ rest, children }: { rest: number; children: ReactNode }) {
   // A page opened while the keyboard is already up gets no event: it starts above it.
-  const [first] = useState(() => (Platform.OS === 'ios' ? Keyboard.metrics()?.height ?? 0 : 0));
+  const [first] = useState(() => (Platform.OS === 'ios' ? kb.height : 0));
   const room = useRef(new Animated.Value(first || rest)).current;
   const still = useRef(rest);
   still.current = rest;
@@ -76,6 +80,8 @@ export function KeyboardRoom({ rest, children }: { rest: number; children: React
     };
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { up.current = true; move(Platform.OS === 'ios' ? e.endCoordinates.height : 0, e.duration, KEYBOARD_LAG_MS); });
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', (e) => { up.current = false; move(still.current, e?.duration); });
+    // An event may have passed between the first draw and listening (a chat opened by the tap that closed the keyboard).
+    if (up.current !== kb.up) { up.current = kb.up; room.setValue(kb.up ? (Platform.OS === 'ios' ? kb.height : 0) : still.current); }
     return () => { show.remove(); hide.remove(); };
   }, [room]);
   return <Animated.View style={[s.fill, { paddingBottom: room }]}>{children}</Animated.View>;
@@ -86,10 +92,11 @@ const KEYBOARD_LAG_MS = 16;
 
 /** The keyboard's height while it is up, else 0. For a sheet, whose foot is the screen's foot (the system avoider mismeasures there). */
 export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
+  const [height, setHeight] = useState(kb.height);
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setHeight(0));
+    setHeight(kb.height);
     return () => { show.remove(); hide.remove(); };
   }, []);
   return height;
