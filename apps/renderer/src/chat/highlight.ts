@@ -17,6 +17,20 @@ export function loadHighlighter(): Promise<Paint> {
   return pending;
 }
 
+/** ticket 2014: the languages agents write most. The first fence of each used to stall a click for about 100 ms. */
+const WARM: ReadonlyArray<readonly [lang: string, sample: string]> = [
+  ['tsx', 'export const a = (x: number) => <p key="k">{`${x}`}</p>; // c'],
+  ['bash', 'cd "$HOME" && ls -la | grep foo # c'],
+  ['json', '{ "a": [1, true, null] }'],
+  ['python', 'def f(x: int) -> str:\n    return f"{x}"  # c'],
+];
+
+/** Loads the highlighter and compiles the common grammars, one per idle turn, so no click pays for it. */
+export function warmHighlighter(idle: (step: () => void) => void, from = 0): void {
+  const next = WARM[from];
+  if (next) idle(() => { void loadHighlighter().then((paint) => paint(next[1], next[0])).then(() => warmHighlighter(idle, from + 1), () => {}); });
+}
+
 async function loadFine(): Promise<Paint> {
   const [core, jsEngine, langs] = await Promise.all([
     import('shiki/core'),
