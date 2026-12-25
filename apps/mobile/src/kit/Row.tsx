@@ -91,6 +91,8 @@ export interface RowProps {
   menuTitle?: string | undefined;
   /** Chat rows: a card of its own, the `footer` buttons inside it and clear of the area that opens the chat. */
   card?: boolean;
+  /** Cards: `detail` is words of any length (a question, an error): at most this many lines, on their own, the project and age under them. */
+  detailCap?: number | undefined;
 }
 
 /** One list row. A chat (`kind` given) and everything else are two layouts on one contract. */
@@ -163,7 +165,7 @@ function LineRow({ title = '', kind, detail, detailTone, apart, menu, menuTitle,
  * ticket 1904: a chat. Everything starts on the page's left edge: the title, then one quiet line (project, time, facts, the state in words; only the state words
  * are coloured), and a third line where one is needed. The agent is named by its mark where it is not the default one (as in the Mac's lists).
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, detailCap }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const { fontScale } = useWindowDimensions();
@@ -188,9 +190,10 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
       {quiet || state || marked ? (
         <View style={st.chatLine}>
           <AgentMark kind={kind} />
-          <T style={[TYPE.secondary, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>{detailFirst ? <>{state}{dot}{quiet}</> : <>{quiet}{dot}{state}</>}{!quiet && !state ? cliName(kind) : null}</T>
+          <T style={[TYPE.secondary, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={card ? detailCap : lines} cutOk>{detailCap ? state : detailFirst ? <>{state}{dot}{quiet}</> : <>{quiet}{dot}{state}</>}{!quiet && !state ? cliName(kind) : null}</T>
         </View>
       ) : null}
+      {detailCap && quiet ? <T style={[TYPE.secondary, TYPE.num, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>{quiet}</T> : null}
       {preview && detail ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
       {line}
       {macLine ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} numberOfLines={lines} cutOk testID={`${testID}-mac`}>{macLine}</T> : null}

@@ -2,7 +2,7 @@ import type { LimitBar } from '@idx/protocol/limit-view';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
+import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -25,7 +25,7 @@ import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sen
 import { allowSentHaptic } from '../haptic';
 import { asked, loadHome } from '../net';
 import { macLineOf } from '../macOnly';
-import { NewChatDock, useDockRoom } from '../NewChatDock';
+import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
 import { openNewChat } from '../newChatOpen';
 import { TabBar } from '../TabBar';
 import { useProbe } from '../probe';
@@ -53,6 +53,8 @@ const LATER = PHONE_WORDS.later;
 const STALL = WORK_COLUMN.copy.stall;
 /** A command on a list row is one short line: anything longer is read whole before it can be allowed (`rowAllow`). */
 const ROW_COMMAND_LINES = PHONE_INBOX.commandLines;
+/** The most lines of a question or an error on its Inbox card; the whole of it is one tap away. */
+const ROW_WORDS_LINES = 4;
 const ST = PHONE_INBOX.state;
 /** Scrolled this far down, rows that arrive above do not push what he reads. */
 const DOWN_PT = SPACE.xxl;
@@ -180,6 +182,8 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : checks ? ND.extra.checks : terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
       : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
+  // A question's or an error's words can run to pages and would push the other requests away; a request's own title stays whole.
+  const words = error || !!question || (!p && !stalled && !checks && !terminal && !restart);
   // Nothing to answer on a sheet: the chat itself is where it is read.
   const answers = !stalled && !terminal && !checks;
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
@@ -225,12 +229,12 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : choices && p ? choices.labels.map((label, i) => act1(`row-choice-${i}-${id}`, label, () => act.choose(id, p, choices.question, label), { spoken: PW.answerAsk(label), off: !online }))
       : [
         deniable ? act1(`row-deny-${id}`, B.deny, () => act.deny(id, deniable), { spoken: `${B.deny}: ${what}`, off: !online }) : null,
-        allow && p ? act1(`row-allow-${id}`, B.allow, () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${B.allow}: ${what}` })
+        allow && p ? act1(`row-allow-${id}`, allowWordFor(what), () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${allowWordFor(what)}: ${what}` })
           : reading ? null : act1(`row-open-${id}`, word, open),
       ];
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }}>
-      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
+      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailCap={words ? ROW_WORDS_LINES : undefined} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });
@@ -440,7 +444,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     </>
   );
 
-  const showBar = !firstRun && state !== 'unpaired';
+  const away = useMacAway();
+  const showBar = !firstRun && state !== 'unpaired' && !away;
   // The tab bar takes the home indicator's room.
   const dock = useDockRoom(showBar, 0);
   return (
@@ -460,7 +465,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         <Toast variant="error" note={note} testID="inbox-note" />
         <UndoToast note={undoNote} onUndo={() => { cancel(); undoHidden(); }} testID="inbox-undo" />
       </View>
-      {showBar ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
+      {showBar || away ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
       </View>
       <TabBar on="inbox" />
     </Screen>

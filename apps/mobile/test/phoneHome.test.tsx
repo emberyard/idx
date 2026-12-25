@@ -98,7 +98,8 @@ describe('Inbox as the app root', () => {
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('mac-asleep')).toHaveTextContent(PHONE_NATIVE.mac.awayUnreachable);
     await act(async () => { useApp.setState({ hosts: [{ ...useApp.getState().hosts![0]!, origin: 'http://mac.local:47625' }] }); });
-    expect(screen.getByTestId('mac-asleep')).toHaveTextContent(PHONE_NATIVE.mac.asleep);
+    // ticket 2024: at home the one line says enough.
+    expect(screen.queryByTestId('mac-asleep')).toBeNull();
   });
 
   it('a waiting request is answered on its row: Deny sends a deny after the Undo time, without opening the chat', async () => {
@@ -179,15 +180,12 @@ describe('a failed run', () => {
 });
 
 describe('the New chat band', () => {
-  it('the list ends above the band and its fade, so the last row scrolls fully clear of it', async () => {
+  it('stands under the list, never over it, and steps aside while the Mac is away', async () => {
     await render(wrap(<InboxV2 />));
-    await act(async () => { fireEvent(screen.getByTestId('inbox-dock'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 96 } } }); });
-    const list = screen.getByTestId('inbox-list');
-    const pad = ([] as Array<Record<string, number>>).concat(list.props.contentContainerStyle).reduce((n, x) => (x && typeof x.paddingBottom === 'number' ? x.paddingBottom : n), 0);
-    const fade = screen.getByTestId('inbox-dock-fade', { includeHiddenElements: true });
-    const fadeH = ([] as Array<Record<string, number>>).concat(fade.props.style).reduce((n, x) => (x && typeof x.height === 'number' ? x.height : n), 0);
-    expect(fadeH).toBeGreaterThan(0);
-    expect(pad).toBeGreaterThanOrEqual(96 + fadeH);
+    const dock = ([] as Array<Record<string, unknown>>).concat(screen.getByTestId('inbox-dock').props.style).flat();
+    expect(dock.some((x) => x?.position === 'absolute')).toBe(false);
+    await act(async () => { useApp.setState({ conn: 'offline' }); });
+    expect(screen.queryByTestId('inbox-dock')).toBeNull();
   });
 });
 

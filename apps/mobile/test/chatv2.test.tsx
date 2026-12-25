@@ -184,7 +184,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
       fireEvent(screen.getByTestId('permission-scroll'), 'layout', { nativeEvent: { layout: { height: 150 } } });
       fireEvent(screen.getByTestId('permission-scroll'), 'contentSizeChange', 300, 150);
     });
-    expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
+    expect(screen.getByTestId('allow')).toHaveTextContent('Allow tests');
     expect(screen.getByTestId('deny')).toHaveTextContent(PHONE_CHAT_V2.copy.deny);
     expect(screen.queryByText(/always/i)).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('allow')); });

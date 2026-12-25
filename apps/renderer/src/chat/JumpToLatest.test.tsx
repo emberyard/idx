@@ -89,14 +89,14 @@ describe('Jump to latest', () => {
     await nextFrame();
     expect(el.scrollTop).toBe(2400);
   });
-  it('idle and scrolled up: no pill until something new arrives below', async () => {
+  it('idle and scrolled up: the pill shows at once, and stays when something new arrives below (ticket 2023)', async () => {
     const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
     const el = scroller();
     const geo = { scroll: 2000, client: 500 };
     fakeGeometry(el, geo);
     scrollTo(el, 1500); // parked at the bottom, as after mount
     scrollTo(el, 200); // the reader scrolls up
-    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
     geo.scroll = 2300;
     act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('u2', 'user', 'next')] } })));
     await nextFrame();
@@ -361,7 +361,7 @@ describe('scroll position per chat (Polish A)', () => {
     act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
     await nextFrame();
     expect(el.scrollTop).toBe(1200);
-    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeInTheDocument(); // ticket 2023: away from the end
     act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
     await nextFrame();
     expect(el.scrollTop).toBe(3000);

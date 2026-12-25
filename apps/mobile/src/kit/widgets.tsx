@@ -4,9 +4,10 @@ import { clockDay } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { useApp } from '../store';
 import { hasAwayAddress } from '../hosts';
-import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
 import { Button } from './Button';
+import { TextButton } from './Press';
 import { Loader } from './Surfaces';
 
 /**
@@ -37,6 +38,7 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   // IDX-1682: with a Tailscale or away address the likely causes are Tailscale off on the phone or the Mac asleep.
   const away = host !== null && hasAwayAddress(host);
   const name = host?.label ? host.label.replace(/:\d+$/, '') : M.fallbackName;
+  const several = useApp((x) => (x.hosts?.length ?? 0) > 1);
   const online = conn === 'online';
   const removed = conn === 'unpaired';
   const sessions = useApp((x) => Object.keys(x.sessions).length);
@@ -46,6 +48,19 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   const seen = !online && !removed && conn !== 'connecting' && since ? M.lastSeen(clock(since)) : null;
   const state = online ? M.connected : removed ? M.removed : conn === 'connecting' ? M.connecting : [M.offline, seen].filter(Boolean).join(' \u00b7 ');
   const lists = online || removed || conn === 'connecting' ? null : hasLists && homeAt && !(since && since - homeAt < SAME_MOMENT_MS) ? M.listsFrom(clock(homeAt)) : !hasLists && !homeAt ? M.noLists : null;
+  // ticket 2024: away, with lists to show and nothing special to fix: one line that says when he can answer, when the Mac was last seen
+  // (so the lists under it are never undated) and, with more than one Mac, which one.
+  if (conn === 'offline' && hasLists && !stranded && !plainOff && !notKnown) {
+    return (
+      <View style={st.line} testID="mac-card-offline">
+        <View style={[st.dot, { backgroundColor: c.attn }]} />
+        <Pressable accessibilityRole="button" accessibilityHint={M.openSettings} onPress={onOpen} style={st.grow}>
+          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{M.answerWhenBack(several ? name : M.fallbackName)}{seen ? ` ${seen}.` : null}{lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{` ${lists}`}</T> : null}{lists ? '.' : null}{away ? ' ' : null}{away ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-asleep">{M.awayUnreachable}</T> : null}</T>
+        </Pressable>
+        <TextButton inline label={M.retry} onPress={onRetry} testID="mac-card-retry" />
+      </View>
+    );
+  }
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={[name, state, lists].filter(Boolean).join(', ')} accessibilityHint={M.openSettings} onPress={onOpen} testID={`mac-card-${conn}`}
       style={({ pressed }) => [st.mac, { backgroundColor: c.card, borderColor: conn === 'offline' ? c.attn : c.separator }, pressed ? { opacity: 0.85 } : null]}>
@@ -68,6 +83,7 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
 
 const st = StyleSheet.create({
   grow: { flex: 1 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginHorizontal: SPACE.lg },
   action: { alignSelf: 'flex-start', marginTop: SPACE.sm },
   mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   top: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },

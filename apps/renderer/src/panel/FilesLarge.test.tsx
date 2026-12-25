@@ -68,7 +68,7 @@ describe('FilesView on a huge project (ticket 512)', () => {
     let fail = true;
     const client = createFakeHost({ 'files.tree': () => (fail ? Promise.reject(new Error('Connection closed')) : dirs(2)) });
     renderWithIdx(<FilesView projectId="p1" />, { client, state });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Connection closed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The connection closed before it finished.');
     fail = false;
     watchConnection(client);
     act(() => { client.setStatus('closed'); client.setStatus('open'); });
