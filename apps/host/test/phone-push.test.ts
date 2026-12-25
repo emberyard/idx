@@ -317,6 +317,8 @@ describe('phone alerts end to end', () => {
     expect(push.bypassAlert(s.id, 'Ran in Bypass: Spend money')).toBe(false);
     await settle();
     expect(pushes.filter((p) => p.payload.kind === 'bypass')).toHaveLength(1);
+    // The "off" is still there when the stored row is read again (a kind the store does not know is stripped on read).
+    expect((await c.call('phone.alerts.get', { deviceId: id })).kinds.bypass).toBe(false);
   });
 
   it('IDX-747 P6: phone.usage lists every account, with Unknown (no windows) where nothing was reported, labels and no ids', async () => {

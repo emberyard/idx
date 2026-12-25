@@ -12270,9 +12270,7 @@ export const QUIET_WORK = {
   /** IDX-392: a failed step's one-line reason under its header is cut to this many characters. */
   reasonMaxChars: 140,
   /** IDX-392: the Bash command sits behind this label (with Copy) when the header already says what the step does. */
-  commandLabel: 'Command',
   copyCommand: 'Copy command',
-  copiedCommand: 'Copied',
   /** A finished step's label (past tense), in secondary ink before its mono detail: "Ran  pnpm test". */
   stepVerb: {
     Bash: 'Ran',

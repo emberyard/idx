@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import * as SecureStore from 'expo-secure-store';
 import { File } from 'expo-file-system';
 import { VOICE_NOTES, type VoicePhase } from '@idx/protocol/config-voice';
+import { voiceHints } from '@idx/protocol/voice-words';
 import { sendVoiceNote, voiceErrorWords, type VoiceCall } from '@idx/phone-core';
 import { useApp } from '../store';
 
@@ -315,6 +316,8 @@ export function useVoiceNote(o: {
         lang: cb.current.lang ?? localeList()[0] ?? 'en-US', interimResults: true, continuous: true, addsPunctuation: true,
         // On the iPhone when it can (free, private, offline); otherwise Apple's own service, with the Mac as the fallback.
         requiresOnDeviceRecognition: onDevice,
+        // Project names as hints, only when the audio stays on this iPhone: they are not sent to anyone.
+        ...(onDevice ? { contextualStrings: voiceHints(useApp.getState().projects) } : {}),
         recordingOptions: { persist: true, outputEncoding: 'pcmFormatInt16', outputSampleRate: 16000 },
         volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
         iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'measurement' },

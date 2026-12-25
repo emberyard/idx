@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AGY_CHAT, ANTIGRAVITY } from '#config';
-import { ProfilePicker } from '../composer/Pickers';
+import { CliPicker } from '../composer/Pickers';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -23,7 +23,7 @@ beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
 describe('ticket 275: Antigravity is a first-class agent in the account picker', () => {
   it('lists Claude, Gemini and Antigravity by name; the tooltip says what it does and where the line is', async () => {
-    const { user } = renderWithIdx(<ProfilePicker />, {
+    const { user } = renderWithIdx(<CliPicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, agy, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } },
     });
     const trigger = screen.getByRole('button', { name: 'Agent: Antigravity · Pro one' });
@@ -46,7 +46,7 @@ describe('IDX-1705: Antigravity opens in the chat view by default', () => {
     const fresh = makeProfile({ id: 'new1', label: 'New', provider: 'gemini', kind: 'antigravity-google', env: {} });
     expect(isAntigravity(fresh)).toBe(false);
     expect(isAntigravity(agyPro)).toBe(true);
-    const { user } = renderWithIdx(<ProfilePicker />, {
+    const { user } = renderWithIdx(<CliPicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, fresh, agyPro], draft: { model: null, mode: 'ask', profileId: 'new1' } },
     });
     await user.click(screen.getByRole('button', { name: 'Agent: Antigravity · New' }));

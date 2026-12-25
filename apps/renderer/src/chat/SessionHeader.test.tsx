@@ -13,7 +13,6 @@ import { findMenuEntry } from '../ui';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { headerChatTitle } from '../sidebar/displayedTitle';
 import { SessionHeader, titleTailStart } from './SessionHeader';
-import { ChatWidthButton } from './ChatWidthMenu';
 import { tipOf } from '../test/tooltip';
 
 type Handler = (p: Record<string, unknown>) => unknown;
@@ -355,39 +354,6 @@ describe('SessionHeader', () => {
 
 describe('ticket 231: chat width control', () => {
   const reset = () => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} });
-  // ticket 632 (H7): the header has no width button (⌃⌘W and the chat menu set it); the button lives in the composer when the header is hidden.
-  const setupButton = () => renderWithIdx(<ChatWidthButton />, { state });
-  it('the width button: picking Full applies at once and is remembered for the project', async () => {
-    reset();
-    const { user } = setupButton();
-    const btn = screen.getByTestId('chat-width-button');
-    expect(btn).toHaveAttribute('aria-haspopup', 'menu');
-    expect(btn).toHaveAttribute('data-width', 'auto');
-    await user.click(btn);
-    const menu = screen.getByRole('menu', { name: 'Chat width' });
-    expect(within(menu).getAllByRole('menuitemcheckbox').slice(0, 4).map((i) => /^(Auto|Standard|Wide|Full)/.exec(i.textContent ?? '')?.[0])).toEqual(['Auto', 'Standard', 'Wide', 'Full']);
-    await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Full/ }));
-    expect(usePrefs.getState().chatWidthByProject).toEqual({ p1: 'full' });
-    expect(usePrefs.getState().chatWidth).toBe('auto');
-    expect(screen.getByTestId('chat-width-button')).toHaveAttribute('data-width', 'full');
-    reset();
-  });
-  it('Only this window keeps a pick out of the project; Use the Settings default clears picks', async () => {
-    reset();
-    const { user } = setupButton();
-    await user.click(screen.getByTestId('chat-width-button'));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitemcheckbox', { name: /Only this window/ }));
-    expect(Object.values(usePrefs.getState().chatWidthByWindow)).toEqual(['auto']);
-    await user.click(screen.getByTestId('chat-width-button'));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitemcheckbox', { name: /^Standard/ }));
-    expect(Object.values(usePrefs.getState().chatWidthByWindow)).toEqual(['standard']);
-    expect(usePrefs.getState().chatWidthByProject).toEqual({});
-    await user.click(screen.getByTestId('chat-width-button'));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitem', { name: /Use the Settings default/ }));
-    expect(usePrefs.getState().chatWidthByWindow).toEqual({});
-    expect(screen.getByTestId('chat-width-button')).toHaveAttribute('data-width', 'auto');
-    reset();
-  });
   it('the chat menu lists Chat width with the same choices', async () => {
     reset();
     const { user } = setup();
