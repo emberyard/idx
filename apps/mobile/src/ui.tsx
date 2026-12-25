@@ -167,5 +167,5 @@ export const s = StyleSheet.create({
   center: { textAlign: 'center' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   /** One quiet strip at the page edge: the rail, the words on the text edge, and Try again. */
-  conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: PHONE_GRID.edge, minHeight: PHONE_GRID.target, paddingVertical: SPACE.xs, paddingLeft: PHONE_GRID.text - PHONE_GRID.edge, paddingRight: SPACE.sm, borderRadius: RADIUS.control, overflow: 'hidden' },
+  conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: PHONE_GRID.edge, minHeight: PHONE_GRID.target, paddingVertical: SPACE.xs, paddingLeft: PHONE_GRID.text - PHONE_GRID.edge, paddingRight: SPACE.xs, borderRadius: RADIUS.control, overflow: 'hidden' },
 });
