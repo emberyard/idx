@@ -55,7 +55,8 @@ export function usePaneCommands() {
     close(k: PanelTab) {
       const next = closePane(usePaneStore.getState().get(key), k);
       write(next);
-      const first = allPanes(next)[0];
+      // ticket 2018: closing one pane goes to another pane before it goes to Details.
+      const first = allPanes(next).find((p) => p !== 'info') ?? allPanes(next)[0];
       if (!first) { actions.closePanel(); return; }
       // The tab the app thinks is in front must stay in the layout, so the next ask for it opens it again.
       openedByApp(() => actions.openPanel(first));
@@ -173,7 +174,10 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const size = useAreaSize(area);
   const visible = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, ASK_INTO_TABS)), [saved, tab]);
-  const kinds = useMemo(() => groupKinds(visible), [visible]);
+  const allKinds = useMemo(() => groupKinds(visible), [visible]);
+  // ticket 2018: with one right column the panes wait, still open, while Details is shown.
+  const only = group ? null : shell.only;
+  const kinds = useMemo(() => (only === 'details' ? [] : allKinds), [only, allKinds]);
   // ticket 2006: one more pane than the area can show usably: the one opened first is put away (its button brings it back), never the one asked for.
   const before = useRef({ key: paneOwner, kinds });
   useEffect(() => {
@@ -198,7 +202,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
     toggle: () => actions.toggleMaximizePanel(),
   }), [maximized, group, panelReplaces, actions]);
   // Details sits in this panel only where the shell has no column for it: a chat group's own panes, a window too narrow for a column, a maximized panel.
-  const withDetails = (!!group || panelReplaces || maximized) && hasPane(visible, 'info');
+  const withDetails = (!!group || panelReplaces || maximized) && only !== 'panes' && hasPane(visible, 'info');
   const idBase = group?.idBase ?? 'panel';
   return (
     <div data-pane-workspace data-groups={kinds.length} data-focused={!passive || undefined} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">

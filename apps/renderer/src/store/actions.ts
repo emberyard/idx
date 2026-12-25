@@ -2174,7 +2174,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // The view may have closed its own group already (a Terminal group goes with its last tab): only the panel's state is left to follow.
         if (!hasPane(l, k)) { const first = allPanes(l)[0]; if (first) openedByApp(() => api.openPanel(first)); else api.closePanel(); return true; }
         const next = closePane(l, k);
-        const first = allPanes(next)[0];
+        const first = allPanes(next).find((p) => p !== 'info') ?? allPanes(next)[0];
         if (first) holdPanelFocus();
         usePaneStore.getState().set(key, next);
         if (first) openedByApp(() => api.openPanel(first)); else api.closePanel();
