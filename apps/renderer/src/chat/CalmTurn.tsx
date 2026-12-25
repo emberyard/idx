@@ -63,7 +63,7 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
   );
   const wrapped = about ? <Tooltip label={about} className="min-w-0 max-w-full self-start">{line}</Tooltip> : line;
   // ticket 2004: while the steps are open their line stays at the top of the thread, so they can be closed from anywhere in them.
-  const button = fold.open && !item.running ? <div data-turn-line className="sticky top-3 layer-sticky flex max-w-full self-start rounded-md bg-background">{wrapped}</div> : wrapped;
+  const button = fold.open && !item.running ? <div data-turn-line className="sticky top-0 layer-sticky -mt-2 -mb-1 flex min-w-0 bg-background pt-2 pb-1">{wrapped}</div> : wrapped;
   // Closed from further down, the turn's top comes back into view (without it the reader lands somewhere in the next turns).
   const wasOpen = useRef(fold.open);
   useLayoutEffect(() => {
