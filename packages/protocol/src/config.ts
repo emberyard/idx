@@ -14911,6 +14911,7 @@ export const MAC_ACTIVITY = {
   copy: {
     app: 'This app', mac: 'Whole Mac', switchLabel: 'What Usage covers',
     scopeApp: 'This page covers chats run in this app.',
+    how: 'How these figures are counted',
     scopeMac: 'This page covers chats run in this app and the chats the agents saved on this Mac.',
     outside: 'outside', outsideHint: 'Saved by the agent outside this app',
     reading: (done: number, total: number) => `Reading saved chats: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`,

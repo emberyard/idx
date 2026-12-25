@@ -199,12 +199,9 @@ describe('ticket 1602: the Usage tab', () => {
     const localDay = (ms: number): string => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => led(result({ totals: totals({ costCliUsd: null, turns: 30 }), days: [{ day: localDay(NOW - 24 * HOUR), cli: 'claude', out: 10, turns: 3, costCliUsd: null }, { day: localDay(NOW), cli: 'claude', out: 10, turns: 4, costCliUsd: null }] })) }), state });
     expect(await screen.findByTestId('activity-daily')).toHaveTextContent('Replies per day');
-    expect(screen.getByTestId('activity-number-cost')).toHaveTextContent('Not reported');
-    expect(screen.getByTestId('activity-number-cost')).not.toHaveTextContent('$0');
-    // ticket 1806 (the approved mock): "Not reported" sits at stat size so the four figures line up, muted so it reads as no figure.
-    const nr = within(screen.getByTestId('activity-number-cost')).getByTestId('stat-not-reported');
-    expect(nr).toHaveClass('type-stat', 'text-muted-foreground');
-    expect(nr).not.toHaveClass('text-foreground');
+    // ticket 2023: no empty tile; the line under the table says nobody reported a cost, never $0.
+    expect(screen.queryByTestId('activity-number-cost')).toBeNull();
+    expect(screen.getByTestId('activity-usage')).toHaveTextContent('Not reported');
   });
   it('a small Usage record line says how many replies are recorded, when the last live reply and the last file scan were, and how many files are archived (usage.ledgerHealth)', async () => {
     const health = { enabled: true, rows: 12480, bySource: [], byAgent: [], firstRowAt: NOW - 90 * 24 * HOUR, lastLiveRowAt: NOW - 5 * 60_000, lastFileScanAt: NOW - 2 * HOUR, fileScanRunning: false, backfillDone: true, filesRead: 900, linesTooLong: 0, resetRows: 4, archive: { on: true, files: 1204, bytes: 1, capBytes: 2, capReached: false, line: null, lastRunAt: null } };
@@ -438,7 +435,7 @@ describe('IDX-1629: All time counts every record the app knows, and the Whole Ma
   it('Whole Mac: All time reaches the oldest saved chat', async () => {
     const queries: ActivityQuery[] = [];
     const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.status': () => ({ enabled: true, rows: 30, since: '2026-10-11' }), 'usage.macStatus': () => macReady({ firstDay: '2026-01-05' }) }, queries), state });
-    await waitFor(() => expect(screen.getByTestId('activity-scope-mac')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('activity-how')).toBeInTheDocument());
     await user.click(within(last7()).getByRole('radio', { name: 'All time' }));
     expect(await screen.findByTestId('activity-since')).toHaveTextContent('since 5 Jan 2026');
   });
@@ -446,15 +443,19 @@ describe('IDX-1629: All time counts every record the app knows, and the Whole Ma
   it('Whole Mac: the saved chats found are listed per agent, the figures say what they count, and agents without tokens are named', async () => {
     const agents = [{ cli: 'grok', chats: 1287, inApp: 0, withTokens: 0 }, { cli: 'claude', chats: 700, inApp: 100, withTokens: 700 }, { cli: 'gemini', chats: 578, inApp: 0, withTokens: 578 }, { cli: 'codex', chats: 33, inApp: 0, withTokens: 0 }];
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady({ total: 2598, agents }) }), state });
-    expect(await screen.findByTestId('activity-mac-found')).toHaveTextContent('2,598 saved chats found on this Mac: Grok 1,287, Claude 700, Gemini 578, Codex 33.');
-    expect(screen.getByTestId('activity-mac-counted')).toHaveTextContent('The figures count each Claude reply once');
-    expect(screen.getByTestId('activity-mac-no-tokens')).toHaveTextContent('1,320 saved chats (Grok, Codex) do not record tokens, so tokens read Not reported for them.');
-    expect(screen.getByTestId('activity-mac-notes')).toHaveTextContent('Cursor is not read');
+    // ticket 2023: how the figures are counted is one tip, not four paragraphs.
+    const how = await screen.findByTestId('activity-how');
+    await waitFor(() => expect(how.getAttribute('aria-description')).toContain('2,598 saved chats found on this Mac: Grok 1,287, Claude 700, Gemini 578, Codex 33.'));
+    const said = how.getAttribute('aria-description');
+    expect(said).toContain('The figures count each Claude reply once');
+    expect(said).toContain('1,320 saved chats (Grok, Codex) do not record tokens, so tokens read Not reported for them.');
+    expect(said).toContain('Cursor is not read');
   });
 
   it('an older host (no per-agent list) keeps the one-line count', async () => {
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady() }), state });
-    expect(await screen.findByTestId('activity-mac-ready')).toHaveTextContent('2,760 saved chats counted.');
+    const how = await screen.findByTestId('activity-how');
+    await waitFor(() => expect(how.getAttribute('aria-description')).toContain('2,760 saved chats counted.'));
   });
 });
 
