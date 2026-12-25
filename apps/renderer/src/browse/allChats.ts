@@ -4,7 +4,8 @@ import type { Profile, Project, RecallHit, Session, SessionSearchHit } from '../
 import { shortDate } from '../recall/pastChat';
 import { agentOfSession } from '../ui/CliMark';
 import { isTryLane } from '../compare/tryHide';
-import { activityAt, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
+import { activityAt, isQuickChat, isRunning, projectLabel, sessionLabel } from '../store/selectors';
+import type { IdxState } from '../store/store';
 
 /**
  * ticket 1580: the All chats page's model, pure (tested without React). One row per chat: the app's own chats (every project, or one) and, beside them,
@@ -105,7 +106,7 @@ export function withMatches(items: readonly AllChatItem[], hits: readonly Sessio
   return out;
 }
 
-export function toItem(session: Session, project: Project, waiting: ReadonlySet<string>, profiles: readonly Profile[]): AllChatItem {
+export function toItem(session: Session, project: Project, waiting: ReadonlySet<string>, profiles: readonly Profile[], chatAgents?: IdxState['chatAgents']): AllChatItem {
   const quick = isQuickChat(project);
   return {
     id: session.id, kind: 'app', session, project, quick,
@@ -114,7 +115,7 @@ export function toItem(session: Session, project: Project, waiting: ReadonlySet<
     projectName: quick ? ALL_CHATS.copy.noProject : projectLabel(project),
     lastAt: activityAt(session),
     pinned: session.pinned,
-    working: session.status === 'working',
+    working: isRunning(chatAgents ? { chatAgents } : {}, session),
     waiting: waiting.has(session.id),
     agent: agentOfSession(session, profiles),
   };
@@ -160,7 +161,7 @@ export function toOutsideItem(hit: RecallHit): AllChatItem {
 }
 
 /** Every chat the app lists (not archived, not about to be, not a plain terminal), in a project the window knows; `projectId` limits it to one project. */
-export function liveItems(st: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; profiles: readonly Profile[] }, waiting: ReadonlySet<string>, projectId: string | null = null, noProject = false): AllChatItem[] {
+export function liveItems(st: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; profiles: readonly Profile[]; chatAgents?: IdxState['chatAgents'] }, waiting: ReadonlySet<string>, projectId: string | null = null, noProject = false): AllChatItem[] {
   const out: AllChatItem[] = [];
   for (const x of Object.values(st.sessions)) {
     if (x.archived || st.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
@@ -168,7 +169,7 @@ export function liveItems(st: { sessions: Readonly<Record<string, Session>>; pro
     const p = st.projects[x.projectId];
     if (!p || p.archived) continue;
     if (noProject && !isQuickChat(p)) continue;
-    out.push(toItem(x, p, waiting, st.profiles));
+    out.push(toItem(x, p, waiting, st.profiles, st.chatAgents));
   }
   return out;
 }
