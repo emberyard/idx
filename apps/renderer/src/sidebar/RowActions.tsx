@@ -49,7 +49,8 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
     // The 24 px targets are wider than their columns (16 and 28): a negative margin keeps the columns' edges the grid's, the buttons overhang into the row's padding.
     return (
       <span data-row-end-actions className="flex items-center gap-(--spacing-sidebar-r-gap)">
-        <Reveal as="span" shown={menuOpen} data-r2-action className="flex size-(--spacing-sidebar-r2) shrink-0 items-center justify-center [&_button]:-mx-1">{newChatButton}</Reveal>
+        {/* ticket 2030: a row with no second action takes no cell for it, so only the menu lies over the name. */}
+        {newChatButton ? <Reveal as="span" shown={menuOpen} data-r2-action className="flex size-(--spacing-sidebar-r2) shrink-0 items-center justify-center [&_button]:-mx-1">{newChatButton}</Reveal> : null}
         <Reveal as="span" shown={menuOpen} data-slot="more" className="flex w-(--spacing-sidebar-r1) shrink-0 items-center justify-end [&_button]:-mr-1">{dots}</Reveal>
       </span>
     );

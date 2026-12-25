@@ -88,7 +88,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const word = useNeedsWord(rowMark === 'needs' && busy === 'needs_you', title);
   const titleLines = useTitleLines();
   return (
-    <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} data-row-needs={busy === 'needs_you' ? '' : undefined} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
+    <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} data-row-needs={busy === 'needs_you' ? 1 : undefined} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
       <Row variant="list" size="sm" rail={rowMark === 'needs' || rowMark === 'failed' ? rowMark : undefined} selected={active} trailingOnHover={false} trailingOverlay className="w-full" titleLines={titleLines} {...word}
         editor={renaming ? (
           <InlineEdit value={title} label="Rename chat" className="w-full" onDone={(next) => {

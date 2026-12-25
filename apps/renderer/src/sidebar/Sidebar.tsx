@@ -90,6 +90,7 @@ export function Sidebar() {
   useChatWarm(ref); // ticket 1905: the chat under the pointer is read before the click
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
+  const pinnedBox = useRef<HTMLDivElement>(null);
   useOpenOnlyMigration(!focused);
   // ticket 2030: Chats sits pinned at the foot while it is the second section and Projects is open; reordered or with Projects folded or hidden, the column is as before.
   const order = useSectionOrder();
@@ -136,7 +137,9 @@ export function Sidebar() {
         </div>
         <RowsBelow scroller={scroller} />
         {/* ticket 2030: the newest chats with no project stay under the projects, whatever the projects' length. */}
-        {pinned ? <div data-pinned-chats className="max-h-2/5 shrink-0 overflow-y-auto px-2 pt-2 pb-1"><ChatsList section /></div> : null}
+        {pinned ? <div ref={pinnedBox} data-pinned-chats className="max-h-2/5 shrink-0 overflow-y-auto px-2 pt-2 pb-1"><ChatsList section /></div> : null}
+        {/* That box scrolls by itself when many chats work or wait, so it says what it hides too. */}
+        {pinned ? <RowsBelow scroller={pinnedBox} /> : null}
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
         {/* ticket 1113: the update centre's progress line above the footer; the round button is in the footer row. */}
@@ -198,7 +201,8 @@ function RowsBelow({ scroller }: { scroller: React.RefObject<HTMLDivElement | nu
       const edge = el.getBoundingClientRect().bottom + 1;
       const hidden = [...el.querySelectorAll<HTMLElement>('[data-chat-row], [data-quick-chat], [data-project-row] > div:first-child')].filter((row) => { const box = row.getBoundingClientRect(); return box.height > 0 && box.bottom > edge; });
       const n = hidden.length;
-      const needs = hidden.filter((row) => row.hasAttribute('data-row-needs') || row.querySelector('[data-project-summary="needs"]')).length;
+      // Waiting chats, not rows: a folded project or a folded lead says how many wait inside it.
+      const needs = hidden.reduce((sum, row) => sum + Number(row.getAttribute('data-row-needs') || row.querySelector('[data-needs-count]')?.getAttribute('data-needs-count') || 0), 0);
       setBelow((was) => (was.n === n && was.needs === needs ? was : { n, needs }));
     };
     const later = () => { if (!frame) frame = requestAnimationFrame(count); };
@@ -206,7 +210,7 @@ function RowsBelow({ scroller }: { scroller: React.RefObject<HTMLDivElement | nu
     const size = new ResizeObserver(later);
     size.observe(el);
     const rows = new MutationObserver(later);
-    rows.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-row-needs', 'data-open', 'data-expanded'] });
+    rows.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-row-needs', 'data-needs-count', 'data-open', 'data-expanded'] });
     el.addEventListener('scroll', later, { passive: true });
     return () => { size.disconnect(); rows.disconnect(); el.removeEventListener('scroll', later); if (frame) cancelAnimationFrame(frame); };
   }, [scroller]);

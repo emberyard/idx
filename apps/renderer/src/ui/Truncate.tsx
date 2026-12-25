@@ -91,7 +91,7 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
     const check = () => setOver(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
     check();
     return watchResize(el, check);
-  }, [text, className, lines]);
+  }, [text, className, lines, Boolean(end)]); // words leaving the box can end a cut
   const tipText = full && full !== text ? full : over ? text : undefined;
   // ticket 1191 (review of PR 1378): words the line does not show stay its accessible description (the old `title` gave that);
   // the tooltip then adds no aria-describedby, so a screen reader reads them once.

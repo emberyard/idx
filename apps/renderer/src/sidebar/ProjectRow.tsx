@@ -21,7 +21,7 @@ import { usePrefs } from '../theme/prefs';
 import { ModeBadge, projectMarkKind, RowMark, rowWhenLine, useTitleLines } from './marks';
 import { glyphFor } from './status';
 import { ROW_EMPTY, ROW_NESTED, ROW_SHELF } from './geometry';
-import { RowEnd } from './RowEnd';
+import { ROW_END_WIDTH, RowEnd } from './RowEnd';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
@@ -192,11 +192,17 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           {...(latestAt !== null ? { titleFull: [projectLabel(project), SIDEBAR_FIND.projectChats(summary.chats), rowWhenLine(latestAt, now, '')].join(' \u00b7 ') } : {})}
           // A folded project says one thing at its right: how many wait on you, how many work, else how many chats it holds.
           meta={
-            expanded ? (more > 0 ? <span aria-hidden className="inline-block w-11" /> : undefined) : (
+            // ticket 2030: an open project keeps room for New chat, the menu and "3 more", so they never lie on its name.
+            expanded ? (
+              <span aria-hidden className="inline-flex items-center">
+                <span className={cn('inline-block', ROW_END_WIDTH)} />
+                {more > 0 ? <span className="ms-1 inline-block w-11" /> : null}
+              </span>
+            ) : (
               <RowEnd r2Replaced r1Replaced
                 r2={mark ? <RowMark kind={mark} label={markWords} />
                   : fresh > 0 ? <span data-project-fresh={fresh} className="inline-flex"><StatusGlyph kind={lookOf({ state: 'new_reply', reason: null }).glyph} label={PROJECT_ROLLUP.copy.newReplies(fresh)} title={PROJECT_ROLLUP.copy.newReplies(fresh)} /></span> : null}
-                r1={mark === 'needs' || mark === 'failed' ? <span data-project-summary={mark} className="font-medium text-sidebar-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span>
+                r1={mark === 'needs' || mark === 'failed' ? <span data-project-summary={mark} data-needs-count={mark === 'needs' ? waiting : undefined} className="font-medium text-sidebar-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span>
                   : workingCount > 0 ? <Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working">{workingCount}</span></Tooltip>
                   : summary.chats === 0 ? null : <span data-project-count={summary.chats}>{summary.chats}</span>} />
             )

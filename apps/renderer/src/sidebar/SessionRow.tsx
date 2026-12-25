@@ -20,7 +20,7 @@ import { type KeyboardEvent, type MouseEvent, useContext, useMemo, useRef, useSt
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { Chip, type GlyphKind, type MenuEntry, Reveal, Row, toast, Tooltip } from '../ui';
+import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
@@ -185,6 +185,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   // ticket 2030: the state the row says in words. Only a chat that waits on you (or one with a chat under it that does) is worded.
   const needsWord = rowMark === 'needs' && (attn.state === 'needs_you' || workerDot === 'needs');
+  // How many chats the row's word stands for (the "more below" line adds these): this one, and the ones waiting in a folded list under it.
+  const needsCount = (attn.state === 'needs_you' ? 1 : 0) + (nestFold.open ? 0 : workers.filter((w) => w.status === 'needs').length);
   const pr = usePr(session.id, { ask: false }).pr;
   // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
   const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
@@ -214,8 +216,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const rowFull = slim ? baseFull : [baseFull ?? withoutInnerCutMark(title), place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
   const word = useNeedsWord(needsWord, title);
   const titleLines = useTitleLines();
-  // What joins a row only on hover or an open menu, beside the ⋯ and over the row's end: nothing moves under the pointer.
-  const extras = poppedViewId || session.handoff || (!slim && (turn?.flagged || pr?.state === 'OPEN')) || place;
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
@@ -230,32 +230,30 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           }} />
         ) : undefined}
         trailingOverlay titleLines={titleLines} {...word}
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-row-needs': needsWord ? '' : undefined, 'data-limit-wait': limitWaitAt, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-row-needs': needsWord ? needsCount : undefined, 'data-limit-wait': limitWaitAt, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
         // ticket 2030: the state mark leads the row, in its own 12 px slot; a quiet chat's slot is empty, so every title starts on one edge.
         leading={<span data-mark-slot className="inline-flex size-icon-status items-center justify-center">{rowMark ? <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span> : null}</span>}
         trailing={
-          <span className="flex items-center gap-1.5 rounded-md group-hover/row:bg-sidebar group-focus-within/row:bg-sidebar">
-            {extras ? (
-              <Reveal as="span" shown={menuOpen} className="inline-flex items-center gap-1.5">
-                {place ? <Tooltip bare label={place}><span data-row-place className="max-w-24 truncate text-xs text-sidebar-subtle-foreground">{place}</span></Tooltip> : null}
-                {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
-                {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
-                {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
-                {slim || !turn || !turn.flagged ? null : <span data-row-turn className="flex min-w-0 justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
-                {!slim ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
-              </Reveal>
-            ) : null}
+          <span className="flex items-center rounded-md group-hover/row:bg-sidebar group-focus-within/row:bg-sidebar">
             <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
-                  entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
-                    extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
+              entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
+                extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
           </span>
         }
         className={cn('group w-full', DROP_LINE, FILE_OVER)}
         title={withoutInnerCutMark(title)} titleFull={rowFull}
-        // What stays at the right at rest: an agent other than your usual one, work still running behind the chat, and the pin. Nothing = no room taken.
+        // At the right, at rest: only the marks this chat has (an agent other than your usual one, popped out, in a terminal, your flag, its PR,
+        // work still running behind it, the pin). ticket 2030: they keep their own room, so the menu is all that ever lies over the name.
         meta={
           <span className="inline-flex items-center justify-end [&>*:not(:empty)]:ml-2">
+            {/* The project of a row out of its group is said by the name's hover text. */}
+            {place ? <span data-row-place className="hidden">{place}</span> : null}
             <RowAgentMark session={session} />
+            {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status" /> : null}
+            {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
+            {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status" /> : null}
+            {slim || !turn || !turn.flagged ? null : <span data-row-turn className="inline-flex"><TurnTag info={turn} variant="row" now={now} /></span>}
+            {!slim ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
             {behind && !slim ? <BehindMark sessionId={session.id} /> : null}
             {session.pinned ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : null}
           </span>

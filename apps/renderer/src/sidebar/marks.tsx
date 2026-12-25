@@ -203,25 +203,35 @@ export function useTitleLines(): 2 | 3 {
 
 const NEEDS_WORD = 'sidebar-state align-top text-attn-text';
 /**
- * ticket 2030: a waiting row says "Needs you" after its name. The word runs on in the name's last line; when the name fills every line and the
- * word would be cut away, it takes a line of its own under it. Hand `titleEnd` and `note` to the kit `Row`.
+ * ticket 2030: a waiting row says "Needs you" after its name. The word runs on in the name's last line. When that line has no room for it (it
+ * would be cut away, or the row's menu would sit on it on hover) it takes a line of its own under the name, and leaves the name's box altogether,
+ * so a name that fits is never cut for it. Measured again when the box's width or the name changes. Hand `titleEnd` and `note` to the kit `Row`.
  */
 export function useNeedsWord(on: boolean, title: string): { titleEnd?: ReactNode; note?: ReactNode } {
-  const [el, setEl] = useState<HTMLSpanElement | null>(null);
-  const [cut, setCut] = useState(false);
+  const [word, setWord] = useState<HTMLSpanElement | null>(null);
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState(0);
+  const [noRoom, setNoRoom] = useState('');
+  const key = `${width} ${title}`;
+  const own = noRoom === key;
   useLayoutEffect(() => {
-    const box = el?.parentElement;
-    if (!el || !box) { setCut(false); return; }
-    const check = () => setCut(el.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1);
-    check();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(check);
+    // A word this same commit took out of the name has no line any more: nothing to measure.
+    const line = word?.parentElement;
+    if (!word || !line) return;
+    setBox(line);
+    const at = word.getBoundingClientRect();
+    const menu = word.closest('[data-kit="row"]')?.querySelector('[data-slot="more"]')?.getBoundingClientRect();
+    const covered = menu !== undefined && at.right > menu.left && at.left < menu.right && at.top + at.height / 2 < menu.bottom;
+    if (covered || at.bottom > line.getBoundingClientRect().bottom + 1) setNoRoom(key);
+  }, [word, key]);
+  useLayoutEffect(() => {
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setWidth(box.clientWidth));
     ro.observe(box);
     return () => ro.disconnect();
-  }, [el, title]);
+  }, [box]);
   if (!on) return {};
-  return {
-    titleEnd: <span ref={setEl} {...(cut ? { 'aria-hidden': true } : { 'data-needs-word': '' })} className={cn('ml-1', NEEDS_WORD, cut && 'invisible')}>{WORDS.state.needs}</span>,
-    ...(cut ? { note: <span data-needs-word="" className={NEEDS_WORD}>{WORDS.state.needs}</span> } : {}),
-  };
+  return own
+    ? { note: <span data-needs-word="" className={NEEDS_WORD}>{WORDS.state.needs}</span> }
+    : { titleEnd: <span ref={setWord} data-needs-word="" className={cn('ml-1', NEEDS_WORD)}>{WORDS.state.needs}</span> };
 }
