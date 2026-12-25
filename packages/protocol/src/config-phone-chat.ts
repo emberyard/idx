@@ -67,6 +67,7 @@ export const PHONE_CHAT = {
     seeChange: 'See change',
     /** Under the modes in "This chat". */
     bypassNote: 'Run without asking needs one confirm tap here.',
+    editedFiles: (n: number): string => `edited ${n} ${n === 1 ? 'file' : 'files'}`,
     worked: (seconds: number): string => `Worked ${seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`}`,
     /** Steps with no word of their own. */
     otherSteps: (n: number): string => `Did ${plural(n, 'step')}`,

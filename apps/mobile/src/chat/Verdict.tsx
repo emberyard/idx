@@ -14,19 +14,22 @@ import { usePr } from '../ship';
 import { Chevron, Icon, Press, RailBlock, T, TextButton } from '../kit';
 import { focusBox } from './boxFocus';
 import { PrRow } from './ShipCard';
-import { ReviewActions, useReviewing } from './WalkBar';
+import { ReviewActions, useReviewRest, useReviewing } from './WalkBar';
 
 const V = PHONE_WORK.copy.verdict;
 const C = CALM_SCREEN.copy;
 
 /**
  * ticket 1904, 2038: did it work? One block at the end of the last reply: which checks ran and how each ended (a failed one can be asked to be fixed),
- * what changed, the pull request, then Mark reviewed, or the walk while there are more to judge. All read from the Mac's stored rows by rules, never a
+ * what changed, the pull request, then Mark reviewed on the last one. All read from the Mac's stored rows by rules, never a
  * model. What the agent said itself stands in the answer above and is not repeated. A row with nothing to say is not drawn.
  */
 export const Verdict = memo(function Verdict({ id, conn, result, boxless = false }: { id: string; conn: Connection; result: ChatResult | null; /** No message box now: nothing can be written into it. */ boxless?: boolean | undefined }) {
   const { c } = useTheme();
-  const reviewing = useReviewing(id);
+  // With more to judge, the walk's row stands on the message box (`WalkBar`); the last one is a quiet button here.
+  const judging = useReviewing(id);
+  const rest = useReviewRest(id);
+  const reviewing = judging && rest === 0;
   const { pr, checks: prChecks } = usePr(id);
   const ship = pr ? phoneShip(pr, prChecks) : null;
   const checks = result?.detail?.checks ?? [];
@@ -60,7 +63,7 @@ export const Verdict = memo(function Verdict({ id, conn, result, boxless = false
             </View>
           ) : null}
           {files ? (
-            <Press label={`${V.files}, ${files.head}, +${files.add} \u2212${files.del}`} onPress={() => { if (summaryId) go({ name: 'changes', id, summaryId }); }} disabled={!summaryId} testID="verdict-files" hitSlop={0} style={[st.door, { backgroundColor: c.fill }]}>
+            <Press label={`${V.files}, ${files.head}, +${files.add} \u2212${files.del}`} onPress={() => { if (summaryId) go({ name: 'changes', id, summaryId }); }} disabled={!summaryId} testID="verdict-files" hitSlop={0} style={[st.door, lines ? null : st.doorFirst, { backgroundColor: c.fill }]}>
               <T style={[TYPE.secondary, s.grow, { color: c.foreground }]}>
                 {files.head}<T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]}>{`  +${files.add}`}</T><T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{` \u2212${files.del}`}</T>
               </T>
@@ -79,5 +82,7 @@ const st = StyleSheet.create({
   block: { gap: PHONE_GRID.gap },
   check: { minHeight: SPACE.xxl, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: PHONE_GRID.gap },
   said: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
+  /** With no check line above it, the files row keeps its own touch target clear of the work line's. */
+  doorFirst: { marginTop: SPACE.md },
   door: { minHeight: PHONE_GRID.buttonTall, marginTop: SPACE.xs, borderRadius: RADIUS.control, flexDirection: 'row', alignItems: 'center', gap: PHONE_GRID.gap, paddingHorizontal: SPACE.md, minWidth: HIT },
 });

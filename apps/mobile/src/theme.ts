@@ -72,7 +72,7 @@ export const SURFACE_L: Readonly<Record<ThemeName, { desk: number; card: number;
   // IDX-1113: the desktop's dark tokens themselves (read from @idx/tokens, never retyped), so the phone's dark moves with the desktop: page = background,
   // grouped lists and request cards = card, composer, sheets and menus = popover, your bubble = message, the code well = well.
   dark: { desk: tokenL('dark', 'background'), card: tokenL('dark', 'card'), lift: tokenL('dark', 'popover'), menu: tokenL('dark', 'popover'), bubble: tokenL('dark', 'message'), well: tokenL('dark', 'well') },
-  light: { desk: 0.97, card: 1, lift: 1, menu: 1, bubble: 1, well: 0.925 },
+  light: { desk: 0.97, card: 1, lift: 1, menu: 1, bubble: tokenL('light', 'message'), well: 0.925 },
 };
 /** Edge light: dark uses white at 4.5% (top highlight) and 3.5% (rim); light uses a faint dark rim and a bright top edge. */
 const EDGE = {

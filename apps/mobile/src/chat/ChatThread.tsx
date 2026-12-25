@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { chatRows, has, mainRows, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem, type SendDelivery } from '@idx/phone-core';
+import { chatRows, has, mainRows, phoneCard, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem, type SendDelivery } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -13,7 +13,7 @@ import { useApp } from '../store';
 import { HIT, MAX_SCALE, reduceMotionNow, SPACE, TYPE, useTheme } from '../theme';
 import { reportMeasure } from '../truncation';
 import { EmptyState, Loader, Skeleton, T, TextButton } from '../kit';
-import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
+import { echoesStopError, INTERRUPT, WORDS } from '@idx/protocol/config';
 import { failReason, s, useKeyboardRef, useKeyboardUp } from '../ui';
 import { Approval } from './Approval';
 import { useBoxFocus } from './boxFocus';
@@ -40,6 +40,10 @@ const LIST_WINDOW = 7;
 type Drawn = ChatRow | { key: 'verdict'; kind: 'verdict' };
 const VERDICT: Drawn = { key: 'verdict', kind: 'verdict' };
 
+/** A result that overflows by less than this (about the arrow's own strip) stands at its end: the arrow would take more room than it saves. */
+const END_SLACK = HIT + SPACE.sm;
+/** A raw error that only says the agent's process ended. */
+const PROCESS_GONE = /\bprocess (exited|stopped|terminated|was killed)( unexpectedly)?( with code \d+)?\.?$/i;
 /** Room under the last row. */
 const PAD_END = SPACE.xs;
 /** The most of the screen's height the request's words and command take above the box before they scroll; the answers stay below. */
@@ -179,10 +183,11 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   }, [result, messages, askKey]);
   const drawn = useMemo((): readonly Drawn[] => {
     if (!still) return said;
-    const end = said.at(-1);
-    return [...(end?.kind === 'summary' ? said.slice(0, -1) : said), VERDICT];
-  }, [said, still]);
+    return [...oneWorkLine(said, verdict !== null && phoneCard(verdict) !== null, failed), VERDICT];
+  }, [said, still, verdict, failed]);
   const atAsk = asResult && askAt >= 0 && still;
+  const stillNow = useRef(still);
+  stillNow.current = still;
   const data = useMemo(() => (whole ? drawn : atAsk ? drawn.slice(askAt) : drawn.slice(-C.openRows)), [drawn, whole, atAsk, askAt]);
 
   // IDX-1343: the list's own scrollToEnd uses a cached content length, which misses a footer that grew after it was counted. The native scroll view
@@ -213,13 +218,16 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const ready = resultRead && load.state !== 'cached' && load.state !== 'loading';
   const opening = useRef({ atAsk, ready, rows: 0 });
   opening.current = { atAsk, ready, rows: data.length };
+  const wholeNow = useRef(whole);
+  wholeNow.current = whole;
   /** A result that fitted the screen, so it stands at its end. The bar, a card or a late row may still take that room: then his request comes first after all. */
   const fitted = useRef(false);
   const askIndex = useRef(0);
   askIndex.current = whole ? askAt : 0;
   const askFirst = useCallback((): boolean => {
     const b = box.current;
-    if (!fitted.current || dragged.current || !opening.current.atAsk || b.contentH <= b.viewH || askIndex.current < 0) return false;
+    // Only while the content is this turn alone: once the older rows are in, its height says nothing about the turn, and the thread stays at its end.
+    if (!fitted.current || wholeNow.current || dragged.current || !opening.current.atAsk || b.contentH - b.viewH <= END_SLACK || askIndex.current < 0) return false;
     fitted.current = false;
     stick.current = false;
     setAway(true);
@@ -230,8 +238,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     landing.current = true;
     const b = box.current;
     if (!stick.current) {
-      // An answer that fits the screen with his request stands at its end like any chat; a longer one starts at the request, and the arrow leads to its end.
-      if (!opening.current.atAsk || (opening.current.rows <= C.openRows && b.contentH <= b.viewH)) { fitted.current = opening.current.atAsk; stick.current = true; follow(); }
+      // An answer that (all but) fits the screen with his request stands at its end like any chat; a longer one starts at the request, and the arrow leads to its end.
+      if (!opening.current.atAsk || keyboardNow.current || (opening.current.rows <= C.openRows && b.contentH - b.viewH <= END_SLACK)) { fitted.current = opening.current.atAsk; stick.current = true; follow(); }
       // Not at the top of the chat, whatever the list says before its first scroll: older messages are not asked for yet.
       // The list may have moved itself while the card came in above the answer, so it is put at the request.
       else { list.current?.scrollToOffset({ offset: 0, animated: false }); setAway(true); b.y = b.viewH + 1; }
@@ -380,13 +388,13 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     const h = e.nativeEvent.layout.height;
     if (box.current.viewH === h) return;
     box.current.viewH = h;
+    // The keyboard over a finished reply: its end stands above the box, unless he has scrolled somewhere himself.
+    if (keyboardNow.current && !dragged.current && stillNow.current) { stick.current = true; setAway(false); }
     if (keyboardNow.current || !askFirst()) follow();
   }, [follow, askFirst]);
   // Older rows join above the request he looks at. The list keeps his place itself, but now and then it first draws the new rows without the old ones and
   // stands at the start of the chat (measured: about 1 in 5). What is under the request is `tail` high, so its place is known: it is put back there.
   const joined = useRef<{ tail: number; ours: number } | null>(null);
-  const wholeNow = useRef(whole);
-  wholeNow.current = whole;
   const shownY = useRef(0);
   useEffect(() => {
     if (!whole) return undefined;
@@ -516,7 +524,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
       {above.map(bubble)}
       <QueuedRows items={waiting} kind={kind} off={off} onNow={working ? sendNow : undefined} onEdit={boxless ? undefined : edit} onRemove={remove} />
       {below.map(bubble)}
-      {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
+      {failed && mine.length === 0 ? <RunFailed why={PROCESS_GONE.test(failedWith ?? stopRaw) ? WORDS.held.processStopped : failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
     </View>
   );
 
@@ -567,6 +575,24 @@ function AskFoot({ p, sessionId, conn, more }: { p: Permission; sessionId: strin
 }
 
 const keyOf = (r: Drawn): string => r.key;
+/**
+ * ticket 2038: the last reply has one work line, and it starts with the time ("Worked 1m"; the steps are behind the tap). The files are said by the block
+ * under the reply; the line counts them only when the run failed or the block has none, and then the opened line also leads to the changes.
+ */
+function oneWorkLine(said: readonly ChatRow[], filesBelow: boolean, failed: boolean): readonly ChatRow[] {
+  const end = said.at(-1);
+  if (end?.kind !== 'summary') return said;
+  if (end.worked === undefined) return filesBelow ? said.slice(0, -1) : said;
+  const W = PHONE_CHAT.copy;
+  const text = [W.worked(end.worked), (failed || !filesBelow) && end.files > 0 ? W.editedFiles(end.files) : null].filter(Boolean).join(' \u00b7 ');
+  const rows = said.slice(0, -1);
+  const from = rows.findLastIndex((r) => r.kind === 'user');
+  const at = rows.findIndex((r, i) => i > from && r.kind === 'steps');
+  const steps = rows[at];
+  if (steps?.kind !== 'steps') return [...rows, { ...end, text }];
+  const bad = steps.cards.filter((x) => x.state === 'failed').length;
+  return rows.with(at, { ...steps, label: bad > 0 ? `${text} \u00b7 ${W.failedSteps(bad)}` : text, ...(!filesBelow && end.diffOf ? { diffOf: end.diffOf } : {}) });
+}
 /** An agent's raw error, written as if it were its answer: "API Error: 500 {...}". */
 const RAW_ERROR = /^API Error: \d{3}\b/;
 const plained = new WeakMap<ChatRow, ChatRow>();

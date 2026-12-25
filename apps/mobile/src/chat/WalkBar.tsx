@@ -9,7 +9,7 @@ import { Button, Chevron, Loader, Press, Rail, Sheet, T, TextButton } from '../k
 import { reviewNext, useReview } from '../review';
 import { useApp } from '../store';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { PHONE_GRID } from '@idx/tokens';
+import { PHONE_GRID, STATE_MARK } from '@idx/tokens';
 import { useDraft } from '../drafts';
 import { s } from '../ui';
 import { workingParts } from './ChatRows';
@@ -27,13 +27,16 @@ export interface WalkBarProps {
 }
 
 /**
- * ticket 1904: the one line above the message box, only while it works: its step, its time and Stop, also while he types or reads further up.
- * A finished result is judged in the block at the end of the reply (`ReviewActions`, ticket 2024). Other chats that wait are never said here.
+ * ticket 1904, 2038: the one line above the message box, also while he types or reads further up: while it works, its step, time and Stop; on a finished
+ * result with more to judge, the walk. The last result is marked in the block at the end of the reply. Other chats that wait are never said here.
  */
 export function WalkBar(p: WalkBarProps) {
   const held = useReview((x) => x.held?.sessionId === p.id);
-  if (p.first || !p.working) return null; // the request itself stands on the message box
-  return <Works {...p} held={held} />;
+  const reviewing = useReviewing(p.id);
+  const rest = useReviewRest(p.id);
+  if (p.first) return null; // the request itself stands on the message box
+  if (p.working) return <Works {...p} held={held} />;
+  return reviewing && rest > 0 ? <ReviewActions id={p.id} conn={p.conn} /> : null;
 }
 
 /** It keeps its own clock, so nothing else is drawn each second. A tap opens this turn's steps. */
@@ -55,8 +58,9 @@ function Works({ id, conn, stopping, onStop, messages, cards, held }: WalkBarPro
   const under = stopping ? '' : [said.age, helpers > 0 ? WORDS.work.helpers(helpers, 0) : null].filter(Boolean).join(' \u00b7 ');
   return (
     <View style={st.bar} testID="bar-working">
+      <Rail role={STATE_MARK.working.rail} x={PHONE_GRID.edge} inset={SPACE.xs / 2} />
       <Press label={under ? `${step}, ${under}` : step} hint={cards.length > 0 ? W.steps : undefined} disabled={cards.length === 0} onPress={() => setOpen(true)} testID="live-line" hitSlop={0} style={st.step}>
-        <Loader size="tiny" testID="live-line-spinner" />
+        <Loader size="tiny" color={c['ink-2']} testID="live-line-spinner" />
         <View style={st.words}>
           <T style={[TYPE.secondary, { color: c.foreground }]} numberOfLines={lines} ellipsizeMode={lines === 1 ? 'middle' : 'tail'} cutOk testID="live-step">{step}</T>
           {under ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} numberOfLines={lines} testID="live-age">{under}</T> : null}
@@ -128,8 +132,8 @@ const st = StyleSheet.create({
   words: { flexShrink: 1 },
   stop: { borderRadius: RADIUS.button, paddingHorizontal: PHONE_GRID.edge },
   square: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.xs / 2 },
-  /** At the page edge, under the block; at the largest text the count takes a line of its own above the two buttons. */
-  judge: { marginLeft: PHONE_GRID.edge - PHONE_GRID.text, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: PHONE_GRID.gap, borderRadius: PHONE_GRID.card, overflow: 'hidden', padding: SPACE.sm - SPACE.xs / 2, paddingLeft: PHONE_GRID.text - PHONE_GRID.edge },
+  /** A card on the message box; at the largest text the count takes a line of its own above the two buttons. */
+  judge: { marginHorizontal: PHONE_GRID.edge, marginTop: SPACE.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: PHONE_GRID.gap, borderRadius: PHONE_GRID.card, overflow: 'hidden', padding: SPACE.sm - SPACE.xs / 2, paddingLeft: PHONE_GRID.text - PHONE_GRID.edge },
   at: { flexGrow: 1 },
   keep: { flexShrink: 0 },
   dim: { opacity: 0.38 },

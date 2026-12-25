@@ -2,6 +2,7 @@ import { memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode 
 import { Image, Share, StyleSheet, View } from 'react-native';
 import { chatLimitView, clockDay, commentRef, rpcReason, stepTitleNow, type ChatRow, type OutgoingMessage, type SendDelivery, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
+import { limitClock, limitClockText } from '@idx/protocol/limit-view';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -22,6 +23,8 @@ const C = PHONE_CHAT_V2.copy;
 /** Where the rail of a work line starts and ends inside its 44 pt. */
 const RAIL_WORK = SPACE.sm + SPACE.xs / 2;
 const W = PHONE_CHAT.copy;
+/** A call to the Mac that ran out of time (`<method> timed out`, the wire's own words). */
+const NO_ANSWER = /^[\w.]+ timed out$/;
 
 /** How long a running turn has gone, the same shape as the phone web line: 42s, 4m 07s, 16m, 1h 05m. */
 export function elapsed(ms: number): string {
@@ -53,6 +56,12 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
 }
 
 type UserItem = Extract<ThreadItem, { kind: 'user' }>;
+/** When a held message goes: the time, with its day when that is not today. */
+function sendsWhen(at: number, now = Date.now()): string {
+  const time = limitWhenLabel(at);
+  return new Date(at).toDateString() === new Date(now).toDateString() ? time : limitClockText(at, now).replace(limitClock(at), time);
+}
+
 /** What can be done with a paused message. */
 export interface PausedActions { resume: (keys: readonly string[]) => void; edit?: ((item: UserItem) => void) | undefined; remove: (key: string) => void }
 
@@ -79,12 +88,25 @@ function RowBody({ row }: { row: ChatRow }) {
 function AgentRow({ row }: { row: Exclude<ChatRow, { kind: 'user' }> }) {
   const { c } = useTheme();
   if (row.kind === 'prose') return <AnswerText text={row.text} answer={row.answer} live={row.live} />;
-  if (row.kind === 'steps') return <RailBlock inset={RAIL_WORK}><WorkLine testID="tool-fold" label={row.label}>{row.cards.map((card) => <ToolCard key={card.id} card={card} />)}</WorkLine></RailBlock>;
+  if (row.kind === 'steps') return <StepsLine row={row} />;
   if (row.kind === 'failed') return <ToolCard card={row.card} />;
   if (row.kind === 'picture') return <ThreadPicture messageId={row.messageId} index={row.index} name={row.name} />;
   if (row.kind === 'summary') return <TurnSummary text={row.text} diffOf={row.diffOf} />;
   if (row.tone === 'muted') return <QuietNote text={row.text} />;
   return <T style={[TYPE.secondary, { color: row.tone === 'error' ? c['danger-text'] : c['attn-text'] }]}>{row.text}</T>;
+}
+
+function StepsLine({ row }: { row: Extract<ChatRow, { kind: 'steps' }> }) {
+  const open = useContext(ReadingCtx)?.turnChanges;
+  const diffOf = row.diffOf;
+  return (
+    <RailBlock inset={RAIL_WORK}>
+      <WorkLine testID="tool-fold" label={row.label}>
+        {row.cards.map((card) => <ToolCard key={card.id} card={card} />)}
+        {diffOf && open ? <TextButton inline label={PHONE_CHAT.copy.seeChange} onPress={() => open(diffOf)} testID="turn-changes" /> : null}
+      </WorkLine>
+    </RailBlock>
+  );
 }
 
 /** How long a turn took and what it changed. A tap opens those changes, for any turn the Mac kept them for. */
@@ -172,7 +194,8 @@ export function PausedCard({ sessionId, items, messages, on, off, pictures }: { 
   const about = (x: UserItem): string => {
     const at = x.paused?.resumeAt;
     const ts = messages.find((m) => m.id === x.key)?.ts;
-    return [alike ? null : notSentWords(x.paused?.reason ?? '') ?? (at !== undefined ? P.sendsAt(limitWhenLabel(at)) : P.label),
+    // The title already says "Paused" where the reasons differ: a message with no words of its own adds none.
+    return [alike ? null : notSentWords(x.paused?.reason ?? '') ?? (at !== undefined ? P.sendsAt(sendsWhen(at)) : null),
       ts !== undefined && Date.now() - ts >= P.askMs ? clockDay(ts) : null].filter(Boolean).join(' \u00b7 ');
   };
   const keys = items.map((x) => x.key);
@@ -182,7 +205,7 @@ export function PausedCard({ sessionId, items, messages, on, off, pictures }: { 
   const resumable = items.some((x) => !stuck(x));
   return (
     <View style={st.turn}>
-      <Held role={CARD_RAIL.waits} testID="paused-card" title={title} sub={alike && resumeAt !== undefined ? WORDS.held.sendsBySelf(limitWhenLabel(resumeAt)) : undefined}>
+      <Held role={CARD_RAIL.waits} testID="paused-card" title={title} sub={alike && resumeAt !== undefined ? WORDS.held.sendsBySelf(sendsWhen(resumeAt)) : undefined}>
         {items.map((item) => {
           const menu: MenuItem[] = [
             ...(stuck(item) ? [] : [{ id: `paused-resume-${item.key}`, title: P.resume, disabled: off, onPress: () => on.resume([item.key]) }]),
@@ -268,7 +291,7 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
     return (
       <View style={st.turn} testID="outgoing">
         <Held role={CARD_RAIL.unsent} testID="outgoing-failed" alert title={W.notSent} sub={undefined}>
-          {m.error ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="outgoing-reason">{rpcReason(m.error).text}</T> : null}
+          {m.error ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="outgoing-reason">{NO_ANSWER.test(m.error) ? WORDS.held.macSilent : rpcReason(m.error).text}</T> : null}
           {pictured}
           {m.text ? <View testID="msg-user"><Prose text={m.text} color={c.foreground} /></View> : null}
           <View style={st.buttons}>

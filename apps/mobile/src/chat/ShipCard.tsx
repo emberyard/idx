@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { useApp } from '../store';
 import { loadPr, markFixSent, usePrs } from '../ship';
@@ -124,6 +125,8 @@ export function SendFailure({ id, conn, disabled, wide }: { id: string; conn: Co
   // IDX-1354: as on the Mac, the first and second send are one press. Only when the Mac refuses a further send (the loop guard) does the sheet open,
   // with the report and the count, to ask; a send that fails for another reason opens it too, with the error and Send again.
   const [quick, setQuick] = useState(false);
+  const kind = useApp((x) => x.sessions[id]?.kind);
+  const agent = kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[kind] : undefined;
   const sendNow = async () => {
     if (quick) return;
     setQuick(true);
@@ -143,8 +146,8 @@ export function SendFailure({ id, conn, disabled, wide }: { id: string; conn: Co
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <Button label={C.card.sendFailure} disabled={disabled || quick} onPress={() => void sendNow()} testID="send-failure" style={wide ? st.sendWide : st.send} />
-      <Sheet visible={step !== 'closed'} onClose={close} title={step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead} testID="send-failure-sheet">
+      <Button label={C.card.sendFailingChecks(agent)} disabled={disabled || quick} onPress={() => void sendNow()} testID="send-failure" style={wide ? st.sendWide : st.send} />
+      <Sheet visible={step !== 'closed'} onClose={close} title={step === 'third' && third !== null ? C.thirdSend(third) : C.card.sendFailingAsk} testID="send-failure-sheet">
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
         <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{SHIP_UI.sendFixWhat}</T>
         {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}
@@ -159,7 +162,7 @@ export function SendFailure({ id, conn, disabled, wide }: { id: string; conn: Co
         {error ? <RpcNote raw={error} testID="send-failure-error" /> : null}
         <ActionRow testID="send-failure-actions" actions={[
           { id: 'cancel', label: C.notNow, testID: 'send-failure-cancel', onPress: close },
-          { id: 'go', label: C.card.sendFailure, testID: 'send-failure-go', primary: true, variant: 'primary', disabled: step === 'loading' || step === 'sending' || report === null, onPress: () => void send(step === 'third') },
+          { id: 'go', label: C.card.sendFailingGo, testID: 'send-failure-go', primary: true, variant: 'primary', disabled: step === 'loading' || step === 'sending' || report === null, onPress: () => void send(step === 'third') },
         ]} />
       </Sheet>
     </>

@@ -194,12 +194,12 @@ export type ChatRow =
   | { key: string; kind: 'user'; item: Extract<ThreadItem, { kind: 'user' }> }
   /** `live`: still being written. `answer`: the whole message this text is part of, for Copy answer. */
   | { key: string; kind: 'prose'; text: string; answer: string; live: boolean; lead: boolean }
-  | { key: string; kind: 'steps'; cards: readonly ToolCardData[]; label: string; lead: boolean }
+  | { key: string; kind: 'steps'; cards: readonly ToolCardData[]; label: string; /** Set where this line also carries the turn's summary and nothing below opens its changes. */ diffOf?: string; lead: boolean }
   /** The last thing the agent did failed: said in the thread. A failed step it went on from is inside its steps line. */
   | { key: string; kind: 'failed'; card: ToolCardData; lead: boolean }
   | { key: string; kind: 'note'; text: string; tone: 'muted' | 'warning' | 'error'; lead: boolean }
   | { key: string; kind: 'picture'; messageId: string; index: number; name: string; lead: boolean }
-  | { key: string; kind: 'summary'; text: string; files: number; /** What `session.diff` opens for this turn; absent = no changes kept. */ diffOf?: string; lead: boolean };
+  | { key: string; kind: 'summary'; text: string; /** Seconds the turn took; absent = not reported. */ worked?: number; files: number; /** What `session.diff` opens for this turn; absent = no changes kept. */ diffOf?: string; lead: boolean };
 
 export interface ChatRows {
   rows: ChatRow[];
@@ -281,7 +281,7 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
     work = null;
     if (worked !== null || files > 0) {
       const text = [worked !== null ? PHONE_CHAT.copy.worked(worked) : null, files > 0 ? C.copy.filesChanged(files) : null].filter(Boolean).join(' \u00b7 ');
-      push({ key: `sum:${sumKey}`, kind: 'summary', text, files, ...(diffOf ? { diffOf } : {}), lead });
+      push({ key: `sum:${sumKey}`, kind: 'summary', text, ...(worked !== null ? { worked } : {}), files, ...(diffOf ? { diffOf } : {}), lead });
     }
     worked = null; files = 0; sumKey = ''; diffOf = undefined;
   };
