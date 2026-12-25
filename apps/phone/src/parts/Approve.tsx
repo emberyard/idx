@@ -286,7 +286,7 @@ export function AnsweredNotice({ sessionId, requestId }: { sessionId: string; re
  * Review instead of Allow, which opens "Read this before you allow it" with a one-tap Allow (in the Inbox, Review opens the chat).
  * Deny and Always allow are one tap (IDX-1343, the Mac's rule).
  */
-export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null, primaryOnly = false }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null; /** IDX-1592: a compact Inbox row shows the one primary button (Allow, or Review for high risk); Deny stays in the full card. */ primaryOnly?: boolean }) {
+export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null, primaryOnly = false, drawn = true }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null; /** IDX-1592: a compact Inbox row shows the one primary button (Allow, or Review for high risk); Deny stays in the full card. */ primaryOnly?: boolean; /** Ticket 2012: false where these buttons stand without the command (the strip above the keyboard). Allow is then Review, and `onReview` shows the full card. */ drawn?: boolean }) {
   void onLater;
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
@@ -326,7 +326,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
   };
   // IDX-1343: the whole command is on the chat card when its well does not fold it. A compact Inbox row does not draw the command, the full Inbox card
   // cuts a long one; there only Low is allowed from the card (with its Undo), as before.
-  const seen = variant === 'chat' ? command.length <= FOLD_CHARS : !primaryOnly && !commandClippedOnCard(command);
+  const seen = variant === 'chat' ? drawn && command.length <= FOLD_CHARS : !primaryOnly && !commandClippedOnCard(command);
   const whole = seen && (variant === 'chat' || risk === 'low');
   const step = allowStep(risk, whole);
   const request = (decision: PermissionDecision) => {
@@ -336,7 +336,8 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
     if (step === 'undo') { pressPendingAllow(p.id, sessionId, title); return; }
     if (step === 'send') { void answer('allow'); return; }
     // Review: the whole request first. A high-risk one, or one this Inbox card does not show whole, is read in its chat.
-    if (variant === 'inbox' && (high || !seen)) onReview?.();
+    // The strip above the keyboard hands over to the full card too: a sheet of its own would close with the keys.
+    if (!drawn || (variant === 'inbox' && (high || !seen))) onReview?.();
     else setSheet({ kind: high ? 'high' : 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
@@ -371,7 +372,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
           {variant === 'chat' && step !== 'review' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide className="always-allow" data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
-          {missed || elsewhere || armed || primaryOnly ? null : <Button variant="quiet" wide data-testid="deny-with-note" disabled={busy || !online} onClick={openNote}>{APPROVAL_FLOW.copy.denyNote}</Button>}
+          {missed || elsewhere || armed || primaryOnly || !drawn ? null : <Button variant="quiet" wide data-testid="deny-with-note" disabled={busy || !online} onClick={openNote}>{APPROVAL_FLOW.copy.denyNote}</Button>}
       {note !== null ? (
         <Sheet variant="tall" onClose={() => setNote(null)} aria-labelledby={`deny-note-${p.id}`} data-testid="deny-note-sheet">
           <h2 id={`deny-note-${p.id}`}>{APPROVAL_FLOW.copy.denyNote}</h2>
