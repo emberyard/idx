@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { cpus, loadavg } from 'node:os';
 import { basename } from 'node:path';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
+import { section } from '../health/loop-watch.js';
 import type { Db } from '../db/database.js';
 import { readHead, readLinesFrom } from '../recall/lines.js';
 import { listChatFiles, listSessionFiles, type ChatFile, type RecallHomes } from '../recall/sources.js';
@@ -180,7 +181,7 @@ export class FileScan {
     let project: string | null | undefined = held?.projectId;
     const flush = (): void => {
       if (batch.length === 0) return;
-      rows += this.d.ledger.upsertMany(batch);
+      rows += section('usage file scan: save replies', () => this.d.ledger.upsertMany(batch));
       batch.length = 0;
     };
     const maybeYield = async (): Promise<void> => {
@@ -205,7 +206,7 @@ export class FileScan {
       await maybeYield();
     }, { chunkBytes: W.chunkBytes, maxLineBytes: W.maxLineBytes });
     flush();
-    for (const [chat, ts] of chats) this.d.ledger.dropTurnRows(chat, ts + 60_000);
+    for (const [chat, ts] of chats) section('usage file scan: drop whole-turn rows', () => this.d.ledger.dropTurnRows(chat, ts + 60_000));
     const headSum = sum(await readHead(f.path, Math.min(headLen, read.offset)).catch(() => ''));
     this.d.db.prepare(`INSERT INTO usage_file_cursor (file_key, agent, ino, size, mtime_ms, read_offset, head_sum, lines_too_long, seen_at) VALUES (?,?,?,?,?,?,?,?,?)
       ON CONFLICT(file_key) DO UPDATE SET ino = excluded.ino, size = excluded.size, mtime_ms = excluded.mtime_ms, read_offset = excluded.read_offset, head_sum = excluded.head_sum,
