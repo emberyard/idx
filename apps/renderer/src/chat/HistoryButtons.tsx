@@ -24,5 +24,5 @@ export function HistoryButtons({ className }: { className?: string | undefined }
       </Tooltip>
     );
   };
-  return <span role="group" aria-label="Chat history" className={cn('flex shrink-0 items-center', className)}>{one(-1)}{one(1)}</span>;
+  return <span role="group" aria-label="Chat history" className={cn('flex shrink-0 items-center gap-1', className)}>{one(-1)}{one(1)}</span>;
 }

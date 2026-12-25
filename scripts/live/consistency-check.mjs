@@ -182,7 +182,7 @@ try {
   await sleep(800);
   hostNow.close();
   await C.eval(`window.__idxTest.actions.openChat(${JSON.stringify(ids[0])}, ${JSON.stringify(chatId)})`);
-  await until('chat header', () => C.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 12000).catch(async (e) => {
+  await until('chat header', () => C.eval(`!!document.querySelector('button[aria-label="Chat menu"]')`), 12000).catch(async (e) => {
     throw new Error(`${e.message} :: ${await C.eval(`(() => { const s = window.__idxTest.getState(); return JSON.stringify({ view: s.view, project: s.activeProjectId, session: s.activeSessionByProject[${JSON.stringify(ids[0])}], has: !!s.sessions[${JSON.stringify(chatId)}], pref: document.querySelectorAll('header').length, text: document.body.innerText.slice(0, 120) }); })()`)}`);
   });
   const menuTexts = () => C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
@@ -200,7 +200,7 @@ try {
     await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
     await sleep(300);
     await capped(`header menu ${theme}`, async () => {
-      await C.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+      await C.eval(`document.querySelector('button[aria-label="Chat menu"]').click()`);
       await until('header menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 8000);
       const t = await withMore();
       // ticket 632: the header menu lists only what can work now, so an idle chat has no Stop chat there (the row menu still does).

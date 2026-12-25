@@ -50,7 +50,7 @@ try {
   // The coffee chip left the bar. The same sentence is a row of the visible … menu (the top bar's, or the chat's when the chat owns the row).
   const note = async () => {
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    const opened = await M.eval(`(() => { const b = document.querySelector('[data-testid=topbar-more], button[aria-label="More chat actions"]'); if (!b) return false; b.click(); return true; })()`);
+    const opened = await M.eval(`(() => { const b = document.querySelector('[data-testid=topbar-more], button[aria-label="Chat menu"]'); if (!b) return false; b.click(); return true; })()`);
     if (!opened) return null;
     const row = await until('awake menu', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /Keeping this Mac awake|Keeping the Mac awake/.test((x.innerText || '') + ' ' + (x.title || ''))); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim(), label: ((e.title || '') + ' ' + e.innerText).replace(/\\s+/g, ' ').trim() } : null; })()`), 1500, 50).catch(() => null);
     // The chat menu tucks the row under More.

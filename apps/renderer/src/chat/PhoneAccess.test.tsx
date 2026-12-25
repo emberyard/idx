@@ -14,7 +14,7 @@ const state = (started = true) => ({
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Fix', ...(started ? { providerSessionId: 'prov-1' } : {}) }) },
 });
 const phoneItem = async (user: ReturnType<typeof renderWithIdx>['user']) => {
-  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+  await user.click(screen.getByRole('button', { name: 'Chat menu' }));
   // ticket 632: phone rows are under More ▸.
   return (await openGroup(user, 'More')).getByRole('option', { name: /Allow phone access/ });
 };
@@ -52,7 +52,7 @@ describe('ticket 63: phone access in the chat header', () => {
     const client = createFakeHost({ 'session.phoneState': () => ({ status: 'on', url: 'https://claude.ai/code/abc' }) });
     const { user, store } = renderWithIdx(<SessionHeader />, { client, state: state() });
     await waitFor(() => expect(store.getState().phone.s1?.status).toBe('on'));
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     await user.click((await openGroup(user, 'More')).getByRole('option', { name: /Open on your phone/ }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://claude.ai/code/abc');
   });
@@ -60,19 +60,19 @@ describe('ticket 63: phone access in the chat header', () => {
     const { user, store } = renderWithIdx(<SessionHeader />, { state: state() });
     act(() => store.setState({ phone: { s1: { status: 'error', error: 'not signed in to claude.ai' } as PhoneState } }));
     expect(screen.queryByTestId('phone-chip')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     expect((await openGroup(user, 'More')).getByRole('option', { name: /Allow phone access/ })).toHaveTextContent('Failed: not signed in to claude.ai');
   });
   // ticket 632: the chat menu lists only what can work now; before the first reply there is no phone row.
   it('a chat that has not started: no phone row, and nothing is asked of the host', async () => {
     const { user, client } = renderWithIdx(<SessionHeader />, { state: state(false) });
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     expect((await openGroup(user, 'More')).queryByRole('option', { name: /Allow phone access/ })).toBeNull();
     expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(false);
   });
   it('fallback: "Continue on phone via terminal" hands the chat to a terminal with Remote Control on', async () => {
     const { user, store } = renderWithIdx(<SessionHeader />, { state: state() });
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     await user.click((await openGroup(user, 'More')).getByRole('option', { name: /Continue on phone via terminal/ }));
     const confirm = await screen.findByRole('button', { name: 'Open in terminal' });
     await user.click(confirm);

@@ -116,7 +116,7 @@ try {
   }
 
   // 4. the chat menu (in the terminal view, where the header is; an empty chat has none in the chat view)
-  await W.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await W.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
   await sleep(600);
   // ticket 632: Start this chat over sits under the chat menu's More ▸ group.
   await W.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);

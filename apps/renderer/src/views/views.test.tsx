@@ -126,7 +126,7 @@ describe('the view window (ticket 7)', () => {
     // ticket 58: the title shows once — the bar holds the session row (rename, menu); no second row under it.
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('button', { name: 'Rename chat: Fix login' })).toBeInTheDocument();
-    expect(within(banner).getByRole('button', { name: 'More chat actions' })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: 'Chat menu' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Rename chat/ })).toHaveLength(1);
     expect(screen.getAllByRole('banner')).toHaveLength(1);
     expect(within(banner).getByLabelText('Chat')).toHaveAttribute('data-embedded', 'true');

@@ -47,9 +47,8 @@ describe('sidebar rows are the kit Row', () => {
 });
 
 describe('a narrow window keeps more of a chat title', () => {
-  it('an undragged sidebar under 1100 is the narrow width (224), a dragged one is kept', () => {
-    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1024)).toBe(LAYOUT.sidebar.narrow);
-    expect(LAYOUT.sidebar.narrow).toBeGreaterThan(LAYOUT.sidebar.min);
+  it('an undragged sidebar under 1100 is 256, a dragged one is kept', () => {
+    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1024)).toBe(256);
     expect(sidebarWidthFor(LAYOUT.sidebar.min, 1024)).toBe(LAYOUT.sidebar.min);
   });
   it('the branch chip ends in an ellipsis (its text is a truncating box inside the chip)', async () => {

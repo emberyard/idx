@@ -67,7 +67,7 @@ const listed = (name, id) => async () => (await clickButton(M, `^Expand ${name}$
 const surface = async () => ((await has('[data-testid=chat-terminal]')) ? 'terminal' : (await has('textarea[aria-label=Message]')) ? 'chat' : 'none');
 const segment = (label) => M.eval(`(() => { const want = ${JSON.stringify(label)}; const aliases = want === 'Chat' ? ['Chat', 'Back to chat'] : want === 'Claude CLI' ? ['Claude CLI', 'Terminal', 'Show as Claude'] : [want]; const g = document.querySelector('[role=radiogroup][aria-label="Show this chat as"]'); const b = g && [...g.querySelectorAll('[role=radio]')].find((r) => aliases.includes(r.innerText.trim())); if (b) { b.click(); return true; } const btn = [...document.querySelectorAll('button')].find((e) => aliases.includes((e.getAttribute('aria-label') || '').trim())); if (btn) { btn.click(); return true; } return false; })()`);
 const openMenuText = async () => {
-  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
   await sleep(500);
   const t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.innerText.replace(/\\s+/g, ' ') : ''; })()`);
   return t;
@@ -154,7 +154,7 @@ try {
   await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
   // IDX-733: wait on the reply itself. The token line (answer-usage, whose model name "Fake Large" used to satisfy /Fake/) is hidden under Simpler IDX (ticket 737, On by default).
   await until('reply', () => M.eval(`/fake reply to: hello\\b/.test(document.body.innerText)`), 20000);
-  await until('header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10000);
+  await until('header', () => M.eval(`!!document.querySelector('button[aria-label="Chat menu"]')`), 10000);
   let t = await openMenuText();
   await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
   t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
@@ -182,7 +182,7 @@ try {
   check('⌥⌘. shows the started chat as its terminal (asks once first)', byKey === true);
   let toTerm = byKey === true || await segment('Claude CLI');
   if (!toTerm) {
-    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
     await sleep(300);
     await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions'))?.click()`);
     await sleep(300);

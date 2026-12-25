@@ -171,7 +171,7 @@ try {
   // IDX-1259 (#1152): the header's terminal switch shows ONLY while the chat is shown as its terminal. From the chat the way in is
   // ⋯ ▸ Show terminal (key ⌥⌘., chat.showTerminal); Back to chat is ⌘⇧. (chat.back).
   const showTerminalItem = async () => {
-    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
+    await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`); await sleep(300);
     // Show terminal is a top row of the chat menu now (the menu keeps its few verbs on top, the rest under More): look there first, then under More.
     const find = `(() => { const r = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`;
     let item = await M.eval(find);
@@ -180,7 +180,7 @@ try {
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     return item;
   };
-  await until('the Cursor chat is in front', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') && !!document.querySelector('[data-picker=model]')`), 15_000);
+  await until('the Cursor chat is in front', () => M.eval(`!!document.querySelector('button[aria-label="Chat menu"]') && !!document.querySelector('[data-picker=model]')`), 15_000);
   const tg = await showTerminalItem();
   const headerSwitchOnChat = (await surface('Show as Cursor')) || (await surface('Cursor CLI')) || (await surface('Back to chat'));
   check('Terminal switch: from the chat, ⋯ ▸ Show terminal is offered (header switch only while shown as the terminal)', !!tg && !tg.disabled && !headerSwitchOnChat, { tg, headerSwitchOnChat });

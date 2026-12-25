@@ -40,8 +40,8 @@ async function ui() {
 // IDX-1502: the chat menu (⋯ > More > What IDX knows) opens the record in Details, also in a plain chat with nothing opened there.
 async function chatMenuMemory(C) {
   const rowNamed = (re) => `[...document.querySelectorAll('[role^=menuitem]')].find((m) => ${re}.test(m.innerText.trim()))`;
-  await until('chat menu button', () => C.eval(`!!document.querySelector('[aria-label="More chat actions"]')`), 15000);
-  await C.eval(`document.querySelector('[aria-label="More chat actions"]').click()`);
+  await until('chat menu button', () => C.eval(`!!document.querySelector('[aria-label="Chat menu"]')`), 15000);
+  await C.eval(`document.querySelector('[aria-label="Chat menu"]').click()`);
   await until('chat menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 8000);
   const want = new RegExp('^' + CHAT_MEMORY.copy.open).toString();
   await until('memory row', () => C.eval(`(() => { let row = ${rowNamed(want)}; if (!row) ${rowNamed('/^More\\b/')}?.click(); row = ${rowNamed(want)}; if (!row) return false; row.click(); return true; })()`), 8000)

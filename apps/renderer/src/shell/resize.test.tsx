@@ -15,7 +15,7 @@ import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { AppShell } from './AppShell';
-import { clamp, DEFAULT_SIZES, paneAreaBounds } from './layout';
+import { clamp, DEFAULT_SIZES, paneAreaBounds, sidebarWidthFor } from './layout';
 
 beforeEach(() => { usePaneStore.setState({ sizes: {}, byChat: {} }); });
 
@@ -40,9 +40,10 @@ describe('resizable shell', () => {
     mockMatchMedia(() => true);
     const { store } = renderWithIdx(shell(), { state: ready });
     const h = screen.getByRole('separator', { name: 'Resize sidebar' });
-    expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: `${DEFAULT_SIZES.sidebar}px` });
+    const shown = sidebarWidthFor(DEFAULT_SIZES.sidebar, 1600);
+    expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: `${shown}px` });
     const before = vi.mocked(pm().persistWindow).mock.calls.length;
-    fireEvent.pointerDown(h, { clientX: DEFAULT_SIZES.sidebar, pointerId: 1, button: 0 });
+    fireEvent.pointerDown(h, { clientX: shown, pointerId: 1, button: 0 });
     fireEvent.pointerMove(h, { clientX: 230, pointerId: 1 });
     fireEvent.pointerMove(h, { clientX: 216, pointerId: 1 });
     expect(store.getState().sizes.sidebar).toBe(216);
@@ -62,15 +63,17 @@ describe('resizable shell', () => {
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' } } });
     const h = screen.getByRole('separator', { name: 'Resize panel' });
     drag(h, 'x', 1000, 900);
-    const bounds = paneAreaBounds(1600, LAYOUT.sidebar.default);
-    const start = clamp((1600 - LAYOUT.sidebar.default) * PANES.areaShare, bounds); // undragged: a share of the room beside the sidebar
+    const side = sidebarWidthFor(DEFAULT_SIZES.sidebar, 1600);
+    const bounds = paneAreaBounds(1600, side);
+    // undragged: a share of the room beside the sidebar, never so wide the chat's text column drops under its width
+    const start = clamp(Math.min((1600 - side) * PANES.areaShare, 1600 - side - LAYOUT.rightPanel.chatText - LAYOUT.rightPanel.chatTextInset), bounds);
     expect(store.getState().sizes.panel).toBe(start + 100);
     // Remembered for this chat too (its draft key here), so another chat keeps its own width.
     expect(usePaneStore.getState().sizes['project:p1']?.panel).toBe(start + 100);
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 100}px` });
     drag(h, 'x', 800, 0);
     // 60% of the window, or less when the chat would drop under its minimum width (PANES.chatMin).
-    const cap = Math.min(1600 * LAYOUT.rightPanel.maxFraction, 1600 - LAYOUT.sidebar.default - PANES.chatMin);
+    const cap = Math.min(1600 * LAYOUT.rightPanel.maxFraction, 1600 - side - PANES.chatMin);
     expect(store.getState().sizes.panel).toBe(cap);
     expect(h).toHaveAttribute('aria-valuemax', String(cap));
     fireEvent.doubleClick(h);
@@ -89,12 +92,12 @@ describe('resizable shell', () => {
 
   it('owner issue 13: on a small window a sidebar drag passes through 280 without snapping back to the small default, and double-click goes back to it', () => {
     mockMatchMedia(() => true);
-    setWindow(1200, 800);
+    setWindow(1050, 800);
     const { store } = renderWithIdx(shell(), { state: ready });
     const col = () => Number.parseFloat(screen.getByTestId('sidebar-column').style.width);
     const h = screen.getByRole('separator', { name: 'Resize sidebar' });
     const start = col();
-    expect(start).toBe(LAYOUT.sidebar.compact);
+    expect(start).toBe(256);
     fireEvent.pointerDown(h, { clientX: start, pointerId: 1, button: 0 });
     expect(h).toHaveAttribute('data-dragging');
     const seen: number[] = [];
@@ -104,12 +107,12 @@ describe('resizable shell', () => {
     }
     fireEvent.pointerUp(h, { pointerId: 1 });
     expect(h).not.toHaveAttribute('data-dragging');
-    // No jump: every step is at least the one before, and 280 is never redrawn as the 240 default.
+    // No jump: every step is at least the one before, and 268 is never redrawn as the window's width.
     for (let i = 1; i < seen.length; i++) expect(seen[i]!, `step ${i}`).toBeGreaterThanOrEqual(seen[i - 1]!);
     expect(col()).toBe(320);
     fireEvent.doubleClick(h);
     expect(store.getState().sizes.sidebar).toBe(DEFAULT_SIZES.sidebar);
-    expect(col()).toBe(LAYOUT.sidebar.compact);
+    expect(col()).toBe(256);
   });
 
   it('owner issue 13: arrow keys on the focused sidebar edge nudge it, within the size-token bounds', () => {
@@ -119,7 +122,7 @@ describe('resizable shell', () => {
     expect(h).toHaveAttribute('aria-valuemin', String(LAYOUT.sidebar.min));
     act(() => h.focus());
     fireEvent.keyDown(h, { key: 'ArrowRight' });
-    expect(store.getState().sizes.sidebar).toBe(DEFAULT_SIZES.sidebar + LAYOUT.handleNudge);
+    expect(store.getState().sizes.sidebar).toBe(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1600) + LAYOUT.handleNudge);
     fireEvent.keyDown(h, { key: 'Home' });
     expect(store.getState().sizes.sidebar).toBe(LAYOUT.sidebar.min);
   });

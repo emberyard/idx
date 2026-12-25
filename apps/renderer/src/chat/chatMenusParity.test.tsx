@@ -77,7 +77,7 @@ const printsKey = (texts: string[], id: ChatActionId) => {
 describe('chat menus agree (ticket 529)', () => {
   it('the header menu, the sidebar row (⋯ and right-click) and a chat with no project spell and key every chat action from CHAT_ACTIONS', async () => {
     const header = renderWithIdx(<SessionHeader />, { state });
-    await header.user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await header.user.click(screen.getByRole('button', { name: 'Chat menu' }));
     const headerTexts = await deepTexts(header.user, screen.getByRole('menu', { name: 'Chat' }));
     header.unmount();
 

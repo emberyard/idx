@@ -126,14 +126,14 @@ try {
   const tag = chat ? await until('chat tagged', async () => host.call('jira.chat', { sessionId: chat.id }).then((t) => t, () => null), 10_000).catch(() => null) : null;
   check('the chat is tagged with the key and links to the ticket', tag?.key === 'IDX-123' && tag.url === `${site}/browse/IDX-123`, tag);
   await until('pull request is known', async () => ((await host.call('pr.status', { sessionId: chat.id }))?.number === 42 ? true : null), 20_000).catch(() => null);
-  await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await C.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
   await until('More in the chat menu', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.innerText || '').trim()))`), 8_000);
   await C.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.textContent || '').trim())); if (!more) return; more.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); more.focus(); more.click(); })()`);
   const chips = await until('header menu links', () => C.eval(`(() => { const items = [...document.querySelectorAll('[role=menuitem]')].map((e) => (e.innerText || '').replace(/\\s+/g, ' ').trim()); const t = items.find((x) => x.startsWith('Open IDX-123')); const p = items.find((x) => /Pull request #42/.test(x)); const bar = document.querySelector('[data-header-slot]') ?? document.querySelector('header'); const overflow = !!bar && bar.scrollWidth > bar.clientWidth + 2; return t && p ? { t, p, overflow, items } : null; })()`), 20_000).catch(() => null);
   check('header: ticket chip IDX-123 and "PR #42 failing" (the word, not only a colour); nothing overflows', !!chips && /Open IDX-123/.test(chips.t) && /Pull request #42/.test(chips.p) && chips.overflow === false, chips);
   writeFileSync(join(OUT, 'header-chips.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1440, height: 120, scale: 1 } })).data, 'base64'));
   await C.eval(`(() => { const items = [...document.querySelectorAll('[role=menuitem]')]; items.find((e) => e.innerText.trim().startsWith('Open IDX-123'))?.click(); })()`);
-  await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await C.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
   await until('More again', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.innerText || '').trim()))`), 8_000);
   await C.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.innerText || '').trim())); more?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); more?.click(); })()`);
   await until('menu again', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Pull request #42/.test(e.innerText))`), 8_000);

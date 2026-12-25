@@ -172,11 +172,11 @@ try {
   check('Settings > Working rules lists the rules; every listed rule has its switch, and each is on where the config says defaultOn (all of them now)', ['parallel-thinking', 'wall-clock-first', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question'].every((id) => page.includes(WORKING_RULES.rules.find((r) => r.id === id).title)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('no-unverified-claims'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === ['parallel-thinking', 'wall-clock-first', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question'].map((id) => WORKING_RULES.rules.find((r) => r.id === id).defaultOn === true).join()); // IDX-1433: the two former "suggestions" ship On
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
-  // IDX-662: the one-row header no longer wears the chip. The same total is a row under More chat actions ▸ More; its hover text still has the turns and the last turn.
-  await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);
+  // IDX-662: the one-row header no longer wears the chip. The same total is a row under Chat menu ▸ More; its hover text still has the turns and the last turn.
+  await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="Chat menu"]')`), 15000);
   const chipNow = await until('measured row', async () => {
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
     await until('chat menu', () => M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((x) => x.innerText.trim().startsWith('All actions'))`), 2000).catch(() => false);
     await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
     return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || document.getElementById(e.id + '-desc')?.textContent || '' } : null; })()`), 2000).catch(() => null);
@@ -188,9 +188,9 @@ try {
   check('755 each finished turn names its steps on one Worked line ("Worked for 1s · 1 step")', workRows.length >= 2 && workRows.every((t) => /^(?:Worked(?: for [^·]+)? · 1 step|Read 1 file · \d+s)$/.test(t)), workRows); // IDX-1433: the one-step row names its step ("Read 1 file · 0s")
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-measured-${t}`); }
   // ticket 632 (H6): no rules icon in the chat header any more; the chat menu's "Working rules sent to this chat" row says on/off and opens the text.
-  await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);
+  await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="Chat menu"]')`), 15000);
   check('chat header has no rules icon (it moved to the chat menu)', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-rules-disclosure]')`)));
-  await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await M.eval(`document.querySelector('button[aria-label="Chat menu"]').click()`);
   await sleep(300);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
   const row = await until('rules row', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat')); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);

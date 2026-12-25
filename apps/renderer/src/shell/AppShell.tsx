@@ -120,6 +120,7 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
   const shellColumn = useRef<HTMLDivElement>(null);
+  const headerBox = useRef<HTMLDivElement>(null);
   // ticket 1581: the width of the window chrome, as one CSS variable for every row that must clear it (header, Settings).
   const desk = useRef<HTMLDivElement>(null);
   const chromeBox = useRef<HTMLDivElement>(null);
@@ -143,7 +144,7 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const still = wideChanged || motionIsQuiet() || windowResizing();
   useFlipOnChange(`${panelDocked}|${detailsOn}`, () => [shellColumn.current, desk.current?.querySelector<HTMLElement>('aside[aria-label=Panel]')], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, still);
   // ticket 2016: with the sidebar what the page shows moves; the header's title stays put (ticket 1581).
-  useFlipOnChange(`${sidebarWanted}`, () => flipDeepRoots(shellColumn.current), { ms: 'slow', curve: 'drawer' }, still);
+  useFlipOnChange(`${sidebarWanted}`, () => [headerBox.current, shellColumn.current].flatMap((el) => flipDeepRoots(el)), { ms: 'slow', curve: 'drawer' }, still);
   const asideFullHeight = placement === 'dock' && !maximized;
   const aside = panelMounted && panel ? (
     <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
@@ -174,9 +175,11 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
         ) : null}
         {rail ? <SidebarRail /> : null}
         {/* One work area: the chat, Details and the panes are ONE rounded sheet (radius on its four outer corners, one rim); between them only straight hairlines. */}
-        <div data-sheet data-work-area className="flex min-h-0 min-w-0 flex-1">
+        <div data-sheet data-work-area className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* ticket 2029: one header across the whole sheet; the columns stand under it, so its buttons never move. */}
+        <div ref={headerBox} className={cn('shrink-0', overlay != null && 'invisible')} inert={overlay ? true : undefined}>{topBar}</div>
+        <div className="flex min-h-0 min-w-0 flex-1">
         <div ref={shellColumn} data-testid="shell-column" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className={cn('contents', overlay != null && 'invisible')} inert={overlay ? true : undefined}>{topBar}</div>
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlaySidebarMounted ? (
               <OverlaySidebar closing={overlaySidebarClosing}>{sidebar}</OverlaySidebar>
@@ -186,11 +189,12 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
             {sideOn ? side : null}
             {asideFullHeight ? null : aside}
           </div>
-          {overlay}
         </div>
         {detailsOn ? <DetailsFitContext.Provider value={{ width: detailsW, max: detailsMax }}>{details}</DetailsFitContext.Provider> : null}
-        {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its header sits on the chat header's line. */}
+        {/* A docked panel runs the sheet's height under the header. */}
         {asideFullHeight ? aside : null}
+        </div>
+        {overlay}
         </div>
         {/* ticket 1581: LAST in the document on purpose. The window's drag regions (the sidebar's top strip, the header) are resolved in document order and a later
             drag region wins over an earlier no-drag one, whatever the z-order: drawn first, this row's buttons were swallowed as a window drag in the real window. */}

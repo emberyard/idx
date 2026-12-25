@@ -131,12 +131,12 @@ describe('IDX-278 phone access follows the account', () => {
   it('on an API key account there is no phone row (it cannot work there; ticket 632)', async () => {
     const { user } = header('claude-api-key');
     expect(screen.queryByTestId('phone-connect')).toBeNull();
-    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
     expect((await openGroup(user, 'More')).queryByRole('option', { name: /Allow phone access/ })).toBeNull();
   });
   it('on a subscription account the menu item works as before', async () => {
     const { user } = header('claude-subscription');
-    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
     // ticket 632: Allow phone access lives under More ▸.
     const item = (await openGroup(user, 'More')).getByRole('option', { name: /Allow phone access/ });
     expect(item).not.toHaveAttribute('aria-disabled', 'true');

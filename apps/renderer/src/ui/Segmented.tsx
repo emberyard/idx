@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, type LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Select } from './Select';
@@ -13,6 +13,8 @@ export interface SegmentedOption<V extends string> { value: V; label: string; hi
   badge?: number;
   /** The shortcut shown in the hint's tooltip. */
   keys?: string;
+  /** Drawn alone when the control is `iconOnly`; the label stays its name. */
+  icon?: LucideIcon;
   /** ticket 1570: a stable hook for a test or a live check (`data-testid` on the segment). */
   testId?: string }
 export interface SegmentedProps<V extends string> {
@@ -22,8 +24,10 @@ export interface SegmentedProps<V extends string> {
   value: V | null;
   onValueChange: (v: V) => void;
   size?: 'xs' | 'sm';
-  /** ticket 1832: `flat` = no outer box and no border on the picked segment: the picked one is the same quiet fill as an open panel button (the chat header's Chat | Terminal). */
-  look?: 'boxed' | 'flat';
+  /** ticket 2029: `well` = a sunk track with no border on the picked segment (the chat header's Chat | Terminal). */
+  look?: 'boxed' | 'well';
+  /** Each option's `icon` in place of its word (a narrow header). */
+  iconOnly?: boolean;
   className?: string;
   /** ticket 1858: which side a segment's hint opens on (default above; a banner's row sits under its title, so it opens below). */
   tipSide?: 'top' | 'bottom';
@@ -42,7 +46,7 @@ export interface SegmentedProps<V extends string> {
 /** ticket 1164: text segments; sizes `sm` 28 and `xs` 24 are the control tokens. */
 export const SEGMENTED_VARIANTS = ['text'] as const;
 export const SEGMENTED_SIZE_TOKENS = { sm: 'control-sm', xs: 'control-xs' } as const;
-export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', look = 'boxed', className, tipSide, checkPicked = false }: SegmentedProps<V>) {
+export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', look = 'boxed', className, tipSide, checkPicked = false, iconOnly = false }: SegmentedProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
     const home = e.key === 'Home';
@@ -80,10 +84,10 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     ro?.observe(parent);
     return () => ro?.disconnect();
-  }, [labels, menu]);
+  }, [labels, menu, iconOnly]);
   const measure = (
-    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max gap-0.5 overflow-hidden font-medium whitespace-nowrap', look === 'flat' ? 'p-0' : 'p-0.5', size === 'xs' ? 'text-xs' : 'text-sm')}>
-      {options.map((o) => <span key={o.value} className="border border-transparent px-2">{o.label}{o.badge ? <span className="ml-1 px-1 text-xs">{o.badge}</span> : null}{checkPicked ? <span className="ml-1 inline-block size-icon-sm" /> : null}</span>)}
+    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max overflow-hidden font-medium whitespace-nowrap', look !== 'well' && 'gap-0.5', look === 'well' ? 'p-px type-meta' : cn('p-0.5', size === 'xs' ? 'text-xs' : 'text-sm'))}>
+      {options.map((o) => <span key={o.value} className={cn('px-2', look !== 'well' && 'border border-transparent')}>{iconOnly && o.icon ? <o.icon className="size-icon-sm" /> : o.label}{o.badge ? <span className="ml-1 px-1 text-xs">{o.badge}</span> : null}{checkPicked ? <span className="ml-1 inline-block size-icon-sm" /> : null}</span>)}
     </span>
   );
   if (menu) {
@@ -97,7 +101,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
   }
   return (
     <div ref={root} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size} data-look={look}
-      className={cn('relative inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-hidden rounded-md', look === 'flat' ? 'p-0' : 'border border-border bg-input/40 p-0.5', className)}>
+      className={cn('relative inline-flex min-w-0 max-w-full flex-nowrap items-center overflow-hidden rounded-md', look !== 'well' && 'gap-0.5', look === 'well' ? 'border border-separator bg-sidebar p-px' : 'border border-border bg-input/40 p-0.5', className)}>
       {measure}
       {options.map((o) => {
         const on = o.value === value;
@@ -105,11 +109,11 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
           <Tooltip key={o.value} bare describe={false} label={o.hint ?? ''} {...(o.keys ? { keys: o.keys } : {})} {...(tipSide ? { side: tipSide } : {})}>
           <button ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on} {...(o.testId ? { 'data-testid': o.testId } : {})}
             tabIndex={o.disabled ? -1 : o.value === tabStop ? 0 : -1} aria-description={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
-            className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
+            className={cn('inline-flex min-w-0 items-center rounded-sm px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset', look !== 'well' && 'border border-transparent',
               className?.includes('w-full') && 'flex-1 justify-center',
-              size === 'xs' ? 'min-h-control-xs text-xs' : 'min-h-control-sm text-sm',
-              on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : look === 'flat' ? 'bg-overlay-selected text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
-            {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
+              look === 'well' ? cn('min-w-control-sm justify-center type-meta', iconOnly ? 'py-1.5' : 'py-1') : size === 'xs' ? 'min-h-control-xs text-xs' : 'min-h-control-sm text-sm',
+              on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : look === 'well' ? 'bg-overlay-selected text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
+            {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{o.badge}</span></span> : iconOnly && o.icon ? <><o.icon aria-hidden className="size-icon-sm shrink-0" /><span className="sr-only">{o.label}</span></> : <Truncate text={o.label} />}
             {on && checkPicked ? <Check aria-hidden data-segment-check className="ml-1 size-icon-sm shrink-0" /> : null}
           </button>
           </Tooltip>

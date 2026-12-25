@@ -1,5 +1,5 @@
-import { keysFor, PANEL_MENU, TOP_BAR } from '#config';
-import { ClipboardList, FolderTree, Globe, ListChecks, type LucideIcon, Server, SquareTerminal } from 'lucide-react';
+import { keysFor, PANEL_MENU, TOP_BAR, WORDS } from '#config';
+import { ClipboardList, File, Globe, Info, type LucideIcon, PanelBottom, Server } from 'lucide-react';
 import { useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
@@ -15,7 +15,8 @@ import { useMasterHere } from '../master/useMaster';
 import { useShell } from './AppShell';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
-const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, files: FolderTree, browser: Globe };
+const ICON: Record<ToggleTab, LucideIcon> = { info: Info, files: File, browser: Globe, terminal: PanelBottom };
+const NAME: Record<ToggleTab, string> = { info: WORDS.mac.details, files: WORDS.mac.files, browser: WORDS.mac.browser, terminal: WORDS.mac.shell };
 const KEY = { info: 'panel.info', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const;
 
 /**
@@ -34,7 +35,6 @@ export function usePanelMenu(): { entries(): MenuEntry[] } {
   const master = useMasterHere();
   const { width } = useWindowSize();
   const hostLabel = useHostUi((s) => s.label);
-  const { only } = useShell();
   const setHostOpen = useHostUi((s) => s.setOpen);
   const entries = (): MenuEntry[] => {
     const list: MenuEntry[] = [];
@@ -42,9 +42,6 @@ export function usePanelMenu(): { entries(): MenuEntry[] } {
       const lit = open && hasPane(panes.layout, 'work');
       list.push({ kind: 'item', id: 'more-work', label: PANEL_MENU.tabLabel.work, description: TOP_BAR.panelMore.what.work ?? '', icon: ClipboardList, checked: lit, onSelect: () => (lit ? panes.close('work') : panes.open('work')) });
     }
-    // ticket 2018: one control in the header is called Terminal (the Chat | Terminal switch); the terminal panel is a row here.
-    const shown = open && hasPane(panes.layout, 'terminal') && (passive || only !== 'details');
-    list.push({ kind: 'item', id: 'more-terminal', label: PANEL_MENU.terminalPanel, description: TOP_BAR.panelMore.what.terminal ?? '', icon: SquareTerminal, keys: keysFor(KEY.terminal), checked: shown, onSelect: () => (shown ? panes.close('terminal') : panes.open('terminal')) });
     if (!passive) list.push({ kind: 'item', id: 'more-host', label: hostLabel, description: TOP_BAR.panelMore.hostLine, icon: Server, onSelect: () => setHostOpen(true) });
     return list;
   };
@@ -74,13 +71,13 @@ export function PanelToggles() {
     <div data-testid="panel-toggles" className="app-no-drag flex shrink-0 items-center gap-0.5">
       {TOP_BAR.panelToggles.map((t) => {
         const Icon = ICON[t];
-        const name = PANEL_MENU.tabLabel[t];
+        const name = NAME[t];
         const lit = on(t);
         const attrs = passive ? { 'data-pane-toggle': t } : { 'data-panel-toggle': t };
         return (
           <Tooltip key={t} label={name} keys={keysFor(KEY[t])} side="bottom">
             {/* VoiceOver hears the name, then the key, also before the hover text is up. */}
-            <IconButton size={grouped ? 'sm' : 'md'} variant="quiet" label={name} aria-description={formatShortcut(keysFor(KEY[t]))} aria-pressed={lit} {...attrs} onClick={() => toggle(t, lit)}>
+            <IconButton size="sm" variant="quiet" label={name} aria-description={formatShortcut(keysFor(KEY[t]))} aria-pressed={lit} {...attrs} onClick={() => toggle(t, lit)}>
               <Icon aria-hidden />
             </IconButton>
           </Tooltip>

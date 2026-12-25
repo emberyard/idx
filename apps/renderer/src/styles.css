@@ -473,6 +473,12 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: 500;
   color: var(--idx-foreground-strong);
 }
+/* Ticket 2029: the chat's title in the sheet's header, two lines at most over the project and branch. */
+@utility chat-title {
+  font-size: var(--idx-text-ui);
+  line-height: calc(var(--spacing) * 4.5);
+  font-weight: 600;
+}
 @utility approval-title {
   font-size: var(--idx-title-card-size);
   line-height: var(--idx-title-card-leading);
@@ -1050,35 +1056,30 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  * keep the plain page.
  */
 :root { --sheet-gap: calc(var(--idx-size-spacing) * 2); }
-/* Ticket 1576: a row that holds the native window buttons: the header's height under the sheet gap, so its centre line is the sheet header's (TRAFFIC_LIGHTS in config-desktop). */
+/* Ticket 1576 / 2029: a row that holds the native window buttons; its centre line is theirs (TRAFFIC_LIGHTS in config-desktop: 48 px from the window's top). */
 :root { --chrome-w: 0rem; }
-.traffic-row { box-sizing: border-box; height: calc(var(--idx-size-chat-header) + var(--sheet-gap)); padding-top: var(--sheet-gap); }
+.traffic-row { box-sizing: border-box; height: calc(var(--sheet-gap) * 6); }
 [data-desk] [data-sidebar-edge] { border-right-color: transparent; }
 [data-desk] [data-sheet] {
-  margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);
+  margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-lg);
+  border: var(--idx-size-hairline) solid var(--idx-separator);
   background: var(--idx-background); box-shadow: none; overflow: hidden;
 }
 /* ticket 2016: a sidebar that is leaving is already out of the flow, so the sheet takes its gap at once: one step, not a late 8 px nudge. */
 [data-desk] > [data-sheet]:first-child, [data-desk] > [data-testid="sidebar-column"][data-closing] + [data-sheet] { margin-left: var(--sheet-gap); }
-[data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }
 /*
  * v5: ONE work area. The chat, Details and the panes are a single sheet: the radius sits on its four OUTER corners, one rim, and between the regions
  * there are only straight hairlines (no gaps, no inner rounded corners). The sheet is the wrapper `[data-work-area]`.
  */
-/* Several chat groups: the shell column is desk, each column a sheet. ticket 1349: `data-chat-groups` is set by ChatColumns, never a :has() here
-   (the sheet holds the composer: a :has() on it restyled the whole work area on every key). */
-[data-desk] [data-sheet][data-chat-groups] { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
-[data-desk] [data-sheet][data-chat-groups] header[role="banner"] { background: transparent; }
-[data-desk] [data-chat-columns][data-chat-groups] { gap: var(--sheet-gap); padding: 0 var(--sheet-gap) var(--sheet-gap) 0; }
 [data-desk] [data-work-area] { box-shadow: none; }
 /* Softer layers (owner): a group's page, terminal and address field sit inset in the group with soft corners, and the address field is a faint pill with no border. */
 [data-pane="browser"] [data-testid="native-view-host"], [data-pane="terminal"] [role="tabpanel"] { margin: 0 calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
 [data-pane="browser"] form input { height: var(--idx-size-control-sm); border-radius: var(--idx-radius-full); border-color: transparent; background-color: var(--idx-overlay-hover); box-shadow: none; }
-[data-desk] [data-chat-column]:not([data-columns="1"]) {
-  border-left-width: 0; border-radius: var(--idx-radius-sheet); overflow: hidden; box-shadow: var(--idx-shadow-sheet);
-  background: color-mix(in oklab, var(--idx-background) 50%, var(--idx-sidebar));
+/* Ticket 2029: chats in columns share the one sheet, a hairline between them; the focused one has a full edge, drawn over what it holds. */
+[data-chat-column][data-focused]:not([data-columns="1"])::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: var(--idx-layer-raised);
+  border: var(--idx-size-hairline) solid var(--idx-ring);
 }
-[data-desk] [data-chat-column][data-focused]:not([data-columns="1"]) { background: var(--idx-background); box-shadow: none; }
 
 /* Secondary ink on a selected or highlighted row is lifted, so .74 secondary keeps 4.5:1 on the selection wash (contrast pair "menu description highlighted"). */
 :is([data-selected="true"], [data-highlighted], [aria-selected="true"]) {

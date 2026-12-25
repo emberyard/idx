@@ -7,7 +7,7 @@ const px = (v: string) => Number.parseInt(v, 10);
 
 describe('layout bounds (config LAYOUT)', () => {
   it('config defaults and minimums agree with the size tokens', () => {
-    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 420, default: 268, compact: 240, compactBelow: 1280, narrowBelow: 1100, narrow: 224, railWidth: 56 });
+    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 460, default: 268, narrowBelow: 1000, railWidth: 56 });
     expect(LAYOUT.sidebar.default).toBe(px(size.sidebar));
     expect(LAYOUT.sidebar.min).toBe(px(size['sidebar-min']));
     expect(LAYOUT.rightPanel.default).toBe(px(size.panel));
@@ -17,8 +17,8 @@ describe('layout bounds (config LAYOUT)', () => {
     // The panel has no fixed default: an undragged panel scales with the window (defaultPanelWidth).
     expect(DEFAULT_SIZES).toEqual({ sidebar: 268, panel: null, composer: 320 });
   });
-  it('sidebar 200–420; panel ≤ 60% of the window and leaves the chat column its minimum', () => {
-    expect(sidebarBounds()).toEqual({ min: 200, max: 420 });
+  it('sidebar 200–460; panel ≤ 60% of the window and leaves the chat column its minimum', () => {
+    expect(sidebarBounds()).toEqual({ min: 200, max: 460 });
     expect(panelBounds(2000, 256)).toEqual({ min: 320, max: Math.min(1200, 2000 - 256 - LAYOUT.mainMin) });
     expect(panelBounds(1200, 256)).toEqual({ min: 320, max: 1200 - 256 - LAYOUT.mainMin });
     expect(panelBounds(500, 256).max).toBe(320); // never below the minimum
@@ -51,9 +51,8 @@ describe('responsive panel', () => {
 });
 
 describe('wide windows (ticket 211)', () => {
-  it('an undragged sidebar takes the wide default on a wide window (the same 268 since design v5) and the panel default is a bigger share; a dragged sidebar wins', () => {
-    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1440)).toBe(DEFAULT_SIZES.sidebar);
-    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 2560)).toBe(LAYOUT.wide.sidebarDefault);
+  it('an undragged sidebar grows with the window (ticket 2029) and the panel default is a bigger share; a dragged sidebar wins', () => {
+    expect([1000, 1280, 1440, 2226, 2954].map((w) => sidebarWidthFor(DEFAULT_SIZES.sidebar, w))).toEqual([256, 320, 360, 420, 460]);
     expect(sidebarWidthFor(320, 2560)).toBe(320);
     expect(defaultPanelWidth(2560, 300)).toBe(Math.round(2560 * LAYOUT.wide.panelDefaultFraction));
     expect(defaultPanelWidth(1440, 256)).toBe(Math.round(1440 * LAYOUT.rightPanel.defaultFraction));

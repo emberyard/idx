@@ -1,5 +1,6 @@
 import { CHAT_WIDTH, LAYOUT, type ChatWidthId } from '#config';
 import { size, text } from '@idx/tokens';
+import { DEFAULT_SIZES, sidebarWidthFor } from '../shell/layout';
 import { autoSize, scaleOf } from '../display/displayScale';
 import { preload } from '../host/preload';
 import { readingColumnPx } from './readingFrame';
@@ -104,7 +105,7 @@ export function useChatWidthFrame(): { drawn: ChatWidthDrawn; style: Record<stri
 export function autoReadingWidth(windowPx: number): { cssPx: number; share: number } {
   const zoom = scaleOf(autoSize(windowPx));
   const css = windowPx / zoom;
-  const column = css - (css >= LAYOUT.wide.minWidth ? LAYOUT.wide.sidebarDefault : LAYOUT.sidebar.default);
+  const column = css - sidebarWidthFor(DEFAULT_SIZES.sidebar, css);
   const cssPx = Math.min(column, readingColumnPx(windowPx));
   return { cssPx, share: (cssPx * zoom) / windowPx };
 }

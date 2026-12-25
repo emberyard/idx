@@ -33,7 +33,7 @@ describe('IDX-304 chat menu (Terminal view)', () => {
     messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] },
   }
   const open = async (user: ReturnType<typeof renderWithIdx>['user']) => {
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }))
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }))
     return screen.getByRole('menu', { name: 'Chat' })
   }
 

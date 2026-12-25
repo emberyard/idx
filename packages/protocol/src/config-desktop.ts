@@ -61,11 +61,11 @@ export const TOP_BAR_HEIGHT_PX = 44;
  * Ticket 1576: the native window buttons (red, yellow, green) in window points. They are drawn by macOS and never scale with the page's
  * Display size zoom, so everything about them is computed from here, by main (where they go) and by the page (what it leaves clear).
  * `x` is the left edge of the red button; `width` runs to the right edge of the green one; `height` is the button; `gapAfter` is the clear
- * space the first control keeps after the green button; `rowCssPx` is the header row every window kind draws them in (the `chat-header`
- * size token, a test ties the two); `rowTopCssPx` is the gap above it (the sheet gap, `--sheet-gap`: the work sheet floats that far below the
- * window top, so every row that holds the buttons starts there, the sidebar band and the full-window views included).
+ * space the first control keeps after the green button; `rowCssPx` is the height of the row every window kind draws them in
+ * (`.traffic-row`, six sheet gaps; a test ties the two) and `rowTopCssPx` the space above it, so their centre line is 24 px from the window's
+ * top (ticket 2029).
  */
-export const TRAFFIC_LIGHTS = { x: 16, width: 54, height: 14, gapAfter: 12, rowCssPx: 46, rowTopCssPx: 8 } as const;
+export const TRAFFIC_LIGHTS = { x: 16, width: 54, height: 14, gapAfter: 12, rowCssPx: 48, rowTopCssPx: 0 } as const;
 
 export interface TrafficGeometry {
   /** Width in CSS px the page leaves at the left of the row; 0 where there are no buttons (native full screen). */

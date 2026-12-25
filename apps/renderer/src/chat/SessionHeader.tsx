@@ -2,10 +2,12 @@ import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { TerminalConversationsDialog, useTerminalConversations } from './TerminalConversations';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, MODEL_SWITCHER, STATUS_STRIP } from '#config';
+import { useAppEntries } from '../shell/TopBar';
+import { useShell } from '../shell/AppShell';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, MODEL_SWITCHER, STATUS_STRIP, WORDS } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Search, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, MessageSquare, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Search, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { runShortcut, useShortcuts } from '../keys/shortcuts';
@@ -85,6 +87,9 @@ import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
 import { useLab } from '../store/labs';
 import { showMemoryView } from '../details/memoryShown';
+import { useChatAttention } from '../store/attention';
+import { StateBar, StatePill } from '../ui/StatusGlyph';
+import { stateOf } from '../ui/attentionVisual';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterCrumb, useMasterOn } from '../master/useMaster';
 import { mayMoveFocus, moveFocus } from '../ui/focusPolicy';
@@ -99,8 +104,8 @@ const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rou
 function CloseColumn({ column, className }: { column: number; className?: string | undefined }) {
   const actions = useActions();
   return (
-    <Tooltip label="Close column" keys={keysFor('close.focused')} side="bottom">
-      <IconButton label="Close column" size="xs" variant="quiet" className={className} onClick={() => actions.closeColumn(column)}><X /></IconButton>
+    <Tooltip label={WORDS.mac.closeColumn} keys={keysFor('close.focused')} side="bottom">
+      <IconButton label={WORDS.mac.closeColumn} size="xs" variant="quiet" className={className} onClick={() => actions.closeColumn(column)}><X /></IconButton>
     </Tooltip>
   );
 }
@@ -167,41 +172,6 @@ function checklistCount(messages: readonly Message[]): string {
   return v;
 }
 
-/**
- * ticket 1207: a header title cut in the middle. The tail (its last few characters) never shrinks; the head ellipsizes, so a narrow header reads
- * "Fix the upload re…in Safari" instead of losing the end. A short title is one piece. The full text is the hover title.
- */
-/**
- * ticket 1467: where the kept tail starts. A cut inside a word read as "…r rename" on a laptop with a panel open; the tail now starts at a word:
- * back to the start of the word it cut (up to `tailMaxChars`), else forward to the next word, else (one long unbroken word) the plain `tailChars`.
- */
-export function titleTailStart(text: string, tailChars: number = HEADER_TITLE.tailChars, maxChars: number = HEADER_TITLE.tailMaxChars): number {
-  const cut = text.length - tailChars;
-  if (cut <= 0) return 0;
-  const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
-  if (isSpace(text[cut - 1])) return cut;
-  if (isSpace(text[cut])) return cut + 1;
-  let back = cut;
-  while (back > 0 && !isSpace(text[back - 1])) back--;
-  if (back > 0 && text.length - back <= maxChars) return back;
-  for (let i = cut; i < text.length - 1; i++) if (isSpace(text[i])) return i + 1;
-  return cut;
-}
-
-export function MiddleTitle({ text, full }: { text: string; full: string }) {
-  const tailChars = HEADER_TITLE.tailChars;
-  if (text.length <= tailChars * 2) return <Truncate text={text} full={full} />;
-  const at = titleTailStart(text);
-  const head = text.slice(0, at);
-  const tail = text.slice(at);
-  return (
-    <span data-middle-title title={full} className="flex min-w-0 max-w-full whitespace-pre">
-      <span className="min-w-0 overflow-hidden text-ellipsis">{head}</span>
-      <span className="shrink-0">{tail}</span>
-    </span>
-  );
-}
-
 export const SessionHeader = memo(function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
@@ -217,6 +187,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const headerNow = useNow(RENDERER.ageTickMs);
   const turn = useTurn(sessionId, headerNow);
   const focused = useChatFocused();
+  const attention = useChatAttention(sessionId ?? '');
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
@@ -271,6 +242,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
+  // With chats in columns and the sidebar docked the window has no header row of its own: its menu rows are this column's (All actions).
+  const appEntries = useAppEntries();
+  const appHere = useShell().wide && sidebarOpen && multi && focused;
   const agyChat = useIsAntigravityChat(sessionId);
   // ticket 1335 (finding 7): any Antigravity account (terminal-only or its chat view).
   const agyAgent = useIdx((s) => { const sess = sessionId ? s.sessions[sessionId] : undefined; return sess !== undefined && isAntigravityAgent(s.profiles.find((p) => p.id === sess.profileId)); });
@@ -350,8 +324,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column className="flex min-h-control shrink-0 items-center gap-2 px-3">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</span>
+      <header aria-label="Chat" data-draft-column className="app-drag flex h-sheet-header shrink-0 items-center gap-2 border-b border-separator pl-4 pr-2 [&_button]:app-no-drag">
+        <span className="min-w-0 flex-1 truncate chat-title text-muted-foreground">New chat</span>
         {scope ? <CloseColumn column={scope.column} /> : null}
       </header>
     );
@@ -364,9 +338,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const resume = resumeCommand(session);
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
   const title = sessionLabel(session);
-  // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
-  // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
-  const place = (embedded || inViewWindow) && project && !multi && !(isQuickChat(project) && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
+  // Under the title: the project and the branch. A chat with no project has a sandbox named after its first prompt, so it names none.
+  const place = project && !project.archived && !isQuickChat(project) ? project : undefined;
+  const headerW = inBar ? barW : rowRaw;
+  // A narrow sheet: the pill is its shape alone, the switch its two icons, and a long title takes the sub line's room.
+  const narrow = headerW !== null && headerW < LAYOUT.headerCompactBelow;
+  const hideSub = narrow && (multi || shownTitle.length > HEADER_TITLE.longChars);
+  const state = stateOf(attention, session.permissionMode === 'bypass');
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages, assistantName(store.getState(), sessionId)), 'Transcript'));
@@ -443,7 +421,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(sessionId) } satisfies MenuEntry] : []),
         // A fact, not an action that cannot run: tidyMenu drops disabled rows, and this total has to stay readable.
         ...(measuredRow ? [{ kind: 'item', id: 'measured', label: measuredRow.label, tooltip: measuredRow.title, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
-        ...(awake ? [{ kind: 'item', id: 'keep-awake', label: 'Keeping this Mac awake', tooltip: awake.why, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
+        // The app's rows include the keep-awake note; alone, it is this row.
+        ...(appHere ? [{ kind: 'separator', id: 'app-sep' } satisfies MenuEntry, ...appEntries()]
+          : awake ? [{ kind: 'item', id: 'keep-awake', label: 'Keeping this Mac awake', tooltip: awake.why, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
       ],
     };
     // ticket 1600: the menu is the short one (This chat, View, Work), then Panels (Changes, Work, This Mac, Phone), then All actions..., which opens
@@ -481,7 +461,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const moreSpan = (
     <span ref={moreRef} className="inline-flex shrink-0">
       <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
-        trigger={(p) => <IconButton {...p} label="More chat actions" size="md" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={WORDS.mac.chatMenu} size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
     </span>
   );
   const trail = (
@@ -527,10 +507,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
       {toggle.state !== 'hidden' ? (
         <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
-          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" look="flat"
+          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" look="well" iconOnly={narrow}
             options={[
-              { value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
-              { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
+              { value: 'chat', icon: MessageSquare, label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
+              { value: 'terminal', icon: SquareTerminal, label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
             onValueChange={switchSurface} />
         </span>
       ) : null}
@@ -539,49 +519,66 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-1' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3', multi ? 'h-topbar gap-1 border-b border-border' : 'min-h-control')}>
+      data-chat-state={state}
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2'
+        : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('app-drag h-sheet-header border-b border-separator pl-4 pr-2 [&_button]:app-no-drag', state === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
+      {/* The thin bar in the pill's colour over this header (in the top bar: over the sheet's whole header, its positioned parent). */}
+      <StateBar state={state} />
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || multi || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
-      {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
-      {/* The title sizes to its text and gives way first; the CLI mark sits right after it on the same line (never under it, where the
-          title's box ran over the mark), and the model name shrinks after the title. The row itself never grows past the header. */}
-      <div className={cn('flex min-h-control-sm min-w-0 max-w-full shrink flex-nowrap items-center gap-2 overflow-hidden text-sm', editing ? 'flex-1' : 'flex-initial')} data-testid="header-title-row">
-        {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
-        {place ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
-        {crumb ? (
-          <span data-master-crumb className="inline-flex min-w-0 shrink-0 items-center gap-1">
-            <Button size="xs" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
-            {crumb.itemTitle !== null ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
-            {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate font-medium text-foreground">{crumb.itemTitle}</span> : null}
-          </span>
-        ) : null}
-        {isMaster && editing ? (
-          // ticket 1587 (rename): the person renames a CEO or Team Lead chat here; blank or the default name goes back to the default.
-          <InlineEdit label="Chat title" allowEmpty className={cn('min-w-0 flex-1 font-medium', noDrag)} value={session?.masterName ?? ''} onDone={(next) => { setEditing(false); if (next !== null && sessionId) void sa.renameSession(sessionId, next.trim() === (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle) ? '' : next); }} />
-        ) : isMaster ? (
-          <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>
-            {session?.masterName ?? (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle)}
-            <BetaMark labId={MASTER_CHAT.labId} />
-            {project && !place && !inBar && session?.masterScope !== 'all' && session?.masterName === undefined ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
-          </span>
-        ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
-          // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
-          <InlineEdit label="Chat title" className={cn('w-full min-w-0 flex-1 font-medium', noDrag)} value={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
+      <StatePill state={state} iconOnly={narrow} className={noDrag} />
+      {/* The title (two lines at most, the full text on hover) over the project and the branch. */}
+      <div className={cn('flex min-w-0 max-w-full shrink flex-col justify-center', editing ? 'flex-1' : 'flex-initial')} data-testid="header-title-row">
+        <div className="flex min-w-0 items-center gap-1">
+          {crumb ? (
+            <span data-master-crumb className="inline-flex min-w-0 shrink-0 items-center gap-1">
+              <Button size="xs" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
+              {crumb.itemTitle !== null ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
+              {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate chat-title text-foreground">{crumb.itemTitle}</span> : null}
+            </span>
+          ) : null}
+          {isMaster && editing ? (
+            // ticket 1587 (rename): the person renames a CEO or Team Lead chat here; blank or the default name goes back to the default.
+            <InlineEdit label="Chat title" allowEmpty className={cn('min-w-0 flex-1 chat-title', noDrag)} value={session?.masterName ?? ''} onDone={(next) => { setEditing(false); if (next !== null && sessionId) void sa.renameSession(sessionId, next.trim() === (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle) ? '' : next); }} />
+          ) : isMaster ? (
+            <span data-master-title className="inline-flex min-w-0 items-center gap-2 chat-title text-foreground">
+              {session?.masterName ?? (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle)}
+              <BetaMark labId={MASTER_CHAT.labId} />
+            </span>
+          ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
+            // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
+            <InlineEdit label="Chat title" className={cn('w-full min-w-0 flex-1 chat-title', noDrag)} value={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
+          ) : (
+            // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first).
+            <Tooltip label={CHAT_ID_CARD.tooltip} keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', noTitleRoom ? 'min-w-0 shrink' : shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
+              <button type="button" aria-label={`Rename chat: ${shownTitle}`} ref={titleRef} onClick={() => setCardOpen((o) => !o)} onDoubleClick={() => { setCardOpen(false); setEditing(true); }} aria-haspopup="dialog" aria-expanded={cardOpen} data-testid="header-title"
+                className={cn('flex w-full min-w-0 max-w-full items-center rounded-sm text-left transition-quick', multi && !focused ? 'text-muted-foreground' : 'text-foreground', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+                <span data-title-text title={session.titleFull ?? shownTitle} className="line-clamp-2 min-w-0 whitespace-normal break-words chat-title">{shownTitle}</span>
+              </button>
+            </Tooltip>
+          )}
+          {sessionId ? <ChatIdCard open={cardOpen && !editing} onOpenChange={setCardOpen} anchorRef={titleRef} sessionId={sessionId} resume={resume}
+            onCopyId={() => void copyText(sessionId, 'Chat ID')} onCopyResume={() => { if (resume) void copyText(resume, 'Resume command'); }} onRename={() => setEditing(true)} /> : null}
+        </div>
+        {editing ? null : hideSub ? (
+          // ticket 2008: with no room, only a chat in its own copy keeps the branch button (the way to bring its changes in).
+          <HeaderBranch sessionId={sessionId} compact tight className={noDrag} />
         ) : (
-          // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
-          // is cut in the middle, so both its start and its end stay readable (full text on hover).
-          <Tooltip label={CHAT_ID_CARD.tooltip} keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', noTitleRoom ? 'min-w-0 shrink' : shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
-            <button type="button" aria-label={`Rename chat: ${shownTitle}`} ref={titleRef} onClick={() => setCardOpen((o) => !o)} onDoubleClick={() => { setCardOpen(false); setEditing(true); }} aria-haspopup="dialog" aria-expanded={cardOpen} data-testid="header-title"
-              className={cn('inline-flex h-control-sm w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 transition-quick', multi && !focused ? 'text-muted-foreground' : 'text-foreground', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
-              {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
-              <MiddleTitle text={shownTitle} full={session.titleFull ?? shownTitle} />
-            </button>
-          </Tooltip>
+          <div data-testid="header-sub" className="-mt-1 flex min-w-0 items-center gap-1 whitespace-nowrap type-caption font-normal text-subtle-foreground empty:hidden">
+            {place ? (
+              inViewWindow || embedded ? <Truncate text={projectLabel(place)} className="max-w-48 shrink-0" /> : (
+                <Tooltip label={place.path} className="min-w-0 shrink">
+                  <Button look="line" variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(place))} onClick={() => actions.setPaletteOpen(true, 'projects')}
+                    className={cn('min-w-0 max-w-48', noDrag)}>
+                    <Truncate text={projectLabel(place)} />
+                  </Button>
+                </Tooltip>
+              )
+            ) : null}
+            <HeaderBranch sessionId={sessionId} compact={noTitleRoom} tight={noTitleRoom} line className={noDrag} lead={place ? <span aria-hidden>·</span> : null} />
+            {machine ? <span data-testid="header-machine" className="flex min-w-0 shrink-[2] items-center gap-1"><Server aria-hidden className="size-icon-sm shrink-0" /><Truncate text={machine} /></span> : null}
+          </div>
         )}
-        {sessionId ? <ChatIdCard open={cardOpen && !editing} onOpenChange={setCardOpen} anchorRef={titleRef} sessionId={sessionId} resume={resume}
-          onCopyId={() => void copyText(sessionId, 'Chat ID')} onCopyResume={() => { if (resume) void copyText(resume, 'Resume command'); }} onRename={() => setEditing(true)} /> : null}
-        {!editing ? <HeaderBranch sessionId={sessionId} compact={factsCompact || noTitleRoom} tight={noTitleRoom} className={noDrag} /> : null}
-        {machine ? <span data-testid="header-machine" className="flex min-w-0 shrink-[2] items-center gap-1 text-xs text-muted-foreground"><Server aria-hidden className="size-icon-sm shrink-0" /><Truncate text={machine} /></span> : null}
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
       </div>
       {/* ticket 1587: one click from a worker the master started back to the master chat. */}
@@ -601,11 +598,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           {moreEl ? null : moreSpan}
         </>
       ) : (
-        <div ref={rightRef} data-testid="header-right" className={cn('ml-auto flex shrink-0 items-center', multi ? 'gap-1' : 'gap-2')}>
+        <div ref={rightRef} data-testid="header-right" className="ml-auto flex shrink-0 items-center gap-2">
           {trail}
-          {moreSpan}
           {multi && scope ? <PanelToggles /> : null}
-          {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
+          {moreSpan}
+          {multi && scope ? <CloseColumn column={scope.column} /> : null}
         </div>
       )}
       {findOpen && terminalFound && sessionId ? <TerminalConversationsDialog sessionId={sessionId} found={terminalFound} onClose={() => setFindOpen(false)} /> : null}
