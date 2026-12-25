@@ -5850,7 +5850,7 @@ export const SIDEBAR_COLUMN = {
   /** The sections in their default order. */
   sections: ['projects', 'chats'] as const,
   /** IDX-1746: the shelf heading says what the chats are (they have no project); the Projects and Chats shelves each get an icon and a rule above (the Needs you section is unchanged, ticket 1748 owns it). */
-  chats: GLOSSARY.noProject,
+  chats: GLOSSARY.chats,
   projects: 'Projects',
   /**
    * IDX-1748 "Next up": the one fixed line at the top that names the chat that has waited longest (replaces the Needs you list at rest). The reason words are

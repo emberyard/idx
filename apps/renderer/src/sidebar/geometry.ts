@@ -34,7 +34,7 @@ export const ROW_NESTED = 'ms-[calc(var(--spacing-tree-indent)*2)] max-w-[calc(1
  * ticket 2030: the chat row. 24 px in from the row's edge, then a 12 px slot for the state mark, 8 px, then the title; 13/16 text with 5 px above
  * and below, so one line is 26 and each further line adds 16.
  */
-export const CHAT_ROW = 'min-h-6.5 py-1.25 pl-6 [&_[data-row-title]]:sidebar-chat [&_[data-row-meta]]:h-4 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0';
+export const CHAT_ROW = 'min-h-6.5 py-1.25 pl-6 [&_[data-row-title]]:sidebar-chat [&_[data-row-meta]]:h-4 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-meta]]:-ml-2';
 /** ticket 2030: a name is never cut: it takes a second line, and a third in a window narrower than this (CSS px). */
 export const TITLE_WRAP_BELOW = 1200;
 /**

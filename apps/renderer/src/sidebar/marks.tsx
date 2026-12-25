@@ -201,7 +201,7 @@ export function useTitleLines(): 2 | 3 {
   return useMediaQuery(`(min-width: ${TITLE_WRAP_BELOW}px)`) ? 2 : 3;
 }
 
-const NEEDS_WORD = 'sidebar-state text-attn-text';
+const NEEDS_WORD = 'sidebar-state align-top text-attn-text';
 /**
  * ticket 2030: a waiting row says "Needs you" after its name. The word runs on in the name's last line; when the name fills every line and the
  * word would be cut away, it takes a line of its own under it. Hand `titleEnd` and `note` to the kit `Row`.

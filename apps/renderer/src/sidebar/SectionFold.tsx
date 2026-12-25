@@ -48,7 +48,7 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
       <div ref={head} data-section-head={testId ?? id} data-fold-head data-testid={testId} {...revealGroup(menuOpen)} onContextMenu={(e: MouseEvent) => { e.preventDefault(); setCtx(true); }}
         // ticket 2030: 8 px of air above every section but the first; no rule.
         className="sticky top-0 layer-sticky mt-2 flex shrink-0 flex-col bg-sidebar [section:first-child>&]:mt-0">
-        <div className="group/head relative flex h-control-sm items-center pr-2 pl-2">
+        <div className="group/head relative flex h-control-sm items-center pl-2">
           {empty ? (
             // ticket 1617: a section with nothing in it is quiet words, no chevron (there is nothing to fold).
             <span data-section-empty={id} className="flex h-full min-w-0 flex-1 items-center gap-2">
@@ -68,7 +68,7 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
             </FoldToggle>
           )}
           {hasActions ? (
-            <span data-row-end-actions className="flex h-control-sm shrink-0 items-center gap-2">
+            <span data-row-end-actions className="flex h-control-sm shrink-0 items-center gap-1">
               {more}
               {fold}
               {add}

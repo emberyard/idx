@@ -150,7 +150,7 @@ export function Sidebar() {
           <InboxButton />
           <ActivityIcon current={onActivity} />
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
-            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" aria-pressed={onSettings} onClick={() => actions.openSettings()}>
+            <IconButton label={SIDEBAR_FOOTER.settings} size="xs" variant="quiet" className="shrink min-w-6" data-testid="settings-button" aria-pressed={onSettings} onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
@@ -277,7 +277,7 @@ function PhoneIcon({ current }: { current: boolean }) {
   const actions = useActions();
   return (
     <Tooltip label={PHONE_ENTRY.label}>
-      <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" className={footIcon} data-testid="phone-entry-button" aria-pressed={current} onClick={() => actions.openSettings('phone')}>
+      <IconButton label={PHONE_ENTRY.label} size="xs" variant="quiet" className={footIcon} data-testid="phone-entry-button" aria-pressed={current} onClick={() => actions.openSettings('phone')}>
         <Smartphone />
       </IconButton>
     </Tooltip>
@@ -292,7 +292,7 @@ function ActivityIcon({ current }: { current: boolean }) {
   const label = low ? `${name}, ${SIDEBAR_FOOTER.lowest(low.label, low.window, low.left)}` : name;
   return (
     <Tooltip label={label} keys={keysFor('activity.go')}>
-      <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-activity" aria-pressed={current} onClick={() => actions.openActivity()}>
+      <IconButton label={label} size="xs" variant="quiet" className={footIcon} data-testid="nav-activity" aria-pressed={current} onClick={() => actions.openActivity()}>
         <Gauge />
         {low ? <LimitDot /> : null}
       </IconButton>
