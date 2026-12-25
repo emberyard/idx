@@ -65,8 +65,6 @@ export const CLAUDE_SIGNINS = {
     afterAdd: 'Checking the sign-in…',
     signedIn: 'Signed in.',
     notSignedIn: 'Not signed in yet. Use Sign in on the account.',
-    firstRunHeading: 'Claude sign-ins on this Mac',
-    firstRunLine: (n: number): string => (n === 1 ? 'One more Claude sign-in is on this Mac. Add it to use it in chats.' : `${n} more Claude sign-ins are on this Mac. Add them to use them in chats.`),
     add: 'Add',
     addAs: (label: string): string => `Add as ${label}`,
   },

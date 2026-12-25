@@ -266,10 +266,10 @@ describe('ticket 365: the surfaces use it', () => {
 
 describe('ticket 365: Settings > Clicking a file opens', () => {
   it('IDX is the default; the choice is stored, swaps what a click does, and the sentence says so; junk is sanitised', async () => {
-    const { FileRows } = await import('../settings/LinkSettings');
+    const { FileOpenRow, FilePinRow } = await import('../settings/LinkSettings');
     const { sanitizePrefs } = await import('../theme/prefs');
     expect(usePrefs.getState().fileOpen).toBe('idx');
-    const { user } = renderWithIdx(<FileRows />);
+    const { user } = renderWithIdx(<><FileOpenRow /><FilePinRow /></>);
     await user.click(within(document.querySelector('[data-setting-key="fileOpen"]') as HTMLElement).getByRole('button', { name: /Clicking a file opens/ }));
     expect(await screen.findAllByRole('menuitemcheckbox')).toHaveLength(2);
     await user.keyboard('{Escape}');

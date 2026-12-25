@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ProfilePicker } from '../composer/Pickers';
+import { CliPicker } from '../composer/Pickers';
 import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
@@ -14,7 +14,7 @@ beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
 describe('IDX-459: Cursor is a provider in the account picker, next to Claude and Gemini', () => {
   it('lists a Cursor group with the built-in Cursor account, and never marks it as billed per token', async () => {
-    const { user } = renderWithIdx(<ProfilePicker />, {
+    const { user } = renderWithIdx(<CliPicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, cursor], draft: { model: null, mode: 'ask', profileId: 'cursor' } },
     });
     const trigger = screen.getByRole('button', { name: 'Agent: Cursor' });
