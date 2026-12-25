@@ -5,7 +5,7 @@ import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import type { ToolboxItemView, ToolboxStatus } from '@idx/protocol/schemas';
 import { ChevronDown, TriangleAlert } from 'lucide-react';
 import { agentHeld } from '@idx/protocol/config-default-on';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
@@ -97,24 +97,6 @@ function Capped({ rows }: { rows: ReactNode[] }) {
         <FoldToggle open={all} controls={id} data-toolbox-show-all onToggle={() => setAll(!all)} className="h-10">{all ? TOOLBOX_COMPAT.copy.showFewer : TOOLBOX_COMPAT.copy.showAll(rows.length)}</FoldToggle>
       </div>
     </>
-  );
-}
-
-/** First run. Nothing is drawn when the scan finds nothing, and nothing is copied until the button. */
-export function BringIn() {
-  const client = useClient();
-  const [status, setStatus] = useState<ToolboxStatus | null>(null);
-  useEffect(() => {
-    let live = true;
-    void client.call('toolbox.scan', {}).then((next) => { if (live && next?.found) setStatus(next); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [client]);
-  if (!status || status.found.length === 0) return null;
-  const run = async (p: Promise<ToolboxStatus>) => { try { setStatus(await p); } catch { /* the page shows the sentence */ } };
-  return (
-    <div className="max-h-40 overflow-auto">
-      <Look status={status} busy={false} onScan={() => void run(client.call('toolbox.scan', {}))} onBring={(keys) => void run(client.call('toolbox.import', { keys }))} onTrustImported={() => void run(client.call('toolbox.trustImported', {}))} />
-    </div>
   );
 }
 

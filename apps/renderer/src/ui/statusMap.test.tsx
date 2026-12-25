@@ -14,7 +14,7 @@ import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { rowDot } from '../sidebar/rowDot';
 import { Badge, type BadgeTone } from './Badge';
-import { type GlyphKind, StatusGlyph, WaitingMark } from './StatusGlyph';
+import { type GlyphKind, StatusGlyph } from './StatusGlyph';
 
 /*
  * IDX-1172 (colour lane S): ONE colour per meaning, ONE meaning per colour, always with a shape and a word. This renders EVERY chat state in EVERY
@@ -133,11 +133,6 @@ describe('IDX-1172: Badge tones', () => {
   it('there is no info tone and no blue anywhere in a Badge', () => {
     const { container } = render(<>{(['neutral', 'primary', 'ok', 'attn', 'danger'] as BadgeTone[]).map((t) => <Badge key={t} tone={t}>x</Badge>)}</>);
     expect(container.innerHTML).not.toMatch(/info|blue|status-input|status-plan/);
-  });
-  it('the waiting count is the attn badge next to the Needs-you mark', () => {
-    const { container } = render(<WaitingMark count={3} />);
-    expect(container.querySelector('[data-badge]')).toHaveAttribute('data-badge-tone', 'attn');
-    expect(markOf(container)).toMatchObject({ shape: 'triangle', hue: 'attn' });
   });
 });
 

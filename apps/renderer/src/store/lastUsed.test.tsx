@@ -2,7 +2,7 @@ import { MODELS } from '#config';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { ModelPicker, ModePicker, ProfilePicker } from '../composer/Pickers';
+import { ModelPicker, ModePicker, CliPicker } from '../composer/Pickers';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -89,7 +89,7 @@ describe('the pickers show the preselected choice as checked', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: new RegExp(`^${MODELS.autoLabel}`) })).toHaveAttribute('aria-checked', 'true');
   });
   it('mode and profile', async () => {
-    const { user } = renderWithIdx(<><ModePicker /><ProfilePicker /></>, { state: state({ model: null, mode: 'plan', profileId: 'work' }) });
+    const { user } = renderWithIdx(<><ModePicker /><CliPicker /></>, { state: state({ model: null, mode: 'plan', profileId: 'work' }) });
     await user.click(screen.getByRole('button', { name: 'Mode: Plan only' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Plan only/ })).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{Escape}');

@@ -425,12 +425,3 @@ export function pastChatCount(output: string | null): string | null {
   if (output === null) return null;
   try { const r = obj(JSON.parse(output)).results; return Array.isArray(r) ? plural(r.length, 'chat') : null; } catch { return null; }
 }
-
-/**
- * ticket 1962: the words of a step that Find counts while the step is closed: its command (unless the row already shows it) and what it
- * printed. A command the person knows ran is found even though it is not on screen.
- */
-export function foundText(call: { input: unknown; output: string | null }, shownIn?: Element | null): string {
-  const command = str(call.input, 'command')?.trim();
-  return [command && !shownIn?.textContent?.includes(command) ? command : '', call.output ?? ''].filter(Boolean).join('\n');
-}
