@@ -52,3 +52,11 @@ it('ticket 350: while browsing history, ↑ steps from the first visual row and 
   expect(keyIntent(k('ArrowUp'), { ...ctx, firstRow: false })).toBe('none');
   expect(keyIntent(k('ArrowUp'), { ...ctx, firstRow: true, browsingHistory: false })).toBe('none'); // typed text: ↑ only moves the caret
 });
+
+it('keeps the place when older prompts arrive while walking (ticket 1989)', () => {
+  let r = historyStep(HISTORY_IDLE, 'prev', ['mine 1', 'mine 2'], '');
+  r = historyStep(r.state, 'prev', ['older', 'mine 1', 'mine 2'], r.text);
+  expect(r.text).toBe('mine 1');
+  r = historyStep(r.state, 'prev', ['older', 'mine 1', 'mine 2'], r.text);
+  expect(r.text).toBe('older');
+});
