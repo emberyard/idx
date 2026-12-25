@@ -22,6 +22,33 @@ interface OpenTurn extends TurnOwner {
 const onDisk = async (p: string): Promise<boolean> => { try { await lstat(p); return true; } catch { return false; } };
 const dayOf = (ms: number): string => new Date(ms).toISOString().split('T')[0]!;
 const canonical = (p: string): string => { try { return realpathSync(resolve(p)); } catch { return resolve(p); } };
+/**
+ * The folders above a new file that may be what was moved: its own, and, for every removed file of the same name, those the two
+ * paths do not share (a renamed folder changes its own `ctime`, nothing under it). Folders above both are left out: any new file
+ * beside them changes them.
+ */
+const movedFolders = (path: string, removed: readonly string[]): string[] => {
+  const to = path.split('/').slice(0, -1);
+  const out = new Set(to.length > 0 ? [to.join('/')] : []);
+  for (const old of removed) {
+    const from = old.split('/');
+    if (from.pop() !== path.slice(path.lastIndexOf('/') + 1)) continue;
+    let shared = 0;
+    while (shared < to.length && to[shared] === from[shared]) shared++;
+    for (let n = shared + 1; n <= to.length; n++) out.add(to.slice(0, n).join('/'));
+  }
+  return [...out];
+};
+/**
+ * When a file in `tree` was last written or moved (`ctime` too: a copy that keeps the old `mtime` still counts), or one of the
+ * `folders` it may have moved with was. Infinity: not known, so the turn keeps it.
+ */
+const changedAt = async (tree: string, path: string, folders: readonly string[]): Promise<number> => {
+  const at = async (p: string): Promise<number> => { const s = await lstat(join(tree, p)); return Math.max(s.mtimeMs, s.ctimeMs); };
+  try {
+    return Math.max(...await Promise.all([path, ...folders].map(at)));
+  } catch { return Number.POSITIVE_INFINITY; }
+};
 
 /**
  * IDX-625 P1: turn snapshots for every CLI, on top of `ShadowStore`. Owned by the session service, which calls it at the
@@ -31,8 +58,9 @@ const canonical = (p: string): string => { try { return realpathSync(resolve(p))
  *  - Never in the way: nothing here is awaited on the send path; every failure is logged and dropped; after
  *    `SNAPSHOTS.maxFailuresPerDay` failures a project gets no more snapshots that day.
  *  - "Before this turn" is the newest snapshot of the folder stored before the turn began (the previous turn's end, the
- *    CLI's launch, any chat's snapshot of the folder). Edits made by hand between turns are therefore in the list a restore
- *    shows, and are saved in its undo. The turn-start snapshot is the fallback for a first turn with nothing earlier.
+ *    CLI's launch, any chat's snapshot of the folder). The turn-start snapshot is the fallback for a first turn with nothing
+ *    earlier. ticket 2002: what was not written since the turn began is not the turn's (`notTheTurns`): it is never listed
+ *    as the turn's and never offered for undo.
  */
 export class SnapshotService {
   readonly store: ShadowStore;
@@ -236,6 +264,45 @@ export class SnapshotService {
     return { base, end: this.endOf(owner.projectId, owner.sessionId, messageId) };
   }
 
+  /**
+   * ticket 2002: what differs between the older "before" (`base`) and `end` but is not, or not all, this turn's work.
+   * `skip`: not written since the turn began (the person's, another chat's, a command's from before): never listed, never undone.
+   * `late`: changed before the turn and again in it, so "before this turn" is the turn's own start snapshot (when that one holds).
+   * A file removed before a start that holds is skipped too: when it went is not known, and bringing it back could undo a delete
+   * of the person's own.
+   */
+  private async notTheTurns(owner: TurnOwner, messageId: string, base: SnapEntry, end: string): Promise<{ skip: Set<string>; late: Set<string>; start: string | null }> {
+    const out = { skip: new Set<string>(), late: new Set<string>(), start: null as string | null };
+    const { turn } = this.store.turn(owner.projectId, owner.sessionId, messageId);
+    if (!turn) return out;
+    const tree = canonical(owner.workTree);
+    const all = await this.store.changes(owner.projectId, base.id, end);
+    const removed = all.filter((c) => c.change === 'deleted').map((c) => c.path);
+    for (const c of all) {
+      if (c.change !== 'deleted' && (await changedAt(tree, c.path, c.change === 'added' ? movedFolders(c.path, removed) : [])) < turn.startedAt) out.skip.add(c.path);
+    }
+    if (!turn.startValid || !turn.start || this.store.entry(owner.projectId, turn.start)?.workTree !== tree) return out;
+    out.start = turn.start;
+    const touched = new Set((await this.store.changes(owner.projectId, turn.start, end)).map((c) => c.path));
+    // What differs between the turn's own start and end happened in the turn, whatever the file's dates say (a moved folder keeps them).
+    for (const p of touched) out.skip.delete(p);
+    for (const c of await this.store.changes(owner.projectId, base.id, turn.start)) {
+      if (touched.has(c.path)) out.late.add(c.path);
+      else if (c.change === 'deleted') out.skip.add(c.path);
+    }
+    return out;
+  }
+
+  /** What the turn itself changed up to `end`, each file with the snapshot holding its "before". */
+  async turnChanges(owner: TurnOwner, messageId: string, base: SnapEntry, end: string): Promise<Array<Awaited<ReturnType<ShadowStore['changes']>>[number] & { from: string }>> {
+    const not = await this.notTheTurns(owner, messageId, base, end);
+    const older = (await this.store.changes(owner.projectId, base.id, end)).filter((c) => !not.skip.has(c.path) && !not.late.has(c.path)).map((c) => ({ ...c, from: base.id }));
+    const { start, late } = not;
+    if (!start || late.size === 0) return older;
+    const own = (await this.store.changes(owner.projectId, start, end)).filter((c) => late.has(c.path)).map((c) => ({ ...c, from: start }));
+    return [...older, ...own].sort((a, b) => a.path.localeCompare(b.path));
+  }
+
   /** The turns this chat ran in this folder, oldest first (the shadow store's own records). */
   turnsOf(owner: TurnOwner): Array<{ messageId: string; startedAt: number }> {
     return this.store.turnLines(owner.projectId)
@@ -310,7 +377,7 @@ export class SnapshotService {
     const tree = canonical(owner.workTree);
     const now = await this.take(owner.projectId, tree, { reason: 'check', sessionId: owner.sessionId, messageId });
     if (!now) return { ...off(SNAPSHOTS.copy.failed('the folder could not be read just now')), undo };
-    const changes = await this.store.changes(owner.projectId, base.id, end.id);
+    const changes = await this.turnChanges(owner, messageId, base, end.id);
     const since = new Set((await this.store.changes(owner.projectId, end.id, now.id)).map((c) => c.path));
     const later = since.size > 0 ? await this.whoChangedSince(owner.projectId, tree, end, since, messageId) : new Map<string, NonNullable<SnapshotPlan['files'][number]['changedBy']>>();
     const files: SnapshotPlan['files'] = [];
@@ -368,7 +435,8 @@ export class SnapshotService {
     const base = this.baseFor(owner.projectId, owner.workTree, owner.sessionId, messageId);
     const end = this.endOf(owner.projectId, owner.sessionId, messageId);
     if (!base || !end) throw new Error(base ? SNAPSHOTS.copy.noEnd : SNAPSHOTS.copy.none);
-    return this.store.fileDiff(owner.projectId, end.id, base.id, path);
+    const { start, late } = await this.notTheTurns(owner, messageId, base, end.id);
+    return this.store.fileDiff(owner.projectId, end.id, start && late.has(path) ? start : base.id, path);
   }
 
   /**
@@ -381,7 +449,13 @@ export class SnapshotService {
     if (!base) throw new Error(SNAPSHOTS.copy.none);
     const end = this.endOf(owner.projectId, owner.sessionId, messageId);
     if (!end) throw new Error(SNAPSHOTS.copy.noEnd);
-    return this.restoreTo(owner, messageId, { target: base.id, expect: end.id, only: new Set(paths), undone: false });
+    const not = await this.notTheTurns(owner, messageId, base, end.id);
+    const mine = paths.filter((p) => !not.skip.has(p));
+    const targets = [
+      { target: base.id, only: new Set(mine.filter((p) => !not.late.has(p))) },
+      ...(not.start ? [{ target: not.start, only: new Set(mine.filter((p) => not.late.has(p))) }] : []),
+    ].filter((t) => t.only.size > 0);
+    return this.restoreTo(owner, messageId, { targets, expect: end.id, undone: false });
   }
 
   /** Puts back the files the last undo changed, from the state saved just before it (itself undoable: the state before is saved again). */
@@ -391,10 +465,10 @@ export class SnapshotService {
     if (!restore || restore.undoId !== undoId || !restore.afterId || !restore.paths || !this.store.entry(owner.projectId, undoId)) {
       throw new Error('That undo can no longer be undone (its snapshot is gone).');
     }
-    return this.restoreTo(owner, messageId, { target: undoId, expect: restore.afterId, only: new Set(restore.paths), undone: true });
+    return this.restoreTo(owner, messageId, { targets: [{ target: undoId, only: new Set(restore.paths) }], expect: restore.afterId, undone: true });
   }
 
-  private async restoreTo(owner: TurnOwner, messageId: string, o: { target: string; expect: string; only: ReadonlySet<string>; undone: boolean }): Promise<SnapshotRestoreResult> {
+  private async restoreTo(owner: TurnOwner, messageId: string, o: { targets: ReadonlyArray<{ target: string; only: ReadonlySet<string> }>; expect: string; undone: boolean }): Promise<SnapshotRestoreResult> {
     const workTree = canonical(owner.workTree);
     // Never without an undo: the pre-restore snapshot must succeed (not capped: a restore waits for it).
     let pre: SnapEntry;
@@ -404,7 +478,9 @@ export class SnapshotService {
       this.deps.log(`pre-restore snapshot for ${owner.sessionId} failed`, err);
       throw new Error(SNAPSHOTS.copy.failed('the current files could not be saved first, so nothing was changed'));
     }
-    const out = await this.store.restore(owner.projectId, workTree, o.target, pre.id, { only: o.only, expect: o.expect });
+    const done: Array<Awaited<ReturnType<ShadowStore['restore']>>> = [];
+    for (const t of o.targets) done.push(await this.store.restore(owner.projectId, workTree, t.target, pre.id, { only: t.only, expect: o.expect }));
+    const out = { written: done.flatMap((d) => d.written), deleted: done.flatMap((d) => d.deleted), skipped: done.flatMap((d) => d.skipped), refused: done.flatMap((d) => d.refused) };
     const changed = out.written.concat(out.deleted);
     let afterId: string | undefined;
     if (changed.length > 0) {

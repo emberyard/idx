@@ -7,6 +7,9 @@ import { noteFeature, setFeatureSink } from './featureEvents';
 
 let byApp = false;
 
+/** ticket 2002: the panel move now running is the app's own, not the person's. */
+export function isOpeningByApp(): boolean { return byApp; }
+
 /**
  * ticket 1899: a panel the app brings forward by itself (a chat coming back with its panes, the pane left after one was closed) is not a thing the
  * person opened, so it is not counted. The store tells its listeners at once, so a flag around the call is enough. Counted this way since
