@@ -212,6 +212,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
+  const chatAgents = useIdx((s) => s.chatAgents);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);
@@ -226,7 +227,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const needsList = useNeedsYouList();
   const hideRev = useTryHideRev();
   const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention, permissions }), [projects, sessions, pendingArchive, attention, permissions, hideRev]);
-  const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive })), [infos, needsList, sessions, pendingArchive, hideRev]);
+  const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive, chatAgents })), [infos, needsList, sessions, pendingArchive, chatAgents, hideRev]);
   const list = useMemo(() => sortProjectRows(rows, query, sort), [rows, query, sort]);
   const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive, hideRev]);
   const sorted = useMemo<Item[]>(() => [...list.map((r): Item => ({ kind: 'project', r })), ...(noProject > 0 && query.trim() === '' ? [{ kind: 'none' } as Item] : [])], [list, noProject, query]);

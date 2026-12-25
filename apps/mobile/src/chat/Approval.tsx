@@ -33,6 +33,7 @@ import { hasAnswerSheet, openAnswer } from '../answer';
 import { asked } from '../net';
 import { bindAllowSender, isAnswering, onAnswerSettled, pendingAllows, PendingAllowToast, sendAnswer, sendArmedAllow } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
+import { useStillReading } from './stillReading';
 import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
@@ -303,6 +304,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
+  useStillReading(conn, sessionId, online && !!p.isQuestion);
   const question = useQuestion(p, { off, onSend: (answers) => answer('allow', { answers }), onSkip: () => { denyHaptic(); answer('deny', { message: denyNoteMessage('') }); } });
   // A 3 pt stripe on the left edge says the risk before the words do (never colour alone: the words name it too). Same table as the desktop.
   const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;

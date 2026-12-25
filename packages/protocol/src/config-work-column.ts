@@ -88,6 +88,7 @@ export const WORK_COLUMN = {
       failed: (n: number): string => (n === 1 ? '1 check failed' : `${n} checks failed`),
       notDone: (n: number): string => `${n} not done`,
       running: (n: number): string => `${n} still running`,
+      draft: 'Draft not sent',
     },
   },
 } as const;

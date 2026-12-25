@@ -139,7 +139,7 @@ import { isPassingError } from '@idx/protocol/passing-retry';
 import { AGENT_EXIT } from '@idx/protocol/config-passing-retry';
 import { PassingRetry } from './passing-retry.js';
 import { noteModelAlias, seedModelAliases } from './model-alias-seen.js';
-import { lineToSend, toolStillOpen } from './limit-continue.js';
+import { limitModeOf, lineToSend, toolStillOpen } from './limit-continue.js';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
 import { ACCOUNT_REFUSED, ACP_TURN, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, USAGE_READERS, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
@@ -198,7 +198,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
-  readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget' | 'list'> | undefined;
+  readonly limitResume?: (Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget' | 'list'> & Partial<Pick<LimitResumeService, 'armHeld' | 'takeWaiting' | 'sentSinceStart'>>) | undefined;
   /** A usage limit can wait, move to another account, or hand the chat to another agent. When set, it owns the notice; the resume service is only armed for a wait. */
   readonly limitContinue?: { onNotice(sessionId: string): void } | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
@@ -217,6 +217,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly workChanged?: (() => void) | undefined;
   /** Ticket 1382 (review K-5): the account is at its usage limit now (a rejected window that has not reset). */
   readonly accountAtLimit?: ((profileId: string) => boolean) | undefined;
+  /** ticket 1993: when that limit resets, from the account's own usage report. */
+  readonly accountResetAt?: ((profileId: string) => number | undefined) | undefined;
   /** Ticket 1384: this agent ('claude', 'codex', 'antigravity', ...) is known to be missing or broken on this Mac. */
   readonly agentGone?: ((agent: string) => boolean) | undefined;
   /** Ticket 1384: resolves once the first look at the agents is done (bounded by the caller). */
@@ -942,6 +944,9 @@ export class SessionService {
         }
       },
       atLimit: (s) => this.recentRejectedLimit(s.id, s.profileId) || this.deps.accountAtLimit?.(s.profileId) === true,
+      armLimit: (s) => this.armLimitAfterRestart(s),
+      limitSent: (sessionId) => this.deps.limitResume?.sentSinceStart?.(sessionId) === true,
+      dropLimitWait: (sessionId, only) => { try { return this.deps.limitResume?.takeWaiting?.(sessionId, only); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); return undefined; } },
       checkAgentQueue: (sessionId) => this.checkAgentQueue(sessionId),
       carriedOn: (sessionIds) => { this.carried = { sessionIds: [...sessionIds], at: deps.now() }; this.deps.restartCarriedOn?.(sessionIds); },
       // IDX-1765: only the person's own chats are listed as cut off: never a worker, a helper chat of the Team Lead or a try lane.
@@ -2399,7 +2404,8 @@ export class SessionService {
   /** Tickets 1869 / 1956: a steered message the agent never took (the person stopped first) pauses in the chat, queued or already stored. */
   private returnShown(sessionId: string, m: { id: string; text: string; images: string[]; maybeRead?: boolean | undefined }): void {
     if (this.stopping) return; // the app is closing: it stays queued, and the next start decides (carry on, or pause)
-    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : SENDING.returned.stopped;
+    const by = this.stoppers.get(sessionId);
+    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : by !== undefined ? SENDING.returned.stoppedByChat(by) : SENDING.returned.stopped;
     if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason, createdAt: this.deps.now() })
       && !this.store.outboxReturn(m.id, reason)) return;
     this.giveBack(sessionId, m.id);
@@ -3035,11 +3041,16 @@ export class SessionService {
   private readonly stoppers = new Map<string, string>();
 
   private noteStopper(id: string, byChat: string | undefined): void {
-    const from = byChat === undefined ? undefined : this.store.getSession(byChat);
     // Only a chat with a turn open has a row to name; a name left behind would sign somebody else's stop.
     const status = this.store.getSession(id)?.status;
     if (byChat === undefined || (status !== 'working' && status !== 'needs_you')) this.stoppers.delete(id);
-    else this.stoppers.set(id, from?.masterName ?? from?.title ?? byChat);
+    else this.stoppers.set(id, this.chatName(byChat));
+  }
+
+  /** The name a stop is signed with. */
+  private chatName(id: string): string {
+    const chat = this.store.getSession(id);
+    return chat?.masterName ?? chat?.title ?? id;
   }
 
   /** The agent itself is waiting on an approval or a question (the app's own questions have no turn to stop). */
@@ -5360,14 +5371,16 @@ export class SessionService {
     this.get(id);
     if (opts.force) this.noteStopper(id, opts.byChat);
     // IDX-1866: Stop chat pauses every waiting message, before the first wait, so nothing held can be sent on its own.
-    if (opts.force) this.returnForStop(id);
+    // ticket 1995: when another chat's tool asked, the paused row says so, never that the person stopped the reply.
+    const why = opts.byChat === undefined ? SENDING.returned.stopped : SENDING.returned.stoppedByChat(this.chatName(opts.byChat));
+    if (opts.force) this.returnForStop(id, why);
     if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
     if (opts.force) this.passing.stop(id); // IDX-1899: Stop chat ends the wait; closing a chat or its window does not
     // ticket 1972: and the limit wait: nothing is sent at the reset into a chat that was stopped.
     if (opts.force) { try { this.deps.limitResume?.forget(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (opts.force) this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
-    if (opts.force) this.returnForStop(id); // what was sent while the commands ended
+    if (opts.force) this.returnForStop(id, why); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };
@@ -5382,8 +5395,8 @@ export class SessionService {
   }
 
   /** IDX-1866: what IDX and the agent's own queue hold goes back to the message box; the agent's queue is emptied so it cannot start on the way down. */
-  private returnForStop(id: string): void {
-    this.returnQueued(id, SENDING.returned.stopped);
+  private returnForStop(id: string, reason: string = SENDING.returned.stopped): void {
+    this.returnQueued(id, reason);
     this.live.get(id)?.driver.takeQueued?.();
   }
 
@@ -7466,6 +7479,21 @@ export class SessionService {
     if (this.store.outboxUnsent(sessionId, this.deps.now() - SENDING.paused.askMs) === (this.unsentTold.get(sessionId) ?? 0)) return;
     const s = this.store.getSession(sessionId);
     if (s) this.emit(sessionId, { type: 'session', session: this.withTurnStart(s) });
+  }
+
+  /**
+   * ticket 1993: a chat the restart did not carry on because its account is at its limit continues at the reset, like a chat whose own turn
+   * hit the limit. Nothing when the person chose Ask, or when no reset time is known (the chat then asks for the person).
+   */
+  private armLimitAfterRestart(s: Session): void {
+    try {
+      if (limitModeOf(this.deps.settings?.get() ?? {}, s.projectId) !== 'auto') return;
+      const noticed = this.store.listMessages(s.id, { limit: LIMIT_CARD.turnScanRows }).flatMap((m) => m.parts)
+        .findLast((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && p.accountId === s.profileId);
+      const told = noticed?.type === 'notice' ? noticed.resetsAt : undefined;
+      const at = told !== undefined && told > this.deps.now() ? told : this.deps.accountResetAt?.(s.profileId);
+      if (at !== undefined) this.deps.limitResume?.armHeld?.(s.id, at);
+    } catch (e) { this.deps.log(`session ${s.id}: limit wait after the restart not set: ${(e as Error).message}`); }
   }
 
   /**
