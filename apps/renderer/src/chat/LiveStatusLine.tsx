@@ -1,4 +1,4 @@
-import { LIVE_STATUS, RENDERER, STEP_ROWS, UNITS, sendingCopyFor } from '#config';
+import { INTERRUPT, LIVE_STATUS, RENDERER, STEP_ROWS, UNITS, sendingCopyFor } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { GOAL } from '@idx/protocol/config-goal';
 import { LifeBuoy, Square } from 'lucide-react';
@@ -239,8 +239,18 @@ export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
+  const stopping = useIdx((s) => s.stopping[sessionId] === true);
   // ticket 1803: a failed chat says so in the header pill and in the one failure card; the line under the card ("Failed · waiting for you") is gone.
   if (slot === 'after') return null;
+  // ticket 2014: from the press until the turn ends, the thread says the one thing that is now true, whoever asked (button, key, palette).
+  if (stopping && status === 'working') {
+    return (
+      <div data-testid="live-status" data-kind="stopping" className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
+        <StatusGlyph kind="working" label={INTERRUPT.stoppingLabel} title={INTERRUPT.stoppingLabel} />
+        <span role="status" data-live-text>{INTERRUPT.stoppingLabel}</span>
+      </div>
+    );
+  }
   if (!s || s.kind === 'background' || s.kind === 'waiting-you' || s.kind === 'stopped') return <BehindLine sessionId={sessionId} />;
   return <Line sessionId={sessionId} input={input} />;
 }

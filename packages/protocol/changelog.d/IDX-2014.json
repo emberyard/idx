@@ -2,7 +2,7 @@
   "headline": "Clicks and keys answer at once",
   "fixed": [
     "Scrolling up in a long chat no longer jumps when an earlier page of messages loads.",
-    "Stop shows that it was pressed straight away, even while the agent takes a moment to end its reply.",
-    "Opening a chat with code in it for the first time no longer stalls: the code colouring is got ready in the background."
+    "Stop answers straight away: the button shows it is working on it and the chat says Stopping… until the reply ends.",
+    "Opening a chat for the first time after a start is quicker: your latest chats and the code colouring are got ready in the background."
   ]
 }

@@ -37,7 +37,7 @@ import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { OtherSetupNotice } from './OtherSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate, Loader } from '../ui';
 import { isQuickChat } from '../store/selectors';
 import { noteUnsent, SEND_NEXT_EVENT } from '../work/review';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -1418,9 +1418,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label={stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop data-stopping={stopping || undefined} className={cn(stopping && 'opacity-50')} onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
-                  <span data-stop-word>{stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop}</span>
+                <IconButton label={stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop data-stopping={stopping || undefined} aria-busy={stopping || undefined} onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  {/* ticket 2014: pressed = the square turns into the loader. A new shape, so the pointer resting on the button cannot hide it. */}
+                  {stopping ? <Loader className="size-icon text-current" />
+                    : <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />}
+                  <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
               </Tooltip>
             ) : shell ? (

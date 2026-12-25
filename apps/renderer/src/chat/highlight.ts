@@ -19,6 +19,9 @@ export function loadHighlighter(): Promise<Paint> {
 
 /** ticket 2014: the languages agents write most. The first fence of each used to stall a click for about 100 ms. */
 const WARM: ReadonlyArray<readonly [lang: string, sample: string]> = [
+  // two steps for the biggest grammar, so no single idle turn is long
+  ['typescript', 'export const a: number = 1; // c'],
+  ['typescript', 'import { b } from "./b";\nexport interface A<T = string> { k?: T[] }\nexport async function f(p: string): Promise<A> { if (!p) throw new Error(`no ${p}`); return { k: [/x+/g, 1.5, null] }; } // c'],
   ['tsx', 'export const a = (x: number) => <p key="k">{`${x}`}</p>; // c'],
   ['bash', 'cd "$HOME" && ls -la | grep foo # c'],
   ['json', '{ "a": [1, true, null] }'],

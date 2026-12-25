@@ -4771,7 +4771,8 @@ export const TAB_WARM = {
 } as const;
 
 /** ticket 1905: a chat row the pointer rests on this long (ms) is read before the click. */
-export const CHAT_WARM = { restMs: 45 } as const;
+/** `atStart`: how many of the chats used last are read in idle time after the window opens, so their first open is ready. */
+export const CHAT_WARM = { restMs: 45, atStart: 3, startAfterMs: 1_000 } as const;
 
 export const RENDERER = {
   /** ticket 1178 (polish P6/P7): the ⌘K list keeps its scrollbar thumb this long after a scroll, and measures its edges this long after opening. */
