@@ -29,6 +29,7 @@ export async function read(opts?: { run?: CliRun; now?: number; bin?: string; ho
   } catch (e) {
     return { error: `Antigravity usage could not be checked. ${redact(e instanceof Error ? e.message : 'unknown error')}` };
   }
+  if (version.error === 'own-home') return { error: USAGE_READERS.agy.ownHome };
   if (version.error === 'not-found') return { error: 'Antigravity CLI was not found.' };
   if (version.timedOut) return { error: 'Antigravity did not answer within 10 seconds.' };
   if (version.code !== 0 || !agyVersionOk(version.stdout)) return { error: USAGE_READERS.agy.tooOld };
