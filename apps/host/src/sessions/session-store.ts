@@ -14,6 +14,7 @@ import { titleFromPrompt } from '../projects/sandbox.js';
 import { hideSecrets } from '@idx/protocol/secret-mask';
 import { hidePermission, RecordHider } from './hide-records.js';
 import type { Db } from '../db/database.js';
+import { walkPromptRows } from './prompt-history.js';
 import { ChatSearchIndex } from '../search/chat-search-index.js';
 
 const APP_MASTER_KEY: string = MASTER_CHAT.appMaster.key;
@@ -94,6 +95,15 @@ interface MessageRow { id: string; session_id: string; role: Role; parts: string
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;
   resolved_as: PermissionResolution | null; ts: number; meta: string | null;
+}
+
+/** One stored row as an earlier prompt, or null when it is not one. */
+function promptText(raw: string): string | null {
+  const parts = validParts(raw);
+  // IDX-357: a command run with `!` is history too, as `!command` (the message box brings it back in shell mode).
+  const ran = parts.find((p): p is Extract<Part, { type: 'shell' }> => p.type === 'shell');
+  const text = ran ? `!${ran.command.trim()}` : parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+  return !text || text.length > PROMPT_HISTORY.maxChars || /^<(local-command|command-|system-reminder|bash-)/.test(text) ? null : text;
 }
 
 /** Optional driver-contract detail stored in `permissions.meta`. */
@@ -545,35 +555,50 @@ export class SessionStore {
    * IDX-350: the project's earlier prompts, newest first and distinct, across all its chats (archived ones too: a prompt
    * you typed is yours). Text parts only; the CLI's own wrappers (`<command-name>`, `<local-command-stdout>`, system
    * reminders) and empty rows are not prompts. `scanRows` bounds the work on a huge project.
+   * ticket 1936: asked on every chat switch, so a project is read once; later asks look only at rows added since.
+   * ticket 1989: that first read is walked in small pages (`prompt-history.ts`); asks that arrive meanwhile share it.
    */
-  promptHistory(projectId: string, limit: number): string[] {
-    // ticket 1936: asked on every chat switch and sorts the whole project, so it is read once; later asks look only at rows added since.
-    const top = this.topRow();
-    const kept = this.prompts.get(projectId);
-    const have = kept && kept.limit === limit ? kept : undefined;
-    if (have && have.upTo >= top) return have.list;
-    const what = `s.project_id = @projectId AND ((m.role = 'user' AND m.parent_tool_use_id IS NULL) OR m.id LIKE 'shell:%')`;
-    const rows = (have
-      // CROSS JOIN: walk the new rows by rowid, never the project's whole history.
-      ? this.stmt(`SELECT m.parts FROM messages m CROSS JOIN sessions s ON s.id = m.session_id
-          WHERE m.rowid > @upTo AND ${what} ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows, upTo: have.upTo })
-      : this.stmt(`SELECT m.parts FROM messages m JOIN sessions s ON s.id = m.session_id
-          WHERE ${what} ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows })) as Array<{ parts: string }>;
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const r of rows) {
-      const parts = validParts(r.parts);
-      // IDX-357: a command run with `!` is history too, as `!command` (the message box brings it back in shell mode).
-      const ran = parts.find((p): p is Extract<Part, { type: 'shell' }> => p.type === 'shell');
-      const text = ran ? `!${ran.command.trim()}` : parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
-      if (!text || text.length > PROMPT_HISTORY.maxChars || /^<(local-command|command-|system-reminder|bash-)/.test(text) || seen.has(text)) continue;
-      seen.add(text);
-      out.push(text);
-      if (out.length >= limit) break;
+  async promptHistory(projectId: string, limit: number): Promise<string[]> {
+    let have = this.prompts.get(projectId);
+    if (have?.limit !== limit) {
+      const key = `${limit} ${projectId}`;
+      let read = this.promptReads.get(key);
+      if (!read) {
+        read = this.firstPrompts(projectId, limit).finally(() => this.promptReads.delete(key));
+        this.promptReads.set(key, read);
+      }
+      have = await read;
+      const kept = this.prompts.get(projectId);
+      if (kept?.limit === limit) have = kept;
     }
-    const list = have ? [...out, ...have.list.filter((t) => !seen.has(t))].slice(0, limit) : out;
+    const top = this.topRow();
+    if (have.upTo >= top) return have.list;
+    // CROSS JOIN: walk the new rows by rowid, never the project's whole history.
+    const rows = this.stmt(`SELECT m.parts FROM messages m CROSS JOIN sessions s ON s.id = m.session_id
+      WHERE m.rowid > @upTo AND s.project_id = @projectId AND ((m.role = 'user' AND m.parent_tool_use_id IS NULL) OR m.id LIKE 'shell:%')
+      ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows, upTo: have.upTo }) as Array<{ parts: string }>;
+    const added = new Set<string>();
+    for (const r of rows) {
+      const text = promptText(r.parts);
+      if (text !== null) added.add(text);
+      if (added.size >= limit) break;
+    }
+    const list = [...added, ...have.list.filter((t) => !added.has(t))].slice(0, limit);
     this.prompts.set(projectId, { upTo: top, limit, list });
     return list;
+  }
+
+  private async firstPrompts(projectId: string, limit: number): Promise<{ upTo: number; limit: number; list: string[] }> {
+    const upTo = this.topRow();
+    const found = new Set<string>();
+    await walkPromptRows((sql) => this.stmt(sql), projectId, upTo, (parts) => {
+      const text = promptText(parts);
+      if (text !== null) found.add(text);
+      return found.size < limit;
+    });
+    const read = { upTo, limit, list: [...found] };
+    this.prompts.set(projectId, read);
+    return read;
   }
 
   /** Prepared statements are compiled once per SQL text (better-sqlite3 statements are reusable). */
@@ -969,6 +994,7 @@ export class SessionStore {
    */
   private readonly busyScans = new Map<string, BusyScan>();
   private readonly prompts = new Map<string, { upTo: number; limit: number; list: string[] }>();
+  private readonly promptReads = new Map<string, Promise<{ upTo: number; limit: number; list: string[] }>>();
 
   private busyScanOf(sessionId: string): BusyScan {
     const top = this.topRow();

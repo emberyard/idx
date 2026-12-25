@@ -11525,7 +11525,8 @@ export const CONNECTIONS = {
  * IDX-350: Up in an empty message box recalls earlier prompts like the CLI does, across every chat of the project
  * (the CLI keeps one history per project). The host returns the newest `limit` distinct prompts; `scanRows` bounds the rows read.
  */
-export const PROMPT_HISTORY = { limit: 200, maxLimit: 500, scanRows: 2000, maxChars: 8000 } as const;
+/** ticket 1989: the first read of a project goes chat by chat, `pageRows` rows at a time, and lets the engine work after `sliceMs`. */
+export const PROMPT_HISTORY = { limit: 200, maxLimit: 500, scanRows: 2000, maxChars: 8000, pageRows: 64, sliceMs: 10 } as const;
 
 export const SEARCH = {
   minQueryChars: 2,
