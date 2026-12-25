@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { bypassAskNeeded, detailsOf, phoneShip, rememberBypass, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PHONE_CHAT_V2, PHONE_REMOTE, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -43,6 +43,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   changes?: { text: string; onPress: () => void } | undefined;
 }) {
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const [page, setPage] = useState<DetailsPage>(start);
   const [confirming, setConfirming] = useState(false);
   const profiles = useApp((x) => x.profiles);
@@ -104,7 +105,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
     </Row>,
   ].filter(Boolean);
   return (
-    <Sheet visible={visible} onClose={close} floating detent={page === 'root' && !confirming ? 'medium' : 'large'} title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
+    <Sheet visible={visible} onClose={close} floating detent={page === 'root' && !confirming && fontScale <= PHONE_CHAT.wrapFromScale ? 'medium' : 'large'} title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
       onBack={page !== 'root' && !confirming ? () => setPage('root') : undefined}>
       {confirming ? (
         <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); rememberBypass(session?.projectId); onMode('bypass', true); }} />
@@ -182,7 +183,7 @@ function Value({ text, mark, danger }: { text: string; mark?: ReactNode; danger?
 const st = StyleSheet.create({
   root: { gap: SPACE.sm, marginHorizontal: -SPACE.lg },
   err: { marginHorizontal: SPACE.lg + SPACE.lg },
-  value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, maxWidth: '55%' },
+  value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, maxWidth: SPACE.xxl * 7 },
   valueText: { flexShrink: 1 },
   agentRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   grow: { flex: 1 },
