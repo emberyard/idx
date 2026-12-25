@@ -69,10 +69,10 @@ export function ProjectsPage() {
       <PageHeader testId="projects-header" title={PROJECTS_PAGE.title}
         actions={<>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
-          <Button size="sm" variant="quiet" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
+          <Button size="sm" variant="quiet" data-makes onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
         </Tooltip>
         <Tooltip label={PROJECTS_PAGE.addProjectHint} keys={keysFor('project.open')}>
-          <Button size="sm" variant="quiet" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
+          <Button size="sm" variant="quiet" data-testid="projects-add" data-makes onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
         </Tooltip>
         </>} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>

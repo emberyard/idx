@@ -82,7 +82,7 @@ describe('ticket 313: a hook that blocked a call', () => {
     const call: ToolCall = { id: 'toolu_A', name: 'Agent', input: { description: 'Insights sweep across studies', subagent_type: 'Explore' }, output: DENIAL, isError: true };
     const { container } = renderWithIdx(<AgentsBlock sessionId="s1" items={[{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never]} />);
     // One quiet block: the run is paused by the person's own rule (a neutral note with the rule's message, no red), never "Failed".
-    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 paused');
+    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 helper · 1 paused');
     const row = container.querySelector('[data-run-row="toolu_A"]');
     expect(row).toHaveAttribute('data-run-state', 'paused');
     expect(row?.closest('[data-run-frame]')?.querySelector('[data-run-dot]')).toHaveAttribute('aria-label', 'Paused by your own rule');

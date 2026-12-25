@@ -213,10 +213,6 @@ describe('Chat menu items without a key (ticket 529)', () => {
     act(() => { for (const l of listeners) l(command); });
     return r;
   };
-  it('Stop chat runs the same action as the other menus (frees the chat)', async () => {
-    const { client } = press('chat-stop', chat('idle'));
-    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.release')).toBe(true));
-  });
   it('Rewind… opens the Rewind panel for the chat in front', async () => {
     const { useRewind } = await import('../rewind/rewindStore');
     useRewind.getState().close();

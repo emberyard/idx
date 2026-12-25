@@ -5,6 +5,8 @@ import { StartToolbar } from '../composer/pickers/StartToolbar';
 import { ContextStrip } from '../composer/ContextStrip';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
+import { draftMemory } from '../store/restoreMemory';
+import { decodeBox } from '../composer/shellMode';
 import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf, canStartInTerminal } from '../store/profiles';
 import { SwitchNote } from '../composer/SwitchNote';
@@ -34,6 +36,13 @@ export function TerminalDraftStart() {
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = useDraftStartFailure((s) => s.message);
   const width = useReadingWidth();
+  // ticket 2003: words typed before Terminal was picked are not sent to it: the card says where they are. The box that leaves
+  // parks them in the store, which also redraws this; the saved copy covers a card that opened with no box before it.
+  const draftKey = useIdx((s) => s.activeProjectId ?? '');
+  const parked = useIdx((s) => s.composerDrafts[s.activeProjectId ?? '']);
+  const saved = draftMemory.get(draftKey);
+  const words = decodeBox(parked ?? saved?.text ?? '').text.replace(/\s+/g, ' ').trim();
+  const hint = words ? TERMINAL_DRAFT.copy.keptWords(words) : saved?.attachments.length ? TERMINAL_DRAFT.copy.keptFiles : TERMINAL_DRAFT.copy.hint(cli);
   void preloadTerminalView();
   useEffect(() => () => setDraftStartFailure(null), []);
   useEffect(() => { if (focus <= 0) moveFocus(startRef.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,7 +65,7 @@ export function TerminalDraftStart() {
         <div className="flex h-[calc(var(--idx-size-spacing)*10.5)] items-center gap-2 ps-5.5 pe-3.5 pt-4">
           <TerminalSquare aria-hidden className="size-icon shrink-0" />
           <p className="shrink-0 text-read font-medium text-foreground">{TERMINAL_DRAFT.copy.title}</p>
-          <Truncate className="min-w-0 type-meta text-muted-foreground" text={TERMINAL_DRAFT.copy.hint(cli)} />
+          <Truncate className="min-w-0 type-meta text-muted-foreground" text={hint} />
         </div>
         <StartToolbar onOpen={start} busy={busy} openRef={startRef} testId="terminal-draft-start" label={busy ? TERMINAL_DRAFT.copy.starting : undefined} />
       </div>

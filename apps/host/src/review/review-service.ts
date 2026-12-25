@@ -145,7 +145,7 @@ export class ReviewService {
     if (!range) return empty(`Before turn ${n}`, 'shadow', summary ? CHANGED_FILES.diffGone : undefined);
     const end = range.end ?? await this.deps.turnSnaps.checkpoint(owner, REVIEW.refreshMs); // a running turn: the folder as it is now
     if (!end) return empty(`Before turn ${n}`, 'shadow', CHANGED_FILES.diffGone);
-    const r = await this.shadowFiles(s.projectId, range.base.id, end.id, ws);
+    const r = await this.shadowFiles(s.projectId, range.base.id, end.id, ws, await this.deps.turnSnaps.turnChanges(owner, turn.messageId, range.base, end.id));
     return { source: 'shadow', files: r.files, base: { label: `Before turn ${n}`, at: range.base.doneAt, sha: null }, chatFiles, truncated: r.truncated };
   }
 
@@ -158,9 +158,9 @@ export class ReviewService {
     const owner = this.owner(s);
     const turn = this.deps.turnSnaps.turnsOf(owner).filter((t) => t.startedAt <= summaryTs).at(-1);
     const range = turn ? this.deps.turnSnaps.range(owner, turn.messageId) : null;
-    if (!range?.end) return [];
+    if (!turn || !range?.end) return [];
     const known = new Set(have.flatMap((f) => [f.path, ...(f.oldPath ? [f.oldPath] : [])]));
-    const all = await this.shadowFiles(s.projectId, range.base.id, range.end.id, ws);
+    const all = await this.shadowFiles(s.projectId, range.base.id, range.end.id, ws, await this.deps.turnSnaps.turnChanges(owner, turn.messageId, range.base, range.end.id));
     return all.files.filter((f) => !known.has(f.path)).map((f) => ({ ...f, found: true }));
   }
 
@@ -204,14 +204,16 @@ export class ReviewService {
     return { source: 'shadow', files: r.files, base: { label: 'Start of this chat', at: range.base.doneAt, sha: null }, chatFiles, truncated: r.truncated };
   }
 
-  private async shadowFiles(projectId: string, from: string, to: string, ws: boolean): Promise<{ files: FileDiff[]; truncated: boolean }> {
-    const all = await this.deps.turnSnaps.changesBetween(projectId, from, to);
+  private async shadowFiles(
+    projectId: string, from: string, to: string, ws: boolean, changes?: Awaited<ReturnType<SnapshotService['turnChanges']>>,
+  ): Promise<{ files: FileDiff[]; truncated: boolean }> {
+    const all: Array<Awaited<ReturnType<SnapshotService['changesBetween']>>[number] & { from?: string }> = changes ?? await this.deps.turnSnaps.changesBetween(projectId, from, to);
     const files: FileDiff[] = [];
     let truncated = all.length > DIFFS.maxFilesPerTurn;
     for (const c of all.slice(0, DIFFS.maxFilesPerTurn)) {
       const status = c.change;
       if (c.binary) { files.push(describeDiff({ path: c.path, patch: '', add: 0, del: 0, kind: 'binary', status })); continue; }
-      const raw = await this.deps.turnSnaps.patchBetween(projectId, from, to, c.path, ws);
+      const raw = await this.deps.turnSnaps.patchBetween(projectId, c.from ?? from, to, c.path, ws);
       if (raw.binary) { files.push(describeDiff({ path: c.path, patch: '', add: 0, del: 0, kind: 'binary', status })); continue; }
       if (raw.truncated) truncated = true;
       const header = `--- ${status === 'added' ? '/dev/null' : `a/${c.path}`}\n+++ ${status === 'deleted' ? '/dev/null' : `b/${c.path}`}\n`;
@@ -571,7 +573,7 @@ export class ReviewService {
     const owner = this.owner(s);
     const range = this.deps.turnSnaps.range(owner, promptId);
     if (!range?.end) return null;
-    const changed = await this.deps.turnSnaps.changesBetween(s.projectId, range.base.id, range.end.id);
+    const changed = await this.deps.turnSnaps.turnChanges(owner, promptId, range.base, range.end.id);
     if (changed.length === 0) return null;
     const base = realFolder(s.cwd);
     return changed.slice(0, DIFFS.maxFilesPerTurn).map((c) => ({ path: join(base, c.path), add: c.add, del: c.del }));
