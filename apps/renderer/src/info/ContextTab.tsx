@@ -1,5 +1,6 @@
+import { FailedLine } from '../ui/FailedLine';
 import { CHAT_INFO, CONTEXT_MAP } from '#config';
-import { CircleAlert, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useMemo } from 'react';
 import { contextUpdating, latestContext } from '../chat/timeline';
 import { cn } from '../lib/cn';
@@ -68,7 +69,7 @@ function ContextWindow({ sessionId }: { sessionId: string }) {
       ) : null}
       {step.word ? <p data-context-step={step.level} className={cn('type-caption font-medium', contextTextTone(step.level))}>{step.word}</p> : null}
       {view.level === 'estimate' ? <p data-context-estimate className="type-meta text-subtle-foreground">{CHAT_INFO.context.estimate}</p> : null}
-      {error ? <p role="alert" className="text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p> : null}
+      {error ? <FailedLine text={error} onRetry={reload} /> : null}
       {buckets.length > 0 ? (
         <ul aria-label={CONTEXT_MAP.title} className="flex flex-col gap-2.5">
           {buckets.map((b) => (

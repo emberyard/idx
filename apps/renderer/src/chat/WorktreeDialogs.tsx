@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
@@ -65,7 +66,7 @@ function RemoveDialog() {
   useEffect(() => {
     if (!sessionId) { setPreview(null); setError(''); return; }
     let live = true;
-    void client.call('worktree.preview', { id: sessionId }).then((r) => { if (live) setPreview(r); }).catch((e: unknown) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
+    void client.call('worktree.preview', { id: sessionId }).then((r) => { if (live) setPreview(r); }).catch((e: unknown) => { if (live) setError(errorMessage(e)); });
     return () => { live = false; };
   }, [client, sessionId]);
   if (!sessionId) return null;
@@ -76,7 +77,7 @@ function RemoveDialog() {
         title: C.removed, description: r.branch, durationMs: WORKTREE_TASK.undoMs,
         action: { label: C.undo, onClick: () => { void client.call('worktree.undo', { undoId: r.undoId }).then((u) => { if (!u.restored) toast({ title: C.undoFailed, tone: 'error' }); }).catch((e: unknown) => toast({ title: e instanceof Error ? e.message : C.undoFailed, tone: 'error' })); } },
       });
-    }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    }).catch((e: unknown) => setError(errorMessage(e)));
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.removeTitle} description={C.removeHelp}>

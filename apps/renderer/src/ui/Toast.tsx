@@ -10,7 +10,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
-import { looksRaw, plainText } from '../lib/plainError';
+import { needsPlainWords, plainText } from '../lib/plainError';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
@@ -86,7 +86,12 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
   },
   push(input) {
     // ticket 1350: a toast never shows raw error text (a stack, an error code, JSON, a path inside the app): its title says what failed, the body the next step.
-    const t = input.description !== undefined && looksRaw(input.description) ? { ...input, description: plainText(input.description) } : input;
+    const t = { ...input };
+    // ticket 2017: the title too (some callers pass the failure itself as the title). What was said stays in the console for Diagnostics.
+    for (const k of ['title', 'description'] as const) {
+      const said = input[k];
+      if (said !== undefined && needsPlainWords(said)) { console.warn('shown in plain words:', said); t[k] = plainText(said); }
+    }
     const id = uid('toast');
     const place = t.placement ?? 'top';
     const dropped = new Set<string>();

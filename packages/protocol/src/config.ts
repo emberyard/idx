@@ -11454,6 +11454,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
+    tryAgain: 'Try again',
     statusFailedTitle: 'Tool connections did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',

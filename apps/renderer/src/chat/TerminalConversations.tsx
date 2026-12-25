@@ -1,3 +1,4 @@
+import { plainError } from '../lib/plainError';
 import { useEffect, useState } from 'react';
 import { TERMINAL_CONVERSATION } from '#config';
 import type { RpcMap } from '../host/rpc';
@@ -25,7 +26,7 @@ export function TerminalConversationsDialog({ sessionId, found, onClose }: { ses
   const [error, setError] = useState<string | null>(null);
   const use = (providerSessionId?: string) => client.call('session.useConversation', { sessionId, ...(providerSessionId ? { providerSessionId } : {}) }).then(
     () => onClose(),
-    (e: unknown) => setError(e instanceof Error ? e.message : TERMINAL_CONVERSATION.copy.failed),
+    (e: unknown) => setError(plainError(e, TERMINAL_CONVERSATION.copy.failed)),
   );
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={TERMINAL_CONVERSATION.copy.title} description={TERMINAL_CONVERSATION.copy.description}>

@@ -1,3 +1,4 @@
+import { plainFailure } from '@idx/protocol/config-plain-failure';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -43,7 +44,7 @@ export function attachmentErrorWords(err: unknown): string {
   if (err instanceof RpcError) {
     if (err.code === PHONE_COMPAT.notSupportedCode || err.code === RpcErrorCode.MethodNotFound) return PHONE_COMPAT.copy.needsFeature(featureSince('phone.attachments'));
     if (err.code === RpcErrorCode.Closed || err.code === RpcErrorCode.Timeout) return A.copy.incomplete;
-    return err.message || A.copy.mac;
+    return plainFailure(err.message) ?? (err.message || A.copy.mac);
   }
   return A.copy.mac;
 }

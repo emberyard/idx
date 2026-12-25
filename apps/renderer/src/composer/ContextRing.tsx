@@ -1,5 +1,5 @@
+import { FailedLine } from '../ui/FailedLine';
 import { ACCOUNTS, AGENT_ACTIVITY, AGENT_CHOICE_LABEL, ACCOUNT_REFUSED, CONTEXT_MAP, CONTEXT_RING, LIMITS_TABLE, USAGE_STRIP } from '#config';
-import { CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { Popover } from '../chat/ChatStatus';
@@ -165,6 +165,7 @@ function RingBreakdown({ sessionId, cli, open }: { sessionId: string; cli: keyof
   const [map, setMap] = useState<ContextMap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const asks = CONTEXT_MAP.cli[cli].level === 'breakdown';
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!open || !asks) return;
     let live = true;
@@ -175,10 +176,10 @@ function RingBreakdown({ sessionId, cli, open }: { sessionId: string; cli: keyof
       (e) => { if (live) setError(`${CONTEXT_MAP.failed} ${errorMessage(e)}`.trim()); },
     );
     return () => { live = false; };
-  }, [asks, client, sessionId, open]);
+  }, [asks, client, sessionId, open, again]);
   if (!open) return null;
   if (!asks) return <p data-testid="context-ring-total" className="text-xs text-muted-foreground">{CONTEXT_MAP.cli[cli].note}</p>;
-  if (error) return <p role="alert" className="text-xs text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>;
+  if (error) return <FailedLine text={error} onRetry={() => setAgain((n) => n + 1)} />;
   if (!map) return <p role="status" className="text-xs text-muted-foreground">{CONTEXT_MAP.loading}</p>;
   const rows = contextRingRows(map);
   if (rows.length === 0) {

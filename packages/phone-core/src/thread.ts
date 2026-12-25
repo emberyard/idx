@@ -1,4 +1,5 @@
 import { quietGoal } from '@idx/protocol/config-goal';
+import { plainFailure } from '@idx/protocol/config-plain-failure';
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -323,6 +324,8 @@ export function friendlyRpc(raw: string): { text: string; detail: string } {
 export function rpcReason(raw: string): { text: string; detail: string } {
   const mapped = friendlyRpc(raw);
   if (mapped.text !== C.copy.errorGeneric) return mapped;
+  const known = plainFailure(raw);
+  if (known) return { text: known, detail: raw };
   const said = raw.trim();
   const plain = said.length > 0 && said.length <= 220 && !/[\n{}[\]]/.test(said) && !/\bat\s+\S+:\d+/.test(said) && /[a-z]{3}/i.test(said) && !machineWords(said);
   return { text: plain ? said : mapped.text, detail: raw };
@@ -335,7 +338,7 @@ export function rpcReason(raw: string): { text: string; detail: string } {
 export function machineWords(said: string): boolean {
   return /^(invalid|expected|required|unrecognized|unknown method|no handler|method not found)\b/i.test(said)
     || /\b(received|zod|schema|rpc|errno|undefined|null)\b/i.test(said)
-    || /\b[a-z]+\.[a-z][A-Za-z]+\b/.test(said)
+    || /\b[a-z]+\.[a-z][A-Za-z]+\b/.test(said.replace(/\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|json|md|css|py|sh|toml|yaml|yml|txt|env|html|swift)\b/g, '')) // a file's name is not a method's
     || /\b[A-Z][a-z]+Error\b|\bE[A-Z]{3,}\b/.test(said);
 }
 

@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { OrchBoard } from '../host/rpc';
@@ -42,7 +43,7 @@ function sharedBoard(client: ReturnType<typeof useClient>, mainId: string): Shar
       };
       client.call('orchestration.board', { mainId }).then(
         (board) => done({ board, error: null }),
-        (e: unknown) => done({ board: made.snap.board, error: e instanceof Error ? e.message : String(e) }),
+        (e: unknown) => done({ board: made.snap.board, error: errorMessage(e) }),
       );
     },
     subscribe: (cb) => {

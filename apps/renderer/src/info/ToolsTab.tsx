@@ -1,5 +1,5 @@
+import { FailedLine } from '../ui/FailedLine';
 import { CHAT_INFO, MCP } from '#config';
-import { CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { allCalls } from '../details/itemKinds';
@@ -97,7 +97,7 @@ export function ToolsPart({ sessionId }: { sessionId: string }) {
     <section aria-label={CHAT_INFO.toolsTab.title} data-info-tools className="flex flex-col gap-1">
       <div>
         {!claude ? <Note>{CHAT_INFO.connectors.notReported(name)}</Note>
-          : error ? <p role="alert" className="py-1 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>
+          : error ? <FailedLine text={error} onRetry={reload} className="py-1" />
           : idleUsed ? (
             <>
               <ul data-testid="info-servers-used" className="flex flex-col">
