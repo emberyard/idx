@@ -27,7 +27,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { appendedRows, cancelTranscriptReads, type ReadHints, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { appendedRows, cancelTranscriptReads, aggregateChanges, changeFor, isFileTool, type ReadHints, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns, type HelperSeen } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isIncludedModel, isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -110,6 +110,7 @@ import { SharedResult } from '../recap/merged-cache.js';
 import { ChatResultReader } from '../recap/chat-result.js';
 import { folderConversations, readHead, tabConversation, type TerminalConversation } from './terminal-conversations.js';
 import type { TerminalUsage } from '../usage/terminal-usage.js';
+import { TerminalAgents, type TaskPart } from './terminal-agents.js';
 import { findTranscriptDir, isInsideDir, isPlainSessionId, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { modelFromCliOutput } from './terminal-model.js';
@@ -779,6 +780,13 @@ export class SessionService {
   /** Ticket 1977: one Return to chat at a time per chat. */
   private readonly returning = new Map<string, Promise<Session>>();
   private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
+  /** Ticket 1986: the agents working under chats that are in their terminal. */
+  private readonly terminalAgents = new TerminalAgents({ now: () => this.deps.now(), put: (id, task) => this.putTerminalTask(id, task) });
+  private readonly startedAt = Date.now();
+  /** Ticket 1998: how far each chat's helper files are read, and the read-back waiting after a burst of hooks. */
+  private readonly helperSeen = new Map<string, HelperSeen>();
+  private readonly soonTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly syncAgain = new Set<string>();
   private readonly following = new Set<string>();
   /** IDX-77: read-backs of a chat run one at a time (a follow tick racing Return never counts rows twice). */
   private readonly syncChain = new Map<string, Promise<unknown>>();
@@ -990,7 +998,7 @@ export class SessionService {
           .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt, ...(j.endless && !j.helper ? { endless: true as const } : {}) })));
       },
       adopted: (sessionId, task, state) => { this.restart.noteAdopted(sessionId, task, state); },
-      isLive: (id) => this.isLive(id),
+      isLive: (id) => this.isLive(id) || this.terminalAgents.has(id),
       history: deps.jobHistory,
       ledger: this.jobLedger,
     });
@@ -1074,7 +1082,7 @@ export class SessionService {
 
   /** Carry-ons after a passing error and agents' own scheduled wakes that are still to come. */
   dueLater(): number {
-    return this.passing.list().length + [...this.live.keys()].filter((id) => this.hasScheduledWork(id)).length;
+    return this.passing.list().length + [...this.live.keys()].filter((id) => this.store.busyReady(id) && this.hasScheduledWork(id)).length;
   }
 
   /** IDX-699: background jobs running now (see BackgroundJobs.runningCount). */
@@ -2404,7 +2412,8 @@ export class SessionService {
   /** Tickets 1869 / 1956: a steered message the agent never took (the person stopped first) pauses in the chat, queued or already stored. */
   private returnShown(sessionId: string, m: { id: string; text: string; images: string[]; maybeRead?: boolean | undefined }): void {
     if (this.stopping) return; // the app is closing: it stays queued, and the next start decides (carry on, or pause)
-    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : SENDING.returned.stopped;
+    const by = this.stoppers.get(sessionId);
+    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : by !== undefined ? SENDING.returned.stoppedByChat(by) : SENDING.returned.stopped;
     if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason, createdAt: this.deps.now() })
       && !this.store.outboxReturn(m.id, reason)) return;
     this.giveBack(sessionId, m.id);
@@ -2897,6 +2906,7 @@ export class SessionService {
     this.atPrompt.delete(terminalId);
     this.restart.cliGone(terminalId);
     this.terminalReady.delete(id);
+    void this.endTerminalAgents(id);
     const status = this.get(id).status;
     if (status === 'working' || status === 'needs_you') this.apply(id, { type: 'terminalSignal', signal: 'error', message: CHAT_SYNC.terminalStopped });
   }
@@ -3040,11 +3050,16 @@ export class SessionService {
   private readonly stoppers = new Map<string, string>();
 
   private noteStopper(id: string, byChat: string | undefined): void {
-    const from = byChat === undefined ? undefined : this.store.getSession(byChat);
     // Only a chat with a turn open has a row to name; a name left behind would sign somebody else's stop.
     const status = this.store.getSession(id)?.status;
     if (byChat === undefined || (status !== 'working' && status !== 'needs_you')) this.stoppers.delete(id);
-    else this.stoppers.set(id, from?.masterName ?? from?.title ?? byChat);
+    else this.stoppers.set(id, this.chatName(byChat));
+  }
+
+  /** The name a stop is signed with. */
+  private chatName(id: string): string {
+    const chat = this.store.getSession(id);
+    return chat?.masterName ?? chat?.title ?? id;
   }
 
   /** The agent itself is waiting on an approval or a question (the app's own questions have no turn to stop). */
@@ -4194,6 +4209,7 @@ export class SessionService {
     }
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
+    if (h) await this.endTerminalAgents(id);
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
     if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
@@ -4510,11 +4526,11 @@ export class SessionService {
           return;
         case 'ended': this.cliGone(s.id, terminalId); return;
         case 'working': case 'permission': case 'question': case 'error':
-          if (signal.kind === 'working') { this.noteSubmitted(s.id); void this.syncFromStore(s.id); } // ticket 1986: the words show at once
+          if (signal.kind === 'working') { this.noteSubmitted(s.id); this.syncSoon(s.id); } // ticket 1986: the words show at once
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
           return;
-        case 'done': this.terminalReady.add(s.id); void this.syncFromStore(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
+        case 'done': this.terminalReady.add(s.id); void this.noteTerminalFiles(s.id).catch((err: unknown) => this.deps.log(`files of the terminal turn for ${s.id} dropped`, err)); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
         // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
         case 'seen': this.terminalReady.delete(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'seen' }); void this.deliverToTerminal(s.id); return;
         // IDX-416: Esc / Ctrl-C ended the turn and Claude Code sends no Stop for that.
@@ -5184,6 +5200,8 @@ export class SessionService {
     for (const t of this.terminalTimers.values()) clearTimeout(t); // IDX-1662
     this.terminalTimers.clear();
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
+    for (const t of this.soonTimers.values()) clearTimeout(t);
+    this.soonTimers.clear();
     this.stopWakePoll();
     cancelTranscriptReads(); // ticket 1983
     await this.shellRuns.stopSession(); // IDX-357
@@ -5316,7 +5334,7 @@ export class SessionService {
     this.deps.broadcast('session.event', { sessionId: id, event: { type: 'live', live: now, ...(why ? { why } : {}) } });
     // IDX-945: the chat's CLI ended (not paused for a terminal, which keeps its own tasks): the subagents and background shells it ran
     // ended with it. Their rows say so now, so no Background work line counts a dead task as running for hours.
-    if (!now && entry?.paused !== true) {
+    if (!now && entry?.paused !== true && !this.terminalAgents.has(id)) {
       for (const m of this.store.stopStaleTasks(TASK_ENDS.cliEnded, this.deps.now(), id)) this.emit(id, { type: 'message', message: m });
     }
   }
@@ -5365,14 +5383,16 @@ export class SessionService {
     this.get(id);
     if (opts.force) this.noteStopper(id, opts.byChat);
     // IDX-1866: Stop chat pauses every waiting message, before the first wait, so nothing held can be sent on its own.
-    if (opts.force) this.returnForStop(id);
+    // ticket 1995: when another chat's tool asked, the paused row says so, never that the person stopped the reply.
+    const why = opts.byChat === undefined ? SENDING.returned.stopped : SENDING.returned.stoppedByChat(this.chatName(opts.byChat));
+    if (opts.force) this.returnForStop(id, why);
     if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
     if (opts.force) this.passing.stop(id); // IDX-1899: Stop chat ends the wait; closing a chat or its window does not
     // ticket 1972: and the limit wait: nothing is sent at the reset into a chat that was stopped.
     if (opts.force) { try { this.deps.limitResume?.forget(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (opts.force) this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
-    if (opts.force) this.returnForStop(id); // what was sent while the commands ended
+    if (opts.force) this.returnForStop(id, why); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };
@@ -5387,8 +5407,8 @@ export class SessionService {
   }
 
   /** IDX-1866: what IDX and the agent's own queue hold goes back to the message box; the agent's queue is emptied so it cannot start on the way down. */
-  private returnForStop(id: string): void {
-    this.returnQueued(id, SENDING.returned.stopped);
+  private returnForStop(id: string, reason: string = SENDING.returned.stopped): void {
+    this.returnQueued(id, reason);
     this.live.get(id)?.driver.takeQueued?.();
   }
 
@@ -6109,6 +6129,7 @@ export class SessionService {
    * idle chat whose agent did not take the result asks for the person, after `deliveryWaitMs` to let its CLI wake it.
    */
   private jobFailed(sessionId: string, task: Extract<Message['parts'][number], { type: 'task' }>): void {
+    if (this.store.getSession(sessionId)?.handoff) return; // ticket 1986: the CLI in the terminal has the result; the row says Failed
     const s = this.store.getSession(sessionId);
     if (!s) return;
     const endedAt = task.endedAt ?? this.deps.now();
@@ -6854,6 +6875,15 @@ export class SessionService {
     return p;
   }
 
+  /** Ticket 1998: every tool step of every helper raises a hook: the first one reads back at once, the rest of a burst share one later read. */
+  private syncSoon(id: string): void {
+    if (this.soonTimers.has(id)) { this.syncAgain.add(id); return; }
+    void this.syncFromStore(id);
+    const t = setTimeout(() => { this.soonTimers.delete(id); if (this.syncAgain.delete(id)) this.syncSoon(id); }, CHAT_SYNC.followPollMs);
+    t.unref?.();
+    this.soonTimers.set(id, t);
+  }
+
   private async syncFromStoreOnce(id: string, o: SyncOpts = {}): Promise<boolean> {
     await this.marking.get(id);
     const s = this.get(id);
@@ -6910,10 +6940,60 @@ export class SessionService {
     this.watchUsage(id);
   }
 
+  private taskRow(id: string, task: TaskPart): Message {
+    const messageId = `task:${task.taskId}`;
+    return { id: messageId, sessionId: id, role: 'system', parts: [task], ts: this.store.getMessage(messageId)?.ts ?? this.deps.now() };
+  }
+
+  /** Ticket 1986: the same task row a chat-view chat stores, so it is listed and counted the same way. */
+  private putTerminalTask(id: string, task: TaskPart): void {
+    const message = this.taskRow(id, task);
+    this.emit(id, { type: 'message', message: this.saveMessage(message) });
+    this.jobs.observe(id, message);
+  }
+
+  /** Ticket 1986: the chat's folder was written while it is in its terminal. */
+  async readTerminalAgents(id: string, folder: string, conversation: string): Promise<void> {
+    const s = this.store.getSession(id);
+    if (!s?.handoff) return;
+    await this.terminalAgents.read(id, folder, conversation, Math.max(s.handoff.since, this.startedAt));
+    // Still running and something was just written: seen alive, without storing the row again.
+    for (const task of this.terminalAgents.running(id)) this.jobs.observe(id, this.taskRow(id, task));
+  }
+
+  private endTerminalAgents(id: string): Promise<void> {
+    return this.terminalAgents.end(id, TASK_ENDS.cliEnded).catch((err: unknown) => this.deps.log(`ending the terminal's agents of ${id} failed`, err));
+  }
+
+  /**
+   * Ticket 1986: a turn in the terminal ended: its changed files show like a chat-view turn's: what its edit tools wrote, then whatever
+   * else the folder shows.
+   */
+  private async noteTerminalFiles(id: string): Promise<void> {
+    await this.syncFromStore(id);
+    const prompt = this.promptsOf(id).at(-1);
+    if (!prompt) return;
+    const parts = this.store.listMessages(id, { limit: CHAT_SYNC.turnFilesScanRows }).filter((m) => m.ts >= prompt.ts).flatMap((m) => m.parts);
+    const ok = new Set(parts.flatMap((p) => (p.type === 'tool_result' && !p.isError ? [p.id] : [])));
+    const files = aggregateChanges(parts.flatMap((p) => (p.type === 'tool_use' && isFileTool(p.name) && ok.has(p.id) ? [changeFor(p.name, p.input, undefined)] : [])).filter((f) => f !== undefined));
+    if (files.length > 0) {
+      const messageId = `turn:term:${prompt.id}`;
+      const message: Message = { id: messageId, sessionId: id, role: 'system', parts: [{ type: 'files_changed', files }], ts: this.store.getMessage(messageId)?.ts ?? this.deps.now() };
+      this.emit(id, { type: 'message', message: this.saveMessage(message) });
+      this.noteOutputs(id, files.map((f) => ({ path: f.path })));
+    }
+    const ended = await this.turnSnaps.endTurn(id);
+    if (ended) await this.noteSnapshotFiles(id, ended.messageId);
+  }
+
   private watchUsage(id: string): void {
     const s = this.store.getSession(id);
     if (s?.kind !== 'claude' || !this.deps.terminalUsage || this.deps.terminalUsage.watched(id)) return;
-    void this.deps.terminalUsage.watch(id, async () => dirname(transcriptFilePath(await this.claudeConfigDir(s), this.cwdFor(s), 'x')), () => this.store.getSession(id)?.providerSessionId);
+    void this.deps.terminalUsage.watch(id, async () => {
+      const sid = s.providerSessionId;
+      const held = sid ? findTranscriptDir(await this.claudeConfigDirs(s), this.cwdFor(s), sid) : undefined; // whichever sign-in holds it
+      return dirname(transcriptFilePath(held ?? await this.claudeConfigDir(s), this.cwdFor(s), 'x'));
+    }, () => this.store.getSession(id)?.providerSessionId);
   }
 
   private stopFollow(id: string): void {
@@ -6950,6 +7030,8 @@ export class SessionService {
     const rows = this.followSet(id);
     const seen = createHash('sha1').update(JSON.stringify(m.parts)).digest('base64');
     if (rows.get(m.id) === seen) return;
+    // Ticket 1998: a read that started inside this reply holds less of it than the chat does: rows only grow.
+    if ((this.store.getMessage(m.id)?.parts.length ?? 0) > m.parts.length) return;
     rows.set(m.id, seen);
     this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
   }
@@ -7255,9 +7337,12 @@ export class SessionService {
       }
       if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
-      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, fns });
+      let helperSeen = this.helperSeen.get(id);
+      if (!helperSeen) this.helperSeen.set(id, helperSeen = new Map());
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, fns, helperSeen });
       if (unstarted && !history.messages.some((m) => m.role !== 'system')) return false;
       this.restoreSubagentSteps(id, history.subagentMessages);
+      history.helpersStored?.();
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
       // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
       const followed = this.followed.get(id);

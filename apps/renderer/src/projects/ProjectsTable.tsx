@@ -1,6 +1,6 @@
 import { ACTION_COPY, PROJECTS_PAGE, RENDERER } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
-import { FlaskConical, Folder, FolderPlus, GitBranch, MessageSquare, MessagesSquare, Pin } from 'lucide-react';
+import { FlaskConical, FolderPlus, GitBranch, MessageSquare, MessagesSquare, Pin } from 'lucide-react';
 import { Fragment, type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
 import { folderIdTail, shortPath, useListKeys } from '../browse/Browser';
@@ -16,10 +16,10 @@ import { useTryHideRev } from '../compare/tryHide';
 import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import { merge, useSidebarHold } from '../sidebar/stableOrder';
 import type { AgentChoice } from '#config';
-import { agentOfSession, CliMark } from '../ui/CliMark';
-import { Badge, Button, Card, EmptyState, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
+import { agentOfSession } from '../ui/CliMark';
+import { Button, EmptyState, IconButton, SearchField, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
-import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
+import { hoverText, sinceLine, unsavedWhy } from './cards';
 import { useOutsideCount, useOutsideCountsSync } from './outsideCounts';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 import { NewChatIcon } from '../ui/icons';
@@ -35,26 +35,6 @@ const COL = {
   /** The row's own actions: a slot of its own (never drawn over another column); shown on hover, focus or the selected row. */
   actions: 'flex w-28 shrink-0 items-center justify-end gap-0.5',
 } as const;
-
-/** The project's own words only: no filler for a missing description, and "No git" is not worth a line. */
-function quietMeta(card: ProjectCard | undefined): string {
-  const m = metaLine(card);
-  return m === PROJECT_CARDS.copy.noGit ? '' : m.replace(new RegExp(` · ${PROJECT_CARDS.copy.noGit}$`), '');
-}
-
-/** A path that keeps its last folder: the front is cut with "…", never the end (the folder is what tells two projects apart). */
-export function MiddlePath({ path, className }: { path: string; className?: string }) {
-  const i = path.lastIndexOf('/');
-  const head = i > 0 ? shortPath(path.slice(0, i)) + '/' : '';
-  const tail = i >= 0 ? path.slice(i + 1) : path;
-  return (
-    <Tooltip bare label={path}>
-      <span aria-description={path} className={cn('flex w-full min-w-0 text-xs text-muted-foreground', className)}>
-        <span className="min-w-0 truncate">{head}</span><span className="max-w-full shrink-0 truncate">{tail}</span>
-      </span>
-    </Tooltip>
-  );
-}
 
 /** What the project's card has to say beyond "active": its state word, and the one-click Archive suggestion. Nothing for an active project. */
 function StateNote({ card, now, name }: { card: ProjectCard | undefined; now: number; name: string }) {
@@ -232,6 +212,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
+  const chatAgents = useIdx((s) => s.chatAgents);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);
@@ -246,7 +227,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const needsList = useNeedsYouList();
   const hideRev = useTryHideRev();
   const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention, permissions }), [projects, sessions, pendingArchive, attention, permissions, hideRev]);
-  const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive })), [infos, needsList, sessions, pendingArchive, hideRev]);
+  const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive, chatAgents })), [infos, needsList, sessions, pendingArchive, chatAgents, hideRev]);
   const list = useMemo(() => sortProjectRows(rows, query, sort), [rows, query, sort]);
   const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive, hideRev]);
   const sorted = useMemo<Item[]>(() => [...list.map((r): Item => ({ kind: 'project', r })), ...(noProject > 0 && query.trim() === '' ? [{ kind: 'none' } as Item] : [])], [list, noProject, query]);

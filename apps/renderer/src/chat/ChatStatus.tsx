@@ -1,28 +1,26 @@
-import { ACCOUNTS, AGENT_ACTIVITY, BACKGROUND_WORK, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_WORK, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, RENDERER } from '#config';
 import { ChatAgentRows } from './ChatAgentRows';
 import { runningChatAgents, useChatAgents } from './chatAgents';
-import { OpenChip } from '../details/OpenChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { chatCli } from './cliFeatures';
 import { ContextMapView } from './ContextMapView';
 import { LimitReached } from '../accounts/LimitReached';
-import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
+import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { useReadingWidth } from '../lib/readingWidth';
 import { formatDuration, formatTokens } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { useDetails } from '../details/useDetails';
 import { Button, contextFillTone, contextTextTone, IconButton, Popover as KitPopover, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { contextLevel } from '@idx/protocol/limit-view';
-import { resetLabel, taskElapsed, taskState } from './AgentActivity';
+import { taskElapsed, taskState } from './AgentActivity';
 import { InlineMarkdown, stripInlineMarkdown } from './inlineMarkdown';
-import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
+import { chatTasks, latestContext, type TaskPart } from './timeline';
 import { runningWork } from './jobs';
 import { useFootInView } from './footInView';
-import { chatChecklist, type ItemStatus } from './checklist';
+import { type ItemStatus } from './checklist';
 import { useMessageFacts } from './useMessageFacts';
 
 export const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 overflow-hidden rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
@@ -229,41 +227,6 @@ export function ChecklistItemRow({ text, activeText, status, blocked }: { text: 
         {blocked && status !== 'blocked' ? <span className="block text-xs text-muted-foreground">Waiting on another item</span> : null}
       </span>
     </li>
-  );
-}
-
-/**
- * ticket 243: "To-do 3/7" in the chat header: the agent's own checklist (Claude's task tools or TodoWrite, Gemini's plan), live, with
- * the item being worked on first in the tooltip. A chip with a small list, not a second inspector; hidden until the agent makes one.
- */
-export function ChecklistChip({ sessionId }: { sessionId: string }) {
-  const messages = useMessageFacts(sessionId);
-  const list = useMemo(() => chatChecklist(messages), [messages]);
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
-  if (list.items.length === 0) return null;
-  const count = CHECKLIST.count(list.done, list.items.length);
-  const now = list.current ? (list.current.activeText ?? list.current.text) : undefined;
-  const label = `${CHECKLIST.title} ${count}${now ? `. Now: ${now}` : ''}`;
-  const tip = now ? CHECKLIST.working(now) : `${CHECKLIST.title} ${count}`;
-  return (
-    <>
-      <Tooltip label={tip}>
-        <Button variant="quiet" size="sm" ref={anchor} data-testid="checklist-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-          aria-label={label} aria-description={tip !== label ? tip : undefined} className={cn('tabular-nums', now && 'text-foreground')}>
-          <ListChecks aria-hidden />
-          <span>{`${CHECKLIST.title} ${count}`}</span>
-        </Button>
-      </Tooltip>
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Checklist of this chat">
-        {/* ticket 272: the same list at full size, live, in Details. */}
-        <div className="flex justify-end px-2 pt-1"><OpenChip chat={sessionId} item={{ kind: 'todos', id: DETAILS.todosLatestId }} onToggle={() => setOpen(false)} /></div>
-        <ul className="max-h-tray-list-max overflow-y-auto">
-          {list.items.slice(0, CHECKLIST.popoverMax).map((i) => <ChecklistItemRow key={i.id} text={i.text} activeText={i.activeText} status={i.status} blocked={i.blockedBy.some((b) => list.items.find((x) => x.id === b && x.status !== 'completed') !== undefined)} />)}
-        </ul>
-        {list.items.length > CHECKLIST.popoverMax ? <p className="px-2 py-1 text-xs text-muted-foreground">{`and ${list.items.length - CHECKLIST.popoverMax} more`}</p> : null}
-      </Popover>
-    </>
   );
 }
 

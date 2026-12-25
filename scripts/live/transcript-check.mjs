@@ -56,8 +56,7 @@ try {
   const named = await host.call('project.createSandbox', { asProject: true, name: 'proejct 1' });
   const blank = await host.call('project.createSandbox', { asProject: true, name: 'blank' });
   const generated = await host.call('project.createSandbox', { asProject: true, name: 'generated' });
-  // ticket 1877: checks 1 to 11 describe the screen with Calmer screen off (stored in the database, so it holds after the relaunch). Check 12 switches it on.
-  await host.call('labs.set', { id: 'ui.calm-screen', state: 'off' });
+  // ticket 1944: the calmer screen is the only one now; checks 1 to 11 still describe the old one (live suites are off, IDX-1638).
   host.close();
   await run.close();
   run = undefined;
@@ -509,7 +508,6 @@ try {
   check('11 calm: coming back marks the first unseen line once', /New since you left/.test(divider), divider);
 
   // 12. ticket 1877: Calmer screen. A finished reply is one line plus the answer; a failure nothing fixed stays in view; the card is there.
-  await host.call('labs.set', { id: 'ui.calm-screen', state: 'on' });
   await clickChat(/gpu story chat/i);
   const CALM = `(() => {
     const log = document.querySelector('[role=log]');

@@ -1113,6 +1113,8 @@ export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): 
 export const TRANSCRIPT_READ = {
   inlineMaxBytes: 4 * 1024 * 1024,
   tailMaxBytes: 4 * 1024 * 1024,
+  /** Ticket 1998: a turn that runs for hours has its last prompt far back; the tail then starts at a user line this far before the last read. */
+  tailKeepBytes: 256 * 1024,
   slowMs: 2_000,
   tmpPrefix: 'idx-transcript-',
   workerYoungMb: 32,
@@ -1282,6 +1284,8 @@ export const SENDING = {
     stopped: 'The reply was stopped before the agent read this message.',
     /** ticket 1956: the agent had it when the reply was stopped, and never showed that it read it. */
     stoppedUnsure: 'The reply was stopped. The agent may not have read this.',
+    /** ticket 1995: another chat's tool stopped it, not the person. */
+    stoppedByChat: (chat: string): string => `Another chat stopped this before the agent read it: ${chat}`,
     limit: 'A usage limit was reached before the agent read this message.',
     /** ticket 1932: what IDX held is never sent by itself after the chat moved to its terminal. */
     terminal: 'The chat moved to the terminal before the agent read this message.',
@@ -1534,6 +1538,8 @@ export const CHAT_SYNC = {
   },
   /** Live follow: a visible terminal's writes reach the chat view after this quiet time. */
   followDebounceMs: 400,
+  /** Ticket 1986: newest rows looked at for the files a turn in the terminal wrote. */
+  turnFilesScanRows: 2000,
   followPollMs: 1500,
 } as const;
 
@@ -12267,9 +12273,7 @@ export const QUIET_WORK = {
   /** IDX-392: a failed step's one-line reason under its header is cut to this many characters. */
   reasonMaxChars: 140,
   /** IDX-392: the Bash command sits behind this label (with Copy) when the header already says what the step does. */
-  commandLabel: 'Command',
   copyCommand: 'Copy command',
-  copiedCommand: 'Copied',
   /** A finished step's label (past tense), in secondary ink before its mono detail: "Ran  pnpm test". */
   stepVerb: {
     Bash: 'Ran',

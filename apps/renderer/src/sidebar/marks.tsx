@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
 import { SquareTerminal, X } from 'lucide-react';
 import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN } from '#config';
-import type { WaitReason } from './nextUp';
 import type { Session } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { STATUS_RULE } from '@idx/tokens';
 import { cn } from '../lib/cn';
-import { StatusGlyph, TextLink, Tooltip, Truncate, type GlyphKind } from '../ui';
+import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
 import { formatAge, plainWhen } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { CHAT_PILL, permissionModeInfo, SIDEBAR_FIND } from '#config';
+import { permissionModeInfo, SIDEBAR_FIND } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -151,17 +150,6 @@ export function RowMark({ kind, label, quiet = false, title, reason }: { kind: R
         : <svg aria-hidden viewBox="0 0 24 24" className="size-3.5"><polygon points="12,2 22,21 2,21" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>}
     </span>
   );
-}
-
-/** ticket 1748: "1 of N" on the Next up line, in the amber ink of a wait. */
-export function WaitCounter({ text }: { text: string }) {
-  return <span data-testid="next-up-counter" className="shrink-0 whitespace-nowrap type-caption tabular-nums text-attn-text">{text}</span>;
-}
-
-/** ticket 1748: the reason word at a waiting row's right edge (Approve, Question, Plan, Failed), amber or red ink, in the place the time takes when nothing waits. */
-export function ReasonWord({ reason, rest = true, className }: { reason: WaitReason; /** At a row's right edge the word leaves while the row is hovered (the time and the actions take its place). */ rest?: boolean; className?: string }) {
-  const failed = reason === 'error';
-  return <span data-row-reason={reason} {...(rest ? { 'data-reveal-out': '' } : {})} className={cn('inline-flex shrink-0 whitespace-nowrap type-caption', rest && 'pl-2', failed ? 'text-danger-text' : 'text-attn-text', className)}>{SIDEBAR_COLUMN.nextUp.reason[reason]}</span>;
 }
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */

@@ -877,6 +877,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     setChoice(null);
     textRef.current = '';
     setText('');
+    // ticket 1992: said here too, because sending and moving on can leave the chat before the empty box is ever drawn.
+    if (sessionId) noteUnsent(sessionId, false);
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
     // ticket 507: Correct course sends the short brief made from the typed text (never a model); everything else about the send is unchanged.
@@ -902,6 +904,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       const next = before.trim() ? (body ? `${body}\n${before}` : before) : body;
       draftMemory.set(from, { text: next, attachments: [...saveAttachments(snapshot), ...(saved?.attachments ?? [])] }, true);
       if (next) idxStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [from]: next } }));
+      if (sessionId && (next || snapshot.length > 0)) noteUnsent(sessionId, true);
       if (snapshot.length > 0) window.dispatchEvent(new CustomEvent(ATTACH_MOVE.draftEvent, { detail: { key: from, attachments: saveAttachments(snapshot) } }));
       return;
     }
@@ -916,11 +919,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useShortcuts({ 'composer.sendAndNew': sendAndNew }, focused);
   // ticket 1960: the review bar knows the box holds something, and its "Send, next" sends it from here.
   const unsent = !shell && (text.trim() !== '' || att.items.length > 0);
-  useEffect(() => {
-    if (!sessionId || !unsent) return undefined;
-    noteUnsent(sessionId, true);
-    return () => noteUnsent(sessionId, false);
-  }, [sessionId, unsent]);
+  // ticket 1992: leaving the chat keeps the draft, so it keeps the mark: only the box itself can say it is empty.
+  useEffect(() => { if (sessionId) noteUnsent(sessionId, unsent); }, [sessionId, unsent]);
   const sendNext = useRef(sendAndNew);
   sendNext.current = sendAndNew;
   useEffect(() => {
