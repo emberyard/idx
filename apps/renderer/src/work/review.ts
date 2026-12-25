@@ -73,6 +73,7 @@ export function keepWalk(sessionId: string): void {
 
 /** ticket 1960: the chats whose box holds words or files not sent yet (written by the message box). */
 export function noteUnsent(sessionId: string, unsent: boolean): void {
+  if (useReview.getState().unsent.includes(sessionId) === unsent) return;
   useReview.setState((r) => ({ unsent: unsent ? [...r.unsent.filter((x) => x !== sessionId), sessionId] : r.unsent.filter((x) => x !== sessionId) }));
 }
 
