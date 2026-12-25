@@ -97,6 +97,25 @@ export function writeKept(name: string, text: string | null): void {
   tmp.moveSync(file, { overwrite: true });
 }
 
+/** The same as `writeKept` for a file that is not text (a voice note's sound). */
+export function writeKeptBytes(name: string, bytes: Uint8Array): void {
+  if (!open) throw new Error('store closed');
+  const tmp = inFolder(open.folder, `${name}${TMP}`);
+  tmp.create({ intermediates: true, overwrite: true });
+  tmp.writeSync(bytes);
+  tmp.moveSync(inFolder(open.folder, name), { overwrite: true });
+}
+
+export function readKeptBytes(name: string): Uint8Array | null {
+  if (!open) return null;
+  try {
+    const f = inFolder(open.folder, name);
+    return f.exists ? f.bytesSync() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Files directly inside a folder of the store, newest first. */
 export function listKept(folder: string): Array<{ name: string; at: number }> {
   if (!open) return [];
