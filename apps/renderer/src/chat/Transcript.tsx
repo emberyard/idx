@@ -568,20 +568,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   );
 }
 
-const CSS_ID = (id: string): string => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id);
-/** ticket 2004: the row (by index) that holds a message: the last one whose first message is not after it. -1 = none. */
-function rowHolding(rows: readonly CalmItem[], messages: readonly { id: string }[]): (messageId: string) => number {
-  const at = new Map(messages.map((m, i) => [m.id, i]));
-  const firstOf = rows.map((row) => Math.min(...calmRows(row).map((r) => {
-    const id = r.id.replace(/^work-/, '');
-    return at.get(id) ?? at.get(id.replace(/-[^-]*$/, '')) ?? Number.MAX_SAFE_INTEGER;
-  })));
-  return (messageId) => {
-    const want = at.get(messageId);
-    return want === undefined ? -1 : firstOf.findLastIndex((first) => first <= want);
-  };
-}
-
 /** The first row the reader can see: the first one of the log that reaches below the scroller's top edge. */
 function rowInView(log: HTMLElement | null): Element | undefined {
   const scroller = scrollParent(log);

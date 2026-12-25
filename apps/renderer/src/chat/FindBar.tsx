@@ -29,7 +29,7 @@ function mergeMatches(ranges: Range[], hidden: HiddenMatch[]): Match[] {
  * ticket 2004: a long chat has only some of its rows on screen (`data-find-from`; absent = all of it). Then the host counts every stored
  * message, so there is one number for the whole chat, and stepping brings the match to the screen. `hits` null = still asking or failed.
  */
-function useWholeChat(scope: RefObject<HTMLElement | null>, sessionId: string | null | undefined, query: string, version: unknown, mounts: number): { long: boolean; hits: readonly FindHit[] | null; failed: boolean } {
+function useWholeChat(scope: RefObject<HTMLElement | null>, sessionId: string | null | undefined, query: string, version: unknown, mounts: number): { partial: boolean; long: boolean; hits: readonly FindHit[] | null; failed: boolean } {
   const client = useClientOr();
   const [partial, setPartial] = useState(false);
   useLayoutEffect(() => {
@@ -54,7 +54,7 @@ function useWholeChat(scope: RefObject<HTMLElement | null>, sessionId: string | 
   }, [asks, client, sessionId, text, count]);
   const mine = found?.key === key ? found : null;
   const failed = mine !== null && mine.hits === null;
-  return { long: asks && !failed, hits: mine?.hits ?? null, failed };
+  return { partial, long: asks && !failed, hits: mine?.hits ?? null, failed };
 }
 
 /** Where a match number falls: which message, and which of its matches. */
@@ -97,7 +97,7 @@ export function FindBar({ scope, version, sessionId, onClose }: { scope: RefObje
     setMatches(mergeMatches(findRanges(root, query), hiddenMatches(root, query)));
   }, [scope, query, version, folds, mounts]);
   const actions = useActionsOr();
-  const { long, hits, failed } = useWholeChat(scope, sessionId, query, version, mounts);
+  const { partial, long, hits, failed } = useWholeChat(scope, sessionId, query, version, mounts);
   const total = hits ? hits.reduce((sum, h) => sum + h.n, 0) : 0;
   // The place in the whole chat, kept as (message, match in it) so new replies do not move it. null = the newest match.
   const [place, setPlace] = useState<{ messageId: string; j: number } | null>(null);
@@ -140,6 +140,8 @@ export function FindBar({ scope, version, sessionId, onClose }: { scope: RefObje
   // A long chat: the transcript is asked to bring the match's message first, when the reader asked and the host has counted.
   const wants = useRef(false);
   useEffect(() => {
+    // Whole chat on screen: nothing to bring, and rows released later must not move the reader.
+    if (!long && !partial) wants.current = false;
     if (!long || !hits || !wants.current) return;
     wants.current = false;
     const to = spot(hits, placeAt);
@@ -148,6 +150,8 @@ export function FindBar({ scope, version, sessionId, onClose }: { scope: RefObje
   useEffect(() => {
     if (go === 0 || !asked.current) return;
     if (currentMatch && 'hidden' in currentMatch) { currentMatch.hidden.open(); return; }
+    // A long chat: the match is not on screen yet; the move waits for the transcript.
+    if (long && !currentMatch) return;
     asked.current = false;
     const r = currentRef.current;
     if (r && revealMatch(r)) setShown((s) => s + 1);

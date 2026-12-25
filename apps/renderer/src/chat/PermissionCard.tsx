@@ -45,7 +45,9 @@ function useAnswer(permission: Permission): Answer {
  * (amber: it waits on you), what kind of request it is in words at the top, then a one-line title.
  */
 const STRIPE_OF: Record<RiskLevel, 'low' | 'medium' | 'high'> = { safe: 'low', caution: 'medium', serious: 'high' };
-export function CardShell({ label, tone, icon, title, enter, sessionId, risk, who, lead, footer, children }: {
+export function CardShell({ label, tone, icon, title, enter, sessionId, risk, who, lead, footer, tall = false, children }: {
+  /** ticket 2004: something long to read (a plan): above the message box it takes the height the window allows, not a share of it. */
+  tall?: boolean;
   /** ticket 1259: who asks, named in the small line ("Claude · Question"). */
   who?: string | undefined;
   label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; sessionId?: string; children: ReactNode;
@@ -65,7 +67,13 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
     const el = cardRef.current;
     if (!el) return;
     // ticket 1949: above the message box the card's share is of the window; the slot around it is only as tall as the card.
-    if (el.closest('[data-request-dock]')) { if (footer) el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor(window.innerHeight * APPROVAL_CARD.dockShare))}px`); return; }
+    if (el.closest('[data-request-dock]')) {
+      if (!footer) return;
+      const size = () => el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor(tall ? window.innerHeight - APPROVAL_CARD.tallAroundPx : window.innerHeight * APPROVAL_CARD.dockShare))}px`);
+      size();
+      window.addEventListener('resize', size);
+      return () => window.removeEventListener('resize', size);
+    }
     const scroller = scrollParent(el);
     if (!scroller) return;
     // ticket 1738: the room is what the thread shows, less the column's own top and bottom padding, so the whole card (footer included) fits in view.
@@ -92,7 +100,7 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
   });
   return (
     <Card ref={cardRef} variant="raised" shape="transcript" role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})}
-      data-stripe={risk ? STRIPE_OF[risk] : 'ask'} tabIndex={-1} className={cn('request-card flex flex-col pl-5 outline-none focus-ring', footer !== undefined && 'max-h-(--card-max)', enter && 'animate-message-in')}>
+      data-stripe={risk ? STRIPE_OF[risk] : 'ask'} {...(tall ? { 'data-tall': '' } : {})} tabIndex={-1} className={cn('request-card flex flex-col pl-5 outline-none focus-ring', footer !== undefined && 'max-h-(--card-max)', enter && 'animate-message-in')}>
       <header className="flex min-w-0 shrink-0 flex-col gap-1">
         <span data-kicker className="inline-flex min-w-0 items-center gap-1.5 group-label">
           {who ? <><span className="min-w-0 truncate text-muted-foreground">{who}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
@@ -162,9 +170,9 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
   }, [permission.id, choices.length]);
 
   return (
-    <CardShell label="Plan approval" who={agent} tone="neutral" enter={enter} sessionId={permission.sessionId} icon={<StatusGlyph kind="plan" label="Plan" />} title={APPROVAL_CARD.copy.titles.plan}
+    <CardShell tall label="Plan approval" who={agent} tone="neutral" enter={enter} sessionId={permission.sessionId} icon={<StatusGlyph kind="plan" label="Plan" />} title={APPROVAL_CARD.copy.titles.plan}
       footer={
-      <div className="mt-3 flex flex-col items-start gap-1.5">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {choices.map((c, i) => (
             <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="md" variant={i === 0 ? 'primary' : i === 1 ? 'secondary' : 'ghost'}
               data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={guardKeyboard(armed, () => choose(c))}>

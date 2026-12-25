@@ -1,5 +1,5 @@
 import { TURN_ACTUALS, WORK_ROW } from '#config';
-import { memo, type ReactNode, useEffect, useRef } from 'react';
+import { memo, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd } from '../lib/format';
 import { Button, FoldChevron, Tooltip, useFold } from '../ui';
@@ -11,6 +11,7 @@ import { ToolImages } from './ToolStep';
 import { TurnAuthor } from './TurnAuthor';
 import { foundText } from './toolSteps';
 import { useMetered } from './usage';
+import { scrollParent } from './useHistoryPaging';
 import { Entry } from './WorkRow';
 
 /** The words a closed fold hides, so Find still opens it. */
@@ -61,7 +62,19 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
       <FoldChevron open={fold.open} />
     </Button>
   );
-  const button = about ? <Tooltip label={about} className="min-w-0 max-w-full self-start">{line}</Tooltip> : line;
+  const wrapped = about ? <Tooltip label={about} className="min-w-0 max-w-full self-start">{line}</Tooltip> : line;
+  // ticket 2004: while the steps are open their line stays at the top of the thread, so they can be closed from anywhere in them.
+  const button = fold.open && !item.running ? <div data-turn-line className="sticky top-3 layer-sticky flex max-w-full self-start rounded-md bg-background">{wrapped}</div> : wrapped;
+  // Closed from further down, the turn's top comes back into view (without it the reader lands somewhere in the next turns).
+  const wasOpen = useRef(fold.open);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const closed = wasOpen.current && !fold.open;
+    wasOpen.current = fold.open;
+    if (!closed || !el) return;
+    const scroller = scrollParent(el);
+    if (scroller && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' });
+  }, [fold.open]);
   const body = fold.open
     ? <OpenTurnContext.Provider value><div {...fold.panelProps} data-turn-steps className="flex flex-col gap-3">{item.rows.map((r) => <div key={r.id} data-inner-row={r.id}>{row(r)}</div>)}</div></OpenTurnContext.Provider>
     : (
