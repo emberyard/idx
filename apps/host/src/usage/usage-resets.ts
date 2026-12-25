@@ -1,6 +1,7 @@
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import { USAGE_STRIP } from '@idx/protocol/config';
 import type { UsageResetRow, UsageResetsParams } from '@idx/protocol/schemas';
+import { section } from '../health/loop-watch.js';
 import type { Db } from '../db/database.js';
 
 /**
@@ -80,14 +81,14 @@ export class UsageResets {
         for (;;) {
           await pause();
           if (!this.d.db.open) return n;
-          const rows = page.all(p.a, p.w, at, id, Math.min(SLICE, MAX_SAMPLES - samples.length)) as Array<Sample & { id: number }>;
+          const rows = section('usage resets sweep: read', () => page.all(p.a, p.w, at, id, Math.min(SLICE, MAX_SAMPLES - samples.length))) as Array<Sample & { id: number }>;
           for (const r of rows) samples.push(r);
           if (rows.length < SLICE || samples.length >= MAX_SAMPLES) break;
           at = rows.at(-1)!.measured_at;
           id = rows.at(-1)!.id;
         }
         await pause();
-        n += this.#write(p.a, p.w, samples, 'backfill');
+        n += section('usage resets sweep: save', () => this.#write(p.a, p.w, samples, 'backfill'));
       }
     } catch (e) { this.d.log('usage resets: sweep failed', e); } finally { this.#sweeping = false; }
     return n;
