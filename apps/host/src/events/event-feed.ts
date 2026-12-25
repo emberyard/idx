@@ -6,7 +6,7 @@ import { parseFeed, summarizeDay, type DaySummary, type FeedEvent } from '@idx/p
 import { localDay } from '@idx/protocol/observability';
 import type { HostSettings } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
-import { type CollectedTools, EventReader } from './event-reader.js';
+import { type CollectedRecords, type CollectedTools, EventReader } from './event-reader.js';
 
 export interface EventFeedDeps {
   db: Db;
@@ -91,9 +91,9 @@ export class EventFeed {
     if (this.d.timers === false) this.flush(EVENT_FEED.startLookbackDays);
     else {
       // ticket 1905: the wide first pass runs once the app is up; it held every start for up to two seconds.
-      this.first = setTimeout(() => { this.first = null; this.flush(EVENT_FEED.startLookbackDays); }, EVENT_FEED.firstPassMs);
+      this.first = setTimeout(() => { this.first = null; this.pass(EVENT_FEED.startLookbackDays); }, EVENT_FEED.firstPassMs);
       this.first.unref?.();
-      this.timer = setInterval(() => { this.flush(); }, EVENT_FEED.tickMs);
+      this.timer = setInterval(() => { this.pass(); }, EVENT_FEED.tickMs);
       this.timer.unref?.();
     }
   }
@@ -107,41 +107,62 @@ export class EventFeed {
     this.savePass(this.d.now(), true);
   }
 
-  /** The gathering under way (one at a time; a wider one asked for meanwhile is asked for again by the next pass). */
-  private collecting: Generator<void, CollectedTools> | null = null;
-  private gather(from: number, to: number): void {
+  /** The sliced read under way (one at a time; one asked for meanwhile is asked for again by the next pass). */
+  private collecting: Generator<void, unknown> | null = null;
+
+  /** Runs a sliced read a few milliseconds at a time, then hands its result on. */
+  private drive<T>(it: Generator<void, T>, done: (r: T) => void): void {
     if (this.collecting || this.stopped) return;
-    const it = this.reader.collectTools(from, to);
     this.collecting = it;
     const step = (): void => {
       if (this.collecting !== it) return; // stopped
       try {
         const until = Date.now() + EVENT_FEED.collectBudgetMs;
-        while (Date.now() < until) {
+        do {
           const r = it.next();
           if (!r.done) continue;
           this.collecting = null;
-          this.flush(EVENT_FEED.tickLookbackDays, r.value);
+          done(r.value);
           return;
-        }
+        } while (Date.now() < until);
       } catch (err) { this.collecting = null; this.d.log('event feed gathering failed', err); return; }
       setTimeout(step, EVENT_FEED.collectPauseMs).unref?.();
     };
     setTimeout(step, EVENT_FEED.collectPauseMs).unref?.();
   }
 
+  /** A timer's pass (ticket 2007): the large sources are read in slices first, then the pass writes from what was read. */
+  private pass(lookbackDays: number = EVENT_FEED.tickLookbackDays, tools?: CollectedTools): void {
+    let range: { from: number; now: number } | null = null;
+    try {
+      const now = this.d.now();
+      const from = this.rangeFrom(now, lookbackDays, tools);
+      if (from !== null) range = { from, now };
+    } catch (err) { this.d.log('event feed pass failed', err); return; }
+    if (!range) { this.flush(lookbackDays, tools); return; }
+    this.drive(this.reader.collectRecords(range.from, range.now + 1), (records) => { this.flush(lookbackDays, tools, records); });
+  }
+
+  /** The earliest time this pass looks at; null while the feed is off. */
+  private rangeFrom(now: number, lookbackDays: number, got?: CollectedTools): number | null {
+    const since = this.writableSince(now);
+    if (since === null) return null;
+    if (got) return Math.max(since, startOfDay(got.from));
+    // ticket 1905: what the last run had written is not read again: a first pass goes back to a day before its last pass, not the whole look back.
+    const before = this.warm ? null : this.lastPass();
+    return Math.max(since, startOfDay(now - lookbackDays * DAY_MS), before === null ? 0 : startOfDay(before - DAY_MS));
+  }
+
   /** The path of one day's file. */
   fileOf(day: string): string { return join(this.dir, `${day}${EVENT_FEED.fileExt}`); }
 
   /** Appends what is new. Returns how many lines were written. Never throws. */
-  flush(lookbackDays: number = EVENT_FEED.tickLookbackDays, got?: CollectedTools): number {
+  flush(lookbackDays: number = EVENT_FEED.tickLookbackDays, got?: CollectedTools, records?: CollectedRecords): number {
     try {
       const now = this.d.now();
-      const since = this.writableSince(now);
-      if (since === null) return 0;
-      // ticket 1905: what the last run had written is not read again: a first pass goes back to a day before its last pass, not the whole look back.
+      const from = this.rangeFrom(now, lookbackDays, got);
+      if (from === null) return 0;
       const before = this.warm ? null : this.lastPass();
-      const from = got ? Math.max(since, startOfDay(got.from)) : Math.max(since, startOfDay(now - lookbackDays * DAY_MS), before === null ? 0 : startOfDay(before - DAY_MS));
       const toolsFrom = before === null ? from : Math.max(from, before - EVENT_FEED.toolWindowMs);
       const byDay = new Map<string, string[]>();
       // Ticket 1851 / IDX-1900: the first pass reads every tool call of the look back, one pass in `toolFullMs` the last `toolWindowMs`, and every
@@ -157,8 +178,8 @@ export class EventFeed {
       const later = due && !got && this.d.timers !== false;
       const full = due && !later;
       const usable = this.marks.length > 0 && !this.marks.some((m) => m.row > top);
-      const events = this.reader.read(from, now + 1, got ? got.from : cold ? toolsFrom : now - EVENT_FEED.toolWindowMs, full ? null : usable ? this.marks[0]!.row : top, got);
-      if (later) this.gather(cold ? toolsFrom : now - EVENT_FEED.toolWindowMs, now + 1);
+      const events = this.reader.read(from, now + 1, got ? got.from : cold ? toolsFrom : now - EVENT_FEED.toolWindowMs, full ? null : usable ? this.marks[0]!.row : top, got, records);
+      if (later) this.drive(this.reader.collectTools(cold ? toolsFrom : now - EVENT_FEED.toolWindowMs, now + 1), (tools) => { this.pass(EVENT_FEED.tickLookbackDays, tools); });
       if (full || !usable) this.marks = [];
       this.marks.push({ at: now, row: got ? got.top : top });
       // Keep one mark at least the overlap old, and everything newer.
