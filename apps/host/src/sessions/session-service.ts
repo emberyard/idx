@@ -1529,7 +1529,7 @@ export class SessionService {
   }
 
   /** IDX-350: the project's earlier prompts, newest first (Up and Ctrl+R in the message box). */
-  promptHistory(projectId: string, limit?: number): string[] {
+  promptHistory(projectId: string, limit?: number): Promise<string[]> {
     return this.store.promptHistory(projectId, limit ?? PROMPT_HISTORY.limit);
   }
 

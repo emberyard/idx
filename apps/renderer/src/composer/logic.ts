@@ -28,19 +28,24 @@ export function keyIntent(e: { key: string; shiftKey: boolean; metaKey: boolean;
   return 'none';
 }
 
-export interface HistoryState { index: number | null; draft: string }
+/** `at`: the recalled prompt itself. ticket 1989: older ones can arrive while walking, so the place is found by it, not by number. */
+export interface HistoryState { index: number | null; draft: string; at?: string }
 export const HISTORY_IDLE: HistoryState = { index: null, draft: '' };
 
 export function historyStep(s: HistoryState, dir: 'prev' | 'next', prompts: readonly string[], current: string): { state: HistoryState; text: string } {
+  const found = s.at === undefined ? -1 : prompts.lastIndexOf(s.at);
+  const here = s.index === null ? null : found >= 0 ? found : s.index;
+  const to = (index: number, draft: string) => {
+    const at = prompts[index];
+    return { state: { index, draft, ...(at === undefined ? {} : { at }) }, text: at ?? current };
+  };
   if (dir === 'prev') {
     if (prompts.length === 0) return { state: s, text: current };
-    const index = s.index === null ? prompts.length - 1 : Math.max(0, s.index - 1);
-    return { state: { index, draft: s.index === null ? current : s.draft }, text: prompts[index] ?? current };
+    return to(here === null ? prompts.length - 1 : Math.max(0, here - 1), here === null ? current : s.draft);
   }
-  if (s.index === null) return { state: s, text: current };
-  const index = s.index + 1;
-  if (index >= prompts.length) return { state: HISTORY_IDLE, text: s.draft };
-  return { state: { ...s, index }, text: prompts[index] ?? current };
+  if (here === null) return { state: s, text: current };
+  if (here + 1 >= prompts.length) return { state: HISTORY_IDLE, text: s.draft };
+  return to(here + 1, s.draft);
 }
 
 /**
