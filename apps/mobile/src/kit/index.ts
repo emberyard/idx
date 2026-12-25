@@ -16,14 +16,14 @@ export { Badge, Chip, badgeColors, type BadgeTone } from './Chip';
 export { Field, Input, SearchField, Segmented, Switch as SwitchRow, Textarea } from './Fields';
 export { CliMark, cliName, InfoRow, MetaPath, Row, markText, type RowProps, type RowVariant } from './Row';
 export { Sheet, type SheetDetent } from './Sheet';
-export { Card, EmptyState, Lift, Loader, Notice, Skeleton, Toast, TopLight } from './Surfaces';
-export { LimitRow, Meter, limitTone, limitWords } from './LimitBar';
+export { Card, EmptyState, Inset, Lift, Loader, Notice, Rail, Skeleton, Toast, TopLight, useInset, type RailColor } from './Surfaces';
+export { LimitChip, LimitRow, Meter, limitTone, limitWords } from './LimitBar';
 export { ENTER, EnterFade, PRESS, usePressFx } from './Motion';
 export { Press, TextButton } from './Press';
 export { MacCard } from './widgets';
-export { GlassButton, Grouped, NavBar, Section } from './Layout';
+export { GlassButton, Grouped, NavBar, Section, SubLine } from './Layout';
 export { RoundButton, type RoundTone } from './Chat';
-export { Bubble, CodeWell, StripeCard, WorkLine } from './Thread';
+export { Bubble, CodeWell, RailBlock, StripeCard, WorkLine } from './Thread';
 
 /**
  * ticket 1164 (wave 3 kit): the native kit's manifest, built from the variant and size tables the components themselves use. `test/kitContract.test.tsx`

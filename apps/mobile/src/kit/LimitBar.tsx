@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { WORDS } from '@idx/protocol/config';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_GRID } from '@idx/tokens';
 import type { LimitBar } from '@idx/protocol/limit-view';
-import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme, type Theme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme, type Theme } from '../theme';
+import { Press } from './Press';
 import { T } from './base';
 
 /**
@@ -26,17 +30,44 @@ export function limitWords(bar: LimitBar): string {
 }
 
 /** The bar alone. No bar at all when the figure is not reported. */
-export function Meter({ bar, width, testID, label }: { bar: LimitBar; width?: number | `${number}%`; testID?: string | undefined; label?: string | undefined }) {
+export function Meter({ bar, width, testID, label, chip }: { bar: LimitBar; width?: number | `${number}%`; testID?: string | undefined; label?: string | undefined; /** The short bar of `LimitChip`. */ chip?: boolean }) {
   const { c } = useTheme();
   if (bar.left === undefined || bar.state === 'unknown') return null;
   const tone = limitTone(c, bar.state);
   const reached = bar.state === 'reached';
   return (
-    <View style={[st.track, { backgroundColor: c.fill }, reached ? { borderColor: c.danger, borderWidth: HAIRLINE } : null, width !== undefined ? { width } : st.grow]} testID={testID}
+    <View style={[st.track, chip ? [st.chipTrack, { width: PHONE_GRID.limitChip.width }] : null, { backgroundColor: c.fill }, reached ? { borderColor: c.danger, borderWidth: HAIRLINE } : null, chip ? null : width !== undefined ? { width } : st.grow]} testID={testID}
       accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(bar.left), text: limitWords(bar) }}>
-      <View style={[st.fill, bar.left > 0 ? st.some : null, { width: `${bar.left}%`, backgroundColor: tone.fill }]} testID={testID ? `${testID}-fill` : undefined} />
+      <View style={[st.fill, chip ? st.chipTrack : null, bar.left > 0 ? st.some : null, { width: `${bar.left}%`, backgroundColor: tone.fill }]} testID={testID ? `${testID}-fill` : undefined} />
     </View>
   );
+}
+
+/**
+ * Ticket 2028: the limit chip: the window that binds first, what is left of it, and a short bar. Amber only when low, red when reached. With no
+ * figure it says "Limit not reported" and draws no bar. A tap opens the bars (`onPress`); the caller words what a tap does (`hint`).
+ */
+export function LimitChip({ name, bar, age, onPress, hint, testID = 'limit-chip' }: {
+  /** The window's short name ("Week"). */ name?: string | undefined; bar?: LimitBar | undefined; /** Set when the reading is old. */ age?: string | undefined;
+  onPress?: (() => void) | undefined; hint?: string | undefined; testID?: string;
+}) {
+  const { c } = useTheme();
+  const known = bar && bar.state !== 'unknown' && name ? bar : undefined;
+  const words = known ? PHONE_CHAT.copy.limitChip(name!, known.figure, known.state === 'reached') : WORDS.limit.notReported;
+  const ink = !known || known.state === 'ok' ? c['ink-2'] : limitTone(c, known.state).text;
+  const body = (
+    <>
+      <View style={st.chipLine}>
+        <T style={[TYPE.metaStrong, TYPE.num, st.shrink, { color: ink }]} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-text`}>{words}</T>
+        {known ? <Meter bar={known} label={name} testID={`${testID}-bar`} chip /> : null}
+      </View>
+      {/* An old reading is never shown as the current one: it says how old it is. */}
+      {age ? <T style={[TYPE.meta, st.figure, { color: c['ink-3'] }]} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-age`}>{age}</T> : null}
+    </>
+  );
+  const label = [words, age].filter(Boolean).join(', ');
+  if (!onPress) return <View style={st.chip} testID={testID} accessible accessibilityLabel={label}>{body}</View>;
+  return <Press label={label} {...(hint ? { hint } : {})} onPress={onPress} testID={testID} hitSlop={0} style={st.chip}>{body}</Press>;
 }
 
 /** One window, every time the same: name (with an optional mark), figure and word, bar, reset. */
@@ -60,6 +91,10 @@ const st = StyleSheet.create({
   track: { height: LIMIT_BAR_HEIGHT, borderRadius: RADIUS.pill, overflow: 'hidden' },
   grow: { flexGrow: 1, flexShrink: 1 },
   fill: { height: LIMIT_BAR_HEIGHT },
+  chipTrack: { height: PHONE_GRID.limitChip.height },
+  chip: { minHeight: HIT, minWidth: HIT, maxWidth: '100%', flexShrink: 1, justifyContent: 'center', alignItems: 'flex-end' },
+  chipLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm - SPACE.xs / 2, maxWidth: '100%' },
+  shrink: { flexShrink: 1 },
   /** One percent left still shows its colour. */
   some: { minWidth: SPACE.xs / 2 },
   row: { gap: SPACE.xs },

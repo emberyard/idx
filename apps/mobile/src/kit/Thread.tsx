@@ -4,7 +4,8 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, T } from './base';
 import { Press } from './Press';
-import { Lift, Loader } from './Surfaces';
+import { Inset, Lift, Loader, Rail, type RailColor } from './Surfaces';
+import { PHONE_GRID } from '@idx/tokens';
 
 /**
  * Phone v2 thread parts (spec MOBILE-V2-SPEC 3.2 to 3.4): your message as a bubble, the agent's work as one quiet line that opens, a code well that
@@ -13,6 +14,19 @@ import { Lift, Loader } from './Surfaces';
 export function Bubble({ children, testID = 'msg-user' }: { children: ReactNode; testID?: string }) {
   const { c } = useTheme();
   return <View style={[st.bubble, { backgroundColor: c.bubble }]} testID={testID}>{children}</View>;
+}
+
+/**
+ * Ticket 2028: a piece of the thread that carries the rail (the work line, what was checked, a held message). The thread starts its words at
+ * `PHONE_GRID.text`; this stands the rail at `PHONE_GRID.edge` beside them, without moving the words.
+ */
+export function RailBlock({ children, role, testID }: { children: ReactNode; role?: RailColor; testID?: string }) {
+  return (
+    <View style={st.railBlock} testID={testID}>
+      <Rail {...(role ? { role } : {})} inset={SPACE.xs} />
+      {children}
+    </View>
+  );
 }
 
 /**
@@ -60,15 +74,15 @@ export function CodeWell({ text, spoken, onCopy, copyLabel, lines, testID = 'cod
 }
 
 /**
- * The card a request (or a pinned state) sits in: a lifted sheet (fill, one rim, top light, soft drop). `stripe` is the 3 pt risk edge on the left.
- * `flat` (inside a sheet) is fill-only with no rim or shadow of its own, so a card never sits in a card with a box around it.
+ * The card a request (or a pinned state) sits in. `stripe` is the colour of the rail down its left edge (the risk, or what stopped). `flat` (inside a
+ * sheet) is fill-only with no rim or shadow of its own, so a card never sits in a card with a box around it.
  */
-export function StripeCard({ stripe: _stripe, children, testID, flat }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** Kept for callers: a list card is the same lifted sheet. */ borderless?: boolean }) {
+export function StripeCard({ stripe, children, testID, flat }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** Kept for callers: a list card is the same lifted sheet. */ borderless?: boolean }) {
   if (flat) return <View style={[st.card, st.flat]} testID={testID}>{children}</View>;
   return (
-    // IDX-1113 look pass: the request card is a plain card surface (radius 20) with no side stripe: the risk is the amber or red words on its first line.
     <Lift testID={testID} radius={RADIUS.groupCard} innerStyle={st.card}>
-      {children}
+      {stripe ? <Rail color={stripe} testID="card-rail" /> : null}
+      <Inset.Provider value={PHONE_GRID.edge}>{children}</Inset.Provider>
     </Lift>
   );
 }
@@ -81,6 +95,8 @@ const st = StyleSheet.create({
   well: { borderRadius: RADIUS.well, paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, gap: SPACE.sm },
   wellText: { paddingRight: SPACE.xl },
   copy: { position: 'absolute', top: SPACE.sm, right: SPACE.sm, width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, alignItems: 'center', justifyContent: 'center' },
-  card: { padding: SPACE.lg, paddingLeft: SPACE.lg + SPACE.xs, gap: SPACE.md },
+  railBlock: { marginLeft: PHONE_GRID.edge - PHONE_GRID.text, paddingLeft: PHONE_GRID.text - PHONE_GRID.edge },
+  /** The words of a card stand on the text edge: the card at the page edge, this much inside it, the rail in that room. */
+  card: { paddingVertical: SPACE.md, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, gap: PHONE_GRID.gap },
   flat: { padding: 0, paddingLeft: 0 },
 });

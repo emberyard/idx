@@ -9,6 +9,7 @@ import { GlassButton } from './Layout';
 import { Chevron, T } from './base';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
+import { PHONE_GRID } from '@idx/tokens';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native Sheet on the shared contract (`KIT.Sheet`).
@@ -57,7 +58,7 @@ export type SheetDetent = 'medium' | 'large';
  * drag up on the grabber (or a VoiceOver "increment") grows it to large, a drag down shrinks it back, and a drag down from medium closes it.
  * It rises from the bottom (a fade with Reduce Motion on); the scrim fades and stays put. Confirms open at `large` (a serious request needs
  * the room); pickers at `medium`.
- * Every sheet has the same top: the title, Close at the left (Back instead on an inner page), and at the right at most one action.
+ * Every sheet has the same top: the title on the left, at most one action, Close at the right. An inner page has Back at the left and no Close.
  */
 export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', title, onBack, action, closeTestID, backTestID, leave, floating }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** Shown at the top, and what VoiceOver calls the sheet. */ title: string; /** An inner page: Back stands where Close was. */ onBack?: (() => void) | undefined; /** One action at the top right (Copy). */ action?: ReactNode; /** Defaults to `${testID}-close` and `${testID}-back`. */ closeTestID?: string; backTestID?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null>; /** Ticket 2000: stands clear of the sides and the bottom edge, round on all corners. */ floating?: boolean }) {
   const { c, name } = useTheme();
@@ -163,13 +164,12 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
           <View style={st.head} onLayout={(e) => setHeadH(e.nativeEvent.layout.height + SPACE.sm)} testID={`${testID}-head`}>
-            <View style={st.side}>
-              {onBack ? (
-                <GlassButton label={PHONE_REMOTE.app.back} onPress={onBack} testID={backTestID ?? `${testID}-back`}><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs} /></GlassButton>
-              ) : <GlassButton name="close" label={PHONE_CHAT_V2.copy.close} onPress={out} testID={closeTestID ?? `${testID}-close`} />}
-            </View>
-            <T style={[TYPE.navTitle, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-title`}>{title}</T>
-            <View style={[st.side, st.right]}>{action}</View>
+            {onBack ? (
+              <GlassButton label={PHONE_REMOTE.app.back} onPress={onBack} testID={backTestID ?? `${testID}-back`}><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs} /></GlassButton>
+            ) : null}
+            <T style={[TYPE.title3, st.title, onBack ? null : st.titleEdge, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-title`}>{title}</T>
+            {action}
+            {onBack ? null : <GlassButton name="close" label={PHONE_CHAT_V2.copy.close} onPress={out} testID={closeTestID ?? `${testID}-close`} />}
           </View>
           <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - above - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
             <View onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
@@ -184,13 +184,12 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
 const st = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill },
-  sheet: { borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
+  sheet: { borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, borderWidth: HAIRLINE, paddingHorizontal: PHONE_GRID.edge },
   floating: { marginHorizontal: SPACE.sm, marginBottom: SPACE.sm, borderBottomLeftRadius: RADIUS.sheet, borderBottomRightRadius: RADIUS.sheet },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginBottom: SPACE.sm },
-  /** Both sides take the same least room, so the title stays in the middle. */
-  side: { minWidth: HIT + SPACE.md, flexShrink: 0, alignItems: 'flex-start', justifyContent: 'center' },
-  right: { alignItems: 'flex-end' },
-  title: { flex: 1, textAlign: 'center' },
+  title: { flex: 1 },
+  /** The title starts on the screen's text edge, as everything written does. */
+  titleEdge: { paddingLeft: PHONE_GRID.text - PHONE_GRID.edge },
   grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs + HAIRLINE, borderRadius: SPACE.xs / 2, opacity: 0.5 },
 });
