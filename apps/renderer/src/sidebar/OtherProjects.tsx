@@ -22,7 +22,7 @@ import { SectionFold } from './SectionFold';
 import { useSectionOpen } from './columnSections';
 import { useNeedsYouList } from '../store/attention';
 import { isQuickChat } from '../store/selectors';
-import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
+import { ICON_SLOT, LABEL_PAD, ROW_PAD, ROW_SHELF, SECTION_HEAD } from './geometry';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
 import { MoreIcon } from '../ui/icons';
 
@@ -81,6 +81,8 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
     if (!labelled || !frontProject) return;
     if (!store.getState().nav.expanded.includes(frontProject)) actions.toggleExpanded(frontProject, true);
   }, [labelled, frontProject, frontChat]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the chat in front opens its project
+  // ticket 2005: with no project yet, one plain row adds a folder; it leaves with the first project.
+  if (labelled && !anyProject) return <AddFirstFolder />;
   if (!anyProject && !anyWorking) return null;
   const body = (
     <>
@@ -132,6 +134,19 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
       <div data-reveal="" data-header-actions-corner className="absolute -top-1 right-0 layer-sticky transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
       <div className="flex flex-col gap-0">{body}</div>
     </section>
+  );
+}
+
+function AddFirstFolder() {
+  const actions = useActions();
+  const label = SIDEBAR_NAV.copy.openProjectFolder;
+  return (
+    <div className="mt-3">
+      <Tooltip label={label} keys={keysFor('project.open')}>
+        <Row variant="list" size="md" title={label} leading={<FolderPlus aria-hidden className="size-icon text-sidebar-muted-foreground" />}
+          onClick={() => void actions.addFolder()} controlProps={{ 'data-testid': 'sidebar-add-folder', 'data-roving': 'chat', className: ROW_SHELF }} />
+      </Tooltip>
+    </div>
   );
 }
 

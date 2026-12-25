@@ -2552,6 +2552,17 @@
             "bypass"
           ],
           "description": "Permission mode. Never more permissive than this chat's own; a higher one is lowered and said."
+        },
+        "summariseAt": {
+          "description": "Claude chats only: how full the chat gets before older messages are summarised. Earlier uses less of the limit per message but may forget detail. default = the agent's own.",
+          "type": "string",
+          "enum": [
+            "default",
+            "100k",
+            "200k",
+            "300k",
+            "500k"
+          ]
         }
       },
       "required": [

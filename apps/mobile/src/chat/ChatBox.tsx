@@ -4,14 +4,14 @@ import { rpcReason, voiceStatusWords, type Connection, type SendDelivery } from 
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_REMOTE, PHONE_CHAT_V2, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { useDraft } from '../drafts';
 import { useApp } from '../store';
 import { sendHaptic } from '../haptic';
 import { sendMessage } from '../sender';
 import { useShotFocus } from '../shotFixture';
-import { TYPE, useTheme } from '../theme';
-import { T, type MenuItem } from '../kit';
+import { HIT, SPACE, TYPE, useTheme } from '../theme';
+import { Chevron, Press, T, type MenuItem } from '../kit';
 import { useBoxFocus } from './boxFocus';
 import { noteBoxTop } from './ChatThread';
 import { attachItems, AttachStrip } from './AttachParts';
@@ -31,9 +31,11 @@ const words = (e: unknown): string => (e instanceof Error ? e.message : String(e
  * Send hands the message to the app's one sender and empties the box in the same frame; the sender puts the pictures on the Mac and says how it went
  * under the bubble. A message it did not take stays here with the reason.
  */
-export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError }: {
+export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError, mode, model, onChoose }: {
   id: string; conn: Connection; kind: string | undefined; online: boolean; working: boolean;
   /** A call that failed in this chat, in the Mac's words. */ error: string | null; onError: (raw: string | null) => void;
+  /** Ticket 2000: the chat's mode and model, said as words while typing; a tap opens their choices. Absent = the chat is not known yet. */
+  mode: PermissionModeId | undefined; model: string; onChoose: (page: 'mode' | 'model') => void;
 }) {
   const { c } = useTheme();
   const [text, setText] = useDraft(id);
@@ -128,9 +130,31 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
+        typing={mode ? (
+          <>
+            <Word text={permissionModeInfo(mode).label} name={PHONE_CHAT_V2.copy.modeHeading} danger={permissionModeInfo(mode).dangerous} onPress={() => onChoose('mode')} testID="box-mode" />
+            <Word text={model} name={PHONE_CHAT_V2.copy.model} onPress={() => onChoose('model')} testID="box-model" />
+          </>
+        ) : undefined}
         notice={notice} />
     </View>
   );
 });
 
-const st = StyleSheet.create({ box: { flexShrink: 0 } });
+/** One word of the box's second row, with the arrow that says it opens. "Run without asking" is red. */
+function Word({ text, name, danger, onPress, testID }: { text: string; name: string; danger?: boolean; onPress: () => void; testID: string }) {
+  const { c } = useTheme();
+  const ink = danger ? c['danger-text'] : c['ink-2'];
+  return (
+    <Press label={`${name}: ${text}`} onPress={onPress} testID={testID} hitSlop={0} style={st.word}>
+      <T style={[TYPE.metaStrong, st.wordText, { color: ink }]} numberOfLines={1} cutOk testID={`${testID}-text`}>{text}</T>
+      <Chevron color={ink} dir="down" size={SPACE.md} />
+    </Press>
+  );
+}
+
+const st = StyleSheet.create({
+  box: { flexShrink: 0 },
+  word: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '100%' },
+  wordText: { flexShrink: 1 },
+});

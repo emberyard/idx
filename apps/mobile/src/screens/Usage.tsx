@@ -14,7 +14,7 @@ const C = PHONE_USAGE.copy;
  * Settings' Limits: what each account last reported. One Section per account; a row per window: its name, the figure and a thin meter under both.
  * A window with no figure says "Unknown" and draws an empty track (never 0%).
  */
-export function LimitSections() {
+export function LimitSections({ first, heading = true }: { /** Ticket 2000: the chat's own account, listed first. */ first?: { label: string; provider: string } | undefined; heading?: boolean } = {}) {
   const { c } = useTheme();
   const usage = useApp((x) => x.usage);
   const accountUsage = useApp((x) => x.accountUsage);
@@ -22,16 +22,18 @@ export function LimitSections() {
   // IDX-1529: the desktop's one limit view (names, reached rule, reset form, per-window age).
   const accounts = useMemo(() => usageView(usage, Date.now(), { profiles, usage: accountUsage }), [usage, accountUsage, profiles]);
   const off = usage?.enabled === false;
+  const own = (a: { label: string; provider: string }): number => (first && a.label === first.label && a.provider === first.provider ? 0 : 1);
+  const listed = [...accounts].sort((a, b) => own(a) - own(b));
   return (
     <>
-      <T style={[TYPE.metaStrong, st.head, { color: c['ink-2'] }]} accessibilityRole="header" testID="settings-limits">{PHONE_WORK.copy.limits}</T>
+      {heading ? <T style={[TYPE.metaStrong, st.head, { color: c['ink-2'] }]} accessibilityRole="header" testID="settings-limits">{PHONE_WORK.copy.limits}</T> : null}
       {off || accounts.length === 0 ? (
         <Section grouped first>
           <Row variant="setting" first testID={off ? 'usage-off' : 'usage-empty'}>
             <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{off ? C.off : C.empty}</T>
           </Row>
         </Section>
-      ) : accounts.map((a, i) => (
+      ) : listed.map((a, i) => (
         <Section key={`${a.label}:${i}`} grouped first={i === 0} title={a.label} testID={`usage-account-${i}`} {...(a.reportedAt === null ? {} : { footer: C.reported(ago(a.reportedAt)) })}>
           {a.windows.length === 0 ? (
             <Row variant="setting" first testID={`usage-unknown-${i}`}>

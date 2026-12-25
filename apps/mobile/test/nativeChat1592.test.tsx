@@ -207,7 +207,8 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       expect(calls).toContainEqual(['snooze.set', { sessionId: 's', wakeAt: null }]);
       await fireEvent.press(screen.getByTestId('chat-title'));
       await waitFor(() => expect(screen.getByTestId('sheet-checks')).toHaveTextContent(/typecheck/));
-      expect(screen.getByTestId('sheet-pictures')).toHaveTextContent(/docs\/x\.png/);
+      await fireEvent.press(screen.getByTestId('sheet-pictures'));
+      expect(screen.getByText(/docs\/x\.png/)).toBeTruthy();
       expect(calls).toContainEqual(['session.result', { id: 's', detail: true }]);
     });
   });

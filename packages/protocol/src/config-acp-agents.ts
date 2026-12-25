@@ -6,10 +6,10 @@
  */
 
 export const ACP_USAGE = {
-  gemini: 'Gemini reports the tokens of each reply (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside Gemini itself, and IDX does not call Google with a saved sign-in.',
-  opencode: 'OpenCode reports tokens and a cost for each reply (`usage_update`), not a plan window. There is no plan-limit reading to show.',
-  dsh: 'DeepSeek Harness reports context used after a reply, not a plan window. No plan endpoint is documented, and usage bytes were not captured.',
-  acp: 'An added agent has no shared plan window. When it sends usage_update (used and size) or a prompt usage block, those tokens are kept on that reply. Otherwise usage is not reported.',
+  gemini: 'Gemini reports the tokens of each reply, not a plan window.',
+  opencode: 'OpenCode reports tokens and a cost for each reply, not a plan window.',
+  dsh: 'DeepSeek Harness reports context used after a reply, not a plan window.',
+  acp: 'An added agent has no shared plan window. Tokens show only when the agent sends them.',
 } as const
 
 /** Why a plan window is not shown. Undefined when this kind is not one of the three that report no plan. */

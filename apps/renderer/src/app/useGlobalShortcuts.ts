@@ -16,7 +16,7 @@ import { requestRestart } from '../shell/restartSheetState';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
 import { adjacentStop, walkOrder } from '../sidebar/chatOrder';
-import { clamp, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from '../shell/layout';
+import { clamp, defaultPanelWidth, panelBounds, panePlacement, sidebarBounds, sidebarWidthFor } from '../shell/layout';
 import { waitingCount } from '../store/needsYou';
 import { myViews, selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
@@ -140,7 +140,7 @@ export function useGlobalShortcuts() {
     const w = window.innerWidth;
     const side = sidebarWidthFor(st.sizes.sidebar, w);
     if (part === 'sidebar') { if (st.sidebarOpen && w >= LAYOUT.sidebar.narrowBelow) actions.resize('sidebar', clamp(side + dir * LAYOUT.handleNudge, sidebarBounds())); return; }
-    if (!st.rightPanel.open || panelPlacement(w, st.sidebarOpen ? side : 0) !== 'dock') return;
+    if (!st.rightPanel.open || panePlacement(w, w < LAYOUT.sidebar.narrowBelow ? LAYOUT.sidebar.railWidth : st.sidebarOpen ? side : 0, false, true) !== 'dock') return;
     const b = panelBounds(w, st.sidebarOpen ? side : 0);
     actions.resize('panel', clamp((st.sizes.panel ?? defaultPanelWidth(w, st.sidebarOpen ? side : 0)) + dir * LAYOUT.handleNudge, b));
   };

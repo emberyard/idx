@@ -1,5 +1,5 @@
 import { ACCOUNTS, CLAUDE_SIGNINS } from '#config';
-import { Check, FolderKey } from 'lucide-react';
+import { Check, CircleAlert, FolderKey } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ClaudeSignInCandidate, FolderValidation } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -94,7 +94,7 @@ export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | 
           {busy && !check ? <li className="text-muted-foreground">{S.checking}</li> : null}
           {(check?.checks ?? []).map((c) => (
             <li key={c.id} data-check={c.id} data-state={c.state} className={cn('flex gap-1.5', TONE[c.state])}>
-              <span aria-hidden className="w-3 shrink-0 text-center">{MARK[c.state]}</span><span>{c.text}</span>
+              <span aria-hidden className="w-3 shrink-0 text-center">{c.state === 'block' ? <CircleAlert className="size-3" /> : MARK[c.state]}</span><span>{c.text}</span>
             </li>
           ))}
         </ul>

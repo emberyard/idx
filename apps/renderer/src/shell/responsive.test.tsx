@@ -69,9 +69,9 @@ describe('shell: panel docks or floats by window width', () => {
     expect(col).not.toHaveClass('absolute');
   });
 
-  it('IDX-1183 R2-64: under 1200 the panel takes the chat\'s place (the chat stays mounted but hidden), with no resize handle and no scrim', () => {
+  it('IDX-1183 R2-64: with no room for both the panel takes the chat\'s place (the chat stays mounted but hidden), with no resize handle and no scrim', () => {
     mockMatchMedia(() => false);
-    setWindow(1199);
+    setWindow(800);
     // ticket 1274: a panel restored open at launch is put away on a narrow window; asking for it is what puts it in the chat's place.
     const { store } = renderWithIdx(shell, { state: ready });
     act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
@@ -84,7 +84,7 @@ describe('shell: panel docks or floats by window width', () => {
   });
   it('IDX-1183 R2-64: the back control in the replacing panel brings the chat back, driven by a real click', async () => {
     mockMatchMedia(() => false);
-    setWindow(1024);
+    setWindow(700);
     const user = userEvent.setup();
     const views = { files: <div>files</div>, browser: <div>b</div>, diff: <div>d</div>, terminal: <div>t</div>, details: <div>x</div> };
     const { store } = renderWithIdx(<AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />, { state: ready });

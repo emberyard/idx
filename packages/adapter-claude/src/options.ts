@@ -245,8 +245,8 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     systemPrompt: systemPromptFor(i),
     settingSources: ['user', 'project', 'local'],
     // Flag layer: outranks the user's global remoteControlAtStartup (see PHONE_ACCESS.startupOverride).
-    // ticket 202: fast mode and the output style ride the inline flag settings (session only, no file written).
-    settings: { ...(i.lean ? leanSettings(i.lean) : {}), ...PHONE_ACCESS.startupOverride, ...(i.chatOptions?.fastMode === undefined ? {} : { fastMode: i.chatOptions.fastMode }), ...(i.chatOptions?.outputStyle === undefined ? {} : { outputStyle: i.chatOptions.outputStyle }) },
+    // ticket 202: fast mode, the output style and (ticket 2009) the summarise point ride the inline flag settings (session only, no file written).
+    settings: { ...(i.lean ? leanSettings(i.lean) : {}), ...PHONE_ACCESS.startupOverride, ...(i.chatOptions?.fastMode === undefined ? {} : { fastMode: i.chatOptions.fastMode }), ...(i.chatOptions?.outputStyle === undefined ? {} : { outputStyle: i.chatOptions.outputStyle }), ...(i.chatOptions?.autoCompactWindow === undefined ? {} : { autoCompactWindow: i.chatOptions.autoCompactWindow }) },
     ...(i.chatOptions?.effort === undefined ? {} : { effort: i.chatOptions.effort }),
     includePartialMessages: true,
     // IDX-62: hook_* messages for every hook (not only SessionStart), so a hook that blocks a tool shows as a row.

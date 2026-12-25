@@ -1,3 +1,4 @@
+import { Truncate } from '../ui/Truncate';
 import { useEffect, useState } from 'react';
 import { TERMINAL_CONVERSATION } from '#config';
 import type { RpcMap } from '../host/rpc';
@@ -38,7 +39,7 @@ export function TerminalConversationsDialog({ sessionId, found, onClose }: { ses
         {found.items.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-3">
             <span className="min-w-0">
-              <span className="block truncate text-sm" title={c.words}>{c.words || TERMINAL_CONVERSATION.copy.unnamed(formatBytes(c.bytes))}</span>
+              <Truncate className="block text-sm" text={c.words || TERMINAL_CONVERSATION.copy.unnamed(formatBytes(c.bytes))} />
               <span className="block text-xs text-muted-foreground">{new Date(c.startedAt).toLocaleString()}</span>
             </span>
             <Button size="sm" variant="secondary" onClick={() => void use(c.id)}>{TERMINAL_CONVERSATION.copy.use}</Button>

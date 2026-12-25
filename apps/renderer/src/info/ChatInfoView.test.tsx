@@ -9,6 +9,8 @@ import { ChatInfo } from './ChatInfoView';
 import { useAccountMeta } from '../accounts/meta';
 import { CONTEXT_METER } from '#config';
 import { resetInfoTab, useInfoTab } from './infoTab';
+import { EMPTY_TABS_RULE } from './infoTab';
+EMPTY_TABS_RULE.on = false; // ticket 2006: these tests are about the tabs themselves
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); useInfoTab.getState().set('work'); useAccountMeta.setState({ usage: {}, details: {} }); });
 

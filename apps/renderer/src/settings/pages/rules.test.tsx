@@ -30,7 +30,7 @@ describe('Rules & memory page (IDX-1165)', () => {
     await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
     await screen.findAllByText('Hand-off: opening line');
     for (const k of ['workingRulesEnabled', 'workingRules', 'intelFilesEnabled', 'layeredDefaults']) once(k);
-    expect([...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection).slice(0, 5)).toEqual(['Working rules', 'Memory', 'Shared instructions', 'Notes for agents', 'Lessons']);
+    expect([...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection).slice(0, 5)).toEqual(['Memory', 'Working rules', 'Shared instructions', 'Notes for agents', 'Lessons']);
     const ids = [...document.querySelectorAll('[data-layered-id]')].map((e) => (e as HTMLElement).dataset.layeredId!);
     expect(ids.some((i) => i.startsWith('rule:'))).toBe(false);
     expect(ids).toHaveLength(4);

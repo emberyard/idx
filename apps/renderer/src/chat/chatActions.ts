@@ -1,5 +1,5 @@
-import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, STOP_ERROR, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, BellOff, Mail, MessageCircleQuestion, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, STOP_ERROR, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, TURN, type ChatActionId, type ChatActionSurface, keysFor, PUT_AWAY, type ShortcutId, SNOOZE, type SnoozePresetId } from '#config';
+import { Archive, ArrowDownToLine, BellOff, Clock, Mail, MessageCircleQuestion, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -110,6 +110,8 @@ export interface ChatActionOps {
   copyMarkdown?(): void;
   copyId?(): void;
   copyResume?(): void;
+  /** ticket 2005: hide the chat until it replies or a time (a `PUT_AWAY.presets` id). */
+  later?(preset: SnoozePresetId): void;
   /** A chat already put away (snoozed, or parked by an older build) comes back. */
   bringBack?(): void;
   /** Summarise this chat now. */
@@ -146,7 +148,7 @@ const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, sideQuestion: MessageCircleQuestion, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, markUnread: Mail, retry: RefreshCw, rewind: Rewind, stop: PowerOff, dismissError: BellOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
-  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, bringBack: Undo2,
+  later: Clock, openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, bringBack: Undo2,
 };
 const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
   stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
@@ -231,13 +233,16 @@ function addMarkUnread(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   add('markUnread', ops.markUnread, reason ? { disabled: true, reason, stays: busy !== undefined } : {});
 }
 
-/**
- * One way to take a chat out of view: Archive (in the tail). Nothing new is put away from a menu any more; a chat that is already put away
- * (snoozed, or parked by an older build) keeps its Bring back here, and the engine and its stored data are untouched.
- */
+/** ticket 2005: Later (hide until it replies or a time), or Show now for a chat that is already put away. */
 function addPutAway(f: ChatFacts, ops: ChatActionOps, add: Add): void {
-  if (!ops.bringBack) return;
-  if (f.chatSnoozed || f.parked) add('bringBack', ops.bringBack);
+  if (f.chatSnoozed || f.parked) {
+    if (ops.bringBack) add('bringBack', ops.bringBack);
+    return;
+  }
+  const later = ops.later;
+  if (!later || f.draft || f.coordinator) return;
+  const submenu: MenuEntry[] = PUT_AWAY.presets.map((id) => ({ kind: 'item', id: `later-${id}`, label: SNOOZE.presets.find((p) => p.id === id)!.label, onSelect: () => later(id) }));
+  add('later', () => later('reply'), { hint: R.laterHint, submenu });
 }
 
 /** Every chat action after Put away. */

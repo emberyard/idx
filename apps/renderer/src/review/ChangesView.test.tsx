@@ -108,7 +108,9 @@ describe('changes-view', () => {
     await user.click(screen.getByRole('radio', { name: C.scope.commit }));
     await has('notes.txt');
     const head = document.querySelector('[data-testid="file-header"][data-path-id="notes.txt"]') as HTMLElement;
-    expect(within(head).getByTestId('file-revert')).toHaveTextContent(C.deleteFile);
+    expect(within(head).queryByTestId('file-revert')).toBeNull();
+    await user.click(within(head).getByTestId('file-more'));
+    expect(screen.getByRole('menuitem', { name: C.deleteFile })).toBeInTheDocument();
     expect(screen.queryByTestId('hunk-revert')).toBeNull();
     expect(screen.getByTestId('hunk-accept')).toBeInTheDocument();
   });
@@ -370,7 +372,8 @@ describe('hunk-revert and file-revert', () => {
     await user.click(screen.getByRole('radio', { name: C.scope.commit }));
     await has('notes.txt');
     const notes = document.querySelector('[data-testid="file-header"][data-path-id="notes.txt"]') as HTMLElement;
-    await user.click(within(notes).getByTestId('file-revert'));
+    await user.click(within(notes).getByTestId('file-more'));
+    await user.click(screen.getByRole('menuitem', { name: C.deleteFile }));
     expect(await screen.findByTestId('untracked-confirm')).toHaveTextContent(C.untrackedRevert);
     expect(calls(client, 'session.revert')).toHaveLength(0);
     await user.click(screen.getByTestId('untracked-delete'));

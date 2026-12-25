@@ -36,6 +36,7 @@ import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { markAnsweredHere, unmarkAnsweredHere } from './answeredHere';
 import { clearTyped, typedId } from './typedDrafts';
+import { archiveNeighbour } from '../sidebar/chatOrder';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
 import { isSummaryHit } from '../browse/allChats';
@@ -377,6 +378,8 @@ export interface Actions {
   setMode(mode: PermissionMode): Promise<void>;
   /** ticket 202: effort / fast mode / output style of the open chat (or the draft); `null` = the CLI default. Remembered per project. */
   setChatOptions(change: { effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }): Promise<void>;
+  /** ticket 2009: one Claude chat's summarise point; `null` = the agent's default. Never a draft's and never remembered for new chats. */
+  setSummarisePoint(sessionId: string, tokens: number | null): Promise<void>;
   setDraftProfile(profileId: string, opts?: { remember?: boolean }): void;
   /** ticket 68: reload accounts after Settings ▸ Accounts changed one. */
   refreshProfiles(): Promise<void>;
@@ -2399,9 +2402,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sess = get().sessions[sessionId];
       if (!sess || pendingArchives.has(sessionId)) return;
       const wasActive = get().activeSessionByProject[sess.projectId] === sessionId;
+      const inFront = wasActive && get().view === 'chat' && get().activeProjectId === sess.projectId;
+      // ticket 2005: asked before the chat leaves the list.
+      const next = inFront ? archiveNeighbour(get(), sessionId, Date.now()) : null;
       set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
       // ticket 217: an archived chat in a column closes that column (the neighbour takes focus) instead of leaving a blank one.
-      if (wasActive && !closeColumnOf(sess.projectId, sessionId)) selectSession(sess.projectId, null);
+      if (wasActive && !closeColumnOf(sess.projectId, sessionId)) {
+        if (!inFront) set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [sess.projectId]: null } }));
+        else if (next && next.projectId !== sess.projectId) { selectSession(sess.projectId, null); void api.openChat(next.projectId, next.sessionId); }
+        else selectSession(sess.projectId, next?.sessionId ?? null);
+      }
       const timer = setTimeout(() => void commitArchive(sessionId), tuned('archiveToastMs'));
       pendingArchives.set(sessionId, timer);
       toast({
@@ -2417,7 +2427,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
             clearTimeout(t);
             pendingArchives.delete(sessionId);
             unhide(sessionId);
-            if (wasActive) selectSession(sess.projectId, sessionId);
+            if (!wasActive) return;
+            // ticket 2005: Undo comes back to the chat, also from a neighbour in another place.
+            if (inFront && get().activeProjectId !== sess.projectId) void api.openChat(sess.projectId, sessionId);
+            else selectSession(sess.projectId, sessionId);
           },
         },
       });
@@ -2945,6 +2958,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!session) return;
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
       rememberChatOptions(projectId, session.chatOptions ?? {}, provider);
+    },
+    async setSummarisePoint(sessionId, tokens) {
+      const session = await client.call('session.setChatOptions', { sessionId, autoCompactWindow: tokens }).catch((e: unknown) => { fail("Couldn't change that setting")(e); return null; });
+      if (session) set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
     },
     async setMode(mode) {
       // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.
