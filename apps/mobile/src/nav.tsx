@@ -223,13 +223,13 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal', title: PHONE_WORK.copy.chat }} />
           <Stack.Screen name="chats" component={ChatsNav} options={chatsOptions()} />
           <Stack.Screen name="project" component={ProjectScreenNav} options={largeOptions('')} />
-          {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
-          <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
+          {/* Ticket 2041: New chat is a page with its own Back and title; Back or a swipe back leaves it, and what was typed is kept. */}
+          <Stack.Screen name="new-chat" component={NewChatNav} />
           <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
+          {/* Ticket 2041: Settings draws its own Back and title; as a tab it changes at once. */}
           <Stack.Screen name="settings" component={SettingsNav} options={({ navigation }) => {
-            // A tab only when it stands on the Inbox; opened from a project (its Mac card) it is a page, with its Back.
             const { routes, index } = navigation.getState();
-            return { ...pushedOptions(PHONE_REMOTE.v2.settings.title), ...(routes[index - 1]?.name === 'root' ? TAB : null) };
+            return { headerShown: false, ...(routes[index - 1]?.name === 'root' ? TAB : null) };
           }} />
         </Stack.Navigator>
       </NavigationContainer>

@@ -83,5 +83,7 @@ export function useDraft(key: string): [text: string, setText: (next: string | (
   useEffect(() => flushDrafts, [key]);
   return [text, setText];
 }
+/** Whether a draft holds words: a page that only needs that is not drawn again on every letter. */
+export const useHasDraft = (key: string): boolean => useDraftStore((s) => !!s.drafts[key]?.trim());
 /** Every draft by key, for the "Draft: …" line on the Inbox rows. */
 export const useDrafts = (): Readonly<Record<string, string>> => useDraftStore((s) => s.drafts);

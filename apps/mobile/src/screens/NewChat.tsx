@@ -1,18 +1,20 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, Keyboard, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
-import { accountFor, accountsFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, phoneTooLong, rememberBypass, rpcReason, voiceStatusWords, type Connection, type FirstSendMade } from '@idx/phone-core';
+import { accountFor, accountsFor, bypassAskNeeded, bypassFlag, chatLimitView, firstSend, firstSendKey, has, phoneBar, phoneTooLong, rememberBypass, rpcReason, voiceStatusWords, type Connection, type FirstSendMade } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
-import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, WORDS, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { compactModelName } from '@idx/protocol/model-search';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import { phoneModelChoices } from '@idx/protocol/phone-model';
+import { PHONE_GRID } from '@idx/tokens';
 import type { Session } from '@idx/protocol/schemas';
 import { attachItems, AttachStrip } from '../chat/AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from '../chat/attach';
@@ -20,21 +22,23 @@ import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Composer } from '../chat/Composer';
 import { modeChoices } from '../chat/modes';
 import { RpcNote } from '../chat/RpcNote';
-import { Sheet } from '../kit';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
-import { setDraft, useDraft } from '../drafts';
+import { setDraft, useDraft, useHasDraft } from '../drafts';
 import { sendHaptic } from '../haptic';
-import { Bubble, Chevron, MenuSheet, NavBar, Press, SearchField, T, TextButton, WorkLine, type MenuItem } from '../kit';
+import { BrandMark, isBrandIcon } from '../BrandMark';
+import { Bubble, Chevron, Icon, MenuSheet, Press, SearchField, Sheet, T, WorkLine, type IconName, type MenuItem } from '../kit';
+import { loadCards, loadUsage } from '../net';
 import { takeRecord } from '../newChatOpen';
 import { newChatPrefs, rememberNewChat, type NewChatPrefs } from '../newChatPrefs';
 import { useProbe } from '../probe';
+import { PageBack, PageTitle } from '../PageHead';
 import { providerMarkFor } from '../ProviderMark';
 import { sendMessage } from '../sender';
 import { useShotMenu } from '../shotFixture';
 import { Prose } from './ChatParts';
 import { back, swap, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HIT, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { KeyboardRoom, Screen, s } from '../ui';
 
 /** IDX-1370: characters a model name keeps on the line above the box and on a picker row (the row's title has two lines). */
@@ -50,7 +54,7 @@ const W = PHONE_WORK.copy.start;
 const DRAFT = PHONE_CONNECTION.drafts.newChatKey;
 /** More projects than this and the picker gets a search field. */
 const SEARCH_ABOVE = 12;
-/** From this text size up the line above the box takes a second line instead of cutting its words. */
+/** From this text size up a row's value stands under its name instead of squeezing it. */
 const WRAP_SCALE = 1.3;
 
 /** The page has left the screen by then. */
@@ -121,8 +125,8 @@ async function startChat(conn: Connection, o: Order, words: Going, taken: () => 
 }
 
 /**
- * New chat: the box with the keyboard up and one line above it that says where it goes (project, agent, model, mode: each word opens its choice).
- * Nothing is made until Send. On Send the message stands as a bubble in the same frame, and the chat takes the page's place when the Mac has made it.
+ * New chat: the box with the keyboard up and, above it, one row for each thing it starts with (project, agent, account, model, mode: each row opens
+ * its choice). Once there are words the rows fold to one line that opens them again. Nothing is made until Send. On Send the message stands as a bubble in the same frame, and the chat takes the page's place when the Mac has made it.
  * It opens on what was used last. `record` (the mic on the list) opens it already recording.
  */
 export function NewChatScreen({ conn, projectId: initialProject, autoFocus = true }: { conn: Connection; projectId?: string | null | undefined; /** Opens with the keyboard up. */ autoFocus?: boolean }) {
@@ -130,6 +134,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const large = useWindowDimensions().fontScale > WRAP_SCALE;
+  const written = useHasDraft(DRAFT);
+  const [unfolded, setUnfolded] = useState(false);
+  useEffect(() => { if (!written) setUnfolded(false); }, [written]);
   const online = useApp((x) => x.conn === 'online');
   const [last] = useState(newChatPrefs);
   const [record] = useState(takeRecord);
@@ -138,9 +145,13 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const safety = useApp((x) => x.safety);
   const quick = useApp((x) => has(x.compat, 'quick.chat'));
   const mac = useApp((x) => x.hosts?.[0]?.label?.replace(/:\d+$/, '')) || W.mac;
+  const cards = useApp((x) => x.cards);
+  const accountUsage = useApp((x) => x.accountUsage);
   const going = useStarting((x) => x.going);
   const error = useStarting((x) => x.error);
   useEffect(() => { pages += 1; return () => { pages -= 1; }; }, []);
+  // The branch, what is unsaved and the account's limits: the same two reads the Projects list and Settings make.
+  useEffect(() => { if (online) { void loadCards(conn); void loadUsage(conn); } }, [conn, online]);
 
   // Every project, last used first. The one a chat with no project was made in is not listed (that choice is "No project"), unless opened from it.
   const choices = useMemo(() => projects.filter((p) => p.id === initialProject || (!p.archived && !p.quick)).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects, initialProject]);
@@ -197,17 +208,29 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
 
   const here = choices.find((p) => p.id === pid);
   const projectLabel = pid ? (here?.quick ? GLOSSARY.noProject : here?.name ?? N.project) : GLOSSARY.noProject;
+  const card = pid && !here?.quick ? cards[pid] : undefined;
   // IDX-1370: a long local model by its short form with its tag kept (`orchid-c…GGUF:Q5_K_M`), never cut at the end.
-  const modelLabel = model ? compactModelName(models?.find((m) => m.id === model)?.label || model, MODEL_LINE_MAX) : V.modelDefault;
+  const modelName = model ? compactModelName(models?.find((m) => m.id === model)?.label || model, MODEL_LINE_MAX) : null;
   const modeLabel = permissionModeInfo(startMode).label;
+  const bypass = startMode === 'bypass';
+  // What is left of the account a new chat would use. Unknown is said as unknown, and an old figure says how old.
+  const limits = account ? chatLimitView({ profileId: account.id, model }, accountUsage, Date.now()) : null;
+  const binding = limits?.tightest ?? limits?.windows[0];
+  const bar = binding ? phoneBar(binding) : null;
+  const limit = binding && bar && bar.state !== 'unknown'
+    ? [PHONE_CHAT.copy.limitChip(binding.short, bar.figure, bar.state === 'reached'), binding.age].filter(Boolean).join(' \u00b7 ') : WORDS.limit.notReported;
   const pick = (what: Picker) => { setQuery(''); setOpen(what); };
-  const line: Array<{ id: Picker; label: string; a11y: string; strong?: boolean; gives?: boolean; fixed?: boolean }> = [
-    { id: 'project', label: projectLabel, a11y: `${N.project}: ${projectLabel}`, strong: true, gives: true },
-    ...(agent ? [{ id: 'agent' as const, label: AGENT_CHOICE_LABEL[agent], a11y: `${A.agent}: ${AGENT_CHOICE_LABEL[agent]}`, fixed: agents.length < 2 }] : []),
-    ...(account && accounts.length > 1 ? [{ id: 'account' as const, label: account.label, a11y: `${NC.account}: ${account.label}`, gives: true }] : []),
-    ...((models?.length ?? 0) > 0 || model ? [{ id: 'model' as const, label: modelLabel, a11y: `${V.model}: ${providerMarkFor(agent, model)?.label ?? modelLabel}`, gives: true }] : []),
-    { id: 'mode', label: modeLabel, a11y: `${A.mode}: ${modeLabel}` },
+  const agentName = agent ? AGENT_CHOICE_LABEL[agent] : '';
+  const rows: Row[] = [
+    { id: 'project', icon: 'folder', name: WORDS.newChat.project, value: projectLabel, sub: card?.branch ?? undefined },
+    ...(agent ? [{ id: 'agent' as const, mark: agent, name: WORDS.newChat.agent, value: agentName, fixed: agents.length < 2 }] : []),
+    ...(account && accounts.length > 1 ? [{ id: 'account' as const, icon: 'user' as const, name: WORDS.newChat.account, value: account.label, sub: limit }] : []),
+    ...(agent ? [{ id: 'model' as const, icon: 'model' as const, name: WORDS.newChat.model, value: modelName ?? WORDS.newChat.agentDefault(agentName), fixed: !model && (models?.length ?? 0) === 0 }] : []),
+    { id: 'mode', icon: 'shield', name: WORDS.newChat.mode, value: modeLabel, red: bypass },
   ];
+  // The folded line: every value, in the rows' order. Run without asking stays red.
+  const folded = [projectLabel, agentName, ...(account && accounts.length > 1 ? [account.label, limit] : []), agent ? modelName ?? V.modelDefault : ''].filter(Boolean).join(' \u00b7 ');
+  const unsaved = card && (card.dirty || card.unpushed) ? WORDS.newChat.unsaved(projectLabel, PHONE_V2.copy.projects.unsaved(card.dirty ?? null, card.unpushed ?? null)) : null;
   // The rows of a picker are made only while it is open.
   const searching = open === 'project' && choices.length > SEARCH_ABOVE;
   const needle = searching ? query.trim().toLowerCase() : '';
@@ -233,8 +256,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
 
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <NavBar title={GLOSSARY.newChat} backLabel={A.back} left={<TextButton label={going ? W.close : PHONE_INBOX.newChat.cancel} onPress={back} testID="new-chat-cancel" />} />
-      {/* A sheet's foot is the screen's foot, so the box sits exactly the keyboard's height up, and moves with it. */}
+      <PageBack label={going ? W.close : PHONE_INBOX.newChat.cancel} onPress={back} testID="new-chat-cancel" />
+      {/* The page's foot is the screen's foot, so the box sits exactly the keyboard's height up, and moves with it. */}
       <KeyboardRoom rest={Math.max(insets.bottom - SPACE.sm, 0)}>
       {going ? (
         <ScrollView style={s.fill} contentContainerStyle={st.thread} testID="new-chat-starting">
@@ -244,24 +267,38 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
         </ScrollView>
       ) : (
         <ScrollView ref={viewport} style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" testID="new-chat-page">
+          <PageTitle title={GLOSSARY.newChat} />
           {/* Said before anything is typed, and here only: why it cannot start yet. */}
           {online ? null : <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]} testID="start-why">{PHONE_INBOX.newChat.offline}</T>}
           {agents.length === 0 ? <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{A.noAgents}</T> : null}
-        </ScrollView>
-      )}
-      {going ? null : (
-        <View style={[st.line, large ? st.wrap : null]} testID="new-chat-line">
-          {line.map((x, i) => (
-            <Fragment key={x.id}>
-              {i > 0 ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={CHROME_SCALE}>·</T> : null}
-              <Press onPress={() => pick(x.id)} disabled={x.fixed} label={x.a11y} testID={`${x.id}-word`} hitSlop={{ left: SPACE.xs, right: SPACE.xs, top: 0, bottom: 0 }} style={[st.word, x.gives ? st.gives : st.keeps]}>
-                <T style={[TYPE.secondary, st.wordText, x.strong ? MEDIUM : null, { color: x.strong ? c['foreground-strong'] : c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{x.label}</T>
-                {/* Ticket 2010: a word that opens a list says so. */}
-                {x.fixed ? null : <Chevron dir="down" color={c['ink-3']} size={SPACE.sm} />}
+          <View testID="new-chat-line">
+            {written && !unfolded ? (
+              <Press onPress={() => setUnfolded(true)} testID="new-chat-folded" label={`${folded}, ${modeLabel}`} state={{ expanded: false }} hitSlop={0} style={[st.group, st.summary, { backgroundColor: c.fill }]}>
+                <T style={[TYPE.meta, st.grow, { color: c['ink-2'] }]}>{`${folded} \u00b7 `}<T style={[TYPE.meta, { color: bypass ? c['danger-text'] : c['ink-2'] }]}>{modeLabel}</T></T>
+                <Chevron dir="down" color={c['ink-2']} size={ROW_CHEVRON} />
               </Press>
-            </Fragment>
-          ))}
-        </View>
+            ) : (
+              <View style={[st.group, { backgroundColor: c.fill }]}>
+                {rows.map((x, i) => (
+                  <Press key={x.id} onPress={() => pick(x.id)} disabled={x.fixed} label={[`${x.name}: ${x.value}`, x.sub].filter(Boolean).join(', ')} testID={`${x.id}-word`} hitSlop={0}
+                    style={[st.row, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.hairline } : null]}>
+                    {x.mark && isBrandIcon(x.mark) ? <View style={st.mark}><BrandMark id={x.mark} size={16} mono={c['ink-2']} /></View> : <Icon name={x.icon ?? 'desktop'} color={c['ink-2']} size={ROW_ICON} />}
+                    <View style={[st.pair, large ? st.stack : null]}>
+                      <T style={[TYPE.rowTitle, large ? null : st.grow, { color: c['foreground-strong'] }]}>{x.name}</T>
+                      <View style={[st.values, large ? st.valuesStacked : null]}>
+                        <T style={[TYPE.secondary, st.value, { color: x.red ? c['danger-text'] : c['ink-2'] }]} numberOfLines={2} cutOk>{x.value}</T>
+                        {x.sub ? <T style={[TYPE.caption, { color: c['ink-3'] }]} numberOfLines={2} cutOk>{x.sub}</T> : null}
+                      </View>
+                    </View>
+                    {/* A row that opens a list says so (ticket 2010). */}
+                    {x.fixed ? <View style={st.noChevron} /> : <Chevron dir="down" color={c['ink-3']} size={ROW_CHEVRON} />}
+                  </Press>
+                ))}
+              </View>
+            )}
+          </View>
+          {unsaved && !(written && !unfolded) ? <T style={[TYPE.meta, st.unsaved, { color: c['ink-3'] }]} testID="new-chat-unsaved">{unsaved}</T> : null}
+        </ScrollView>
       )}
       <View style={st.foot}>
         <StartBox conn={conn} agent={agent} ready={order !== null} starting={going !== null} error={error} record={record} autoFocus={autoFocus} onStart={start} />
@@ -279,6 +316,10 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
 }
 
 type Picker = 'project' | 'agent' | 'account' | 'model' | 'mode';
+interface Row { id: Picker; name: string; value: string; /** The quiet second line under the value. */ sub?: string | undefined; icon?: IconName; /** An agent's own mark, in place of an icon. */ mark?: string; fixed?: boolean; red?: boolean }
+/** The drawing's row icon and chevron. */
+const ROW_ICON = SPACE.lg + SPACE.xs / 2;
+const ROW_CHEVRON = SPACE.md + SPACE.xs / 2;
 
 /**
  * The box of New chat. It holds the words, the pictures and the voice note itself, so a letter typed here draws nothing else on the page. What was typed is
@@ -340,17 +381,24 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
 
 const st = StyleSheet.create({
   foot: { paddingBottom: SPACE.sm },
-  /** Why it cannot start stands right above the line and the box. */
-  page: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: SPACE.md, paddingBottom: SPACE.xs },
+  /** Everything stands on the box. */
+  page: { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: SPACE.xs },
   /** Where the chat puts his first message, so nothing jumps when the chat takes this page's place. */
   thread: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xl + SPACE.xs, gap: SPACE.md },
   sent: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: SPACE.xs },
   picture: { width: HIT * 3, height: HIT * 3, borderRadius: RADIUS.card },
-  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
-  wrap: { flexWrap: 'wrap' },
-  word: { minHeight: HIT, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs / 2 },
-  wordText: { flexShrink: 1 },
-  gives: { flexShrink: 1 },
-  keeps: { flexShrink: 0 },
-  note: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
+  group: { marginHorizontal: PHONE_GRID.edge, borderRadius: RADIUS.control },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT + SPACE.xs, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },
+  pair: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 0, paddingVertical: SPACE.sm },
+  grow: { flex: 1 },
+  values: { flexShrink: 1, alignItems: 'flex-end' },
+  valuesStacked: { alignItems: 'flex-start' },
+  value: { lineHeight: TYPE.rowTitle.lineHeight },
+  noChevron: { width: ROW_CHEVRON },
+  /** The agent's mark stands in the icons' column. */
+  mark: { width: ROW_ICON, alignItems: 'center' },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, paddingVertical: SPACE.xs },
+  unsaved: { paddingHorizontal: PHONE_GRID.text, paddingTop: SPACE.sm - SPACE.xs / 2 },
+  note: { marginHorizontal: PHONE_GRID.text, marginVertical: SPACE.sm },
 });
