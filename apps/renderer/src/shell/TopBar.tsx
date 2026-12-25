@@ -2,7 +2,7 @@ import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { usePaneStore } from '../panes/paneStore';
 import { cn } from '../lib/cn';
-import { useNarrowerThan } from '../lib/useElementWidth';
+import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { Coffee, LayoutGrid, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
 import { useHostUi } from '../host/hostSession';
@@ -85,7 +85,12 @@ export function TopBar() {
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
-  const tight = useNarrowerThan(bar, TOP_BAR.crumbFrom);
+  // ticket 2008: the project name steps aside only when what the right group leaves is too little for it and the chat title.
+  // Neither width changes when the name goes, so it cannot flicker.
+  const right = useRef<HTMLDivElement>(null);
+  const barW = useElementWidth(bar);
+  const rightW = useElementWidth(right);
+  const tight = barW !== null && barW - (rightW ?? 0) < TOP_BAR.crumbRoom;
   const claimed = useHeaderSlot((s) => s.claimed);
   const windowEntries = useWindowMenuEntries();
   const awake = useKeepAwake();
@@ -151,7 +156,7 @@ export function TopBar() {
           and ⌘J and View ▸ Toggle Right Panel still toggle the panel. */}
       {/* ticket 1273: with chats side by side each chat has its own pane buttons in its header. */}
       {/* ticket 1771: the right group, left to right: what the chat draws (turn tag, Worked text, Chat | Terminal), the panel buttons, ⋯. */}
-      <div data-testid="header-right" className="flex shrink-0 items-center gap-1">
+      <div ref={right} data-testid="header-right" className="flex shrink-0 items-center gap-1">
         <span ref={useHeaderSlot.getState().setTrailEl} data-testid="topbar-trail" className="flex shrink-0 items-center gap-2 empty:hidden" />
         {chatView && !groupsOn ? <PanelToggles /> : null}
         {/* ticket 1570: in a chat the machine it runs on is a row of the panel group's More menu; a page keeps its own chip. */}

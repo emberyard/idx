@@ -315,7 +315,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const barW = useElementWidth(barRef);
   // ticket 1832: the linked and jobs chips keep their word unless the header itself is narrow. In the bar that is the bar's width (the slot row is only the name's room, so it read narrow at any window size).
   const factsCompact = inBar ? barW !== null && barW < LAYOUT.headerPhoneLabelMinWidth : rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth;
-  const noTitleRoom = rowW !== null && rowW < TOP_BAR.titleRoom;
+  // ticket 2008: the room the title and branch really have. In the top bar (and a wrapping header) the row is theirs; in a column or
+  // pop-out the right group (switch, menu, panel icons, close) is measured and taken off.
+  const rightRef = useRef<HTMLDivElement>(null);
+  const rightW = useElementWidth(rightRef);
+  const titleRoom = rowRaw === null ? null : inBar || embedded ? rowRaw : rowRaw - (rightW ?? 0);
+  const noTitleRoom = titleRoom !== null && titleRoom < TOP_BAR.titleRoom;
   const branch = useBranchBadge(sessionId || 'none');
   const machine = useHostUi((s) => (s.remote ? s.label : null));
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
@@ -574,7 +579,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         )}
         {sessionId ? <ChatIdCard open={cardOpen && !editing} onOpenChange={setCardOpen} anchorRef={titleRef} sessionId={sessionId} resume={resume}
           onCopyId={() => void copyText(sessionId, 'Chat ID')} onCopyResume={() => { if (resume) void copyText(resume, 'Resume command'); }} onRename={() => setEditing(true)} /> : null}
-        {!editing && !noTitleRoom ? <HeaderBranch sessionId={sessionId} compact={factsCompact} className={noDrag} /> : null}
+        {!editing ? <HeaderBranch sessionId={sessionId} compact={factsCompact || noTitleRoom} tight={noTitleRoom} className={noDrag} /> : null}
         {machine ? <span data-testid="header-machine" className="flex min-w-0 shrink-[2] items-center gap-1 text-xs text-muted-foreground"><Server aria-hidden className="size-icon-sm shrink-0" /><Truncate text={machine} /></span> : null}
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
       </div>
@@ -595,7 +600,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           {moreEl ? null : moreSpan}
         </>
       ) : (
-        <div data-testid="header-right" className="ml-auto flex shrink-0 items-center gap-2">
+        <div ref={rightRef} data-testid="header-right" className={cn('ml-auto flex shrink-0 items-center', multi ? 'gap-1' : 'gap-2')}>
           {trail}
           {moreSpan}
           {multi && scope ? <PanelToggles /> : null}

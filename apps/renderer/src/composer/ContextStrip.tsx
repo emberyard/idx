@@ -85,7 +85,7 @@ function PlaceLine() {
  * A started chat's branch, after its title: a press copies the name. A chat that works in its own copy shows the project's branch (never the copy's
  * internal name) and offers to bring its changes in; copying gives the branch the chat commits on, named in its menu row. No git: nothing.
  */
-export function HeaderBranch({ sessionId, compact, className }: { sessionId: string; compact: boolean; className?: string | undefined }) {
+export function HeaderBranch({ sessionId, compact, tight = false, className }: { sessionId: string; compact: boolean; tight?: boolean; className?: string | undefined }) {
   const client = useClient();
   useProjectCardsSync();
   const badge = useBranchBadge(sessionId);
@@ -93,7 +93,8 @@ export function HeaderBranch({ sessionId, compact, className }: { sessionId: str
   const branchName = badge?.branch ?? null;
   const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
   const visible = ownCopy || !branchName ? projectBranch : branchName;
-  if (!visible) return null;
+  // ticket 2008: with no room, only a chat in its own copy keeps the button (icon): it is the one way to bring its changes in.
+  if (!visible || (tight && !ownCopy)) return null;
   const chip = branchChipText(shortBranch(visible), ownCopy);
   const commitsOn = branchName ?? visible;
   const copy = (): void => void copyText(commitsOn, 'Branch');
@@ -126,7 +127,7 @@ export function HeaderBranch({ sessionId, compact, className }: { sessionId: str
   ];
   return (
     <DropdownMenu label={COMPOSER.strip.branch} side="bottom" entries={entries} trigger={(p) => (
-      <Button look="text" variant="quiet" size="sm" {...p} data-testid="header-branch" aria-label={COMPOSER.branchOnly(chip)} className={look}>{words}</Button>
+      <Button look="text" variant="quiet" size="sm" {...p} data-testid="header-branch" aria-label={COMPOSER.branchOnly(chip)} className={cn(look, compact && 'shrink-0')}>{words}</Button>
     )} />
   );
 }

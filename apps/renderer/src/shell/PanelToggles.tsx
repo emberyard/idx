@@ -73,7 +73,7 @@ export function PanelToggles() {
         return (
           <Tooltip key={t} label={t === 'terminal' ? `${name}. ${TOP_BAR.panelMore.what.terminal}` : name} keys={keysFor(KEY[t])} side="bottom">
             {/* VoiceOver hears the name, then the key, also before the hover text is up. */}
-            <IconButton size="md" variant="quiet" label={name} aria-description={formatShortcut(keysFor(KEY[t]))} aria-pressed={lit} {...attrs} onClick={() => toggle(t, lit)}>
+            <IconButton size={grouped ? 'sm' : 'md'} variant="quiet" label={name} aria-description={formatShortcut(keysFor(KEY[t]))} aria-pressed={lit} {...attrs} onClick={() => toggle(t, lit)}>
               <Icon aria-hidden />
             </IconButton>
           </Tooltip>
