@@ -3,7 +3,7 @@ import { friendlyRpc, isReachabilityError } from './thread.ts';
 import { NEEDS_YOU, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_USAGE } from '@idx/protocol/config';
 import { limitFigureText, limitResetText } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
-import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Risk } from './chatv2.ts';
 
 /**
@@ -216,4 +216,20 @@ export function answerFailure(raw: string): AnswerFailure {
   if (isReachabilityError(raw) || PHONE_WEB.unreachedMarks.some((m) => hay.includes(m))) return 'unreached';
   // A refusal the phone has a sentence for (not paired, not allowed) is the Mac's answer. Anything it cannot read is treated as not delivered: keeping the answer is safe, because sending it again is refused as "already answered" if it did arrive.
   return friendlyRpc(raw).text === PHONE_CHAT_V2.copy.errorGeneric ? 'unreached' : 'refused';
+}
+
+const T = APPROVAL_CARD.copy.titles;
+/** Titles of commands that run in the project itself. Cloud, account, install, delete-outside and the rest name no project. */
+const PROJECT_TITLES = new Set<string>([T.tests, T.lint, T.types, T.build, T.dev, T.program, T.command, T.gitLook, T.gitCommit, T.gitStage, T.gitSwitch,
+  T.gitPush, T.forcePush, T.gitPull, T.gitRewrite, T.gitApply, T.discard, T.gitClean, T.deleteBranch, T.createFolder, T.copy, T.move, T.write,
+  T.deleteFile, T.deleteFiles, T.deleteBuild, T.deleteFolders]);
+/** A path that may lead out of the project, a variable, or a flag that acts on the whole Mac: where it happens is not known. */
+const MAY_LEAVE = /(^|[\s=<>'"(:])(\/(?!dev\/null)|~)|(^|[\s=<>'"(:/])\.\.(?![^\s/'";&|)])|\$|(^|\s)(-g|--global|--system)(\s|=|$)|(^|[;&|\n]\s*)cd\s*($|[;&|\n])/;
+/** "Run the {name} script", whatever the name. */
+const [SCRIPT_HEAD, SCRIPT_TAIL] = T.script('\u0000').split('\u0000') as [string, string];
+
+/** "Run a script in marketing-site": the project is named only for a shell command that stays in it; else the title stands alone. */
+export function titleInPlace(title: string, command: string | null, place: string | undefined): string {
+  if (!place || command === null || MAY_LEAVE.test(command)) return title;
+  return PROJECT_TITLES.has(title) || (title.startsWith(SCRIPT_HEAD) && title.endsWith(SCRIPT_TAIL)) ? T.inPlace(title, place) : title;
 }

@@ -199,7 +199,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             <div {...(compact ? { 'data-reveal': '' } : {})} data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 transition-quick">
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
-                <Tooltip className="min-w-0 max-w-full" label={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>
+                <Tooltip className="min-w-0 max-w-full" label={'patterns' in scope ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>
                   <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind}
                     className="type-meta max-w-full" onClick={click('always')}>
                     <span className="min-w-0 truncate">{alwaysLabel(scope)}</span>

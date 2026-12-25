@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSION_ANSWER, PHONE_USAGE } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { alwaysLabel, alwaysScope } from '@idx/protocol/command-steps';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import {
   APPROVAL_TEST_IDS,
   allowStep,
   fitsInView,
+  titleInPlace,
   alwaysAllowOffered,
   unbrokenWords,
   bypassAskNeeded,
@@ -233,5 +235,33 @@ describe('ticket 2020: a command breaks only at spaces', () => {
   it('leaves a word longer than a line to break where it must', () => {
     const long = 'x/'.repeat(30);
     expect(unbrokenWords(long, 36)).toBe(long);
+  });
+});
+
+describe('ticket 2020: the project is named only where the command stays in it', () => {
+  it('names it for a command run in the project', () => {
+    expect(titleInPlace('Run a script', 'node scripts/resize.mjs --out public/img 2>/dev/null', 'web')).toBe('Run a script in web');
+    expect(titleInPlace('Run the codegen script', 'npm run codegen', 'web')).toBe('Run the codegen script in web');
+  });
+  it('leaves it off for the Mac, the cloud, an account, an outside path, a variable or no command', () => {
+    for (const [title, command] of [
+      ['Delete folders outside this project', 'rm -rf ~/old'], ['Install a tool on this Mac', 'npm i -g tsx'], ['Change AWS resources', 'aws s3 cp a s3://b'],
+      ['Change files', 'echo x > /etc/hosts'], ['Run tests', 'cd .. && npm test'], ['Delete folders', 'rm -rf "$DIR"'], ['Run tests and 1 more step', 'npm test && git push'],
+    ] as const) expect(titleInPlace(title, command, 'web')).toBe(title);
+    expect(titleInPlace('Edit', null, 'web')).toBe('Edit');
+  });
+});
+
+describe('ticket 2020: Always allow says no less than it grants', () => {
+  const ask = (suggestions: unknown[], input: object = { file_path: 'a.ts' }) => alwaysScope('claude', { tool: 'Edit', input, suggestions });
+  it('words a mode switch and a folder, and keeps them beside the rules', () => {
+    const mode = ask([{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]);
+    expect([alwaysLabel(mode), mode.hint]).toEqual(['For this chat: allow file changes without asking, deletes too', 'For the rest of this chat']);
+    const both = ask([{ type: 'addRules', rules: [{ toolName: 'Read', ruleContent: '//tmp/**' }], behavior: 'allow', destination: 'session' }, { type: 'addDirectories', directories: ['/tmp/x'], destination: 'session' }]);
+    expect(alwaysLabel(both)).toBe('Always allow //tmp/** · work in the folder /tmp/x');
+  });
+  it('says request where there is no command', () => {
+    expect(alwaysLabel(ask([]))).toBe('For this chat: allow this exact request');
+    expect(alwaysLabel(ask([], { command: 'ls' }))).toBe('For this chat: allow this exact command');
   });
 });

@@ -14,6 +14,7 @@ import {
   questionsOf,
   requestDetail,
   stackAnswers,
+  titleInPlace,
   unbrokenWords,
   wrappedCommandLines,
   type Connection,
@@ -118,7 +119,7 @@ export function cardTitle(p: Permission, place?: string | undefined): string {
   const command = shellCommandOf(p);
   const held = command && p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
   const what = command ? commandTitle(command, judgeContextOf(p), held) : p.title ?? p.displayName ?? p.tool;
-  return place ? APPROVAL_CARD.copy.titles.inPlace(what, place) : what;
+  return titleInPlace(what, command, place);
 }
 
 /** The project a chat's request runs in; undefined for a chat with none, or one the phone does not know. */

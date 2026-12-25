@@ -1,13 +1,11 @@
 import type { CanUseTool, ElicitationRequest, ElicitationResult, OnElicitation, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { CLAUDE_PARITY, ELICITATION } from '@idx/protocol/config';
+import { claudeAlwaysUpdates } from '@idx/protocol/command-steps';
 import type { DriverPermission, PermissionAnswer, PermissionResolution } from '@idx/protocol/driver';
 import { toSdkMode } from './options.js';
 
 export function alwaysRules(suggestions: PermissionUpdate[]): PermissionUpdate[] | undefined {
-  if (suggestions.length === 0) return undefined;
-  const local = suggestions.filter((s) => s.destination === 'localSettings');
-  if (local.length > 0) return local;
-  return suggestions.map((s): PermissionUpdate => (s.type === 'addRules' ? { ...s, destination: 'localSettings' } : s));
+  return suggestions.length === 0 ? undefined : claudeAlwaysUpdates(suggestions) as PermissionUpdate[];
 }
 
 /** sdk-tools.d.ts types AskUserQuestion answers as strings; the docs join multi-select labels with ", ". */
