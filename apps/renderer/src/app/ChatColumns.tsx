@@ -77,6 +77,8 @@ export function ChatColumns() {
   }) : null;
   const row = rows ? { groups: rows.flatMap((r) => r.groups), overflow: rows.some((r) => r.overflow) } : null;
   const twoRows = (rows?.length ?? 0) > 1;
+  // Two rows wrap inside a box as wide as the longest row, never the screen: a row that does not fit scrolls sideways with the other.
+  const rowsWidth = twoRows && width ? Math.max(width, ...rows!.map((r) => r.width)) : null;
   const filesViews = usePaneStore((s) => s.filesViews);
   const owners = liveOwners(layouts, cols.focus, keys.map((k) => !!k && filesViews[k] === 'reports'));
   const chatTitles = useIdx(useShallow((s) => cols.slots.map((c) => (c ? s.sessions[c]?.title ?? '' : ''))));
@@ -105,7 +107,8 @@ export function ChatColumns() {
   }, [actions, row, perRow, cols.weights]);
 
   return (
-    <ColumnsDropZone enabled={fit > 1} onRow={cols.slots} boxRef={box} overflow={row?.overflow ?? false} multi={multi} rows={twoRows}>
+    <ColumnsDropZone enabled={fit > 1} onRow={cols.slots} boxRef={box} overflow={row?.overflow ?? false} multi={multi}>
+      <div data-chat-rows={twoRows || undefined} className={twoRows ? 'flex min-h-0 shrink-0 flex-wrap content-start' : 'contents'} style={rowsWidth !== null ? { width: rowsWidth } : undefined}>
       {shown.map((slot, k) => {
         const g = row?.groups[slot];
         const rowEnd = (slot + 1) % perRow === 0;
@@ -115,7 +118,7 @@ export function ChatColumns() {
           <ErrorBoundary label="This chat">
             <ChatGroup slot={slot} chat={cols.slots[slot] ?? null} count={shown.length} focused={slot === cols.focus}
               width={g?.width ?? null} chatWidth={g?.chat ?? null} panesWidth={g?.panes ?? 0} paneCols={g?.cols ?? 0} owners={owners} chatTitles={chatTitles}
-              twoRows={twoRows} divider={multi && g && !rowEnd && k < shown.length - 1 ? (
+              twoRows={twoRows} topRow={!twoRows || slot < perRow} divider={multi && g && !rowEnd && k < shown.length - 1 ? (
                 <ResizeHandle orientation="vertical" label={GROUPS.copy.resize(slot + 1, slot + 2)} direction={1}
                   value={g.width} min={GROUPS.chatMin} max={g.width + (row?.groups[slot + 1]?.width ?? 0) - GROUPS.chatMin}
                   defaultValue={g.width}
@@ -130,6 +133,7 @@ export function ChatColumns() {
           </Fragment>
         );
       })}
+      </div>
     </ColumnsDropZone>
   );
 }
@@ -169,8 +173,8 @@ function useHeight(box: React.RefObject<HTMLDivElement | null>): number {
   return height;
 }
 
-function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider, twoRows }: {
-  slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number; twoRows: boolean;
+function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider, twoRows, topRow }: {
+  slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number; twoRows: boolean; topRow: boolean;
   owners: ReturnType<typeof liveOwners>; chatTitles: readonly string[]; divider: ReactNode;
 }) {
   const actions = useActions();
@@ -181,7 +185,7 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
   useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: scrollGlide() }); }, [focused, multi]);
   const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false }), [chat, focused, slot, count]);
   return (
-    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
+    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count} data-top-row={(multi && topRow) || undefined}
       onPointerDownCapture={take} onFocusCapture={take}
       style={multi && width !== null ? { width } : undefined}
       className={cn('relative flex min-h-0 min-w-0', multi ? 'shrink-0 snap-start border-r border-separator last:border-r-0' : 'flex-1', twoRows && 'h-1/2 border-b')}>
@@ -197,7 +201,7 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
 }
 
 /** A sidebar chat dragged over the chat area offers "Open beside" on the right edge; dropping opens it there. */
-function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, rows, children }: { enabled: boolean; onRow: readonly (string | null)[]; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; rows: boolean; children: ReactNode }) {
+function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, children }: { enabled: boolean; onRow: readonly (string | null)[]; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; children: ReactNode }) {
   const actions = useActions();
   const over = useRef(0);
   const [zone, setZone] = useState<'off' | 'open' | 'already'>('off');
@@ -219,15 +223,16 @@ function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, rows, childr
     if (!el) return;
     const groups = [...el.querySelectorAll<HTMLElement>(':scope > * > [data-chat-column], :scope > [data-chat-column]')];
     const x = el.scrollLeft;
-    const next = dir > 0 ? groups.find((g) => g.offsetLeft > x + 1) : [...groups].reverse().find((g) => g.offsetLeft < x - 1);
-    el.scrollTo({ left: next ? next.offsetLeft : dir > 0 ? el.scrollWidth : 0, behavior: scrollGlide() });
+    const lefts = groups.map((g) => g.offsetLeft).sort((a, b) => a - b);
+    const next = dir > 0 ? lefts.find((l) => l > x + 1) : lefts.reverse().find((l) => l < x - 1);
+    el.scrollTo({ left: next ?? (dir > 0 ? el.scrollWidth : 0), behavior: scrollGlide() });
   };
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
       {overflow && edges.left ? <RowEdge side="left" onStep={() => step(-1)} /> : null}
       {overflow && edges.right ? <RowEdge side="right" onStep={() => step(1)} /> : null}
       <div ref={boxRef} data-chat-columns data-chat-groups={multi || undefined} data-overflow={overflow || undefined} onScroll={overflow ? readEdges : undefined}
-        className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden', rows && 'flex-wrap content-start')}
+        className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
         onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
         onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}
         onDragOver={(e) => { if (enabled && isChat(e) && !already()) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}

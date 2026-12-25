@@ -567,6 +567,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 /* ticket 1908: the Quick entry window is clear around its panel. */
 html[data-quick-entry], html[data-quick-entry] body { background: transparent; }
 html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
+/* Ticket 2029: with chats in columns the window is dragged by the empty part of the focused column's header, top row only, so a click on any other
+   header focuses its column. Everything in the header (title field, state pill, facts, buttons) keeps the mouse. */
+html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-column-head] { -webkit-app-region: drag; }
+[data-column-head] > * { -webkit-app-region: no-drag; }
 /* The one card shape in the transcript: changed files and permission requests (colours set per card). */
 @utility transcript-card {
   border-radius: var(--idx-radius-xl);

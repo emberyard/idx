@@ -324,8 +324,16 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column className="app-drag flex h-sheet-header shrink-0 items-center gap-2 border-b border-separator pl-4 pr-2 [&_button]:app-no-drag">
+      <header aria-label="Chat" data-draft-column data-column-head className="flex h-sheet-header shrink-0 items-center gap-2 border-b border-separator pl-4 pr-2">
         <span className="min-w-0 flex-1 truncate chat-title text-muted-foreground">New chat</span>
+        {/* The window has no header row of its own here, so its menu rows are this column's (a new chat has no chat menu to hold them). */}
+        {appHere ? (
+          <span className="inline-flex shrink-0">
+            <DropdownMenu label="More" align="end" entries={menuOpen ? appEntries() : []} anchorRef={menuAnchor} open={menuOpen}
+              onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
+              trigger={(p) => <IconButton {...p} label={TOP_BAR.copy.moreMenu} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
+          </span>
+        ) : null}
         {scope ? <CloseColumn column={scope.column} /> : null}
       </header>
     );
@@ -460,7 +468,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 1259: in the bar the ⋯ menu draws at the far end, after the panel buttons (TopBar's more slot).
   const moreSpan = (
     <span ref={moreRef} className="inline-flex shrink-0">
-      <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
+      <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && (inBar || appHere)) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
         trigger={(p) => <IconButton {...p} label={WORDS.mac.chatMenu} size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
     </span>
   );
@@ -519,9 +527,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      data-chat-state={state}
+      data-chat-state={state} data-column-head={multi || undefined}
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2'
-        : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('app-drag h-sheet-header border-b border-separator pl-4 pr-2 [&_button]:app-no-drag', state === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
+        : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('h-sheet-header border-b border-separator pl-4 pr-2', state === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
       {/* The thin bar in the pill's colour over this header (in the top bar: over the sheet's whole header, its positioned parent). */}
       <StateBar state={state} />
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
