@@ -142,6 +142,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
   const scope = alwaysScope(cli, permission);
+  // ticket 2023: what "always" covers is said once: the button says "For this chat", so its hover does not say it again.
+  const scopeHint = scope.hint === APPROVAL_CARD.copy.alwaysHintChat && alwaysLabel(scope).startsWith('For this chat') ? APPROVAL_CARD.copy.alwaysOthersAsk : scope.hint;
 
   const unfold = state === 'confirm' || state === 'review';
   const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars && steps.steps[0]!.text.split('\n').length <= APPROVAL_CARD.collapsedLines;
@@ -204,7 +206,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             <div {...(compact ? { 'data-reveal': '' } : {})} data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 transition-quick">
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
-                <Tooltip className="min-w-0 max-w-full" label={'patterns' in scope ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>
+                <Tooltip className="min-w-0 max-w-full" label={'patterns' in scope ? `${scope.patterns.join(', ')}. ${scopeHint}` : scopeHint} keys={KEYS.always}>
                   <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind}
                     className="type-meta max-w-full" onClick={click('always')}>
                     <span className="min-w-0 truncate">{alwaysLabel(scope)}</span>

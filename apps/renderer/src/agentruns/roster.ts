@@ -241,22 +241,3 @@ export function rosterOf(runs: readonly AgentRun[], rows: readonly OrchRow[], ct
   const all = [...oneRowPerHelper(runs.map((r) => entryOfRun(r, ctx))), ...workers.map((w) => entryOfWorker(w, ctx))];
   return all.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map((x) => x.e);
 }
-
-/** "Claude Opus 4" for a model (the caller's label function turns an id into a name); null when none was reported. */
-export interface ModelTokens { label: string; tokensIn: number; tokensOut: number; unsplit: number }
-
-/** Tokens by model over every entry: the figures the CLIs reported, grouped by the model they name. Unknown model = its own group. */
-export function tokensByModel(entries: readonly RosterEntry[], label: (e: RosterEntry) => string): ModelTokens[] {
-  const groups = new Map<string, ModelTokens>();
-  for (const e of entries) {
-    if (e.tokensIn === null && e.tokensOut === null && e.tokensTotal === null) continue;
-    const name = label(e);
-    const g = groups.get(name) ?? { label: name, tokensIn: 0, tokensOut: 0, unsplit: 0 };
-    g.tokensIn += e.tokensIn ?? 0;
-    g.tokensOut += e.tokensOut ?? 0;
-    g.unsplit += e.tokensTotal ?? 0;
-    groups.set(name, g);
-  }
-  return [...groups.values()];
-}
-

@@ -10,7 +10,7 @@ import { Button, EmptyState, StopConfirm, Truncate, useStopConfirm } from '../ui
 import { CliMark, agentOfSession } from '../ui/CliMark';
 import { agentLine } from './agentName';
 import { RunDot } from './RunDot';
-import { isActive, type RosterCounts, type RosterEntry, rosterLine, tokensByModel } from './roster';
+import { isActive, type RosterCounts, type RosterEntry, rosterLine } from './roster';
 import type { RunState } from './runs';
 import { Bot, GitPullRequest } from 'lucide-react';
 
@@ -22,20 +22,20 @@ export const ageOf = (ms: number): string => formatDuration(ms).replace(/^(\d+m)
 /** The dot's look for a row: a flag or a stop is red, waiting on you is amber, working is the still loader, queued and done are grey. */
 const dotState = (e: RosterEntry): RunState => (e.state === 'needs' ? 'needs' : e.flag || e.state === 'stopped' || e.state === 'failed' ? 'stopped' : e.state === 'working' ? 'working' : 'done');
 
-/** The agent and the model it runs on, as the CLI reported: "Claude Opus 4 · High · Main". A model nobody reported says so. */
-export function useIdentity(): (e: RosterEntry) => { agent: string; model: string; text: string } {
+/** The agent and the model it runs on, as the CLI reported: "Claude Opus 4 · High · Main". A model nobody reported is left out (ticket 2023). */
+export function useIdentity(): (e: RosterEntry) => { text: string } {
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models) as readonly ModelInfo[];
   return (e) => {
     const key = agentOfSession({ kind: e.cli, profileId: e.profileId }, profiles) ?? e.cli;
     const agent = (AGENT_CHOICE_LABEL as Record<string, string>)[key] ?? key;
     const model = e.model ? modelLabel(e.model, models) : null;
-    const text = [model ? agentLine(agent, model) : `${agent} · ${P.modelNotReported}`, e.effort, e.account].filter(Boolean).join(' · ');
-    return { agent, model: model ?? P.modelNotReported, text };
+    const text = [model ? agentLine(agent, model) : agent, e.effort, e.account].filter(Boolean).join(' · ');
+    return { text };
   };
 }
 
-/** The row's facts: steps, tokens in and out, time and last activity. `inline` leaves the time out (a compact row already says it). */
+/** The row's facts: steps, tokens in and out, time and last activity. `inline` (a compact row at rest) leaves out the time it already says, and tokens. */
 export function Facts({ e, at, inline = false }: { e: RosterEntry; at: number; inline?: boolean }) {
   const active = isActive(e.state);
   const tokens = e.tokensIn !== null || e.tokensOut !== null
@@ -45,7 +45,7 @@ export function Facts({ e, at, inline = false }: { e: RosterEntry; at: number; i
   return (
     <div className="flex flex-wrap gap-x-3.5 gap-y-1 type-meta text-muted-foreground" data-roster-facts>
       <span data-roster-steps>{e.steps !== null ? P.steps(e.steps) : P.stepsNone}</span>
-      <span data-roster-tokens>{tokens}</span>
+      {inline ? null : <span data-roster-tokens>{tokens}</span>}
       {e.estUsd !== undefined ? <span data-roster-cost>{P.estimate(formatUsd(e.estUsd))}</span> : null}
       {inline ? null : <span data-roster-ran>{ran}</span>}
       {active ? <span data-roster-last>{e.lastActivityAt !== null ? P.lastActivity(ageOf(Math.max(0, at - e.lastActivityAt))) : P.lastActivityNone}</span> : null}
@@ -75,6 +75,9 @@ export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, 
   const identity = useIdentity()(e);
   const titleBtn = useRef<HTMLButtonElement>(null);
   const mark = { kind: e.cli, profileId: e.profileId, model: e.model ?? undefined };
+  // ticket 2023: in the narrow column a helper's name is shown whole; its Stop sits on the line under it.
+  const name = compact ? <span className="min-w-0 whitespace-normal text-left wrap-anywhere">{e.title}</span> : <Truncate text={e.title} />;
+  const nameButton = cn('min-w-0 justify-start text-foreground', compact && 'h-auto flex-1 shrink py-0.5');
   const verb = e.state === 'working' && e.flag === 'stuck' ? AGENT_RUNS.panel.stateWord.working : e.word;
   const tone = e.state === 'needs' ? 'text-attn-text' : e.state === 'failed' || e.state === 'stopped' ? 'text-danger-text' : 'text-muted-foreground';
   return (
@@ -87,24 +90,27 @@ export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, 
         <RunDot state={dotState(e)} label={e.word} />
         <CliMark session={mark as never} always bare size="sm" surface="panel" />
         {e.run
-          ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className={cn('min-w-0 justify-start text-foreground', compact && 'flex-1 shrink')} aria-label={AGENT_RUNS.openRun(e.title)} aria-expanded={expanded ?? false} onClick={() => onOpen(e.key)}><Truncate text={e.title} /></Button>
+          ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className={nameButton} aria-label={AGENT_RUNS.openRun(e.title)} aria-expanded={expanded ?? false} onClick={() => onOpen(e.key)}>{name}</Button>
           : e.worker?.sessionId
             // ticket 1600: a Worker's row opens its chat (the Worker chat), like the Open button under it.
-            ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-title data-worker-title className={cn('min-w-0 justify-start text-foreground', compact && 'flex-1 shrink')} aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => { void actions.openChat(projectId, e.worker!.sessionId!); }}><Truncate text={e.title} /></Button>
-            : <Truncate text={e.title} data-run-title className="min-w-0 text-foreground" />}
+            ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-title data-worker-title className={nameButton} aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => { void actions.openChat(projectId, e.worker!.sessionId!); }}>{name}</Button>
+            : compact ? <span data-run-title className="min-w-0 flex-1 wrap-anywhere text-foreground">{e.title}</span> : <Truncate text={e.title} data-run-title className="min-w-0 text-foreground" />}
         {compact ? null : <span className="shrink-0 type-meta text-muted-foreground" data-roster-identity>{identity.text}</span>}
         {compact ? null : <span className="flex-1" />}
         {e.flag === 'stuck' ? <span data-roster-mark="stuck" className="shrink-0 rounded-full border border-danger px-2 type-meta text-danger-text">{P.stuck}</span> : null}
         {e.flag === 'failing' ? <span data-roster-mark="failing" className="shrink-0 rounded-full border border-danger px-2 type-meta text-danger-text">{P.failing(e.failedSteps)}</span> : null}
-        {end}
+        {compact ? null : end}
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 pl-6">
         <p className="min-w-0 truncate" data-run-line><span className={cn('font-medium', tone)}>{verb}</span>{e.line ? <span className="text-muted-foreground">{` · ${e.line}`}</span> : null}</p>
         {compact ? (
-          <p className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground" data-roster-identity-line>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="flex min-w-0 flex-1 items-center gap-1.5 type-meta text-muted-foreground" data-roster-identity-line>
             <Truncate text={identity.text} data-roster-identity className="min-w-0" />
             <span className="shrink-0 tabular-nums" data-roster-ran aria-label={e.ranMs === null ? undefined : isActive(e.state) ? P.running(ageOf(e.ranMs)) : P.ran(ageOf(e.ranMs))}>{e.ranMs === null ? P.timeNone : ageOf(e.ranMs)}</span>
           </p>
+          {end}
+          </div>
         ) : (
           <>
             <Facts e={e} at={at} />
@@ -131,17 +137,6 @@ export function RosterLine({ counts, className }: { counts: RosterCounts; classN
       {needs && at >= 0 ? <>{text.slice(0, at)}<span className="text-attn-text">{needs}</span>{text.slice(at + needs.length)}</> : text}
     </span>
   );
-}
-
-/** The panel header's second line: tokens in and out by model, from what the CLIs reported. */
-export function TokensLine({ entries }: { entries: readonly RosterEntry[] }) {
-  const identity = useIdentity();
-  const groups = tokensByModel(entries, (e) => { const i = identity(e); return e.model ? agentLine(i.agent, i.model) : `${i.agent} · ${i.model}`; });
-  const parts = groups.map((g) => {
-    const pair = g.tokensIn > 0 || g.tokensOut > 0 ? P.tokenPair(formatTokens(g.tokensIn), formatTokens(g.tokensOut)) : P.tokenTotalOnly(formatTokens(g.unsplit));
-    return `${g.label} ${pair}${g.unsplit > 0 && (g.tokensIn > 0 || g.tokensOut > 0) ? ` ${P.tokenUnsplit(formatTokens(g.unsplit))}` : ''}`;
-  });
-  return <p className="type-meta text-muted-foreground" data-roster-tokens-line>{parts.length === 0 ? P.tokensNone : `${P.tokensByModel}${parts.join(' · ')}`}</p>;
 }
 
 /**

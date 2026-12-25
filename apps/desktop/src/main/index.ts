@@ -1286,6 +1286,7 @@ async function main(): Promise<void> {
         },
         seedNote: () => nightlySeedNote,
       },
+      restartSilentHost: () => supervisor.restartSilent(),
       recovery: {
         run: (action, name) => recovery.run(action, name),
         // IDX-549 Settings > Restore…: ask first when chats are working, write the request, then restart; the new host applies it before it opens idx.db.

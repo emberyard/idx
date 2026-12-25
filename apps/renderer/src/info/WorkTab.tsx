@@ -3,7 +3,7 @@ import { useMessageFacts } from '../chat/useMessageFacts';
 import { LEAD } from '@idx/protocol/config-lead';
 import { Bot, Ellipsis } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Facts, Keys, RosterLine, RosterRow, TokensLine } from '../agentruns/AgentsRoster';
+import { Facts, Keys, RosterLine, RosterRow } from '../agentruns/AgentsRoster';
 import { useAgentsMemory, useAgentsView, useWorkOpen } from '../agentruns/agentsMemory';
 import { isActive, type RosterEntry, rosterLine as rosterLineText } from '../agentruns/roster';
 import { useChatRoster } from '../agentruns/useRoster';
@@ -164,7 +164,6 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
           <p data-info-background data-running={counts.jobs} data-helpers={counts.helpers} data-finished={finishedCount} className="type-meta text-muted-foreground">
             <RosterLine counts={counts} />
           </p>
-          <TokensLine entries={entries} />
         </div>
         <WorkMenu sessionId={sessionId} stoppable={stoppableRows.length} onStopAll={stopAll.ask} list={listText} />
       </div>

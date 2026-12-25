@@ -1,10 +1,10 @@
 import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, OUTSIDE_CHATS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
-import { CalendarClock, Clock, DollarSign, Gauge } from 'lucide-react';
+import { CalendarClock, Clock, DollarSign, Gauge, Info } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Dialog, DropdownMenu, EmptyState, Fold, IconButton, Kbd, PageHeader, Segmented, toast, type MenuEntry } from '../ui';
+import { Button, Dialog, DropdownMenu, EmptyState, Fold, IconButton, Kbd, PageHeader, Segmented, toast, Tooltip, type MenuEntry } from '../ui';
 import { usePageColumn } from '../shell/pageFrame';
 import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
@@ -149,12 +149,13 @@ export function ActivityPage() {
         </section>
         <section aria-label={S.use} data-testid="activity-section-use" className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="mr-auto card-title text-foreground">{S.use}</h2>
+            <h2 className="card-title text-foreground">{S.use}</h2>
+            <span className="mr-auto">{mac ? <MacHow status={macStatus} /> : null}</span>
             <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
             <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
           </div>
-          {/* ticket 1602: only the Whole Mac notes (what it covers, how far the reading has got) stay above the numbers, because they change what the numbers mean. */}
-          {mac ? <div data-testid="activity-scope" className="-mb-2 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
+          {/* ticket 2023: only what is happening now (switched off, still reading, could not read) stands above the numbers; how they are counted is the tip beside the heading. */}
+          {mac ? <MacScope status={macStatus} /> : null}
           {nothing && !(mac && (macStatus?.total ?? 0) > 0) ? <ActivityTeach /> : null}
           <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null} />
         </section>
@@ -173,35 +174,38 @@ export function ActivityPage() {
   );
 }
 
-/** Ticket 1526: what the Whole Mac scope covers, how far the reading has got, and what is not reported (words from MAC_ACTIVITY.copy). */
+/** Ticket 1526: what stands between the person and the Whole Mac figures right now: the switch is off, the reading is not done, a store could not be read. */
 function MacScope({ status }: { status: MacActivityStatus | null }) {
   const actions = useActions();
-  const labsOff = status?.state === 'labs-off';
+  const off = status?.state === 'labs-off';
+  const reading = status?.state === 'reading' && status.total !== null && status.done !== null;
+  const unreadable = status && status.unreadable.length > 0;
+  if (!off && !reading && !unreadable) return null;
   return (
-    <>
-      <p data-testid="activity-scope-mac">{M.scopeMac}</p>
-      {labsOff ? (
+    <div data-testid="activity-scope" className="-mb-2 flex flex-col gap-1 type-meta text-muted-foreground">
+      {off ? (
         <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('data', { reveal: { lab: OUTSIDE_CHATS.labId } })}>{M.labOffOpen}</Button></p>
-      ) : status?.state === 'reading' && status.total !== null && status.done !== null ? (
-        <p data-testid="activity-mac-progress" role="status">{M.reading(status.done, status.total)}</p>
-      ) : status?.state === 'ready' && status.total !== null ? <MacFound status={status} /> : null}
-      {status && status.unreadable.length > 0 ? <p data-testid="activity-mac-unreadable">{M.unreadable(status.unreadable.map((c) => cliLabel(c)).join(', '))}</p> : null}
-      <p data-testid="activity-mac-notes">{M.noCost} {M.cursor}</p>
-    </>
+      ) : reading ? <p data-testid="activity-mac-progress" role="status">{M.reading(status.done!, status.total!)}</p> : null}
+      {unreadable ? <p data-testid="activity-mac-unreadable">{M.unreadable(status.unreadable.map((c) => cliLabel(c)).join(', '))}</p> : null}
+    </div>
   );
 }
 
-/** ticket 1629: the saved chats found, per agent, and what the figures do and do not count (words from MAC_ACTIVITY.copy). A figure the agent's store does not hold is said, never shown as 0. */
-function MacFound({ status }: { status: MacActivityStatus }) {
-  const agents = (status.agents ?? []).filter((a) => a.chats > 0);
-  if (agents.length === 0 || status.total === null) return <p data-testid="activity-mac-ready">{M.ready(status.total ?? 0)}</p>;
+/** ticket 1629, 2023: one tip for how the Whole Mac figures are counted (words from MAC_ACTIVITY.copy). A figure an agent's store does not hold is said, never shown as 0. */
+function MacHow({ status }: { status: MacActivityStatus | null }) {
+  const ready = status?.state === 'ready' && status.total !== null;
+  const agents = ready ? (status.agents ?? []).filter((a) => a.chats > 0) : [];
   const noTokens = agents.filter((a) => a.withTokens === 0 && a.chats > a.inApp);
+  const text = [
+    M.scopeMac,
+    ...(ready ? agents.length === 0 ? [M.ready(status.total!)] : [M.found(agents.reduce((n, a) => n + a.chats, 0), agents.map((a) => `${cliLabel(a.cli)} ${a.chats.toLocaleString('en-US')}`)), M.countedIn] : []),
+    ...(noTokens.length > 0 ? [M.noTokens(noTokens.reduce((n, a) => n + a.chats - a.inApp, 0), noTokens.map((a) => cliLabel(a.cli)).join(', '))] : []),
+    M.noCost, M.cursor,
+  ].join(' ');
   return (
-    <>
-      <p data-testid="activity-mac-found">{M.found(agents.reduce((n, a) => n + a.chats, 0), agents.map((a) => `${cliLabel(a.cli)} ${a.chats.toLocaleString('en-US')}`))}</p>
-      <p data-testid="activity-mac-counted">{M.countedIn}</p>
-      {noTokens.length > 0 ? <p data-testid="activity-mac-no-tokens">{M.noTokens(noTokens.reduce((n, a) => n + a.chats - a.inApp, 0), noTokens.map((a) => cliLabel(a.cli)).join(', '))}</p> : null}
-    </>
+    <Tooltip label={text}>
+      <IconButton label={M.how} aria-description={text} size="sm" variant="quiet" data-testid="activity-how"><Info /></IconButton>
+    </Tooltip>
   );
 }
 

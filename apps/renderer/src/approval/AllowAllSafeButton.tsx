@@ -75,7 +75,7 @@ function showUndoToast(): void {
   const chosen = s.items.filter((i) => s.ticked[i.id]);
   const seconds = Math.max(1, Math.ceil(ALLOW_ALL_SAFE.undoMs / ALLOW_ALL_SAFE.secondMs));
   toastId = toast({
-    title: `Allow all safe · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
+    title: `${ALLOW_ALL_SAFE.copy.button(chosen.length)} · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
     undo: true,
     tone: 'neutral',
     durationMs: ALLOW_ALL_SAFE.undoMs + ALLOW_ALL_SAFE.secondMs,
@@ -317,7 +317,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     <div ref={root} data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
         <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
-          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">({count})</span>
+          <span data-testid="allow-all-safe-count" className="tabular-nums">{C.button(count)}</span>
         </Button></Tooltip>
       ) : null}
       {phase === 'confirm' ? (

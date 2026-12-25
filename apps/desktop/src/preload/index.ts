@@ -199,6 +199,7 @@ const bridge: IdxBridge = {
     openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),
   },
+  restartSilentHost: () => invoke<boolean>(IPC.hostRestartSilent),
   secrets: {
     reset: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.secretsReset),
   },
