@@ -1,7 +1,7 @@
 import { effectiveChatSort } from '../store/nav';
 import { chatListLimits } from './ChatListTail';
 import type { IdxState } from '../store/store';
-import { chatSections, focusedProjectId, projectChats, selectActiveSessionId } from '../store/selectors';
+import { chatSections, type ChatRow, focusedProjectId, isQuickChat, poppedSession, projectChats, selectActiveSessionId, sidebarChats } from '../store/selectors';
 import { settledNow } from './settled';
 import { sectionIndex } from './sections';
 import { applyManualOrder } from './manualOrder';
@@ -35,6 +35,52 @@ export function visibleChatIds(st: IdxState, projectId: string, now: number): st
   // ticket 599: the same "Your turn first" order the list shows.
   const ordered = sort === 'turn' ? sortByTurn(recent, turnRanks(recent, st, usePrefs.getState().turnMarks)) : recent;
   return [...applyManualOrder(sections.pinned.map((x) => x.id), manual), ...ordered];
+}
+
+/** The chats with no project in the order the sidebar's Chats list draws them: pinned first, the rest by the chosen sort; your own sections aside. */
+export function orderQuickRows(byActivity: readonly ChatRow[], sort: string, manual: readonly string[] | undefined, sectioned: { has(id: string): boolean }): ChatRow[] {
+  const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
+  const by = new Map(all.map((r) => [r.project.id, r]));
+  const pinnedIds = new Set(all.filter((r) => r.project.pinned).map((r) => r.project.id));
+  const ordered = applyManualOrder(all.map((r) => r.project.id), manual?.filter((id) => pinnedIds.has(id))).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
+  // ticket 1728: a pinned chat with no project is first in Chats (its pin mark shows on the row); the rest keep the sort.
+  const pin = (r: ChatRow) => r.project.pinned || r.session?.pinned === true;
+  // ticket 1923: a chat moved into your own section is listed there only.
+  const elsewhere = (r: ChatRow) => r.session !== undefined && sectioned.has(r.session.id);
+  return [...ordered.filter(pin), ...ordered.filter((r) => !pin(r))].filter((r) => !elsewhere(r));
+}
+
+/**
+ * ticket 2005: where to go when the chat in front is archived, as when a tab closes: the next chat in its list, else the one before.
+ * The list is the project's rows, or (a chat with no project) the Chats list. Ask BEFORE the chat is hidden. null = nowhere to go.
+ */
+export function archiveNeighbour(st: IdxState, sessionId: string, now: number): WalkStop | null {
+  const session = st.sessions[sessionId];
+  if (!session) return null;
+  let order: WalkStop[];
+  if (isQuickChat(st.projects[session.projectId])) {
+    // A project's own window stays on its project.
+    if (focusedProjectId(st)) return null;
+    const sort = effectiveChatSort(st.nav, 'quick', usePrefs.getState().chatOrder);
+    const rows = orderQuickRows(sidebarChats(st), sort, st.nav.order.chats.quick, sectionIndex(usePrefs.getState().chatSections));
+    const idle = idleCheckNow(st, 'quick', now).idle;
+    const parked = usePrefs.getState().parked;
+    order = rows.flatMap((r) => {
+      const x = r.session;
+      if (!x) return [];
+      // Only rows the list shows: not put away, and not left out as idle.
+      if (x.id !== sessionId && (st.snoozes[x.id] !== undefined || parked[x.id] !== undefined || (!x.pinned && !r.project.pinned && idle(x)))) return [];
+      return [{ projectId: r.project.id, sessionId: x.id }];
+    });
+  } else {
+    order = visibleChatIds(st, session.projectId, now).map((id) => ({ projectId: session.projectId, sessionId: id }));
+  }
+  const at = order.findIndex((o) => o.sessionId === sessionId);
+  if (at < 0) return null;
+  // Never pull another window forward.
+  const here = (o: WalkStop): boolean => !st.pendingArchive[o.sessionId] && poppedSession(st, o.projectId, o.sessionId) === null
+    && !Object.entries(st.openByWindow).some(([window, ids]) => window !== st.windowId && ids.includes(o.projectId));
+  return order.slice(at + 1).find(here) ?? order.slice(0, at).reverse().find(here) ?? null;
 }
 
 /** The chat before / after `current` in that order, wrapping at the ends; none in front = the first / last. null = no chats. */
