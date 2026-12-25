@@ -313,6 +313,8 @@ const AFTER_NEWS: ReadonlySet<string> = new Set(['project.removed', 'window.chan
 function newsGate(): { pass(event: string, payload: unknown, run: () => void): void; flush(): void; drop(): void } {
   let held: Array<() => void> | null = null;
   let cancel = (): void => undefined;
+  // each on its own: one that throws is reported and never takes the news behind it along
+  const handOver = (q: Array<() => void>): void => { for (const run of q) { try { run(); } catch (e) { queueMicrotask(() => { throw e; }); } } };
   const take = (): Array<() => void> => { const q = held ?? []; held = null; cancel(); return q; };
   const open = (): void => {
     held = [];
@@ -321,7 +323,7 @@ function newsGate(): { pass(event: string, payload: unknown, run: () => void): v
     cancel = () => { if (frame !== null) cancelAnimationFrame(frame); clearTimeout(timer); };
   };
   // a frame that had something to hand over holds the next one too: at most one redraw a frame while news keeps coming
-  function tick(): void { const q = take(); if (q.length === 0) return; open(); for (const run of q) run(); }
+  function tick(): void { const q = take(); if (q.length === 0) return; open(); handOver(q); }
   return {
     pass(event, payload, run) {
       // a window nobody sees draws no frames: nothing is held for one
@@ -334,7 +336,7 @@ function newsGate(): { pass(event: string, payload: unknown, run: () => void): v
       run();
       if (news && !held) open();
     },
-    flush() { if (held?.length) for (const run of take()) run(); },
+    flush() { if (held?.length) handOver(take()); },
     drop() { take(); },
   };
 }
