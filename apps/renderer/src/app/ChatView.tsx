@@ -301,7 +301,7 @@ export function ChatView() {
         {asideOpen && sessionId ? <SlotItem rank="opened" line={CALM_SCREEN.slot.side}><Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense></SlotItem> : null}
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
-        {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} /> : null}
+        {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} away={follow.away} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}

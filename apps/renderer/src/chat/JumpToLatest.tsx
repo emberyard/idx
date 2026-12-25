@@ -11,7 +11,8 @@ const nearBottom = (el: HTMLElement) => !moreBelow(el) && el.scrollHeight - el.s
 
 /**
  * Keeps the transcript pinned to the newest output while the reader is at the bottom. Scrolling up
- * stops following; `showJump` is then true while a turn runs or once something new lands below.
+ * stops following; `showJump` is then true once the reader is away from the end (`away`), and also while a turn runs or once something
+ * new lands below.
  * `content` (fixed length) changes whenever the transcript grows; `resetKey` (the session) starts at the bottom again.
  * `olderOnly` is true for a change that only prepended older history (scroll-up paging): nothing new is below,
  * so it never counts as unseen output.
@@ -43,6 +44,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const observer = useRef<ResizeObserver | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(false);
+  /** ticket 2023: more than a nudge away from the end (the pill shows, whether or not anything runs). */
+  const [far, setFar] = useState(false);
 
   /**
    * ticket 1606: the ONE writer of the bottom pin (`pinWriter.ts`). Every trigger asks;  it writes at once, never when already at
@@ -129,6 +132,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       const pulledByLayout = scrolledUp && (atEnd || (heightDrop > 1 && Math.abs(topDrop - heightDrop) <= 1));
       lastTop.current = top;
       lastHeight.current = height;
+      setFar(!nearBottom(el));
       const mem = memRef.current;
       const key = keyRef.current;
       if (mem && typeof key === 'string' && restoreTo.current === null) {
@@ -221,6 +225,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     restoreTo.current = saved;
     following.current = saved === null;
     setAtBottom(saved === null);
+    setFar(saved !== null);
     setUnseen(false);
   }, [resetKey]);
 
@@ -237,6 +242,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       el.scrollTop = Math.max(0, el.scrollHeight - fromEnd);
       lastTop.current = el.scrollTop;
       if (nearBottom(el)) { following.current = true; setAtBottom(true); }
+      setFar(!nearBottom(el));
       return;
     }
     if (following.current) pinSoon(el);
@@ -266,7 +272,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   // A chat switch starts the count again (the new chat's own total is its baseline).
   const countKey = useRef(resetKey);
   if (countKey.current !== resetKey) { countKey.current = resetKey; seenArrivals.current = arrivals; }
-  return { showJump: !atBottom && (working || unseen), jump, newCount: atBottom ? 0 : Math.max(0, arrivals - seenArrivals.current) };
+  const away = !atBottom && far;
+  return { showJump: away || (!atBottom && (working || unseen)), away, jump, newCount: atBottom ? 0 : Math.max(0, arrivals - seenArrivals.current) };
 }
 
 /**
