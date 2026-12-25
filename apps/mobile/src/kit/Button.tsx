@@ -38,9 +38,9 @@ export function Button({ label, onPress, onLongPress, variant = 'secondary', siz
   const { c } = useTheme();
   const big = size === 'big';
   const bare = variant === 'ghost' || variant === 'quiet';
-  // Ticket 2028: one look for "off", whatever the button was: an outline and readable words, never faded. A text button just loses its ink.
+  // Ticket 2028: one look for "off", whatever the button was: an outline and readable words, never faded. A text button gets the outline too, or it would look pressable.
   const { bg, fg } = disabled ? { bg: 'transparent', fg: c['ink-2'] } : buttonColors(variant, c);
-  const off = disabled && !bare ? [st.off, { borderColor: c['field-border'] }] : null;
+  const off = disabled ? [st.off, { borderColor: c['field-border'] }] : null;
   // Press: scale .98 and a dip in opacity over 120 ms on the native driver (the dip only with Reduce Motion).
   const fx = usePressFx();
   const probe = useProbe('target', testID, label, { danger: variant === 'danger' || DANGER_WORDS.test(label) });
@@ -62,7 +62,7 @@ export function IconButton({ name, label, onPress, testID, variant = 'subtle', d
   const { c } = useTheme();
   const bg = disabled ? 'transparent' : variant === 'subtle' ? c.fill : variant === 'danger' ? c['danger-solid'] : 'transparent';
   const fg = disabled ? c['ink-2'] : variant === 'danger' ? c['on-danger'] : variant === 'quiet' ? c['ink-2'] : c['foreground-strong'];
-  const off = disabled && (variant === 'subtle' || variant === 'danger') ? [st.off, { borderColor: c['field-border'] }] : null;
+  const off = disabled ? [st.off, { borderColor: c['field-border'] }] : null;
   const probe = useProbe('target', testID, label, { slop: SPACE.xs, danger: variant === 'danger' || DANGER_WORDS.test(label) });
   return (
     <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={SPACE.xs}

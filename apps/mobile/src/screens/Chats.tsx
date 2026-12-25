@@ -1,8 +1,8 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { has, lastActive, browseOf, inProject, needsYou, projectRows, searchLocal, unreadIds, workingChats, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
-import { ATTENTION_STATE, CLI_MARK, GLOSSARY, CHAT_ACTIONS } from '@idx/protocol/config';
+import { has, lastActive, browseOf, inProject, projectRows, searchLocal, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
+import { CLI_MARK, GLOSSARY, CHAT_ACTIONS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -27,6 +27,7 @@ import { TabBar } from '../TabBar';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { Screen, ago, useKeyboardHeight } from '../ui';
 import { undoHidden, useAside } from '../workList';
+import { useMarks, type Mark } from './chatMarks';
 import { MessageHits } from './MessageHits';
 import { LaterFold } from './PutAway';
 import { MacLine } from './Work';
@@ -62,25 +63,6 @@ function useStill(ids: readonly string[], at: string, back: ReadonlySet<string>)
 function useBroughtBack(): [ReadonlySet<string>, (id: string) => void] {
   const [back, setBack] = useState<ReadonlySet<string>>(() => new Set());
   return [back, useCallback((id: string) => setBack((was) => new Set(was).add(id)), [])];
-}
-
-/** A chat's one mark: it waits for him, it works, or it answered and he has not looked. */
-function useMarks(): (x: Session) => { detail?: string; detailTone?: 'needs' | 'running' | 'new' } {
-  const sessions = useApp((x) => x.sessions);
-  const attention = useApp((x) => x.attention);
-  const projects = useApp((x) => x.projects);
-  const snoozes = useApp((x) => x.snoozes);
-  const links = useReview((x) => x.links);
-  const facts = useNeedsFacts();
-  return useMemo(() => {
-    const state = { sessions, attention, projects, snoozes };
-    const needs = new Set(needsYou(state, facts).map((r) => r.session.id));
-    const working = new Set(workingChats(state, links).map((r) => r.session.id));
-    const unread = unreadIds(state);
-    return (x) => (needs.has(x.id) ? { detail: ATTENTION_STATE.states.needs_you.word, detailTone: 'needs' }
-      : working.has(x.id) || x.status === 'working' ? { detail: ATTENTION_STATE.states.running.word, detailTone: 'running' }
-        : unread.has(x.id) ? { detail: ATTENTION_STATE.states.new_reply.word, detailTone: 'new' } : {});
-  }, [sessions, attention, projects, snoozes, links, facts]);
 }
 
 /** The chats to browse and the ones put off for later (`browseOf`). */
@@ -160,12 +142,11 @@ function ListToasts({ bottom, tidy, front }: { bottom: number; tidy: ReturnType<
   );
 }
 
-type Mark = ReturnType<ReturnType<typeof useMarks>>;
 interface ChatRowProps { x: Session; detail: Mark['detail']; detailTone: Mark['detailTone']; age: string; away: boolean; ctx: RowCtx }
 
 /** A chat on its project's page: its name, when it last did something and its one mark. */
 const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age, away, ctx, first }: ChatRowProps & { first: boolean }) {
-  const a = rowActions(x, detailTone === 'needs', away, ctx);
+  const a = rowActions(x, detailTone === 'needs' || detailTone === 'error', away, ctx);
   return (
     <Swipe left={a.swipe}>
       <Row testID={`chat-${x.id}`} first={first} kind={x.kind} title={x.title || GLOSSARY.newChat} age={age}
@@ -178,7 +159,7 @@ const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age
 const ChatLine = memo(function ChatLine({ x, detail, detailTone, age, away, ctx, place }: ChatRowProps & { place: string }) {
   const title = x.title || GLOSSARY.newChat;
   const agent = x.kind === CLI_MARK.fallbackDefault ? null : cliName(x.kind);
-  const a = rowActions(x, detailTone === 'needs', away, ctx);
+  const a = rowActions(x, detailTone === 'needs' || detailTone === 'error', away, ctx);
   return (
     <Swipe left={a.swipe}>
       <Row testID={`chat-${x.id}`} kind={x.kind} title={title} detail={detail} detailTone={detailTone} eyebrow={place} age={age} pinned={!detail && x.pinned}
