@@ -12,6 +12,8 @@ export const AWAY_ANSWER = {
   defaultMinutes: 3,
   /** 0 = Wait for me. IDX never answers. */
   offMinutes: 0,
+  /** A paired phone with a question on its screen reads the chat this often, so the wait starts again (under the shortest choice above). */
+  phoneLookMs: 30_000,
   minuteMs: 60_000,
   minMinutes: 0.05,
   maxMinutes: 120,

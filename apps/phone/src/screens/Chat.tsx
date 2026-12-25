@@ -21,6 +21,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
 import { ChatHeaderActions } from '../parts/ChatMenu';
 import { ReplyPin } from '../parts/ReplyPin';
+import { useStillReading } from '../stillReading';
 import { useKeyboardHeight } from '../keyboard';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
@@ -252,6 +253,8 @@ export function ChatScreen({ id }: { id: string }) {
   const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
+  // Ticket 1994: read here, not in the card: the question also stands above the keyboard (ReplyPin) while a reply is typed.
+  useStillReading(conn, id, pending.some((p) => p.isQuestion));
   // IDX-1256: an answered request fades out of the thread instead of vanishing.
   const leavingPending = useLeaving(pending, (p) => p.id, 220);
   // IDX-1592: replying in free text with the keyboard up: the request's words (and Deny / Allow) move above the message box.
