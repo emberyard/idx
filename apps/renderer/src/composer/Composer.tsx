@@ -329,7 +329,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const words = sendingCopyFor(kind);
   /** ticket 2003: the words Redirect was pressed on once. The box says what it stops; the same key again does it. */
   const [redirectArmed, setRedirectArmed] = useState<string | null>(null);
-  useEffect(() => { setRedirectArmed(null); }, [sessionId, midTurn]);
+  useEffect(() => { setRedirectArmed(null); }, [sessionId, working]);
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
   useEffect(() => { if (!pending) setChoice(null); }, [pending]);
@@ -771,7 +771,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const correctOffered = correctLab.allows({ projectId });
   const sendMenuEntries: MenuEntry[] = [
     { kind: 'item', id: 'send-now', label: SENDING.names.sendNow, description: words.noNow ?? SENDING.explain.sendNow, keys: sendNowKey, icon: Zap, disabled: words.noNow !== undefined, onSelect: () => void submit('now') },
-    ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? (correctPlan.plan.method === 'now' ? CORRECT_COURSE.copy.menuNow : CORRECT_COURSE.copy.menuLater) : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
+    ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? (correctPlan.plan.method === 'now' ? CORRECT_COURSE.copy.menuNow : correctPlan.plan.nextStep ? CORRECT_COURSE.copy.menuStep : CORRECT_COURSE.copy.menuLater) : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
   ];
   const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
   const sendHoverText = `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
@@ -1083,7 +1083,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       }
     }
     // ticket 2003: Esc takes back an armed Redirect; nothing else happens on this press.
-    if (e.key === 'Escape' && redirectArmed !== null && redirectArmed === text && midTurn && !e.nativeEvent.isComposing) { e.preventDefault(); setRedirectArmed(null); return; }
+    if (e.key === 'Escape' && redirectArmed !== null && redirectArmed === text && working && !e.nativeEvent.isComposing) { e.preventDefault(); setRedirectArmed(null); return; }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
     // Ticket 1183: a layer that is open keeps this Esc (it only closes). With none open, queued messages go together; with nothing queued,
@@ -1151,8 +1151,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       setSuggested({ ...suggested, held: true });
       return;
     }
-    // ticket 2003: nothing is stopped before the screen says so. A held key never confirms itself.
-    if (intent === 'redirect' && midTurn && !shell && (text.trim() !== '' || att.items.length > 0)) {
+    // ticket 2003: nothing is stopped before the screen says so. A held key never confirms itself. Only a working chat is stopped
+    // (actions `sendTo`): behind a waiting card the words are queued, so nothing is promised there.
+    if (intent === 'redirect' && working && !shell && (text.trim() !== '' || att.items.length > 0)) {
       if (e.repeat) return;
       if (redirectArmed !== text) { setRedirectArmed(text); return; }
       setRedirectArmed(null);
@@ -1285,7 +1286,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         ) : null}
         {clearedNote && text === '' ? <p data-draft-cleared role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.draftCleared.text}</p> : null}
         {heldSend.line}
-        {midTurn && !shell && redirectArmed !== null && redirectArmed === text ? <p data-redirect-armed role="status" className="px-4 pt-2 text-xs text-muted-foreground">{SENDING.redirectAgain(formatShortcut(keysFor('composer.redirect')))}</p> : null}
+        {working && !shell && redirectArmed !== null && redirectArmed === text ? <p data-redirect-armed role="status" className="px-4 pt-2 text-xs text-muted-foreground">{SENDING.redirectAgain(formatShortcut(keysFor('composer.redirect')))}</p> : null}
         {shell && shellNote ? (
           <p data-shell-note role="status" className="flex flex-wrap items-center gap-2 px-4 pt-1 text-xs text-muted-foreground">
             <span className="min-w-0">{SHELL_MODE.copy.needsChat}</span>

@@ -29,6 +29,11 @@ describe('ticket 2003: keys say what they do', () => {
     expect(sends(client.calls)).toHaveLength(1);
     expect(sends(client.calls)[0]).toMatchObject({ params: { delivery: 'redirect' } });
   });
+  it('behind a waiting card ⌘↵ promises no stop: nothing is stopped there', async () => {
+    const { user } = renderWithIdx(<Composer />, { state: { ...working, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'stop that{Meta>}{Enter}{/Meta}');
+    expect(screen.queryByText(SENDING.redirectAgain('⌘↵'))).toBeNull();
+  });
   it('the New chat button stays in the project of the chat on screen only', () => {
     const projects = { p1: { kind: 'folder' as const }, q: { kind: 'sandbox' as const, quick: true } };
     const at = (view: string, activeProjectId: string | null) => projectOfChatInFront({ view, activeProjectId, projects } as never);

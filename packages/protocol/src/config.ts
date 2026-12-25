@@ -1208,7 +1208,7 @@ export const SENDING = {
   redirectAgain: (key: string): string => `${key} again stops the reply and any running tool, then sends.`,
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
-    sendNow: 'Your words go into this reply now. Running commands keep running.',
+    sendNow: 'Sends now. A reply being written is cut; running commands keep running.',
     redirect: 'Stops the reply, including a running tool, and sends this.',
   },
   /** The one state line that does not depend on the agent. */
