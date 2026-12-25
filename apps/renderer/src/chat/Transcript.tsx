@@ -33,7 +33,7 @@ import { TranscriptRow } from './TranscriptRow';
 import { OutgoingRows, StaleNotSent, useHasOutgoing } from './OutgoingRows';
 import { NoAnswerCard } from './NoAnswerCard';
 import { TranscriptStopError } from './StopErrorCard';
-import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
+import { useDelayedFlag, useHistoryPaging, holdAt } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { FollowContext, followTarget } from './follow';
@@ -203,7 +203,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
   // Kept per chat and read while rendering, so another chat never mounts this one's rows. A chat left scrolled up mounts the rows it had,
   // so its saved place is there to go back to.
-  const startTail = (id: string | null): number => (id && scrollMemory.get(id) !== null ? tailMemory.get(id) : null) ?? LONG_CHAT.tailRows;
+  // ticket 2014: a chat opened at its end paints a first screenful, then the rest of the tail (tests mount the whole tail at once).
+  const firstRows = import.meta.env.MODE === 'test' ? LONG_CHAT.tailRows : LONG_CHAT.firstRows;
+  const startTail = (id: string | null): number => (id && scrollMemory.get(id) !== null ? tailMemory.get(id) ?? LONG_CHAT.tailRows : firstRows);
   const startSlice = (id: string | null): Slice | null => (id && scrollMemory.get(id) !== null ? sliceMemory.get(id) ?? null : null);
   const [tailState, setTailState] = useState(() => ({ id: sessionId, rows: startTail(sessionId), slice: startSlice(sessionId) }));
   if (tailState.id !== sessionId) setTailState({ id: sessionId, rows: startTail(sessionId), slice: startSlice(sessionId) });
@@ -341,6 +343,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       if (toBottom.current && !moreBelow) {
         toBottom.current = false;
         scroller.scrollTop = scroller.scrollHeight;
+        // and once more before the paint: a new row above can still grow (see `holdAt`)
+        queueMicrotask(() => { scroller.scrollTop = scroller.scrollHeight; });
         // The jump wins over holding the reader's row: otherwise the effect below scrolls straight back to it.
         prevStart.current = start;
         tailAnchor.current = null;
@@ -359,8 +363,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const held = tailAnchor.current;
     tailAnchor.current = null;
     if (scroller && start !== before && held?.el.isConnected) {
-      const delta = held.el.getBoundingClientRect().top - held.top;
-      if (delta) scroller.scrollTop += delta;
+      holdAt(scroller, held.el, held.top);
     } else if (scroller && start < before && heightBefore.current > 0) {
       scroller.scrollTop += scroller.scrollHeight - heightBefore.current;
     }
@@ -392,6 +395,20 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   useEffect(() => {
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   }, [sessionId, client, store]);
+  // ticket 2014: the rest of the tail, once the first screenful is painted. A reader at the end stays at the end.
+  const partial = ready && !slice && tail < LONG_CHAT.tailRows;
+  useEffect(() => {
+    if (!partial) return undefined;
+    let timer: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        const s = scrollParent(logRef.current);
+        if (s && s.scrollHeight - s.scrollTop - s.clientHeight <= 2) toBottom.current = true;
+        setTailState((t) => (t.id === sessionId && !t.slice && t.rows < LONG_CHAT.tailRows ? { ...t, rows: LONG_CHAT.tailRows } : t));
+      }, 0);
+    });
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); };
+  }, [partial, sessionId]);
   // ticket 67: a chat switch ends when the chosen chat's loaded transcript paints (PERF.budgets.chatSwitchMs).
   useEffect(() => { if (sessionId && ready) chatSwitchPainted(sessionId); }, [sessionId, ready]);
 

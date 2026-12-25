@@ -6,7 +6,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
 import { SlotChat, SlotItem, SlotLines } from '../chat/slot/Slot';
@@ -39,7 +39,7 @@ import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { OtherSetupNotice } from './OtherSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate, Loader } from '../ui';
 import { isQuickChat } from '../store/selectors';
 import { noteUnsent, SEND_NEXT_EVENT } from '../work/review';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -349,6 +349,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const requestStop = useRequestStop();
   const sessionActions = useSessionActions();
   const askStop = useStopNow();
+  const stopping = useIdx((s) => (sessionId ? s.stopping[sessionId] !== undefined : false));
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const hintRow = useRef<HTMLDivElement>(null);
   // v5: the message options are the one row inside the box.
@@ -1425,9 +1426,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               </Tooltip>
             ) : null}
             {working ? (
-              <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label={COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
+              <Tooltip label={stopping ? INTERRUPT.stoppingLabel : STOP_TOOLTIP}>
+                <IconButton label={stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop data-stopping={stopping || undefined} aria-busy={stopping || undefined} onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  {/* ticket 2014: pressed = the square turns into the loader. A new shape, so the pointer resting on the button cannot hide it. */}
+                  {stopping ? <Loader className="size-icon text-current" />
+                    : <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />}
                   <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
               </Tooltip>

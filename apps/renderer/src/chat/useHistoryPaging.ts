@@ -11,6 +11,16 @@ export function scrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+/**
+ * Puts `el` back at `top` on screen, now and once more before the paint. ticket 2014: a new row above can grow after this effect (a long
+ * message finds it is cut off and adds "Show more" in its own layout effect, about 32 px), and the reader saw that as a jump.
+ */
+export function holdAt(scroller: HTMLElement, el: Element, top: number): void {
+  const fix = (): void => { const delta = el.getBoundingClientRect().top - top; if (delta && el.isConnected) scroller.scrollTop += delta; };
+  fix();
+  queueMicrotask(fix);
+}
+
 interface Anchor { el: Element | null; top: number; height: number }
 
 /** First row whose bottom edge is below the scroller's top edge: what the reader is looking at. */
@@ -55,7 +65,7 @@ export function useHistoryPaging(opts: {
     anchor.current = null;
     prevFirst.current = firstId;
     if (!scroller || !a) return;
-    if (a.el?.isConnected) scroller.scrollTop += a.el.getBoundingClientRect().top - a.top;
+    if (a.el?.isConnected) holdAt(scroller, a.el, a.top);
     else scroller.scrollTop += scroller.scrollHeight - a.height;
   }, [firstId, logRef]);
 
