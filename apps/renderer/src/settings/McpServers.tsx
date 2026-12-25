@@ -39,6 +39,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
   const gen = useRef(0);
   const busyTicket = useRef(0);
   const sync = useResync('mcp-servers');
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     const mine = ++gen.current;
     if (initial) return;
@@ -48,7 +49,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
       (e) => { if (live && mine === gen.current) setError(errorMessage(e)); },
     );
     return () => { live = false; };
-  }, [client, sessionId, initial, reload, sync]);
+  }, [client, sessionId, initial, reload, sync, again]);
   const act = async (s: McpServer, kind: 'reconnect' | 'on' | 'off') => {
     if (!target) return;
     const mine = gen.current;
@@ -71,7 +72,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
     }
   };
   // A raw program error (e.g. "Cannot read properties of undefined") is not for the person; the host log keeps it.
-  if (error) return <EmptyState compact centered icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} />;
+  if (error) return <EmptyState compact centered icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} action={<Button size="sm" variant="secondary" onClick={() => { setError(null); setServers(null); setAgain((n) => n + 1); }}>{MCP.copy.tryAgain}</Button>} />;
   if (servers === null) return <SkeletonList rows={3} label={SETTINGS_LOOK.copy.toolsLoading} />;
   if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description={MCP.copy.emptyRunning} />;
   if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} />;

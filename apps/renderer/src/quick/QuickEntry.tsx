@@ -1,3 +1,4 @@
+import { plainError, plainText } from '../lib/plainError';
 import { PROJECTS_PAGE } from '#config';
 import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
 import { newClientId } from '@idx/protocol/client-id';
@@ -167,7 +168,7 @@ export function QuickEntry() {
     const r = await actions.startInBackground({
       text: att.compose(body), attachments: att.refs,
       ...(prior ? { again: { sessionId: prior.sessionId, id: prior.text === body ? prior.id : newClientId() } } : {}),
-    }).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : String(e), again: undefined }));
+    }).catch((e: unknown) => ({ ok: false as const, reason: plainError(e, ''), again: undefined }));
     busy.current = false;
     if (r.ok) {
       again.current = null;
@@ -184,7 +185,7 @@ export function QuickEntry() {
     }
     again.current = r.again ? { ...r.again, text: body, picks } : null;
     writeJson(Q.storage.retry, again.current);
-    setNote({ kind: 'error', text: [r.again ? C.notSent : C.notStarted, sentence(r.reason), r.again ? '' : C.kept].filter(Boolean).join(' ') });
+    setNote({ kind: 'error', text: [r.again ? C.notSent : C.notStarted, sentence(plainText(r.reason, '')), r.again ? '' : C.kept].filter(Boolean).join(' ') });
     if (!shownRef.current) void bridge?.notStarted();
   };
 

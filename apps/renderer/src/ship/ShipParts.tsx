@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import { useEffect, useMemo, useState } from 'react';
 import { openLink } from '../links/openLink';
@@ -58,7 +60,7 @@ export function useShipRun(sessionId: string, state: ShipState | null, fixSends:
     case 'send-failure': return withDrafts(() => {
       const { tier } = confirmFor('send-failure', { sendNumber: fixSends + 1 });
       if (tier === 'low') {
-        void client.call('pr.sendFailure', { sessionId, ...(ids.length > 0 ? { withComments: ids } : {}) }).then(() => { markFixSent(sessionId); refreshShip(sessionId); }, (e: unknown) => toast({ title: errorMessage(e), tone: 'error' }));
+        void client.call('pr.sendFailure', { sessionId, ...(ids.length > 0 ? { withComments: ids } : {}) }).then(() => { markFixSent(sessionId); refreshShip(sessionId); }, (e: unknown) => failToast(FAIL_TITLE.sendFailure, e));
       } else openSheet(sessionId, 'fix');
     });
   }
@@ -149,7 +151,7 @@ export function UndoCommit({ sessionId, sha }: { sessionId: string; sha: string 
       onClick={() => {
         client.call('git.undoCommit', { sessionId, sha }).then(
           () => { setCommitted(sessionId, null); toast({ title: SHIP_UI.undoneToast(sha.slice(0, 7)) }); },
-          (e: unknown) => { refreshShip(sessionId); toast({ title: `${SHIP_UI.undoCommitFailed}: ${errorMessage(e)}`, tone: 'error' }); },
+          (e: unknown) => { refreshShip(sessionId); failToast(SHIP_UI.undoCommitFailed, e); },
         );
       }}>{C.card.undoCommit}</Button>
   );
@@ -170,7 +172,7 @@ export function FixStatus({ sessionId, sentAt, held, tries }: { sessionId: strin
         <span data-testid="ship-held" className="flex min-w-0 items-center justify-between gap-2">
           <span className="min-w-0">{SHIP_UI.heldPush}</span>
           <Button size="sm" variant="ghost" data-testid="ship-let-push"
-            onClick={() => { void client.call('pr.shipHold', { sessionId, on: false }).then(() => refreshShip(sessionId), (e: unknown) => toast({ title: errorMessage(e), tone: 'error' })); }}>{C.chip.letAgentPush}</Button>
+            onClick={() => { void client.call('pr.shipHold', { sessionId, on: false }).then(() => refreshShip(sessionId), (e: unknown) => failToast(FAIL_TITLE.allowPush, e)); }}>{C.chip.letAgentPush}</Button>
         </span>
       ) : null}
     </div>

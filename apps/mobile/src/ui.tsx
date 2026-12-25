@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { withPlainFailure } from '@idx/protocol/config-plain-failure';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
 import { Animated, Easing, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { PHONE_REMOTE, describeStopError } from '@idx/protocol/config';
+import { PHONE_REMOTE, STOP_ERROR, describeStopError } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -114,7 +115,7 @@ export function useLate(active: boolean, ms: number): boolean {
 }
 
 /** Why a run failed, in the Mac's plain words ("The model service is overloaded."), never the raw error; null when nothing is known. */
-export const failReason = (raw: string | null | undefined): string | null => (raw?.trim() ? describeStopError(raw).reason : null);
+export const failReason = (raw: string | null | undefined): string | null => (raw?.trim() ? withPlainFailure(raw, describeStopError(raw), STOP_ERROR.fallback).reason : null);
 
 export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? PHONE_WORDS.state.failed : null;

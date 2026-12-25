@@ -1,3 +1,4 @@
+import { FailedLine } from '../ui/FailedLine';
 import { CONTEXT_INTEL } from '#config';
 import { Inbox } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -6,7 +7,6 @@ import { relativeAge } from '../lib/format';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Truncate, EmptyState } from '../ui';
-import { ErrorIcon } from '../ui/icons';
 
 const C = CONTEXT_INTEL.copy;
 
@@ -17,6 +17,7 @@ export function LayersView({ projectId, sessionId }: { projectId: string; sessio
   const client = useClient();
   const [data, setData] = useState<ContextLayers | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let live = true;
     setData(null); setError(null);
@@ -25,11 +26,11 @@ export function LayersView({ projectId, sessionId }: { projectId: string; sessio
       (e) => { if (live) setError(`${C.failed} ${errorMessage(e)}`.trim()); },
     );
     return () => { live = false; };
-  }, [client, projectId, sessionId]);
+  }, [client, projectId, sessionId, again]);
   return (
     <div data-testid="context-layers" className="flex flex-col gap-3 p-3">
       <p className="text-xs text-muted-foreground">{C.tip}</p>
-      {error ? <p role="alert" className="flex items-start gap-1 text-xs text-danger-text"><ErrorIcon aria-hidden className="mt-px size-icon-sm shrink-0" />{error}</p> : null}
+      {error ? <FailedLine text={error} onRetry={() => setAgain((n) => n + 1)} /> : null}
       {!error && !data ? <p role="status" className="text-xs text-muted-foreground">{C.loading}</p> : null}
       {data && data.rows.length === 0 ? <EmptyState compact icon={Inbox} title={C.empty} /> : null}
       {data && data.rows.length > 0 ? (

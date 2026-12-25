@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { SNOOZE, type SnoozePresetId } from '#config';
 import { useMemo } from 'react';
 import { create } from 'zustand';
@@ -39,7 +41,7 @@ export function useSnoozeOps(): SnoozeOps {
             onClick: () => { void (previous ? client.call('snooze.set', { sessionId, wakeAt: previous.wakeAt }) : client.call('snooze.wake', { sessionId, quiet: true })).catch(() => undefined); },
           },
         });
-      }).catch((e: unknown) => { toast({ title: e instanceof Error ? e.message : String(e) }); });
+      }).catch((e: unknown) => { failToast(FAIL_TITLE.snooze, e); });
     };
     return {
       snoozeAt,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { agentLineFor, bypassFlag, has, imagePreviewParams, lastSentByPerson, macNameOf, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
+import { rpcReason, agentLineFor, bypassFlag, has, imagePreviewParams, lastSentByPerson, macNameOf, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -211,7 +211,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
     picks.current += 1;
     setPicking(model);
     setSheetError(null);
-    try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setSheetError(e instanceof Error && e.message ? e.message : CN.modelPick.failed); }
+    try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setSheetError(e instanceof Error && e.message ? rpcReason(e.message).text : CN.modelPick.failed); }
     finally { picked(); }
   };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
@@ -223,7 +223,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
       void loadSafety(conn);
     } catch (e) {
       // IDX-1185: the host's refusal (for example "Change to Bypass on the Mac") is the message. A failure with no words stays generic.
-      setSheetError(e instanceof Error && e.message ? e.message : C.settingsFailed);
+      setSheetError(e instanceof Error && e.message ? rpcReason(e.message).text : C.settingsFailed);
     } finally {
       picked();
     }

@@ -3260,6 +3260,7 @@ export const CHAT_INFO = {
     signIn: 'Sign in',
     signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
     reconnect: 'Reconnect',
+    reading: 'Reading the tool servers…',
     notRunning: 'Start the chat to see its tool servers.',
     /** IDX-1274: the chat is not running but used servers before: name them, and say when their state shows. */
     usedNotRunning: (n: number): string => (n === 1 ? 'Used in this chat. Whether it is signed in shows while the chat is running.' : `These ${n} were used in this chat. Whether each is signed in shows while the chat is running.`),
@@ -11483,6 +11484,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
+    tryAgain: 'Try again',
     statusFailedTitle: 'Tool connections did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',
