@@ -136,8 +136,18 @@ function LineMark({ word, tone }: { word: string; tone: RowProps['detailTone'] }
   );
 }
 
-/** Ticket 2001: a chat in a browsing list: one line, at least a touch target tall. At large text the title takes two lines and the mark goes under it. */
-function LineRow({ title = '', detail, detailTone, apart, menu, menuTitle, onPress, onPressIn, testID, accessibilityLabel }: RowProps) {
+/** A chat row names its agent by its mark where it is not the default one (as in the Mac's lists). */
+function AgentMark({ kind }: { kind: string | undefined }) {
+  const { c } = useTheme();
+  const id = kind === 'shell' ? 'terminal' : kind;
+  return id && id !== CLI_MARK.fallbackDefault && isBrandIcon(id) ? <BrandMark id={id} size={14} mono={c['ink-3']} /> : null;
+}
+
+/**
+ * Ticket 2001: a chat in a browsing list: one line, at least a touch target tall. What tells two same-titled chats apart goes under the title,
+ * whole: cut short, both rows would read the same. At large text the title takes two lines and the state mark goes under it.
+ */
+function LineRow({ title = '', kind, detail, detailTone, apart, menu, menuTitle, onPress, onPressIn, testID, accessibilityLabel }: RowProps) {
   const { c } = useTheme();
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= PHONE_INBOX.stackScale;
@@ -145,12 +155,15 @@ function LineRow({ title = '', detail, detailTone, apart, menu, menuTitle, onPre
   const m = rowMenu(menu);
   const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
   const mark = detail ? <LineMark word={detail} tone={detailTone} /> : null;
-  const extra = apart ? <T style={[TYPE.secondary, st.apart, { color: c['ink-3'] }]} numberOfLines={1} cutOk>{apart}</T> : null;
+  const extra = apart ? <T style={[TYPE.secondary, { color: c['ink-3'] }]}>{apart}</T> : null;
   return (
     <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} onPressIn={onPressIn} {...m.props} testID={testID}
       style={({ pressed }) => [st.oneLine, under ? st.oneLineStacked : null, pressed ? { backgroundColor: c.pressed } : null]}>
       <View style={under ? st.oneLineText : st.oneLineTitle}>
-        <T style={[TYPE.rowTitle, MEDIUM, st.shrink, { color: c['foreground-strong'] }]} numberOfLines={large ? 2 : 1} cutOk>{title}</T>
+        <View style={st.lineHead}>
+          <AgentMark kind={kind} />
+          <T style={[TYPE.rowTitle, MEDIUM, st.shrink, { color: c['foreground-strong'] }]} numberOfLines={large ? 2 : 1} cutOk>{title}</T>
+        </View>
         {extra}
       </View>
       {mark}
@@ -179,15 +192,15 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   const tone = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c['foreground-strong'] : c['ink-3'];
   const state = words ? <T style={[TYPE.secondary, TYPE.num, { color: tone }]}>{markText(words, detailMark, c['foreground-strong'])}</T> : null;
   const dot = quiet && words ? ' \u00b7 ' : '';
-  const mark = kind === CLI_MARK.fallbackDefault ? null : kind === 'shell' ? 'terminal' : kind;
+  const marked = kind !== CLI_MARK.fallbackDefault;
   // A row with an action or a third line is a little taller.
   const tall = trailing || line ? st.chatTall : null;
   const text = (
     <View style={st.chatMain}>
       <T style={[TYPE.rowTitle, strong ? SEMIBOLD : MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={lines} cutOk>{title}</T>
-      {quiet || state || mark ? (
+      {quiet || state || marked ? (
         <View style={st.chatLine}>
-          {mark && isBrandIcon(mark) ? <BrandMark id={mark} size={14} mono={c['ink-3']} /> : null}
+          <AgentMark kind={kind} />
           <T style={[TYPE.secondary, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>{detailFirst ? <>{state}{dot}{quiet}</> : <>{quiet}{dot}{state}</>}{!quiet && !state ? cliName(kind) : null}</T>
         </View>
       ) : null}
@@ -364,10 +377,9 @@ const st = StyleSheet.create({
   ring: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm, borderWidth: HAIRLINE * 3 },
   oneLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   oneLineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: SPACE.xs },
-  oneLineTitle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: SPACE.sm },
+  oneLineTitle: { flex: 1, minWidth: 0, gap: SPACE.xs / 2 },
   oneLineText: { alignSelf: 'stretch', gap: SPACE.xs / 2 },
-  /** The project gives way to the title when both do not fit. */
-  apart: { flexShrink: 0, maxWidth: '40%' },
+  lineHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
   lineMark: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   card: { marginHorizontal: SPACE.lg, marginVertical: SPACE.xs, borderRadius: RADIUS.groupCard, overflow: 'hidden' },
   /** The space above is the room between the area that opens the chat and the buttons. */
