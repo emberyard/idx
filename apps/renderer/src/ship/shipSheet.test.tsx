@@ -175,7 +175,7 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
   });
 
   it('gh missing, signed out and a rejected push use the spec words and keep the sheet open', async () => {
-    for (const [message, words] of [['gh: command not found', 'gh is not installed'], ['You are not logged in to any GitHub hosts', 'gh is not signed in: run gh auth login in a terminal'], ['! [rejected] x -> x (non-fast-forward)', 'The remote branch has commits this one does not. Pull and merge by hand, then push again.']] as const) {
+    for (const [message, words] of [['gh: command not found', 'was not found on the Mac. Install it there'], ['You are not logged in to any GitHub hosts', 'gh is not signed in: run gh auth login in a terminal'], ['! [rejected] x -> x (non-fast-forward)', 'The remote branch has commits this one does not. Pull and merge by hand, then push again.']] as const) {
       const { unmount } = mount(prPlan(), { 'pr.create': () => { throw new Error(message); } });
       await screen.findByTestId('ship-commits');
       await tap(allow());

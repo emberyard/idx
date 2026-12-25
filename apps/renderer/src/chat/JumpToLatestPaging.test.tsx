@@ -78,11 +78,11 @@ describe('Latest pill vs history paging', () => {
       expect(probe?.dataset.arm).toBe(arm); // the pin does not keep flipping on later frames
       ro.resizeAll(1, (node) => node instanceof HTMLElement && node.dataset.pinProbe !== undefined);
       expect(el.scrollTop).toBe(3000);
-      expect(reads).toBeLessThanOrEqual(2);
+      expect(reads).toBeLessThanOrEqual(3) // ticket 2023: one more, for whether the reader is away from the end; still per burst, not per message;
     } finally { ro.restore(); }
   });
 
-  it('idle: an older page prepended while scrolled up keeps the reading position and shows no pill', async () => {
+  it('idle: an older page prepended while scrolled up keeps the reading position', async () => {
     const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
     const el = scroller();
     const geo = { scroll: 2000, client: 500 };
@@ -95,7 +95,7 @@ describe('Latest pill vs history paging', () => {
     expect(screen.getByText('a2')).toBeInTheDocument();
     // not yanked to the bottom (the paging hook holds the read row; jsdom has no layout, so it stays put)
     expect(el.scrollTop).toBeLessThan(geo.scroll - geo.client);
-    expect(pill()).toBeNull();
+    expect(pill()).not.toBeNull(); // ticket 2023: away from the end
     // new output below still counts
     act(() => { store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('u9', 9, 'user')] } })); });
     await nextFrame();
