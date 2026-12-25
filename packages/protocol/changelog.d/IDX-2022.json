@@ -1,0 +1,6 @@
+{
+  "headline": "Finished helper chats leave the sidebar",
+  "improved": [
+    "A helper chat whose work is over leaves the list under its chat after an hour. It stays in Details and All chats, and comes back if anything happens in it."
+  ]
+}

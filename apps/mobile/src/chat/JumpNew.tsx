@@ -4,6 +4,7 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { CHROME_SCALE, HIT, EASE, MOTION, SEMIBOLD, SPACE, TYPE, liftStyle, useTheme } from '../theme';
 import { Icon, Press, T, TopLight } from '../kit';
 import { ProbeLayer, useOwnLayer, useProbe } from '../probe';
+import { useKeyboardUp } from '../ui';
 
 const C = PHONE_CHAT.copy;
 
@@ -11,8 +12,11 @@ const C = PHONE_CHAT.copy;
  * Ticket 1899: the way back to the end of a chat. A round button with an arrow while the reader is further up; once something new came in below, it
  * says so ("↓ New"). It fades and leaves the tree when it is gone, so nothing invisible can be touched.
  */
-export function JumpNew({ visible, fresh, onPress }: { visible: boolean; /** Something arrived below since the reader left the end. */ fresh: boolean; onPress: () => void }) {
+export function JumpNew({ visible: away, fresh, onPress }: { visible: boolean; /** Something arrived below since the reader left the end. */ fresh: boolean; onPress: () => void }) {
   const { c, name } = useTheme();
+  // While he types it steps aside: the thread is short then.
+  const typing = useKeyboardUp();
+  const visible = away && !typing;
   const o = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const [mounted, setMounted] = useState(visible);
   const label = fresh ? C.toNew : C.toEnd;

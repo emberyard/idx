@@ -56,7 +56,8 @@ const C = HOME_PAGE.copy;
  * A waiting chat's answer button, on its opened card or (ticket 2019) on its line. A selection that landed there by itself (`keys` false)
  * never answers from the line: a key aimed at the card before must not start on this one.
  */
-const rowButton = (sid: string, testId: string, keys: boolean): string => `:is([data-testid="inbox-row"]${keys ? ', [data-testid="home-needs-row"]' : ''})[data-session="${CSS.escape(sid)}"] [data-testid="${testId}"]`;
+const CHAT_ATTR = 'data-session';
+const rowButton = (sid: string, testId: string, keys: boolean): string => `:is([data-testid="inbox-row"]${keys ? ', [data-testid="home-needs-row"]' : ''})[${CHAT_ATTR}="${CSS.escape(sid)}"] [data-testid="${testId}"]`;
 
 /** Rows keep their place while the pointer or focus is on the page (the sidebar's rule); new rows join at the end until it leaves. */
 function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
