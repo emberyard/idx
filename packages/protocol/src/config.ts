@@ -1280,6 +1280,8 @@ export const SENDING = {
     stopped: 'The reply was stopped before the agent read this message.',
     /** ticket 1956: the agent had it when the reply was stopped, and never showed that it read it. */
     stoppedUnsure: 'The reply was stopped. The agent may not have read this.',
+    /** ticket 1995: another chat's tool stopped it, not the person. */
+    stoppedByChat: (chat: string): string => `Another chat stopped this before the agent read it: ${chat}`,
     limit: 'A usage limit was reached before the agent read this message.',
     /** ticket 1932: what IDX held is never sent by itself after the chat moved to its terminal. */
     terminal: 'The chat moved to the terminal before the agent read this message.',
@@ -12806,7 +12808,7 @@ export const RESTART_RESUME = {
       antigravity: 'Antigravity is resumed only. Say "continue" in its terminal yourself.',
       terminal: 'Continue resumes the agent in its terminal. Nothing is typed for you.',
       'no-resume': 'DeepSeek Harness cannot reopen this chat. Start a new chat to carry on.',
-      limit: 'Not carried on by itself: its account is at its usage limit.',
+      limit: 'Not carried on yet: its account is at its usage limit.',
       failed: 'Could not carry on by itself. Press Continue to try again.',
     },
     /**

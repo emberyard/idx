@@ -1098,7 +1098,8 @@ async function main(): Promise<void> {
   const nightlyAwareUpdater = {
     check: (opts?: Parameters<UpdaterController['check']>[0]) => installer.check(opts),
     install: (opts?: { confirmed?: boolean }) => installer.install(opts),
-    skip: () => installer.skip(),
+    // ticket 1993: skipping a version also ends a wish to restart into it.
+    skip: () => { armedRestart.set(false); installer.skip(); },
     getStatus: () => armedRestart.mark(installer.getStatus()),
     arm: (on: boolean) => armedRestart.set(on),
   };
