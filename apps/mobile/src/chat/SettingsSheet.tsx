@@ -23,6 +23,7 @@ const C = PHONE_CHAT_V2.copy;
 const D = PHONE_WEB.copy.details;
 const H = PHONE_CHAT.copy.helpers;
 const NO_MESSAGES: readonly Message[] = [];
+const NO_SESSIONS: Readonly<Record<string, Session | undefined>> = {};
 export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'checks' | 'helpers';
 
 /**
@@ -65,8 +66,9 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   // Ticket 2013: what works under this chat. Helpers and tasks come from the messages the phone holds, a lead's helper chats from the links it already reads.
   const messages = useApp((x) => (visible && id ? x.chats[id]?.messages ?? NO_MESSAGES : NO_MESSAGES));
   const tasks = useMemo(() => tasksOf(messages), [messages]);
+  // Read only while the sheet is up: it stays mounted, and other chats change all the time.
   const links = useReview((x) => x.links);
-  const sessions = useApp((x) => x.sessions);
+  const sessions = useApp((x) => (visible ? x.sessions : NO_SESSIONS));
   const helperChats = links.flatMap((l) => { const s = l.mainId === id ? sessions[l.sessionId] : undefined; return s && !s.archived ? [s] : []; });
   useEffect(() => { if (visible && online) void loadHelperLinks(conn); }, [conn, online, visible]);
   const running = tasks.filter((t) => t.status === 'running').length + helperChats.filter((s) => s.status === 'working').length;

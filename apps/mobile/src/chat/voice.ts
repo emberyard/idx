@@ -221,8 +221,9 @@ export function useVoiceNote(o: {
   const fail = (e: unknown) => {
     const w = voiceErrorWords(e);
     const again = (w.kind === 'unreachable' || w.kind === 'failed' || w.kind === 'mac') && last.current !== null;
+    // Any other failure leaves the copy on disk: only a written note or the person's own Dismiss removes it.
     if (again) keep(last.current!, w.text);
-    else { last.current = null; forget(); }
+    else last.current = null;
     setSt((s) => ({ ...s, phase: 'error', holding: false, cancelArmed: false, error: w.text, canRetry: again }));
   };
 
