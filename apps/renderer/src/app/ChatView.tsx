@@ -64,7 +64,7 @@ import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravi
 import { useOpenTryFor } from '../compare/tryHide';
 import { TryPage } from '../compare/TryPage';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
-import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, ARCHIVE_KEY_HOLD_MS } from '@idx/protocol/config';
 import { MasterChatContext } from '../master/MasterChatContext';
 import { MasterDigest } from '../master/MasterDigest';
 import { MasterWorkerAsks } from '../master/MasterWorkerAsks';
@@ -75,6 +75,14 @@ import { mayMoveFocus } from '../ui/focusPolicy';
 const AsideCard = lazy(asideChunk.page((m) => m.default));
 /** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
 const QuoteSelection = lazy(quoteChunk.page((m) => m.QuoteSelection));
+
+/** Ticket 2005: archiving goes on to the neighbour chat, so a key held down (the menu repeats it) must not walk down the list, archiving and stopping each one. */
+let archiveKeyAt = 0;
+function archiveKeyHeld(): boolean {
+  const last = archiveKeyAt;
+  archiveKeyAt = Date.now();
+  return archiveKeyAt - last < ARCHIVE_KEY_HOLD_MS;
+}
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -118,7 +126,7 @@ export function ChatView() {
   useShortcuts({
     'chat.sideQuestion': () => { askAside(client, store.getState(), sessionId ?? null); },
     'session.fork': () => { if (sessionId) void sa.forkSession(sessionId); },
-    'session.archive': () => { if (sessionId) void sa.archiveSession(sessionId); },
+    'session.archive': () => { if (sessionId && !archiveKeyHeld()) void sa.archiveSession(sessionId); },
     'answer.copy': () => {
       const md = lastAnswerMarkdown(messages);
       if (md) void copyText(md, 'Answer');

@@ -23,7 +23,7 @@ describe('chat actions builder (ticket 529)', () => {
       { cli: 'gemini' }, { errorWaiting: true }, { pinned: true }, { toggle: { state: 'disabled', hint: 'h', reason: 'x' } },
     ];
     const offered = new Set<string>();
-    const full = { ...ops(), forkSummary: vi.fn(), forkTo: vi.fn(), continueElsewhere: vi.fn(), useDefaultName: vi.fn(), summarise: vi.fn(), dismissError: vi.fn(), markUnread: vi.fn(), sideQuestion: vi.fn() };
+    const full = { ...ops(), forkSummary: vi.fn(), forkTo: vi.fn(), continueElsewhere: vi.fn(), useDefaultName: vi.fn(), summarise: vi.fn(), dismissError: vi.fn(), markUnread: vi.fn(), sideQuestion: vi.fn(), later: vi.fn() };
     for (const surface of CHAT_ACTION_SURFACES) for (const v of variants) for (const a of buildChatActions(surface, facts(v), full)) offered.add(a.id);
     const rows = Object.keys(CHAT_ACTIONS).filter((k) => k !== 'reasons');
     expect(rows.filter((k) => !offered.has(k))).toEqual([]);

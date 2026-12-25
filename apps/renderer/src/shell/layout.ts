@@ -49,15 +49,6 @@ export function sidebarDragValue(next: number, shown: number): number {
   return clamp(next + (shown < next ? 1 : -1), b);
 }
 
-/**
- * ticket 1183 (R2-63, R2-64): the panel never covers the chat. From `rightPanel.splitMinWindow` wide the chat and the panel sit side by side (the panel
- * pushes the chat); under it the panel takes the whole column in place of the chat, with a back control in its toolbar. No overlay, no drawer, no scrim.
- */
-export function panelPlacement(windowWidth: number, sidebarWidth = 0): 'dock' | 'replace' {
-  // ticket 1259: and only while the chat beside the smallest panel keeps `mainMin` (520); a wide dragged sidebar on a small window takes the panel's place instead.
-  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - LAYOUT.rightPanel.min >= LAYOUT.mainMin ? 'dock' : 'replace';
-}
-
 /** Composer max height: up to half the viewport. */
 export function composerBounds(viewportHeight: number): Bounds {
   const min = LAYOUT.composer.min;
@@ -160,9 +151,9 @@ export function detailsFit(dragged: number, room: number): number {
 
 /**
  * Where the panes go: beside the chat (`dock`) while the chat keeps `PANES.chatMin` next to Details (when open) and the smallest pane area (when
- * there are groups), else in the chat's place (`replace`, with a way back). From `LAYOUT.rightPanel.splitMinWindow` wide only.
+ * there are groups), else in the chat's place (`replace`, with a way back). Room decides, not a window width: the chat is covered only when it truly cannot stand beside one pane (ticket 2006). `sidebarWidth` includes the icon rail.
  */
 export function panePlacement(windowWidth: number, sidebarWidth: number, details: boolean, groups: boolean, detailsWidth: number = PANES.detailsWidth): 'dock' | 'replace' {
   const need = (details ? detailsWidth : 0) + (groups ? LAYOUT.rightPanel.min : 0);
-  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - need >= PANES.chatMin ? 'dock' : 'replace';
+  return windowWidth - sidebarWidth - need >= PANES.chatMin ? 'dock' : 'replace';
 }

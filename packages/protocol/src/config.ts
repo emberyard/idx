@@ -1886,7 +1886,7 @@ export const PHONE_REMOTE = {
       summaryMissing: 'Open the chat to read the answer.',
       lastSeen: (when: string): string => `Mac unreachable since ${when}`,
       /** IDX-743: the pairing screen's one-line why and its three steps (the Mac's buttons are "Show QR code (…)"). */
-      pairWhy: 'Answer approvals and follow your chats from this iPhone.',
+      pairWhy: 'Answer approvals and follow your chats. Away from home, set up Tailscale.',
       pairSteps: ['On your Mac: Settings ▸ Phone.', 'Click Show QR code.', 'Scan it with this iPhone.'] as readonly string[],
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
       /** IDX-1373: the small line under a pairing error that names the failed step (one screenshot tells the cause). */
@@ -3047,7 +3047,7 @@ export const PANEL_MENU = {
    */
   fit: { charPx: 8, chromePx: 176 },
   close: 'Close panel',
-  /** R2-64: the way back to the chat when the panel took its place (a window under `LAYOUT.rightPanel.splitMinWindow`). */
+  /** R2-64: the way back to the chat when the panel took its place (a window with no room for both). */
   backToChat: 'Chat',
   /**
    * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
@@ -3506,6 +3506,8 @@ export const CHAT_ACTIONS = {
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Show now; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
   bringBack: { label: 'Show now', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-2005: hide until it replies or a time (the snooze engine). Its list is `PUT_AWAY.presets`; `bringBack` above returns it. */
+  later: { label: 'Later', on: ['header', 'sidebar', 'palette'] },
   /** IDX-1132: one chat, on demand, even if it has been idle. */
   summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
   /** ticket 1887: ask about this chat without adding to it or stopping the agent (words and how: config-side-question.ts). */
@@ -3514,6 +3516,7 @@ export const CHAT_ACTIONS = {
   markUnread: { label: 'Mark unread', command: 'chat-mark-unread', on: ALL_SURFACES },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
+    laterHint: 'Hidden until it replies or a time',
     alreadyUnread: 'It is already unread',
     markUnreadFailed: "Couldn't mark it unread",
     waitingOnYou: 'It is waiting on you',
@@ -3819,11 +3822,6 @@ export const LAYOUT = {
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
-    /**
-     * IDX-1183 (R2-63, R2-64): from this window width (px) the panel sits beside the chat and pushes it; under it the panel replaces the chat
-     * (with a back control) and never overlays it. It was a floating sheet over the transcript and the message box at 1440.
-     */
-    splitMinWindow: 1200,
     /**
      * IDX-1467 (P2): an undragged panel stops growing where the chat's text column (the message box width) would drop under `chatText`; the
      * text column is the room right of the sidebar, minus the panel, minus `chatTextInset` (the gap beside the panel, the gutters and the box's
@@ -4711,6 +4709,9 @@ export const TAB_MODE_MARK = {
  * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
  */
 export const STRIP_SLOTS = { holdMs: 300, max: 9 } as const;
+
+/** Ticket 2005: presses of the archive key closer together than this are one held key (macOS repeats after 225 ms or later, then faster). */
+export const ARCHIVE_KEY_HOLD_MS = 700;
 
 /** ticket 1926: asked before a sandbox is moved while something runs in it: the move stops every chat of the project. */
 export const PROJECT_MOVE = {
@@ -8033,8 +8034,8 @@ export const WHATS_NEW = {
   scrollDelayMs: 120,
   /** The version's changes that are not listed (an update whose notes did not arrive with it). */
   none: 'No notes were published for this version.',
-  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for. */
-  shownFirst: 3,
+  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for (ticket 2006: one, the fold under More settings ran to screens). */
+  shownFirst: 1,
   allNotes: (older: number) => `All release notes · ${older} older`,
 } as const;
 
@@ -8165,7 +8166,6 @@ export const REAL_SMOKE = {
     lastRun: (when: string): string => `Last check ${when}`,
     pass: 'Answered', fail: 'Failed', signedOut: 'Signed out', timeout: 'Timed out', missing: 'Not installed',
     checkHarness: 'Newer than checked: check the agent',
-    handCommand: `Run it by hand with \`pnpm smoke:real\` in the ${PRODUCT_NAME} repo.`,
   },
 } as const;
 export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
@@ -8346,6 +8346,9 @@ export const CLI_PATH = {
   /** IDX-1350: the path check itself failed (the host did not answer); never its raw message. */
   checkFailed: "Couldn't check this path.",
   onTheField: (message: string | undefined, generic: string): string => {
+    // ticket 2006: the host's sentence carries a path and a command; the page says only which program did not work.
+    const broken = /is not a working ([^(]+?) \(/.exec(message ?? '');
+    if (broken) return `The program found here is not a working ${broken[1]}.`;
     const m = (message ?? '').replace(/\.$/, '');
     const g = generic.replace(/\.$/, '');
     return m === '' || m === g ? CLI_PATH.missingHere : message ?? '';
@@ -10286,9 +10289,9 @@ export const SHORTCUTS = [
   // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
-  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal panel', scope: 'app', menu: 'view', menuLabel: 'Terminal Panel', command: 'panel-terminal' },
-  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
+  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Changes', command: 'panel-diff' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
@@ -10562,6 +10565,8 @@ export function shortcutCollisions(id: ShortcutId): readonly string[] {
 
 /** Shortcut learning aids (IDX-167): the quiet once-a-day hint, and the notes Rahul leaves on keys that feel wrong. */
 export const SHORTCUT_LEARNING = {
+  /** IDX-2005: the keys the guide shows first, until it has clicks of your own to go by. */
+  essentials: ['chat.new', 'palette', 'session.new', 'chats.go', 'inbox.go', 'attention.next', 'turn.stop', 'session.archive', 'sidebar.toggle', 'panel.toggle'],
   /** localStorage: `{ [shortcutId]: { note, at } }`. */
   notesKey: 'idx.shortcuts.notes',
   noteMaxChars: 2_000,
@@ -10634,7 +10639,7 @@ export const SHORTCUT_LEARNING = {
     allOffDone: 'Shortcut hints are off. Turn them back on in Settings ▸ Appearance ▸ Keyboard shortcuts.',
     learnNextTitle: 'Learn these next',
     learnNextBlurb: 'The actions you click most that have a key',
-    learnNextEmpty: 'Click around as usual: the actions you use most with the mouse will be listed here.',
+    startTitle: 'Start with these',
     tryIt: 'Try it',
     clickedTimes: (n: number) => `clicked ${n} time${n === 1 ? '' : 's'}`,
     learned: 'Learned',
@@ -15636,6 +15641,8 @@ export const APPROVALS = {
     xargsDeletes: 'Deletes the paths it is given',
     registryAccount: (cmd: string) => `Changes your ${cmd} account, its tokens or a package's owners`,
     askedAlready: 'Stop always asking',
+    /** ticket 2006: a request logged under the agent's own tool name, in words. */
+    toolWords: { AskUserQuestion: 'A question', ExitPlanMode: 'A plan' } as Readonly<Record<string, string>>,
     empty: 'Nothing judged yet.',
   },
   /** Tool aliases: Gemini CLI names → the Claude tool they behave like. */

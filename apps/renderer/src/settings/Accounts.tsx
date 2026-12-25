@@ -488,7 +488,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
     ...(info.signIn && signedIn ? [
       { kind: 'item' as const, id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the agent\'s own sign-in again', onSelect: () => startSignIn(client, account) },
       ...(info.provider === 'claude'
-        ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs `claude auth logout` for this account', onSelect: () => startSignIn(client, account, 'logout') }]
+        ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs the agent\'s own sign-out for this account', onSelect: () => startSignIn(client, account, 'logout') }]
         : []),
       { kind: 'separator' as const, id: 'sep-sign-in' },
     ] : []),

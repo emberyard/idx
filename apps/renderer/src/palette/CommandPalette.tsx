@@ -75,6 +75,8 @@ const LIST_ID = 'palette-list';
 /** A closed palette builds no rows. */
 const NO_ITEMS: PaletteItem[] = [];
 const ALL_RESULTS = 'all-results';
+/** The `chats.go` command row. */
+const ALL_CHATS_ROW = 'cmd:chats.go';
 /** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
 const inAllChats = (r: PaletteItem): boolean => !r.more && (
   r.group === 'Chats' || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
@@ -516,7 +518,12 @@ export function CommandPalette() {
       const all = rankPalette(ranked.filter(inKind), '', Date.now(), Number.POSITIVE_INFINITY);
       if (kind !== 'all') return inDrawnOrder(all).slice(0, limit);
       const pick = (g: PaletteItem['group']) => all.filter((r) => r.group === g);
-      return capWithMore([...pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats })), ...pick('Projects'), ...pick('Commands')], PALETTE_VIEW.emptyCaps, elsewhereOn);
+      const recent = pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats }));
+      const start = capWithMore([...recent, ...pick('Projects'), ...pick('Commands').filter((r) => r.id !== ALL_CHATS_ROW)], PALETTE_VIEW.emptyCaps, elsewhereOn);
+      // ticket 2005: the recent chats end in the door to every chat (archived ones too), there without typing.
+      const door = all.find((r) => r.id === ALL_CHATS_ROW);
+      if (door && recent.length > 0) start.splice(start.findLastIndex((r) => r.group === 'Chats') + 1, 0, { ...door, group: 'Chats', heading: PALETTE_VIEW.copy.recentChats });
+      return start;
     }
     const top = rankPalette(ranked.filter(inKind), rankQuery, Date.now(), limit);
     // ticket 1327: a chat is one row. A chat already listed carries its first matching line (and the count of the rest); hits in other chats are rows of their own.

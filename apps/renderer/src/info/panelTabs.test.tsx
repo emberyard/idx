@@ -17,6 +17,8 @@ import { ChatInfo } from './ChatInfoView';
 import { isDefaultInfoTabs, resetInfoTab, resetInfoTabs, useInfoTab } from './infoTab';
 import { chatOutputs } from './outputs';
 import { shownPath } from './paths';
+import { EMPTY_TABS_RULE } from './infoTab';
+EMPTY_TABS_RULE.on = false; // ticket 2006: these tests are about the tabs themselves
 
 const MIN = 60_000;
 const NOW = Date.now();

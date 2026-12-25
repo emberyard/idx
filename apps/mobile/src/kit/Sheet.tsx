@@ -59,7 +59,7 @@ export type SheetDetent = 'medium' | 'large';
  * the room); pickers at `medium`.
  * Every sheet has the same top: the title, Close at the left (Back instead on an inner page), and at the right at most one action.
  */
-export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', title, onBack, action, closeTestID, backTestID, leave }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** Shown at the top, and what VoiceOver calls the sheet. */ title: string; /** An inner page: Back stands where Close was. */ onBack?: (() => void) | undefined; /** One action at the top right (Copy). */ action?: ReactNode; /** Defaults to `${testID}-close` and `${testID}-back`. */ closeTestID?: string; backTestID?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null> }) {
+export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', title, onBack, action, closeTestID, backTestID, leave, floating }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** Shown at the top, and what VoiceOver calls the sheet. */ title: string; /** An inner page: Back stands where Close was. */ onBack?: (() => void) | undefined; /** One action at the top right (Copy). */ action?: ReactNode; /** Defaults to `${testID}-close` and `${testID}-back`. */ closeTestID?: string; backTestID?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null>; /** Ticket 2000: stands clear of the sides and the bottom edge, round on all corners. */ floating?: boolean }) {
   const { c, name } = useTheme();
   const reduce = useReduceMotion();
   // Read without throwing: a sheet opened from a part rendered on its own (a test, a picture) still lays out.
@@ -122,7 +122,9 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   })).current;
 
   // With the keyboard up the home indicator is under it: the keys already cover that edge.
-  const pad = kb > 0 ? SPACE.lg : Math.max(insets.bottom, SPACE.lg);
+  // A floating sheet already stands `SPACE.sm` off the bottom edge.
+  const lift = floating ? SPACE.sm : 0;
+  const pad = kb > 0 ? SPACE.lg : Math.max(insets.bottom - lift, floating ? SPACE.md : SPACE.lg);
   const [bodyH, setBodyH] = useState(0);
   const probe = useProbe('chrome', testID, title, { modal: true });
   const layer = layerIn(useContext(ProbeLayer), testID);
@@ -131,7 +133,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const grab = SPACE.md * 2 + SPACE.xs;
   const above = grab + headH;
   const scrollH = Math.min(bodyH || 0, Math.max(0, cap - above - footH));
-  const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap, 0] }));
+  const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap + lift, 0] }));
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={out}>
       <View style={[st.fill, { paddingBottom: kb }]} testID={`${testID}-lift`}>
@@ -140,7 +142,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
         </Animated.View>
         <Animated.View
           ref={probe}
-          style={[st.sheet, shadowFor(name, 'lift'), { shadowOffset: { width: 0, height: -SPACE.sm }, backgroundColor: c.lift, borderColor: c.rim, maxHeight: cap, opacity: reduce ? enter : 1, transform: [{ translateY }] }]}
+          style={[st.sheet, floating ? st.floating : null, shadowFor(name, 'lift'), { shadowOffset: { width: 0, height: -SPACE.sm }, backgroundColor: c.lift, borderColor: c.rim, maxHeight: cap, opacity: reduce ? enter : 1, transform: [{ translateY }] }]}
           testID={testID}
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
@@ -182,6 +184,7 @@ const st = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill },
   sheet: { borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
+  floating: { marginHorizontal: SPACE.sm, marginBottom: SPACE.sm, borderBottomLeftRadius: RADIUS.sheet, borderBottomRightRadius: RADIUS.sheet },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginBottom: SPACE.sm },
   /** Both sides take the same least room, so the title stays in the middle. */

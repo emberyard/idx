@@ -1,11 +1,10 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { Animated, LayoutAnimation, PanResponder, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
+import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
-import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
@@ -23,20 +22,22 @@ import { cardTitle, tierOf } from '../chat/Approval';
 import { useStillReading } from '../chat/stillReading';
 import { comesBack, keepRemoved, noRoomFor } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
-import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
-import { asked, attentionMark, laterFromInbox, loadHome, tidyFromInbox } from '../net';
+import { allowSentHaptic } from '../haptic';
+import { asked, loadHome } from '../net';
 import { macLineOf } from '../macOnly';
 import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { openNewChat } from '../newChatOpen';
 import { TabBar } from '../TabBar';
 import { useProbe } from '../probe';
 import { openReview, reviewed } from '../review';
-import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArmedAllow, sendTidy, UndoToast, useArmedAction } from '../safeAllow';
+import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArmedAllow, UndoToast } from '../safeAllow';
+import { useNoteFades, useTidy } from '../chatTidy';
+import { Swipe } from '../Swipe';
 import { usePr } from '../ship';
-import { go, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { go, useApp } from '../store';
+import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, useLate } from '../ui';
-import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
+import { hideRows, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
 import { Button, EmptyState, Loader, MacCard, Press, Row, Skeleton, T, TextButton, Toast, type MenuItem } from '../kit';
 
 /** Every action button on a card has at least this width. */
@@ -58,63 +59,6 @@ const ST = PHONE_INBOX.state;
 /** Scrolled this far down, rows that arrive above do not push what he reads. */
 const DOWN_PT = SPACE.xxl;
 const KEEP_PLACE = { minIndexForVisible: 0 } as const;
-
-const SWIPE_PX = SPACE.xxl * 2;
-/** A released row settles back quickly and without a bounce (the system list feel), not the default springy overshoot. */
-const SWIPE_SPEED = 20;
-
-type SwipeAction = { word: string; run: () => void };
-
-/**
- * A row that moves sideways. Right and left each take an action (or none). The words only show while the row is moving; a tick marks the moment the
- * action is within reach and another confirms it. The action decides what is safe: a swipe here never sends an allow by itself (see `needsSwipeRight`).
- * VoiceOver cannot swipe a row: the row's menu has the same actions, and each entry is a custom action on it.
- */
-function Swipe({ right, left, children }: { right?: SwipeAction | undefined; left?: SwipeAction | undefined; children: React.ReactNode }) {
-  const settle = (v: Animated.Value) => Animated.spring(v, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: SWIPE_SPEED }).start();
-  const onRight = useRef(right);
-  onRight.current = right;
-  const onLeft = useRef(left);
-  onLeft.current = left;
-  const x = useRef(new Animated.Value(0)).current;
-  const armedTick = useRef(false);
-  const canRight = !!right;
-  const canLeft = !!left;
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2 && (g.dx > 0 ? canRight : canLeft),
-    onPanResponderMove: (_e, g) => {
-      x.setValue(g.dx > 0 ? (canRight ? g.dx : 0) : (canLeft ? g.dx : 0));
-      const past = Math.abs(g.dx) >= SWIPE_PX;
-      if (past && !armedTick.current) holdStartHaptic();
-      armedTick.current = past;
-    },
-    onPanResponderRelease: (_e, g) => {
-      armedTick.current = false;
-      const goRight = canRight && swipeDecision(g.dx, SWIPE_PX) === 'later';
-      const goLeft = canLeft && swipeDecision(-g.dx, SWIPE_PX) === 'later';
-      settle(x);
-      if (goRight) { denyHaptic(); onRight.current?.run(); } else if (goLeft) { denyHaptic(); onLeft.current?.run(); }
-    },
-    onPanResponderTerminate: () => { armedTick.current = false; settle(x); },
-  }), [x, canRight, canLeft]);
-  const { c } = useTheme();
-  return (
-    <View>
-      {right ? (
-        <Animated.View style={[st.reveal, { backgroundColor: c.fill, opacity: x.interpolate({ inputRange: [0, SPACE.lg, SWIPE_PX], outputRange: [0, 0.6, 1], extrapolate: 'clamp' }) }]} pointerEvents="none">
-          <T style={[TYPE.button, { color: c['foreground-strong'] }]}>{right.word}</T>
-        </Animated.View>
-      ) : null}
-      {left ? (
-        <Animated.View style={[st.reveal, st.revealEnd, { backgroundColor: c.fill, opacity: x.interpolate({ inputRange: [-SWIPE_PX, -SPACE.lg, 0], outputRange: [1, 0.6, 0], extrapolate: 'clamp' }) }]} pointerEvents="none">
-          <T style={[TYPE.button, { color: c['foreground-strong'] }]}>{left.word}</T>
-        </Animated.View>
-      ) : null}
-      {/* The moving layer paints the page, so the words underneath only show once it has moved. */}
-      <Animated.View style={{ transform: [{ translateX: x }], backgroundColor: c.background }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
-    </View>
-  );
-}
 
 /** The options of a question short enough to be answered from its row: one question, one pick. Null = it is answered on the sheet. */
 export function rowChoices(p: Permission | undefined): { question: string; labels: string[] } | null {
@@ -205,7 +149,7 @@ function useGauge(id: string): LimitBar | undefined {
  * A chat that waits on him: its title, what it asks (amber) with the project and the age, the command where there is one, and under them, across the card,
  * the next steps: Deny and Allow (only when the whole command fits its line; Low behind Undo), the options of a short question, Send for
  * a message that did not go, else Review or Answer. A tap anywhere else opens the whole of it.
- * Swipe left: Deny, behind Undo. Swipe right: Skip, which moves it to the end of the group.
+ * Swipe right: Skip, which moves it to the end of the group. Deny is a button and in the long-press menu, never a swipe (ticket 2010).
  */
 const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, online, act }: { id: string; kind: Attention['kind']; since: number; summary: string | undefined; why: string | undefined; place: string | undefined; online: boolean; act: Acts }) {
   const { c } = useTheme();
@@ -284,7 +228,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
           : reading ? null : act1(`row-open-${id}`, word, open),
       ];
   return (
-    <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }} left={deniable ? { word: B.deny, run: () => act.deny(id, deniable) } : undefined}>
+    <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }}>
       <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
@@ -296,7 +240,7 @@ function usePrFailing(id: string): boolean {
   return pr ? phoneShip(pr, checks).kind === 'failing' : false;
 }
 
-/** A finished answer nobody has looked at: how old it is, how many files it changed, and in red what did not pass. Swipe right: Done. */
+/** A finished answer nobody has looked at: what it says it did, how old it is, how many files it changed, and in red what did not pass. Swipe right: Done; left: Later. */
 const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: string; at: number; place: string | undefined; act: Acts }) {
   useClock(PHONE_WORK.ageMs);
   const session = useApp((x) => x.sessions[id]);
@@ -304,15 +248,18 @@ const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: 
   const facts = useResultFacts(act.conn, id, at);
   const prFails = usePrFailing(id);
   const gauge = useGauge(id);
+  const { c } = useTheme();
   if (!session) return null;
   const failed = facts?.failed ? PW.checkFailed(facts.failed) : prFails ? PW.checksFailing : undefined;
   const open = () => openReview(id);
   const good = () => act.good([id]);
+  const later = () => act.later(id);
   return (
-    <Swipe right={{ word: PW.good, run: good }} left={{ word: CHAT_ACTIONS.archive.label, run: () => act.archive(id) }}>
+    <Swipe right={{ word: PW.good, run: good }} left={{ word: LATER.action, run: later }}>
       <Row testID={`review-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(at)} note={facts?.files ? PW.files(facts.files) : undefined} detail={failed} detailTone={failed ? 'error' : undefined}
         gauge={gauge} macLine={macLineOf(session, profiles)} onPress={open} onPressIn={() => warmChat(id)}
-        menu={[{ id: 'open', title: V.open, icon: 'open', onPress: open }, { id: 'good', title: PW.good, icon: 'check', onPress: good }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: () => act.archive(id) }]} />
+        line={facts?.said ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={PHONE_INBOX.reviewLines} cutOk testID={`review-said-${id}`}>{facts.said}</T> : undefined}
+        menu={[{ id: 'open', title: V.open, icon: 'open', onPress: open }, { id: 'good', title: PW.good, icon: 'check', onPress: good }, { id: 'later', title: LATER.action, icon: 'later', onPress: later }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: () => act.archive(id) }]} />
     </Swipe>
   );
 });
@@ -373,30 +320,15 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   const hasChats = useApp((x) => Object.values(x.sessions).some((y) => !y.archived && y.kind !== 'shell'));
   const [open, setOpen] = useState(NONE_OPEN);
   const [refreshing, setRefreshing] = useState(false);
-  const { note: undoNote, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
+  const { note: undoNote, cancel, arm, later, archive } = useTidy(conn);
   useWorkReads(conn);
   const { lists, hold, release } = useWorkLists();
 
   useEffect(() => { if (conn) bindAllowSender((item) => sendArmedAllow(conn, item)); }, [conn]);
-  // A note clears by itself, but only once the person has had it in front of them.
-  useEffect(() => {
-    if (!note || !front) return undefined;
-    const t = setTimeout(() => useApp.setState((x) => (x.inboxNote === note ? { inboxNote: null } : {})), APPROVAL_FLOW.sentLineMs);
-    return () => clearTimeout(t);
-  }, [note, front]);
+  useNoteFades(front);
 
   const act = useMemo((): Acts => {
     const answer = (id: string, permissionId: string): void => { if (conn) sendAnswer(conn, { sessionId: id, permissionId, decision: 'deny' }); };
-    /** Out of the list at once; the Mac hears of it when Undo is over. */
-    const tidy = (id: string, words: string, say: string, run: (c: Connection) => Promise<unknown>, failed: string): void => {
-      if (!conn) return;
-      hideRows([id]);
-      arm(words, () => {
-        markSent(id);
-        const mark = attentionMark(useApp.getState().attention, id);
-        sendTidy(id, say, (wanted, again) => tidyFromInbox(conn, id, mark, () => run(conn), wanted, again), failed);
-      });
-    };
     return {
       conn,
       allow: (id, p, step) => {
@@ -418,8 +350,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         useApp.setState({ inboxNote: null });
         conn.call('session.continueAfterRestart', { id }).catch(() => useApp.setState({ inboxNote: PHONE_WEB.copy.needs.restartFailed }));
       },
-      later: (id) => tidy(id, LATER.undo, 'later', (k) => laterFromInbox(k, id), LATER.failed),
-      archive: (id) => tidy(id, I.undoArchive, 'archive', async (k) => { upsertSession(await k.call('session.archive', { id })); }, V.archiveFailed),
+      later,
+      archive,
       // A chat that finished again meanwhile has a new result: that one is not judged. Without the Mac nothing is marked, and it says so.
       good: (ids) => {
         if (useApp.getState().conn !== 'online') { useApp.setState({ inboxNote: I.offlineTitle }); return; }
@@ -427,7 +359,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         arm(PW.cleared(ids.length), () => { for (const id of ids) if (sameAsSwiped(id)) reviewed(conn ?? null, id); showRows(ids); });
       },
     };
-  }, [conn, arm]);
+  }, [conn, arm, later, archive]);
 
   const refresh = async () => {
     if (!conn) return;
@@ -440,14 +372,16 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
 
   const parts = useMemo((): Part[] => {
     const at = (id: string): string | undefined => placeOf(projects, id);
-    const part = <T,>(id: Group, title: string, rows: T[], item: (r: T) => Item): Part => {
+    const part = <T,>(id: Group, title: string, rows: T[], item: (r: T) => Item, hidden?: (rest: T[], n: number) => string): Part => {
       const drawn = (open[id] ? rows : rows.slice(0, PHONE_WORK.rows[id])).map(item);
       const more = rows.length - PHONE_WORK.rows[id];
-      const fold: Item[] = more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : PW.more(more) }];
+      const fold: Item[] = more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : hidden ? hidden(rows.slice(PHONE_WORK.rows[id]), more) : PW.more(more) }];
       return { id, title, count: rows.length, shown: drawn.map((x) => x.id), data: [...drawn, ...fold] };
     };
     return [
-      part('needs', PW.needs, lists.needs, (r): Item => ({ t: 'needs', id: r.session.id, kind: r.item.kind, since: r.item.since, summary: r.item.summary ?? undefined, why: r.why, place: at(r.session.projectId) })),
+      part('needs', PW.needs, lists.needs, (r): Item => ({ t: 'needs', id: r.session.id, kind: r.item.kind, since: r.item.since, summary: r.item.summary ?? undefined, why: r.why, place: at(r.session.projectId) }),
+        // Ticket 2010: the newest stand first, so what the fold hides says how long the longest has waited.
+        (rest, n) => PW.moreWaiting(n, ago(Math.min(...rest.map((r) => r.item.since))))),
       part('review', PW.review, lists.review, (r): Item => ({ t: 'review', id: r.session.id, at: r.at, place: at(r.projectId) })),
       part('working', PW.working, lists.working, (r): Item => ({ t: 'working', id: r.session.id, helpers: r.helpers, place: at(r.projectId) })),
     ].filter((x) => x.data.length > 0);
@@ -562,8 +496,6 @@ const st = StyleSheet.create({
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },
   sectionNext: { marginTop: SPACE.md },
   more: { paddingHorizontal: SPACE.lg },
-  reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg },
-  revealEnd: { left: undefined, right: 0, paddingLeft: 0, paddingRight: SPACE.lg, alignItems: 'flex-end' },
   toasts: { position: 'absolute', left: 0, right: 0 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   /** The next steps of a waiting row: on the right, wrapping at large text. */
