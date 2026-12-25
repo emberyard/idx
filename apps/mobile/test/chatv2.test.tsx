@@ -284,13 +284,19 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus/);
     expect(screen.queryByTestId('mode-auto')).toBeNull();
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
+    await fireEvent.press(screen.getByTestId('sheet-mode'));
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'plan' }]);
     // IDX-1113: Run without asking is listed with the desktop's words and, with the phone's own confirmation, can be chosen. Under the Mac-only setting the row is dimmed and says why.
     expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
     expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: false });
+    await fireEvent.press(screen.getByTestId('settings-back'));
     await fireEvent.press(screen.getByTestId('settings-done'));
-    await fireEvent.press(screen.getByTestId('chat-title'));
+    // Ticket 2000: the words under the message box open the same choices, only while typing.
+    expect(screen.queryByTestId('box-mode')).toBeNull();
+    await fireEvent(screen.getByTestId('composer'), 'focus');
+    expect(screen.getByTestId('box-model-text')).toHaveTextContent(/Opus/);
+    await fireEvent.press(screen.getByTestId('box-mode'));
     await fireEvent.press(screen.getByTestId('mode-bypass'));
     expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
     expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);

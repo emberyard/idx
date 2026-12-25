@@ -1,16 +1,14 @@
-import { limitHoverText, type LimitWindowView } from '@idx/protocol/limit-view';
-import { LIMIT_VIEW } from '@idx/protocol/config-limits';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { bypassAskNeeded, chatLimitView, chatLimitWindows, detailsOf, phoneBar, phoneShip, rememberBypass, type Connection } from '@idx/phone-core';
-import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
+import { bypassAskNeeded, detailsOf, phoneShip, rememberBypass, type Connection } from '@idx/phone-core';
+import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PHONE_CHAT_V2, PHONE_REMOTE, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
-import { Chevron, Grouped, LimitRow, MenuRow, Row, Section, T, type IconName, type MenuItem } from '../kit';
+import { Chevron, Grouped, MenuRow, Row, T, type IconName, type MenuItem } from '../kit';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from '../kit';
 import { BrandMark, isBrandIcon } from '../BrandMark';
@@ -22,12 +20,13 @@ import { compactModelName } from '@idx/protocol/model-search';
 
 const C = PHONE_CHAT_V2.copy;
 const D = PHONE_WEB.copy.details;
-export type DetailsPage = 'root' | 'model';
+export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'checks';
 
 /**
- * The chat details sheet (spec 3.5): the agent, the modes as rows, the model (a picker of selectable rows), this account's
- * limits when the Mac reported them, the changes of the last turn, the pull request, and the pictures and checks of the last answer. The model and mode behaviour and the Bypass
- * confirmation are unchanged: the Mac still decides, the sheet only asks. Opened by a tap on the chat's title.
+ * "This chat": a short floating sheet, one row per fact (ticket 2000): mode, model, the changes of the last turn, the pull request, the checks and
+ * pictures of the last answer, the agent and its account. Mode and Model open their choices on the sheet's next page. The model and mode behaviour
+ * and the Bypass confirmation are unchanged: the Mac still decides, the sheet only asks. Opened by the chat's title, or by the words under the
+ * message box. The account's limits stand at the top of the chat.
  */
 export function SettingsSheet({ conn, online, visible, onClose, session, safety, onMode, onModel, error, modelName, models = [], page: start = 'root', changes }: {
   conn: Connection; online: boolean;
@@ -46,7 +45,6 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   const { c } = useTheme();
   const [page, setPage] = useState<DetailsPage>(start);
   const [confirming, setConfirming] = useState(false);
-  const accountUsage = useApp((x) => x.accountUsage);
   const profiles = useApp((x) => x.profiles);
   const { pr, checks } = usePr(session?.id ?? null);
   useEffect(() => { if (visible) { setPage(start); setConfirming(false); } }, [visible, start]);
@@ -62,9 +60,8 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   const facts = last && last.id === id ? detailsOf(last.result) : null;
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
-  // IDX-1529: THIS chat's account (by its id, never the first account of its CLI) and its model, through the desktop's one limit view.
+  // The account by its id, never the first account of its CLI (IDX-1529).
   const accountLabel = profiles.find((p) => p.id === session?.profileId)?.label ?? null;
-  const limits = useMemo(() => chatLimitWindows(chatLimitView(session, accountUsage, Date.now()), 6), [session, accountUsage]);
   const ship = pr ? phoneShip(pr, checks) : null;
   // IDX-1370: a long local name shows its short form with its tag kept (the value cell is one line); the picker rows carry the whole id.
   const modelText = compactModelName(modelName ?? session?.model ?? C.modelUnknown, 28);
@@ -76,82 +73,80 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
     onMode(mode, mode === 'bypass');
   };
   const close = () => { setConfirming(false); onClose(); };
-  const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : page === 'model' ? C.model : C.chatDetails;
+  const mode = permissionModeInfo(current);
+  const failedChecks = facts?.checks.filter((k) => k.ok === false).length ?? 0;
+  const checksText = !facts || facts.checks.length === 0 ? null : failedChecks > 0 ? PHONE_CHAT.copy.failedSteps(failedChecks)
+    : facts.checks.length === 1 ? facts.checks[0]!.label : PHONE_CHAT.copy.checkCount(facts.checks.length);
+  // Without a diff to open, the changed files are named on their own page.
+  const fileCount = !changes && facts ? facts.files.length + facts.hiddenFiles : 0;
+  const titles: Record<DetailsPage, string> = { root: C.chatDetails, mode: C.modeHeading, model: C.model, files: D.changed(fileCount), pictures: D.pictures, checks: D.checks };
+  const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : titles[page];
+  const failure = error ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null;
+  const label = (text: string) => <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{text}</T>;
+  const rows: ReactNode[] = [
+    <Row key="mode" first variant="nav" testID="sheet-mode" onPress={() => setPage('mode')} accessibilityLabel={`${C.modeHeading}: ${mode.label}`}
+      accessory={<Value text={mode.label} danger={mode.dangerous} />}>{label(C.modeHeading)}</Row>,
+    <Row key="model" first variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} mark={<ProviderMark kind={session?.kind} model={session?.model} />} />}>{label(C.model)}</Row>,
+    changes ? <Row key="changes" first variant="nav" testID="sheet-changes" onPress={() => { close(); changes.onPress(); }} accessory={<Value text={changes.text} />}>{label(C.changesRow)}</Row> : null,
+    fileCount > 0 ? <Row key="files" first variant="nav" testID="sheet-files" onPress={() => setPage('files')} accessory={<Value text={String(fileCount)} />}>{label(C.changesRow)}</Row> : null,
+    ship ? (
+      <Row key="pr" first variant="nav" testID="sheet-pr" disabled={!ship.url} onPress={() => { if (ship.url) void Linking.openURL(ship.url).catch(() => undefined); }} accessory={<Value text={prLine(ship)} />}
+        accessibilityLabel={`${C.pullRequestRow}: #${ship.number}: ${ship.hover}`}>{label(C.pullRequestRow)}</Row>
+    ) : null,
+    checksText ? <Row key="checks" first variant="nav" testID="sheet-checks" onPress={() => setPage('checks')} accessory={<Value text={checksText} danger={failedChecks > 0} />}>{label(D.checks)}</Row> : null,
+    facts && facts.pictures.length > 0 ? <Row key="pictures" first variant="nav" testID="sheet-pictures" onPress={() => setPage('pictures')} accessory={<Value text={String(facts.pictures.length)} />}>{label(D.pictures)}</Row> : null,
+    <Row key="agent" first variant="setting" testID="sheet-agent">
+      <View style={st.agentRow}>
+        <View style={st.grow}>{label(C.agentRow)}</View>
+        {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={16} /> : null}
+        <T style={[TYPE.secondary, st.agentName, { color: c['ink-2'] }]} numberOfLines={1} testID="sheet-account">{[agent ?? C.modelUnknown, accountLabel].filter(Boolean).join(' · ')}</T>
+      </View>
+    </Row>,
+  ].filter(Boolean);
   return (
-    <Sheet visible={visible} onClose={close} detent="large" title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
+    <Sheet visible={visible} onClose={close} floating detent={page === 'root' && !confirming ? 'medium' : 'large'} title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
       onBack={page !== 'root' && !confirming ? () => setPage('root') : undefined}>
       {confirming ? (
         <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); rememberBypass(session?.projectId); onMode('bypass', true); }} />
       ) : page === 'model' ? (
-        <Picker footer={error}>
-          <Grouped testID="sheet-model">
+        <View style={st.root}>
+          <Grouped testID="sheet-models">
             {onModel && models.length > 0 ? models.map((m, i) => {
               const short = compactModelName(m.label, 64); const pm = providerMarkFor(session?.kind, m.id); const item: MenuItem = { id: m.id, title: short, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" accessory={<ProviderMark kind={session?.kind} model={session?.model} />} />}
           </Grouped>
-        </Picker>
-      ) : (
+          {failure}
+        </View>
+      ) : page === 'mode' ? (
         <View style={st.root}>
-          <Section grouped first title={C.modeHeading} testID="sheet-mode">
+          <Grouped testID="sheet-modes">
             {choices.map((m, i) => {
               const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, icon: MODE_ICON[m.id] ?? 'mode', warn: m.dangerous, selected: m.id === current, disabled: !m.available && m.id !== current, testID: `mode-${m.id}`, onPress: () => choose(m.id) };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             })}
-          </Section>
+          </Grouped>
           <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{PHONE_CHAT.copy.bypassNote}</T>
-          <Section grouped title={C.agentRow}>
-            <Row first variant="setting" testID="sheet-agent">
-              {/* The agent's real mark beside its name, on one left edge with the rows below. */}
-              <View style={st.agentLine}>
-                {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={20} /> : null}
-                <T style={[TYPE.rowTitle, st.agentName, { color: c['foreground-strong'] }]} numberOfLines={1}>{agent ?? C.modelUnknown}</T>
-              </View>
-              {accountLabel ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1} testID="sheet-account">{accountLabel}</T> : null}
-            </Row>
-            <Row variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} mark={<ProviderMark kind={session?.kind} model={session?.model} />} />}>
-              <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.model}</T>
-            </Row>
-          </Section>
-          {limits.length > 0 ? (
-            <Section grouped title={C.limitsRow} testID="sheet-limits">
-              {limits.map((w, i) => <ChatLimitRow key={w.id} w={w} kind={session?.kind} first={i === 0} />)}
-            </Section>
-          ) : null}
-          {changes || ship ? (
-            <Section grouped>
-              {changes ? (
-                <Row first variant="nav" testID="sheet-changes" onPress={() => { close(); changes.onPress(); }} accessory={<Value text={changes.text} />}>
-                  <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.changesRow}</T>
-                </Row>
-              ) : null}
-              {ship ? (
-                <Row first={!changes} variant="nav" testID="sheet-pr" disabled={!ship.url} onPress={() => { if (ship.url) void Linking.openURL(ship.url).catch(() => undefined); }} accessory={<Value text={prLine(ship)} />}
-                  accessibilityLabel={`${C.pullRequestRow}: #${ship.number}: ${ship.hover}`}>
-                  <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.pullRequestRow}</T>
-                </Row>
-              ) : null}
-            </Section>
-          ) : null}
-          {/* Without a diff to open, the changed files are named here. */}
-          {!changes && facts && facts.files.length > 0 ? (
-            <Section grouped title={D.changed(facts.files.length + facts.hiddenFiles)} testID="sheet-files">
-              {facts.files.map((f, i) => <Line key={f.path} first={i === 0} text={f.path} tail={`+${f.add} \u2212${f.del}`} />)}
-              {facts.hiddenFiles > 0 ? <Line text={D.moreOnMac(facts.hiddenFiles)} /> : null}
-            </Section>
-          ) : null}
-          {facts && facts.pictures.length > 0 ? (
-            <Section grouped title={D.pictures} testID="sheet-pictures">
-              {facts.pictures.map((p, i) => <Line key={p} first={i === 0} text={p} />)}
-            </Section>
-          ) : null}
-          {facts && facts.checks.length > 0 ? (
-            <Section grouped title={D.checks} testID="sheet-checks">
-              {facts.checks.map((k, i) => <Line key={k.id} first={i === 0} bad={k.ok === false} text={`${k.ok === null ? '\u2013' : k.ok ? '\u2713' : '\u2715'}  ${k.label}`} />)}
-            </Section>
-          ) : null}
+          {failure}
+        </View>
+      ) : page === 'files' && facts ? (
+        <View style={st.root}>
+          <Grouped>
+            {facts.files.map((f, i) => <Line key={f.path} first={i === 0} text={f.path} tail={`+${f.add} \u2212${f.del}`} />)}
+            {facts.hiddenFiles > 0 ? <Line text={D.moreOnMac(facts.hiddenFiles)} /> : null}
+          </Grouped>
+        </View>
+      ) : page === 'pictures' && facts ? (
+        <View style={st.root}><Grouped>{facts.pictures.map((p, i) => <Line key={p} first={i === 0} text={p} />)}</Grouped></View>
+      ) : page === 'checks' && facts ? (
+        <View style={st.root}><Grouped>{facts.checks.map((k, i) => <Line key={k.id} first={i === 0} bad={k.ok === false} text={`${k.ok === null ? '\u2013' : k.ok ? '\u2713' : '\u2715'}  ${k.label}`} />)}</Grouped></View>
+      ) : (
+        <View style={st.root}>
+          <Grouped testID="sheet-facts">
+            {rows.map((row, i) => <View key={i}>{i > 0 ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}{row}</View>)}
+          </Grouped>
           {last?.failed && last.id === id ? <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]} testID="sheet-facts-failed">{D.failed}</T> : null}
-          {error ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
+          {failure}
         </View>
       )}
     </Sheet>
@@ -159,19 +154,6 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
 }
 
 const MODE_ICON: Readonly<Record<string, IconName>> = { ask: 'shield', 'accept-edits': 'copy', plan: 'plan', bypass: 'warn' };
-
-/** One window of this chat's limits, drawn by the one limit row (IDX-1534): name, figure and its one word, bar, reset (and its age when old). */
-function ChatLimitRow({ w, kind, first }: { w: LimitWindowView; kind: string | undefined; first: boolean }) {
-  const { c } = useTheme();
-  const reset = [w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age].filter(Boolean).join(' · ');
-  return (
-    <View style={st.limitRow} testID={`sheet-limit-${w.id}`}>
-      {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
-      <LimitRow name={w.name} bar={phoneBar(w)} reset={reset || undefined} testID={`sheet-limit-row-${w.id}`} accessibilityLabel={limitHoverText(w, Date.now()).replace(/\n/g, ', ')}
-        leading={kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null} />
-    </View>
-  );
-}
 
 /** One line of the last answer: a file, a picture or a check. */
 function Line({ text, tail, first, bad }: { text: string; tail?: string; first?: boolean; bad?: boolean }) {
@@ -186,23 +168,13 @@ function Line({ text, tail, first, bad }: { text: string; tail?: string; first?:
 }
 
 /** The value at the right of a nav row, then its chevron. */
-function Value({ text, mark }: { text: string; mark?: ReactNode }) {
+function Value({ text, mark, danger }: { text: string; mark?: ReactNode; danger?: boolean }) {
   const { c } = useTheme();
   return (
     <View style={st.value}>
       {mark}
-      <T style={[TYPE.secondary, st.valueText, { color: c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{text}</T>
+      <T style={[TYPE.secondary, st.valueText, { color: danger ? c['danger-text'] : c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{text}</T>
       <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />
-    </View>
-  );
-}
-
-function Picker({ children, footer }: { children: ReactNode; footer: string | null }) {
-  const { c } = useTheme();
-  return (
-    <View style={st.root}>
-      {children}
-      {footer ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{footer}</T> : null}
     </View>
   );
 }
@@ -212,10 +184,10 @@ const st = StyleSheet.create({
   err: { marginHorizontal: SPACE.lg + SPACE.lg },
   value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, maxWidth: '55%' },
   valueText: { flexShrink: 1 },
-  agentLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  agentRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  grow: { flex: 1 },
   agentName: { flexShrink: 1 },
   modeLine: { position: 'absolute', top: 0, left: SPACE.lg, right: SPACE.lg, height: HAIRLINE },
   factRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   factText: { flex: 1 },
-  limitRow: { paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: SPACE.sm },
 });

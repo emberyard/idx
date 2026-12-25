@@ -5,8 +5,9 @@ import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { PHONE_REMOTE, describeStopError } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Session } from '@idx/protocol/schemas';
-import { Loader, T } from './kit';
+import { Loader, T, TextButton } from './kit';
 import { useApp } from './store';
 import { SPACE, TYPE, useTheme } from './theme';
 
@@ -70,7 +71,7 @@ export const ago = relTime;
 export const clock = clockDay;
 
 /** One quiet capsule under a screen's bar while the socket is not up (never a modal; the screen keeps what it showed). */
-export function ConnectionLine() {
+export function ConnectionLine({ onRetry }: { /** Ticket 2000: in a chat, an unreachable Mac can be tried again on the spot. */ onRetry?: (() => void) | undefined } = {}) {
   const { c } = useTheme();
   const conn = useApp((x) => x.conn);
   const since = useApp((x) => x.offlineSince);
@@ -91,6 +92,7 @@ export function ConnectionLine() {
       {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: bad ? c.danger : c['ink-3'] }]} />}
       <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]}>{text}</T>
       {why && conn !== 'online' && conn !== 'unpaired' ? <T style={[TYPE.meta, s.shrink, { color: c['ink-3'] }]} testID="conn-why">{why}</T> : null}
+      {onRetry && conn === 'offline' ? <TextButton inline label={PHONE_NATIVE.mac.retry} onPress={onRetry} testID="conn-retry" /> : null}
     </View>
   );
 }

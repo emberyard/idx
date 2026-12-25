@@ -64,6 +64,17 @@ export const PHONE_CHAT = {
     worked: (seconds: number): string => `Worked ${seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`}`,
     /** Steps with no word of their own. */
     otherSteps: (n: number): string => `Did ${plural(n, 'step')}`,
+    /** Ticket 2000: under the chat's title, the Mac this chat runs on and its state. */
+    mac: {
+      online: (name: string): string => `${name} connected`,
+      connecting: (name: string): string => `${name} connecting…`,
+      offline: (name: string): string => `${name} not reachable`,
+      unpaired: (name: string): string => `${name} removed this phone`,
+    },
+    /** Ticket 2000: the value of the "Checks that ran" row when there are several. */
+    checkCount: (n: number): string => plural(n, 'check'),
+    /** Ticket 2000: what a screen reader says after the limit figure at the top of a chat. */
+    limitHint: 'Shows your limits',
     andMoreSteps: (n: number): string => `and ${plural(n, 'more step', 'more steps')}`,
     failedSteps: (n: number): string => `${n} failed`,
   },

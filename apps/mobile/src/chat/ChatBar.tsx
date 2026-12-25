@@ -6,21 +6,31 @@ import { Chevron, GlassButton, Press, T } from '../kit';
 import { ProbeLayer, useOwnLayer, useProbe } from '../probe';
 import { CHROME_SCALE, HIT, SPACE, TYPE, useTheme } from '../theme';
 
+/** The Mac this chat runs on, in words; `online` colours its dot. */
+export interface MacState { words: string; online: boolean }
+
 /**
- * ticket 1904: the chat's title row: Back, the title on one line beside it, and under it the project, the agent and the model. A tap on the title opens
- * "This chat" (model, mode, limits, changes).
+ * ticket 1904: the chat's title row: Back, the title on one line beside it, and under it the project and the Mac with its state (ticket 2000).
+ * A tap on the title opens "This chat"; the account's limit stands at the right.
  */
-export function ChatBar({ title, under, onBack, onTitle, more }: { title: string; under: string; onBack: () => void; onTitle: () => void; /** The "..." button and its menu. */ more: ReactNode }) {
+export function ChatBar({ title, project, mac, onBack, onTitle, limit, more }: { title: string; project: string | undefined; mac: MacState | undefined; onBack: () => void; onTitle: () => void; /** This chat's plan limit. Draws nothing when none is reported. */ limit?: ReactNode; /** The "..." button and its menu. */ more: ReactNode }) {
   const { c } = useTheme();
   const probe = useProbe('chrome', 'nav-bar', title, { strict: true });
   const layer = useOwnLayer('nav-bar');
   return (
     <View ref={probe} style={st.bar} testID="nav-bar"><ProbeLayer.Provider value={layer}>
       <GlassButton label={PHONE_REMOTE.app.back} onPress={onBack} testID="bar-back"><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs + SPACE.xs / 2} /></GlassButton>
-      <Press label={[title, under].filter(Boolean).join(', ')} hint={PHONE_WORK.copy.chat} onPress={onTitle} disabled={title === ''} testID="chat-title" hitSlop={0} style={st.title}>
+      <Press label={[title, project, mac?.words].filter(Boolean).join(', ')} hint={PHONE_WORK.copy.chat} onPress={onTitle} disabled={title === ''} testID="chat-title" hitSlop={0} style={st.title}>
         <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-title-text">{title}</T>
-        {under ? <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-under">{under}</T> : null}
+        {project || mac ? (
+          <View style={st.under} testID="chat-under">
+            {project ? <T style={[TYPE.meta, st.project, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{mac ? `${project} \u00b7` : project}</T> : null}
+            {mac ? <View style={[st.dot, { backgroundColor: mac.online ? c.ok : c['ink-3'] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
+            {mac ? <T style={[TYPE.meta, st.mac, { color: c['ink-2'] }]} numberOfLines={2} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-mac">{mac.words}</T> : null}
+          </View>
+        ) : null}
       </Press>
+      {limit}
       {more}
     </ProbeLayer.Provider></View>
   );
@@ -29,4 +39,9 @@ export function ChatBar({ title, under, onBack, onTitle, more }: { title: string
 const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT + SPACE.md, paddingHorizontal: SPACE.lg },
   title: { flex: 1, minWidth: 0, minHeight: HIT, justifyContent: 'center' },
+  under: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  /** The project gives way first: the Mac's state stays whole. */
+  project: { flexShrink: 4, minWidth: 0 },
+  mac: { flexShrink: 1 },
+  dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
 });

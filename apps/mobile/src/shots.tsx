@@ -295,6 +295,8 @@ const conn = {
   call: async (method: string, params: { id?: string } = {}) => {
     if (method === 'session.messages') return { messages: chatMessages(params.id ?? 'd1'), pendingPermissions: pendingFor[params.id ?? ''] ?? (waitingSeed[params.id ?? ''] ? [waitingSeed[params.id ?? '']!] : []) };
     if (method === 'session.result') return result;
+    if (method === 'phone.usage') return useApp.getState().usage;
+    if (method === 'account.usage') return useApp.getState().accountUsage;
     if (method === 'pr.checks') { const r = prFor[(params as { sessionId?: string }).sessionId ?? '']; return r ?? null; }
     if (method === 'pr.status') return null;
     if (method === 'pr.failureReport') return { text: 'The pull request checks failed. PR #894.', failing: 2 };
@@ -339,7 +341,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
 /** The Inbox under its header. */
 const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
 const projectPage = (node: React.ReactNode) => <Under options={largeOptions('idx')} pushed>{node}</Under>;
@@ -403,6 +405,8 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
   'chat-details-sheet': { data: base, page: 'root', screen: chat('d1') },
   'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },
+  'chat-mode-sheet': { data: base, page: 'mode', screen: chat('d1') },
+  'chat-limits-sheet': { data: base, page: 'limits', screen: chat('d1') },
   'new-mode-sheet': { data: base, newPicker: 'mode', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'new-project-sheet': { data: base, newPicker: 'project', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
@@ -414,6 +418,8 @@ export const SCENES: Record<string, SceneDef> = {
   /** IDX-1343: the medium decision card (with Always allow) and the keyboard up: the card must stay clear of the message box. */
   'chat-medium-keyboard': { data: base, pending: { n2: [P_MED] }, focus: true, screen: chat('n2') },
   'new-keyboard': { data: base, focus: true, screen: () => <NewChatScreen conn={conn} autoFocus /> },
+  /** ticket 2000: Run without asking with the keyboard up: the mode word in the message box is red. */
+  'chat-bypass-keyboard': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd1' ? { ...x, permissionMode: 'bypass' as const } : x)) }; }, focus: true, screen: chat('d1') },
   'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
@@ -485,6 +491,8 @@ export function seed(id: string): void {
     hosts: id === 'pair' || id.startsWith('pair-') ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'The studio desktop in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
+    // ticket 2000: the chat's own account limits (the same made-up 81% of the week as `usage` below).
+    accountUsage: loaded ? [{ accountId: 'acct', updatedAt: now, windows: [{ id: 'five_hour', percent: 42, at: now, resetsAt: now + 2 * hour }, { id: 'seven_day', percent: 81, at: now, resetsAt: now + 50 * hour }] }] : null,
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
     attention: loaded ? d.attention : [], snoozes: loaded ? d.snoozes ?? [] : [], waiting: loaded ? d.waiting : {}, inboxNote: null,
     chats: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, { messages: chatMessages(x.id), pending: pendingFor[x.id] ?? [], streaming: x.id === 'r1' ? { live: 'The footer links now stack under 600 points. Running the footer tests to check nothing else moved' } : {}, loaded: true }])) : {},
