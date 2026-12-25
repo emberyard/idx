@@ -626,7 +626,10 @@ export function registerCoreHandlers(
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
   server.handle('syncCheck.run', (p) => s.syncCheck?.check(p) ?? { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } });
-  server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
+  server.handle('project.cards', async (p) => {
+    await s.recall?.warmCounts(); // ticket 2007: the chats saved outside, counted in slices first
+    return s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 };
+  });
   // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
   const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'This is not available.'); return s.compare; };
   server.handle('compare.canCopy', (p) => s.compare ? s.compare.canCopy(p.projectId) : { copies: false });
