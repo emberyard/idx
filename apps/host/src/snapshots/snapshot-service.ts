@@ -1,6 +1,6 @@
 import { appendFile, lstat, mkdir } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DAY_MS, LINE_WHY, SNAPSHOTS } from '@idx/protocol/config';
 import type { SnapshotFileDiff, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -23,14 +23,30 @@ const onDisk = async (p: string): Promise<boolean> => { try { await lstat(p); re
 const dayOf = (ms: number): string => new Date(ms).toISOString().split('T')[0]!;
 const canonical = (p: string): string => { try { return realpathSync(resolve(p)); } catch { return resolve(p); } };
 /**
- * When a file in `tree` was last written or moved (`ctime` too: a copy that keeps the old `mtime` still counts). A new file in a
- * folder also asks the folder, so a renamed folder's files read as moved now. Infinity: not known, so the turn keeps it.
+ * The folders above a new file that may be what was moved: its own, and, for every removed file of the same name, those the two
+ * paths do not share (a renamed folder changes its own `ctime`, nothing under it). Folders above both are left out: any new file
+ * beside them changes them.
  */
-const changedAt = async (tree: string, path: string, added: boolean): Promise<number> => {
-  const at = async (p: string): Promise<number> => { const s = await lstat(p); return Math.max(s.mtimeMs, s.ctimeMs); };
+const movedFolders = (path: string, removed: readonly string[]): string[] => {
+  const to = path.split('/').slice(0, -1);
+  const out = new Set(to.length > 0 ? [to.join('/')] : []);
+  for (const old of removed) {
+    const from = old.split('/');
+    if (from.pop() !== path.slice(path.lastIndexOf('/') + 1)) continue;
+    let shared = 0;
+    while (shared < to.length && to[shared] === from[shared]) shared++;
+    for (let n = shared + 1; n <= to.length; n++) out.add(to.slice(0, n).join('/'));
+  }
+  return [...out];
+};
+/**
+ * When a file in `tree` was last written or moved (`ctime` too: a copy that keeps the old `mtime` still counts), or one of the
+ * `folders` it may have moved with was. Infinity: not known, so the turn keeps it.
+ */
+const changedAt = async (tree: string, path: string, folders: readonly string[]): Promise<number> => {
+  const at = async (p: string): Promise<number> => { const s = await lstat(join(tree, p)); return Math.max(s.mtimeMs, s.ctimeMs); };
   try {
-    const file = await at(join(tree, path));
-    return added && path.includes('/') ? Math.max(file, await at(dirname(join(tree, path)))) : file;
+    return Math.max(...await Promise.all([path, ...folders].map(at)));
   } catch { return Number.POSITIVE_INFINITY; }
 };
 
@@ -260,14 +276,18 @@ export class SnapshotService {
     const { turn } = this.store.turn(owner.projectId, owner.sessionId, messageId);
     if (!turn) return out;
     const tree = canonical(owner.workTree);
-    for (const c of await this.store.changes(owner.projectId, base.id, end)) {
-      if (c.change !== 'deleted' && (await changedAt(tree, c.path, c.change === 'added')) < turn.startedAt) out.skip.add(c.path);
+    const all = await this.store.changes(owner.projectId, base.id, end);
+    const removed = all.filter((c) => c.change === 'deleted').map((c) => c.path);
+    for (const c of all) {
+      if (c.change !== 'deleted' && (await changedAt(tree, c.path, c.change === 'added' ? movedFolders(c.path, removed) : [])) < turn.startedAt) out.skip.add(c.path);
     }
-    if (!turn.startValid || !turn.start || turn.start === base.id || this.store.entry(owner.projectId, turn.start)?.workTree !== tree) return out;
+    if (!turn.startValid || !turn.start || this.store.entry(owner.projectId, turn.start)?.workTree !== tree) return out;
     out.start = turn.start;
     const touched = new Set((await this.store.changes(owner.projectId, turn.start, end)).map((c) => c.path));
+    // What differs between the turn's own start and end happened in the turn, whatever the file's dates say (a moved folder keeps them).
+    for (const p of touched) out.skip.delete(p);
     for (const c of await this.store.changes(owner.projectId, base.id, turn.start)) {
-      if (touched.has(c.path)) { out.late.add(c.path); out.skip.delete(c.path); }
+      if (touched.has(c.path)) out.late.add(c.path);
       else if (c.change === 'deleted') out.skip.add(c.path);
     }
     return out;
