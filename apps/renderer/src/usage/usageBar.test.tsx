@@ -132,7 +132,7 @@ describe('IDX-747: the usage bar', () => {
     expect(bar().textContent ?? '').not.toMatch(/\bLimit\b/);
     // Nothing is left, so it LOOKS reached (red, full) but with no refusal it never says "Limit".
     expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('data-state', 'reached');
-    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuetext', '100% used · 0% left');
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuetext', '0% left');
     act(() => { useAccountMeta.setState({ usage: { personal: week('rejected') } }); });
     expect(within(bar()).getByText('Limit reached')).toBeInTheDocument();
     expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('data-state', 'reached');

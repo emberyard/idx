@@ -10,7 +10,7 @@ import { canTakeBackQueued, notSentWords, PHONE_CHAT_V2, PHONE_REMOTE, SENDING, 
 import { PERF_ON, perfCount } from '../perfCount';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Bubble, Button, Chevron, EnterFade, Press, T, TextButton, WorkLine } from '../kit';
+import { Bubble, Button, Chevron, EnterFade, MenuArea, Press, T, TextButton, WorkLine, type MenuItem } from '../kit';
 import { Prose, ReadingCtx, copyText } from '../screens/ChatParts';
 import { ThreadPicture } from './ThreadPicture';
 import { standsIn } from './attach';
@@ -154,34 +154,39 @@ function PausedRow({ item }: { item: UserItem }) {
   );
 }
 
-/** Messages the Mac holds until the agent reads them: the words, and Send now, Stop and send, Edit and Remove under each. */
+/**
+ * Messages the Mac holds until the agent reads them: the words, when they go, and one action (Send now, where the agent takes one). Stop and
+ * send, Edit and Remove are on a long press.
+ */
 export function QueuedRows({ items, kind, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; /** The chat's agent. */ kind: string | undefined; off: boolean; /** While it works: this one goes in at once, or stops what runs and goes in. */ onNow?: ((item: UserItem, delivery: SendDelivery) => void) | undefined; /** Absent: there is no box to edit in. */ onEdit?: ((item: UserItem) => void) | undefined; onRemove: (key: string) => void }) {
   const { c } = useTheme();
   if (items.length === 0) return null;
+  const copy = sendingCopyFor(kind);
   return (
     <>
-      {items.map((item) => (
-        <View key={item.key} testID={`queued-${item.key}`} style={[st.turn, st.user]}>
-          <UserRow item={item} />
-          <View style={st.actions}>
-            <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T>
-            {canTakeBackQueued(item.heldBy, kind) ? (
-              <>
-                {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
-                {onNow && item.text && !item.pictures && !item.files && !item.comments ? (
-                  <>
-                    {/* The Mac refuses "now" for an agent that reads a message only at its own next step. */}
-                    {sendingCopyFor(kind).steerOnly ? null : <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item, 'now')} testID={`queue-now-${item.key}`} />}
-                    <TextButton inline label={PHONE_WORK.copy.send.stop} disabled={off} onPress={() => onNow(item, 'redirect')} testID={`queue-stop-${item.key}`} />
-                  </>
-                ) : null}
-                {!onEdit || item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
-                <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
-              </>
-            ) : null}
+      {items.map((item) => {
+        const back = canTakeBackQueued(item.heldBy, kind);
+        // Its words alone go again: a message with pictures or line comments keeps its place.
+        const plain = !item.pictures && !item.files && !item.comments;
+        const again = back && onNow && item.text && plain ? onNow : undefined;
+        // Offered only where the Mac would take it: the other agents refuse "now".
+        const now = again && copy.noNow === undefined ? again : undefined;
+        const menu: MenuItem[] = !back || off ? [] : [
+          ...(again ? [{ id: 'stop', title: PHONE_WORK.copy.send.stop, icon: 'stop' as const, onPress: () => again(item, 'redirect') }] : []),
+          ...(onEdit && plain ? [{ id: 'edit', title: PHONE_WEB.copy.editQueued, icon: 'rename' as const, onPress: () => onEdit(item) }] : []),
+          { id: 'remove', title: PHONE_WEB.copy.removeQueued, icon: 'close' as const, onPress: () => onRemove(item.key) },
+        ];
+        const when = !onNow ? PHONE_WEB.copy.willSend : copy.mode === 'steer' ? PHONE_WORK.copy.queued.afterStep : PHONE_WORK.copy.queued.afterReply;
+        return (
+          <View key={item.key} testID={`queued-${item.key}`} style={[st.turn, st.user]}>
+            {menu.length === 0 ? <UserRow item={item} /> : <View style={st.held}><MenuArea items={menu} testID={`queued-menu-${item.key}`}><UserRow item={item} /></MenuArea></View>}
+            <View style={st.actions}>
+              <T style={[TYPE.meta, { color: c['ink-3'] }]}>{when}</T>
+              {now ? <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => now(item, 'now')} testID={`queue-now-${item.key}`} /> : null}
+            </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
     </>
   );
 }
@@ -284,6 +289,7 @@ function ReviewBubble({ comments, text }: { comments: NonNullable<UserItem['comm
 }
 
 const st = StyleSheet.create({
+  held: { alignSelf: 'stretch' },
   summary: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: SPACE.xs, minHeight: HIT },
   turn: { marginTop: SPACE.xl + SPACE.xs },
   lead: { marginTop: SPACE.xl },

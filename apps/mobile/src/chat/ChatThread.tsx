@@ -527,14 +527,14 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
-  const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
+  const bar = <WalkBar keyboardUp={keyboardUp} id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
   // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
   // (the card holds what is being typed, and a held Allow's Undo): while he types a message it takes one line, else it only gets shorter.
   const win = useWindowDimensions();
   const typing = useBoxFocus((x) => x.typing === id);
   const ask = first ? (
     <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={cardLaid}>
-      <Approval key={first.id} folded={keyboardUp && typing} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
+      <Approval key={first.id} folded={(keyboardUp && typing) || win.fontScale >= C.foldRequestFromScale} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
     </View>
   ) : null;
   if (nothing && load.state === 'failed') {
@@ -551,7 +551,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
           {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
-        <JumpNew visible={away || news} fresh={news} bottom={SPACE.md} onPress={() => goToEnd(true)} />
+        <JumpNew visible={(away || news) && !keyboardUp} fresh={news} onPress={() => goToEnd(true)} />
         {over}
       </View>{ask}{bar}</View>
     </PausedCtx.Provider>
@@ -598,7 +598,7 @@ function useCardGap() {
   const onLayout = useCallback(() => {
     if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h - SPACE.sm; measured(); }), 1000);
+    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h - SPACE.md; measured(); }), 1000);
   }, []);
   return { ref, onLayout };
 }
@@ -618,5 +618,5 @@ const st = StyleSheet.create({
   bones: { position: 'absolute', top: SPACE.lg, left: SPACE.lg, right: SPACE.lg },
   centre: { justifyContent: 'center' },
   /** Full width of the thread, like every other card in it. */
-  request: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
+  request: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: SPACE.md },
 });

@@ -38,17 +38,17 @@ describe('Settings limits', () => {
     expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^Limit reached$/);
     expect(screen.getByTestId('usage-window-0-seven_day')).not.toHaveTextContent(/Running low|Near|Close to the limit|At the limit/);
     expect(StyleSheet.flatten(screen.getByTestId('usage-limit-0-seven_day-bar-fill').props.style)).toMatchObject({ width: '100%' });
-    expect(screen.getByTestId('usage-limit-1-five_hour-figure')).toHaveTextContent(/^12% used · 88% left$/);
+    expect(screen.getByTestId('usage-limit-1-five_hour-figure')).toHaveTextContent(/^88% left$/);
     expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/resets in/i);
     expect(StyleSheet.flatten(screen.getByTestId('usage-limit-1-five_hour-bar-fill').props.style)).toMatchObject({ width: '12%' });
   });
 
-  it('IDX-1534: a full reading is drawn as reached (red, full, "100% used · 0% left"); a figure past its reset is gone', async () => {
+  it('IDX-1534: a full reading is drawn as reached (red, full, "0% left"); a figure past its reset is gone', async () => {
     useApp.setState({ accountUsage: null, usage: { enabled: true, accounts: [
       { label: 'Full', provider: 'claude', windows: [{ id: 'seven_day', percent: 100 }, { id: 'five_hour', percent: 97, resetsAt: Date.now() - 1 }], reportedAt: Date.now() },
     ] } });
     await render(wrap(<LimitSections />));
-    expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^100% used · 0% left$/); // drawn reached (red, full); only a refusal says "Limit reached"
+    expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^0% left$/); // drawn reached (red, full); only a refusal says "Limit reached"
     expect(screen.queryByTestId('usage-window-0-five_hour')).toBeNull();
   });
 
@@ -61,7 +61,7 @@ describe('Settings limits', () => {
       accountUsage: [{ accountId: 'p1', updatedAt: now, windows: [{ id: 'seven_day', percent: 81, at: now - 30 * 60_000, resetsAt: now + 3 * 60 * 60_000 }] }],
     });
     await render(wrap(<LimitSections />));
-    expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^81% used · 19% left$/);
+    expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^19% left$/);
     expect(screen.getByTestId('usage-limit-0-seven_day-reset')).toHaveTextContent(/as of 30 min ago$/);
   });
 
@@ -71,9 +71,9 @@ describe('Settings limits', () => {
       { label: 'A', provider: 'claude', windows: [{ id: 'five_hour', percent: 91 }, { id: 'seven_day', percent: 45 }, { id: 'seven_day_sonnet', percent: 10 }], reportedAt: now },
     ] } });
     await render(wrap(<LimitSections />));
-    expect(screen.getByTestId('usage-limit-0-five_hour-figure')).toHaveTextContent(/^91% used · 9% left · Running low$/);
+    expect(screen.getByTestId('usage-limit-0-five_hour-figure')).toHaveTextContent(/^9% left · Running low$/);
     expect(StyleSheet.flatten(screen.getByTestId('usage-limit-0-five_hour-bar-fill').props.style)).toMatchObject({ width: '91%' });
-    expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^45% used · 55% left$/);
+    expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^55% left$/);
     expect(StyleSheet.flatten(screen.getByTestId('usage-limit-0-seven_day-bar-fill').props.style)).toMatchObject({ width: '45%' });
     expect(screen.getByTestId('usage-limit-0-seven_day_sonnet-bar-fill')).toBeTruthy();
   });

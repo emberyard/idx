@@ -53,6 +53,7 @@ export const PHONE_WORK = {
       changed: { title: 'The request changed', body: 'It asks for something else than a moment ago. Nothing was sent.', show: 'Read it again' },
       nothing: { title: 'No request here', body: 'Nothing in this chat waits for an answer.' },
       readAll: 'Scroll to the end to allow it.',
+      closeKeyboard: 'Close the keyboard to allow it.',
       /** Ticket 1947: the line under an approval or a plan: the words go with Deny (or Keep planning). */
       instead: 'Say what to do instead',
       cutOff: 'The app restarted while this chat was working.',
@@ -63,6 +64,8 @@ export const PHONE_WORK = {
       failed: 'The new chat did not start. Your words are kept in New chat.',
     },
     limits: 'Limits',
+    /** Ticket 2020: under a queued message. Only an agent that reads between steps may say "step". */
+    queued: { afterStep: 'Sends after this step', afterReply: 'Sends after this reply' },
     send: { notTaken: 'That message is still in line on your Mac: this agent does not give it back.', hold: 'More ways to send', now: 'Send now', nowHelp: 'The agent reads it at once. A step that runs is not stopped.', stop: 'Stop and send', stopHelp: 'Stops what runs now, then the agent reads it.' },
     changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', looked: 'Looked at', selected: (n: number): string => (n === 1 ? '1 line selected' : `${n} lines selected`), clear: 'Clear', hint: 'Tap a line to ask about it' },
   },

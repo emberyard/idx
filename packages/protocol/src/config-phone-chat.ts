@@ -41,6 +41,10 @@ export const PHONE_CHAT = {
   limitReadMs: 60_000,
   /** A quiet line stays on one line of text up to this text size; larger text may wrap. */
   wrapFromScale: 1.3,
+  /** Ticket 2020: from this text size (the three largest accessibility sizes) a waiting request is its one line: its buttons would push the rest off the screen. */
+  foldRequestFromScale: 2.3,
+  /** Ticket 2020: from this text size (the second accessibility size up) a request that offers Always allow is its one line too: the words of what it grants would push it under the message box. They are in the Answer sheet. */
+  foldAlwaysFromScale: 2.1,
   copy: {
     newBelow: 'New',
     toEnd: 'Go to the latest message',
@@ -78,6 +82,8 @@ export const PHONE_CHAT = {
     /** Ticket 2000: the value of the "Checks that ran" row when there are several. */
     checkCount: (n: number): string => plural(n, 'check'),
     /** Ticket 2000: what a screen reader says after the limit figure at the top of a chat. */
+    /** Ticket 2020: the header chip names its window: "Week 19% left". */
+    limitChip: (window: string, figure: string, reached: boolean): string => (reached ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
     limitHint: 'Shows your limits',
     andMoreSteps: (n: number): string => `and ${plural(n, 'more step', 'more steps')}`,
     failedSteps: (n: number): string => `${n} failed`,

@@ -20,7 +20,7 @@ import { useWindowSize } from '../lib/useWindowSize';
 import { useHeaderSlot } from './headerSlot';
 import { crumbProjectOf } from './headerCrumb';
 import { useKeepAwake } from './KeepAwakeNote';
-import { PanelToggles } from './PanelToggles';
+import { PanelToggles, usePanelMenu } from './PanelToggles';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
 import { useWindowMenuEntries } from './WindowControls';
@@ -99,6 +99,7 @@ export function TopBar() {
   const windowEntries = useWindowMenuEntries();
   const awake = useKeepAwake();
   const [menuOpen, setMenuOpen] = useState(false);
+  const panelMenu = usePanelMenu();
   const menuAnchor = useRef<HTMLElement | null>(null);
   // ticket 1176 (H9): the hairline under the header shows only while the transcript is scrolled under it.
   const [scrolled, setScrolled] = useState(false);
@@ -113,6 +114,8 @@ export function TopBar() {
   useEffect(() => { setScrolled(false); }, [view, focusedId]);
 
   const buildEntries = (): MenuEntry[] => [
+    // ticket 2018: a new chat has no chat menu, so this one carries the Panels rows (the terminal panel) beside its panel buttons.
+    ...(chatView && !groupsOn ? panelMenu.entries() : []),
     // ticket 1899: Search and the projects are rows of the sidebar; this menu has them only while it is not on screen (its icon rail has the projects).
     ...(sidebarShown ? [] : [{ kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) } satisfies MenuEntry]),
     // ticket 1207: with a project in front, the ⋯ menu also starts a Claude chat in a terminal (the Start card, the same as ⌥⌘T).

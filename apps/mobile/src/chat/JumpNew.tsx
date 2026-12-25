@@ -11,7 +11,7 @@ const C = PHONE_CHAT.copy;
  * Ticket 1899: the way back to the end of a chat. A round button with an arrow while the reader is further up; once something new came in below, it
  * says so ("↓ New"). It fades and leaves the tree when it is gone, so nothing invisible can be touched.
  */
-export function JumpNew({ visible, fresh, onPress, bottom }: { visible: boolean; /** Something arrived below since the reader left the end. */ fresh: boolean; onPress: () => void; bottom: number }) {
+export function JumpNew({ visible, fresh, onPress }: { visible: boolean; /** Something arrived below since the reader left the end. */ fresh: boolean; onPress: () => void }) {
   const { c, name } = useTheme();
   const o = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const [mounted, setMounted] = useState(visible);
@@ -25,7 +25,7 @@ export function JumpNew({ visible, fresh, onPress, bottom }: { visible: boolean;
   }, [visible, o]);
   if (!mounted) return null;
   return (
-    <Animated.View ref={probe} pointerEvents="box-none" style={[st.wrap, { bottom, opacity: o }]}><ProbeLayer.Provider value={layer}>
+    <Animated.View ref={probe} pointerEvents="box-none" style={[st.wrap, { opacity: o }]}><ProbeLayer.Provider value={layer}>
       <Press label={label} onPress={onPress} testID="jump-latest" hitSlop={SPACE.xs} style={[st.pill, liftStyle(c, name, 'lift'), fresh ? st.words : null]}>
         <TopLight radius={HIT / 2} />
         <Icon name="arrow-down" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs / 2} />
@@ -36,7 +36,8 @@ export function JumpNew({ visible, fresh, onPress, bottom }: { visible: boolean;
 }
 
 const st = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  /** A row of its own under the thread: it covers no text. */
+  wrap: { alignItems: 'center', paddingVertical: SPACE.xs },
   pill: { minWidth: HIT, minHeight: HIT, borderRadius: HIT / 2, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
   words: { paddingLeft: SPACE.md, paddingRight: SPACE.lg },
 });

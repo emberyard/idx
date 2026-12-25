@@ -2874,11 +2874,12 @@ export const CHAT_ID_CARD = {
 
 export const TOP_BAR = {
   /**
-   * ticket 1259: the right side of the header opens the four panels (in this order); an open one is lit. ticket 2008: always icons,
-   * with the name and shortcut on hover, one form at every width.
+   * ticket 1259: the right side of the header opens the panels (in this order); an open one is lit. ticket 2008: always icons,
+   * with the name and shortcut on hover, one form at every width. ticket 2018: the terminal panel is not one of them (the Chat | Terminal
+   * switch beside them already says Terminal); it is a row of the ⋯ menu (`PANEL_MENU.terminalPanel`) and keeps its key.
    */
-  panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
-  /** ticket 2008: the four icons never fold away; with less than this many px left of them for the project name and the chat title, the name steps aside. */
+  panelToggles: ['info', 'files', 'browser'] as const,
+  /** ticket 2008: the panel icons never fold away; with less than this many px left of them for the project name and the chat title, the name steps aside. */
   crumbRoom: 400,
   /** ticket 2008: with less than this many px for the title and branch, the branch button goes (the ⋯ menu copies it; a chat in its own copy keeps it) and the title just shortens. */
   titleRoom: 160,
@@ -3040,6 +3041,8 @@ export const PANEL_MENU = {
   resizeDetails: 'Resize Details',
   /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
   filesViews: 'Views of Files',
+  /** ticket 2018: the terminal panel's row in the chat menu, told apart from the Chat | Terminal switch. */
+  terminalPanel: 'Terminal panel',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Helpers', work: 'Work list' },
   /**
    * ticket 1247 r2: how the tab row decides what fits (px). A tab is about `charPx` per letter plus `tabPadPx`; `chromePx` is the row's padding,
@@ -3080,6 +3083,8 @@ export const PANES = {
   filesViewKey: 'idx.filesView.v1',
   /** The sizes the person dragged, per chat (the panes' width and each group's share), on this Mac. */
   sizesKey: 'idx.paneSizes.v1',
+  /** ticket 2018: where the panel tab asked for last is kept, per chat, on this Mac. */
+  frontStore: 'idx.paneFront.v1',
   /** The chat column never goes under this width (CSS px). */
   chatMin: 480,
   /** A group never goes under this width or height (CSS px). */
@@ -3822,6 +3827,8 @@ export const LAYOUT = {
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
+    /** ticket 2018: under this window width Details and the panes take turns in one right column; the one not shown stays open. */
+    oneColumnBelow: 1800,
     /**
      * IDX-1467 (P2): an undragged panel stops growing where the chat's text column (the message box width) would drop under `chatText`; the
      * text column is the room right of the sidebar, minus the panel, minus `chatTextInset` (the gap beside the panel, the gutters and the box's
@@ -4844,6 +4851,16 @@ export const RENDERER = {
    * host…" shows only when it is still down after this long.
    */
   reconnect: { baseMs: 500, maxMs: 5000, quietMs: 4000, /** IDX-1834: an action that hit a closed socket waits this long for the reconnect, then retries once. */ retryWaitMs: 15_000 },
+  /**
+   * ticket 2019: the window's own look at the background service: a ping every `pingMs`; nothing answered for `silentMs` = one line above the
+   * message box and sending waits. It goes by itself on the next answer (or the reconnect). A notice that the service failed waits
+   * `noticeWaitMs` (longer than `reconnect.quietMs`, so a line that is coming is there) and is not shown when that line was on screen (within `saidWithinMs`).
+   */
+  engine: {
+    pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 5000, saidWithinMs: 10_000,
+    silent: 'The background service is not answering. You can read and type. Sending waits.',
+    closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
+  },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
   /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */
@@ -6042,7 +6059,7 @@ export const SIDEBAR_ITEMS = [
   // IDX-1563: the two sections of the one column. Hide is also in the header's right-click menu.
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: true },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on every chat row', help: 'Off marks only chats on another agent than your usual one.', default: false },
   // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
   { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
@@ -14135,7 +14152,7 @@ export const ACCOUNTS = {
     switchAccount: 'Switch account',
     signOut: 'Sign out',
     signIn: 'Sign in',
-    usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
+    usageWarning: (name: string, window: string, percent: number) => `${name} has ${Math.max(0, 100 - percent)}% of its ${window.toLowerCase()} limit left.`,
     /** IDX-754: the one approaching sentence (chat line and anywhere else that says the limit was crossed). */
     approachingLine: (window: string, _percent: number, reset: string | null) =>
       `Approaching your ${window.toLowerCase()} limit${reset ? ` · Resets ${reset}` : ''}`,
@@ -14323,7 +14340,7 @@ export const ACCOUNTS = {
     canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',
     asLastReported: (when: string) => `as last reported ${when}`,
-    /** One window in the account panel: "This week 81% used, resets Fri 03:30" (+ the reading's age when old). */
+    /** One window in the account panel: "This week 19% left, resets Fri 03:30" (+ the reading's age when old). */
     usageLine: (name: string, figure: string, reset: string | null, age: string | null) => `${name} ${figure}${reset ? `, resets ${reset}` : ''}${age ? ` (${age})` : ''}`,
     modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,
     usedByLine: (projects: number, chats: number, last: string | undefined) =>

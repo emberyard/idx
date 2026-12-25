@@ -86,7 +86,6 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
   // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
-  const cliOn = usePrefs((p) => itemShown(p, 'cliMark'));
   const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
   const lastAt = row.activity ?? row.lastAt;
   return (
@@ -102,13 +101,13 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
         // ticket 1756: the agent mark first in a fixed slot, the state mark at the right.
-        leading={row.session ? <AgentSlot session={row.session} on={cliOn} /> : <span aria-hidden data-mark-slot className="inline-block size-icon" />}
+        leading={row.session ? <AgentSlot session={row.session} /> : <span aria-hidden data-mark-slot className="inline-block size-icon" />}
         // Design v5: the one state mark at the right at rest; the age takes its place on hover (the hover actions overlay it).
         meta={
           <span className="flex items-center justify-end gap-1.5">
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
             {/* ticket 1757: the same two right columns as every row: the one quiet mark in R2, the time in R1 (the menu takes R1 on hover). */}
-            <RowEnd r1Replaced dropEmptyR2
+            <RowEnd fit r1Replaced dropEmptyR2
               r2={rowMark ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
               r1={ageOn ? <RestAge at={lastAt} now={now} /> : null} />
           </span>

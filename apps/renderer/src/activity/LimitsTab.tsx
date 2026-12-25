@@ -13,7 +13,7 @@ import { checkedHuman, newestCheck } from '../usage/barModel';
 import { stripAccounts, type StripWindow } from '../usage/stripModel';
 import { useRecheck } from '../usage/UsageBar';
 import { spendOf } from '../usage/usagePageModel';
-import { limitUsed } from '@idx/protocol/limit-view';
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { leftText, noLimitSentence, pausedChats, windowBar } from './limitsModel';
 import { groupByAgent, limitsRows, visibleRows, type LimitsRow, type StateWord } from './limitsTable';
 import { ResetHistory } from './ResetHistory';
@@ -36,13 +36,13 @@ const stateTone = (s: StateWord): string => (s === 'low' ? limitTextTone('near')
 function SmallBar({ w }: { w: StripWindow }) {
   const bar = windowBar(w);
   const used = limitUsed(w.percent);
-  const tip = `${w.label}: ${used === undefined ? L.state.notReported : L.used(used)}`;
+  const tip = `${w.label}: ${limitPercentText(used)}`;
   return (
     <Tooltip label={tip}>
       <span data-testid="limits-other-window" data-window={w.id} data-usage-window={w.id} className="flex min-w-0 shrink-0 items-center gap-2 type-caption text-muted-foreground" aria-label={tip}>
         <span className="max-w-20 truncate">{w.short}</span>
         <span className="flex w-14 items-center"><LimitMeter bar={bar} label={`${w.label} usage`} size="sm" /></span>
-        <span className="tabular-nums">{used === undefined ? '' : `${used}%`}</span>
+        <span className="tabular-nums">{used === undefined ? '' : limitPercentText(used)}</span>
       </span>
     </Tooltip>
   );
@@ -102,7 +102,6 @@ function PausedLine({ id, now }: { id: string; now: number }) {
 function Row({ r, agent, now, busy, onRecheck, spend }: { r: LimitsRow; /** The agent's name, when no heading above says it. */ agent: string | null; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
   const main = r.main;
   const bar = main ? windowBar(main) : null;
-  const used = main ? limitUsed(main.percent) : undefined;
   const resets = main?.resetsAt !== undefined && main.resetsAt > now ? leftText(main.resetsAt - now) : null;
   return (
     <div role="row" data-testid="limits-row" data-account={r.id} data-state={r.state} data-kind={r.kind} className={cn(GRID, 'min-h-12 border-t border-border px-2 py-2 type-ui')}>
@@ -115,7 +114,7 @@ function Row({ r, agent, now, busy, onRecheck, spend }: { r: LimitsRow; /** The 
           : bar && bar.state !== 'unknown' ? (
             <>
               <span className="flex min-w-0 items-baseline gap-2">
-                <span data-testid="limits-used" className={cn('tabular-nums', limitTextTone(bar.state === 'ok' ? 'ok' : bar.state))}>{bar.state === 'reached' ? L.state.reached : L.used(used ?? 0)}</span>
+                <span data-testid="limits-used" className={cn('tabular-nums', limitTextTone(bar.state === 'ok' ? 'ok' : bar.state))}>{bar.figure}</span>
                 <Truncate text={main!.label} className="min-w-0 type-meta text-muted-foreground" data-testid="limits-window-name" />
               </span>
               <LimitMeter bar={bar} label={`${main!.label} usage`} size="sm" attrs={{ 'data-testid': 'limits-meter' }} />

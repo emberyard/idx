@@ -31,11 +31,11 @@ const words = (e: unknown): string => (e instanceof Error ? e.message : String(e
  * Send hands the message to the app's one sender and empties the box in the same frame; the sender puts the pictures on the Mac and says how it went
  * under the bubble. A message it did not take stays here with the reason.
  */
-export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError, mode, model, onChoose }: {
+export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError, mode, asked, model, onChoose }: {
   id: string; conn: Connection; kind: string | undefined; online: boolean; working: boolean;
   /** A call that failed in this chat, in the Mac's words. */ error: string | null; onError: (raw: string | null) => void;
   /** Ticket 2000: the chat's mode and model, said as words while typing; a tap opens their choices. Absent = the chat is not known yet. */
-  mode: PermissionModeId | undefined; model: string; onChoose: (page: 'mode' | 'model') => void;
+  mode: PermissionModeId | undefined; /** A request waits: the words step aside for it, except Run without asking. */ asked: boolean; model: string; onChoose: (page: 'mode' | 'model') => void;
 }) {
   const { c } = useTheme();
   const [text, setText] = useDraft(id);
@@ -130,10 +130,10 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
-        typing={mode ? (
+        typing={mode && (!asked || permissionModeInfo(mode).dangerous) ? (
           <>
             <Word text={permissionModeInfo(mode).label} name={PHONE_CHAT_V2.copy.modeHeading} danger={permissionModeInfo(mode).dangerous} onPress={() => onChoose('mode')} testID="box-mode" />
-            <Word text={model} name={PHONE_CHAT_V2.copy.model} onPress={() => onChoose('model')} testID="box-model" />
+            {asked ? null : <Word text={model} name={PHONE_CHAT_V2.copy.model} onPress={() => onChoose('model')} testID="box-model" />}
           </>
         ) : undefined}
         notice={notice} />

@@ -198,7 +198,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   );
   const end = (
     <>
-      {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}><Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.short}</T></View> : null}
+      {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}><Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.figure}</T></View> : null}
       {pinned ? <Icon name="pin" color={c['ink-3']} size={SPACE.lg} /> : null}
     </>
   );
@@ -260,7 +260,7 @@ function PlainRow({ title = '', eyebrow, age, detail, detailTone, detailLines = 
               {gauge !== undefined ? (
                 <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}>
                   <Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} />
-                  <T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.short}</T>
+                  <T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.figure}</T>
                 </View>
               ) : null}
               {age ? <T style={[TYPE.meta, TYPE.num, st.age, { color: c['ink-3'] }]}>{age}</T> : null}
