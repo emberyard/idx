@@ -10,7 +10,7 @@ export const useShotSheet = create<{ sheet: { open: 'medium' | 'serious'; hold?:
 export const useShotFocus = create<{ focus: boolean }>(() => ({ focus: false }));
 
 /** Pictures only: the chat opens with its "This chat" sheet up, or New chat with a picker. */
-export const useShotMenu = create<{ page: 'root' | 'model' | null; newPicker: 'project' | 'agent' | 'model' | 'mode' | null }>(() => ({ page: null, newPicker: null }));
+export const useShotMenu = create<{ page: 'root' | 'model' | 'mode' | 'limits' | null; newPicker: 'project' | 'agent' | 'model' | 'mode' | null }>(() => ({ page: null, newPicker: null }));
 
 /** Pictures only (IDX-1356): the pairing screen shows the find code screen for this Mac and number. */
 export const useShotFind = create<{ finding: { mac: string; code: string } | null; /** The "looking" picture: as after a few seconds with none found. */ waited?: boolean }>(() => ({ finding: null }));
