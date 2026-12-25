@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { Connection } from '@idx/phone-core';
+import type { Connection } from './connection';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 
 /**
