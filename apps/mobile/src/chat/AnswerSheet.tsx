@@ -261,7 +261,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const atEnd = size.page === page && size.foot > 0 && size.view > 0 && size.content > 0 && size.view <= room + 1 && size.at + size.view >= size.content - END_SLACK;
   useEffect(() => { if (atEnd && text && at.whole !== text) set({ whole: text }); }, [atEnd, text, at.whole, set]);
   useEffect(() => { if (kb > 0) scroller.current?.scrollToEnd({ animated: true }); }, [kb]);
-  const unread = plain && tier === 'high' && at.whole !== text;
+  // Allow waits until all of it has been on the screen, whatever the risk (`allowStep`'s rule).
+  const unread = plain && at.whole !== text;
 
   // ---- What it says --------------------------------------------------------------------------------------------------------------------
   const chatName = session ? session.title || GLOSSARY.newChat : '';
@@ -372,7 +373,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
           <Button size="big" variant={noting ? 'secondary' : 'primary'} label={B.allow} accessibilityLabel={`${B.allow}: ${cardTitle(p)}`} disabled={off || speaking || unread || noting}
             onPress={allow} testID="answer-allow" />
         </AnswerRow>
-        {always ? <AnswerRow labels={[W.openChat, A.always]}>{openQuiet}<Button variant="quiet" label={A.always} disabled={off || speaking || noting} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
+        {always ? <AnswerRow labels={[W.openChat, A.always]}>{openQuiet}<Button variant="quiet" label={A.always} disabled={off || speaking || noting || unread} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
         {always ? pass : null}
       </>
     );

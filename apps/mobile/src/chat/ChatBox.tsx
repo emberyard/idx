@@ -45,6 +45,9 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const autoFocus = useShotFocus((x) => x.focus);
 
   const { add } = pictures;
+  const typingHere = useCallback((on: boolean) => useBoxFocus.setState((x) => ({ typing: on ? id : x.typing === id ? null : x.typing })), [id]);
+  // A box taken off the screen says nothing about the keyboard any more.
+  useEffect(() => () => typingHere(false), [typingHere]);
 
   const type = useCallback((t: string) => { setText(t); setRefused(null); }, [setText]);
   const send = (delivery?: SendDelivery) => {
@@ -121,7 +124,7 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
 
   return (
     <View ref={at} onLayout={measure} style={st.box}>
-      <Composer inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
+      <Composer onTyping={typingHere} inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
         onSend={() => send()} ways={canCut ? wayItems : undefined} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
         optionsLabel={ATTACH.copy.add} options={attachItems({ reads: agentReadsImages(kind), atMax: pictures.items.length >= ATTACH.max, onLibrary: fromLibrary, onCamera: fromCamera })}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}

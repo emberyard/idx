@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { chatMenuItems, has, lastAnswerText, repairReplays, type Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -33,9 +34,10 @@ const answerOf = (messages: readonly Message[]): string | null => lastAnswerText
  * The chat's "..." button and its system menu: Pin, Rename, Copy last answer, Later (or Show now), Archive / Restore and, while it works, Stop, with the Mac's own names (`CHAT_ACTIONS`, through phone-core `chatMenuItems`). Every call is one the phone may already make
  * (`PHONE_REMOTE.methods`); an older Mac dims Pin, Rename and Bring back with the reason. Nothing here deletes a chat or touches a file.
  */
-export function ChatMenu({ id, conn, online, onNote, onStopError }: {
+export function ChatMenu({ id, conn, online, onNote, onStopError, onFind }: {
   id: string; conn: Connection; online: boolean;
   /** A line over the thread: copied, moved, or why it did not work. */ onNote: (note: { text: string; bad: boolean }) => void; onStopError: (m: string) => void;
+  /** Opens Find in chat. */ onFind: () => void;
 }) {
   const session = useApp((x) => x.sessions[id]);
   const compat = useApp((x) => x.compat);
@@ -59,6 +61,7 @@ export function ChatMenu({ id, conn, online, onNote, onStopError }: {
   const patch = (x: Partial<Session>) => upsertSession({ ...(useApp.getState().sessions[id] ?? session), ...x });
   const run = async (what: () => Promise<void>) => { try { await what(); } catch (e) { note(menuErrorWords(e), true); } };
   const rows: MenuItem[] = [
+    { id: 'find', title: PHONE_CHAT.copy.find.title, icon: 'search', onPress: onFind },
     ...items.map((it): MenuItem => ({
       id: it.id, title: it.label, ...(it.disabled !== undefined ? { detail: it.disabled, disabled: true } : {}), ...(it.danger ? { destructive: true } : {}),
       ...(ICON[it.id] ? { icon: ICON[it.id]! } : {}),

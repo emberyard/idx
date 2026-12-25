@@ -10,7 +10,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { originOfSocketUrl, type Connection } from '@idx/phone-core';
 import { hostsNow, loadHosts, type PairedHost } from './hosts';
 import { wayOf } from '@idx/protocol/phone-ways';
-import { forgetMacText, macIdsOf, openKeptFor, restoreLists, saveLists } from './cache';
+import { forgetMacText, keepWaiting, macIdsOf, openKeptFor, restoreLists, saveLists } from './cache';
 import { flushDrafts } from './drafts';
 import { connect, learnAddresses, loadHome, type PhoneConnection } from './net';
 import { emitWake, liveConnection, setLiveConnection } from './live';
@@ -64,6 +64,7 @@ function Paired({ host }: { host: PairedHost }) {
   const conn = useMemo(() => { openKeptFor(host.origin, macIdsOf(host)); restoreLists(host.origin); const c = connect(host); setLiveConnection(c); return c; }, [host.origin, host.token]);
   useLive(conn, host);
   useSavedLists(host.origin);
+  useKeptWaiting(conn, host.origin);
   useChatLinks();
   useNightlyUpdates(host);
   // IDX-1356: a Mac paired by finding it on this Wi-Fi is found again while the app is in front (a changed IP or port heals itself).
@@ -105,6 +106,23 @@ function useSavedLists(origin: string): void {
     const sub = AppState.addEventListener('change', (st) => { if (st === 'background') void saveLists(origin); });
     return () => { unsub(); sub.remove(); if (timer) clearTimeout(timer); };
   }, [origin]);
+}
+/** Ticket 2013: waiting and unread chats are saved for reading with the Mac away, a moment after the lists or their marks change. */
+function useKeptWaiting(conn: PhoneConnection, origin: string): void {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let running = false;
+    const unsub = useApp.subscribe((st, was) => {
+      if (st.conn !== 'online' || (st.homeAt === was.homeAt && st.attention === was.attention)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (running) return;
+        running = true;
+        void keepWaiting(conn, origin).finally(() => { running = false; });
+      }, SAVE_DELAY_MS);
+    });
+    return () => { unsub(); if (timer) clearTimeout(timer); };
+  }, [conn, origin]);
 }
 /** Waits for the Labs read after the lists, so the saved copy knows which screens to show. */
 const SAVE_DELAY_MS = 1500;
