@@ -1,12 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { bypassAskNeeded, detailsOf, phoneShip, rememberBypass, type Connection } from '@idx/phone-core';
-import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PHONE_CHAT_V2, PHONE_REMOTE, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { bypassAskNeeded, detailsOf, phoneShip, rememberBypass, tasksOf, type Connection } from '@idx/phone-core';
+import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import type { ChatResult, Session } from '@idx/protocol/schemas';
+import type { ChatResult, Message, Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
-import { useApp } from '../store';
+import { loadHelperLinks, useReview } from '../review';
+import { go, useApp } from '../store';
 import { usePr } from '../ship';
 import { Chevron, Grouped, MenuRow, Row, T, type IconName, type MenuItem } from '../kit';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
@@ -20,7 +21,9 @@ import { compactModelName } from '@idx/protocol/model-search';
 
 const C = PHONE_CHAT_V2.copy;
 const D = PHONE_WEB.copy.details;
-export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'checks';
+const H = PHONE_CHAT.copy.helpers;
+const NO_MESSAGES: readonly Message[] = [];
+export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'checks' | 'helpers';
 
 /**
  * "This chat": a short floating sheet, one row per fact (ticket 2000): mode, model, the changes of the last turn, the pull request, the checks and
@@ -59,6 +62,15 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
     return () => { live = false; };
   }, [conn, id, online, visible]);
   const facts = last && last.id === id ? detailsOf(last.result) : null;
+  // Ticket 2013: what works under this chat. Helpers and tasks come from the messages the phone holds, a lead's helper chats from the links it already reads.
+  const messages = useApp((x) => (visible && id ? x.chats[id]?.messages ?? NO_MESSAGES : NO_MESSAGES));
+  const tasks = useMemo(() => tasksOf(messages), [messages]);
+  const links = useReview((x) => x.links);
+  const sessions = useApp((x) => x.sessions);
+  const helperChats = links.flatMap((l) => { const s = l.mainId === id ? sessions[l.sessionId] : undefined; return s && !s.archived ? [s] : []; });
+  useEffect(() => { if (visible && online) void loadHelperLinks(conn); }, [conn, online, visible]);
+  const running = tasks.filter((t) => t.status === 'running').length + helperChats.filter((s) => s.status === 'working').length;
+  const inside = tasks.length + helperChats.length;
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
   // The account by its id, never the first account of its CLI (IDX-1529).
@@ -80,7 +92,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
     : facts.checks.length === 1 ? facts.checks[0]!.label : PHONE_CHAT.copy.checkCount(facts.checks.length);
   // Without a diff to open, the changed files are named on their own page.
   const fileCount = !changes && facts ? facts.files.length + facts.hiddenFiles : 0;
-  const titles: Record<DetailsPage, string> = { root: C.chatDetails, mode: C.modeHeading, model: C.model, files: D.changed(fileCount), pictures: D.pictures, checks: D.checks };
+  const titles: Record<DetailsPage, string> = { root: C.chatDetails, mode: C.modeHeading, model: C.model, files: D.changed(fileCount), pictures: D.pictures, checks: D.checks, helpers: H.row };
   const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : titles[page];
   const failure = error ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null;
   const label = (text: string) => <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{text}</T>;
@@ -96,6 +108,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
     ) : null,
     checksText ? <Row key="checks" first variant="nav" testID="sheet-checks" onPress={() => setPage('checks')} accessory={<Value text={checksText} danger={failedChecks > 0} />}>{label(D.checks)}</Row> : null,
     facts && facts.pictures.length > 0 ? <Row key="pictures" first variant="nav" testID="sheet-pictures" onPress={() => setPage('pictures')} accessory={<Value text={String(facts.pictures.length)} />}>{label(D.pictures)}</Row> : null,
+    inside > 0 ? <Row key="helpers" first variant="nav" testID="sheet-helpers" onPress={() => setPage('helpers')} accessory={<Value text={online && running > 0 ? H.running(running) : running > 0 ? H.lastSeen : H.finished(inside)} />}>{label(H.row)}</Row> : null,
     <Row key="agent" first variant="setting" testID="sheet-agent">
       {/* The word keeps its width; an agent and account too long for the rest go to their own line. */}
       <View style={st.agentRow}>
@@ -133,6 +146,18 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
           <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{PHONE_CHAT.copy.bypassNote}</T>
           {failure}
         </View>
+      ) : page === 'helpers' ? (
+        <View style={st.root}>
+          <Grouped testID="sheet-helper-list">
+            {helperChats.map((s, i) => (
+              <Row key={s.id} first={i === 0} variant="nav" testID={`sheet-helper-chat-${s.id}`} onPress={() => { close(); go({ name: 'chat', id: s.id }); }}
+                accessory={<Value text={s.status === 'working' ? (online ? H.state.running : H.lastSeen) : H.chat} />}>{label(s.title || GLOSSARY.newChat)}</Row>
+            ))}
+            {tasks.map((t, i) => <Line key={t.id} first={i + helperChats.length === 0} bad={t.status === 'failed'} text={t.name}
+              tail={t.status === 'running' && !online ? H.lastSeen : H.state[t.status]} under={t.command ? H.command : H.helper} />)}
+          </Grouped>
+          {tasks.length > 0 ? <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{H.from}</T> : null}
+        </View>
       ) : page === 'files' && facts ? (
         <View style={st.root}>
           <Grouped>
@@ -159,14 +184,17 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
 
 const MODE_ICON: Readonly<Record<string, IconName>> = { ask: 'shield', 'accept-edits': 'copy', plan: 'plan', bypass: 'warn' };
 
-/** One line of the last answer: a file, a picture or a check. */
-function Line({ text, tail, first, bad }: { text: string; tail?: string; first?: boolean; bad?: boolean }) {
+/** One line of a page: a file, a picture, a check, or a helper (with what it is under its name). */
+function Line({ text, tail, first, bad, under }: { text: string; tail?: string; first?: boolean; bad?: boolean; under?: string }) {
   const { c } = useTheme();
   return (
     <View style={st.factRow}>
       {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
-      <T style={[TYPE.secondary, st.factText, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={2} ellipsizeMode="head" cutOk>{text}</T>
-      {tail ? <T style={[TYPE.code, { color: c['ink-2'] }]}>{tail}</T> : null}
+      <View style={st.factText}>
+        <T style={[TYPE.secondary, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={2} ellipsizeMode={under ? 'tail' : 'head'} cutOk>{text}</T>
+        {under ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{under}</T> : null}
+      </View>
+      {tail ? <T style={[under ? TYPE.meta : TYPE.code, { color: bad ? c['danger-text'] : c['ink-2'] }]}>{tail}</T> : null}
     </View>
   );
 }

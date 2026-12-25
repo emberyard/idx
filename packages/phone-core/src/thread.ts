@@ -27,7 +27,7 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true; /** Ticket 1899: what a turn's summary notes count. */ worked?: number; files?: number }
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true; /** Ticket 1899: what a turn's summary notes count. */ worked?: number; files?: number; /** The turn's summary message, when the Mac kept its changes (`session.diff`). */ diffOf?: string }
   /** IDX-1113: a picture in the chat, asked of the Mac by message and position (`session.image`). `name` is the fallback line for a Mac that cannot serve it. */
   | { kind: 'picture'; key: string; messageId: string; index: number; name: string };
 
@@ -69,7 +69,7 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     }
     flush();
     if (p.type === 'text' && p.text.trim()) out.push({ kind: 'prose', key: `${messageId}:t:${n++}`, text: p.text.trim() });
-    else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted', files: p.files.length });
+    else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted', files: p.files.length, ...(p.diff === true ? { diffOf: messageId } : {}) });
     else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted', worked: Math.round(p.durationMs / UNITS.secondMs) });
     else if (p.type === 'notice' && !quietGoal(p)) {
       const stopped = p.kind === 'stopped';
@@ -198,7 +198,7 @@ export type ChatRow =
   | { key: string; kind: 'failed'; card: ToolCardData; lead: boolean }
   | { key: string; kind: 'note'; text: string; tone: 'muted' | 'warning' | 'error'; lead: boolean }
   | { key: string; kind: 'picture'; messageId: string; index: number; name: string; lead: boolean }
-  | { key: string; kind: 'summary'; text: string; files: number; lead: boolean };
+  | { key: string; kind: 'summary'; text: string; files: number; /** What `session.diff` opens for this turn; absent = no changes kept. */ diffOf?: string; lead: boolean };
 
 export interface ChatRows {
   rows: ChatRow[];
@@ -259,6 +259,7 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
   let worked: number | null = null;
   let sumKey = '';
   let files = 0;
+  let diffOf: string | undefined;
   const push = (row: ChatRow) => { out.push(row); lead = false; };
   const putSteps = (cards: ToolCardData[]) => { if (cards.length > 0) push({ key: `steps:${cards[0]!.id}`, kind: 'steps', cards, label: stepsLabel(cards), lead }); };
   const flushSteps = () => { putSteps(steps); steps = []; };
@@ -269,9 +270,9 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
     else flushSteps();
     if (worked !== null || files > 0) {
       const text = [worked !== null ? PHONE_CHAT.copy.worked(worked) : null, files > 0 ? C.copy.filesChanged(files) : null].filter(Boolean).join(' \u00b7 ');
-      push({ key: `sum:${sumKey}`, kind: 'summary', text, files, lead });
+      push({ key: `sum:${sumKey}`, kind: 'summary', text, files, ...(diffOf ? { diffOf } : {}), lead });
     }
-    worked = null; files = 0; sumKey = '';
+    worked = null; files = 0; sumKey = ''; diffOf = undefined;
   };
   for (const item of items) {
     if (item.kind === 'user') {
@@ -292,7 +293,7 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
       else if (p.kind === 'prose') { flushSteps(); push({ key: p.key, kind: 'prose', text: p.text, answer, live: p.key === lastProse, lead }); }
       else if (p.kind === 'picture') { flushSteps(); push({ key: p.key, kind: 'picture', messageId: p.messageId, index: p.index, name: p.name, lead }); }
       else if (p.worked !== undefined) { worked = (worked ?? 0) + p.worked; sumKey ||= p.key; }
-      else if (p.files !== undefined) { files = Math.max(files, p.files); sumKey ||= p.key; }
+      else if (p.files !== undefined) { files = Math.max(files, p.files); sumKey ||= p.key; diffOf = p.diffOf ?? diffOf; }
       else { flushSteps(); push({ key: p.key, kind: 'note', text: p.text, tone: p.tone, lead }); }
     }
   }

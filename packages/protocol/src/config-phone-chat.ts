@@ -81,5 +81,36 @@ export const PHONE_CHAT = {
     limitHint: 'Shows your limits',
     andMoreSteps: (n: number): string => `and ${plural(n, 'more step', 'more steps')}`,
     failedSteps: (n: number): string => `${n} failed`,
+    /** Ticket 2013: find in this chat (the chat's "..." menu). With nothing typed it lists your own messages. */
+    find: {
+      title: 'Find in chat',
+      placeholder: 'Find in this chat',
+      yours: 'Your messages, newest first',
+      you: 'You',
+      agent: 'Answer',
+      none: 'Not found',
+      noneYet: 'No messages yet',
+      /** Older messages exist, or may exist, and were not searched. */
+      olderNotLoaded: 'Older messages are not loaded, so they are not searched.',
+      olderOnMac: 'Only what is saved on this iPhone is searched.',
+      loadOlder: 'Load older messages',
+    },
+    /** Ticket 2013: the helpers and background tasks in "This chat". */
+    helpers: {
+      row: 'Helpers and tasks',
+      running: (n: number): string => `${n} running`,
+      finished: (n: number): string => plural(n, 'finished', 'finished'),
+      helper: 'Helper',
+      command: 'Background task',
+      chat: 'Helper chat',
+      state: { running: 'Running', completed: 'Done', failed: 'Failed', stopped: 'Stopped' },
+      lastSeen: 'Running when last seen',
+      /** Under the list: it is read from the chat's messages on this phone. */
+      from: 'From the messages loaded on this iPhone.',
+    },
+    /** Ticket 2013: at the top of a saved copy read with the Mac away. */
+    olderOnMac: 'Older messages are on your Mac',
+    /** Ticket 2013: a chat with no saved copy, opened with the Mac away. */
+    notSaved: 'This chat is not saved on this iPhone. It opens when your Mac is back.',
   },
 } as const;
