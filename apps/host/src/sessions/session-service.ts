@@ -109,6 +109,7 @@ import { ChatRecapReader } from '../recap/chat-recap.js';
 import { SharedResult } from '../recap/merged-cache.js';
 import { ChatResultReader } from '../recap/chat-result.js';
 import { folderConversations, readHead, tabConversation, type TerminalConversation } from './terminal-conversations.js';
+import type { TerminalUsage } from '../usage/terminal-usage.js';
 import { findTranscriptDir, isInsideDir, isPlainSessionId, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { modelFromCliOutput } from './terminal-model.js';
@@ -296,6 +297,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly usage?: Pick<UsageLedger, 'recordTurn' | 'recordEvent'> | undefined;
   /** IDX-1595: the lasting per-reply usage record's live source (a reply as it streams, a whole turn for agents that report only that). Absent in tests that don't check it. */
   readonly usageMessages?: Pick<LiveRecorder, 'api' | 'turn'> | undefined;
+  /** Ticket 1986: reads the usage of chats in their terminals as it is written. */
+  readonly terminalUsage?: Pick<TerminalUsage, 'watch' | 'unwatch' | 'watched'> | undefined;
   /** IDX-732 P5: the background-job history (optional so older wiring and tests compile). */
   readonly jobHistory?: BackgroundJobsDeps['history'] | undefined;
   /**
@@ -4502,11 +4505,11 @@ export class SessionService {
           return;
         case 'ended': this.cliGone(s.id, terminalId); return;
         case 'working': case 'permission': case 'question': case 'error':
-          if (signal.kind === 'working') this.noteSubmitted(s.id);
+          if (signal.kind === 'working') { this.noteSubmitted(s.id); void this.syncFromStore(s.id); } // ticket 1986: the words show at once
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
           return;
-        case 'done': this.terminalReady.add(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
+        case 'done': this.terminalReady.add(s.id); void this.syncFromStore(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
         // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
         case 'seen': this.terminalReady.delete(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'seen' }); void this.deliverToTerminal(s.id); return;
         // IDX-416: Esc / Ctrl-C ended the turn and Claude Code sends no Stop for that.
@@ -6899,12 +6902,20 @@ export class SessionService {
     const t = setInterval(() => { void this.followTick(id); }, CHAT_SYNC.followPollMs);
     t.unref?.();
     this.followTimers.set(id, t);
+    this.watchUsage(id);
+  }
+
+  private watchUsage(id: string): void {
+    const s = this.store.getSession(id);
+    if (s?.kind !== 'claude' || !this.deps.terminalUsage || this.deps.terminalUsage.watched(id)) return;
+    void this.deps.terminalUsage.watch(id, async () => dirname(transcriptFilePath(await this.claudeConfigDir(s), this.cwdFor(s), 'x')), () => this.store.getSession(id)?.providerSessionId);
   }
 
   private stopFollow(id: string): void {
     const t = this.followTimers.get(id);
     if (t) clearInterval(t);
     this.followTimers.delete(id);
+    this.deps.terminalUsage?.unwatch(id);
   }
 
   private async followTick(id: string): Promise<void> {
@@ -6913,6 +6924,7 @@ export class SessionService {
     if (!s?.handoff) { this.stopFollow(id); return; }
     // IDX-117: a chat whose terminal tab has not started since a relaunch cannot change: no reads for it (100+ tabs).
     if (s.handoff.terminalId && this.terminals && !this.terminals.has(s.handoff.terminalId)) return;
+    this.watchUsage(id); // its folder may not have been there when the stay began
     this.following.add(id);
     try {
       await this.syncFromStore(id, { minQuietMs: CHAT_SYNC.followDebounceMs });
@@ -7251,6 +7263,9 @@ export class SessionService {
       history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
       const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id) && !this.isOwnCommand(id, m, !!session.handoff || o.markerKey?.startsWith('handoff-') === true));
       this.store.setTranscriptMark(id, mark);
+      // Ticket 1986: a chat whose words were typed in its terminal is named by them, like one typed here.
+      const asked = fresh.find((m) => m.role === 'user' && !m.parentToolUseId)?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+      if (asked && this.get(id).title === DEFAULT_SESSION_TITLE) this.titleFromFirstPrompt(id, asked);
       await this.followTerminalModel(id, fresh);
       // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines
       // after IDX's turn (a slash command's output, `!` bash, memory notes) are shown quietly in place: no "Updated

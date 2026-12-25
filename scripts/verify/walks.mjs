@@ -387,6 +387,19 @@ export const WALKS = {
       await app.host.call('session.send', { id, input: { text: 'after start over' } });
       await app.inChat('fake reply to: after start over');
     });
+    await step('with another chat in front: state, new reply, last line, name, search and usage', async () => {
+      await newTerminalChat();
+      await app.open(QUIET[1]);
+      await turn('omicron question');
+      await until('done, named by its first line, unread', async () => (await app.state(`(() => { const x = s.sessions[${JSON.stringify(id)}]; return x.status === 'done' && x.title === 'Omicron question' && x.preview === 'omicron question' && s.attention.some((a) => a.sessionId === x.id && a.kind === 'done' && !a.seen); })()`)) || undefined, 2000, 100);
+      await app.key('mod+shift+i');
+      await app.expect('its last reply in the Inbox', `document.querySelector('main')?.innerText.includes('reply to: omicron question')`);
+      const hits = await app.host.call('session.search', { query: 'omicron', limit: 10 });
+      if (!hits.some((h) => h.sessionId === id)) throw new Error('search does not find what was said');
+      await key('agents\r');
+      const used = () => app.db((db) => db.prepare('SELECT DISTINCT role FROM usage_messages WHERE chat_id = ?').all(id).map((r) => r.role));
+      await until('usage of the chat and its agents', () => used().includes('main') && used().includes('helper'), 30000, 500);
+    });
   },
 
   // ticket 1975: a 3,000 message chat keeps the reader's place and lands where it is asked to. Real wheel, keys and clicks.

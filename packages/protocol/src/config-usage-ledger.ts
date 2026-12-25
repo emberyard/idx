@@ -86,6 +86,8 @@ export const USAGE_LEDGER_STORE = {
     /** First pass after the host started; then every `everyMs`. Never at host start itself. */
     firstMs: 90_000,
     everyMs: 30 * 60_000,
+    /** Ticket 1986: a chat in its terminal is read this long after its files were written. */
+    terminalAfterMs: 10_000,
     /** Files read per pass (the rest wait for the next pass; a backfill needs several). */
     filesPerPass: 4000,
     /** Lines over this many bytes are skipped and counted (`linesTooLong`), never kept in memory. */

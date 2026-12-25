@@ -152,6 +152,13 @@ const handle = async (text) => {
     log({ event: 'helper', sessionId: id });
     return prompt();
   }
+  // Ticket 1986: a workflow's agent writes its own file under the conversation.
+  if (t === 'agents') {
+    const dir = join(projDir, sessionId, 'subagents', 'workflows', 'wf_1');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'agent-a1.jsonl'), JSON.stringify({ type: 'assistant', sessionId, agentId: 'a1', isSidechain: true, cwd, timestamp: new Date().toISOString(), uuid: randomUUID(), message: { id: randomUUID(), role: 'assistant', model: 'fake', content: [], usage: { input_tokens: 7, output_tokens: 7 } } }) + '\n');
+    return prompt();
+  }
   if (t.startsWith('/resume ')) {
     sessionId = t.slice('/resume '.length).trim();
     parent = null;
