@@ -1307,7 +1307,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     held: (sessionId) => { const x = sessions.heldBy([sessionId]); return x ? { sessionId: x.id, projectId: x.projectId, profileId: x.profileId } : undefined; },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
     accountOfFile: accountOfFileLookup(claudeAccountFolders, now), // IDX-1681: one folder list per 10 s, not a realpath per file
-    afterPass: () => { usageResets.sweep(); },
+    afterPass: () => { void usageResets.sweepSliced(); },
   });
   const usageArchive = new FileArchive({
     db, dataDir: paths.root, now, log, homes: usageHomes, skip: usageAgentsOff,

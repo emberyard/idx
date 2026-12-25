@@ -23,6 +23,8 @@ interface Cluster { resetAt: number; lastPercent: number | null; lastReadAt: num
 
 const R = USAGE_LEDGER_STORE.reset;
 const MAX_SAMPLES = 5000;
+/** Ticket 1998: readings read per step of the sliced sweep; a step on a cold file stays well under 50 ms. */
+const SLICE = 250;
 
 /** Groups one window's readings (oldest first) into the windows they belong to. Readings with no reset time join the open window that is still running at their time. */
 export function clusterWindows(samples: readonly Sample[]): Cluster[] {
@@ -60,10 +62,47 @@ export class UsageResets {
     return n;
   }
 
+  /** Ticket 1998: the same sweep with the host's thread given back between steps (all at once it held it for seconds on a cold file). */
+  async sweepSliced(): Promise<number> {
+    if (!this.d.enabled() || this.#sweeping) return 0;
+    this.#sweeping = true;
+    const pause = (): Promise<void> => new Promise((r) => { setImmediate(r); });
+    let n = 0;
+    try {
+      // One pair at a time off the (account, window, time) index: a DISTINCT over every reading was one long step of its own.
+      const after = this.d.db.prepare('SELECT account_id AS a, window_id AS w FROM usage_samples WHERE (account_id, window_id) > (?, ?) ORDER BY account_id, window_id LIMIT 1');
+      const page = this.d.db.prepare('SELECT id, percent, resets_at, measured_at FROM usage_samples WHERE account_id = ? AND window_id = ? AND (measured_at, id) > (?, ?) ORDER BY measured_at, id LIMIT ?');
+      for (let p = { a: '', w: '' } as { a: string; w: string } | undefined; (p = after.get(p.a, p.w) as { a: string; w: string } | undefined) !== undefined;) {
+        const samples: Array<Sample & { id: number }> = [];
+        let at = Number.MIN_SAFE_INTEGER;
+        let id = 0;
+        for (;;) {
+          await pause();
+          if (!this.d.db.open) return n;
+          const rows = page.all(p.a, p.w, at, id, Math.min(SLICE, MAX_SAMPLES - samples.length)) as Array<Sample & { id: number }>;
+          for (const r of rows) samples.push(r);
+          if (rows.length < SLICE || samples.length >= MAX_SAMPLES) break;
+          at = rows.at(-1)!.measured_at;
+          id = rows.at(-1)!.id;
+        }
+        n += this.#write(p.a, p.w, samples, 'backfill');
+      }
+    } catch (e) { this.d.log('usage resets: sweep failed', e); } finally { this.#sweeping = false; }
+    return n;
+  }
+
+  #sweeping = false;
+
   #window(accountId: string, windowId: string, source: 'live' | 'backfill'): number {
     if (!this.d.enabled()) return 0;
     try {
       const rows = this.d.db.prepare('SELECT percent, resets_at, measured_at FROM usage_samples WHERE account_id = ? AND window_id = ? ORDER BY measured_at, id LIMIT ?').all(accountId, windowId, MAX_SAMPLES) as Sample[];
+      return this.#write(accountId, windowId, rows, source);
+    } catch (e) { this.d.log('usage resets: read failed', e); return 0; }
+  }
+
+  #write(accountId: string, windowId: string, rows: readonly Sample[], source: 'live' | 'backfill'): number {
+    try {
       const now = this.d.now();
       const len = USAGE_STRIP.windowMs[windowId];
       const ins = this.d.db.prepare('INSERT OR IGNORE INTO usage_resets (account_id, window_id, reset_at, window_start, last_percent, last_read_at, readings, at_least, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)');

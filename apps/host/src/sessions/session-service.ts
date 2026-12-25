@@ -27,7 +27,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { appendedRows, cancelTranscriptReads, type ReadHints, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { appendedRows, cancelTranscriptReads, type ReadHints, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns, type HelperSeen } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isIncludedModel, isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -777,6 +777,10 @@ export class SessionService {
   /** Ticket 1977: one Return to chat at a time per chat. */
   private readonly returning = new Map<string, Promise<Session>>();
   private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
+  /** Ticket 1998: how far each chat's helper files are read, and the read-back waiting after a burst of hooks. */
+  private readonly helperSeen = new Map<string, HelperSeen>();
+  private readonly soonTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly syncAgain = new Set<string>();
   private readonly following = new Set<string>();
   /** IDX-77: read-backs of a chat run one at a time (a follow tick racing Return never counts rows twice). */
   private readonly syncChain = new Map<string, Promise<unknown>>();
@@ -1069,7 +1073,7 @@ export class SessionService {
 
   /** Carry-ons after a passing error and agents' own scheduled wakes that are still to come. */
   dueLater(): number {
-    return this.passing.list().length + [...this.live.keys()].filter((id) => this.hasScheduledWork(id)).length;
+    return this.passing.list().length + [...this.live.keys()].filter((id) => this.store.busyReady(id) && this.hasScheduledWork(id)).length;
   }
 
   /** IDX-699: background jobs running now (see BackgroundJobs.runningCount). */
@@ -4505,7 +4509,7 @@ export class SessionService {
           return;
         case 'ended': this.cliGone(s.id, terminalId); return;
         case 'working': case 'permission': case 'question': case 'error':
-          if (signal.kind === 'working') { this.noteSubmitted(s.id); void this.syncFromStore(s.id); } // ticket 1986: the words show at once
+          if (signal.kind === 'working') { this.noteSubmitted(s.id); this.syncSoon(s.id); } // ticket 1986: the words show at once
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
           return;
@@ -5179,6 +5183,8 @@ export class SessionService {
     for (const t of this.terminalTimers.values()) clearTimeout(t); // IDX-1662
     this.terminalTimers.clear();
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
+    for (const t of this.soonTimers.values()) clearTimeout(t);
+    this.soonTimers.clear();
     this.stopWakePoll();
     cancelTranscriptReads(); // ticket 1983
     await this.shellRuns.stopSession(); // IDX-357
@@ -6849,6 +6855,15 @@ export class SessionService {
     return p;
   }
 
+  /** Ticket 1998: every tool step of every helper raises a hook: the first one reads back at once, the rest of a burst share one later read. */
+  private syncSoon(id: string): void {
+    if (this.soonTimers.has(id)) { this.syncAgain.add(id); return; }
+    void this.syncFromStore(id);
+    const t = setTimeout(() => { this.soonTimers.delete(id); if (this.syncAgain.delete(id)) this.syncSoon(id); }, CHAT_SYNC.followPollMs);
+    t.unref?.();
+    this.soonTimers.set(id, t);
+  }
+
   private async syncFromStoreOnce(id: string, o: SyncOpts = {}): Promise<boolean> {
     await this.marking.get(id);
     const s = this.get(id);
@@ -6945,6 +6960,8 @@ export class SessionService {
     const rows = this.followSet(id);
     const seen = createHash('sha1').update(JSON.stringify(m.parts)).digest('base64');
     if (rows.get(m.id) === seen) return;
+    // Ticket 1998: a read that started inside this reply holds less of it than the chat does: rows only grow.
+    if ((this.store.getMessage(m.id)?.parts.length ?? 0) > m.parts.length) return;
     rows.set(m.id, seen);
     this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
   }
@@ -7250,9 +7267,12 @@ export class SessionService {
       }
       if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
-      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, fns });
+      let helperSeen = this.helperSeen.get(id);
+      if (!helperSeen) this.helperSeen.set(id, helperSeen = new Map());
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, fns, helperSeen });
       if (unstarted && !history.messages.some((m) => m.role !== 'system')) return false;
       this.restoreSubagentSteps(id, history.subagentMessages);
+      history.helpersStored?.();
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
       // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
       const followed = this.followed.get(id);

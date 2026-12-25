@@ -61,6 +61,11 @@ function isPromptLine(line: string): boolean {
   } catch { return false; }
 }
 
+const isUserLine = (line: string): boolean => {
+  if (!line.includes('"user"')) return false;
+  try { const r = JSON.parse(line) as { type?: unknown; isSidechain?: unknown; uuid?: unknown }; return r.type === 'user' && typeof r.uuid === 'string' && r.isSidechain !== true; } catch { return false; }
+};
+
 /**
  * The newest part of the chain, read from the last prompt at or before `since.fileSize`. Undefined whenever it is not plainly a straight
  * continuation (a compaction, a branch, a rewind, too much added): the caller then reads the whole file.
@@ -74,9 +79,14 @@ export async function readTail(file: string, sid: string, since: { fileSize: num
   try { if ((await handle.read(buf, 0, buf.length, from)).bytesRead !== buf.length) return undefined; } finally { await handle.close(); }
   let start = -1;
   let end = since.fileSize - from;
+  const near = since.fileSize - from - TRANSCRIPT_READ.tailKeepBytes;
   while (end > 0) {
     const at = end < 2 ? 0 : buf.lastIndexOf(10, end - 2) + 1;
-    if ((at > 0 || from === 0) && isPromptLine(buf.toString('utf8', at, end))) { start = at; break; }
+    if (at > 0 || from === 0) {
+      const line = buf.toString('utf8', at, end);
+      // Far enough back any user line will do: the rows before the leaf are only counted.
+      if (isPromptLine(line) || (at <= near && isUserLine(line))) { start = at; break; }
+    }
     end = at;
   }
   if (start < 0) return undefined;

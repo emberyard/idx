@@ -98,7 +98,8 @@ export class SupervisorService {
       try {
         const names = this.d.names(c.id);
         if (!names) continue;
-        const t = this.d.time(c.id);
+        // Ticket 1998: the times are only shown in Diagnostics; reading a long chat's spans from a cold file held the timer for seconds.
+        const t = raise ? null : this.d.time(c.id);
         const r = superviseChat({
           sessionId: c.id, who: c.who, agent: c.kind, // The ledger is read on the timer only when a budget can be crossed; Diagnostics (`list`) always shows the cost.
           chatCostUsd: raise && cfg.budgetUsd === null ? null : this.d.chatCost?.(c.id), working: true, exact: c.exact !== false, awakeSince: this.awakeSince, messages: this.d.messages(c.id, SUPERVISOR.scanMessages), lastEventAt: c.lastEventAt,
