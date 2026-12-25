@@ -117,7 +117,8 @@ export function NeedsCard({ row, now, quiet = false, current = false, result, co
           </ul>
         ) : null}
         {p && (kind === 'low' || kind === 'medium' || kind === 'high') ? <RiskReason p={p} risk={kind} /> : null}
-        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 3 }}><code>{command}</code></pre> : null}
+        {/* Ticket 2012: the one-line cut is only for a command that gets Review. One that may be allowed here is drawn whole. */}
+        {command ? <pre className={clipped ? 'cmd-text cmd-compact' : 'cmd-text'} style={clipped ? { WebkitLineClamp: 3 } : undefined}><code>{command}</code></pre> : null}
         {actions}
         {onCollapse ? <Button variant="quiet" small data-testid="needs-collapse" onClick={onCollapse}>{A2.less}</Button> : null}
     </SwipeLater>

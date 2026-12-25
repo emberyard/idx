@@ -90,7 +90,7 @@ export function cardAction(error: boolean, p: Permission | undefined, commandLin
 }
 
 /** What Allow on a waiting row does (IDX-1343), from the card rule (`cardAction`) and the shared tiers (`allowStep`). */
-export type RowAllow = 'undo' | 'send' | 'confirm' | 'review' | null;
+export type RowAllow = 'undo' | 'send' | 'review' | null;
 export function rowAllow(p: Permission | undefined, measured: number | null | undefined): RowAllow {
   if (!p || needsSwipeLeft(p) === null) return null;
   const tier = p.held ? 'high' : tierOf(p);
@@ -98,7 +98,7 @@ export function rowAllow(p: Permission | undefined, measured: number | null | un
   const action = cardAction(false, p, ROW_COMMAND_LINES, measured);
   if (action.kind === 'checking') return null;
   // A command the row cuts off (or has not measured yet) is read whole first, whatever its tier.
-  return action.kind === 'allow' ? allowStep(tier, true) : 'confirm';
+  return allowStep(tier, action.kind === 'allow');
 }
 
 /**

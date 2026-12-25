@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { ActionSheetIOS, Alert, Keyboard, Share, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -177,6 +178,12 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('permission-scroll')).toBeTruthy();
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
+    // Allow is offered once the capped card is measured with nothing scrolled out of it.
+    expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_WORDS.buttons.review);
+    await act(async () => {
+      fireEvent(screen.getByTestId('permission-scroll'), 'layout', { nativeEvent: { layout: { height: 150 } } });
+      fireEvent(screen.getByTestId('permission-scroll'), 'contentSizeChange', 300, 150);
+    });
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
     expect(screen.getByTestId('deny')).toHaveTextContent(PHONE_CHAT_V2.copy.deny);
     expect(screen.queryByText(/always/i)).toBeNull();

@@ -10,9 +10,10 @@ import { usePhone } from '../store';
 /**
  * IDX-1592 area 1: while the on-screen keyboard is up and the person replies in free text instead of answering, the request is not
  * lost behind the keys. A question keeps its words above the message box. A tool request keeps one line of risk and command, the
- * "nothing is allowed yet" note, and Deny / Allow one tap away. A plan or a form keeps its title only.
+ * "nothing is allowed yet" note, and Deny one tap away. Ticket 2012: the line can cut the command, so there is no Allow here: Review
+ * puts the keys away and shows the full card. A plan or a form keeps its title only.
  */
-export function ReplyPin({ p, sessionId }: { p: Permission; sessionId: string }) {
+export function ReplyPin({ p, sessionId, onReview }: { p: Permission; sessionId: string; onReview: () => void }) {
   const session = usePhone((s) => s.sessions[sessionId]);
   const question = p.isQuestion ? questionsOf(p.input)[0]?.question : undefined;
   const title = requestTitle(p);
@@ -31,7 +32,7 @@ export function ReplyPin({ p, sessionId }: { p: Permission; sessionId: string })
     <div className="reply-pin" data-testid="reply-pin" data-kind="tool">
       <p className="reply-pin-line"><RiskPill risk={risk} /><code className="reply-pin-command" data-testid="reply-pin-command" dir="ltr">{command}</code></p>
       <p className="reply-pin-note">{PHONE_WEB.copy.composer.replyingInstead}</p>
-      <ToolActions p={p} sessionId={sessionId} variant="chat" ctx={ctx} />
+      <ToolActions p={p} sessionId={sessionId} variant="chat" ctx={ctx} drawn={false} onReview={onReview} />
     </div>
   );
 }

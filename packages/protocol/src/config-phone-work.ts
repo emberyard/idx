@@ -37,7 +37,6 @@ export const PHONE_WORK = {
     checkFailed: (n: number): string => (n === 1 ? '1 check failed' : `${n} checks failed`),
     /** Ticket 2010: the fold under Needs you; the waiting it hides must not read as new. */
     moreWaiting: (n: number, oldest: string): string => `${n} more · oldest ${oldest}`,
-    moreNeedYou: (n: number): string => (n === 1 ? '1 more needs you' : `${n} more need you`),
     newChatIn: (project: string): string => `New chat in ${project}`,
     newChat: 'New chat',
     speak: 'Speak a new chat',
@@ -53,7 +52,7 @@ export const PHONE_WORK = {
       elsewhere: { title: 'Already answered', body: 'This request was answered somewhere else, or it is no longer needed. Nothing was sent from here.' },
       changed: { title: 'The request changed', body: 'It asks for something else than a moment ago. Nothing was sent.', show: 'Read it again' },
       nothing: { title: 'No request here', body: 'Nothing in this chat waits for an answer.' },
-      readAll: 'Scroll to the end of the command to allow it.',
+      readAll: 'Scroll to the end to allow it.',
       /** Ticket 1947: the line under an approval or a plan: the words go with Deny (or Keep planning). */
       instead: 'Say what to do instead',
       cutOff: 'The app restarted while this chat was working.',
