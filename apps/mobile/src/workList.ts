@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { needsYou, workOf, type Connection, type HelperLink, type NeedsYouFacts, type WorkLists } from '@idx/phone-core';
+import { lastActive, needsYou, workOf, type Connection, type HelperLink, type NeedsYouFacts, type WorkLists } from '@idx/phone-core';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { useNeedsFacts } from './attention';
 import { attentionMark, loadWaiting } from './net';
@@ -145,7 +145,8 @@ export function useClock(ms: number): number {
 
 /** What a finished result says on its row: what the answer says it did, how many files it changed and how many checks failed. Read once per result, only for rows that are drawn. */
 export interface ResultFacts { files: number; failed: number; said: string | null }
-const useResults = create<{ by: Readonly<Record<string, ResultFacts>> }>(() => ({ by: {} }));
+/** `last`: the newest result read for each chat, with when that chat had last done something then. */
+const useResults = create<{ by: Readonly<Record<string, ResultFacts>>; last: Readonly<Record<string, { active: number; said: string | null }>> }>(() => ({ by: {}, last: {} }));
 const asking = new Set<string>();
 export function useResultFacts(conn: Connection | undefined, id: string, at: number): ResultFacts | undefined {
   const key = `${id}:${at}`;
@@ -154,9 +155,18 @@ export function useResultFacts(conn: Connection | undefined, id: string, at: num
   useEffect(() => {
     if (!conn || !online || asking.has(key) || useResults.getState().by[key]) return;
     asking.add(key);
+    const chat = useApp.getState().sessions[id];
+    const active = chat ? lastActive(chat) : null;
     void conn.call('session.result', { id, detail: true }).then((r) => {
-      if (r) useResults.setState((x) => ({ by: { ...x.by, [key]: { files: r.files.count, failed: r.detail?.checks.filter((c) => !c.ok).length ?? 0, said: r.spokenSummary ?? null } } }));
+      if (!r) return;
+      const said = r.spokenSummary ?? null;
+      useResults.setState((x) => ({ by: { ...x.by, [key]: { files: r.files.count, failed: r.detail?.checks.filter((c) => !c.ok).length ?? 0, said } }, last: active === null ? x.last : { ...x.last, [id]: { active, said } } }));
     }, () => undefined).finally(() => asking.delete(key));
   }, [conn, online, id, key]);
   return facts;
+}
+
+/** What a chat's last answer says it did, only where the phone has already read it and the chat has done nothing since. Never asks the Mac. */
+export function useHeldSaid(id: string, active: number): string | undefined {
+  return useResults((x) => (x.last[id]?.active === active ? x.last[id]!.said ?? undefined : undefined));
 }

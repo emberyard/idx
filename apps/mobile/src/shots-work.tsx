@@ -134,9 +134,9 @@ const drawn = (): Data => ({
   waiting: Object.fromEntries(['a3', 'a4', 'a5', 'a8'].map((id) => [id, asks(id, 'Run it', 'pnpm build', 'safe')])),
 });
 const PAGE_ROWS: Array<[string, string, number, string, number?]> = [
-  ['Clean the release branch', 'needs_you', min, ''], ['Run the mobile tests after the tab bar fix', 'needs_you', 2 * min, ''], ['Update the changelog', 'idle', 20_000, 'Added the 0.174 notes'],
+  ['Clean the release branch', 'needs_you', min, ''], ['Run the mobile tests after the tab bar fix', 'needs_you', 2 * min, ''], ['Update the changelog', 'idle', 20_000, 'Add the 0.174 notes to the changelog'],
   ['Hero image crop', 'done', 9 * min, ''], ['Add an is_sorted helper', 'done', 31 * min, ''], ['Move the approval rules into one place', 'done', hour, ''],
-  ['Wire the usage meter into the header', 'idle', 4 * hour, 'Added the meter to the header'], ['Release notes for this week', 'idle', 25 * hour, 'Draft is ready'], ['Wire the usage meter into the header', 'idle', 73 * hour, 'Moved it under the title'],
+  ['Wire the usage meter into the header', 'idle', 4 * hour, 'Put the usage meter in the header please'], ['Release notes for this week', 'idle', 25 * hour, 'Write the release notes for this week'], ['Wire the usage meter into the header', 'idle', 73 * hour, 'Can the usage meter go under the title?'],
 ];
 const drawnPage = (): Data => ({
   projects: DRAWN_PROJECTS,
@@ -159,6 +159,16 @@ const searchConn = {
   ] : method === 'project.cards' ? { cards: [{ projectId: 'ic', branch: 'main' }] } : { state: 'ready' }),
 } as unknown as Connection;
 const drawnCards = { ...connOf(drawn), call: async (method: string) => (method === 'project.cards' ? { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }, { projectId: 'p2', branch: 'main' }, { projectId: 'p3', branch: 'main' }] } : {}) } as unknown as Connection;
+/** What the Mac answers for the project page's chats: files changed by the new replies, what the two same-titled chats did. */
+const PAGE_RESULTS: Record<string, [number, string]> = { g3: [2, 'Cropped the hero.'], g4: [2, 'Added is_sorted.'], g5: [5, 'Moved the rules.'], g6: [1, 'Added the meter to the header'], g8: [1, 'Moved it under the title'] };
+const pageConn = {
+  ...drawnCards,
+  call: async (method: string, params: { id?: string } = {}) => {
+    if (method !== 'session.result') return drawnCards.call(method as 'project.cards', {} as never);
+    const [files, said] = PAGE_RESULTS[params.id ?? ''] ?? [0, ''];
+    return { spokenSummary: said, files: { count: files }, detail: { checks: [] } };
+  },
+} as unknown as Connection;
 function Searching({ children }: { children: ReactNode }) {
   useEffect(() => { useApp.setState({ chatsQuery: 'crop', chatsSearching: true }); }, []);
   return <>{children}</>;
@@ -166,7 +176,7 @@ function Searching({ children }: { children: ReactNode }) {
 
 export const WORK_SCENES: Record<string, Scene> = {
   'draw-chats': { data: drawn, screen: () => <Under options={chatsOptions()}><ChatsScreen conn={drawnCards} /></Under> },
-  'draw-project': { data: drawnPage, screen: () => <Under options={bareOptions()} pushed><ProjectScreen conn={drawnCards} projectId="p" /></Under> },
+  'draw-project': { data: drawnPage, screen: () => <Under options={bareOptions()} pushed><ProjectScreen conn={pageConn} projectId="p" /></Under> },
   'draw-search': { data: drawnSearch, screen: () => <Under options={chatsOptions()}><Searching><ChatsScreen conn={searchConn} /></Searching></Under> },
   inbox: { data: queue, screen: work(queue) },
   'work-review': { data: review, screen: work(review) },

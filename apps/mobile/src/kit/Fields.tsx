@@ -79,7 +79,7 @@ export function SearchField({ value, onChange, placeholder, label, testID, onCan
       <View style={[st.searchBox, large ? st.searchLarge : null, { backgroundColor: c.fill }]}>
         <Icon name="search" color={c['ink-2']} size={large ? SPACE.xl + SPACE.xs + SPACE.xs / 2 : SPACE.lg + SPACE.xs / 2} />
         <TextInput ref={field} style={[TYPE.body, st.grow, st.searchInput, { color: c['foreground-strong'] }]} value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false} keyboardAppearance={name}
-          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={placeholder} placeholderTextColor={c['ink-2']} accessibilityLabel={label ?? placeholder}
+          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={placeholder} placeholderTextColor={c['ink-2']} accessibilityLabel={label ?? placeholder} selectionColor={c.link}
           onFocus={() => { setFocused(true); onOpen?.(); }} onBlur={() => setFocused(false)} testID={testID} />
         {value.length > 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.clearText} onPress={() => onChange('')} testID={`${testID}-clear`}

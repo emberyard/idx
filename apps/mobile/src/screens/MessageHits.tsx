@@ -18,13 +18,15 @@ import { useMarks, type Mark } from './chatMarks';
 const W = PHONE_V2.copy.search;
 /** Fewest typed letters before the Mac is asked (the same line the hint says). */
 const MIN_CHARS = 2;
-/** Letters kept before the match: few enough that a large-text line still reaches it. */
+/** Letters kept before the match when the start of a line is cut: few enough that a large-text line still reaches it. */
 const LEAD_CHARS = 16;
-/** A snippet as one run of words (a line break would end a one-line row before the match), starting just before the match. */
-const around = (text: string, q: string): string => {
+/** A letter's usual width as a share of the text size, taken wide so a match is never pushed off the line. */
+const LETTER_EM = 0.55;
+/** A snippet as one run of words (a line break would end a one-line row before the match), cut at its start only when the match would not fit in `room` letters. */
+const around = (text: string, q: string, room: number): string => {
   const flat = text.replace(/\s+/g, ' ');
   const at = flat.toLowerCase().indexOf(q.toLowerCase());
-  return at > LEAD_CHARS ? `\u2026${flat.slice(at - LEAD_CHARS)}` : flat;
+  return at > LEAD_CHARS && at + q.length > room ? `\u2026${flat.slice(at - LEAD_CHARS)}` : flat;
 };
 
 /** Hits worth a row: one per chat, newest first as the Mac sent them (a line he can open wins over one from an older conversation). Chats started outside IDX are not listed here. */
@@ -49,7 +51,9 @@ export function MessageHits({ conn, query, named = [], actions, hidden }: {
   hidden?: (id: string) => boolean;
 }) {
   const { c } = useTheme();
-  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
+  const { width, fontScale } = useWindowDimensions();
+  const large = fontScale >= PHONE_INBOX.stackScale;
+  const fits = Math.floor((width - PHONE_GRID.text - PHONE_GRID.edge) / (TYPE.meta.fontSize! * fontScale * LETTER_EM));
   const online = useApp((x) => x.conn === 'online');
   const sessions = useApp((x) => x.sessions);
   const projects = useApp((x) => x.projects);
@@ -93,7 +97,8 @@ export function MessageHits({ conn, query, named = [], actions, hidden }: {
         // Only a line of a chat has a place to open at.
         // A hit on the chat's summary row is no message, so it has no place either.
         const at = !h || (h.source && h.source !== 'chat') || h.messageId.startsWith('smart:') ? {} : { at: { id: h.messageId, ts: h.ts } };
-        const snippet = h ? around(h.snippet, q) : '';
+        // Large text or a label before the line takes its room: the short lead there.
+        const snippet = h ? around(h.snippet, q, large || prefix ? 0 : fits) : '';
         // What tells the hit is never cut away: more lines where the label or large text takes the first.
         const line = h ? <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={large ? 3 : prefix ? 2 : 1} cutOk>{prefix}{hitText(snippet, q, c['attn-surface'])}</T> : undefined;
         const title = chat?.title || h?.title || GLOSSARY.newChat;
