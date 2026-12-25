@@ -65,6 +65,7 @@ export class MessageLedger {
   readonly #find;
   readonly #insert;
   readonly #update;
+  #dropTurns: ReturnType<MessageLedgerDeps['db']['prepare']> | null = null;
 
   constructor(private readonly d: MessageLedgerDeps) {
     this.#find = d.db.prepare('SELECT * FROM usage_messages WHERE dedupe_key = ?');
@@ -133,8 +134,13 @@ export class MessageLedger {
    * to the same time, so the turn is not counted twice. Only rows written as whole-turn rows (`includes_helpers = 1`, source app) go.
    */
   dropTurnRows(chatId: string, upToTs: number): number {
-    this.#revision++; this.#deletes++;
-    try { return this.d.db.prepare("DELETE FROM usage_messages WHERE chat_id = ? AND source = 'app' AND includes_helpers = 1 AND dedupe_key LIKE 'app:claude-turn:%' AND ts <= ?").run(chatId, upToTs).changes; } catch { return 0; }
+    // Found by the key's own index (`:` to `;` is the prefix): the table holds 100,000s of rows and only a few whole-turn ones. The `+` keeps the chat index out.
+    this.#dropTurns ??= this.d.db.prepare("DELETE FROM usage_messages WHERE dedupe_key >= 'app:claude-turn:' AND dedupe_key < 'app:claude-turn;' AND +chat_id = ? AND +source = 'app' AND includes_helpers = 1 AND +ts <= ?");
+    try {
+      const { changes } = this.#dropTurns.run(chatId, upToTs);
+      if (changes > 0) { this.#revision++; this.#deletes++; } // nothing gone: the totals held in memory stay good
+      return changes;
+    } catch { return 0; }
   }
 
   /**

@@ -100,9 +100,11 @@ export class FileScan {
   async readSession(folder: string, sessionId: string): Promise<void> {
     if (this.#stopped || !this.d.ledger.enabled() || this.d.skip?.().has('claude')) return;
     let rows = 0;
+    let sliceAt = Date.now();
     for (const f of await listSessionFiles(this.d.homes(), folder, sessionId)) {
       const key = keyOf(f.path);
       const cur = this.#cursor(key);
+      if (Date.now() - sliceAt >= W.sliceMs) { await this.#pause(W.pauseMs); sliceAt = Date.now(); if (this.#stopped) return; }
       if (cur && cur.size === f.size && cur.mtime_ms === f.mtimeMs) continue;
       rows += (await this.#file(f, key, cur)).rows;
     }

@@ -6,7 +6,7 @@ import { watch, type FSWatcher } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 
-interface Watched { watcher: FSWatcher; folder: string; sessionId: () => string | undefined; timer?: ReturnType<typeof setTimeout> | undefined }
+interface Watched { watcher: FSWatcher; folder: string; sessionId: () => string | undefined; timer?: ReturnType<typeof setTimeout> | undefined; reading?: boolean; again?: boolean }
 
 export class TerminalUsage {
   private readonly chats = new Map<string, Watched | null>();
@@ -55,6 +55,11 @@ export class TerminalUsage {
 
   private now(chat: Watched): void {
     const id = chat.sessionId();
-    if (id) void this.read(chat.folder, id).catch((err: unknown) => this.log('usage of a terminal chat could not be read', err));
+    if (!id) return;
+    if (chat.reading) { chat.again = true; return; } // one read of a chat at a time; what was written meanwhile is read after it
+    chat.reading = true;
+    void this.read(chat.folder, id)
+      .catch((err: unknown) => this.log('usage of a terminal chat could not be read', err))
+      .finally(() => { chat.reading = false; if (chat.again) { chat.again = false; this.now(chat); } });
   }
 }
