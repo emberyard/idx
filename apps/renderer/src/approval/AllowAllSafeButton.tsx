@@ -9,13 +9,16 @@ import { markAnsweredHere, unmarkAnsweredHere } from '../store/answeredHere';
 import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
-import { Button, Card, Check, Tooltip } from '../ui';
-import { AnchoredLayer } from '../ui/AnchoredLayer';
+import { Button, Check, Dialog, Kbd, Tooltip } from '../ui';
+import { CodeWell } from '../chat/CommandSteps';
+import { tildePath } from '../chat/paths';
 import { toast, useToasts } from '../ui/Toast';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { PRESSED_ALLOW } from './pressedCopy';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
+import { RiskLabel } from './CardFrame';
+import { riskReason } from './riskWord';
 import { type PendingEntry, usePending } from './pending';
 
 /*
@@ -32,7 +35,7 @@ import { type PendingEntry, usePending } from './pending';
  *  - a failed answer leaves that request waiting and says why; the rest still go through.
  */
 
-interface Item { id: string; sessionId: string; project: string; chat: string; what: string }
+interface Item { id: string; sessionId: string; /** Where it runs. */ folder: string; chat: string; what: string; /** Exactly what would run, whole: the list shows this, never the agent's own title. */ command: string; why: string | null }
 interface Outcome { allowed: number; skipped: number; failed: number; undone: boolean; why?: string }
 type Phase = 'idle' | 'confirm' | 'undo' | 'result';
 
@@ -173,7 +176,7 @@ function itemWhy(st: IdxState, item: Item): string | null {
   const current = list.find((p) => p.id === item.id);
   if (!current) return PRESSED_ALLOW.gone;
   const what = oneLine(current.title ?? toolSummary(current.tool, current.input));
-  if (what !== item.what) return PRESSED_ALLOW.replaced;
+  if (what !== item.what || toolSummary(current.tool, current.input) !== item.command) return PRESSED_ALLOW.replaced;
   return null;
 }
 
@@ -218,8 +221,8 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
     const items: Item[] = safeRequests(st).filter((p) => skip[p.id] === undefined && !isPressed(usePending.getState().entries[p.id])).map((p) => {
       const session = st.sessions[p.sessionId]!;
       return {
-        id: p.id, sessionId: p.sessionId, project: st.projects[session.projectId]?.name ?? '',
-        chat: sessionLabel(session), what: oneLine(p.title ?? toolSummary(p.tool, p.input)),
+        id: p.id, sessionId: p.sessionId, folder: tildePath(p.judgeCwd ?? st.projects[session.projectId]?.path ?? ''),
+        chat: sessionLabel(session), what: oneLine(p.title ?? toolSummary(p.tool, p.input)), command: toolSummary(p.tool, p.input), why: riskReason(p),
       };
     });
     if (items.length === 0) return;
@@ -297,67 +300,48 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     return () => clearInterval(t);
   }, [phase]);
 
-  const root = useRef<HTMLDivElement>(null);
-  const layer = useRef<HTMLDivElement | null>(null);
-  // ticket 1183 (R2-29): Escape and a press outside close the confirmation (it stayed open across pages and resizes).
-  useEffect(() => {
-    if (phase !== 'confirm') return;
-    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closeFlow(); };
-    const onDown = (e: PointerEvent): void => { if (e.target instanceof Node && !root.current?.contains(e.target) && !layer.current?.contains(e.target)) closeFlow(); };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onDown);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
-  }, [phase]);
-
+  const cancel = useRef<HTMLButtonElement>(null);
   const chosen = flow.items.filter((i) => flow.ticked[i.id]);
   const showButton = count > 0 && phase !== 'undo';
   if (!showButton && phase === 'idle') return null;
 
   return (
-    <div ref={root} data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
+    <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
         <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
           <span data-testid="allow-all-safe-count" className="tabular-nums">{C.button(count)}</span>
         </Button></Tooltip>
       ) : null}
-      {phase === 'confirm' ? (
-        // ticket 1339: drawn in the shared floating layer under the button (flips above near the window's bottom), so no card or list can cut it.
-        <AnchoredLayer ref={layer} side="bottom" align="end" match={false}>{(room) => (
-        <Card variant="raised" size="sm"
-          data-testid="allow-all-safe-confirm"
-          style={{ maxHeight: room }}
-          role="group"
-          aria-label={C.confirmTitle(chosen.length)}
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFlow(); } }}
-          className="w-xl max-w-[90vw] overflow-y-auto border-border shadow-menu"
-        >
-          <p className="font-medium text-foreground">{C.confirmTitle(chosen.length)}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{C.confirmNote}</p>
-          <ul className="mt-2 flex flex-col">
-            {flow.items.map((i) => (
-              <li key={i.id} data-testid="allow-all-safe-item" data-permission={i.id} data-session={i.sessionId} className="flex min-w-0 items-center gap-2">
-                <Check
-                  data-testid="allow-all-safe-tick"
-                  aria-label={C.pick(`${i.chat}: ${i.what}`)}
-                  checked={flow.ticked[i.id] === true}
-                  onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
-                />
-                <Tooltip bare label={[i.project, i.chat, i.what].filter((part) => part !== '').join(' · ')}><span className="min-w-0 flex-1 truncate">
-                  <span className="text-muted-foreground">{i.project ? `${i.project} · ` : ''}</span>
-                  <span className="text-foreground">{i.chat}</span>
-                  <span className="text-muted-foreground"> · </span>
-                  <code className="type-code text-foreground">{i.what}</code>
-                </span></Tooltip>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <Button data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel}</Button>
-            <Button variant="primary" data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
+      {/* ticket 2032: one row per request under the command it runs; the same command in several chats is shown once. */}
+      <Dialog open={phase === 'confirm'} onOpenChange={(on) => { if (!on) closeFlow(); }} title={C.confirmTitle(chosen.length)} hideTitle variant="confirm" initialFocusRef={cancel} className="max-w-[calc(var(--spacing)*150)]">
+        <div data-testid="allow-all-safe-confirm" data-request-card className="flex min-w-0 flex-col gap-3 p-4">
+          <p aria-hidden className="card-title">{C.confirmTitle(chosen.length)}</p>
+          <p className="type-meta text-subtle-foreground">{C.confirmNote}</p>
+          {groups(flow.items).map((g) => (
+            <section key={g[0]!.id} className="flex min-w-0 flex-col gap-1.5 border-t border-separator pt-2.5">
+              <p className="flex min-w-0 items-baseline gap-1 type-meta text-subtle-foreground"><RiskLabel tier="low" className="type-meta shrink-0 self-center font-semibold" />{g[0]!.why ? <span className="min-w-0">· {g[0]!.why}</span> : null}</p>
+              <CodeWell text={g[0]!.command} calm />
+              <ul className="flex flex-col">
+                {g.map((i) => (
+                  <li key={i.id} data-testid="allow-all-safe-item" data-permission={i.id} data-session={i.sessionId} className="flex min-w-0 items-center gap-2">
+                    <Check
+                      data-testid="allow-all-safe-tick"
+                      aria-label={C.pick(`${i.chat}: ${i.what}`)}
+                      checked={flow.ticked[i.id] === true}
+                      onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
+                    />
+                    <span className="min-w-0 flex-1 wrap-anywhere type-ui"><b className="font-semibold text-foreground">{i.chat}</b>{i.folder ? <span className="type-meta text-subtle-foreground"> · {i.folder}</span> : null}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          <div data-answer-row className="flex items-center justify-end gap-2">
+            <Button ref={cancel} size="sm" data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel} <Kbd keys="esc" size="sm" /></Button>
+            <Button size="sm" variant="primary" data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
-        </Card>
-        )}</AnchoredLayer>
-      ) : null}
+        </div>
+      </Dialog>
       {phase === 'undo' ? (
         <div data-testid="allow-all-safe-undo" role="status" className="flex items-center gap-2 text-sm text-foreground">
           <span>{C.allowing(chosen.length, secondsLeft(flow.deadline, now))}</span>
@@ -368,6 +352,13 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
       {phase === 'result' && flow.outcome ? <ResultLine outcome={flow.outcome} /> : null}
     </div>
   );
+}
+
+/** The requests by what they run and why it is safe, in the order they came. */
+function groups(items: readonly Item[]): Item[][] {
+  const by = new Map<string, Item[]>();
+  for (const i of items) { const k = JSON.stringify([i.command, i.why]); by.set(k, [...(by.get(k) ?? []), i]); }
+  return [...by.values()];
 }
 
 function ResultLine({ outcome }: { outcome: Outcome }) {

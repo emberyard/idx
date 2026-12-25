@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { COMPOSER, SENDING } from '#config';
+import { COMPOSER, SENDING, WORDS } from '#config';
 import { contrast, resolveToken, size } from '@idx/tokens';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
@@ -256,7 +256,7 @@ describe('Composer', () => {
     renderWithIdx(<Composer />, { state: state('working', { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box).toBeEnabled();
-    expect(box).toHaveAttribute('placeholder', SENDING.waitingPlaceholder);
+    expect(box).toHaveAttribute('placeholder', WORDS.box.request);
   });
   it('the composer slab shows a focus ring while the message box has focus', () => {
     renderWithIdx(<Composer />, { state: state('idle') });

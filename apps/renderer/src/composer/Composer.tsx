@@ -1,12 +1,14 @@
-import { QuestionDockSlot } from '../chat/questionDock';
+import { answerFromBox, fitsAnswer, useBoxAnswers, useOfferWords } from '../chat/boxWords';
 import { EngineLine } from '../app/EngineLine';
 import { useEngine } from '../app/engine';
+import { useStoppedChat } from '../chat/stoppedAsk';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef, WORDS } from '#config';
+import { QUESTION_STEPS } from '@idx/protocol/config-approval-card';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
 import { SlotChat, SlotItem, SlotLines } from '../chat/slot/Slot';
@@ -191,6 +193,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   /** ticket 199: the first approval or question waiting on this chat (typing is still allowed: see SendChoice). */
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
   const pending = waitingCard !== undefined;
+  const stoppedCard = useStoppedChat(sessionId ?? '').stopped;
+  /** ticket 2032: the box is the open question's answer field (the person picked "Other" on its card): Return sends the answer. */
+  const answering = useBoxAnswers(sessionId);
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   // ticket 1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
   const canSkip = SENDING.blocked.skipClis.includes(kind ?? '');
@@ -780,7 +785,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? (correctPlan.plan.method === 'now' ? CORRECT_COURSE.copy.menuNow : correctPlan.plan.nextStep ? CORRECT_COURSE.copy.menuStep : CORRECT_COURSE.copy.menuLater) : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
   ];
   const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
-  const sendHoverText = `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
+  /** ticket 2032: plain words a waiting card can carry with its answer. Files, a shell command, a history search and a slash command stay the box's own. */
+  const offers = pending && !shell && !search && !handedOff && att.items.length === 0 && att.texts.length === 0 && !text.trim().startsWith('/') && fitsAnswer(text);
+  /** A tool request waits and the line under the words says what Return and Deny do with them. */
+  const saysAfter = offers && waitingCard !== undefined && waitingCard.elicitation === undefined && !stoppedCard && waitingCard.tool !== 'ExitPlanMode' && waitingCard.isQuestion !== true && waitingCard.tool !== 'AskUserQuestion';
+  /** What the send button does with a card waiting, by name. */
+  const sendLabel = answering && offers ? WORDS.box.sendAnswer : saysAfter ? WORDS.box.sendAfter : words.sendLabel;
+  const sendHoverText = `${sendLabel} (${SEND_KEY})${answering && offers ? '' : ` · ${words.sendExplain}`}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
   const sendMenuProps = {
     onContextMenu: (e: { preventDefault(): void }) => { if (!sendMenuOn) return; e.preventDefault(); setSendMenuOpen(true); },
     onPointerDown: (e: { button: number }) => {
@@ -809,6 +820,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
+    if (sessionId && answering && offers && (mode === 'send' || mode === 'queue')) { answerFromBox(sessionId); return; }
     // ticket 1887: /btw is the app's own: a side question, never a message. The text stays when it cannot be asked here.
     const btw = SIDE_COMMAND.exec(body);
     if (btw) {
@@ -877,6 +889,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // (the text stays); a second press of the same key is the answer. Typing never approves anything.
     // ticket 1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
     // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
+    // ticket 2032: over a request the line under the words already says Return sends them after the answer, so it does, once.
+    if (pending && sessionId && mode !== 'redirect' && mode !== 'now' && saysAfter) confirmed = true;
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
       setChoice(mode === 'now' || enterSkips ? 'now' : 'queue');
       return;
@@ -939,6 +953,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     return () => window.removeEventListener(SEND_NEXT_EVENT, on);
   }, [sessionId]);
 
+  /** Words that went with an answer leave the box they were typed in, once delivered, and only while they are still the same words. */
+  const letGo = (at: string, body: string): void => {
+    if (draftKey.current === at && textRef.current.trim() === body) { textRef.current = ''; setText(''); return; }
+    const saved = draftMemory.get(at);
+    if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '' }, true);
+  };
+  // ticket 2032: the card on this box can take these words with its answer, and its button says so (chat/boxWords).
+  useOfferWords(sessionId, offers, { take: () => { const at = draftKey.current; const body = textRef.current.trim(); return { text: body, sent: () => letGo(at, body) }; }, focus: focusBox });
   /** ticket 199: a question with exactly one question can take the typed text as its answer. */
   const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;
   const canAnswer = questions !== null && questions.length === 1 && text.trim() !== '' && att.items.length === 0;
@@ -952,12 +974,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       setChoice(null);
       // ticket 1925: the text stays until the answer is delivered; typed words are never dropped with a failed answer.
       const at = draftKey.current;
-      void actions.answerPermission(sessionId, waitingCard.id, 'allow', { answers: { [q.question]: q.multiSelect ? [body] : body } }).then((delivered) => {
-        if (!delivered) return;
-        if (draftKey.current === at && textRef.current.trim() === body) { textRef.current = ''; setText(''); return; }
-        const saved = draftMemory.get(at);
-        if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '' }, true);
-      });
+      void actions.answerPermission(sessionId, waitingCard.id, 'allow', { answers: { [q.question]: q.multiSelect ? [body] : body } }).then((delivered) => { if (delivered) letGo(at, body); });
       focusBox();
       return;
     }
@@ -1180,6 +1197,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const again = () => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); };
   const clearedAgain = () => { idxStore.setState({ claudeNotice: null }); again(); };
   const setup = (node: ReactNode) => ({ order: 1, line: S.setup, node });
+  const waitingHint = answering ? QUESTION_STEPS.copy.otherPlaceholder : stoppedCard || waitingCard?.elicitation !== undefined || waitingCard?.isQuestion === true || waitingCard?.tool === 'AskUserQuestion' ? WORDS.box.message
+    : waitingCard?.tool === 'ExitPlanMode' ? WORDS.box.plan : WORDS.box.request;
   const blocker: { order: number; line: string; node: ReactNode } | null = (() => {
     if (sessionId && agentGone) return { order: 1, line: S.agentOff, node: <AgentStateLine profileId={accountId} /> };
     if (!sessionId && allOff) return { order: 1, line: S.agentOff, node: <AllAgentsOffLine /> };
@@ -1274,8 +1293,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           dragging && 'ring-2 ring-ring/40',
         )}
       >
-        {/* ticket 1813: a waiting question card is drawn here, inside the box's own surface, so the two read as one (chat/questionDock.ts). */}
-        {sessionId ? <QuestionDockSlot sessionId={sessionId} /> : null}
         {dragging ? (
           <div aria-hidden className="pointer-events-none absolute inset-0 layer-float flex items-center justify-center rounded-xl bg-background/80 text-sm font-medium text-foreground">
             {COMPOSER.dropToAttach}
@@ -1388,10 +1405,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat && !sessionId && !projectId ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? waitingHint : startingChat && !sessionId && !projectId ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read pe-3.5')}
         />
+        {saysAfter ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{WORDS.box.returnAfterAnswer}</p> : null}
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
         <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-2">
           <div data-lead className="flex shrink-0 items-center gap-1">
@@ -1420,7 +1438,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={sendHoverText}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
+                <IconButton type="submit" label={sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1442,7 +1460,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
               <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
+                <IconButton type="submit" label={midTurn ? sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>

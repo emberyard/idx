@@ -95,10 +95,9 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('aria-description')).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(tipOf(screen.getByRole('radio', { name: L.whenContinue }))).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
-    // IDX-1328: row 1 holds the title and the one filled action (continue now elsewhere); waiting is the quiet row below it. No lead sentences.
+    // IDX-1328: ticket 2032: the way on is rightmost, waiting is quiet at the left of the same row. No lead sentences.
     const now = screen.getByTestId('limit-continue-now');
-    expect(screen.getByTestId('limit-row-main')).toContainElement(now);
-    expect(now.compareDocumentPosition(screen.getByTestId('limit-fallback')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(now.closest('[data-answer-row]')).toContainElement(screen.getByTestId('limit-fallback'));
     expect(screen.getByTestId('limit-banner')).not.toHaveTextContent(/Or wait|Continue now on another/);
     expect(screen.getByTestId('limit-handoff').className).toMatch(/bg-primary/);
     await user.click(screen.getByRole('radio', { name: L.whenContinue }));

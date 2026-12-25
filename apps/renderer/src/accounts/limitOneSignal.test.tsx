@@ -83,11 +83,11 @@ describe('IDX-1328 items 3 and 4: the banner is two rows and says the time witho
     expect(options.map((o) => o.textContent)).toEqual(['Continue by itself', 'Just tell me']);
     expect(options.every((o) => o.getAttribute('aria-checked') === 'false')).toBe(true);
     expect(within(row2).queryByRole('checkbox')).toBeNull();
-    expect(within(row2).getByRole('button', { name: 'Usage settings' })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: 'Usage settings' })).toBeInTheDocument();
     expect(banner).not.toHaveTextContent(/Or wait|Continue now on another|Asia\/|\(.*\/.*\)/);
     // Two rows on screen: the main row and the quiet row are the only visible children of the banner's column.
     const visible = [...screen.getByTestId('limit-row-main').parentElement!.children].filter((c) => !c.classList.contains('sr-only'));
-    expect(visible.map((c) => c.getAttribute('data-testid'))).toEqual(['limit-row-main', 'limit-fallback']);
+    expect(visible.map((c) => c.getAttribute('data-testid'))).toEqual(['limit-row-main', null]);
   });
   it('with no reset time the title says so once (ticket 1340)', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { client: createFakeHost({}), state: chat() });

@@ -179,7 +179,7 @@ describe('the Inbox page (IDX-1163)', () => {
     await arm();
     const [a, b, c] = ['a', 'b', 'c'].map(rowOf);
     await user.click(within(a!).getByTestId('approval-allow'));
-    expect(within(a!).getByTestId('approval-confirm')).toBeInTheDocument();
+    expect(a!.querySelector('[data-state="confirm"]')).not.toBeNull();
     expect(answered).not.toHaveBeenCalled();
     await user.click(within(b!).getByTestId('approval-review'));
     expect(within(b!).queryByTestId('approval-allow')).toBeNull();
@@ -227,7 +227,7 @@ describe('the Inbox page (IDX-1163)', () => {
       expect(row).toHaveAttribute('data-session', 'b');
       expect(row).toHaveAttribute('data-disarmed');
       await user.click(within(row).getByTestId('approval-allow'));
-      expect(within(row).queryByTestId('approval-confirm')).toBeNull();
+      expect(row.querySelector('[data-state="confirm"]')).toBeNull();
       expect(oldAllow.isConnected).toBe(false);
     });
     it('(b) after the window the same click works', async () => {
@@ -237,7 +237,7 @@ describe('the Inbox page (IDX-1163)', () => {
       const row = screen.getByTestId('inbox-row');
       expect(row).not.toHaveAttribute('data-disarmed');
       await user.click(within(row).getByTestId('approval-allow'));
-      expect(within(row).getByTestId('approval-confirm')).toBeInTheDocument();
+      expect(row.querySelector('[data-state="confirm"]')).not.toBeNull();
     });
     it('(c) the answer key is off inside the window and works after it', async () => {
       const { store } = await setup();
@@ -246,10 +246,10 @@ describe('the Inbox page (IDX-1163)', () => {
       leave(store, 'a'); // it now sits under Working, so the walk order changed too
       key('k');
       key('1');
-      expect(screen.queryByTestId('approval-confirm')).toBeNull();
+      expect(document.querySelector('[data-state="confirm"]')).toBeNull();
       await arm();
       key('1');
-      expect(screen.getByTestId('approval-confirm')).toBeInTheDocument();
+      expect(document.querySelector('[data-state="confirm"]')).not.toBeNull();
     });
     it('ticket 1880: a newer request takes the card of the same chat: a click just after answers nothing and nothing typed carries over', async () => {
       const { user, store, answered } = await setup();
@@ -261,7 +261,7 @@ describe('the Inbox page (IDX-1163)', () => {
       expect(within(row).queryByRole('textbox')).toBeNull(); // the reason box belonged to the request that left
       await user.click(within(row).getByTestId('approval-deny'));
       await user.click(within(row).getByTestId('approval-allow'));
-      expect(within(row).queryByTestId('approval-confirm')).toBeNull();
+      expect(row.querySelector('[data-state="confirm"]')).toBeNull();
       expect(answered).not.toHaveBeenCalled();
       await arm();
       await user.click(within(row).getByTestId('approval-deny'));
@@ -675,7 +675,7 @@ describe('the Inbox is the one landing place', () => {
     await user.click(screen.getByTestId('approval-allow'));
     const line = screen.getByTestId('approval-undo-line');
     expect(line).toHaveTextContent('Allowing in 5 s');
-    expect(within(line).getByTestId('approval-undo')).toHaveTextContent('Undo');
+    expect(within(line).getByTestId('approval-undo')).toHaveTextContent('Don’t allow yet');
     expect(within(line).getByTestId('approval-send-now')).toHaveTextContent('Allow now');
     await user.click(within(line).getByTestId('approval-undo'));
     expect(answered).not.toHaveBeenCalled();
@@ -714,13 +714,14 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
 
   it('UX-09: the answered row keeps the height the card had when it was pressed, not the shorter one it shrank to', async () => {
     const heights = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.matches('[data-testid="inbox-row"]') ? (this.querySelector('[data-testid="approval-confirm"]') ? 190 : 120) : 0;
+      return this.matches('[data-testid="inbox-row"]') ? (this.querySelector('[data-state="confirm"]') ? 190 : 120) : 0;
     });
     try {
       const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5), ask('b', 2)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
       await arm();
       const first = rowOf('a');
       await user.click(within(first).getByTestId('approval-allow'));
+      await arm(); // ticket 2032: the second Allow takes no press for a moment
       await user.click(within(first).getByTestId('approval-allow'));
       gone(store, 'a');
       const ghost = await screen.findByTestId('inbox-row-answered');

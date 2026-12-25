@@ -1,6 +1,7 @@
 import { CLI_MARK, LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED, MODEL_SWITCHER, USAGE_STRIP } from '#config';
-import { ArrowRightLeft, ExternalLink } from 'lucide-react';
+import { ArrowRightLeft, ExternalLink, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { SlotItem } from '../chat/slot/Slot';
 import { preload } from '../host/preload';
@@ -16,7 +17,9 @@ import { useAccountMeta } from './meta';
 import { kindInfo } from '../store/profiles';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Notice, Segmented, toast, Tooltip } from '../ui';
+import { Button, IconButton, Segmented, toast, Tooltip } from '../ui';
+import { CardFrame } from '../approval/CardFrame';
+import { useRequestDock } from '../chat/questionDock';
 import { errorMessage } from '../lib/useAsync';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
@@ -67,6 +70,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   const sa = useSessionActions();
   const { models } = useChatModels();
   const [busy, setBusy] = useState(false);
+  const dock = useRequestDock(sessionId);
   if (!reach || !session) return null;
   const accountName = account?.label ?? C.fallbackAccount;
   const key = `${reach.name}:${reach.resetsAt ?? ''}`;
@@ -140,40 +144,43 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   const primary = modelContinue ? modelContinue : canHandOff || roomy ? (
     <Tooltip label={roomy ? `${L.continueTip} ${L.suggestFirst(suggestedLabel(roomy))}` : L.continueTip}><Button size="sm" variant="primary" data-testid="limit-handoff" data-suggest={roomy?.id} onClick={() => openFork(sessionId, roomy?.id ?? null)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
   ) : canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" /> : null;
-  return (
-    <SlotItem rank="blocker" order={4} line={CALM_SCREEN.slot.limit}>
-    <div data-testid="limit-banner" data-limit="rejected" data-level="important" className={cn('mx-auto w-full px-gutter pb-2', width)}>
-      <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss} {...(primary ? { className: '[&>svg]:mt-1.5' } : {})}>
-        <span className="flex min-w-0 flex-col gap-1">
-          <span data-testid="limit-row-main" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span data-testid="limit-title" className="min-w-0 flex-1 basis-48 font-medium text-foreground-strong">{reach.model ? C.modelTitle(reach.model, resets) : LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined, noTime)}</span>
-            {primary ? <span data-testid="limit-continue-now" className="flex shrink-0 items-center gap-2">{primary}</span> : null}
+  // ticket 2032: the same card as a request, on the message box: what happened, then the quiet ways to wait on the left and the one way on at the right.
+  const banner = (
+    <CardFrame tier="note" data-testid="limit-banner" data-limit="rejected" data-level="important" aria-label={CALM_SCREEN.slot.limit}>
+      <div data-testid="limit-row-main" className="flex min-h-control-sm min-w-0 items-center gap-2">
+        <TriangleAlert aria-hidden className="size-icon-status shrink-0 text-attn-text" />
+        <span data-testid="limit-title" className="type-verb min-w-0 flex-1 text-foreground">{reach.model ? C.modelTitle(reach.model, resets) : LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined, noTime)}</span>
+        <IconButton size="sm" variant="quiet" label={C.dismiss} className="-mr-2" onClick={() => setDismissed(key)}><X aria-hidden /></IconButton>
+      </div>
+      {modelContinue ? <p data-testid="limit-model-note" className="type-meta text-muted-foreground">{`${C.modelOnly(reach.model!)} ${C.samePool}`}</p> : null}
+      {/* What happens next, for a screen reader (the title and the tick's own words say it on screen). */}
+      <span data-testid="limit-next" className="sr-only">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
+      <div data-answer-row className="flex min-h-control min-w-0 flex-wrap items-center gap-2">
+        {/* ticket 1328: ONE choice for the reset, nothing picked until the person picks: the host continues the chat once by itself, or
+            only a reminder is shown. Pressing the picked option again clears it. Then another sign-in and the agent's usage page. */}
+        <span data-testid="limit-fallback" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+          <span className="type-meta">{L.whenLabel}</span>
+          <span data-testid="limit-when" data-value={choice ?? ''} className="inline-flex">
+            <Segmented size="xs" tipSide="bottom" label={L.whenLabel} value={choice} onValueChange={pick} options={[
+              { value: 'continue', label: L.whenContinue, disabled: noTime && !armed, hint: noTime && !armed ? L.resumeNoTime : armed ? `${L.waiting(cli, whenText(armed.at, now))}. ${L.waitingHint}` : `${L.waitingHint} ${L.resumeClosed}` },
+              { value: 'tell', label: L.whenTell, disabled: noTime, hint: noTime ? L.resumeNoTime : waiting && reach.resetsAt !== undefined ? `${C.waiting(whenText(reach.resetsAt, now))}. ${C.waitingNote}` : C.waitingNote },
+            ]} />
           </span>
-          {modelContinue ? <span data-testid="limit-model-note" className="type-meta text-muted-foreground">{`${C.modelOnly(reach.model!)} ${C.samePool}`}</span> : null}
-          {/* What happens next, for a screen reader (the title and the tick's own words say it on screen). */}
-          <span data-testid="limit-next" className="sr-only">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
-          {/* Row 2, all quiet. ticket 1328: ONE choice for the reset, nothing picked until the person picks: the host continues the chat once by itself, or
-              only a reminder is shown. Pressing the picked option again clears it. Then another sign-in and the agent's usage page. */}
-          <span data-testid="limit-fallback" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-            <span className="type-meta">{L.whenLabel}</span>
-            <span data-testid="limit-when" data-value={choice ?? ''} className="inline-flex">
-              <Segmented size="xs" tipSide="bottom" label={L.whenLabel} value={choice} onValueChange={pick} options={[
-                { value: 'continue', label: L.whenContinue, disabled: noTime && !armed, hint: noTime && !armed ? L.resumeNoTime : armed ? `${L.waiting(cli, whenText(armed.at, now))}. ${L.waitingHint}` : `${L.waitingHint} ${L.resumeClosed}` },
-                { value: 'tell', label: L.whenTell, disabled: noTime, hint: noTime ? L.resumeNoTime : waiting && reach.resetsAt !== undefined ? `${C.waiting(whenText(reach.resetsAt, now))}. ${C.waitingNote}` : C.waitingNote },
-              ]} />
-            </span>
-            {(canHandOff || roomy) && canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="ghost" /> : null}
-            {caps.usageStyle === 'plan-windows' ? (
-              <Button size="sm" variant="quiet" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
-            ) : null}
-            {stoppedReason ? <span data-testid="limit-resume-stopped" className="type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
-            <span data-testid="limit-resume-closed" className="sr-only">{L.resumeClosed}</span>
-          </span>
+          {stoppedReason ? <span data-testid="limit-resume-stopped" className="type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
+          <span data-testid="limit-resume-closed" className="sr-only">{L.resumeClosed}</span>
         </span>
-      </Notice>
-    </div>
-    </SlotItem>
+        <span className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {caps.usageStyle === 'plan-windows' ? (
+            <Button size="sm" variant="quiet" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
+          ) : null}
+          {(canHandOff || roomy) && canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="ghost" /> : null}
+          {primary ? <span data-testid="limit-continue-now" className="flex items-center gap-2">{primary}</span> : null}
+        </span>
+      </div>
+    </CardFrame>
   );
+  const item = <SlotItem rank="blocker" order={4} line={CALM_SCREEN.slot.limit}>{dock ? banner : <div className={cn('mx-auto w-full px-gutter pb-2', width)}>{banner}</div>}</SlotItem>;
+  return dock ? createPortal(item, dock) : item;
 }
 
 /**

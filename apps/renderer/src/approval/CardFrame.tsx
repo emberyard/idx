@@ -6,33 +6,26 @@ import { guardKeyboard } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { cn } from '../lib/cn';
 import { Button, Card, Tooltip } from '../ui';
+import { railProps } from '../ui/attentionVisual';
 import { type RiskTier } from './riskWord';
 
 /**
- * ticket 1166 (wave 5): the approval card's frame, taken out of `ApprovalCard` so the ship confirms (commit on a protected branch, push, open a
- * pull request, re-run checks, send a fix again) are drawn by the same component: the rail, the head with the risk chip, the headline, the
- * consequence, the body and the answer row with its fixed slots (Deny / Not now on the left, Allow / Review / Hold rightmost).
- * `ApprovalCard` renders its own section through `CardFrame` and its chip through `RiskChipView`; nothing about how it looks or behaves changed.
+ * ticket 1166, 2032: the frame every waiting card shares (a request, a question, a plan, a form) and the ship confirms (commit on a protected
+ * branch, push, open a pull request, re-run checks, send a fix again): the rail, the top line with the risk in words, the title, the body, and
+ * the answer row with its fixed slots (the way back on the left, Allow / Review / Hold rightmost).
  */
 
 /** Icon named by the risk table (low shield, medium triangle, high octagon). */
 const RISK_ICON: Record<(typeof RISK_RULE)[RiskTier]['icon'], LucideIcon> = { shield: Shield, triangle: TriangleAlert, octagon: OctagonAlert };
 
-/** The risk chip: shape (icon) plus word, never colour alone. Colour is the risk table. */
-export function RiskChipView({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
-  const rule = RISK_RULE[tier];
-  const Icon = RISK_ICON[rule.icon];
-  const chip = (
-    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} {...(hint ? { 'aria-description': hint } : {})}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', rule.className)}>
-      <Icon aria-hidden className="size-icon-sm" />{APPROVAL_FLOW.copy.risk[tier]}
-    </span>
-  );
-  return hint ? <Tooltip label={hint}>{chip}</Tooltip> : chip;
-}
+/** What a card is about: a request by its risk, a question, plan or form (`ask`), or a fact that stands in the way (`note`: a plan limit). */
+export type CardTone = RiskTier | 'ask' | 'note';
+/** Every waiting card has the bar of "needs you"; only High risk is red. The word at the top always says which. */
+const RAIL: Record<CardTone, 'needs' | 'high'> = { low: 'needs', medium: 'needs', ask: 'needs', note: 'needs', high: 'high' };
+const EDGE: Record<CardTone, 'attn' | 'danger' | undefined> = { low: undefined, medium: 'attn', ask: 'attn', note: undefined, high: 'danger' };
 
 export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'> {
-  tier: RiskTier;
+  tier: CardTone;
   /** `full` is the card in the chat; `row` the Inbox's. */
   variant?: 'full' | 'row';
   /** The card rises in once (a request that arrived live). */
@@ -42,50 +35,51 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
 }
 
 /**
- * ticket 1259 (design v3): the card is raised (popover fill, hairline) with a risk stripe on its left edge (`request-card`, colour from the risk table),
- * so it cannot be mistaken for a chat message. The risk is said in words at the top (`RiskLabel`). `data-accent` stays for tests and scripts.
+ * ticket 2032: the one card of everything a chat waits on: a request, a question, a plan, a form, a stopped chat. On the message box it is one
+ * surface with it (styles.css `request-card`). `data-stripe` and `data-accent` stay for tests and scripts.
  */
-export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {
+export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, style, children, ...rest }, ref) {
+  const row = variant === 'row';
   return (
-    <Card ref={ref as never} variant="raised" shape="transcript" role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-stripe={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} {...rest}
-      data-reveal-group={variant === 'row' ? undefined : ''} className={cn('group/perm request-card relative pl-5 outline-none focus-ring', enter && 'animate-message-in', className)}>
+    <Card ref={ref as never} variant={row ? 'raised' : 'plain'} padded={row} shape="transcript" role="group" tabIndex={-1} data-variant={variant} {...(tier === 'ask' || tier === 'note' ? {} : { 'data-risk': tier })} data-stripe={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} {...rest}
+      {...railProps(RAIL[tier], style)} data-edge={EDGE[tier]} {...(row ? {} : { 'data-request-card': '', 'data-reveal-group': '' })}
+      className={cn('group/perm relative outline-none focus-ring', row ? 'pl-5' : 'request-card', enter && 'animate-message-in', className)}>
       {children}
     </Card>
   );
 });
 
-/** The risk in words at the top of a full card: the risk icon and "High risk" in the risk ink, on no chip. Never colour alone. */
-export function RiskLabel({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
+/** The risk in words at the top of a card: the risk icon and "High risk" in the risk ink. Never colour alone. */
+export function RiskLabel({ tier, hint, lead, className = 'group-label' }: { tier: RiskTier; hint?: string | undefined; /** Said before it, in the same ink ("Chat stopped"). */ lead?: string | undefined; className?: string }) {
   const rule = RISK_RULE[tier];
   const Icon = RISK_ICON[rule.icon];
   const label = (
     <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} data-risk-label {...(hint ? { 'aria-description': hint } : {})}
-      className={cn('inline-flex items-center gap-1.5 group-label', rule.className)}>
-      <Icon aria-hidden className="size-icon-sm shrink-0" />{APPROVAL_FLOW.copy.risk[tier]}
+      className={cn('inline-flex items-center gap-1.5', className, rule.className)}>
+      <Icon aria-hidden className="size-icon-sm shrink-0" />{lead ? `${lead} · ` : ''}{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
   return hint ? <Tooltip label={hint}>{label}</Tooltip> : label;
 }
 
-/** The small line above a card's title: who asks, then the risk in words ("Claude · High risk"). */
-export function Kicker({ who, tier, hint }: { who?: ReactNode; tier: RiskTier; hint?: string | undefined }) {
+/** The top line of a card: what kind of ask it is on the left, who asks on the right. */
+export function CardKind({ children, who, count }: { children: ReactNode; who?: ReactNode; /** "Question 2 of 4", beside who asks. */ count?: ReactNode }) {
   return (
-    <span data-kicker className="inline-flex min-w-0 items-center gap-1.5 group-label">
-      {who ? <><span className="min-w-0 truncate text-muted-foreground">{who}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
-      <RiskLabel tier={tier} hint={hint} />
-    </span>
+    <div data-kicker className="flex min-h-5 min-w-0 shrink-0 items-center gap-2">
+      {children}
+      <span className="min-w-0 flex-1" />
+      {count}
+      {who ? <span data-card-who className="min-w-0 truncate type-meta text-subtle-foreground">{who}</span> : null}
+    </div>
   );
 }
 
-/** Head of a full card: the small line (who asks · risk), then one plain title (17/24 semibold) that says what is asked. */
-export function FrameHead({ tier, title, hint, aside, who }: { tier: RiskTier; title: ReactNode; hint?: string | undefined; /** Quiet text at the right of the risk line (the chat or the age). */ aside?: ReactNode; who?: ReactNode }) {
+/** Head of a card: its top line, then one plain title that says what runs and where. */
+export function FrameHead({ tier, title, hint, who, lead }: { tier: RiskTier; title: ReactNode; hint?: string | undefined; who?: ReactNode; lead?: string | undefined }) {
   return (
-    <header className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <Kicker who={who} tier={tier} hint={hint} />
-        {aside ? <span className="min-w-0 truncate type-meta text-muted-foreground">{aside}</span> : null}
-      </div>
-      <h3 data-headline className="section-title min-w-0 break-words">{title}</h3>
+    <header className="flex min-w-0 shrink-0 flex-col gap-2">
+      <CardKind who={who}><RiskLabel tier={tier} hint={hint} lead={lead} className="request-kind" /></CardKind>
+      <h3 data-headline className="type-verb min-w-0 break-words text-foreground">{title}</h3>
     </header>
   );
 }

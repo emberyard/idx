@@ -84,7 +84,7 @@ describe('ticket 314: the strip above the composer', () => {
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
     expect(banner.innerHTML).not.toMatch(/border-l-2|bg-attn-surface|border-attn-border/);
     expect(banner.className).not.toMatch(/error|destructive|red/);
-    expect(banner.querySelector('[role="status"]')).not.toBeNull();
+    expect(banner.querySelector('[role="alert"]')).toBeNull();
   });
   it('clears itself once the reset time passes', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', Date.now() + 60_000)]) });

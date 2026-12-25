@@ -1628,10 +1628,6 @@ export const SENDING = {
     editFailed: 'Could not put the message back in the box, so it was queued again.',
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
-  /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
-  waitingPlaceholder: 'Add a note for after you answer',
-  /** IDX-1407: a question waits in a chat whose CLI can skip it: Enter Enter skips the question and sends. */
-  waitingQuestionPlaceholder: 'Answer above, or type here to skip the question',
 } as const;
 
 /**
@@ -3092,6 +3088,8 @@ export const PERMISSION_ANSWER = {
     { id: 'manual', label: 'Approve and switch to Ask first', mode: 'ask' },
     { id: 'keep', label: WORDS.plan.keep, mode: null },
   ],
+  /** ticket 2032: on the card a choice is the mode alone, after "Approve with"; the whole label above is its name and hover. */
+  planShort: { auto: 'Auto', 'auto-edits': 'Allow edits', manual: 'Ask first' },
   /** Number keys for the plan choices (up to four when auto mode is offered), in order. */
   planKeys: ['1', '2', '3', '4'],
   /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
@@ -3113,9 +3111,8 @@ export const STOPPED_ASK = {
   copy: {
     title: 'Chat stopped',
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
-    noteShort: 'Your answer is kept.',
-    /** The kit disclosure under the one status line (never a raw details triangle). */
-    resumeHelp: 'What happens next',
+    /** ticket 2032: the one line on the card; `note` is its hover text. */
+    choose: `Choose and ${PRODUCT_NAME} resumes the chat, then sends your answer.`,
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
     /** Real-app sweep D35: a stopped chat's card says what each button really does: the chat starts again, then the answer is sent. */

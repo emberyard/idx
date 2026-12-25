@@ -291,7 +291,7 @@ export const APPROVAL_FLOW = {
     notNow: PHONE_V2.copy.confirmCancel,
     /** A quiet way out of a decision sheet that sends nothing, for a person who cannot reach the scrim (VoiceOver, keyboard). */
     decideLater: 'Decide later',
-    undo: PHONE_V2.copy.undo,
+    undo: WORDS.request.takeBack,
     sendNow: PHONE_V2.copy.runNow,
     allowing: (s: number): string => `Allowing in ${s} s`,
     /** Undo was pressed after the answer had already gone: nothing can be taken back, so it says so. */
@@ -307,7 +307,6 @@ export const APPROVAL_FLOW = {
     skip: WORDS.question.dontAnswer,
     skipWhy: (agent: string): string => `Tell ${agent} what to do instead`,
     highNote: 'High risk always asks. It never offers "always allow".',
-    composerNote: 'Your message is sent after you answer',
     next: PHONE_NATIVE.next.title,
     nextLine: (title: string): string => `Next: ${title}`,
     /** ticket 1889: after the last waiting request elsewhere is answered: the way back to the chat the person left to answer it. */
@@ -382,10 +381,9 @@ export const QUESTION_STEPS = {
     enterSubmit: 'send',
     skippedAnswer: 'No answer',
     editLabel: (n: number): string => `Edit question ${n}`,
-    /** ticket 1813: the docked card's header ("Claude asks"; the name is the chat's own CLI) and the keys, said in the hover text of Next / Submit (ticket 1899). */
-    asks: (name: string): string => `${name} asks`,
-    hintKeys: '↑↓ choose · ↵ answer · Esc skip',
-    hintKeysMulti: '↑↓ move · Space tick · ↵ answer · Esc skip',
+    /** The keys, said in the hover text of Next / Send (ticket 1899). */
+    hintKeys: '↑↓ choose · ↵ answer',
+    hintKeysMulti: '↑↓ move · Space tick · ↵ answer',
     hintType: 'or type below',
     dockLabel: 'Question',
   },

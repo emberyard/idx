@@ -31,9 +31,9 @@ export const WALKS = {
 
   async question(app) {
     await app.open(QUESTIONS[0]);
-    await app.see('the question', '[data-docked-question] [data-option]');
+    await app.see('the question', '[data-question-card] [data-option]');
     await sleep(ARMED_MS);
-    await app.click('[data-docked-question] [data-option]', 'unit PDFs');
+    await app.click('[data-question-card] [data-option]', 'unit PDFs');
     await app.click('[data-testid=question-submit]');
     await app.inChat('question: allow');
     await answered(app, QUESTIONS[0]);

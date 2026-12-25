@@ -571,13 +571,56 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   flex-shrink: 0;
 }
 /* The transcript card keeps its hairline in both themes. */
-/* ticket 1259: an approval, question or form card. A raised card whose left edge carries a straight risk stripe (a pseudo-element that stops where
-   the corners begin). `data-stripe` picks the ink from RISK_STRIPE (tokens/statusColour.ts); the word at the top always says the same thing. */
+/* ticket 2032: the ONE card of what a chat waits on (a request, a question, a plan, a form, a stopped chat). Its bar is `data-rail`, its edge says how
+   much it asks (none on Low risk); the word at the top always says the same thing. */
 @utility request-card {
-  --stripe: var(--idx-muted-foreground);
-  position: relative;
-  /* A straight bar: it stops where the corners start, so it never bends with the card's radius. */
-  &::before { content: ''; position: absolute; top: var(--idx-radius-xl); bottom: var(--idx-radius-xl); left: 0; width: var(--idx-size-risk-stripe); border-radius: 0 var(--idx-size-risk-stripe) var(--idx-size-risk-stripe) 0; background-color: var(--stripe); pointer-events: none; }
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--idx-size-spacing) * 2);
+  min-height: 0;
+  padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 4) calc(var(--idx-size-spacing) * 3);
+}
+[data-edge='attn'] { --edge: var(--idx-attn-border); border-color: var(--edge); }
+[data-edge='danger'] { --edge: var(--idx-danger); border-color: var(--edge); }
+/* What kind of ask it is, in words: caption size, semibold. */
+@utility request-kind {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* On the message box the card and the box are one surface: the card has no bottom edge, the box no top corners, and one bar runs down both. */
+[data-request-dock] [data-request-card] { border-bottom-width: 0; border-radius: var(--idx-radius-xl) var(--idx-radius-xl) 0 0; }
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card]) + form .composer-surface {
+  --rail: var(--idx-attn);
+  --edge: var(--idx-separator);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card][data-edge='attn']) + form .composer-surface { --edge: var(--idx-attn-border); }
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card][data-edge='danger']) + form .composer-surface { --edge: var(--idx-danger); --rail: var(--idx-danger); }
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card]) + form:not([data-mode='shell']) .composer-surface {
+  outline: 0;
+  box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail), inset 0 var(--idx-size-hairline) 0 var(--idx-separator), inset 0 0 0 var(--idx-size-hairline) var(--edge);
+}
+/* The answers of a card: one button shape on every step (28 high, 13 px label, 12 px sides), its key number in a hairline box of the label's own ink. */
+[data-request-card] [data-answer-row] [data-kit='button'] { padding-inline: calc(var(--idx-size-spacing) * 3); font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
+[data-request-card] :is([data-answer-row] [data-key-hint], [data-option-number]) kbd {
+  height: calc(var(--idx-size-spacing) * 4.5);
+  min-width: calc(var(--idx-size-spacing) * 4.5);
+  border: var(--idx-size-hairline) solid currentColor;
+  background: transparent;
+  color: inherit;
+}
+[data-request-card] [data-option-number] kbd { border-color: var(--idx-border); color: var(--idx-subtle-foreground); font-size: var(--idx-text-caption); line-height: var(--idx-leading-caption); }
+[data-request-card] [data-option-number][data-on] kbd { border-color: var(--idx-primary); background: var(--idx-primary); color: var(--idx-primary-foreground); }
+/* The second step just opened: its button says by its look that it takes no press yet. */
+[data-request-card] [data-arming] { opacity: 0.75; }
+@utility question-options {
+  display: grid;
+  grid-template-columns: auto fit-content(50%) minmax(0, 1fr);
+  column-gap: calc(var(--idx-size-spacing) * 2);
+  row-gap: var(--idx-size-spacing);
 }
 /* ticket 1259: a Needs-you row in the sidebar carries the same stripe as its card, so the row and the card read as one thing. */
 :where([data-needs-row][data-stripe]) { --stripe: var(--idx-muted-foreground); position: relative; }
@@ -598,8 +641,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 /* ticket 1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
-[data-permission-card]:not([data-docked-question]) kbd:not([data-key-hint] kbd) { opacity: 0 !important; }
-[data-permission-card]:not([data-docked-question]):focus-within kbd:not([data-key-hint] kbd) { opacity: 1 !important; }
+[data-permission-card] kbd:not([data-key-hint] kbd, [data-option-number] kbd) { opacity: 0 !important; }
+[data-permission-card]:focus-within kbd:not([data-key-hint] kbd) { opacity: 1 !important; }
 /* ticket 2018: an answer button's key number shows only while the key answers this card; otherwise it takes no room, so the label is centred. */
 [data-permission-card] [data-key-hint] { display: none; }
 [data-permission-card][data-keys-live] [data-key-hint] { display: contents; }
@@ -1151,9 +1194,6 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
   pointer-events: none;
 }
 [data-tree-guide][data-guide-active]::before { background-color: var(--idx-border); }
-
-/* ticket 1813: a question card docked on the message box is drawn inside the box's own surface (one joined surface); a hairline separates it from the text area. */
-[data-docked-question] { border-bottom: var(--idx-size-hairline) solid var(--idx-separator); }
 
 /* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
 [data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */

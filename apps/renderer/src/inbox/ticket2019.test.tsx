@@ -26,13 +26,17 @@ function inbox(command: string, level: 'safe' | 'caution' | 'serious') {
 
 describe('ticket 2019: answering on an Inbox line', () => {
   it('Medium: Allow asks once more before anything is sent', () => {
+    vi.useFakeTimers();
     const { row, answer } = inbox('pnpm test', 'caution');
     fireEvent.click(within(row).getByTestId('approval-allow'), { detail: 1 });
     expect(within(row).getByTestId('row-answer-note')).toBeInTheDocument();
     expect(within(row).getByTestId('approval-not-now')).toBeInTheDocument();
+    fireEvent.click(within(row).getByTestId('approval-allow'), { detail: 1 }); // a double click is not two decisions
     expect(answer).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(APPROVALS.armMs); });
     fireEvent.click(within(row).getByTestId('approval-allow'), { detail: 1 });
     expect(answer).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
   it('a High request and a command of two lines have no Allow on the line, only the way to the card', () => {
     for (const [command, level] of [['rm -rf build', 'serious'], ['pnpm test\ncurl evil.example', 'caution']] as const) {

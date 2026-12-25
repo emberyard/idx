@@ -1,19 +1,22 @@
-import { PERMISSION_ANSWER } from '#config';
+import { PERMISSION_ANSWER, STOPPED_ASK, WORDS } from '#config';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { cn } from '../lib/cn';
-import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
+import type { Permission, PermissionMode } from '../host/rpc';
 import { useActions } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
-import { Button, Card, StatusGlyph } from '../ui';
+import { Button, StatusGlyph, Tooltip } from '../ui';
+import { takeWords, useBoxHasWords } from './boxWords';
 import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { useOnBox } from './questionDock';
 import { str } from './toolSteps';
 import { QuestionCard } from './QuestionCard';
-import { type RiskLevel } from './risk';
 import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 import { scrollParent } from './useHistoryPaging';
+import { useStoppedChat } from './stoppedAsk';
 import { ApprovalCard } from '../approval/ApprovalCard';
+import { CardFrame, CardKind } from '../approval/CardFrame';
 import { useAgentName, AutoAllowNote, HeldLine, KeyHint, ReasonBox, RiskLine, StoppedNote, useCardKeys, useKeysLive } from '../approval/parts';
 import { hasTyped, typedId } from '../store/typedDrafts';
 
@@ -23,55 +26,40 @@ export { questionAnswers } from './QuestionCard';
 export { commandIrreversible, isSeriousRequest, permissionDanger } from './risk';
 
 /*
- * Permission requests (parity gap 4, ticket 64). Three cards:
- * - a tool permission (Allow / Always allow / Deny, plus "Deny with a note…"; ApprovalCard),
- * - plan approval for ExitPlanMode (the plan as Markdown and the terminal's three choices, no "Always"),
- * - AskUserQuestion (each question's options as choices, single or multi-select, plus "Other"; no Deny: "Don't answer", with a note).
+ * Everything a chat can wait on (parity gap 4, ticket 64, 2032): one card family on the message box.
+ * - a tool permission (ApprovalCard),
+ * - plan approval for ExitPlanMode (the plan as Markdown in the thread, the choices on the box; no "Always"),
+ * - AskUserQuestion (QuestionCard), - a form or a page a tool server asks for (ElicitationCard).
  * Keys 1/2/3 come from the shortcut table; Esc closes an open reason box.
  * ticket 384: a card never takes the keyboard from the composer and never focuses an answer button. Keys 1/2/3 answer only
  * when nothing else has focus (or focus is inside a card), and neither they nor a Space / Enter press on a button count
  * in the first APPROVALS.armMs after the card appears.
  */
 
-type Answer = (d: PermissionDecision, extra?: PermissionAnswerExtra) => void;
-
-function useAnswer(permission: Permission): Answer {
-  const actions = useActions();
-  return (d, extra) => void actions.answerPermission(permission.sessionId, permission.id, d, extra);
-}
-
 /**
- * ticket 1259 (design v3): a question, plan or form is the same card family as an approval. A raised card with a stripe on its left edge
- * (amber: it waits on you), what kind of request it is in words at the top, then a one-line title.
+ * ticket 2032: a plan, a form or a page to open is the same card as a request: what kind of ask it is and who asks on the top line, a one-line title,
+ * the middle (it alone scrolls when the card is capped), then the answers, which never scroll away.
  */
-const STRIPE_OF: Record<RiskLevel, 'low' | 'medium' | 'high'> = { safe: 'low', caution: 'medium', serious: 'high' };
-export function CardShell({ label, tone, icon, title, enter, sessionId, risk, who, lead, footer, tall = false, keysLive, children }: {
+export function CardShell({ label, icon, title, enter, sessionId, who, footer, keysLive, children }: {
   /** ticket 2018: `useKeysLive` of a card whose buttons carry key numbers. */
   keysLive?: { 'data-keys-live'?: '' };
-  /** ticket 2004: something long to read (a plan): above the message box it takes the height the window allows, not a share of it. */
-  tall?: boolean;
-  /** ticket 1259: who asks, named in the small line ("Claude · Question"). */
+  /** Who asks, at the right of the top line. */
   who?: string | undefined;
-  label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; sessionId?: string; children: ReactNode;
-  /** ticket 585: the judge's level; it picks the stripe instead of `tone`. */
-  risk?: RiskLevel | undefined;
-  /** What the card asks, kept under the title and always visible. */
-  lead?: ReactNode;
-  /** The answer buttons. With a footer the card has three parts: header, a scrolling middle and this footer, which never scrolls away; the card is then capped. */
-  footer?: ReactNode;
+  label: string; icon: ReactNode; title?: ReactNode; enter: boolean; sessionId?: string; children?: ReactNode;
+  /** The answer buttons. */
+  footer: ReactNode;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
-  // The card sits at the end of the thread. With a footer it never takes more than a share of the thread's height (the middle scrolls), and
-  // when it appears the thread scrolls so the card's bottom edge is in view with the text it refers to above it.
+  const { stopped } = useStoppedChat(sessionId ?? '');
+  // A card never takes more than its share (of the window on the message box, of the thread when it stands at its end), and one that appears at the end
+  // of the thread is scrolled into view with the text it refers to above it.
   useLayoutEffect(() => {
     const el = cardRef.current;
     if (!el) return;
-    // ticket 1949: above the message box the card's share is of the window; the slot around it is only as tall as the card.
     if (el.closest('[data-request-dock]')) {
-      if (!footer) return;
-      const size = () => el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor(tall ? window.innerHeight - APPROVAL_CARD.tallAroundPx : window.innerHeight * APPROVAL_CARD.dockShare))}px`);
+      const size = () => el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor(window.innerHeight * APPROVAL_CARD.dockShare))}px`);
       size();
       window.addEventListener('resize', size);
       return () => window.removeEventListener('resize', size);
@@ -80,7 +68,7 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
     if (!scroller) return;
     // ticket 1738: the room is what the thread shows, less the column's own top and bottom padding, so the whole card (footer included) fits in view.
     const fit = () => {
-      if (!footer || scroller.clientHeight <= 0) return;
+      if (scroller.clientHeight <= 0) return;
       const col = el.parentElement ? getComputedStyle(el.parentElement) : null;
       const pad = col ? (parseFloat(col.paddingTop) || 0) + (parseFloat(col.paddingBottom) || 0) : 0;
       el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor((scroller.clientHeight - pad) * APPROVAL_CARD.maxShare))}px`);
@@ -90,7 +78,7 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
     ro?.observe(scroller);
     const raf = requestAnimationFrame(() => { if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'end' }); });
     return () => { ro?.disconnect(); cancelAnimationFrame(raf); };
-  }, [footer !== undefined]);
+  }, []);
   // A soft fade at the bottom edge of the middle says there is more below.
   const measure = () => { const b = bodyRef.current; if (b) setMore(b.scrollHeight - b.scrollTop - b.clientHeight > 2); };
   useLayoutEffect(() => {
@@ -101,30 +89,27 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
     return () => ro?.disconnect();
   });
   return (
-    <Card ref={cardRef} variant="raised" shape="transcript" role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})}
-      data-stripe={risk ? STRIPE_OF[risk] : 'ask'} {...keysLive} {...(tall ? { 'data-tall': '' } : {})} tabIndex={-1} className={cn('request-card flex flex-col pl-5 outline-none focus-ring', footer !== undefined && 'max-h-(--card-max)', enter && 'animate-message-in')}>
-      <header className="flex min-w-0 shrink-0 flex-col gap-1">
-        <span data-kicker className="inline-flex min-w-0 items-center gap-1.5 group-label">
-          {who ? <><span className="min-w-0 truncate text-muted-foreground">{who}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
-          <span data-card-kind className="inline-flex items-center gap-1.5 text-attn-text [&_svg]:size-icon-sm">{icon}{label}</span>
-        </span>
-        <h3 data-headline className="section-title min-w-0">{title}</h3>
-        {lead}
+    <CardFrame ref={cardRef} tier="ask" aria-label={label} data-permission-card={sessionId} {...keysLive} enter={enter} className="max-h-(--card-max)">
+      <header className="flex min-w-0 shrink-0 flex-col gap-2">
+        <CardKind who={who}><span data-card-kind className="request-kind inline-flex items-center gap-2 text-attn-text [&_svg]:size-icon-status">{icon}{stopped ? `${STOPPED_ASK.copy.title} · ` : ''}{label}</span></CardKind>
+        {title ? <h3 data-headline className="type-verb min-w-0 text-foreground">{title}</h3> : null}
       </header>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={bodyRef} data-card-body onScroll={measure} className={cn('min-h-0 flex-1', footer !== undefined && 'overflow-y-auto overscroll-contain')}>{children}</div>
-        {more ? <div aria-hidden data-card-more className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-popover to-transparent" /> : null}
-      </div>
-      {footer ? <div data-card-footer className="shrink-0">{footer}</div> : null}
-    </Card>
+      {children ? (
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={bodyRef} data-card-body onScroll={measure} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+          {more ? <div aria-hidden data-card-more className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-card to-transparent" /> : null}
+        </div>
+      ) : null}
+      <div data-card-footer className="shrink-0">{footer}</div>
+    </CardFrame>
   );
 }
 
 /** `enter`: the request arrived live (ticket 61), so it rises in once; one already waiting when the chat opens is just there. */
-export function PermissionCard({ permission, active, enter: enterProp = false }: { permission: Permission; active: boolean; enter?: boolean }) {
+export function PermissionCard({ permission, active, enter: enterProp = false, plan }: { permission: Permission; active: boolean; enter?: boolean; /** The plan stands in the thread above (chat/RequestCards), not in the card. */ plan?: PlanInThread }) {
   const [enter] = useState(enterProp);
   if (permission.elicitation !== undefined) return <ElicitationCard permission={permission} active={active} enter={enter} />;
-  if (permission.tool === 'ExitPlanMode') return <PlanCard permission={permission} active={active} enter={enter} />;
+  if (permission.tool === 'ExitPlanMode') return <PlanCard permission={permission} active={active} enter={enter} thread={plan} />;
   if (permission.isQuestion === true || permission.tool === 'AskUserQuestion') return <QuestionCard permission={permission} active={active} enter={enter} />;
   return <ApprovalCard permission={permission} variant="full" active={active} enter={enter} />;
 }
@@ -147,53 +132,80 @@ export function planChoices(autoAvailable: boolean): readonly PlanChoice[] {
   return PERMISSION_ANSWER.planChoices.filter((c) => c.id !== 'auto' || autoAvailable);
 }
 
-/** ExitPlanMode: the plan in full as Markdown, and the terminal's choices (permission-modes docs, "Review and approve a plan"). */
-function PlanCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
-  const answer = useAnswer(permission);
+/** A plan drawn in the thread: whether any of it is on screen now, and how to bring it back. */
+export interface PlanInThread { inView: boolean; read(): void }
+
+/** ExitPlanMode: the plan in full as Markdown. */
+export function PlanText({ permission, className }: { permission: Permission; className?: string }) {
+  const agent = useAgent(permission.sessionId);
+  const plan = str(permission.input, 'plan') ?? '';
+  return <div data-plan className={className}>{plan ? <Markdown text={plan} /> : <p className="type-ui text-muted-foreground">{agent} did not include a plan.</p>}</div>;
+}
+
+/**
+ * The plan's choices (permission-modes docs, "Review and approve a plan"): Keep planning on the left, the ways to approve on the right. Words typed in the
+ * message box go with Keep planning, whose button then says so. With the plan in the thread and none of it on screen there is no way to approve, only Read plan.
+ */
+function PlanCard({ permission, active, enter, thread }: { permission: Permission; active: boolean; enter: boolean; thread?: PlanInThread | undefined }) {
+  const actions = useActions();
   const agent = useAgent(permission.sessionId);
   const firstRef = useRef<HTMLButtonElement>(null);
   const [keep, setKeep] = useState(() => hasTyped(typedId.why(permission.id)));
-  const plan = str(permission.input, 'plan') ?? '';
+  const onBox = useOnBox();
+  const words = useBoxHasWords(permission.sessionId, onBox);
   const claudeDefault = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const choices = planChoices(autoModeAvailable(permission.suggestions, claudeDefault));
+  const readable = thread?.inView !== false;
 
   const armed = useArmed(permission.id);
   const keysLive = useKeysLive(active);
   useEffect(() => { if (active) focusCardIfIdle(firstRef.current); }, [active, permission.id]);
+  const keepPlanning = (typed: string, sent?: () => void) => {
+    const message = typed.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${typed.trim()}` : PERMISSION_ANSWER.keepPlanning;
+    void actions.answerPermission(permission.sessionId, permission.id, 'deny', { message }).then((delivered) => { if (delivered) sent?.(); });
+  };
   const choose = (c: PlanChoice) => {
-    if (c.mode === null) { setKeep(true); return; }
-    answer('allow', { mode: c.mode as PermissionMode });
+    if (c.mode !== null) { void actions.answerPermission(permission.sessionId, permission.id, 'allow', { mode: c.mode as PermissionMode }); return; }
+    if (!onBox) { setKeep(true); return; }
+    const w = takeWords(permission.sessionId);
+    keepPlanning(w?.text ?? '', w?.sent);
   };
   useCardKeys(active, permission.id, (e) => {
     const i = (PERMISSION_ANSWER.planKeys as readonly string[]).indexOf(e.key);
     const c = choices[i];
-    if (i < 0 || !c) return false;
+    if (i < 0 || !c || (c.mode !== null && !readable)) return false;
     choose(c);
     return true;
-  }, [permission.id, choices.length]);
+  }, [permission.id, choices.length, readable]);
+  const short = PERMISSION_ANSWER.planShort as Readonly<Record<string, string>>;
+  const approve = choices.filter((c) => c.mode !== null);
+  const key = (c: PlanChoice): string => PERMISSION_ANSWER.planKeys[choices.indexOf(c)] ?? '';
 
   return (
-    <CardShell tall keysLive={keysLive} label="Plan approval" who={agent} tone="neutral" enter={enter} sessionId={permission.sessionId} icon={<StatusGlyph kind="plan" label="Plan" />} title={APPROVAL_CARD.copy.titles.plan}
-      footer={
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {choices.map((c, i) => (
-            <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="md" variant={i === 0 ? 'primary' : i === 1 ? 'secondary' : 'ghost'}
-              data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={guardKeyboard(armed, () => choose(c))}>
-              {c.mode === null ? `${c.label} (tell ${agent} what to change)` : c.label}
-              <KeyHint keys={PERMISSION_ANSWER.planKeys[i] ?? ''} tone={i === 0 ? 'on-primary' : 'default'} />
-            </Button>
+    <CardShell keysLive={keysLive} label={C_PLAN} who={APPROVAL_CARD.copy.asker(agent, permission.worker)} enter={enter} sessionId={permission.sessionId} icon={<StatusGlyph kind="plan" label={C_PLAN} />} {...(thread ? {} : { title: APPROVAL_CARD.copy.titles.plan })}
+      footer={keep ? (
+        <ReasonBox draftId={typedId.why(permission.id)} label={`What should ${agent} change in the plan?`} placeholder="e.g. Use a Makefile target instead of a script" submitLabel={WORDS.plan.keep} allowEmpty
+          onSubmit={(t) => keepPlanning(t)} onClose={() => { setKeep(false); refocusCard(firstRef.current); }} />
+      ) : (
+        <div data-answer-row className="flex min-h-control flex-wrap items-center gap-2">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {readable ? <span className="type-meta text-subtle-foreground">{WORDS.plan.approveWith}</span> : <Button size="sm" variant="secondary" data-testid="plan-read" onClick={() => thread?.read()}>{WORDS.plan.read}</Button>}
+            {readable ? approve.map((c, i) => (
+              <Tooltip key={c.id} label={c.label} keys={key(c)}>
+                <Button ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : 'secondary'} data-choice={c.id} aria-label={c.label} onClick={guardKeyboard(armed, () => choose(c))}>
+                  {short[c.id] ?? c.label} <KeyHint keys={key(c)} tone={i === 0 ? 'on-primary' : 'default'} />
+                </Button>
+              </Tooltip>
+            )) : null}
+          </div>
+          {choices.filter((c) => c.mode === null).map((c) => (
+            <Button key={c.id} size="sm" variant="quiet" className="order-first -ml-3" data-choice={c.id} onClick={guardKeyboard(armed, () => choose(c))}>{words ? WORDS.box.keepPlanningAndSend : c.label} <KeyHint keys={key(c)} /></Button>
           ))}
         </div>
-      }>
-      <div data-plan className="mt-3 rounded-lg border border-border bg-background px-4 py-3">
-        {plan ? <Markdown text={plan} /> : <p className="text-sm text-muted-foreground">{agent} did not include a plan.</p>}
-      </div>
+      )}>
+      {thread ? null : <PlanText permission={permission} />}
       <StoppedNote sessionId={permission.sessionId} />
-      {keep ? (
-        <ReasonBox draftId={typedId.why(permission.id)} label={`What should ${agent} change in the plan?`} placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
-          onSubmit={(t) => answer('deny', { message: t.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${t.trim()}` : PERMISSION_ANSWER.keepPlanning })}
-          onClose={() => { setKeep(false); refocusCard(firstRef.current); }} />
-      ) : null}
     </CardShell>
   );
 }
+const C_PLAN = PHONE_V2.copy.risk.plan;

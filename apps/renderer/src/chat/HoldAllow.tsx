@@ -14,7 +14,7 @@ import { Button } from '../ui';
  * once the card is armed: the person already pressed Review and moved focus here on purpose, and holding a key is not possible
  * for everyone (same reasoning as VoiceOver's plain tap in the iPhone app).
  */
-export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; armed: () => boolean; disabled?: boolean; className?: string }>(function HoldAllow({ onDone, armed, disabled, className }, ref) {
+export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; armed: () => boolean; disabled?: boolean; className?: string; size?: 'md' | 'sm' }>(function HoldAllow({ onDone, armed, disabled, className, size = 'md' }, ref) {
   const [holding, setHolding] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const stop = () => { window.clearTimeout(timer.current); timer.current = undefined; setHolding(false); };
@@ -27,7 +27,7 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
   const keyboard = guardKeyboard(armed, onDone);
   return (
     <Tooltip label={SERIOUS_APPROVAL.copy.holdHint}>
-      <Button ref={ref} variant="primary" size="md" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
+      <Button ref={ref} variant="primary" size={size} data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
         onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
         onClick={(e) => { if (e.detail === 0) keyboard(e); }}
         className={cn('relative overflow-hidden', className)}>

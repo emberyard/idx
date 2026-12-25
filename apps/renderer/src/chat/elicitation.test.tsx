@@ -91,7 +91,7 @@ describe('ticket 234: the elicitation card', () => {
     const card = screen.getByRole('group', { name: 'Request for input' });
     // ticket 1259: the plain title, with the server named (as sent) in the small line above it.
     expect(card.querySelector('[data-headline]')).toHaveTextContent('Fill in a form');
-    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^github/);
+    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/github$/);
     expect(card).not.toHaveTextContent('tool server');
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-variant', 'primary');
