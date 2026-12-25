@@ -1,3 +1,4 @@
+import { plainError } from '../lib/plainError';
 import { useEffect, useState } from 'react';
 import { Server } from 'lucide-react';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
@@ -64,7 +65,7 @@ export function HostsDialog() {
       setOpen(false);
     } catch (err) {
       stickTo(currentId);
-      setError(err instanceof Error ? err.message : copy.healthDown);
+      setError(plainError(err, copy.healthDown));
     } finally {
       setBusy(false);
     }
@@ -88,7 +89,7 @@ export function HostsDialog() {
                 </span>
                 <span className="flex shrink-0 gap-1">
                   {currentId === row.id ? null : <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void useHost(row.id)}>{copy.use}</Button>}
-                  <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void preload().hosts?.remove(row.id).then(refresh).catch((err: unknown) => setError(err instanceof Error ? err.message : copy.healthDown))}>{copy.remove}</Button>
+                  <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void preload().hosts?.remove(row.id).then(refresh).catch((err: unknown) => setError(plainError(err, copy.healthDown)))}>{copy.remove}</Button>
                 </span>
               </div>
             ))}
@@ -126,7 +127,7 @@ function AddressForm({ busy, onBusy, onError, onDone }: { busy: boolean; onBusy:
       setToken('');
       onDone();
     } catch (err) {
-      onError(err instanceof Error ? err.message : copy.healthDown);
+      onError(plainError(err, copy.healthDown));
     } finally {
       onBusy(false);
     }
@@ -161,7 +162,7 @@ function SshForm({ busy, onBusy, onError, onDone }: { busy: boolean; onBusy: (v:
       });
       onDone();
     } catch (err) {
-      onError(err instanceof Error ? err.message : copy.sshFail);
+      onError(plainError(err, copy.sshFail));
     } finally {
       onBusy(false);
     }

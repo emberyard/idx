@@ -1,10 +1,10 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { limitTone, limitWords } from './LimitBar';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { HAIRLINE, HIT, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { HAIRLINE, HIT, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, IconTile, T, type IconName } from './base';
 import { HeldMenu, heldOnly, menuAccess, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
@@ -24,22 +24,9 @@ export const ROW_SIZES = { md: 56, lg: 64 } as const;
 /** The status column before a chat title (a spinner, a dot). */
 const LEAD = SPACE.lg;
 
-/** One breath of the working rail, in and out (ms). */
-const BREATH_MS = 2400;
-/** The 3 pt state rail at a row's left edge: amber needs you, red failed, steel working (breathing; held still under Reduce Motion). Colour is never the only cue: the glyph and the word say it too. */
-function StateRail({ color, breathe }: { color: string; breathe: boolean }) {
-  const reduce = useReduceMotion();
-  const o = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (!breathe || reduce) { o.setValue(1); return undefined; }
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(o, { toValue: 0.35, duration: BREATH_MS / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      Animated.timing(o, { toValue: 1, duration: BREATH_MS / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => { loop.stop(); };
-  }, [breathe, reduce, o]);
-  return <Animated.View style={[st.rail, { backgroundColor: color, opacity: o }]} testID="state-rail" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+/** The 3 pt state rail at a row's left edge: amber needs you, red failed, steel working. It holds still: the glyph and the word say the state too. */
+function StateRail({ color }: { color: string }) {
+  return <View style={[st.rail, { backgroundColor: color }]} testID="state-rail" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 }
 
 /** The agent's name for a chat kind (a plain terminal chat is the terminal). */
@@ -259,7 +246,7 @@ function PlainRow({ title = '', eyebrow, age, detail, detailTone, detailLines = 
   const body = (
     <>
       {/* IDX-1113 look pass: list rows (chats) have no divider lines and no side rail: the state is the dot, the ring or the words. Grouped cards keep their inner hairlines. */}
-      {railColor && variant !== 'list' ? <StateRail color={railColor} breathe={detailTone === 'running'} /> : null}
+      {railColor && variant !== 'list' ? <StateRail color={railColor} /> : null}
       {!first && variant !== 'list' ? <View style={[st.line, { backgroundColor: c.hairline }, marked ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
       {icon ? <IconTile name={icon} color={c.foreground} fill={c.fill} /> : null}
       <View style={st.main}>

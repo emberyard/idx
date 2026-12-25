@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { APPROVALS } from '#config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -178,7 +179,7 @@ export function useTierFlow(tier: RiskTier, run: () => Promise<unknown>, onError
     setError(null);
     run().then(
       () => { if (alive.current) go('done'); },
-      (e: unknown) => { if (alive.current) { setError(onError ? onError(e) : e instanceof Error ? e.message : String(e)); go('failed'); } },
+      (e: unknown) => { if (alive.current) { setError(onError ? onError(e) : errorMessage(e)); go('failed'); } },
     );
   };
   return {

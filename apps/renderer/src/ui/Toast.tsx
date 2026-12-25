@@ -10,7 +10,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
-import { looksRaw, plainText } from '../lib/plainError';
+import { needsPlainWords, plainError, plainText } from '../lib/plainError';
+import { copyText } from '../lib/clipboard';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
@@ -86,7 +88,12 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
   },
   push(input) {
     // ticket 1350: a toast never shows raw error text (a stack, an error code, JSON, a path inside the app): its title says what failed, the body the next step.
-    const t = input.description !== undefined && looksRaw(input.description) ? { ...input, description: plainText(input.description) } : input;
+    // ticket 2017: a failure of a known kind gets its own sentence. The body only: a title can hold a chat's own name. What was said stays in the console.
+    const said = input.description;
+    const reword = said !== undefined && needsPlainWords(said);
+    if (reword) console.warn('shown in plain words:', said);
+    // The program's own words are never lost: a reworded toast with a button to spare offers to copy them.
+    const t = reword ? { ...input, description: plainText(said), secondaryAction: input.secondaryAction ?? { label: START_FAILURE.copy.copyDetails, onClick: () => void copyText(said, 'Details') } } : input;
     const id = uid('toast');
     const place = t.placement ?? 'top';
     const dropped = new Set<string>();
@@ -145,6 +152,15 @@ export const dismissSessionToasts = (sessionId: string): void => {
   for (const i of items) if (i.sessionId === sessionId) dismiss(i.id);
 };
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
+
+/** ticket 2017: a failed action: the title names what failed, the body says why in plain words, and reworded program text can be copied. */
+export function failToast(title: string, e: unknown, rest?: Pick<ToastInput, 'sessionId'>): void {
+  const raw = e instanceof Error ? e.message : String(e ?? '');
+  const said = plainError(e);
+  const reworded = raw.trim() !== '' && said !== raw;
+  if (reworded) console.warn('shown in plain words:', raw);
+  toast({ ...rest, title, description: said, tone: 'error', ...(reworded ? { secondaryAction: { label: START_FAILURE.copy.copyDetails, onClick: () => void copyText(raw, 'Details') } } : {}) });
+}
 
 /** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */
 export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;

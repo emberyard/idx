@@ -16,6 +16,7 @@ import { BackgroundEngines } from './BackgroundEngines';
 import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
+import { warmHighlighter } from '../chat/highlight';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
 import { bindHostClient, endpointOf, forgetHost, notifyHostSwitch, onHostSwitch, stickTo, stuckHost, useHostUi } from '../host/hostSession';
@@ -289,7 +290,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     // ~25 ms). A preloaded page then opens without suspending (lazySurfaces `preloadable`).
     // Tests skip the two pages (the real modules are heavy and no test opens them through this path).
     const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload().then(() => preloadRest(ric)); })); };
-    ric(() => { void preloadMarkdown().then(() => ric(pages)); });
+    ric(() => { void preloadMarkdown().then(() => { ric(pages); if (import.meta.env.MODE !== 'test') void warmHighlighter(ric).catch(() => undefined); }); });
   }, [boot.status]);
   // The browser chunk starts in the same turn the panel is told to open, before this render mounts the lazy view.
   const store = useIdxStore();

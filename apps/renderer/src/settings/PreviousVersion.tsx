@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { ROLLBACK } from '#config';
 import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -82,7 +83,7 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
       if (r.ok || r.cancelled) { onClose(); return; }
       if (r.fallback) onFallback(r.message); else setError(r.message);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setInstalling(false);
     }

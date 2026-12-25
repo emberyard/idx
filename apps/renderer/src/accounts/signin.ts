@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { ACCOUNTS } from '#config';
 import { rememberSignInUrl } from '../links/classify';
 import { create } from 'zustand';
@@ -67,7 +68,7 @@ async function finish(client: Pick<HostClient, 'call'>, accountId: string): Prom
       patch(accountId, { phase: 'failed', status: st, endedAt: now, message: `The sign-in ended${code} but the agent still says not signed in. Look at what it printed below, then Retry.` });
     }
   } catch (e) {
-    patch(accountId, { phase: 'failed', endedAt: Date.now(), message: e instanceof Error ? e.message : String(e) });
+    patch(accountId, { phase: 'failed', endedAt: Date.now(), message: errorMessage(e) });
   }
   // A finished sign-in leaves no terminal behind (its record would come back as "Run again" after a relaunch).
   const end = useSignIn.getState().byAccount[accountId];

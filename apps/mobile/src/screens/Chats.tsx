@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { has, lastActive, browseOf, inProject, needsYou, projectRows, searchLocal, tellApart, unreadIds, workingChats, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
@@ -15,13 +15,13 @@ import { menuErrorWords } from '../chat/ChatMenu';
 import { useNoteFades, useTidy } from '../chatTidy';
 import { warmChat } from '../chatLoad';
 import { cliName, EmptyState, Icon, MacCard, MetaPath, Row, Section, Skeleton, T, Toast, type MenuItem } from '../kit';
-import { attentionMark, loadCards, loadHome } from '../net';
+import { attentionMark, loadCards, loadHome, pinChat } from '../net';
 import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
 import { useProbe } from '../probe';
 import { useReview } from '../review';
 import { PendingAllowToast, UndoToast } from '../safeAllow';
-import { go, upsertSession, useApp } from '../store';
+import { go, useApp } from '../store';
 import { Swipe } from '../Swipe';
 import { TabBar } from '../TabBar';
 import { SPACE, TYPE, useTheme } from '../theme';
@@ -102,35 +102,44 @@ function useHidden(): (id: string) => boolean {
 }
 
 interface RowActions { menu: MenuItem[]; swipe: { word: string; run: () => void } | undefined }
+/** What a row asks of the page. One object for the page's life, so a row is drawn again only when its own chat changes. */
+interface RowActs { pin: (x: Session, pinned: boolean) => void; later: (id: string) => void; archive: (id: string) => void }
+interface RowCtx { acts: RowActs | undefined; online: boolean; /** Why this Mac cannot pin, when it is too old. */ old: string | undefined }
 
 /**
  * Ticket 2010: what a chat in a list can do without opening it: only what its own menu already does (Pin, Later, Archive with Undo).
  * Swipe left is Later, as in the Inbox. A chat that waits for him is never put off: it would not leave the list.
  */
-function useRowActions(conn: Connection | undefined, online: boolean, tidy: ReturnType<typeof useTidy>, onPinned: (id: string) => void): (x: Session, needs: boolean) => RowActions {
+function useRowActions(conn: Connection | undefined, online: boolean, tidy: ReturnType<typeof useTidy>, onPinned: (id: string) => void): { ctx: RowCtx; away: ReadonlySet<string> } {
   const compat = useApp((x) => x.compat);
   const snoozes = useApp((x) => x.snoozes);
-  return (x, needs) => {
-    const open: MenuItem = { id: 'open', title: PHONE_V2.copy.openChat, icon: 'open', onPress: () => go({ name: 'chat', id: x.id }) };
-    if (!conn) return { menu: [open], swipe: undefined };
-    const old = has(compat, 'chat.menu') ? undefined : PHONE_WEB.copy.chatMenu.macOld;
-    const pinned = x.pinned !== true;
-    const pin = (): void => {
-      void conn.call('session.setPinned', { id: x.id, pinned }).then(
-        () => { upsertSession({ ...(useApp.getState().sessions[x.id] ?? x), pinned }); onPinned(x.id); },
-        (e: unknown) => useApp.setState({ inboxNote: menuErrorWords(e) }));
-    };
-    const away = snoozes.some((z) => z.sessionId === x.id);
-    const later = needs || away ? undefined : { word: PHONE_WORDS.later.action, run: () => tidy.later(x.id) };
-    return {
-      swipe: later,
-      menu: [
-        open,
-        { id: 'pin', title: pinned ? CHAT_ACTIONS.pin.label : CHAT_ACTIONS.unpin.label, icon: 'pin', onPress: pin, disabled: old !== undefined || !online, ...(old ? { detail: old } : {}) },
-        ...(later ? [{ id: 'later', title: later.word, icon: 'later' as const, onPress: later.run }] : []),
-        { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: () => tidy.archive(x.id) },
-      ],
-    };
+  const { later, archive } = tidy;
+  const acts = useMemo((): RowActs | undefined => (conn ? {
+    later, archive,
+    // The row moves in the same frame as the tap; it goes back, with the reason, when the Mac says no.
+    pin: (x, pinned) => {
+      void pinChat(conn, x.id, pinned).catch((e: unknown) => useApp.setState({ inboxNote: menuErrorWords(e) }));
+      onPinned(x.id);
+    },
+  } : undefined), [conn, later, archive, onPinned]);
+  const old = has(compat, 'chat.menu') ? undefined : PHONE_WEB.copy.chatMenu.macOld;
+  const away = useMemo(() => new Set(snoozes.map((z) => z.sessionId)), [snoozes]);
+  return { ctx: useMemo(() => ({ acts, online, old }), [acts, online, old]), away };
+}
+
+function rowActions(x: Session, needs: boolean, away: boolean, { acts, online, old }: RowCtx): RowActions {
+  const open: MenuItem = { id: 'open', title: PHONE_V2.copy.openChat, icon: 'open', onPress: () => go({ name: 'chat', id: x.id }) };
+  if (!acts) return { menu: [open], swipe: undefined };
+  const pinned = x.pinned !== true;
+  const later = needs || away ? undefined : { word: PHONE_WORDS.later.action, run: () => acts.later(x.id) };
+  return {
+    swipe: later,
+    menu: [
+      open,
+      { id: 'pin', title: pinned ? CHAT_ACTIONS.pin.label : CHAT_ACTIONS.unpin.label, icon: 'pin', onPress: () => acts.pin(x, pinned), disabled: old !== undefined || !online, ...(old ? { detail: old } : {}) },
+      ...(later ? [{ id: 'later', title: later.word, icon: 'later' as const, onPress: later.run }] : []),
+      { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: () => acts.archive(x.id) },
+    ],
   };
 }
 
@@ -151,47 +160,73 @@ function ListToasts({ bottom, tidy, front }: { bottom: number; tidy: ReturnType<
   );
 }
 
+type Mark = ReturnType<ReturnType<typeof useMarks>>;
+interface ChatRowProps { x: Session; detail: Mark['detail']; detailTone: Mark['detailTone']; age: string; away: boolean; ctx: RowCtx }
+
 /** A chat on its project's page: its name, when it last did something and its one mark. */
-function useChatRow(actions: ReturnType<typeof useRowActions>): (x: Session, i: number) => React.ReactElement {
+const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age, away, ctx, first }: ChatRowProps & { first: boolean }) {
+  const a = rowActions(x, detailTone === 'needs', away, ctx);
+  return (
+    <Swipe left={a.swipe}>
+      <Row testID={`chat-${x.id}`} first={first} kind={x.kind} title={x.title || GLOSSARY.newChat} age={age}
+        detailFirst detail={detail} detailTone={detailTone} pinned={!detail && x.pinned} menu={a.menu} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} />
+    </Swipe>
+  );
+});
+
+/**
+ * Ticket 2001: a chat on the Chats tab, one line: the title and its one mark. The project (and when, and the agent) is in the long-press
+ * preview and said by VoiceOver; on the row only when two of the listed chats share a title.
+ */
+const ChatLine = memo(function ChatLine({ x, detail, detailTone, age, away, ctx, place, apart }: ChatRowProps & { place: string; apart: string | undefined }) {
+  const title = x.title || GLOSSARY.newChat;
+  const agent = x.kind === CLI_MARK.fallbackDefault ? null : cliName(x.kind);
+  const a = rowActions(x, detailTone === 'needs', away, ctx);
+  return (
+    <Swipe left={a.swipe}>
+      <Row oneLine testID={`chat-${x.id}`} kind={x.kind} title={title} detail={detail} detailTone={detailTone} apart={apart} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)}
+        menu={a.menu} menuTitle={[place, age, agent].filter(Boolean).join(' \u00b7 ')}
+        accessibilityLabel={[title, detail, place, age, agent].filter(Boolean).join(', ')} />
+    </Swipe>
+  );
+});
+
+function useChatRow({ ctx, away }: ReturnType<typeof useRowActions>): (x: Session, i: number) => React.ReactElement {
   const mark = useMarks();
   return (x, i) => {
     const m = mark(x);
-    const a = actions(x, m.detailTone === 'needs');
-    return (
-      <Swipe key={x.id} left={a.swipe}>
-        <Row testID={`chat-${x.id}`} first={i === 0} kind={x.kind} title={x.title || GLOSSARY.newChat} age={ago(lastActive(x))}
-          detailFirst {...m} pinned={!m.detail && x.pinned} menu={a.menu} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} />
-      </Swipe>
-    );
+    return <ProjectChatRow key={x.id} x={x} first={i === 0} detail={m.detail} detailTone={m.detailTone} age={ago(lastActive(x))} away={away.has(x.id)} ctx={ctx} />;
   };
 }
 
-/**
- * Ticket 2001: chats on the Chats tab, one line each: the title and its one mark. The project (and when, and the agent) is in the long-press
- * preview and said by VoiceOver; on the row only when two of the listed chats share a title.
- */
-function useLineRows(actions: ReturnType<typeof useRowActions>): (listed: readonly Session[]) => (x: Session) => React.ReactElement {
+/** Chats on the Chats tab. `listed` = the ones on screen, to tell two with one title apart. */
+function useLineRows({ ctx, away }: ReturnType<typeof useRowActions>): (listed: readonly Session[]) => (x: Session) => React.ReactElement {
   const projects = useApp((x) => x.projects);
   const mark = useMarks();
   return (listed) => {
-    const title = (x: Session) => x.title || GLOSSARY.newChat;
     const place = (x: Session) => nameOf(projects.find((p) => p.id === x.projectId)) ?? GLOSSARY.chats;
-    const apart = tellApart(listed.map((x) => ({ id: x.id, title: title(x), place: place(x), age: ago(lastActive(x)) })));
+    const apart = tellApart(listed.map((x) => ({ id: x.id, title: x.title || GLOSSARY.newChat, place: place(x), age: ago(lastActive(x)) })));
     return (x) => {
       const m = mark(x);
-      const agent = x.kind === CLI_MARK.fallbackDefault ? null : cliName(x.kind);
-      const open = () => go({ name: 'chat', id: x.id });
-      const a = actions(x, m.detailTone === 'needs');
-      return (
-        <Swipe key={x.id} left={a.swipe}>
-          <Row oneLine testID={`chat-${x.id}`} kind={x.kind} title={title(x)} {...m} apart={apart.get(x.id)} onPress={open} onPressIn={() => warmChat(x.id)}
-            menu={a.menu} menuTitle={[place(x), ago(lastActive(x)), agent].filter(Boolean).join(' \u00b7 ')}
-            accessibilityLabel={[title(x), m.detail, place(x), ago(lastActive(x)), agent].filter(Boolean).join(', ')} />
-        </Swipe>
-      );
+      return <ChatLine key={x.id} x={x} detail={m.detail} detailTone={m.detailTone} age={ago(lastActive(x))} away={away.has(x.id)} ctx={ctx} place={place(x)} apart={apart.get(x.id)} />;
     };
   };
 }
+
+/** A project on the Chats tab: its name, when it was last busy and its branch. */
+const ProjectLine = memo(function ProjectLine({ id, name, pinned, branch, age, first }: { id: string; name: string; pinned: boolean; branch: string | undefined; age: string; first: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Row testID={`project-${id}`} first={first} onPress={() => go({ name: 'project', id })} accessibilityLabel={[name, branch, age].filter(Boolean).join(', ')}>
+      <View style={st.titleRow}>
+        <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{name}</T>
+        {pinned ? <Icon name="pin" color={c['ink-3']} size={TYPE.footnote.fontSize!} /> : null}
+        <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{age}</T>
+      </View>
+      {branch ? <MetaPath color={c['ink-2']} path={branch} lead={null} /> : null}
+    </Row>
+  );
+});
 
 /** Pull to read the lists again. */
 function useRefresh(conn: Connection | undefined): { refreshing: boolean; refresh: () => Promise<void> } {
@@ -274,20 +309,9 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const results = found.chats.filter((x) => !x.archived && !hidden(x.id));
   const chat = lineRows(query ? results : [...pinned, ...recent]);
 
-  const project = (r: ProjectRow, i: number) => {
-    const branch = cards[r.project.id]?.branch;
-    return (
-      <Row key={r.project.id} testID={`project-${r.project.id}`} first={i === 0} onPress={() => go({ name: 'project', id: r.project.id })}
-        accessibilityLabel={[r.project.name, branch, ago(r.lastAt)].filter(Boolean).join(', ')}>
-        <View style={st.titleRow}>
-          <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{r.project.name}</T>
-          {r.project.pinned ? <Icon name="pin" color={c['ink-3']} size={TYPE.footnote.fontSize!} /> : null}
-          <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{ago(r.lastAt)}</T>
-        </View>
-        {branch ? <MetaPath color={c['ink-2']} path={branch} lead={null} /> : null}
-      </Row>
-    );
-  };
+  const project = (r: ProjectRow, i: number) => (
+    <ProjectLine key={r.project.id} id={r.project.id} first={i === 0} name={r.project.name} pinned={!!r.project.pinned} branch={cards[r.project.id]?.branch ?? undefined} age={ago(r.lastAt)} />
+  );
 
   const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && pinned.length === 0 && later.length === 0 && !loose && !query;
   const away = useMacAway();

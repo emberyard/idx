@@ -1366,6 +1366,8 @@ export const SEND_LATENCY = {
   phoneMaxChars: 200_000,
   copy: {
     sending: 'Sending…',
+    /** ticket 2023: the background service does not answer: the message is held here and handed over once when it does. */
+    waiting: 'Waiting. Sends when the service is back.',
     starting: (cli: string) => `Starting ${cli}…`,
     /** Open Antigravity: the chat view comes when its terminal has started; until then the Start card says so at once. */
     startingAntigravity: 'Starting Antigravity in a terminal…',
@@ -3260,6 +3262,7 @@ export const CHAT_INFO = {
     signIn: 'Sign in',
     signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
     reconnect: 'Reconnect',
+    reading: 'Reading the tool servers…',
     notRunning: 'Start the chat to see its tool servers.',
     /** IDX-1274: the chat is not running but used servers before: name them, and say when their state shows. */
     usedNotRunning: (n: number): string => (n === 1 ? 'Used in this chat. Whether it is signed in shows while the chat is running.' : `These ${n} were used in this chat. Whether each is signed in shows while the chat is running.`),
@@ -4778,7 +4781,8 @@ export const TAB_WARM = {
 } as const;
 
 /** ticket 1905: a chat row the pointer rests on this long (ms) is read before the click. */
-export const CHAT_WARM = { restMs: 45 } as const;
+/** `atStart`: how many of the chats used last are read in idle time after the window opens, so their first open is ready. */
+export const CHAT_WARM = { restMs: 45, atStart: 3, startAfterMs: 1_000 } as const;
 
 export const RENDERER = {
   /** ticket 1178 (polish P6/P7): the ⌘K list keeps its scrollbar thumb this long after a scroll, and measures its edges this long after opening. */
@@ -4808,6 +4812,13 @@ export const RENDERER = {
   motionQuietMs: 50,
   /** IDX-1181: most elements a layout slide (lib/flip.ts) measures at once; and how long element transitions stay off after a theme change begins its cross-fade, past its duration. */
   flipMaxElements: 320,
+  /** ticket 2016: how many right-hung things on screen (the person's own bubbles, the message box's trailing controls) slide on their own. */
+  flipMaxOwnRows: 20,
+  /** ticket 2016: the thread glides when its room changes height by at least this (a typed line, a card, a bar); a way under `threadGlideShortPx` takes the quick time. */
+  threadGlideMinPx: 12,
+  threadGlideShortPx: 48,
+  /** ticket 2016: nothing glides this soon after the window changed size. */
+  windowResizeQuietMs: 200,
   themeSwapHoldMs: 40,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
@@ -4853,6 +4864,14 @@ export const RENDERER = {
     pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 5000, saidWithinMs: 10_000,
     silent: 'The background service is not answering. You can read and type. Sending waits.',
     closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
+    restart: 'Restart',
+    restartHint: 'Asks first, then restarts the background service.',
+    restartTitle: 'Restart the background service?',
+    restartBody: 'Replies and commands in progress stop. It may only be busy and come back by itself.',
+    /** Over the chats this window last saw working or waiting. There can be others, so none listed never reads as none running. */
+    restartSeen: 'Working or waiting on you when last seen:',
+    restartKeep: 'Keep waiting',
+    answered: 'The background service was not restarted.',
   },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
@@ -6630,6 +6649,8 @@ export const LONG_CHAT = {
   foldAt: 2,
   /** Rows mounted from the bottom. Older rows stay out of React until you ask. */
   tailRows: 48,
+  /** ticket 2014: a chat being opened paints this many first (about a screenful and more); the rest of `tailRows` follows the paint. */
+  firstRows: 16,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
   /** ticket 1936: this long at the bottom and the older rows a jump or scrolling up mounted are let go, so a chat in front does not stay heavy. */
@@ -11476,6 +11497,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
+    tryAgain: 'Try again',
     statusFailedTitle: 'Tool connections did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',
@@ -12632,6 +12654,10 @@ export const WORKING_WATCHDOG = {
 } as const;
 
 export const INTERRUPT = {
+  /** ticket 2014: a turn that has not ended this long after Stop says so, and offers to stop the chat's program. */
+  stoppingSlowMs: 10_000,
+  stoppingLabel: 'Stopping…',
+  stillStoppingLabel: 'Still stopping…',
   /**
    * IDX-1626: messages sent together by Esc / Ctrl+Enter stay separate messages (own row, own bubble, own pictures). Only an agent that takes one
    * input per turn (Gemini, Cursor over ACP) gets ONE combined input, and then every message is bounded and numbered with its own pictures
@@ -14906,6 +14932,7 @@ export const MAC_ACTIVITY = {
   copy: {
     app: 'This app', mac: 'Whole Mac', switchLabel: 'What Usage covers',
     scopeApp: 'This page covers chats run in this app.',
+    how: 'How these figures are counted',
     scopeMac: 'This page covers chats run in this app and the chats the agents saved on this Mac.',
     outside: 'outside', outsideHint: 'Saved by the agent outside this app',
     reading: (done: number, total: number) => `Reading saved chats: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`,

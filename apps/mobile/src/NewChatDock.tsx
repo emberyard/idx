@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { memo, useContext, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -38,7 +38,7 @@ export function useMacAway(): boolean {
  * The foot of a page, in the thumb zone: it looks like the message box and opens New chat with the keyboard up; the mic opens it recording.
  * On a project's page it names that project; else the one New chat was last started with (hold it to pick another).
  */
-export function NewChatDock({ project, inset, onHeight }: { project?: Project | undefined; /** The home indicator, when no tab bar takes it. */ inset: number; onHeight: (h: number) => void }) {
+export const NewChatDock = memo(function NewChatDock({ project, inset, onHeight }: { project?: Project | undefined; /** The home indicator, when no tab bar takes it. */ inset: number; onHeight: (h: number) => void }) {
   const { c } = useTheme();
   const probe = useProbe('chrome', 'inbox-dock', PW.newChat, { strict: true });
   const layer = layerIn(useContext(ProbeLayer), 'inbox-dock');
@@ -73,7 +73,7 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
         </ProbeLayer.Provider>
       </View>
   );
-}
+});
 
 const st = StyleSheet.create({
   dock: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm },

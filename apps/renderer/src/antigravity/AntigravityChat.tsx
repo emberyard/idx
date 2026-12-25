@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LATENCY, plainChatText } from '#config';
 import { plainStop } from '../lib/plainError';
 import { Orbit } from 'lucide-react';
@@ -63,7 +64,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
   const resume = () => {
     setBusy(true);
     setResumeError(null);
-    client.call('session.resume', { sessionId }).catch((e: unknown) => setResumeError(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false));
+    client.call('session.resume', { sessionId }).catch((e: unknown) => setResumeError(errorMessage(e))).finally(() => setBusy(false));
   };
   const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
   // ticket 531: a failed start or resume is the shared failure screen (Retry, Choose another CLI, Back, Copy details), never only a toast.

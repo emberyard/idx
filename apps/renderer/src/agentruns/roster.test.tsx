@@ -9,7 +9,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { WorkTab } from '../info/WorkTab';
-import { type RosterEntry, behindTotal, flagOf, hasRosterWork, jobsOf, rosterCounts, rosterLine, tokensByModel, workKeys } from './roster';
+import { type RosterEntry, behindTotal, flagOf, hasRosterWork, jobsOf, rosterCounts, rosterLine, workKeys } from './roster';
 
 const MIN = 60_000;
 const NOW = Date.now();
@@ -48,11 +48,6 @@ describe('IDX-1574 the count (pure)', () => {
     expect(workKeys('done https://github.com/acme/app/pull/77 for ABC-12')).toEqual({ ticket: 'ABC-12', pr: { number: 77, url: 'https://github.com/acme/app/pull/77' } });
     expect(workKeys('encode as UTF-8 and SHA-256')).toEqual({ ticket: null, pr: null });
     expect(workKeys('nothing here')).toEqual({ ticket: null, pr: null });
-  });
-  it('tokens by model add only what was reported; an agent that reported none adds nothing, never 0', () => {
-    const t = (model: string | null, tin: number | null, tout: number | null, total: number | null) => ({ model, tokensIn: tin, tokensOut: tout, tokensTotal: total }) as RosterEntry;
-    const groups = tokensByModel([t('a', 100, 10, null), t('a', 50, 5, null), t('b', null, null, 70), t(null, null, null, null)], (x) => x.model ?? 'unknown');
-    expect(groups).toEqual([{ label: 'a', tokensIn: 150, tokensOut: 15, unsplit: 0 }, { label: 'b', tokensIn: 0, tokensOut: 0, unsplit: 70 }]);
   });
 });
 
@@ -106,13 +101,13 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     expect(known.querySelector('[data-roster-identity]')!.textContent).toMatch(/· High · Main$/);
     expect(known.querySelector('[data-run-line]')).toHaveTextContent('Running · Running tests');
     expect(known.querySelector('[data-roster-steps]')).toHaveTextContent('14 steps done');
-    expect(known.querySelector('[data-roster-tokens]')).toHaveTextContent('188k in · 21k out');
+    expect(known.querySelector('[data-roster-tokens]')).toBeNull(); // ticket 2023: no token figures at rest
     expect(known.querySelector('[data-roster-ran]')).toHaveTextContent(/^3m$/);
     expect(known.querySelector('[data-roster-last]')).toHaveTextContent(/^Last activity 2\ds$/);
     const unknown = document.querySelector(`[data-roster-row="${U(2)}"]`)!;
-    expect(unknown.querySelector('[data-roster-identity]')).toHaveTextContent(AGENT_RUNS.panel.modelNotReported);
+    expect(unknown.querySelector('[data-roster-identity]')!.textContent).not.toMatch(/not reported/i);
     expect(unknown.querySelector('[data-roster-steps]')).toHaveTextContent(AGENT_RUNS.panel.stepsNone);
-    expect(unknown.querySelector('[data-roster-tokens]')).toHaveTextContent('Not reported in · Not reported out');
+    expect(unknown.querySelector('[data-roster-tokens]')).toBeNull();
     expect(unknown.querySelector('[data-roster-last]')).toHaveTextContent(AGENT_RUNS.panel.lastActivityNone);
     expect(unknown.textContent).not.toMatch(/\b0 steps|\b0 in\b/);
     // The sub-agent run: the model its call named, its ticket from its own words.
@@ -121,7 +116,7 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     // Its facts and keys (steps, tokens, ticket) are in its detail, open in place under the row.
     fireEvent.click(run.querySelector('[data-run-row]')!);
     expect(document.querySelector('[data-work-detail="w"] [data-roster-ticket]')).toHaveTextContent('IDX-1580');
-    expect(document.querySelector('[data-roster-tokens-line]')!.textContent).toContain('188k / 21k');
+    expect(document.querySelector('[data-roster-tokens-line]')).toBeNull();
   });
 
   it('marks a stuck worker and a failing worker in red words, and keeps both in the running count', async () => {

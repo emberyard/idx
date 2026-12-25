@@ -106,7 +106,7 @@ export const DANGER_RULES = {
  * leads with Deny and says Review; Review opens a hold-to-allow. Same words and 1.2 s hold as the iPhone app (`PHONE_NATIVE`).
  */
 export const SERIOUS_APPROVAL = {
-  /** How long the pointer must stay down on "Hold to allow" (the iPhone's `ios.motion.hold`). */
+  /** How long the pointer must stay down on "Hold to allow" (the same 1200 ms as the Mac tokens attention time). */
   holdMs: 1200,
   copy: {
     review: PHONE_NATIVE.needs.review,
@@ -123,6 +123,8 @@ export const SERIOUS_APPROVAL = {
 } as const;
 
 export const APPROVAL_CARD = {
+  /** ticket 2023: the only words a command line may use to name where a deploy goes; any other `deploy:<word>` stays "Deploy". */
+  deployPlaces: ['prod', 'production', 'staging', 'preview', 'dev', 'test', 'qa'],
   /** A request card grows to its content up to this share of the thread's visible height (its padding left out); past it the middle scrolls
    *  inside the card and the answer buttons stay in view (ticket 1738: 0.55 cut a three-option question in half on a wide, short window). */
   maxShare: 1,
@@ -148,6 +150,8 @@ export const APPROVAL_CARD = {
   middleTailChars: 24,
   /** How long Copy says "Copied". */
   copiedMs: 1500,
+  /** ticket 2023: the longest title that names both steps of a two-step line; past it the second step is only counted. */
+  titleMaxChars: 48,
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
   alwaysPatternChars: 48,
   copy: {
@@ -189,6 +193,8 @@ export const APPROVAL_CARD = {
       discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
       write: 'Change files', deleteFile: 'Delete a file', deleteFiles: 'Delete files', deleteBuild: 'Delete build folders', deleteFolders: 'Delete folders',
       deleteProject: 'Delete the whole project folder', fetch: 'Fetch from the web', send: 'Send data to a server', publish: 'Publish a package', deploy: 'Deploy',
+      deployTo: (where: string): string => `Deploy to ${where}`,
+      pair: (first: string, second: string): string => `${first} and ${second.charAt(0).toLowerCase()}${second.slice(1)}`,
       release: 'Run the release script', readSecret: 'Read a secret file', printSecret: 'Print a password or token', sudo: 'Run as administrator',
       pipeToShell: 'Download and run a script', containers: 'Check containers', container: 'Run a container', cloud: (provider: string) => `Change ${provider} resources`,
       cloudRead: (provider: string) => `Read from ${provider}`, cloudDelete: (provider: string) => `Delete ${provider} resources`, stop: 'Stop a process',
@@ -242,6 +248,8 @@ export const APPROVAL_CARD = {
     alwaysFolder: (path: string): string => `work in the folder ${path}`,
     alwaysPlain: 'Always allow',
     alwaysHintChat: 'For the rest of this chat',
+    /** ticket 2023: the hover of a button that already says "For this chat": the other half of the fact, not the same words again. */
+    alwaysOthersAsk: 'Other chats still ask',
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintUser: 'Saved to your Claude settings, for every project',
     alwaysHintMixed: 'Some is saved to Claude settings; the rest lasts for this chat',

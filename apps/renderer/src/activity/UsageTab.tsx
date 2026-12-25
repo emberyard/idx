@@ -136,7 +136,8 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
         <Figure id="out" label={T.numbers.out} value={nums?.out == null ? null : formatTokens(nums.out)} />
         <Figure id="replies" label={T.numbers.replies} value={nums ? nums.replies.toLocaleString('en-US') : null} />
         <Figure id="chats" label={T.numbers.chats} value={nums ? nums.chats.toLocaleString('en-US') : null} />
-        <Figure id="cost" label={T.numbers.cost} value={nums?.cost == null ? null : formatUsd(nums.cost)} {...(data ? { note: [data.ledger.planReplies > 0 ? T.numbers.costPlan : T.numbers.costList, data.ledger.guessedReplies ? T.numbers.guessed(data.ledger.guessedReplies) : null].filter(Boolean).join(' · ') } : {})} />
+        {/* ticket 2023: no empty tile: when no reply had a price the line under the table says so (never $0). */}
+        {data && nums?.cost == null ? null : <Figure id="cost" label={T.numbers.cost} value={nums?.cost == null ? null : formatUsd(nums.cost)} {...(data ? { note: [data.ledger.planReplies > 0 ? T.numbers.costPlan : T.numbers.costList, data.ledger.guessedReplies ? T.numbers.guessed(data.ledger.guessedReplies) : null].filter(Boolean).join(' · ') } : {})} />}
       </section>}
       <section aria-label={T.by.label} className="flex min-w-0 flex-col gap-3">
         <div data-testid="activity-group" className="flex flex-wrap items-center gap-3">

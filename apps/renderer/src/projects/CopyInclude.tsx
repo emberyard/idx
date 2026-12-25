@@ -1,3 +1,4 @@
+import { plainError } from '../lib/plainError';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { useEffect, useState } from 'react';
 import { useClient } from '../store/context';
@@ -13,11 +14,11 @@ export function CopyIncludeDialog({ projectId, onClose }: { projectId: string; o
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    void client.call('worktree.includeGet', { projectId }).then((r) => { setText(r.text); setLoaded(true); }, (e: unknown) => setError(e instanceof Error ? e.message : S.badPattern));
+    void client.call('worktree.includeGet', { projectId }).then((r) => { setText(r.text); setLoaded(true); }, (e: unknown) => setError(plainError(e, S.badPattern)));
   }, [client, projectId]);
   const save = (): void => {
     setError('');
-    void client.call('worktree.includeSet', { projectId, text }).then(onClose, (e: unknown) => setError(e instanceof Error ? e.message : S.badPattern));
+    void client.call('worktree.includeSet', { projectId, text }).then(onClose, (e: unknown) => setError(plainError(e, S.badPattern)));
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={S.includeTitle} description={S.includeHelp}>

@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { useCallback } from 'react';
 import { askAside } from '../aside/ask';
 import { preload } from '../host/preload';
@@ -13,7 +15,6 @@ import { useStopChat } from './stopChat';
 import { usePutAwayOps } from '../store/putAway';
 import { startFork, useForkTo } from './ForkToCli';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
-import { errorMessage } from '../lib/useAsync';
 import { SMART_TITLES } from '@idx/protocol/config';
 import { toast } from '../ui';
 import { LIMIT_REACHED } from '#config';
@@ -44,7 +45,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       forkSummary: () => {
         const s = session();
         if (!s) return;
-        void startFork(client, actions, store, sessionId, s.profileId, s.model ?? null).catch((e: unknown) => toast({ title: errorMessage(e), tone: 'error' }));
+        void startFork(client, actions, store, sessionId, s.profileId, s.model ?? null).catch((e: unknown) => failToast(FAIL_TITLE.fork, e));
       },
       // ticket 460 A3: Fork to another CLI opens its dialog (one per window).
       forkTo: () => useForkTo.getState().open(sessionId),

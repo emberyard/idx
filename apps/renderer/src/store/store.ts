@@ -202,6 +202,8 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** ticket 2014: chats the person asked to stop whose turn has not ended yet (the Stop button shows it at once); `slow` after a while. */
+  stopping: Readonly<Record<string, 'asked' | 'slow'>>;
   /** ticket 1837: the project whose sidebar row shows its name field (a new sandbox opens there); null = none. */
   renamingProjectId: string | null;
   /** ticket 47 / Gemini parity: bumped to make Home's Claude Code and Gemini CLI pre-flights check again (a send just found one missing). */
@@ -374,6 +376,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     memoryTick: 0,
     paletteOpen: false,
     composerFocus: 0,
+    stopping: {},
     renamingProjectId: null,
     claudeCheckNonce: 0,
     composerDrafts: {},

@@ -1,5 +1,6 @@
 import { SEND_LATENCY } from '#config';
 import { redactCliOutput } from '@idx/protocol/observability';
+import { useEngine } from '../app/engine';
 import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -56,6 +57,7 @@ export const useHasOutgoing = (outKey: string): boolean => useIdx((s) => (s.outg
 function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing; retry: boolean }) {
   const actions = useActions();
   const failed = out.state === 'failed';
+  const silent = useEngine((s) => s.down !== null);
   // The status line waits a moment: a quick send never flickers a "Sending…" under the bubble.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -89,6 +91,13 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
             </Tooltip>
             <Tooltip label={SEND_LATENCY.copy.discardHint}>
               <Button data-outgoing-discard size="sm" variant="ghost" onClick={() => actions.discardOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.discard}</Button>
+            </Tooltip>
+          </div>
+        ) : silent && !out.handed ? (
+          <div role="status" data-outgoing-waiting className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-muted-foreground">
+            <span>{SEND_LATENCY.copy.waiting}</span>
+            <Tooltip label={SEND_LATENCY.copy.editHint}>
+              <Button data-outgoing-edit size="sm" variant="ghost" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
             </Tooltip>
           </div>
         ) : slow ? (

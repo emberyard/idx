@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { CLI_FEATURES, REWIND, plainChatText } from '#config';
 import { SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -7,7 +9,7 @@ import { startFork } from '../chat/ForkToCli';
 import { chatCli } from '../chat/cliFeatures';
 import { isAntigravityAgent } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, toast, Truncate } from '../ui';
+import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, Truncate } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
@@ -223,7 +225,7 @@ function RestartHere({ sessionId, messageId, prompt, onDone }: { sessionId: stri
     try {
       const ok = await startFork(client, actions, store, sessionId, session.profileId, session.model ?? null, { before: messageId, then: prompt });
       if (ok) onDone();
-    } catch (e) { toast({ title: errorMessage(e), tone: 'error' }); } finally { setBusy(false); }
+    } catch (e) { failToast(FAIL_TITLE.rewind, e); } finally { setBusy(false); }
   };
   return (
     <div data-testid="rewind-restart" className="flex flex-col gap-2">

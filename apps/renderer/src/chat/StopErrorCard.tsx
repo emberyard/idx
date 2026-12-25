@@ -1,4 +1,5 @@
 import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
+import { withPlainFailure } from '@idx/protocol/config-plain-failure';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, INTERRUPT, openCodeFailureOf, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
 import { redactCliOutput } from '@idx/protocol/observability';
@@ -202,7 +203,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
     setAsked(true);
     void actions.signInAccount(profileId);
   };
-  const described = describeStopError(message, { gatewayHost });
+  const described = withPlainFailure(message, describeStopError(message, { gatewayHost }), STOP_ERROR.fallback);
   const command = kind === 'plain' ? described.command : null;
   // The agent's own words stay behind Details when the card says the checked answer instead.
   const detail = signIn !== null || kind === 'othersignin' ? message : described.detail;

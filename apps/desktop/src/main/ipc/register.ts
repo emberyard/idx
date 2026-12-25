@@ -97,6 +97,8 @@ export interface IpcDeps {
   dataRemoval?: DataRemoval;
   /** IDX-549: the Recovery screen's exits and Settings > Restore… (absent in tests that predate it). */
   recovery?: { run(action: RecoveryRun, name?: string): Promise<RecoveryResult>; restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> };
+  /** ticket 2023: restart a background service that does not answer (absent in tests that predate it). */
+  restartSilentHost?: () => Promise<boolean>;
   /** IDX-708: Install previous version (absent in tests that predate it). */
   rollback?: Pick<import('../updater/rollback').RollbackController, 'info' | 'install' | 'openDmg' | 'restoreAndQuit'>;
   /** IDX-1113: the Nightly app only. */
@@ -333,6 +335,8 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   }
   const removal = async (): Promise<DataRemoval> =>
     d.dataRemoval ?? (await import('../uninstall/electron-data-removal')).electronDataRemoval(d.log);
+  const restartSilent = d.restartSilentHost;
+  if (restartSilent) handle(IPC.hostRestartSilent, (e) => { who(e); return restartSilent(); });
   const recovery = d.recovery;
   if (recovery) {
     handle(IPC.recoveryRun, (e, [action, name]) => { who(e); return recovery.run(action, name); });

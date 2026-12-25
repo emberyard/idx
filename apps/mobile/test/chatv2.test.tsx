@@ -194,15 +194,15 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
   });
 
   it('ticket 1929: Other answer can be typed with the keyboard up, and the words are what is sent', async () => {
-    const handlers: Record<string, () => void> = {};
-    const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: () => void) => { handlers[name] = fn; return { remove: () => undefined }; }) as never);
+    const handlers: Record<string, Array<(e: object) => void>> = {};
+    const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: (e: object) => void) => { (handlers[name] ??= []).push(fn); return { remove: () => undefined }; }) as never);
     setup([perm('q1', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which branch?', options: [{ label: 'main' }, { label: 'dev' }] }] } } as never)], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    await act(async () => { handlers.keyboardWillShow?.(); });
+    await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
     await act(async () => { fireEvent.changeText(screen.getByTestId('question-other'), 'release'); });
-    await act(async () => { handlers.keyboardWillHide?.(); });
-    await act(async () => { handlers.keyboardWillShow?.(); });
+    await act(async () => { handlers.keyboardWillHide?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
+    await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
     expect(screen.getByTestId('question-other').props.value).toBe('release');
     await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
     expect(calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1]).toMatchObject({ permissionId: 'q1', answers: { 'Which branch?': 'release' } });

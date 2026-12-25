@@ -1,3 +1,4 @@
+import { plainError } from '../lib/plainError';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { withoutBrief } from '@idx/protocol/lead-brief';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
@@ -40,7 +41,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
         if (out.ok) { setBrought(out.files.length); setOffer(false); }
         else { setProblem(out.message); setOffer(out.offerUncommitted === true); }
       },
-      (e: unknown) => { setProblem(e instanceof Error ? e.message : C.cardBringFailed); setOffer(false); },
+      (e: unknown) => { setProblem(plainError(e, C.cardBringFailed)); setOffer(false); },
     ).finally(() => { setBusy(false); });
   };
   // ticket 1329: nothing written for the agent is drawn: the briefing an agent may quote back, and the line that tells the lead agent how to treat the card.

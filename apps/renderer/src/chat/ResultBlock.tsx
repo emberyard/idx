@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { CHANGED_FILES, SNAPSHOTS } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -17,12 +19,13 @@ import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, DropdownMenu, FoldChevron, IconButton, toast, Tooltip, Truncate, useFold } from '../ui';
+import { Button, DropdownMenu, FoldChevron, IconButton, Tooltip, Truncate, useFold } from '../ui';
 import { ChangedRow, fileWasCommitted, type CardFile } from './ChangedRow';
 import { lastSummaryId } from './MeasuredChip';
 import { isInsideProject, projectRelative } from './paths';
 import type { Answer, TurnChecks } from './timeline';
 import { useAnswerResult } from './VerdictRows';
+import { scrollGlide } from '../lib/flip';
 
 const C = CALM_SCREEN.copy;
 const R = REVIEW.copy;
@@ -158,7 +161,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   // A sheet opened from the menu, the palette or the header is not left below the fold.
   const sheetHere = changes && !barOnScreen && ship.ui.sheet !== null && (ship.ui.sheetAt === null ? latest : ship.ui.sheetAt === messageId);
   const sheetRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (ship.ui.sheet !== null) sheetRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [ship.ui.sheet]);
+  useEffect(() => { if (ship.ui.sheet !== null) sheetRef.current?.scrollIntoView?.({ block: 'center', behavior: scrollGlide() }); }, [ship.ui.sheet]);
 
   const checks = ran?.checks ?? [];
   const unproven = ran?.unproven ?? [];
@@ -176,7 +179,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   const review = (): void => actions.openDiff({ sessionId, messageId });
   const undoTheUndo = (): void => {
     if (!undone?.undoId) { markUndone(sessionId, messageId, null); return; }
-    void client.call('session.snapshotUndo', { sessionId, messageId, undoId: undone.undoId }).then(() => markUndone(sessionId, messageId, null), (e: unknown) => toast({ title: e instanceof Error ? e.message : String(e), tone: 'error' }));
+    void client.call('session.snapshotUndo', { sessionId, messageId, undoId: undone.undoId }).then(() => markUndone(sessionId, messageId, null), (e: unknown) => failToast(FAIL_TITLE.putBack, e));
   };
   const commitOlder = (): void => openSheet(sessionId, 'commit', messageId);
   const key = (e: KeyboardEvent<HTMLElement>): void => {

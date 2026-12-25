@@ -6,7 +6,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
 import { SlotChat, SlotItem, SlotLines } from '../chat/slot/Slot';
@@ -39,7 +39,7 @@ import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { OtherSetupNotice } from './OtherSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate, Loader } from '../ui';
 import { isQuickChat } from '../store/selectors';
 import { noteUnsent, SEND_NEXT_EVENT } from '../work/review';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -265,6 +265,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, []);
   // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
+  /** ticket 2023: while the service is silent only a message in an open chat can be sent (it waits); a new chat, shell mode and the coordinator cannot. */
+  const cannotWait = engineDown && (!sessionId || shell || coordinator);
   // ticket 1884: `text` is the whole draft; a tagged chat's link sits at its end and the box shows only what is before it (`shown`).
   const tag = useCallback((t: string) => tagChats(t, (id) => idxStoreForDraft.getState().sessions[id]?.title), [idxStoreForDraft]);
   const [text, setDraft] = useState(() => tag(blankless(decodeBox(initial.current?.text ?? '').text)));
@@ -347,6 +349,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const requestStop = useRequestStop();
   const sessionActions = useSessionActions();
   const askStop = useStopNow();
+  const stopping = useIdx((s) => (sessionId ? s.stopping[sessionId] !== undefined : false));
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const hintRow = useRef<HTMLDivElement>(null);
   // v5: the message options are the one row inside the box.
@@ -795,7 +798,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const submit = async (mode: SendMode, confirmed = false, correction = false, moveOn = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
-    if (useEngine.getState().down) return; // ticket 2019: sending waits while the background service is silent; the words stay, the line above says why
+    // ticket 2019, 2023: while the background service is silent a message in an open chat is shown as waiting and goes once it answers. Everything
+    // else (a new chat, a command, shell mode, the coordinator) keeps its words in the box; the line above says why.
+    if (useEngine.getState().down && (!sessionId || shell || coordinator || textRef.current.trim().startsWith('/'))) return;
     if (searchRef.current) { endSearch(); return; } // the box holds a history query: put the draft back, send nothing
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
@@ -1398,7 +1403,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
-          <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
+          <div data-trail data-flip-own className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working && boxHint ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{boxHint}</span> : null}
             {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
             <ContextRingMemo sessionId={sessionId} />
@@ -1415,15 +1420,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={sendHoverText}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || engineDown} {...sendMenuProps}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
             ) : null}
             {working ? (
-              <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label={COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
+              <Tooltip label={stopping ? INTERRUPT.stoppingLabel : STOP_TOOLTIP}>
+                <IconButton label={stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop data-stopping={stopping || undefined} aria-busy={stopping || undefined} onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  {/* ticket 2014: pressed = the square turns into the loader. A new shape, so the pointer resting on the button cannot hide it. */}
+                  {stopping ? <Loader className="size-icon text-current" />
+                    : <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />}
                   <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
               </Tooltip>
@@ -1435,7 +1442,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
               <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || engineDown || !hasContent} {...(midTurn ? sendMenuProps : {})}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
