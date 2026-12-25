@@ -168,11 +168,11 @@ describe('Working rows', () => {
       o: session('o', { status: 'working', lastEventAt: now - 5_000 }),
     } });
     await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('chat-r')).toHaveTextContent('Running pnpm test · 1m 12s', { exact: false });
+    expect(screen.getByTestId('chat-r')).toHaveTextContent('1m 12sRunning pnpm test', { exact: false });
     await act(async () => { jest.advanceTimersByTime(3000); });
-    expect(screen.getByTestId('chat-r')).toHaveTextContent('Running pnpm test · 1m 15s', { exact: false });
-    expect(screen.getByTestId('chat-o')).toHaveTextContent(/Working · \d+s/);
-    expect(screen.queryAllByTestId('state-rail', { includeHiddenElements: true }).length).toBe(0); // IDX-1113: list rows have no rail
+    expect(screen.getByTestId('chat-r')).toHaveTextContent('1m 15sRunning pnpm test', { exact: false });
+    expect(screen.getByTestId('chat-o')).toHaveTextContent(/\d+sWorking/);
+    expect(screen.queryAllByTestId('state-rail', { includeHiddenElements: true }).length).toBe(2); // ticket 2028: every chat row has the rail
   });
 });
 

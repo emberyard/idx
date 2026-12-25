@@ -8,9 +8,10 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Session } from '@idx/protocol/schemas';
-import { Loader, T, TextButton } from './kit';
+import { CARD_RAIL, PHONE_GRID } from '@idx/tokens';
+import { Loader, Rail, T, TextButton } from './kit';
 import { useApp } from './store';
-import { SPACE, TYPE, useTheme } from './theme';
+import { RADIUS, SPACE, TYPE, useTheme } from './theme';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -142,8 +143,10 @@ export function ConnectionLine({ onRetry }: { /** Ticket 2000: in a chat, an unr
     : since ? N.lastSeen(clock(since)) : A.offline;
   const bad = conn === 'unpaired';
   return (
-    <View style={s.conn} testID={`conn-${conn}`} {...(conn === 'offline' || conn === 'unpaired' ? { accessibilityRole: 'alert' as const } : null)}>
-      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: bad ? c.danger : c['ink-3'] }]} />}
+    <View style={[s.conn, { backgroundColor: c.fill }]} testID={`conn-${conn}`} {...(conn === 'offline' || conn === 'unpaired' ? { accessibilityRole: 'alert' as const } : null)}>
+      {/* A wait is ink: nothing here needs the person, unless the pairing is gone. */}
+      <Rail role={bad ? CARD_RAIL.failed : CARD_RAIL.waits} testID="conn-rail" />
+      {conn === 'connecting' ? <Loader size="tiny" /> : null}
       <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]}>{text}</T>
       {why && conn !== 'online' && conn !== 'unpaired' ? <T style={[TYPE.meta, s.shrink, { color: c['ink-3'] }]} testID="conn-why">{why}</T> : null}
       {onRetry && conn === 'offline' ? <TextButton inline label={PHONE_NATIVE.mac.retry} onPress={onRetry} testID="conn-retry" /> : null}
@@ -157,6 +160,6 @@ export const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
   center: { textAlign: 'center' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  /** One quiet line on the page edge: a dot (or a spinner) and the words. No pill. */
-  conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, minHeight: SPACE.xl },
+  /** One quiet strip at the page edge: the rail, the words on the text edge, and Try again. */
+  conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: PHONE_GRID.edge, minHeight: PHONE_GRID.target, paddingVertical: SPACE.xs, paddingLeft: PHONE_GRID.text - PHONE_GRID.edge, paddingRight: SPACE.sm, borderRadius: RADIUS.control, overflow: 'hidden' },
 });

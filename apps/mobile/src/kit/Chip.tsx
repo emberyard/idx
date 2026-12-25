@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { BrandMark } from '../BrandMark';
 import { ModeBars, modeInk } from '../ModeMark';
-import { CHROME_SCALE, HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
+import { CHROME_SCALE, HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { T } from './base';
 import { useProbe } from '../probe';
 
@@ -24,7 +24,7 @@ export function Chip({ label, on, onPress, testID, mark, mode, variant = 'filter
     <Pressable ref={probe} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP }}
       style={({ pressed }) => [st.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? st.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+      <T style={[TYPE.subhead, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
       {mode ? <ModeBars mode={mode} color={m.fg} /> : null}
     </Pressable>
   );
