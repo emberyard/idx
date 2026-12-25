@@ -70,18 +70,18 @@ export function KeyboardRoom({ rest, children }: { rest: number; children: React
   const up = useRef(first > 0);
   useEffect(() => { if (!up.current) room.setValue(rest); }, [room, rest]);
   useEffect(() => {
-    const move = (to: number, duration: number | undefined) => {
-      if (duration) Animated.timing(room, { toValue: to, duration, delay: KEYBOARD_LAG_MS, easing: KEYBOARD_CURVE, useNativeDriver: false }).start();
+    const move = (to: number, duration: number | undefined, delay = 0) => {
+      if (duration) Animated.timing(room, { toValue: to, duration, delay, easing: KEYBOARD_CURVE, useNativeDriver: false }).start();
       else room.setValue(to);
     };
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { up.current = true; move(Platform.OS === 'ios' ? e.endCoordinates.height : 0, e.duration); });
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { up.current = true; move(Platform.OS === 'ios' ? e.endCoordinates.height : 0, e.duration, KEYBOARD_LAG_MS); });
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', (e) => { up.current = false; move(still.current, e?.duration); });
     return () => { show.remove(); hide.remove(); };
   }, [room]);
   return <Animated.View style={[s.fill, { paddingBottom: room }]}>{children}</Animated.View>;
 }
 const KEYBOARD_CURVE = Easing.bezier(0.38, 0.7, 0.125, 1);
-/** The keys start about a frame after the event: without this the box ran 35 to 55 pt ahead of them (filmed, iOS 26.5). */
+/** Coming up, the keys start about a frame after the event: without this the box ran 35 to 55 pt ahead of them (filmed, iOS 26.5). Going down they do not wait. */
 const KEYBOARD_LAG_MS = 16;
 
 /** The keyboard's height while it is up, else 0. For a sheet, whose foot is the screen's foot (the system avoider mismeasures there). */
