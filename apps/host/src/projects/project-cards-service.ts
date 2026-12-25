@@ -1,6 +1,7 @@
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import type { Project, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { section } from '../health/loop-watch.js';
 import { type CardFacts, type ChatFacts, composeCard, makeGitRunner, readCardFacts, type RunGit } from './project-cards.js';
 
 const trimSlash = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, '') : p);
@@ -50,9 +51,9 @@ export class ProjectCardService {
     const all = this.d.projects.list({ includeArchived: params.ids !== undefined });
     const want = params.ids ? new Set(params.ids) : null;
     const projects = all.filter((p) => !p.quick && (want === null || want.has(p.id)));
-    const cache = this.cached();
-    const chat = this.chatFacts();
-    const outside = this.outsideLast();
+    const cache = section('project cards: cache', () => this.cached());
+    const chat = section('project cards: chat counts', () => this.chatFacts());
+    const outside = section('project cards: outside chats', () => this.outsideLast());
     const cards: ProjectCard[] = [];
     for (const p of projects) {
       const row = cache.get(p.id);
