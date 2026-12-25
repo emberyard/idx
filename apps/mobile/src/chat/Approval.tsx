@@ -469,6 +469,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           {plain ? <Button label={PHONE_WORDS.buttons.deny} disabled={off} onPress={deny} testID={APPROVAL_TEST_IDS.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} /> : null}
           {formOnMac ? null : <Button variant="primary" label={openWord} disabled={off} onPress={review} testID={APPROVAL_TEST_IDS.allow} accessibilityLabel={`${openWord}: ${title}`} />}
         </View>
+        {online || formOnMac ? null : <T style={muted} testID="answer-later">{P.answerLater}</T>}
         <PendingAllowToast />
       </StripeCard>
     );

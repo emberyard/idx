@@ -533,7 +533,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const typing = useBoxFocus((x) => x.typing === id);
   const ask = first ? (
     <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={cardLaid}>
-      <Approval key={first.id} folded={keyboardUp && typing} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
+      <Approval key={first.id} folded={(keyboardUp && typing) || win.fontScale >= C.foldRequestFromScale} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
     </View>
   ) : null;
   if (nothing && load.state === 'failed') {

@@ -41,6 +41,8 @@ export const PHONE_CHAT = {
   limitReadMs: 60_000,
   /** A quiet line stays on one line of text up to this text size; larger text may wrap. */
   wrapFromScale: 1.3,
+  /** Ticket 2020: from this text size (the three largest accessibility sizes) a waiting request is its one line: its buttons would push the rest off the screen. */
+  foldRequestFromScale: 2.3,
   copy: {
     newBelow: 'New',
     toEnd: 'Go to the latest message',

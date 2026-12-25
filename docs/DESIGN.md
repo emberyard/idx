@@ -93,7 +93,7 @@ Tabs: **Chats, Inbox (number), Settings.** It opens on the tab used last, never 
 - **New chat:** Cancel, box with the keyboard up, one line project · agent · model · mode. No project list.
 - **Settings:** Limits (every window), Mac (name, state, version, Forget), Voice, Look, the Nightly section, and the alert switches when alerts are set up. No row about missing alerts.
 
-**Requests.** The title says what runs and where. "Always allow" says what it covers and for how long, in the Mac's words. A command wraps only between words, and Allow is off while any of it is hidden.
+**Requests.** The title says what runs and where. "Always allow" says what it covers and for how long, in the Mac's words. A command wraps only between words, and Allow is off while any of it is hidden. At the largest text sizes a waiting request is one line with Review.
 
 **Nothing covers text.** The jump button has its own strip under the thread; it, the review line and the New chat field step aside for the keyboard. **With the Mac away** every button keeps its place, dimmed, with the reason.
 
