@@ -128,6 +128,18 @@ describe('ticket 1983: the large-transcript reader', () => {
     expect(JSON.stringify([...got!])).toBe(JSON.stringify(want.slice(-got!.length)));
   });
 
+  it('ticket 1998: with the last prompt far back, starts at a later user line and counts the same new rows', async () => {
+    const t = write((c) => { for (let i = 0; i < 300; i++) c.turn(i); });
+    const before = await old(t.sid);
+    const since = { fileSize: statSync(t.file).size, leaf: before.at(-1)!.uuid };
+    t.c.turn(300); t.save();
+    const want = await old(t.sid);
+    const got = await readTail(t.file, t.sid, since, statSync(t.file).size);
+    expect(got?.tail?.added).toBe(want.length - before.length);
+    expect(got!.length).toBeLessThan(want.length / 4);
+    expect(got!.map((r) => r.uuid)).toEqual(want.slice(-got!.length).map((r) => r.uuid));
+  });
+
   it('leaves a compaction, a branch from an earlier point and a rewind to the full read', async () => {
     for (const change of [(c: Chat) => { c.boundary(0); c.turn(9); }, (c: Chat) => { c.rewind(c.rows[0]!.uuid as string); c.turn(9); }, (c: Chat) => { c.rewind(c.rows.at(-7)!.uuid as string); c.turn(9); }]) {
       const t = write((c) => { for (let i = 0; i < 3; i++) c.turn(i); });

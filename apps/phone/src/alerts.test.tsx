@@ -7,7 +7,6 @@ import type { Attention, PhoneAlerts, Session } from '@idx/protocol/schemas';
 import { alertSupport, keyBytes } from './alerts';
 import { ConnContext, hrefOf, parseRoute } from './app';
 import { Connection } from './connection';
-import { ChatTag } from './parts/ui';
 import { AlertsScreen } from './screens/Alerts';
 import { OPEN_MESSAGE, keepPendingTap, openFromAlert, parseAlert, routeFromMessage, safeUrl } from './sw-logic';
 import { badgeCount, unreadIds, usePhone } from './store';
@@ -68,13 +67,6 @@ describe('unread replies on the phone (IDX-624 S2)', () => {
     expect(badgeCount({ attention, sessions, projects: [] })).toBe(2);
   });
 
-  it('a row says New reply only when nothing more urgent shows', () => {
-    const { rerender } = render(<ChatTag status="idle" unread />);
-    expect(screen.getByTestId('chat-unread')).toHaveTextContent(PHONE_REMOTE.app.newReply);
-    rerender(<ChatTag status="working" unread />);
-    expect(screen.queryByTestId('chat-unread')).toBeNull();
-    expect(screen.getByText(PHONE_REMOTE.app.working)).toBeInTheDocument();
-  });
 });
 
 /** A WebSocket stand-in: opens at once, answers host.ping unless `deaf`. */

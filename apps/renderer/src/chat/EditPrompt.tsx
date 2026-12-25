@@ -1,27 +1,10 @@
 import { EDIT_PROMPT } from '#config';
-import { Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useActions } from '../store/context';
 import { clearTyped, hasTyped, typedId, useTypedText } from '../store/typedDrafts';
-import { Button, IconButton, Kbd, Textarea, Tooltip } from '../ui';
+import { Button, Kbd, Textarea } from '../ui';
 import { DictationButton } from '../composer/dictation/DictationButton';
 import { moveFocus } from '../ui/focusPolicy';
-
-/**
- * ticket 1183 (UX-31): edit a sent prompt inside its own bubble and resend it. The pencil sits beside the bubble like Restore (hover or focus).
- * Enter resends, Shift+Enter is a new line, Esc cancels. The words next to the field say what happens to the turns after it: a new chat starts
- * from this message (the host's conversation rewind) and the edited text is sent there; this chat is kept as it is.
- */
-export function EditPromptButton({ onEdit }: { onEdit: () => void }) {
-  return (
-    <Tooltip label={EDIT_PROMPT.edit} className="absolute right-full top-1/2 mr-9 -translate-y-1/2">
-      <IconButton label={EDIT_PROMPT.edit} size="sm" variant="quiet" data-testid="edit-prompt"
-        data-reveal="" className="transition-quick" onClick={onEdit}>
-        <Pencil aria-hidden className="size-icon-sm" />
-      </IconButton>
-    </Tooltip>
-  );
-}
 
 export function EditPrompt({ sessionId, promptId, text, onDone }: { sessionId: string; promptId: string; text: string; onDone: () => void }) {
   const actions = useActions();

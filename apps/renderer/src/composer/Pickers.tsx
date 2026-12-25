@@ -522,6 +522,3 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     </>
   );
 }
-
-/** Kept for the surfaces and tests that still import the old name (ticket 472 renamed the control). */
-export const ProfilePicker = CliPicker;

@@ -213,7 +213,6 @@ a { color: inherit; text-decoration: none; }
 .tag-needs_you { background: var(--idx-attn-surface); color: var(--idx-attn-text); }
 .tag-error { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
 .tag-new { background: none; color: var(--idx-foreground); padding-left: 0; }
-.unread-dot { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-primary); }
 .pill { flex: none; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); font-weight: 600; padding: calc(var(--s) * 0.75) calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-pill); }
 .pill-low, .pill-quiet { background: var(--idx-muted); color: var(--idx-muted-foreground); }
 .pill-medium { background: var(--idx-attn-surface); color: var(--idx-attn-text); }

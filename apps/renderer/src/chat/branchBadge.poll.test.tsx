@@ -4,13 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IdxProvider } from '../store/context';
 import { createIdxStore } from '../store/store';
 import { createFakeHost, type FakeHost } from '../test/fakeHost';
-import { ResolveConflicts, useBranchBadge } from './branchBadge';
+import { useBranchBadge, useConflictPrompt } from './branchBadge';
 
 const badge = { sessionId: 's1', branch: 'main', worktree: true, dirty: true, ahead: null, behind: null, copy: true };
 
 function Probe() {
   const b = useBranchBadge('s1');
   return <span data-testid="branch">{b?.branch ?? ''}</span>;
+}
+
+function Conflicts() {
+  return <span data-testid="conflicts">{useConflictPrompt('s1')}</span>;
 }
 
 function host(client: FakeHost) {
@@ -58,15 +62,15 @@ describe('branch badge poll', () => {
       'worktree.conflicts': () => new Promise((resolve) => { pending.push(resolve); }),
     });
     const store = createIdxStore('w1');
-    render(<IdxProvider store={store} client={client}><ResolveConflicts sessionId="s1" cli="Claude" /></IdxProvider>);
+    render(<IdxProvider store={store} client={client}><Conflicts /></IdxProvider>);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(1);
     await act(async () => { vi.advanceTimersByTime(WORKTREE_TASK.cacheMs); await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(2);
     const prompt = 'These files have merge conflicts:\n\n- a.ts';
     await act(async () => { pending[1]!({ files: [{ path: 'a.ts', markers: 1 }], prompt }); await Promise.resolve(); });
-    expect(screen.getByRole('button', { name: WORKTREE_TASK.copy.resolveWith('Claude') })).toBeTruthy();
+    expect(screen.getByTestId('conflicts').textContent).toContain('a.ts');
     await act(async () => { pending[0]!({ files: [], prompt: '' }); await Promise.resolve(); });
-    expect(screen.queryByRole('button', { name: WORKTREE_TASK.copy.resolveWith('Claude') })).toBeTruthy();
+    expect(screen.getByTestId('conflicts').textContent).toContain('a.ts');
   });
 });

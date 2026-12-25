@@ -3,7 +3,7 @@ import { BRANCH_BADGE, COMPOSER } from '#config';
 import { WORKTREE_TASK, branchBadgeText } from '@idx/protocol/config-worktree';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
-import { Button, Tooltip } from '../ui';
+import { Tooltip } from '../ui';
 
 export interface Badge {
   sessionId: string;
@@ -151,18 +151,4 @@ export function useConflictPrompt(sessionId: string): string {
 export function usePutConflictPrompt(sessionId: string): (prompt: string) => void {
   const store = useIdxStore();
   return (prompt) => store.setState((s) => ({ composerPut: { key: sessionId, text: prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-}
-
-/**
- * Ticket 804: a copy with merge conflicts. The button writes the ready prompt into the message box and never sends it.
- */
-export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: string }) {
-  const prompt = useConflictPrompt(sessionId);
-  const put = usePutConflictPrompt(sessionId);
-  if (!prompt) return null;
-  return (
-    <Button variant="quiet" size="sm" data-resolve-conflicts={sessionId} onClick={() => put(prompt)} className="inline-flex shrink-0 items-center text-foreground">
-      {WORKTREE_TASK.copy.resolveWith(cli)}
-    </Button>
-  );
 }

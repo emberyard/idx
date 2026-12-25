@@ -29,6 +29,9 @@ export interface LedgerDeps {
 /** A Jira-style ticket key in a chat title (`Fix IDX-496 ledger` = IDX-496); the time ledger reads the same rule. */
 export const TICKET_KEY = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/;
 
+/** Ticket 1998: recorded events looked at per step of the paged sum. */
+const SUM_PAGE = 4000;
+
 /**
  * IDX-496 usage ledger: one append-only row per turn, plus feature events (open, switch, terminal, search) for frecency
  * (IDX-539) and the usage timeline (IDX-540). Local SQLite only; counts, ids and names, never content. Recording can be
@@ -125,6 +128,39 @@ export class UsageLedger {
     const r = this.d.db.prepare(`SELECT COUNT(*) AS n, SUM(cost_usd) AS usd FROM ${usageEventsFixed(sessionId)} WHERE kind = 'turn' AND session_id = ?`).get(sessionId) as { n: number; usd: number | null };
     if (r.n === 0) return undefined;
     return typeof r.usd === 'number' && r.usd > 0 ? Math.round(r.usd * 1e6) / 1e6 : null;
+  }
+
+  /**
+   * Ticket 1998: `chatCost` for the supervisor's timer. It returns the last figure and sums again in pages of the primary key, so the thread is
+   * never held: one sum over every recorded turn took long on a large or cold database. No figure yet reads as no reported cost.
+   */
+  chatCostSoon(sessionId: string): number | null | undefined {
+    if (!this.#summing.has(sessionId)) {
+      this.#summing.add(sessionId);
+      void this.#sum(sessionId).catch(() => undefined).finally(() => { this.#summing.delete(sessionId); });
+    }
+    return this.#soon.get(sessionId);
+  }
+
+  readonly #summing = new Set<string>();
+  readonly #soon = new Map<string, number | null | undefined>();
+
+  async #sum(sessionId: string): Promise<void> {
+    let n = 0;
+    let usd = 0;
+    let after = '';
+    for (;;) {
+      await new Promise<void>((r) => { setImmediate(r); });
+      if (!this.d.db.open) return;
+      const end = (this.d.db.prepare('SELECT id FROM usage_events WHERE id > ? ORDER BY id LIMIT 1 OFFSET ?').get(after, SUM_PAGE - 1) as { id: string } | undefined)?.id;
+      const r = this.d.db.prepare(`SELECT COUNT(*) AS n, SUM(cost_usd) AS usd FROM ${usageEventsFixed(sessionId)} WHERE kind = 'turn' AND session_id = ? AND id > ?${end === undefined ? '' : ' AND id <= ?'}`)
+        .get(...[sessionId, after, ...(end === undefined ? [] : [end])]) as { n: number; usd: number | null };
+      n += r.n;
+      usd += r.usd ?? 0;
+      if (end === undefined) break;
+      after = end;
+    }
+    this.#soon.set(sessionId, n === 0 ? undefined : usd > 0 ? Math.round(usd * 1e6) / 1e6 : null);
   }
 
   status(): UsageStatus {

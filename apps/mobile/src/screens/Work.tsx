@@ -16,10 +16,11 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import type { Attention, Permission, Project } from '@idx/protocol/schemas';
-import { openAnswer } from '../answer';
+import { openAnswer, useAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { pairAgain } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
+import { useStillReading } from '../chat/stillReading';
 import { comesBack, keepRemoved, noRoomFor } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
@@ -220,6 +221,10 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const command = !error && !stalled && p && risk !== 'question' && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
   const step = error || stalled ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
   useOffersAllow(step === 'undo' ? p?.id : undefined);
+  // Ticket 1994: a question answered from its row is open on the phone while the Inbox is in front, not under another screen or the sheet.
+  const inboxFront = useApp((x) => x.route.name === 'inbox');
+  const sheetShut = useAnswer((x) => x.chatId === null);
+  useStillReading(act.conn, id, online && !error && !stalled && inboxFront && sheetShut && rowChoices(p) !== null);
   if (!session) return null;
   const title = session.title || GLOSSARY.newChat;
   // Review K-12: an open approval or question is the action; Continue is not offered then.

@@ -1,9 +1,7 @@
-import { CHAT_WIDTH, CHAT_WIDTH_IDS, keysFor } from '#config';
-import { MoveHorizontal } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { cn } from '../lib/cn';
+import { CHAT_WIDTH, CHAT_WIDTH_IDS } from '#config';
+import { useMemo } from 'react';
 import { clearChatWidth, type ChatWidthSource, setChatWidth, useChatWidth } from '../lib/readingWidth';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { type MenuEntry } from '../ui';
 
 const SCOPE_WORDS: Record<ChatWidthSource, string> = {
   window: 'Only this window',
@@ -37,20 +35,4 @@ export function useChatWidthEntries(): MenuEntry[] {
     },
     { kind: 'item', id: 'width-default', label: CHAT_WIDTH.copy.useDefault, disabled: source === 'default', onSelect: () => clearChatWidth(projectId) },
   ], [width, source, projectId]);
-}
-
-/** The small width control next to the chat menu (or in the message box's toolbar when the chat header is hidden). */
-export function ChatWidthButton({ className }: { className?: string | undefined }) {
-  const entries = useChatWidthEntries();
-  const { width } = useChatWidth();
-  const [open, setOpen] = useState(false);
-  const tip = `${CHAT_WIDTH.copy.menu}: ${CHAT_WIDTH.labels[width]}`;
-  return (
-    <DropdownMenu label={CHAT_WIDTH.copy.menu} align="end" entries={entries} open={open} onOpenChange={setOpen}
-      trigger={(p) => (
-        <Tooltip label={tip} keys={keysFor('chat.width')} side="bottom">
-          <IconButton {...p} label={tip} data-testid="chat-width-button" data-width={width} size="xs" variant="quiet" className={cn('shrink-0', className)}><MoveHorizontal /></IconButton>
-        </Tooltip>
-      )} />
-  );
 }
