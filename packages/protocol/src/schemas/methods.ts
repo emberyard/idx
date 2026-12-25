@@ -762,6 +762,10 @@ export const methods = {
   'restart.cutOffDismiss': { params: z.object({ sessionId: Id.optional() }), result: Ok },
   /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
   'session.dismissRestart': { params: ById, result: Ok },
+  /** Ticket 1977: terminal conversations of the chat's folder that no chat holds; `offer` = the chat's own looks wrong. Read only. */
+  'session.terminalConversations': { params: ById, result: z.object({ offer: z.boolean(), current: Id.optional(), items: z.array(z.object({ id: Id, startedAt: z.number(), words: z.string(), bytes: z.number() })) }) },
+  /** Ticket 1977: the person's pick from that list: the chat continues it and shows its history. */
+  'session.useConversation': { params: ById.extend({ providerSessionId: Id.optional() }), result: Session },
   /** IDX-422: write the run-state snapshot now (called before quit / restart-to-update): marks every working or waiting chat. Returns how many. */
   'runstate.snapshot': { params: Empty, result: z.object({ marked: z.number().int().nonnegative() }) },
   /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */

@@ -1411,6 +1411,41 @@ export const TRANSCRIPT_REPAIR = {
  * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
  * Store paths are relative to the CLI's home (GEMINI_CLI_HOME / HOME of the chat's account, else the user's home).
  */
+/** Ticket 1977: a chat that was in a terminal never starts an empty conversation silently. */
+export const TERMINAL_CONVERSATION = {
+  /** A conversation that began this soon after the chat was made is the chat's own beginning. */
+  coversStartMs: 10 * 60_000,
+  slackMs: 5_000,
+  chunkBytes: 64 * 1024,
+  headBytes: 8 * 1024 * 1024,
+  /** Files of one folder that are looked at, newest first; with more, the answer is "not sure". */
+  maxFiles: 5000,
+  wordsChars: 90,
+  psTimeoutMs: 2_000,
+  copy: {
+    menu: 'Find the terminal conversation…',
+    title: 'Conversations from this chat’s terminal',
+    description: 'Choose the one this chat continues. Nothing is deleted.',
+    use: 'Use this one',
+    startNew: 'Start a new one',
+    keep: 'Keep this one',
+    /** Under a message that waits for the pick; read on a phone too. */
+    notSent: 'Open this chat on your Mac to choose its conversation.',
+    unnamed: (size: string) => `Conversation, ${size}`,
+    failed: 'Could not use that conversation',
+    chooseFirst: 'The terminal conversation of this chat was not found, so nothing was started. Choose it in the chat’s ⋯ menu: Find the terminal conversation.',
+    noneTitle: 'No saved terminal conversation',
+    noneDetail: 'This message starts a new one.',
+    otherTitle: 'The terminal also used another conversation',
+    otherDetail: 'To show it here, open the chat’s ⋯ menu: Find the terminal conversation.',
+    clearedTitle: 'Cleared in the terminal',
+    clearedDetail: 'This starts a clean conversation. Nothing is lost: the earlier one is in the chat’s ⋯ menu, Find the terminal conversation.',
+  },
+} as const;
+
+/** Ticket 1977: a message that waits for that pick says why in the chat, not only on hover (a phone has no hover). */
+export const notSentWords = (reason: string): string | undefined => (reason === TERMINAL_CONVERSATION.copy.notSent ? `Not sent. ${reason}` : undefined);
+
 export const CHAT_SYNC = {
   bannerTitle: 'Continuing in terminal',
   /**

@@ -813,6 +813,8 @@ export function registerCoreHandlers(
   server.handle('restart.preview', () => s.sessions.restartPreview());
   server.handle('restart.cutOff', () => s.sessions.restartCutOff());
   server.handle('restart.cutOffDismiss', (p) => { s.sessions.dismissRestartCutOff(p.sessionId); return ok; });
+  server.handle('session.terminalConversations', (p) => s.sessions.terminalConversations(p.id));
+  server.handle('session.useConversation', (p) => s.sessions.useConversation(p.id, p.providerSessionId));
   server.handle('session.dismissRestart', (p) => { s.sessions.dismissRestart(p.id); return ok; });
   server.handle('runstate.snapshot', () => ({ marked: s.sessions.snapshotRunState() }));
   server.handle('session.transcript', async (p) => {

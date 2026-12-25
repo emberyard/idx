@@ -1890,7 +1890,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
     relaunch: (id) => subsystemE.terminals.rerun(id, true, true), // IDX-1652
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
-    text: (id) => subsystemE.terminals.text(id),
+    text: (id) => subsystemE.terminals.text(id), shellPid: (id) => subsystemE.terminals.shellPid(id), // ticket 1977
     runningCommands: (held) => subsystemE.terminals.runningCommands(held),
     acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), lineOpen: (id) => subsystemE.terminals.lineOpen(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
     atShellPrompt: (id) => subsystemE.terminals.atShellPrompt(id), // ticket 1932

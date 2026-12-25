@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SENDING } from '#config';
+import { notSentWords, SENDING } from '#config';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -31,7 +31,7 @@ export function PausedRow({ item, sessionId }: { item: Extract<TimelineItem, { k
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <Tooltip label={paused.reason} className="min-w-0">
           <span data-testid="paused-state" aria-description={paused.reason} className="px-1 tabular-nums">
-            {paused.resumeAt !== undefined ? SENDING.paused.sendsAt(limitWhenLabel(paused.resumeAt)) : SENDING.paused.label}
+            {notSentWords(paused.reason) ?? (paused.resumeAt !== undefined ? SENDING.paused.sendsAt(limitWhenLabel(paused.resumeAt)) : SENDING.paused.label)}
           </span>
         </Tooltip>
         <Button size="sm" variant="secondary" data-testid="paused-resume" disabled={busy} onClick={() => run(() => actions.resumePaused(sessionId, item.id))}>{SENDING.paused.resume}</Button>

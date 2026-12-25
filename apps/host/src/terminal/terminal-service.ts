@@ -174,6 +174,9 @@ export class TerminalService {
 
   has(id: string): boolean { return this.#terms.has(id) }
 
+  /** Ticket 1977: the tab's shell process. */
+  shellPid(id: string): number | undefined { return this.#terms.get(id)?.pty.pid }
+
   /** ticket 178: plain text of the tab, so Return to chat can read a mode or a prompt before the tab closes. */
   text(id: string): string { return this.#terms.get(id)?.scrollback.snapshot() ?? '' }
 
