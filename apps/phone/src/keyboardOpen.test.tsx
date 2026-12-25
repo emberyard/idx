@@ -1,3 +1,4 @@
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -75,7 +76,7 @@ describe('chat with the keyboard up', () => {
     expect(screen.queryByTestId('approval-dock')).toBeNull();
   });
 
-  it('keeps risk, one command line, and Deny / Allow reachable for an approval replied to instead', () => {
+  it('keeps risk, one command line, and Deny / Review for an approval replied to instead; Review shows the full card', () => {
     fakeViewport(308);
     open([tool]);
     fireEvent.click(screen.getByTestId('reply-instead'));
@@ -83,8 +84,14 @@ describe('chat with the keyboard up', () => {
     const pin = screen.getByTestId('reply-pin');
     expect(within(pin).getByTestId('reply-pin-command').textContent).toBe('node scripts/resize.mjs --all');
     expect(within(pin).getByTestId('deny')).toBeInTheDocument();
-    expect(within(pin).getByTestId('allow')).toBeInTheDocument();
+    expect(within(pin).getByTestId('allow').textContent).toBe(PHONE_WORDS.buttons.review);
+    expect(within(pin).queryByTestId('deny-with-note')).toBeNull();
     expect(pin.textContent).toMatch(/Nothing is allowed yet/);
+    // Ticket 2012: one tap never allows from here, whatever the length: it shows the card with the whole command.
+    fireEvent.click(within(pin).getByTestId('allow'));
+    expect(screen.queryByTestId('reply-pin')).toBeNull();
+    expect(screen.getByTestId('approval-dock')).toBeInTheDocument();
+    expect(screen.queryByTestId('allow-undo')).toBeNull();
   });
 
   it('shows the request card in the thread as before when the keyboard is down', () => {

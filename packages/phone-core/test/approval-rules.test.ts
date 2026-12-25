@@ -4,8 +4,8 @@ import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import {
   APPROVAL_TEST_IDS,
-  MEDIUM_APPROVAL,
   allowStep,
+  fitsInView,
   alwaysAllowOffered,
   bypassAskNeeded,
   bypassFlag,
@@ -47,15 +47,14 @@ describe('approval buttons (IDX-1185 PH-03, PH-18)', () => {
 });
 
 describe('one-tap tiers (IDX-1343, owner 23 Nov)', () => {
-  it('medium is one tap when the whole command is on the card, the sheet only when it is cut off', () => {
-    expect(MEDIUM_APPROVAL).toEqual({ presses: 1, oneTap: 'whenWhole' });
+  it('medium is one tap when the whole command is on the card, Review when it is cut off', () => {
     expect(allowStep('medium', true)).toBe('send');
-    expect(allowStep('medium', false)).toBe('confirm');
+    expect(allowStep('medium', false)).toBe('review');
     expect(allowPath({ risk: { level: 'caution', reason: 'r' } })).toBe('confirm');
   });
   it('low keeps the Undo; high always opens Review first', () => {
     expect(allowStep('low', true)).toBe('undo');
-    expect(allowStep('low', false)).toBe('undo');
+    expect(allowStep('low', false)).toBe('review');
     expect(allowStep('high', true)).toBe('review');
     expect(allowStep('high', false)).toBe('review');
   });
@@ -211,5 +210,15 @@ describe('usageResetIn (IDX-1256, IDX-1529)', () => {
     expect(usageResetIn(new Date(2026, 10, 20, 7, 0).getTime(), now)).toBe('Resets in 1 h 20 min');
     expect(usageResetIn(null, now)).toBeNull();
     expect(usageResetIn(now - 1, now)).toBeNull();
+  });
+});
+
+describe('Allow only where the whole request is on screen', () => {
+  it('fitsInView: unmeasured or scrolled out is not seen', () => {
+    expect(fitsInView(null, 120)).toBe(false);
+    expect(fitsInView(120, null)).toBe(false);
+    expect(fitsInView(300, 122)).toBe(false);
+    expect(fitsInView(122, 122)).toBe(true);
+    expect(fitsInView(90, 90.4)).toBe(true);
   });
 });

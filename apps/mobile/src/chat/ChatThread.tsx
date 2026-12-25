@@ -16,6 +16,7 @@ import { EmptyState, Loader, Skeleton, T, TextButton } from '../kit';
 import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
 import { failReason, s } from '../ui';
 import { Approval } from './Approval';
+import { useBoxFocus } from './boxFocus';
 import { keepRemoved, noRoomFor, putBack, setHeldNotice } from './attach';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
@@ -527,11 +528,12 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
   // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
-  // (the card holds what is being typed, and a held Allow's Undo): it only gets shorter.
+  // (the card holds what is being typed, and a held Allow's Undo): while he types a message it takes one line, else it only gets shorter.
   const win = useWindowDimensions();
+  const typing = useBoxFocus((x) => x.typing === id);
   const ask = first ? (
     <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={cardLaid}>
-      <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
+      <Approval key={first.id} folded={keyboardUp && typing} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
     </View>
   ) : null;
   if (nothing && load.state === 'failed') {

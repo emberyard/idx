@@ -90,14 +90,32 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
 
     it('a waiting request stays on the box while the person types a reply', async () => {
       const sent = await typing([tool('t1')]);
-      expect(screen.getByTestId('flow-approval')).toHaveTextContent(/pnpm -r test/);
+      // One line, so the conversation stays readable: what it asks, Deny and Review.
+      expect(screen.getByTestId('request-line')).toBeTruthy();
+      expect(screen.queryByTestId('command')).toBeNull();
       expect(sent()).toHaveLength(0);
     });
 
-    it('with the keyboard up Allow is one tap for a medium request with the whole command', async () => {
+    it('with the keyboard up the folded line never allows: Review', async () => {
       const sent = await typing([tool('t1')]);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
       await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
-      expect(sent()).toEqual([['session.answerPermission', { id: 's', permissionId: 't1', decision: 'allow' }]]);
+      expect(sent()).toHaveLength(0);
+    });
+
+    it('a command scrolled out of the capped card is not allowed from it: Review; one that fits is one tap', async () => {
+      open({ status: 'needs_you' }, [tool('t1')]);
+      const fake = fakeConn();
+      liveMac(fake.conn);
+      await view(fake.conn);
+      const measure = (content: number) => act(async () => {
+        fireEvent(screen.getByTestId('permission-scroll'), 'layout', { nativeEvent: { layout: { height: 120 } } });
+        fireEvent(screen.getByTestId('permission-scroll'), 'contentSizeChange', 300, content);
+      });
+      await measure(300);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
+      await measure(120);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Allow');
     });
 
     it('with the keyboard up a low request sends nothing by being typed under; Deny is one tap', async () => {

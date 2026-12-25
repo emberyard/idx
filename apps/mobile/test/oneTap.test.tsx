@@ -205,8 +205,8 @@ describe('Inbox: answer from the waiting row (item 5)', () => {
     expect(rowAllow(pm('caution'), 1)).toBe('send');
     expect(rowAllow(pm('serious'), 1)).toBe('review');
     expect(rowAllow(pm('caution', { held: { reason: 'x' } } as never), 1)).toBe('review');
-    expect(rowAllow(pm('caution'), 9)).toBe('confirm');
-    expect(rowAllow(pm('safe'), null)).toBe('confirm');
+    expect(rowAllow(pm('caution'), 9)).toBe('review');
+    expect(rowAllow(pm('safe'), null)).toBe('review');
     expect(rowAllow(pm('safe', { isQuestion: true } as never), 1)).toBeNull();
   });
 
