@@ -66,7 +66,7 @@ import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sideb
 import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { landOn, nextReview, reviewRows, useReview } from '../work/review';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, projectOfChatInFront, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -137,6 +137,8 @@ export interface Actions {
    * prompt is sent, so an abandoned ⌘N leaves no empty chat or folder behind. With `firstPrompt` it starts the chat now.
    */
   newChat(firstPrompt?: string): Promise<Session | null>;
+  /** ticket 2003: the New chat button: in the project of the chat in front, else with no project (⌘N is always no project). */
+  newChatHere(): Promise<void>;
   /**
    * ticket 76 the one open rule, for every place (folder, sandbox, quick chat): open in another window → that window comes
    * forward; else here (a main window) or in a new window (a project's own window). Selects `sessionId`, else its newest.
@@ -569,12 +571,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * A missing Claude Code is shown inline above the composer of the place it happened (with the fix), and Home's
    * pre-flight re-checks. Any other failure is a toast.
    */
-  const failSend = (title: string) => (e: unknown) => {
+  const failSend = (title: string, bubbleAt?: string) => (e: unknown) => {
     lastFailure = e;
     const cli = cliNotFound(e);
     // ticket 475: a signed-out Grok / Cursor is said once, by the inline notice on the composer: no toast on top of it.
     const text = e instanceof Error ? e.message : '';
     if (!cli && (text.includes(GROK_ERRORS.not_signed_in) || text.includes(CURSOR_CLI.signedOutLead))) return;
+    // ticket 2003: one failed send is one report. With its bubble on screen (marked Not sent, with Retry) there is no toast on top.
+    const here = get();
+    if (!cli && bubbleAt !== undefined && here.view === 'chat' && (selectActiveSessionId(here) ?? here.activeProjectId ?? '') === bubbleAt && here.outgoing[bubbleAt]?.length) return;
     if (!cli) { fail(title)(e); return; }
     const detail = claudeNotFoundDetail(e);
     set((s) => ({
@@ -1009,7 +1014,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return session;
     } catch (e) {
       if (opts.background) { lastFailure = e; return null; }
-      failSend("Couldn't start the chat")(e);
+      failSend("Couldn't start the chat", opts.adopt)(e);
       // ticket 531: a Start card (terminal, Antigravity) has no composer to show the reason in: it shows the failure screen.
       if (opts.as === 'terminal' || agy) setDraftStartFailure(e instanceof Error ? e.message : String(e));
       return null;
@@ -1091,7 +1096,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       return session;
     } catch (e) {
-      if (background) lastFailure = e; else failSend("Couldn't start a chat")(e);
+      if (background) lastFailure = e; else failSend("Couldn't start a chat", adopt)(e);
       return null;
     } finally {
       if (!background) set({ startingChat: false });
@@ -1113,7 +1118,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
-      if (quiet) lastFailure = e; else failSend("Message wasn't sent")(e);
+      if (quiet) lastFailure = e; else failSend("Message wasn't sent", sessionId)(e);
       return false;
     } finally {
       bumpSending(sessionId, -1);
@@ -1460,7 +1465,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set({ homeIn: projectId });
   };
 
-  // A project's own window stays on its project. In a main window New chat is always the start screen (with Recent), with the project in front kept
+  const newChatHere = async (): Promise<void> => {
+    const at = projectOfChatInFront(get());
+    if (at) await beginInProject(at); else openNewChat();
+  };
+
+  // A project's own window stays on its project. In a main window ⌘N is always the start screen (with Recent), with the project in front kept
   // selected in its In row; a project's own "New chat" row starts there too (ticket 1388).
   const openNewChat = () => set((s) => {
     const own = focusedProjectId(s);
@@ -1887,6 +1897,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     openChatTerminal,
     newChat,
+    newChatHere,
     async bringProjectHere(projectId) {
       if (get().windowProjectIds.includes(projectId)) { await openProject(projectId); return; }
       const r = await preload().openPlace(projectId, { mode: 'bringHere' });
