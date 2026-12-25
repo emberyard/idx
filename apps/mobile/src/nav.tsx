@@ -157,7 +157,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
     headerStyle: { backgroundColor: c.background },
     headerTitleStyle: { color: c['foreground-strong'] },
     contentStyle: { backgroundColor: c.background },
-  }), [c, name]);
+  }), [c]);
 
   // Ticket 1942: the app opens on the tab used last, over the Inbox. The stack is told at mount, the store right after.
   const [start] = useState(lastTab);
