@@ -215,21 +215,19 @@ const ProjectLine = memo(function ProjectLine({ id, name, pinned, path, fact, ag
   );
 });
 
-/** What waits and what runs in each project, counted from the same marks the rows draw, so a count is never more than its rows. */
-function useProjectFacts(): (projectId: string) => string {
-  const sessions = useApp((x) => x.sessions);
+/** What waits and what runs in each project, counted over the chats its page lists (`browseOf`), from the marks those rows draw. */
+function useProjectFacts(listed: readonly Session[]): (projectId: string) => string {
   const mark = useMarks();
   return useMemo(() => {
     const needs = new Map<string, number>();
     const running = new Map<string, number>();
-    for (const x of Object.values(sessions)) {
-      if (x.archived || x.kind === 'shell') continue;
+    for (const x of listed) {
       const tone = mark(x).detailTone;
       const into = tone === 'needs' || tone === 'error' ? needs : tone === 'running' ? running : null;
       into?.set(x.projectId, (into.get(x.projectId) ?? 0) + 1);
     }
     return (id) => (needs.get(id) ? P.needs(needs.get(id)!) : running.get(id) ? P.running(running.get(id)!) : '');
-  }, [sessions, mark]);
+  }, [listed, mark]);
 }
 
 /**
@@ -330,7 +328,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const found = useMemo(() => searchLocal(query, { projects, sessions, attention }, {}, Date.now()), [query, projects, sessions, attention]);
   const results = found.chats.filter((x) => !x.archived && !hidden(x.id));
   const chat = lineRows;
-  const facts = useProjectFacts();
+  const facts = useProjectFacts(chats);
   const mark = useMarks();
   // The small iPhone keeps Recent short, and never folds a chat that waits for him.
   const small = height <= PHONE_V2.smallHeight;
@@ -360,7 +358,8 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
             : query ? (
               <>
                 {found.projects.length > 0 ? <View><ListHead title={V.projects} count={found.projects.length} />{found.projects.map(project)}</View> : null}
-                <MessageHits conn={conn} query={query} named={results} />
+                <MessageHits conn={conn} query={query} named={results} hidden={hidden}
+                  actions={(x, tone) => rowActions(x, tone === 'needs' || tone === 'error', actions.away.has(x.id), actions.ctx)} />
               </>
             ) : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="chats-welcome" />
               : (

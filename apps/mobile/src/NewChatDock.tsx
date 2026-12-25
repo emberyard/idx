@@ -73,7 +73,9 @@ export const NewChatDock = memo(function NewChatDock({ other, project, onHeight 
   const lifted = liftStyle(c, name, 'sheet', 'lift');
   const off = { borderWidth: HAIRLINE, borderColor: c.border };
   const word = (text: string, color: string) => (
-    <T style={[TYPE.body, SEMIBOLD, st.shrink, { color }]} numberOfLines={1} cutOk maxFontSizeMultiplier={PHONE_DOCK.maxScale}>{text}</T>
+    <T style={[TYPE.body, SEMIBOLD, st.shrink, { color }]} numberOfLines={1} cutOk maxFontSizeMultiplier={PHONE_DOCK.maxScale}
+      // Large text on a narrow phone: the word gets smaller, it is never cut.
+      adjustsFontSizeToFit={large} minimumFontScale={PHONE_DOCK.minScale}>{text}</T>
   );
   const count = other === 'inbox' && waiting > 0 ? waiting : null;
   const label = project && target ? PW.newChatIn(target.name) : PW.newChat;

@@ -1,23 +1,31 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { lastActive, type Connection } from '@idx/phone-core';
-import { GLOSSARY, SEARCH } from '@idx/protocol/config';
+import { CLI_MARK, GLOSSARY, SEARCH } from '@idx/protocol/config';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_GRID } from '@idx/tokens';
 import type { Session, SessionSearchHit } from '@idx/protocol/schemas';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Row, T, hitText } from '../kit';
+import { Row, T, cliName, hitText, type MenuItem } from '../kit';
 import { ListHead, rowAge } from '../RootHead';
-import { useMarks } from './chatMarks';
+import { warmChat } from '../chatLoad';
+import { Swipe } from '../Swipe';
+import { useMarks, type Mark } from './chatMarks';
 
 const W = PHONE_V2.copy.search;
 /** Fewest typed letters before the Mac is asked (the same line the hint says). */
 const MIN_CHARS = 2;
-/** Letters kept before the match, so the one line of a snippet shows it. */
-const LEAD_CHARS = 24;
-const around = (text: string, q: string): string => { const at = text.toLowerCase().indexOf(q.toLowerCase()); return at > LEAD_CHARS ? `\u2026${text.slice(at - LEAD_CHARS)}` : text; };
+/** Letters kept before the match: few enough that a large-text line still reaches it. */
+const LEAD_CHARS = 16;
+/** A snippet as one run of words (a line break would end a one-line row before the match), starting just before the match. */
+const around = (text: string, q: string): string => {
+  const flat = text.replace(/\s+/g, ' ');
+  const at = flat.toLowerCase().indexOf(q.toLowerCase());
+  return at > LEAD_CHARS ? `\u2026${flat.slice(at - LEAD_CHARS)}` : flat;
+};
 
 /** Hits worth a row: one per chat, newest first as the Mac sent them (a line he can open wins over one from an older conversation). Chats started outside IDX are not listed here. */
 export function chatHits(hits: readonly SessionSearchHit[]): SessionSearchHit[] {
@@ -31,10 +39,17 @@ export function chatHits(hits: readonly SessionSearchHit[]): SessionSearchHit[] 
 
 /**
  * IDX-1817 N11, ticket 2037: the chats a search finds, one row each: those whose name matches (`named`) and those whose message text does, asked of the
- * Mac (`session.search`) after a short pause. A row with a message hit shows that line and opens at it.
+ * Mac (`session.search`) after a short pause. A row with a message hit shows that line and opens at it; holding it still opens the chat at its end.
+ * A chat that can be acted on keeps what its row does on every list (`actions`: swipe, hold menu).
  */
-export function MessageHits({ conn, query, named = [] }: { conn?: Connection | undefined; query: string; named?: readonly Session[] }) {
+export function MessageHits({ conn, query, named = [], actions, hidden }: {
+  conn?: Connection | undefined; query: string; named?: readonly Session[];
+  actions?: (x: Session, tone: Mark['detailTone']) => { menu: MenuItem[]; swipe: { word: string; run: () => void } | undefined };
+  /** Archived a moment ago, Undo still running. */
+  hidden?: (id: string) => boolean;
+}) {
   const { c } = useTheme();
+  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
   const online = useApp((x) => x.conn === 'online');
   const sessions = useApp((x) => x.sessions);
   const projects = useApp((x) => x.projects);
@@ -64,7 +79,7 @@ export function MessageHits({ conn, query, named = [] }: { conn?: Connection | u
   const list: ReadonlyArray<{ id: string; chat: Session | undefined; hit: SessionSearchHit | undefined }> = [
     ...named.map((x) => ({ id: x.id, chat: x, hit: byChat.get(x.id) })),
     ...hits.filter((h) => !named.some((x) => x.id === h.sessionId)).map((h) => ({ id: h.sessionId, chat: sessions[h.sessionId] ?? others[h.sessionId], hit: h })),
-  ];
+  ].filter((r) => !hidden?.(r.id));
   const note = q.length < MIN_CHARS ? null : !online ? W.failed : !done ? W.searching : !done.ok ? W.failed : done.index === 'off' ? W.indexOff : done.index === 'building' ? W.indexBuilding : null;
   if (q.length < MIN_CHARS && named.length === 0) return null;
   return (
@@ -78,9 +93,24 @@ export function MessageHits({ conn, query, named = [] }: { conn?: Connection | u
         // Only a line of a chat has a place to open at.
         // A hit on the chat's summary row is no message, so it has no place either.
         const at = !h || (h.source && h.source !== 'chat') || h.messageId.startsWith('smart:') ? {} : { at: { id: h.messageId, ts: h.ts } };
-        const line = h ? <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={1} cutOk>{prefix}{hitText(around(h.snippet, q), q, c['attn-surface'])}</T> : undefined;
-        return <Row key={id} {...(h?.past ? {} : { onPress: () => go({ name: 'chat', id, ...at }) })} testID={h ? `hit-${id}` : `chat-${id}`} {...(chat ? { kind: chat.kind, detail: m.detail, detailTone: m.detailTone, eyebrow: project && !project.quick ? project.name : GLOSSARY.noProject, line } : { detail: h ? `${prefix}${h.snippet}` : undefined, detailMark: q })}
-          title={chat?.title || h?.title || GLOSSARY.newChat} titleMark={q} age={rowAge(h ? h.ts : lastActive(chat!))} />;
+        const snippet = h ? around(h.snippet, q) : '';
+        // What tells the hit is never cut away: more lines where the label or large text takes the first.
+        const line = h ? <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={large ? 3 : prefix ? 2 : 1} cutOk>{prefix}{hitText(snippet, q, c['attn-surface'])}</T> : undefined;
+        const title = chat?.title || h?.title || GLOSSARY.newChat;
+        // A chat found by its name says when it last did something, as on every list; one found only by a line says when that was said.
+        const age = rowAge(chat && (!h || named.some((x) => x.id === id)) ? lastActive(chat) : h!.ts);
+        const testID = h ? `hit-${id}` : `chat-${id}`;
+        const open = h?.past ? {} : { onPress: () => go({ name: 'chat', id, ...at }), onPressIn: () => warmChat(id) };
+        if (!chat) return <Row key={id} {...open} testID={testID} title={title} titleMark={q} age={age} detail={`${prefix}${snippet}`} detailMark={q} detailLines={3} />;
+        const place = project && !project.quick ? project.name : GLOSSARY.noProject;
+        const agent = chat.kind === CLI_MARK.fallbackDefault ? null : cliName(chat.kind);
+        const a = chat.archived || h?.past ? undefined : actions?.(chat, m.detailTone);
+        return (
+          <Swipe key={id} left={a?.swipe}>
+            <Row {...open} testID={testID} kind={chat.kind} title={title} titleMark={q} age={age} detail={m.detail} detailTone={m.detailTone} eyebrow={place} line={line}
+              pinned={!m.detail && chat.pinned} {...(a ? { menu: a.menu } : {})} accessibilityLabel={[title, m.detail, h ? `${prefix}${snippet}` : null, place, age, agent].filter(Boolean).join(', ')} />
+          </Swipe>
+        );
       })}
       {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
       {done?.ok && list.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}

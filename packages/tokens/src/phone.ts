@@ -46,7 +46,7 @@ export const PHONE_GRID = { edge: 16, text: 28, well: 40, rail: 4, row: 58, butt
 export const PHONE_DOCK = {
   height: 56, radius: 28, side: 124, sideSmall: 112, fade: 24, top: 12, bottom: 8, badge: 24,
   /** At large text: taller, the two named buttons lose their icons, and the words grow to 28 over 17. */
-  heightLarge: 72, padLarge: 18, maxScale: 28 / 17,
+  heightLarge: 72, padLarge: 18, maxScale: 28 / 17, minScale: 0.75,
   /** Screens this narrow have the smaller side button. */
   narrow: 375,
 } as const;
