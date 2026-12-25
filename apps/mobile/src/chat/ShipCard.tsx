@@ -92,7 +92,7 @@ export function PrRow({ id, conn, ship }: { id: string; conn: Connection; ship: 
  * "Send failure to agent": a sheet with Not now left of the send and the text the agent gets behind a fold. From the 3rd send for one pull
  * request the Mac refuses until asked ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the sheet asks again.
  */
-function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; disabled: boolean }) {
+export function SendFailure({ id, conn, disabled, wide }: { id: string; conn: Connection; disabled: boolean; /** The button takes the whole row. */ wide?: boolean }) {
   const { c } = useTheme();
   const [step, setStep] = useState<Step>('closed');
   const [report, setReport] = useState<string | null>(null);
@@ -143,7 +143,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <Button label={C.card.sendFailure} disabled={disabled || quick} onPress={() => void sendNow()} testID="send-failure" style={st.send} />
+      <Button label={C.card.sendFailure} disabled={disabled || quick} onPress={() => void sendNow()} testID="send-failure" style={wide ? st.sendWide : st.send} />
       <Sheet visible={step !== 'closed'} onClose={close} title={step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead} testID="send-failure-sheet">
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
         <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{SHIP_UI.sendFixWhat}</T>
@@ -170,6 +170,7 @@ const st = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl - SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, maxWidth: '100%' },
   pr: { gap: SPACE.sm },
   send: { alignSelf: 'flex-start', marginBottom: SPACE.sm },
+  sendWide: { alignSelf: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

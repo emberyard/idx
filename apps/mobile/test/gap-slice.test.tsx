@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe('IDX-746 native gaps', () => {
   // Ticket 1904: a result is judged in its chat, on the verdict card (it was a screen of its own).
-  it('shows the checks, what was not done and the one next step', async () => {
+  it('shows the checks; what the agent said stands in its answer, not here (ticket 2038)', async () => {
     const result: ChatResult = {
       sessionId: 's', projectId: 'p', replyId: 'r', summaryId: 'sum', spokenSummary: 'Short.', finishedAt: 1, outcome: 'done',
       files: { count: 1, add: 3, del: 1, list: [{ path: 'src/a.ts', add: 3, del: 1 }], diff: true }, workedMs: 2000, steps: 1,
@@ -27,10 +27,8 @@ describe('IDX-746 native gaps', () => {
     };
     const conn = { call: jest.fn(async () => result) } as unknown as Connection;
     await render(wrap(<Verdict id="s" conn={conn} result={result} />));
-    expect(screen.getByTestId('verdict-notdone')).toHaveTextContent('The OG image is unchanged.', { exact: false });
     expect(screen.getByTestId('verdict-check-build')).toBeTruthy();
-    expect(screen.getByTestId('verdict-asks')).toHaveTextContent('Change the OG image?', { exact: false });
-    expect(screen.getByTestId('verdict-reply')).toBeTruthy();
+    expect(screen.queryByText(/The OG image is unchanged/)).toBeNull();
   });
 
 });

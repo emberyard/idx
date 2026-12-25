@@ -1,12 +1,13 @@
 import { createContext, memo, useContext, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
-import { Alert, Linking, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PERF_ON, perfCount } from '../perfCount';
 import { fitColumns, parseGrowing, parseMarkdown, splitFences, type Block, type Inline, type ListItem, type OpenMarkdown } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { PHONE_GRID } from '@idx/tokens';
 import { s } from '../ui';
-import { MenuArea, Press, T, TextButton, type MenuItem } from '../kit';
+import { Icon, MenuArea, Press, T, TextButton, type MenuItem } from '../kit';
 import { Sheet } from '../kit';
 import { ChatChip } from '../chat/ChatChip';
 import { CHAT_LINK } from '@idx/protocol/config-chat-links';
@@ -109,23 +110,23 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
   const lines = all || every.length <= CODE_SHOWN ? every : every.slice(0, CODE_SHOWN);
   const wide = lines.some((l) => l.length > WIDE);
   const label = lang?.trim() ? lang.trim() : C.codeLang;
+  const action = (icon: 'full' | 'copy', word: string, onPress: () => void, testID: string, spoken = word) => (
+    <Press onPress={onPress} testID={testID} label={spoken} style={st.inkHit} hitSlop={0}>
+      <Icon name={icon} color={c['ink-2']} size={SPACE.lg} />
+      <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{word}</T>
+    </Press>
+  );
   return (
-    <View style={[st.code, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID="code-block">
+    <View style={[st.code, { backgroundColor: c.lift, borderColor: c.hairline }]} testID="code-block">
       <View style={st.codeHead}>
-        <T style={[TYPE.footnote, s.grow, { color: c['well-muted'] }]} numberOfLines={1} testID="code-lang">{label}{open ? ' …' : ''}</T>
-        {every.length > 1 || wide ? (
-          <Press onPress={() => setFull(true)} testID="code-full" label={PHONE_NATIVE.chat.fullScreen} style={st.inkHit}>
-            <T style={[TYPE.footnote, { color: c['ink-2'] }]}>{PHONE_NATIVE.chat.fullScreen}</T>
-          </Press>
-        ) : null}
-        <Press onPress={() => { void copyText(text).then(() => setCopied(true), () => undefined); }} testID="code-copy" label={C.copyCode} style={st.inkHit}>
-          <T style={[TYPE.footnote, { color: c['ink-2'] }]}>{copied ? C.copied : C.copyCode}</T>
-        </Press>
+        <T style={[TYPE.secondary, s.grow, { color: c['ink-3'] }]} numberOfLines={1} testID="code-lang">{label}{open ? ' …' : ''}</T>
+        {every.length > 1 || wide ? action('full', PHONE_NATIVE.chat.fullScreen, () => setFull(true), 'code-full') : null}
+        {action('copy', copied ? C.copied : C.copyCode, () => { void copyText(text).then(() => setCopied(true), () => undefined); }, 'code-copy', C.copyCode)}
       </View>
-      {/* Ticket 1899: lines keep their shape and the block scrolls sideways. One text, so a selection can run over several lines. */}
-      <ScrollView horizontal nestedScrollEnabled directionalLockEnabled showsHorizontalScrollIndicator={wide} keyboardShouldPersistTaps="handled" contentContainerStyle={st.codeInner} testID="code-scroll">
-        <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-text">{lines.join('\n') || ' '}</T>
-      </ScrollView>
+      {/* Ticket 2038: long lines wrap, so nothing is cut at the edge. One text, so a selection can run over several lines. */}
+      <View style={st.codeInner}>
+        <T style={[TYPE.code, { color: c.foreground }]} selectable testID="code-text">{lines.join('\n') || ' '}</T>
+      </View>
       {every.length > CODE_SHOWN ? (
         <View style={st.codeMore}><TextButton inline expanded={all} label={all ? C.showLess : C.showMore(every.length - CODE_SHOWN)} onPress={() => setAll((v) => !v)} testID="code-more" /></View>
       ) : null}
@@ -153,7 +154,7 @@ export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinit
   return fitColumns(Array.from({ length: cols }, (_, i) => {
     const texts = [head[i] ?? [], ...rows.map((r) => r[i] ?? [])].map(cellText);
     return { longest: Math.max(...texts.map((x) => x.length)), word: Math.max(...texts.flatMap((x) => x.split(/\s+/).map((w) => w.length))) };
-  }), fit, SPACE.md * 2, fontScale);
+  }), fit, PHONE_GRID.gap, fontScale);
 }
 
 /**
@@ -165,13 +166,17 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const { width, fontScale } = useWindowDimensions();
   // IDX-1113: the room is the one the table really has (measured): inside a list item it is narrower than the screen.
   const [measured, setMeasured] = useState<number | null>(null);
-  const room = measured !== null ? Math.min(measured, width - SPACE.lg * 2) : width - SPACE.lg * 2;
-  const widths = columnWidths(head, rows, room - HAIRLINE * 2, Math.min(fontScale, MAX_SCALE));
+  const most = width - PHONE_GRID.text - PHONE_GRID.edge;
+  const room = measured !== null ? Math.min(measured, most) : most;
+  const fitted = columnWidths(head, rows, room, Math.min(fontScale, MAX_SCALE));
+  // The table is as wide as the text: room left over is shared by the columns in proportion.
+  const total = fitted?.reduce((n, w) => n + w, 0) ?? 0;
+  const widths = fitted && total > 0 && total < room ? fitted.map((w) => Math.floor((w * room) / total)) : fitted;
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
-    <View key={key} style={[st.tr, { borderBottomColor: c.hairline, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.fill : 'transparent' }]}>
+    <View key={key} style={[st.tr, { borderBottomColor: c.hairline, borderBottomWidth: last ? 0 : HAIRLINE }]}>
       {widths!.map((w, i) => (
         <View key={i} style={[st.td, { width: w }]}>
-          <Inlines items={cells[i] ?? []} color={c.foreground} style={header ? [TYPE.secondary, SEMIBOLD] : TYPE.secondary} />
+          <Inlines items={cells[i] ?? []} color={header ? c['ink-3'] : c.foreground} style={header ? [TYPE.metaStrong] : TYPE.secondary} />
         </View>
       ))}
     </View>
@@ -188,7 +193,7 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   );
   return (
     <View style={st.tableOuter} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); setMeasured((cur) => (cur === w ? cur : w)); }}>
-      <View style={[st.table, { borderColor: c.hairline }, widths ? st.tableFit : null]} testID="md-table-grid">
+      <View style={widths ? st.tableFit : null} testID="md-table-grid">
         {widths ? (
           <>
             {line(head, true, 'h')}
@@ -215,12 +220,12 @@ export function parsedMarkdown(text: string): ReturnType<typeof parseMarkdown> {
   return blocks;
 }
 
-/** Room above a block: a step between paragraphs, more before a heading, less after it. */
+/** Room above a block: the thread's one step between paragraphs, more before a heading, less after it. */
 function gapAbove(prev: Block | undefined, b: Block): number {
   if (!prev) return 0;
   if (prev.t === 'h') return SPACE.sm;
   if (b.t === 'h' || b.t === 'rule' || prev.t === 'rule') return SPACE.xl;
-  return SPACE.lg;
+  return SPACE.md;
 }
 
 interface ProseProps {
@@ -271,17 +276,16 @@ const st = StyleSheet.create({
   bullet: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginLeft: SPACE.xs },
   quote: { borderLeftWidth: SPACE.xs / 2, paddingLeft: SPACE.md },
   code: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, overflow: 'hidden' },
-  codeHead: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md, paddingHorizontal: SPACE.md },
-  codeInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.md, flexGrow: 1 },
+  codeHead: { minHeight: HIT, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: SPACE.lg, paddingHorizontal: SPACE.md },
+  codeInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.md },
   codeMore: { paddingHorizontal: SPACE.md },
   rule: { height: HAIRLINE },
   tableOuter: { alignSelf: 'stretch' },
   tableFit: { alignSelf: 'flex-start' },
-  stackRow: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, gap: SPACE.xs },
-  table: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  stackRow: { paddingVertical: SPACE.sm, gap: SPACE.xs },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
-  td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
+  td: { paddingRight: PHONE_GRID.gap, paddingVertical: SPACE.sm, flexShrink: 0 },
   link: { textDecorationLine: 'underline' },
-  inkHit: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.xs },
+  inkHit: { minHeight: HIT, minWidth: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
 });

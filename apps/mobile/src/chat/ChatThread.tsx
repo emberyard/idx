@@ -3,8 +3,8 @@ import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent
 import { chatRows, has, mainRows, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem, type SendDelivery } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
-import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PHONE_GRID } from '@idx/tokens';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
 import type { ChatLoad } from '../chatLoad';
 import { addToDraft } from '../drafts';
@@ -18,7 +18,7 @@ import { failReason, s, useKeyboardRef, useKeyboardUp } from '../ui';
 import { Approval } from './Approval';
 import { useBoxFocus } from './boxFocus';
 import { keepRemoved, noRoomFor, putBack, setHeldNotice } from './attach';
-import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
+import { OutgoingRow, PausedCard, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
 import { useJump } from './jump';
 import { Verdict } from './Verdict';
@@ -41,7 +41,7 @@ type Drawn = ChatRow | { key: 'verdict'; kind: 'verdict' };
 const VERDICT: Drawn = { key: 'verdict', kind: 'verdict' };
 
 /** Room under the last row. */
-const PAD_END = SPACE.xl;
+const PAD_END = SPACE.xs;
 /** The most of the screen's height the request's words and command take above the box before they scroll; the answers stay below. */
 const ASK_SHARE = 0.36;
 const ASK_SHARE_TYPING = 0.14;
@@ -176,9 +176,11 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     return messages.some((m, i) => i >= from && (m.id === result.replyId || m.id === result.summaryId)) ? result : null;
   }, [result, messages, askKey]);
   const drawn = useMemo((): readonly Drawn[] => {
-    if (!still) return rows;
-    const end = rows.at(-1);
-    return [...(end?.kind === 'summary' ? rows.slice(0, -1) : rows), VERDICT];
+    // ticket 2038: messages a pause holds are gathered in one card at the end, not drawn where each was written.
+    const said = rows.filter((r) => !(r.kind === 'user' && r.item.paused));
+    if (!still) return said;
+    const end = said.at(-1);
+    return [...(end?.kind === 'summary' ? said.slice(0, -1) : said), VERDICT];
   }, [rows, still]);
   const atAsk = asResult && askAt >= 0 && still;
   const data = useMemo(() => (whole ? drawn : atAsk ? drawn.slice(askAt) : drawn.slice(-C.openRows)), [drawn, whole, atAsk, askAt]);
@@ -405,7 +407,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     if (!askFirst()) follow();
     if (box.current.viewH > 0 && before.current.size > 0) land();
   }, [follow, land, keepPlace, askFirst]);
-  const held = useMemo(() => ({
+  const hands = useMemo(() => ({
     onTouchStart: () => { joined.current = null; },
     // His own scroll also ends a walk to a message still waiting for the Mac: it must not move him later.
     onScrollBeginDrag: () => { seeking.current = false; dragged.current = true; fitted.current = false; handling.current = true; },
@@ -476,9 +478,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     })();
   }, [conn, id, onError]);
   const pausedOn = useMemo<PausedActions>(() => ({ resume, edit: boxless ? undefined : edit, remove }), [resume, edit, remove, boxless]);
-  const pausedKeys = useMemo(() => items.flatMap((x) => (x.kind === 'user' && x.paused ? [x.key] : [])), [items]);
+  const held = useMemo(() => items.filter((x): x is UserItem => x.kind === 'user' && !!x.paused), [items]);
   const off = dropping || !online;
-  const paused = useMemo(() => ({ on: pausedOn, off, keys: pausedKeys, pictures: pictureResume }), [pausedOn, off, pausedKeys, pictureResume]);
   // A waiting message he sent "now" is drawn once, as the one on its way.
   const waiting = useMemo(() => { const over = new Set(mine.flatMap((m) => (m.replaces ? [m.replaces.id] : []))); return items.filter((x): x is UserItem => x.kind === 'user' && !!x.queued && !x.paused && !over.has(x.key)); }, [items, mine]);
   const sendNow = useCallback((item: UserItem, delivery: SendDelivery) => {
@@ -509,6 +510,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
 
   const footer = (
     <View>
+      <PausedCard sessionId={id} items={held} on={pausedOn} off={off} pictures={pictureResume} />
       {above.map(bubble)}
       <QueuedRows items={waiting} kind={kind} off={off} onNow={working ? sendNow : undefined} onEdit={boxless ? undefined : edit} onRemove={remove} />
       {below.map(bubble)}
@@ -516,13 +518,12 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     </View>
   );
 
-  const brief = useMemo(() => rows.slice(askAt + 1).reduce((n, r) => n + (r.kind === 'prose' ? r.text.length : 0), 0) <= PHONE_WORK.verdictBriefChars, [rows, askAt]);
   const beforeAsk = rows[askAt - 1]?.key;
-  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} brief={brief} />
+  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} boxless={boxless} />
     : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
     : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>
     : item.key === marked ? <View style={{ backgroundColor: c.fill }} testID="found-message"><ThreadRow row={item} fresh={false} /></View>
-    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk, marked, c]);
+    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, boxless, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
@@ -531,7 +532,6 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={online ? C.copy.loadFailed : C.copy.notSaved} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{ask}{bar}</View>;
   }
   return (
-    <PausedCtx.Provider value={paused}>
       <View style={s.fill}><View style={st.clip}>
         <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={marked ?? fresh}
           ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View>
@@ -539,12 +539,11 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
           ListFooterComponent={footer} contentContainerStyle={st.thread} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" testID="chat-thread"
           maintainVisibleContentPosition={KEEP_PLACE} onScrollToIndexFailed={findAgain}
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
-          {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
+          {...hands} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
         <JumpNew visible={away || news} fresh={news} onPress={() => goToEnd(true)} />
         {over}
       </View>{ask}{bar}</View>
-    </PausedCtx.Provider>
   );
 });
 
@@ -620,7 +619,9 @@ const st = StyleSheet.create({
   hidden: { opacity: 0 },
   ask: { marginTop: -ASK_TOP },
   beforeAsk: { marginBottom: ASK_TOP },
-  thread: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: PAD_END },
+  /** ticket 2038: words start on the one text edge; the rail stands to their left. */
+  /* Bottom anchored: a short chat stands on the box, never with a hole under its newest message. */
+  thread: { flexGrow: 1, justifyContent: 'flex-end', paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge, paddingTop: SPACE.xs, paddingBottom: PAD_END },
   older: { height: HIT, alignItems: 'center', justifyContent: 'center' },
   bones: { position: 'absolute', top: SPACE.lg, left: SPACE.lg, right: SPACE.lg },
   centre: { justifyContent: 'center' },

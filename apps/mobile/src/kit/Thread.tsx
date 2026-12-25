@@ -20,10 +20,10 @@ export function Bubble({ children, testID = 'msg-user' }: { children: ReactNode;
  * Ticket 2028: a piece of the thread that carries the rail (the work line, what was checked, a held message). The thread starts its words at
  * `PHONE_GRID.text`; this stands the rail at `PHONE_GRID.edge` beside them, without moving the words.
  */
-export function RailBlock({ children, role, testID }: { children: ReactNode; role?: RailColor; testID?: string }) {
+export function RailBlock({ children, role, testID, inset = SPACE.xs }: { children: ReactNode; role?: RailColor; testID?: string; /** Room the rail leaves above and below. */ inset?: number }) {
   return (
     <View style={st.railBlock} testID={testID}>
-      <Rail {...(role ? { role } : {})} inset={SPACE.xs} />
+      <Rail {...(role ? { role } : {})} inset={inset} />
       {children}
     </View>
   );
@@ -47,10 +47,10 @@ export function WorkLine({ label, meta, running, children, testID, defaultOpen, 
       <Press label={meta ? `${label}, ${meta}` : label} state={opens ? { expanded: open } : {}} onPress={onPress ?? (() => setOpen((o) => !o))} testID={`${testID}-toggle`} hitSlop={0}
         disabled={!onPress && !children} style={st.work}>
         {running ? <Loader size="tiny" testID={`${testID}-spinner`} /> : null}
-        <T style={[TYPE.secondary, st.shrink, { color: running ? c.foreground : c['ink-2'] }]} numberOfLines={lines} ellipsizeMode={lines === 1 ? 'middle' : 'tail'} cutOk>
+        <T style={[TYPE.secondary, st.shrink, { color: running ? c.foreground : c['ink-3'] }]} numberOfLines={lines} ellipsizeMode={lines === 1 ? 'middle' : 'tail'} cutOk>
           {label}{meta ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ${meta}`}</T> : null}
         </T>
-        {onPress ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : opens ? <Chevron color={c['ink-3']} dir={open ? 'up' : 'down'} size={SPACE.md} /> : null}
+        {onPress ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : opens ? <Chevron color={c['ink-3']} dir={open ? 'down' : 'right'} size={SPACE.md} /> : null}
       </Press>
       {opens && open ? <View style={[st.steps, { borderLeftColor: c.hairline }]} testID={`${testID}-steps`}>{children}</View> : null}
     </View>
@@ -89,8 +89,8 @@ export function StripeCard({ stripe, children, testID, flat }: { stripe?: string
 
 const st = StyleSheet.create({
   shrink: { flexShrink: 1 },
-  bubble: { alignSelf: 'flex-end', maxWidth: '82%', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
-  work: { minHeight: HIT, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  bubble: { alignSelf: 'flex-end', maxWidth: '86%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.groupCard, gap: SPACE.sm },
+  work: { minHeight: HIT, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   steps: { gap: SPACE.md, marginTop: SPACE.xs, marginLeft: SPACE.xs, paddingLeft: SPACE.md, paddingVertical: SPACE.xs, borderLeftWidth: HAIRLINE * 2 },
   well: { borderRadius: RADIUS.well, paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, gap: SPACE.sm },
   wellText: { paddingRight: SPACE.xl },

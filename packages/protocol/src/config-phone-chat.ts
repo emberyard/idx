@@ -85,6 +85,8 @@ export const PHONE_CHAT = {
     /** Ticket 2020: the header chip names its window: "Week 19% left". */
     limitChip: (window: string, figure: string, reached: boolean): string => (reached ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
     limitHint: 'Shows your limits',
+    /** ticket 2038: "This chat": the row of actions (the full name is read out) and the limit's row. */
+    sheet: { find: 'Find', pin: 'Pin', unpin: 'Unpin', rename: 'Rename', copy: 'Copy', later: 'Later', back: 'Show now', archive: 'Archive', restore: 'Restore', stop: 'Stop', planLimit: 'Plan limit' },
     andMoreSteps: (n: number): string => `and ${plural(n, 'more step', 'more steps')}`,
     failedSteps: (n: number): string => `${n} failed`,
     /** Ticket 2013: find in this chat (the chat's "..." menu). With nothing typed it lists your own messages. */

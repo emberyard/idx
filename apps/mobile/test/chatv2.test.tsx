@@ -87,13 +87,13 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/FAIL gateway.test.ts/);
   });
 
-  it('Stop is a round neutral button with a square (phone v2: no word), named Stop for VoiceOver, never red', async () => {
+  it('Stop is a neutral button with a square and the word, never red (ticket 2038)', async () => {
     setup([], on, { status: 'working' });
     await view(fakeConn().conn);
     const stop = screen.getByTestId('stop');
     expect(stop).toHaveAccessibleName('Stop');
-    const flat = StyleSheet.flatten(stop.props.style) as { backgroundColor?: string; width: number; borderRadius: number };
-    expect(flat.borderRadius).toBeGreaterThanOrEqual(flat.width / 2);
+    expect(stop).toHaveTextContent('Stop');
+    const flat = StyleSheet.flatten(stop.props.style) as { backgroundColor?: string };
     expect(flat.backgroundColor).not.toBe(PALETTES.light['danger-surface']);
     expect(flat.backgroundColor).not.toBe(PALETTES.dark['danger-surface']);
   });
