@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { EVENT_FEED } from '@idx/protocol/config-event-feed';
 import { cleanEvent, commandKind, relativePath, safeName, type FeedEvent } from '@idx/protocol/event-feed';
+import { localDay } from '@idx/protocol/observability';
+import { section } from '../health/loop-watch.js';
 import type { Db } from '../db/database.js';
 import { USAGE_EVENTS_FIXED } from '../usage/usage-cost-fixed.js';
 
@@ -22,6 +24,13 @@ interface ChatRow { id: string; project_id: string | null; profile_id: string | 
 
 interface ToolUse { ts: number; name: unknown; cmd: unknown; fp: unknown }
 interface ToolRow extends ToolUse { sid: string; t: string; pid: unknown; err: unknown }
+type Row = Record<string, unknown>;
+/** The rows of the three large sources, read ahead in slices (ticket 2007). */
+export interface CollectedRecords { turns: Row[]; spans: Row[]; approvals: Row[] }
+/** Rows of a source looked at per step. A permission row carries the whole request, so fewer of them. */
+const STEP = { spans: 500, approvals: 100 };
+const DAY_MS = 86_400_000;
+
 /** `top`: the newest stored row when the gathering began (rows stored since are read by the next pass). */
 export interface CollectedTools { from: number; top: number; rows: ReadonlyMap<string, ToolRow[]> }
 type ApprovalLog = Map<string, { outcome: string; via?: string; level?: string }>;
@@ -40,7 +49,7 @@ export class EventReader {
   constructor(private readonly d: EventReaderDeps) {}
 
   /** `afterRow` (IDX-1900): tool calls only from the messages stored after this row, plus the calls earlier reads left waiting for their result. */
-  read(from: number, to: number, toolsFrom: number = from, afterRow: number | null = null, collected?: CollectedTools): TimedEvent[] {
+  read(from: number, to: number, toolsFrom: number = from, afterRow: number | null = null, collected?: CollectedTools, records?: CollectedRecords): TimedEvent[] {
     const chats = this.chats();
     const out: TimedEvent[] = [];
     const push: Push = (ms, raw) => {
@@ -52,9 +61,10 @@ export class EventReader {
       const c = sessionId ? chats.get(sessionId) : undefined;
       return { projectId: c?.project_id ?? null, chatId: sessionId, cli: c?.kind ?? null, accountId: c?.profile_id ?? null };
     };
-    this.turns(from, to, push);
-    this.spans(from, to, push, ids, chats);
-    this.approvals(from, to, push, ids);
+    const got = records ?? drain(this.collectRecords(from, to));
+    this.turns(got.turns, push);
+    this.spans(got.spans, push, ids, chats);
+    this.approvals(got.approvals, push, ids);
     this.tools(Math.max(from, toolsFrom), to, push, ids, chats, afterRow, collected);
     this.jobs(from, to, push, ids);
     this.limits(from, to, push, ids);
@@ -72,10 +82,48 @@ export class EventReader {
     return new Map(rows.map((r) => [r.id, r]));
   }
 
+  /**
+   * Turns, time spans and approvals of [from, to), a small piece per step, so the caller can let the engine breathe in between (read whole they
+   * held it for seconds on a cold file). Turns go a day at a time over the day index (a day either side, for a changed time zone); spans and
+   * approvals have no index on their time, so their tables are walked by key.
+   */
+  *collectRecords(from: number, to: number): Generator<void, CollectedRecords> {
+    const out: CollectedRecords = { turns: [], spans: [], approvals: [] };
+    const turns = this.d.db.prepare(`SELECT id, ts, cli, model, account_id, in_total, cache_read, cache_write, out, reasoning, calls, cost_usd, cost_source,
+      duration_ms, session_id, project_id, ticket_key FROM ${USAGE_EVENTS_FIXED} WHERE kind = 'turn' AND day = ? AND ts >= ? AND ts < ?`);
+    const days = new Set<string>();
+    for (let at = from - DAY_MS; at < to + DAY_MS; at += DAY_MS / 2) days.add(localDay(Math.min(at, to + DAY_MS)));
+    days.add(localDay(to + DAY_MS));
+    for (const day of days) {
+      for (const r of section('event feed: turns', () => turns.all(day, from, to)) as Row[]) out.turns.push(r);
+      yield;
+    }
+    // Spans are keyed by a text id (no row number): each step ends at the id `STEP.spans` further on.
+    const edge = this.d.db.prepare('SELECT id FROM time_spans WHERE id > ? ORDER BY id LIMIT 1 OFFSET ?');
+    const spanCols = 'SELECT id, kind, start_ts, end_ts, project_id, session_id, cli, ticket_key, basis, cause, end_cause FROM time_spans';
+    const spanWhere = "end_ts IS NOT NULL AND end_ts >= ? AND end_ts < ? AND kind IN ('agent', 'wait', 'gap')";
+    const spans = this.d.db.prepare(`${spanCols} WHERE id > ? AND id <= ? AND ${spanWhere}`);
+    const lastSpans = this.d.db.prepare(`${spanCols} WHERE id > ? AND ${spanWhere}`);
+    for (let lo: string | null = ''; lo !== null;) {
+      const after: string = lo;
+      lo = section('event feed: time spans', () => {
+        const next = (edge.get(after, STEP.spans - 1) as { id: string } | undefined)?.id ?? null;
+        for (const r of (next === null ? lastSpans.all(after, from, to) : spans.all(after, next, from, to)) as Row[]) out.spans.push(r);
+        return next;
+      });
+      yield;
+    }
+    const top = Number((this.d.db.prepare('SELECT max(rowid) AS r FROM permissions').get() as { r: number | null }).r ?? 0);
+    const perms = this.d.db.prepare('SELECT id, session_id, tool, resolved_as, ts FROM permissions WHERE rowid > ? AND rowid <= ? AND +ts >= ? AND +ts < ?');
+    for (let lo = 0; lo < top; lo += STEP.approvals) {
+      for (const r of section('event feed: approvals', () => perms.all(lo, lo + STEP.approvals, from, to)) as Row[]) out.approvals.push(r);
+      yield;
+    }
+    return out;
+  }
+
   /** Usage ledger: one line per reply, cost by the shared cost rule (each reply counted once). */
-  private turns(from: number, to: number, push: Push): void {
-    const rows = this.d.db.prepare(`SELECT id, ts, cli, model, account_id, in_total, cache_read, cache_write, out, reasoning, calls, cost_usd, cost_source,
-      duration_ms, session_id, project_id, ticket_key FROM ${USAGE_EVENTS_FIXED} WHERE kind = 'turn' AND ts >= ? AND ts < ?`).all(from, to) as Array<Record<string, unknown>>;
+  private turns(rows: Row[], push: Push): void {
     for (const r of rows) {
       const cost = n(r.cost_usd);
       push(Number(r.ts), {
@@ -87,9 +135,7 @@ export class EventReader {
   }
 
   /** Time ledger: closed agent-working spans, waits on the person, and the stretches the app was not running. Focus is never a line. */
-  private spans(from: number, to: number, push: Push, ids: IdsOf, chats: Map<string, ChatRow>): void {
-    const rows = this.d.db.prepare(`SELECT id, kind, start_ts, end_ts, project_id, session_id, cli, ticket_key, basis, cause, end_cause FROM time_spans
-      WHERE end_ts IS NOT NULL AND end_ts >= ? AND end_ts < ? AND kind IN ('agent', 'wait', 'gap')`).all(from, to) as Array<Record<string, unknown>>;
+  private spans(rows: Row[], push: Push, ids: IdsOf, chats: Map<string, ChatRow>): void {
     for (const r of rows) {
       const start = Number(r.start_ts);
       const end = Number(r.end_ts);
@@ -103,8 +149,8 @@ export class EventReader {
   }
 
   /** Approvals: the stored card (asked) and its resolution (answered), with who answered from the approvals log. Never what it asked. */
-  private approvals(from: number, to: number, push: Push, ids: IdsOf): void {
-    const rows = this.d.db.prepare('SELECT id, session_id, tool, resolved_as, ts FROM permissions WHERE ts >= ? AND ts < ?').all(from, to) as Array<{ id: string; session_id: string; tool: string; resolved_as: string | null; ts: number }>;
+  private approvals(found: Row[], push: Push, ids: IdsOf): void {
+    const rows = found as Array<{ id: string; session_id: string; tool: string; resolved_as: string | null; ts: number }>;
     if (rows.length === 0) return;
     const log = this.approvalLog();
     for (const r of rows) {
@@ -252,6 +298,11 @@ export class EventReader {
       push(r.ts, { id: `error:${r.id}`, kind: crash ? 'crash' : 'error', ...ids(sid), projectId: s(r.context?.projectId) ?? ids(sid).projectId, errorId: r.id, component: safeName(component), errorKind: safeName(errorKind) });
     }
   }
+}
+
+/** Runs a sliced read to its end at once (the callers that answer a question now). */
+function drain<T>(it: Generator<void, T>): T {
+  for (let r = it.next(); ; r = it.next()) if (r.done) return r.value;
 }
 
 /** The tool parts of the messages `where` picks (`m` = messages): the columns `tools` explains. */
