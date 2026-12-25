@@ -199,10 +199,15 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const ATTN = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-attn(?:-text|-surface|-border)?(?![\\w-])|var\\(--(?:idx|color)-attn(?:-text|-surface|-border)?\\)`);
   const DANGER = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-danger(?:-text|-surface|-solid)?(?![\\w-])|var\\(--(?:idx|color)-danger(?:-text|-surface|-solid)?\\)`);
   /** A file that paints red must say why: a stop or failure glyph, or a word of the danger meaning. */
-  const DANGER_CUE = /\b(?:ErrorIcon|RiskIcon|ShieldAlert|OctagonAlert|CircleAlert|XCircle|TriangleAlert|Trash2?|X)\b|\b(?:Bypass|High risk|Failed|Error|Delete|Remove|Discard|Stop|Archive|Destructive|Limit reached)\b/;
+  const DANGER_CUE = /\b(?:FailedLine|ErrorIcon|RiskIcon|ShieldAlert|OctagonAlert|CircleAlert|XCircle|TriangleAlert|Trash2?|X)\b|\b(?:Bypass|High risk|Failed|Error|Delete|Remove|Discard|Stop|Archive|Destructive|Limit reached)\b/;
   /** Exceptions (path -> reason). Empty on purpose; a file added here needs a one-line reason. */
   const DANGER_EXCEPTIONS: Record<string, string> = {
     'accounts/ExistingFolder.tsx': 'each check line starts with its own mark character (check, !, cross) and the check text names the problem',
+    'antigravity/AntigravityChat.tsx': 'the red line is the sentence that says why it stopped (plainStop)',
+    'chat/ResultBlock.tsx': 'the red run is a failed check in words (ok === false)',
+    'settings/JiraCard.tsx': 'the red word is the Remove button (JIRA copy.remove) and its confirm',
+    'shell/CloneDialog.tsx': 'the red line is an alert that says what failed (errorMessage)',
+    'shell/HostsDialog.tsx': 'the red line is an alert that says what failed (errorMessage)',
     'inbox/ReviewGroup.tsx': 'the red line is a failed check in words ("<name> failed", from the verdict)',
     'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
     'composer/switcher/ModelSwitcher.tsx': 'the red dot of a limited account always sits beside its words "Limited until <time>"',

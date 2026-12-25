@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { Alert, Linking, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PERF_ON, perfCount } from '../perfCount';
-import { parseGrowing, parseMarkdown, splitFences, type Block, type Inline, type ListItem, type OpenMarkdown } from '@idx/phone-core';
+import { fitColumns, parseGrowing, parseMarkdown, splitFences, type Block, type Inline, type ListItem, type OpenMarkdown } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
@@ -145,70 +145,57 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
   );
 }
 
-/** Plain length of a cell, to size its column. */
-const cellChars = (cell: Inline[]): number => cell.reduce((n, part) => n + ('s' in part ? part.s.length : part.t === 'chat' ? (part.label ?? CHAT_LINK.copy.fallbackText).length : part.href.length), 0);
-/** Column widths in points: about 8 pt per character of the longest cell, within [min, max]; long cells wrap inside. */
-export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinity): number[] {
+/** The words of a cell, to size its column. */
+const cellText = (cell: Inline[]): string => cell.map((part) => ('s' in part ? part.s : part.t === 'chat' ? part.label ?? CHAT_LINK.copy.fallbackText : part.href)).join('');
+/** Column widths in points that fit `fit`; null = the columns cannot stand side by side there. */
+export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinity, fontScale = 1): number[] | null {
   const cols = Math.max(head.length, ...rows.map((r) => r.length));
-  const want = Array.from({ length: cols }, (_, i) => {
-    const longest = Math.max(cellChars(head[i] ?? []), ...rows.map((r) => cellChars(r[i] ?? [])));
-    return Math.min(TABLE_COL.max, Math.max(TABLE_COL.min, Math.round(longest * TABLE_COL.perChar + SPACE.xl)));
-  });
-  // Fit the screen when the columns can wrap to it (each keeps at least `min`); only a table that cannot fit scrolls sideways.
-  const total = want.reduce((a, b) => a + b, 0);
-  if (total <= fit) return want;
-  const scale = Math.max(fit - cols * TABLE_COL.min, 0) / Math.max(total - cols * TABLE_COL.min, 1);
-  return want.map((w) => Math.floor(TABLE_COL.min + (w - TABLE_COL.min) * Math.min(1, scale)));
+  return fitColumns(Array.from({ length: cols }, (_, i) => {
+    const texts = [head[i] ?? [], ...rows.map((r) => r[i] ?? [])].map(cellText);
+    return { longest: Math.max(...texts.map((x) => x.length)), word: Math.max(...texts.flatMap((x) => x.split(/\s+/).map((w) => w.length))) };
+  }), fit, SPACE.md * 2, fontScale);
 }
-/** The right-edge fade: a few thin slices of the page colour, each a little more opaque. */
-const FADE_STEPS = 8;
-const FADE_STEP_PT = SPACE.xs;
-const TABLE_COL = { min: 72, max: 280, perChar: 10 } as const;
 
 /**
- * A markdown table: columns stay as wide as their text (they wrap only past the column maximum) and the whole table scrolls
- * sideways inside the message width. Passing that width into columnWidths squeezed "not this app" onto two lines. Measuring
- * the table itself reported the content width, so the scroll view grew and the card clipped the last column mid-word.
- * The old split (first column fixed, the rest scrolling) let the two halves drift out of line.
+ * A markdown table, never cut at the right edge (ticket 2024): its columns wrap inside the message width; where even the words cannot stand side
+ * by side, each row is a short list of "column: value" lines.
  */
 function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const { c } = useTheme();
-  // IDX-1113: the frame is the width the table really has (measured), not the screen minus 32: inside a list item or a narrower column the screen-based
-  // width was wider than the room, so the right of the table was clipped by its parent and the part that was cut could not be scrolled to.
-  const room = useWindowDimensions().width - SPACE.lg * 2;
+  const { width, fontScale } = useWindowDimensions();
+  // IDX-1113: the room is the one the table really has (measured): inside a list item it is narrower than the screen.
   const [measured, setMeasured] = useState<number | null>(null);
-  const frame = measured !== null ? Math.min(measured, room) : room;
-  const widths = columnWidths(head, rows);
+  const room = measured !== null ? Math.min(measured, width - SPACE.lg * 2) : width - SPACE.lg * 2;
+  const widths = columnWidths(head, rows, room - HAIRLINE * 2, Math.min(fontScale, MAX_SCALE));
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
     <View key={key} style={[st.tr, { borderBottomColor: c.hairline, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.fill : 'transparent' }]}>
-      {widths.map((w, i) => (
+      {widths!.map((w, i) => (
         <View key={i} style={[st.td, { width: w }]}>
           <Inlines items={cells[i] ?? []} color={c.foreground} style={header ? [TYPE.secondary, SEMIBOLD] : TYPE.secondary} />
         </View>
       ))}
     </View>
   );
-  const total = widths.reduce((x, y) => x + y, 0);
-  const [x, setX] = useState(0);
-  const [content, setContent] = useState(total);
-  // Columns hidden at the right edge: a soft fade says there is more to scroll to.
-  const more = content - frame - x > SPACE.xs;
+  const stacked = (cells: Inline[][], key: string, last: boolean) => (
+    <View key={key} style={[st.stackRow, { borderBottomColor: c.hairline, borderBottomWidth: last ? 0 : HAIRLINE }]}>
+      {cells.map((cell, i) => (
+        <T key={i} style={[TYPE.secondary, { color: c.foreground }]} selectable>
+          {head[i] && cellText(head[i]!) ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{`${cellText(head[i]!)}: `}</T> : null}
+          <Runs items={cell} />
+        </T>
+      ))}
+    </View>
+  );
   return (
     <View style={st.tableOuter} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); setMeasured((cur) => (cur === w ? cur : w)); }}>
-    <View style={[st.table, { borderColor: c.hairline, width: frame }]} testID="md-table-grid">
-      <ScrollView horizontal nestedScrollEnabled directionalLockEnabled showsHorizontalScrollIndicator style={{ width: frame }} contentContainerStyle={{ width: total }} scrollEventThrottle={32} testID="md-table-scroll"
-        onScroll={(e) => setX(e.nativeEvent.contentOffset.x)} onContentSizeChange={(w) => setContent(w)}>
-        <View style={{ width: total }}>
-          {line(head, true, 'h')}
-          {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
-        </View>
-      </ScrollView>
-      {more ? (
-        <View pointerEvents="none" style={st.fade} testID="md-table-fade" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {Array.from({ length: FADE_STEPS }, (_, i) => <View key={i} style={{ width: FADE_STEP_PT, backgroundColor: c.background, opacity: (i + 1) / FADE_STEPS }} />)}
-        </View>
-      ) : null}
-    </View>
+      <View style={[st.table, { borderColor: c.hairline }, widths ? st.tableFit : null]} testID="md-table-grid">
+        {widths ? (
+          <>
+            {line(head, true, 'h')}
+            {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
+          </>
+        ) : rows.map((row, r) => stacked(row, `r${r}`, r === rows.length - 1))}
+      </View>
     </View>
   );
 }
@@ -289,8 +276,9 @@ const st = StyleSheet.create({
   codeMore: { paddingHorizontal: SPACE.md },
   rule: { height: HAIRLINE },
   tableOuter: { alignSelf: 'stretch' },
+  tableFit: { alignSelf: 'flex-start' },
+  stackRow: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, gap: SPACE.xs },
   table: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
-  fade: { position: 'absolute', top: 0, bottom: 0, right: 0, flexDirection: 'row' },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
   td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
   link: { textDecorationLine: 'underline' },

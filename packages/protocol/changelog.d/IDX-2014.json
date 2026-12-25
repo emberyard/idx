@@ -1,0 +1,9 @@
+{
+  "headline": "Clicks and keys answer at once",
+  "fixed": [
+    "Scrolling up in a long chat no longer jumps when an earlier page of messages loads.",
+    "Stop answers straight away, and the chat says Stopping… until the reply really ends. If that takes long, you can stop the chat from there.",
+    "Opening a chat is quicker: the end of it shows first, and your latest chats and the code colouring are got ready in the background.",
+    "Many chats finishing at the same moment no longer makes the window stutter."
+  ]
+}

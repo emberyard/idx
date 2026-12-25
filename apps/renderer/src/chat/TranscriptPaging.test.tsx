@@ -101,7 +101,7 @@ describe('Transcript history paging', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(messageCalls(t.client)).toHaveLength(3);
     // every message exactly once, in order, across equal-ts page boundaries
-    const texts = [...t.container.querySelectorAll('[role=log] p')].map((p) => p.textContent).filter((x) => x?.startsWith('msg '));
+    const texts = [...t.container.querySelectorAll('[role=log] [data-row-id]')].map((r) => /msg \d+/.exec(r.textContent ?? '')?.[0]).filter((x) => x !== undefined);
     expect(texts).toEqual(Array.from({ length: HISTORY.pageSize * 2 + 5 }, (_, i) => `msg ${i}`));
   });
 

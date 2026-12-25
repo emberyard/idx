@@ -116,7 +116,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       await measure(300);
       expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
       await measure(120);
-      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Allow');
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Allow tests');
     });
 
     it('with the keyboard up a low request sends nothing by being typed under; Deny is one tap', async () => {
