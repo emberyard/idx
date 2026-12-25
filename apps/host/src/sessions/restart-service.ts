@@ -67,6 +67,12 @@ export interface RestartPorts {
   raiseNeedsYou?(session: Session, line: string): void;
   /** ticket 1959: a wait is set to continue this chat at its account's limit reset. */
   limitArmed?(sessionId: string): boolean;
+  /** ticket 1993: sets the wait that continues a held chat at its account's reset, when the person's settings ask for that. */
+  armLimit?(session: Session): void;
+  /** ticket 1993: a limit continue already went to the chat since this host started. */
+  limitSent?(sessionId: string): boolean;
+  /** ticket 1993: the chat is being carried on now, so a wait for a reset is over. */
+  dropLimitWait?(sessionId: string): void;
   /** IDX-1644: that item ends (the chat carried on, or the person dismissed the mark). */
   clearNeedsYou?(sessionId: string): void;
   /** IDX-1644: timer seam for the stable-period re-check (tests). */
@@ -323,8 +329,11 @@ export class RestartService {
     if (!before.handoff && before.restartInterrupt?.was === 'waiting' && this.p.store.pendingPermissions(sessionId).length > 0) {
       throw conflict('This chat is waiting for your answer: answer the request above first');
     }
+    // ticket 1993: the wait for the reset got there first: one continue, never two.
+    if (opts.auto && this.p.limitSent?.(sessionId)) return { sent: false };
     const mark = this.p.store.takeRestartInterrupt(sessionId);
     if (!mark) return { sent: false };
+    this.p.dropLimitWait?.(sessionId);
     this.p.clearNeedsYou?.(sessionId);
     const fresh = this.p.store.getSession(sessionId);
     if (fresh) this.p.emitSession(fresh);
@@ -532,6 +541,8 @@ export class RestartService {
     // IDX-1644: a chat that is not carried on asks for the person, with the plain reason (the Continue action is the mark's own).
     // ticket 1921: a dismissed hold stays dismissed for the same reason, also after the next restart.
     // ticket 1959: a limit hold is quiet only while something is set to continue the chat at the reset.
+    // ticket 1993: a limit hold is carried on at the reset. Only the first time, so a wait the person cancelled is not set again.
+    if (held === 'limit' && !s.handoff && s.restartInterrupt.held !== 'limit' && this.p.limitArmed?.(s.id) !== true) this.p.armLimit?.(s);
     // ticket 1959: a chat that waits for its terminal tab has not failed: no error item (and no failed alert); the mark itself lists it.
     const line = held === 'terminal' ? null : heldNeedsYou(held) ? RESTART_RESUME.copy.held[held] : held === 'limit' && this.p.limitArmed?.(s.id) !== true ? RESTART_RESUME.limitNoWait : null;
     if (line !== null && !(s.restartInterrupt.seen && s.restartInterrupt.held === held)) this.p.raiseNeedsYou?.(s, line);
