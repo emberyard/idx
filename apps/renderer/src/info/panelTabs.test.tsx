@@ -239,7 +239,7 @@ describe('ticket 1600: Usage', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: stateFor({ kind: 'claude-subscription' }, [usage(1)]) });
     await openTab(user, 'Usage');
     const win = document.querySelector('[data-limits-window-row="five_hour"]') as HTMLElement;
-    expect((win.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('62%');
+    expect((win.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('38%');
     expect(win.querySelector('[data-limit-value]')).toHaveTextContent(/^38% left/);
     expect(win.querySelector('[data-limit-window]')).toHaveTextContent(/resets in/);
   });

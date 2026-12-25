@@ -35,6 +35,14 @@ export const PHONE_LOOK = {
  */
 export const PHONE_ATTN_BADGE = { fill: { theme: 'dark', role: 'attn' }, text: { theme: 'dark', role: 'primary-foreground' } } as const satisfies Record<'fill' | 'text', { theme: ThemeName; role: ColorRole }>;
 
+/**
+ * Ticket 2026: the iPhone's one grid, in points. The rail stands at `edge`, everything written starts at `text`, text inside a well at `well`.
+ * `row` is the least height of a list row, `button` a card's button and `buttonTall` a sheet's, `target` the least size of anything pressed.
+ */
+export const PHONE_GRID = { edge: 16, text: 28, well: 40, rail: 4, row: 58, button: 44, buttonTall: 48, target: 44, card: 16, gap: 8, limitChip: { width: 28, height: 4 } } as const;
+/** The dock at the foot of Chats and Inbox: the other page, New chat, speak. A list runs under it, under a soft fade. */
+export const PHONE_DOCK = { height: 56, radius: 28, side: 124, sideSmall: 112, fade: 24 } as const;
+
 /** Text on the solid red Hold to allow button: the light theme's near-white ink in both themes (dark ink on red read 3.4:1). */
 export const PHONE_ON_DANGER = { theme: 'light', role: 'primary-foreground' } as const satisfies { theme: ThemeName; role: ColorRole };
 

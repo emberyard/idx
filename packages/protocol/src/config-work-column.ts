@@ -2,6 +2,8 @@
  * ticket 1903: the left column leads with work, not chats: what waits on you, the finished results you have not looked at, and what runs now.
  * A bar above the message box walks the results ("2 of 7", Good, next). Off (Labs ▸ Work column) brings the one "N chats need you" line back.
  */
+
+import { WORDS } from './config.js';
 export const WORK_COLUMN = {
   /** Rows shown per group before "N more". */
   rows: { needs: 4, review: 5, working: 5 },
@@ -10,9 +12,9 @@ export const WORK_COLUMN = {
   /** Rows wait while the pointer moves over the column (until it rests this long), then slide; the rows a window starts with do not move. */
   settle: { restMs: 900, afterStartMs: 1500, fadeMs: 180 },
   copy: {
-    needs: 'Needs you',
-    review: 'To review',
-    working: 'Working',
+    needs: WORDS.inbox.needs,
+    review: WORDS.inbox.review,
+    working: WORDS.inbox.working,
     more: (n: number): string => `${n} more`,
     fewer: 'Show fewer',
     helpers: (n: number): string => (n === 1 ? '1 helper' : `${n} helpers`),
@@ -36,12 +38,12 @@ export const WORK_COLUMN = {
       discard: 'Discard',
       failed: "Couldn't do that",
     },
-    clearedToast: (n: number): string => (n === 1 ? '1 result marked as reviewed' : `${n} results marked as reviewed`),
+    clearedToast: WORDS.inbox.markedReviewed,
     undo: 'Undo',
     walk: 'Go through',
     walkHelp: 'Open the results one after another',
     toReviewLabel: (n: number): string => (n === 1 ? 'To review, 1 result' : `To review, ${n} results`),
-    clearAll: 'Mark all as reviewed',
+    clearAll: WORDS.inbox.markAllReviewed,
     peek: {
       label: (title: string): string => `A look at ${title}`,
       good: 'Done',

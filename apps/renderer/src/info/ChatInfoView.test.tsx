@@ -49,7 +49,7 @@ describe('Details column (v5)', () => {
     expect(near.className).toContain('text-attn-text');
     expect(within(section('Limits')).getByText(/Approaching your weekly limit/)).toBeInTheDocument();
   });
-  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is USED and the words say what is left', async () => {
+  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is LEFT, as the words say', async () => {
     const now = Date.now();
     const H = 3_600_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -64,7 +64,7 @@ describe('Details column (v5)', () => {
     await openTab(user, 'Usage');
     const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
     expect([...own.querySelectorAll('[data-limits-window-row]')].map((r) => r.getAttribute('data-limits-window-row'))).toEqual(['five_hour', 'seven_day', 'seven_day_model_fable']);
-    expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['12%', '81%', '14%']);
+    expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['88%', '19%', '86%']);
     expect([...own.querySelectorAll('[data-limit-value]')].map((f) => f.textContent)).toEqual(['88% left', '19% left', '86% left']);
     expect(within(section('Limits')).queryByRole('button', { name: /more limit/i })).toBeNull();
     expect(section('Limits').querySelector('[data-limit-more], [data-limit-near]')).toBeNull();

@@ -53,7 +53,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     expect(chip.textContent).not.toMatch(/%/);
   });
 
-  it('the account menu groups by agent, higher plans first, with a bar that fills with what is USED and the words for what is left', async () => {
+  it('the account menu groups by agent, higher plans first, with a bar that fills with what is LEFT and the words for it', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
     const groups = within(menu).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
@@ -62,7 +62,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     const rows = within(claude).getAllByRole('radio');
     expect(rows.map((r) => r.querySelector('[data-account-name]')?.textContent)).toEqual(['Dubmate', 'Second', 'Main']); // Max 20x, Max 5x, Pro
     expect(rows.map((r) => r.querySelector('[data-account-plan]')?.textContent)).toEqual(['Max 20x', 'Max 5x', 'Pro']);
-    expect(rows.map((r) => r.querySelector('[data-account-bar]')?.getAttribute('aria-valuenow'))).toEqual(['8', '11', '100']); // USED, never left
+    expect(rows.map((r) => r.querySelector('[data-account-bar]')?.getAttribute('aria-valuenow'))).toEqual(['92', '89', '0']); // LEFT, like the words
     expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([expect.stringMatching(/^Week 92% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Week 89% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Limit reached · resets .+/)]);
     expect(rows[0]).toHaveAttribute('aria-checked', 'true');
     expect(rows[1]).toHaveAttribute('aria-checked', 'false');

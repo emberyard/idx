@@ -273,6 +273,309 @@ export function heldKeyLabel(key: string): string {
 export const PRODUCT_NAME = 'IDX';
 
 /**
+ * Ticket 2026 (the new look): THE one table of words the Mac and the iPhone share, and every word the new screens add. A surface reads its
+ * string here, so one thing is never called two names; the older tables below and in the `config-*` files read a word from here when it is
+ * the same word. A word that is not drawn yet stands beside the old one; the lane that draws it takes the old one out.
+ * Rules: say only what is known, unknown as unknown and never 0; a button names what a press does.
+ */
+const wordCount = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+const wordSeconds = (ms: number): string => (ms / 1000).toFixed(1).replace(/\.0$/, '');
+
+export const WORDS = {
+  /** A chat's state: the header pill, the row, the card. The colour and shape of each are `STATE_MARK` in @idx/tokens. */
+  state: {
+    needs: 'Needs you',
+    working: 'Working',
+    reply: 'New reply',
+    failed: 'Failed',
+    bypass: 'Runs without asking',
+  },
+
+  /** Ages on a row, one form on both devices. */
+  age: {
+    now: 'now',
+    minutes: (n: number): string => `${n} min`,
+    hours: (n: number): string => `${n} hr`,
+    days: (n: number): string => wordCount(n, 'day', 'days'),
+  },
+
+  /** The request card, the Inbox row and the answer sheet. */
+  request: {
+    allow: 'Allow',
+    /** Medium risk: the first press opens the second step. */
+    allowStep: 'Allow…',
+    deny: 'Deny',
+    review: 'Review',
+    reviewHelp: 'Shows what it touches. Nothing is sent yet',
+    back: 'Back',
+    backHelp: 'Back to the first step. Nothing is sent',
+    confirm: 'Allow this?',
+    /** The second press of a medium request names what it lets through, by what the command does. */
+    confirmAllow: {
+      files: 'Allow, change files',
+      network: 'Allow, use the network',
+      manage: 'Allow, stop or check a job',
+      other: 'Allow, run it',
+    },
+    hold: 'Hold to allow',
+    /** Under Hold to allow: "Hold 1 second. Letting go early sends nothing." */
+    holdNote: (ms: number): string => `Hold ${wordSeconds(ms)} ${ms === 1000 ? 'second' : 'seconds'}. Letting go early sends nothing.`,
+    copy: 'Copy the command',
+    lineWord: 'Command',
+    folder: 'Folder',
+    cannotUndo: `${PRODUCT_NAME} cannot undo this.`,
+    unknownUndo: `${PRODUCT_NAME} cannot tell if this can be undone.`,
+    /** Low risk: the short wait after Allow. */
+    allowNow: 'Allow now',
+    takeBack: 'Don’t allow yet',
+    takeBackHelp: 'Takes the Allow back. The request stays',
+    /** Under a request in the Inbox: "Run tests · idx · Claude". */
+    place: (parts: ReadonlyArray<string | undefined>): string => parts.filter(Boolean).join(' · '),
+    /** The Mac is away: the buttons keep their place, off. */
+    waitsForMac: 'Answer when your Mac is back.',
+  },
+
+  /** "Always allow": it first says what it covers, and the grant is a second press. */
+  always: {
+    /** Opens the second step. It grants nothing. */
+    open: 'Always allow…',
+    openHelp: 'Shows what it would cover. It allows nothing by itself',
+    title: 'Always allow?',
+    grant: 'Always allow',
+    cancel: 'Cancel',
+    /** What it covers. The caller picks the line that is true for the rule the agent will save. */
+    covers: {
+      startsWith: (agent: string): string => `${agent} may run this command, and anything after it, without asking.`,
+      exact: (agent: string): string => `${agent} may run exactly this command without asking.`,
+      tool: (agent: string, tool: string): string => `${agent} may use ${tool} without asking.`,
+    },
+    /** One line on a low-risk card: the rule in words instead of its `*`. */
+    line: (rule: string): string => `Always allow ${rule} and anything after it`,
+    /** How long it lasts. */
+    lasts: {
+      chat: 'For the rest of this chat. Other chats still ask.',
+      project: (agent: string): string => `Saved to this project’s ${agent} settings.`,
+      user: (agent: string): string => `Saved to your ${agent} settings, for every project.`,
+    },
+  },
+
+  /** The message box while something waits: what it asks for, and what the send button does. */
+  box: {
+    message: 'Message',
+    request: 'Or say what to do instead',
+    question: 'Or type another answer',
+    plan: 'Or say what to change',
+    sendsNext: 'Message, sends next',
+    limitReached: 'Message · limit reached',
+    denyAndSend: 'Deny and send',
+    sendAnswer: 'Send answer',
+    sendAnswers: 'Send answers',
+    keepPlanningAndSend: 'Keep planning and send',
+    /** The other way: the words queue and the request stays. */
+    sendAfter: 'Send after answer',
+    /** The Mac's line under the box while a request waits. */
+    returnAfterAnswer: '↵ sends this after your answer. Deny sends it with the refusal',
+    returnAddsToTurn: '↵ adds this to the running turn, read at the next pause',
+    sendingWaits: 'Sending waits',
+  },
+
+  question: {
+    dontAnswer: 'Don’t answer',
+    reviewAnswers: 'Review answers',
+    otherHint: 'Type it in the box below.',
+    pick: (at: number, of: number, any: boolean): string => `${of > 1 ? `${at} of ${of} · ` : ''}${any ? 'pick any' : 'pick one'}`,
+  },
+
+  plan: {
+    keep: 'Keep planning',
+    approve: 'Approve plan',
+    approveWith: 'Approve with',
+    /** A plan that is not whole on screen has no Approve. */
+    read: 'Read plan',
+    moreLines: (n: number): string => wordCount(n, 'more line', 'more lines'),
+  },
+
+  /** The background service, by its one name. */
+  engine: {
+    name: `${PRODUCT_NAME}’s engine`,
+    silent: `${PRODUCT_NAME}’s engine is not responding.`,
+    restartsBySelf: (afterSec: number, nowSec: number): string => `It restarts by itself after about ${afterSec} s (${nowSec} s now).`,
+    unknownWork: `${PRODUCT_NAME} cannot tell if chats are still working.`,
+    restartNow: 'Restart now',
+    reconnecting: (sec: number): string => `Reconnecting to ${PRODUCT_NAME}’s engine · ${sec} s.`,
+    waits: 'Sending, Commit and Undo wait. You can read and type.',
+    tryNow: 'Try now',
+    showDetails: 'Show the details',
+    statesAsOf: (clock: string): string => `States as of ${clock}`,
+    waitsForConnection: (what: string): string => `${what} (waits for the connection)`,
+  },
+
+  /** The Mac's sheet: header, columns, sidebar. */
+  mac: {
+    details: 'Details', files: 'Files', browser: 'Browser',
+    /** The side panel with a plain terminal; "Terminal" is only the agent's own (the Chat | Terminal switch). */
+    shell: 'Shell',
+    agentTerminal: 'The agent’s own terminal',
+    chatMenu: 'Chat menu',
+    closePanel: 'Close panel',
+    openBeside: 'Open beside',
+    closeColumn: 'Close column',
+    moreInProject: (n: number): string => `${n} more`,
+    /** The last line of a list that does not fit: "4 more below · 1 needs you". */
+    below: (n: number, needs: number): string => `${n} more below${needs > 0 ? ` · ${needs === 1 ? '1 needs you' : `${needs} need you`}` : ''}`,
+    reading: (sec: number): string => `Reading this chat from this Mac · ${sec} s.`,
+    loadAgain: 'Load again',
+    loadAgainHelp: 'Reads it once more. Nothing is sent or changed',
+  },
+
+  /** The working block of a reply. */
+  work: {
+    helpers: (n: number, working: number): string => `${wordCount(n, 'helper', 'helpers')}${working > 0 ? `, ${working} working` : ''}`,
+    inBackground: 'In the background',
+    showCommand: 'Show command',
+    hideCommand: 'Hide command',
+    /** The task's own name when it is short enough ("Stop tests"). */
+    stopTask: (what: string): string => `Stop ${what}`,
+    stopTaskHelp: 'Stops this background task only',
+    stopHelpers: 'Stop helpers',
+    stopHelpersHelp: 'The chat keeps working',
+    openHelper: (step: string): string => `Open this helper: ${step}`,
+    show: 'Show',
+    showHelp: 'Scroll to the working block',
+    /** What the open column shows, the thread folds to one line. */
+    inDetails: (what: string): string => `${what} · shown in Details`,
+    queued: 'Queued: read at the next pause',
+    sendsNext: 'Sends next',
+    sendNow: 'Send now',
+    stopAndSend: 'Stop and send',
+  },
+
+  /** What was checked, under a reply and on an Inbox row. */
+  result: {
+    noTests: 'No tests ran',
+    noChanges: 'No changes',
+    askToFix: 'Ask to fix',
+    askToFixHelp: 'Writes it in the box. Nothing is sent.',
+  },
+
+  /** A message or a run that did not go through. */
+  held: {
+    stoppedBefore: (agent: string): string => `${agent} stopped before answering`,
+    notSent: 'Not sent',
+    macSilent: 'The Mac did not answer.',
+    pausedLimit: (window: string): string => `Paused: ${window} limit reached`,
+    sendsBySelf: (when: string): string => `Sends by itself ${when}`,
+    resumeAll: 'Resume all',
+    runStopped: 'The run stopped with an error',
+    processStopped: 'The agent’s process stopped.',
+    sendsWhenBack: 'Sends when the Mac is back',
+  },
+
+  /** A plan limit where it stands in the way. The bar's own words are `LIMIT_VIEW.copy`. */
+  limit: {
+    notReported: 'Limit not reported',
+    continueAtReset: 'Continue at reset',
+    /** "Continue with Work · 14% left this week": the caller adds what is left only when that account reported it. */
+    continueWith: (account: string, left: string | undefined): string => `Continue with ${account}${left ? ` · ${left}` : ''}`,
+    roomNow: 'Room now',
+    allInUsage: 'All limits in Usage',
+    afterSignIn: 'Limits appear after you sign in',
+    reported: (age: string): string => `Reported ${age} ago`,
+    /** Accounts folded away on Usage. */
+    moreAccounts: (n: number): string => `${wordCount(n, 'more account', 'more accounts')}, unused or not reporting.`,
+    howCounted: 'How this is counted',
+  },
+
+  inbox: {
+    needs: 'Needs you', review: 'To review', working: 'Working',
+    markReviewed: 'Mark reviewed',
+    markAllReviewed: 'Mark all reviewed',
+    markedReviewed: (n: number): string => (n === 1 ? '1 result marked reviewed' : `${n} results marked reviewed`),
+    reviewedNext: 'Reviewed, next',
+    /** The walk: "2 of 7 to review". */
+    walk: (at: number, of: number): string => `${at} of ${of} to review`,
+    /** Passes one over in the walk; it stays in To review. "Later" is only the act that hides a chat until it replies or a time. */
+    skip: 'Skip',
+    reviewedToday: 'Reviewed today',
+    uncommitted: 'Uncommitted work',
+    tickets: 'My tickets',
+    copySummary: 'Copy summary',
+    openChat: 'Open chat',
+    answer: 'Answer',
+    nothing: 'Nothing needs you',
+    draft: 'Draft is ready',
+    allowAllSafe: (n: number): string => `Allow all safe (${n})`,
+    /** The rarer rows. */
+    cutOff: 'Stopped when the Mac restarted',
+    cutOffBy: `Stopped when ${PRODUCT_NAME} restarted`,
+    cutOffGroup: 'Cut off by a restart',
+    terminal: 'Waiting at a prompt on the Mac',
+    helperWaits: 'A helper is waiting',
+    taskFailed: 'Background task failed',
+    tellAgent: 'Tell the agent',
+    silent: (age: string): string => `No word for ${age}`,
+    silentWhat: 'one task has said nothing',
+    look: 'Look',
+    noAnswer: 'Finished without a written answer',
+    checksFail: (pr: number | string): string => `Pull request #${pr} checks fail`,
+    keysHelp: 'Keys: J K pick, A allow, D deny, ↵ open, E reviewed, H copy summary. No key answers until a row is picked',
+  },
+
+  newChat: {
+    button: 'New chat',
+    ask: 'What should it do?',
+    in: (project: string): string => `New chat in ${project}`,
+    speak: 'Speak a new chat',
+    project: 'Project', agent: 'Agent', account: 'Account', model: 'Model', mode: 'Mode',
+    noProject: 'No project',
+    noFolder: 'Chats with no folder',
+    /** The model when the device cannot name it. */
+    agentDefault: (agent: string): string => `${agent}’s default`,
+    unsaved: (project: string, facts: string): string => `In ${project}: ${facts}`,
+    pastLikeThis: (n: number): string => `${wordCount(n, 'past chat', 'past chats')} like this`,
+    pastHelp: (title: string, age: string): string => `You worked on this before: ${title}, ${age} ago`,
+  },
+
+  /** An agent's state on first run and in Settings. Only what the agent reports; anything else is `unknown`. */
+  agent: {
+    signedIn: 'Signed in',
+    notSignedIn: 'Installed, not signed in',
+    notInstalled: 'Not installed',
+    unknown: 'Not checked',
+    signIn: 'Sign in',
+    howToInstall: 'How to install',
+  },
+
+  details: {
+    overview: 'Overview', helpers: 'Helpers', context: 'Context', usage: 'Usage', tools: 'Tools',
+    noCost: 'Cost not reported',
+    setGoal: 'Set a goal',
+    made: 'Made in this chat',
+    contextLine: (usedPct: number, free: string, total: string): string => `${usedPct}% used · ${free} free of ${total}`,
+    contextUnknown: 'Context not reported yet',
+    biggest: 'What fills the context, biggest first',
+    toolsOff: 'Turn tool servers off in Tools',
+  },
+
+  /** The iPhone's own places. */
+  phone: {
+    title: { chats: 'Chats', inbox: 'Inbox', settings: 'Settings', search: 'Search' },
+    chatSheet: 'This chat and its menu',
+    showMore: (n: number): string => `Show ${n} more`,
+    loading: (mac: string): string => `Loading chats from ${mac}`,
+    noChats: 'No chats yet',
+    connected: (mac: string): string => `${mac} is connected. Chats from it show here.`,
+    away: (mac: string, saved: string | undefined): string => `${mac} not reachable${saved ? ` · saved ${saved}` : ''}`,
+    tryAgain: 'Try again',
+    address: 'Address',
+  },
+
+  /** Command K. */
+  search: { titles: 'Titles', messages: 'In messages', showMore: (n: number): string => `Show ${n} more` },
+} as const;
+
+
+/**
  * IDX-1559: the agents whose own saved chats the app can read (Past chats, Chats started elsewhere). The ONE list of their names: every
  * sentence that names them builds from it, and `RECALL_CLIS` / `OutsideCli` must have exactly these keys (a unit test fails otherwise).
  * A new reader = one row here, in `RECALL_CLIS`, and its store; no sentence is edited by hand.
@@ -1266,7 +1569,7 @@ export const SENDING = {
     skipCard: 'Skip the card and send now',
     skipCardDetail: 'Dismisses the card (nothing is approved) and sends this next.',
     /** ticket 1953: with a question waiting, the same words as the card's own button. */
-    dontAnswer: "Don't answer and send now",
+    dontAnswer: 'Don’t answer and send now',
     /**
      * IDX-1407: the CLIs whose Send now dismisses a waiting card (never approves it) AND can turn a queued message into Send now. Claude only:
      * the 'now' dismissal was verified against the real binary (CLAUDE_PARITY, 15 Oct 2026) and only its driver has `promoteQueued`. Codex,
@@ -2310,8 +2613,8 @@ export const PHONE_REMOTE = {
     back: 'Back',
     send: 'Send',
     stop: 'Stop',
-    messagePlaceholder: 'Message',
-    firstMessagePlaceholder: 'What should it do?',
+    messagePlaceholder: WORDS.box.message,
+    firstMessagePlaceholder: WORDS.newChat.ask,
     working: 'Working',
     waiting: 'Needs you',
     failed: 'Failed',
@@ -2323,9 +2626,9 @@ export const PHONE_REMOTE = {
     allow: 'Allow',
     deny: 'Deny',
     always: 'Always allow',
-    approvePlan: 'Approve plan',
-    keepPlanning: 'Keep planning',
-    sendAnswer: 'Send answer',
+    approvePlan: WORDS.plan.approve,
+    keepPlanning: WORDS.plan.keep,
+    sendAnswer: WORDS.box.sendAnswer,
     answerRequest: 'Answer this request',
     otherAnswer: 'Other answer',
     agent: 'Agent',
@@ -2456,9 +2759,9 @@ export const PHONE_REMOTE = {
       modelsLoading: 'Reading the models this account offers…',
       modelsNone: 'This account lists no models. It starts on its default.',
       mode: 'Mode',
-      prompt: 'What should it do?',
+      prompt: WORDS.newChat.ask,
       /** IDX-1113 look pass: the centred heading of a new chat, and the chip that says where it runs. */
-      heading: 'What should we work on?',
+      heading: WORDS.newChat.ask,
       thisMac: 'This Mac',
       templates: 'Start from',
       noProjects: 'No projects yet. Add one first.',
@@ -2746,7 +3049,7 @@ export const ELICITATION = {
     cardTitle: 'Fill in a form',
     cardTitleUrl: 'Open a page',
     submit: 'Send',
-    decline: "Don't answer",
+    decline: WORDS.question.dontAnswer,
     declineHint: 'Tells them you will not answer.',
     /** Closes the card without an answer; the server may ask again (the MCP `cancel` action). */
     later: 'Not now',
@@ -2787,7 +3090,7 @@ export const PERMISSION_ANSWER = {
     { id: 'auto', label: 'Approve and switch to Auto', mode: 'auto' },
     { id: 'auto-edits', label: 'Approve and switch to Allow edits', mode: 'accept-edits' },
     { id: 'manual', label: 'Approve and switch to Ask first', mode: 'ask' },
-    { id: 'keep', label: 'Keep planning', mode: null },
+    { id: 'keep', label: WORDS.plan.keep, mode: null },
   ],
   /** Number keys for the plan choices (up to four when auto mode is offered), in order. */
   planKeys: ['1', '2', '3', '4'],
@@ -3626,11 +3929,11 @@ export type AttentionReasonId = 'approve' | 'answer' | 'error' | 'quiet' | 'unse
 export const ATTENTION_STATE = {
   order: ['needs_you', 'running', 'snoozed', 'parked', 'new_reply', 'quiet'] as readonly AttentionStateId[],
   states: {
-    needs_you: { word: 'Needs you', loud: true },
-    running: { word: 'Working', loud: false },
+    needs_you: { word: WORDS.state.needs, loud: true },
+    running: { word: WORDS.state.working, loud: false },
     snoozed: { word: 'Later', loud: false },
     parked: { word: 'Archived', loud: false },
-    new_reply: { word: 'New reply', loud: false },
+    new_reply: { word: WORDS.state.reply, loud: false },
     quiet: { word: '', loud: false },
   } as Readonly<Record<AttentionStateId, { word: string; loud: boolean }>>,
   reasons: {
@@ -4861,16 +5164,16 @@ export const RENDERER = {
    */
   engine: {
     pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 5000, saidWithinMs: 10_000,
-    silent: 'The background service is not answering. You can read and type. Sending waits.',
-    closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
+    silent: `${WORDS.engine.silent} You can read and type. Sending waits.`,
+    closed: `Reconnecting to ${WORDS.engine.name}. You can read and type. Sending waits.`,
     restart: 'Restart',
-    restartHint: 'Asks first, then restarts the background service.',
-    restartTitle: 'Restart the background service?',
+    restartHint: `Asks first, then restarts ${WORDS.engine.name}.`,
+    restartTitle: `Restart ${WORDS.engine.name}?`,
     restartBody: 'Replies and commands in progress stop. It may only be busy and come back by itself.',
     /** Over the chats this window last saw working or waiting. There can be others, so none listed never reads as none running. */
     restartSeen: 'Working or waiting on you when last seen:',
     restartKeep: 'Keep waiting',
-    answered: 'The background service was not restarted.',
+    answered: `${WORDS.engine.name} was not restarted.`,
   },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
@@ -5000,7 +5303,7 @@ export const PROJECTS_PAGE = {
   inLabel: (name: string): string => `In: ${name}`,
   /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
   /** The heading never names the project: the place chip in the message box says where the chat goes. */
-  newChatHeading: 'What should we work on?',
+  newChatHeading: WORDS.newChat.ask,
   inAria: 'Where the chat goes',
   /** IDX-1259: the search box of that menu, and what it says when nothing matches. */
   inSearch: 'Search folders',
@@ -6252,8 +6555,8 @@ export const COMPOSER = {
   /** ticket 1925: how long a held send waits for a file. */
   attachWaitMs: 15_000,
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
-  placeholder: 'Ask anything',
-  placeholderNew: 'Ask anything',
+  placeholder: WORDS.box.message,
+  placeholderNew: WORDS.box.message,
   /** The hint at the right of the bottom row, before the ring (hidden once text is typed or the row is narrow). */
   hintFiles: '@ files',
   hintCommands: '/ commands',
@@ -11219,7 +11522,7 @@ export function echoesStopError(reply: string, raw: string): boolean {
 export const CHAT_PILL = {
   states: ['working', 'needs_you', 'limit', 'error', 'done'] as const,
   // IDX-1328: a chat stopped at a usage limit says so in words; it is not a failure.
-  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit reached', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
+  label: { working: WORDS.state.working, needs_you: WORDS.state.needs, limit: 'Limit reached', error: WORDS.state.failed, done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;
@@ -12703,7 +13006,7 @@ export const INTERRUPT = {
  */
 /** The full-window state when the background service is not connected. */
 export const HOST_WINDOW = {
-  title: 'The background service stopped',
+  title: `${WORDS.engine.name} stopped`,
   what: 'Your chats are still saved on this Mac. Try again to connect. If it stays stopped, quit the app and open it once more.',
   retry: 'Try again',
   /** The raw error sits behind this toggle. */
@@ -14605,7 +14908,7 @@ export const OBSERVABILITY = {
   /** Human names for components in notices and Diagnostics. */
   components: {
     main: 'the app',
-    host: 'the background service',
+    host: WORDS.engine.name,
     renderer: 'this window',
     gpu: 'graphics',
     crash: 'a crash',
@@ -15146,7 +15449,7 @@ export const HEALTH = {
     { id: 'eacces', pattern: /EACCES|EPERM|operation not permitted/i, text: 'macOS or the folder permissions refused access. Check Settings > Safety.' },
     { id: 'timeout', pattern: /timed? ?out|ETIMEDOUT/i, text: 'Something took too long to answer. It is retried; if it keeps repeating, check the network or restart the agent.' },
     { id: 'network', pattern: /ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed/i, text: 'A network call failed. Usually a dropped connection; it is retried.' },
-    { id: 'rpc', pattern: /rpc handler failed/i, text: 'A request from a window failed inside the background service. The window shows its own error; this line is the host side of it.' },
+    { id: 'rpc', pattern: /rpc handler failed/i, text: `A request from a window failed inside ${WORDS.engine.name}. The window shows its own error; this line is the host side of it.` },
   ] as readonly { id: string; pattern: RegExp; text: string }[],
   copy: {
     section: 'Log health',
@@ -16521,7 +16824,7 @@ export const START_OVER = {
     backToChat: 'Back to chat',
     toast: 'Started this chat over. Earlier history is not carried; the agent had none.',
     // Owner proposal 14 Nov, pending his final word. One constant so a later wording change is one line.
-    emptyChatTitle: 'What should we work on?',
+    emptyChatTitle: WORDS.newChat.ask,
     /** ticket 1259: an opened chat with nothing in it yet (the greeting is for a new chat only). */
     noMessagesYet: 'No messages yet',
     /** ticket 1803: the empty chat's one line under the title; the message box below is the action. */

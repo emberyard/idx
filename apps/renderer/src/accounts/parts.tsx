@@ -59,7 +59,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
     // the reset text says. ticket 2019: the reset is never cut: its column is as wide as the longest one, and a narrow box gives it its own line. Each row is `display: contents` and keeps its data attribute for tests.
     <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_minmax(var(--idx-size-meter-reset),max-content)]', className)}>
       {plan.map((w) => {
-        // The one bar rule (fill = what is used; ink, amber when low, red when reached), one state word, then the reset.
+        // The one bar rule (fill = what is left; ink, amber when low, red when reached), one state word, then the reset.
         const bar = limitBar({ percent: w.percent, reached: limitReached(w, now), warning: w.status === 'allowed_warning' });
         const reset = resetText(w.resetsAt, now);
         const info = windowInfo(w.id, w.resetsAt);

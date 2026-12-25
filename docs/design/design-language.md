@@ -22,7 +22,7 @@ Source of truth: `packages/tokens/src/tokens.ts` (OKLCH values) and `packages/to
 | **Medium risk (waiting)** | ink | ink | ink | shield-alert outline | Medium risk | risk chip on a waiting card, in `attn-text` | after the answer (log rows are ink) |
 | **High risk** | ink | ink | ink | filled octagon | High risk | chip, rail, 2 px border, Review and Hold, in `danger` | anywhere but a High-risk request |
 | **Permission mode scale** | ink | ink | ink | exposure bars, mode icon | mode name | ink for steps 0-3, `danger` for step 4 (Bypass): chip, menu row, settings row, sidebar badge, header mode chip | amber |
-| **Limits and meters** | ink | ink | ink | bar | Near limit, Limit reached | ink below warn, `attn` at warn, `danger` at 100% | green or teal for "fine" |
+| **Limits and meters** | ink | ink | ink | bar (a plan limit fills with what is left; the context meter with what is used) | Running low, Limit reached | ink above 20% left, `attn` at 20% left or less, `danger` with nothing left (empty track, red outline) | green or teal for "fine" |
 | **Brand accent** | ink | ink | ink | none needed | none needed | none (ink primary) | a chromatic accent |
 | **CLI marks** | ink | ink | ink | mark | CLI name | monochrome by default; vendor colour only when switched on | inside an `attn` or `danger` surface; in light unless it reaches 3:1 |
 | **Content palette (code well only)** | ink | ink | ink | + / - sign | none needed | diff add and delete, syntax, ANSI, project colours (opt-in), inside wells | outside wells without a sign |

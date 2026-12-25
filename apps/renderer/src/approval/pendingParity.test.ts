@@ -110,7 +110,7 @@ const table: { name: string; run: (h: { store: PendingAllows; sent: AllowSend[] 
     expect(sent).toEqual([]);
     expect(store.pressAllow('req-a', 'chat-1')).toBe(false);
   } },
-  { name: 'Run now sends once', run: ({ store, sent }) => {
+  { name: 'Allow now sends once', run: ({ store, sent }) => {
     store.pressAllow('req-a', 'chat-1');
     expect(store.runNow('req-a')).toBe(true);
     vi.advanceTimersByTime(APPROVAL_FLOW.undoMs);

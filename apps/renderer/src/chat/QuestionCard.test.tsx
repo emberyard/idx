@@ -184,7 +184,7 @@ describe('question card steps (ticket 1582)', () => {
     expect(screen.queryByTestId('question-next')).toBeNull();
     expect(document.querySelector('[data-card-kind]')).toHaveTextContent('Claude asks');
     await user.click(screen.getByRole('radio', { name: /Panel/ }));
-    await user.click(screen.getByRole('button', { name: 'Submit answer' }));
+    await user.click(screen.getByRole('button', { name: 'Send answer' }));
     expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', answers: { 'Where does it open?': 'Panel' } })]);
   });
 

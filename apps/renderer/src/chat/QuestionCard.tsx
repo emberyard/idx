@@ -1,4 +1,4 @@
-import { PERMISSION_ANSWER, STOPPED_ASK } from '#config';
+import { PERMISSION_ANSWER, STOPPED_ASK, WORDS } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW, QUESTION_STEPS } from '@idx/protocol/config-approval-card';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -177,7 +177,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
 
   const submitLabel = stopped
     ? (resuming ? STOPPED_ASK.copy.resuming : total > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer)
-    : total > 1 ? 'Submit answers' : 'Submit answer';
+    : total > 1 ? WORDS.box.sendAnswers : WORDS.box.sendAnswer;
   const showsSubmit = review || lastStep;
   const C = QUESTION_STEPS.copy;
   // ticket 1899: the keys are the hover text of Next / Submit, not a line of the card.

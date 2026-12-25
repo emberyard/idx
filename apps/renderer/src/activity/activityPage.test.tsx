@@ -243,13 +243,13 @@ describe('ticket 1602: the Usage tab', () => {
 
 describe('ticket 1602: the Limits tab', () => {
   const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=limits-row]')];
-  it('one table: accounts grouped by agent; the bar fills with what is used and the figure says "N% left"; resets in; other windows as small bars; state in words', async () => {
+  it('one table: accounts grouped by agent; the bar fills with what is left and the figure says "N% left"; resets in; other windows as small bars; state in words', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
     expect(screen.getByRole('table', { name: 'Account and plan' })).toBeInTheDocument();
     const max = rows().find((r) => r.dataset.account === 'max')!;
     expect(within(max).getByTestId('limits-used')).toHaveTextContent('9% left');
-    expect((within(max).getByTestId('limits-meter').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
+    expect((within(max).getByTestId('limits-meter').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('9%');
     expect(within(max).getByTestId('limits-resets')).toHaveTextContent(/^2d 4h$/);
     expect(within(max).getAllByTestId('limits-other-window').length).toBe(1);
     expect(within(max).getByTestId('limits-state')).toHaveTextContent('Running low');

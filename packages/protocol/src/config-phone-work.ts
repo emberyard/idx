@@ -1,3 +1,4 @@
+import { WORDS } from './config.js';
 import { WORK_COLUMN } from './config-work-column.js';
 
 const W = WORK_COLUMN.copy;
@@ -32,18 +33,18 @@ export const PHONE_WORK = {
     files: (n: number): string => (n === 1 ? '1 file' : `${n} files`),
     checksFailing: 'checks failing',
     changed: (n: number): string => `${n} changed`, notPushed: (n: number): string => `${n} not pushed`,
-    allClear: 'Nothing needs you',
-    good: 'Done', cleared: (n: number): string => (n === 1 ? '1 result marked as reviewed' : `${n} results marked as reviewed`), undo: 'Undo',
+    allClear: WORDS.inbox.nothing,
+    good: 'Done', cleared: W.clearedToast, undo: 'Undo',
     checkFailed: (n: number): string => (n === 1 ? '1 check failed' : `${n} checks failed`),
     /** Ticket 2010: the fold under Needs you; the waiting it hides must not read as new. */
     moreWaiting: (n: number, oldest: string): string => `${n} more · oldest ${oldest}`,
     newChatIn: (project: string): string => `New chat in ${project}`,
     newChat: 'New chat',
-    speak: 'Speak a new chat',
+    speak: WORDS.newChat.speak,
     verdict: { title: 'This result', saw: (app: string): string => `${app} saw`, says: 'The agent says', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes', showAll: 'Show all of it' },
     steps: 'Steps so far', chat: 'This chat', allowAsk: (what: string): string => `Allow: ${what}`, answerAsk: (what: string): string => `Answer: ${what}`,
     answer: { /** The top of the Answer sheet. */ title: 'Answer', /** The question card's way out, which declines it. Not "Skip": on this phone that passes a chat over and sends nothing. */
-      decline: 'Don’t answer', of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
+      decline: WORDS.question.dontAnswer, of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
       /** What the sheet says once he has answered. It stays open; the next request opens only with a tap. */
       said: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answer sent', skip: 'Declined', plan: 'Plan approved', keep: 'Keeps planning', again: 'Sent again', fix: 'Asked it to fix', carryOn: 'Carries on' },
       sending: 'Sending…',

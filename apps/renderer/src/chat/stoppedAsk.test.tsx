@@ -21,14 +21,14 @@ const answers = (calls: { method: string; params: unknown }[]) => calls.filter((
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
 describe('ticket 371: the card knows its chat is stopped before you click', () => {
-  it('a live chat: the normal Submit answer, no stopped note', () => {
+  it('a live chat: the normal Send answer, no stopped note', () => {
     renderWithIdx(<PermissionCard permission={question} active />, { state: liveState() });
-    expect(screen.getByRole('button', { name: 'Submit answer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send answer' })).toBeInTheDocument();
     expect(document.querySelector('[data-stopped-note]')).toBeNull();
   });
   it('an unknown live list never calls a chat stopped (normal buttons)', () => {
     renderWithIdx(<PermissionCard permission={question} active />, { state: { ...stoppedState(), liveKnown: false } });
-    expect(screen.getByRole('button', { name: 'Submit answer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send answer' })).toBeInTheDocument();
   });
   it('a stopped chat: Resume and send answer, with no second "Session stopped" line; the click resumes by sending the answer as the next message, question quoted', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={question} active />, { state: stoppedState() });

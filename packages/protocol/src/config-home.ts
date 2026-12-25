@@ -5,6 +5,8 @@
  * One file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 
+import { WORDS } from './config.js';
+
 const DAY = 86_400_000;
 
 export const HOME_PAGE = {
@@ -62,7 +64,7 @@ export const HOME_PAGE = {
       { keys: ['Enter'], word: 'Open chat' },
       { keys: ['a'], word: 'Allow' },
       { keys: ['d'], word: 'Deny' },
-      { keys: ['h'], word: 'Copy handoff' },
+      { keys: ['h'], word: WORDS.inbox.copySummary },
     ],
     /** The working and done pieces of the counts line, after the needs-you piece. */
     countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
@@ -163,7 +165,7 @@ export const HOME_PAGE = {
     /** Row menu. */
     menu: 'More for this chat',
     copyCommand: 'Copy command',
-    copyHandoff: 'Copy handoff',
+    copyHandoff: WORDS.inbox.copySummary,
     copied: 'Copied',
     copyFailed: 'Could not copy',
     /** Done row. */

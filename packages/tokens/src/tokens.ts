@@ -581,6 +581,11 @@ export const size = {
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
   /** IDX-926: the right panel folded to its tab icons while its tab has nothing for this chat. */
   'panel-rail': '44px',
+  /**
+   * Ticket 2026 (the new look, one desk and one sheet; drawn lane by lane): the sheet's one header and the bar over it that says the chat's
+   * state, the pill's height, the left edge of all text in a chat column (boxes and cards stand at 0), and how far a chat sits in under its project.
+   */
+  'sheet-header': '56px', 'state-bar': '3px', 'state-pill': '24px', 'text-edge': '17px', 'chat-indent': '16px', 'project-gap': '8px',
   /** IDX-1259: the risk stripe on the left edge of an approval, question or form card, and the tallest a command well grows before it scrolls. */
   'risk-stripe': '3px', 'code-well-max': '240px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', /** ticket 1778: the Files tree's default width, and the least and most the divider allows (FILES_PANEL.tree holds the same numbers). */
@@ -671,6 +676,12 @@ export const size = {
  */
 /** `wide`: the sidebar docks. `huge` (IDX-1259): a large display (a 4K screen's window, 2000 CSS px and up); dialogs may grow there. */
 export const breakpoints = { wide: 900, huge: 2000 } as const;
+
+/**
+ * Ticket 2026: the sidebar's own width by window width (CSS px, after Display size), widest last, until the person drags it: their width always wins.
+ * Measured on the drawings with 6 projects and 17 chats: whole titles need this much.
+ */
+export const sidebarWidths = [{ from: 0, width: 256 }, { from: 1100, width: 320 }, { from: 1440, width: 360 }, { from: 2200, width: 420 }, { from: 2900, width: 460 }] as const;
 
 /**
  * Numeric layout values used by positioning code (px). `floatTopInset` keeps floating layers (menus, tooltips,

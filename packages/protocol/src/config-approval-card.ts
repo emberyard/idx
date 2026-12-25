@@ -6,6 +6,7 @@
  * The card's first line is a plain sentence built from those tags; red is used only when a step deletes or can spend money.
  */
 
+import { WORDS } from './config.js';
 import { PHONE_NATIVE } from './config-phone-native.js';
 import { PHONE_V2 } from './config-phone-v2.js';
 
@@ -230,7 +231,7 @@ export const APPROVAL_CARD = {
     showLess: 'Show less',
     copy: 'Copy',
     copied: 'Copied',
-    copyTitle: 'Copy the exact command',
+    copyTitle: WORDS.request.copy,
     stepsLabel: 'What it will run',
     /** "Always allow" scope, per CLI behaviour (see `alwaysScope` in command-steps.ts). */
     alwaysPatterns: (shown: string, more: number) => `Always allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
@@ -302,8 +303,8 @@ export const APPROVAL_FLOW = {
     failed: PHONE_V2.copy.approveFailed,
     denyNote: 'Say what to do instead',
     /** A question has no Deny: you answer it, or skip it and say what to do instead. The note box names the chat's own CLI. */
-    skipNote: "Don't answer",
-    skip: "Don't answer",
+    skipNote: WORDS.question.dontAnswer,
+    skip: WORDS.question.dontAnswer,
     skipWhy: (agent: string): string => `Tell ${agent} what to do instead`,
     highNote: 'High risk always asks. It never offers "always allow".',
     composerNote: 'Your message is sent after you answer',

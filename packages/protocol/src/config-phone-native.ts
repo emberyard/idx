@@ -3,6 +3,8 @@
  * states). Shared ideas keep their old homes (`PHONE_REMOTE`, `PHONE_V2`, `PHONE_CHAT_V2`, `GLOSSARY`); this file holds only what is
  * new, so the phone web app's builder and this one do not edit the same lines. Browser-safe.
  */
+
+import { WORDS } from './config.js';
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 export const PHONE_NATIVE = {
@@ -76,20 +78,22 @@ export const PHONE_NATIVE = {
     questionStep: (n: number, of: number): string => `Question ${n} of ${of}`,
     questionNext: 'Next',
     questionBack: 'Back',
-    questionReview: 'Review answers',
+    questionReview: WORDS.question.reviewAnswers,
     questionReviewTitle: 'Your answers',
-    questionSendAll: 'Send answers',
+    questionSendAll: WORDS.box.sendAnswers,
     questionNoAnswer: 'No answer yet',
     /** A form cannot be filled in on the phone: say where it waits. */
     formOnMac: 'This is a form. Fill it in on your Mac; it stays waiting there.',
     seriousTitle: 'Read this before you allow it',
-    hold: 'Hold to allow',
+    hold: WORDS.request.hold,
     holding: 'Keep holding…',
     holdHint: 'Press and hold for about a second. Letting go early sends nothing.',
     /** Ticket 2020: under a request's dimmed buttons while the Mac is away. The connection line above already says it is away. */
     answerLater: 'Answer when your Mac is back.',
     offline: 'Your Mac is not reachable. Answer when it is back.',
   },
+  /** Ticket 2026: how long Hold to allow is held on the iPhone, in Review (today one press allows there). */
+  holdMs: 1000,
   /** After the last request of a chat is answered and another chat still waits (IDX-916): one row offers it, never opens it by itself. */
   next: {
     title: 'Next waiting',

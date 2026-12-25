@@ -134,7 +134,7 @@ function Row({ r, agent, now, busy, onRecheck, spend }: { r: LimitsRow; /** The 
 }
 
 /**
- * ticket 1602: the limits, first on the Usage page. One table: accounts grouped by agent (higher plans first), the tightest window as a bar that fills with what is used,
+ * ticket 1602: the limits, first on the Usage page. One table: accounts grouped by agent (higher plans first), the tightest window as a bar that fills with what is left,
  * when it resets, the other windows as small bars in the same row, and the state in words. Accounts that used nothing this week are one line. Under
  * it, "Used before each reset" from the stored readings.
  */

@@ -228,9 +228,9 @@ describe('renderer error capture (ticket 67)', () => {
     const { useObservability } = await import('../obs/useObservability');
     const Obs = () => { useObservability(); return null; };
     renderWithIdx(<><Obs /><ToastViewport /></>, { client: host() });
-    act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: 'the background service', message: 'Background service stopped' }); });
+    act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: 'IDX’s engine', message: 'Background service stopped' }); });
     // ticket 2019: it waits a moment in case the line above the message box says it instead.
-    expect(await screen.findByText(OBSERVABILITY.notice.title('the background service'), undefined, { timeout: RENDERER.engine.noticeWaitMs + 1000 })).toBeInTheDocument();
+    expect(await screen.findByText(OBSERVABILITY.notice.title('IDX’s engine'), undefined, { timeout: RENDERER.engine.noticeWaitMs + 1000 })).toBeInTheDocument();
   }, 20_000);
 
   it('ticket 76: 300 errors show a bounded list with "Show all N" and a filter', async () => {

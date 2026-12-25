@@ -27,7 +27,7 @@ import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSw
 /**
  * ticket 1573: the account control, its own chip left of the model chip. It shows the agent mark, the account's name and what is left
  * ("Main · 74% left"), amber near a limit and red at it (the Limits block's own rule, ticket 1562). Its menu lists every account grouped
- * by agent, higher plans first, each with a thin bar that fills with what is USED and the words "N% left · resets in 4d 2h". Choosing
+ * by agent, higher plans first, each with a thin bar that fills with what is LEFT and the words "N% left · resets in 4d 2h". Choosing
  * one follows the one rule: a new chat switches at once; a started chat asks first (ticket 288) and only accounts of its own agent are offered.
  * Hidden when the chat's agent has one account.
  */

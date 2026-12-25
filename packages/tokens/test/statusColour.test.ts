@@ -16,7 +16,7 @@ describe('IDX-1218 status and risk colour', () => {
     expect(RISK_RULE.low.hue).toBe('neutral');
     expect(RISK_RULE.medium.hue).toBe('attn');
     expect(RISK_RULE.high.hue).toBe('danger');
-    expect(RED_USES).toEqual(['destructive-action', 'failed-result']);
+    expect(RED_USES).toEqual(['destructive-action', 'failed-result', 'runs-without-asking']);
     expect(AMBER_USES).toEqual(['waiting-on-you', 'medium-risk']);
   });
 

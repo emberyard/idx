@@ -2,7 +2,7 @@
 
 The app is a quiet place to browse and talk. It never reports to the person using it.
 
-This is the standing design: new work moves towards it, and some of it is not built yet. Where an older design note disagrees, this one wins. Colours, sizes and type come from [design/design-language.md](design/design-language.md) and `packages/tokens`.
+This is the standing design: new work moves towards it, and some of it is not built yet. Where an older design note disagrees, this one wins. Colours, sizes and type come from [design/design-language.md](design/design-language.md) and `packages/tokens`; every shared word is in `WORDS` (`packages/protocol/src/config.ts`), read by both apps; the one mark per state is `STATE_MARK` in `packages/tokens`.
 
 ## Seven rules
 
@@ -24,9 +24,10 @@ Removing a screen never removes stored data or a setting value, and what the scr
 | Helper | anything a chat starts that is an agent | sub-agent, worker (CEO and Team Lead keep their names) |
 | Background task | a command left running | background job, shell, detached |
 | Inbox | the one queue page | Home, Work |
-| Needs you / Working / New reply | the only chat marks | |
+| Needs you / Working / New reply | the only chat marks; Runs without asking is the header's word for that mode | |
 | To review | Inbox group for new replies | Ready for review |
-| Done / Skip | move on from a result | Good, Good next, Later (there) |
+| Mark reviewed / Mark all reviewed / Reviewed, next | done with a result | Good, Good next, Mark all as reviewed |
+| Skip | pass one over; it stays in To review | Later (there) |
 | Later | hide until it replies or a time; "Show now" returns it | snooze, park, put away, "Archive" used for this |
 | Archive / Restore | finished with it | |
 | Stop | end what runs now | Stop chat, abort, kill |
@@ -34,8 +35,16 @@ Removing a screen never removes stored data or a setting value, and what the scr
 | Copy | own copy of the project | worktree |
 | Scratch folder | | sandbox |
 | Account, Sign in, Limit | | profile, login, quota |
-| Terminal | the side panel | Shell |
-| Details, Files, Browser | the other panels | Changes, Reports, Opened, Agents, Work as panel names |
+| Terminal | the agent's own terminal, beside Chat in the switch | |
+| Shell | the side panel with a plain terminal | Terminal (there) |
+| IDX's engine | what runs the chats behind the window | background service, host |
+| Review | see what a request touches; it sends nothing | Review before allowing |
+| Always allow… | opens what it would cover; it grants nothing | More choices |
+| Deny and send / Send answer / Keep planning and send | what the send button does while something waits | Deny and send note, Submit answer |
+| Send after answer | the words queue, the request stays | |
+| Allow now / Don't allow yet | after Allow on a low-risk request | Run now, Undo (there) |
+| Copy summary | a chat in a paragraph another agent can read | Copy handoff |
+| Details, Files, Browser | the other panels, beside Shell | Changes, Reports, Opened, Agents, Work as panel names |
 | Helpers | a Details tab | Work tab |
 | Usage | limits and use | Activity |
 | Ask first, Plan only, Run without asking | modes shown; Allow edits, Auto, Don't ask under More | Edits only |
@@ -45,7 +54,7 @@ Every sentence: under 15 words, says what happened or what a button does. "Host"
 
 ## Kit
 
-Button: **secondary by default**, one primary per surface, quiet, danger; sizes 32 and 28 only. Segmented picks a value; Tabs switch a view. Empty state: one line, or a page (icon, title, one action). One limit row. One icon per idea: warn TriangleAlert, error CircleAlert, risk ShieldAlert, retry RotateCw, undo RotateCcw, new chat SquarePen, more Ellipsis. Focus ring for the keyboard only. No new cards, bars, badges or switches.
+Button: **secondary by default**, one primary per surface, quiet, danger; sizes 32 and 28 only. Segmented picks a value; Tabs switch a view. Empty state: one line, or a page (icon, title, one action). One limit row; every plan-limit bar fills with what is LEFT, so the bar and its words say one thing (the context meter alone fills with what is used). One icon per idea: warn TriangleAlert, error CircleAlert, risk ShieldAlert, retry RotateCw, undo RotateCcw, new chat SquarePen, more Ellipsis. Focus ring for the keyboard only. No new cards, bars, badges or switches.
 
 ## Mac
 
@@ -53,7 +62,7 @@ Button: **secondary by default**, one primary per surface, quiet, danger; sizes 
 
 **Chat, top to bottom**
 
-1. Header: project / title / branch (and copy) on the left. On the right: the Chat | Terminal two-part switch, always visible (dimmed with the reason where a chat cannot use it), panel buttons, one ... menu. Panel buttons are Details, Files and Browser; the Terminal panel is a ... menu row and keeps its key, so only the switch says Terminal. They are icons at every width, named with their key on hover; one click opens, shows or closes a panel. In a narrow header the project name, then the branch button, step aside for the title; a chat in its own copy keeps the button, as an icon, to bring its changes in. Kept because they have no other home: linked chats, the coordinator crumb and Back, the Antigravity settings chip, cost on a metered account, "Not sure" for a terminal chat without hooks, and "1 background task" while a terminal chat has one running. No status pill, jobs chip or time chip.
+1. Header: project / title / branch (and copy) on the left. On the right: the Chat | Terminal two-part switch, always visible (dimmed with the reason where a chat cannot use it), panel buttons, one ... menu. Panel buttons are Details, Files, Browser and Shell; only the switch says Terminal. The header is one line across the whole sheet, so its buttons never move when a column opens. They are icons at every width, named with their key on hover; one click opens, shows or closes a panel. In a narrow header the project name, then the branch button, step aside for the title; a chat in its own copy keeps the button, as an icon, to bring its changes in. Kept because they have no other home: linked chats, the coordinator crumb and Back, the Antigravity settings chip, cost on a metered account, "Not sure" for a terminal chat without hooks, and "1 background task" while a terminal chat has one running. One state pill before the title (Needs you, Working, New reply, Runs without asking) with a thin bar over the header in the same colour. No jobs chip or time chip.
 2. Thread, in a reading column; text, tables and the message box share its two edges. A running helper is in its reply from the start, with its name and step. Latest shows whenever the thread is away from its end. Your message is a bubble; it is only ever marked "Queued" or "Not sent"; hover on a queued one: Send now, x.
 3. **A reply is at most three things:** one work line ("Worked 2m · 7 steps"; "1 failed" only if unfixed; "over" only when it ran well past what the agent expected; cost, model and the expectation on hover); the answer (code, tables, sent files); one result block: files, checks, **Undo this turn and Undo the undo on every turn with changes**, ship state and Commit, reports and pictures the chat made (also ones outside the project). A closed "2 things to remember" line at its foot opens the memory form. Hover: Copy, ... (Retry inside). A failure card replaces the result.
 4. **One live line** at the foot of the thread, for as long as anything is alive, idle or not: "1 background task · 4m · Open" (Stop is behind Open). Its hover holds the goal. It is the only running display besides the helper rows.
@@ -61,7 +70,7 @@ Button: **secondary by default**, one primary per surface, quiet, danger; sizes 
 6. Message box: plus, model word, mic, send, context ring (the ring also holds plan limits and, on a Claude chat, when older messages are summarised). Near a plan limit the model word turns amber and says what is left; hover names the window. A terminal or Antigravity chat shows that word in the header. Plus = Attach, Try several ways. Stash and editing notes stay with the box.
 7. Under the box, drafts only: project · branch.
 
-While the background service does not answer, one line above the message box says so and offers Restart (on this Mac), which asks first and names what was last seen working or waiting. A message in an open chat shows as waiting, with Edit, and is handed over once when the service answers; a new chat or a command keeps its words in the box. The line goes by itself, with no second notice.
+While IDX's engine does not answer, one line above the message box says so and offers Restart (on this Mac), which asks first and names what was last seen working or waiting. A message in an open chat shows as waiting, with Edit, and is handed over once when the service answers; a new chat or a command keeps its words in the box. The line goes by itself, with no second notice.
 
 **Limits** say what is left ("19% left"), the same way everywhere, and a reset time is never cut off.
 
@@ -69,7 +78,7 @@ No facts card, changed-files chip, Go ahead / Not now, "another chat in this fol
 
 **New chat:** heading, box, place line. No Recent list, ticket row or dimmed controls; typed-match suggestions stay. The place list has every known project (open, then recent), Add folder, No project; changing the place keeps words and picks. One model list (grouped by agent and account, effort at the foot). Terminal start: the same calm row. A used-up account shows in the slot before send.
 
-**Right.** Closed until the person opens it. Under 1800 px it is one column: Details and the other panels take turns, the hidden one stays open and returns when there is room. Each chat keeps the side asked for last. Four panels: **Details** (Overview, Helpers, Context, Usage, Tools), **Files** (files, changes, reports, items opened from the chat), **Browser**, **Terminal**. An agent using the browser never opens it; its step has "Open browser".
+**Right.** Closed until the person opens it. Under 1800 px it is one column: Details and the other panels take turns, the hidden one stays open and returns when there is room. Each chat keeps the side asked for last. Four panels: **Details** (Overview, Helpers, Context, Usage, Tools), **Files** (files, changes, reports, items opened from the chat), **Browser**, **Shell**. An agent using the browser never opens it; its step has "Open browser".
 
 **Pages** (one header, one width, one search field)
 
@@ -88,16 +97,18 @@ No Open now dialog (Close all and Archive finished stay in the project menu), no
 
 JavaScript changes only; nothing becomes newly readable or doable. The web phone app gets the shared words only.
 
-Tabs: **Chats, Inbox (number), Settings.** It opens on the tab used last, never on a chat.
+No tab bar. Chats is home; **Chats** and **Inbox** share one dock at the foot: the other page (with the Inbox number), New chat, and speak. Search and Settings are header buttons. It opens on the page used last, never on a chat.
 
-- **Chats:** search field always visible (chats and message text); Recent (8); Projects (first row "Chats" = no project; then name, branch, age; no counts, no amber). A chat is one line: title and its one mark (a shape and a word), with the agent's mark before the title where it is not Claude. Two chats with one title get a second line with the project (and the age), never cut; otherwise the project is in the long-press preview and said by VoiceOver. A Later fold at the foot. The New chat field with a mic stands at the foot of Chats and Inbox. A project: its chats newest first, then the field.
+- **Chats:** search field always visible (chats and message text); Recent (8); Projects (first row "Chats" = no project; then name, branch, age; no counts, no amber). A chat is one row everywhere: title (two lines at most) and age; under it its state word, then the project or branch, with the agent's mark where it is not Claude. A Later fold at the foot. Every row has a bar at its left edge that says its state. A project: its chats newest first, and New chat in it.
 - **Inbox:** Needs you (answer in place), To review, Working. Each waiting item is a card: the risk in words, the command in its own box, buttons at least 8 points from the area that opens the chat. Nothing else; empty says "Nothing needs you". Next in the answer sheet, or swipe Skip, passes one without answering. No Earlier, no agent filter.
-- **Chat:** title over project · Mac and its state in words, the account's limit, ...; thread; request on the box; one line (working + Stop, or Done / Skip); box. While typing, the box has a second row: mode and model as words, "Run without asking" in red (while a request waits, only that red word stays). An unreachable Mac is said once, by one line with "Try again" under the title. A queued message says when it sends and offers Send now; Stop and send, Edit and Remove are on a long press. The limit is the window that binds first, named, with what is left; amber only when low; nothing drawn when not reported; a tap opens the Settings bars. The title opens This chat, a short floating sheet with one row per fact; Mode and Model open their choices. ... = Pin, Rename, Copy last answer, Later, Archive; plus = camera and library. Stop and Bring back stay. No Details sheet; its pictures and checks are in This chat.
-- **Answer sheet:** risk and chat, the whole ask, "Say what to do instead" with a mic, Deny, Allow, Next.
+- **Chat:** title, ...; under it agent · project and the account's limit with its bar; thread; request on the box; one line (working + Stop, or the review walk with Skip and Reviewed, next); box. While typing, the box has a second row: mode and model as words, "Run without asking" in red (while a request waits, only that red word stays). An unreachable Mac is said once, by one line with "Try again" under the title. A queued message says when it sends and offers Send now; Stop and send, Edit and Remove are on a long press. The limit is the window that binds first, named, with what is left; amber only when low; "Limit not reported" and no bar when the agent did not say; a tap opens the Settings bars. The title opens This chat, a short floating sheet with one row per fact; Mode and Model open their choices. ... = Pin, Rename, Copy last answer, Later, Archive; plus = camera and library. Stop and Bring back stay. No Details sheet; its pictures and checks are in This chat.
+- **Review sheet:** chat, project and agent, what each step loses, the whole command, Deny, then Allow, or Hold to allow (one second) on high risk. Words to the agent are typed in the message box.
 - **New chat:** Cancel, box with the keyboard up, one line project · agent · model · mode. No project list.
-- **Settings:** Limits (every window), Mac (name, state, version, Forget), Voice, Look, the Nightly section, and the alert switches when alerts are set up. No row about missing alerts.
+- **Settings:** Limits (every window, each with its own age), Mac (name, state, version, Forget), Voice, Look, the Nightly section, and the alert switches when alerts are set up. No row about missing alerts.
 
-**Requests.** The title says what runs and where: two steps are both named, and a deploy says where when the command does. "Always allow" says what it covers and for how long, in the Mac's words. A command wraps only between words, and Allow is off while any of it is hidden. At the largest text sizes a waiting request is one line with Review.
+**Requests, on both devices.** The title says what runs and where: two steps are both named, and a deploy says where when the command does. A command wraps only between words, and there is no Allow while any of it is hidden. Low: Allow, with a short way back. Medium: Allow, then a second press that names what it lets through. High: Review, then hold. "Always allow…" first says what it covers and for how long, and takes a second step; it is behind the card on medium risk and never offered on high.
+
+**One place to type.** While a request, question or plan waits, the words in the message box answer it, and the button that sends them names what it does (Deny and send, Send answer, Keep planning and send). Send after answer queues them. Nothing is sent by a button that does not say so. A mode asks exactly as often as it did. At the largest text sizes a waiting request is one line with Review.
 
 **Nothing covers text.** The jump button has its own strip under the thread; it, the review line and the New chat field step aside for the keyboard. **With the Mac away** every button keeps its place, dimmed, with the reason.
 

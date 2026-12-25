@@ -77,8 +77,8 @@ try {
   await host.call('session.send', { id: appr.id, input: { text: '!approve' } });
   await until('both wait on you', async () => (await status(ask.id)) === 'needs_you' && (await status(appr.id)) === 'needs_you', 30000).catch(async (e) => { throw new Error(`${e.message} statuses ${await status(ask.id)} / ${await status(appr.id)}; log ${JSON.stringify(clog().slice(-6))}`); });
   await openQuick(quick.id);
-  const live = await btn('Submit answer');
-  check('371: while the chat runs, the card is the normal one (Submit answer, no stopped note)', !!live && (await q('[data-stopped-note]')) === null, live);
+  const live = await btn('Send answer');
+  check('371: while the chat runs, the card is the normal one (Send answer, no stopped note)', !!live && (await q('[data-stopped-note]')) === null, live);
   await shot('stopped-1-live-question');
 
   // Leave the chat first: a chat on screen at launch is resumed eagerly (and that ends its question); one that is not stays as it was.

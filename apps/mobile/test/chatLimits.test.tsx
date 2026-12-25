@@ -41,7 +41,7 @@ describe('the chat\'s limit (ticket 2000)', () => {
     await view();
     // 81% used = "19% left"; never Personal's 5%, and the Opus week does not bind a Sonnet chat.
     expect(screen.getByTestId('chat-limit-text')).toHaveTextContent('Week 19% left');
-    expect(StyleSheet.flatten(screen.getByTestId('chat-limit-bar-fill').props.style)).toMatchObject({ width: '81%' });
+    expect(StyleSheet.flatten(screen.getByTestId('chat-limit-bar-fill').props.style)).toMatchObject({ width: '19%' });
     await fireEvent.press(screen.getByTestId('chat-limit'));
     expect(screen.getByTestId('usage-account-0')).toHaveTextContent(/Work/);
   });

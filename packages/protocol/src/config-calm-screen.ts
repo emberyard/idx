@@ -2,6 +2,8 @@
  * ticket 1877, 1944: words and sizes of the main screen: one line per finished turn, one result block, one live line, titles-first sidebar.
  */
 
+import { WORDS } from './config.js';
+
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const CALM_SCREEN = {
@@ -37,8 +39,8 @@ export const CALM_SCREEN = {
     filesChanged: (n: number): string => count(n, 'file changed', 'files changed'),
     seeChanges: 'See changes',
     undo: 'Undo this turn',
-    askToFix: 'Ask to fix',
-    askToFixHelp: 'Writes it in the box. Nothing is sent.',
+    askToFix: WORDS.result.askToFix,
+    askToFixHelp: WORDS.result.askToFixHelp,
     fixText: (names: string): string => `${names} failed in your last run. Fix the cause, then run it again.`,
     editedAfter: 'Edited after checks',
     checkUnproven: (name: string, state: 'unfinished' | 'unknown' | 'stale'): string => (state === 'unfinished' ? `${name} not finished` : state === 'unknown' ? `${name}: result not known` : `${name}: edited after checks`),

@@ -60,7 +60,7 @@ function ChatUsage({ sessionId, cliName }: { sessionId: string; cliName: string 
 }
 
 /**
- * The limits of this chat's account first (every window of it visible, each bar filling with what is USED), then ONE "Show all" link for the
+ * The limits of this chat's account first (every window of it visible, each bar filling with what is LEFT), then ONE "Show all" link for the
  * other accounts. Every figure comes from the one limit view, so the rows, the bars and the message-box figure cannot disagree.
  */
 function Limits({ sessionId }: { sessionId: string }) {

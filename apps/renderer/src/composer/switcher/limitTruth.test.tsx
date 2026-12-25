@@ -77,7 +77,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(left.textContent).toMatch(/^Limit reached · /);
     expect(left.className).toContain('text-danger-text');
     expect(left.className).not.toMatch(/attn/);
-    // Its bar is the one limit bar: an empty red track (nothing left) that fills with what is USED.
+    // Its bar is the one limit bar: an empty red track (nothing left) .
     expect(mine.querySelector('[data-account-bar]')).toHaveAttribute('data-state', 'reached');
     expect(within(menu).getByRole('radio', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
     await user.keyboard('{Escape}');

@@ -668,7 +668,7 @@ describe('the Inbox is the one landing place', () => {
     expect(document.querySelector('[data-reason-box]')).not.toBeNull();
   });
 
-  it('answered: Allow on a Low request offers Undo and Run now in the Inbox row during the undo window, and Undo sends nothing', async () => {
+  it('answered: Allow on a Low request offers Undo and Allow now in the Inbox row during the undo window, and Undo sends nothing', async () => {
     const answered = vi.fn(() => ({}));
     const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'Reads files' } })], attention: [item('a', 5)], handlers: { 'session.answerPermission': answered as never } });
     await arm();
@@ -676,7 +676,7 @@ describe('the Inbox is the one landing place', () => {
     const line = screen.getByTestId('approval-undo-line');
     expect(line).toHaveTextContent('Allowing in 5 s');
     expect(within(line).getByTestId('approval-undo')).toHaveTextContent('Undo');
-    expect(within(line).getByTestId('approval-send-now')).toHaveTextContent('Run now');
+    expect(within(line).getByTestId('approval-send-now')).toHaveTextContent('Allow now');
     await user.click(within(line).getByTestId('approval-undo'));
     expect(answered).not.toHaveBeenCalled();
     expect(screen.getByTestId('approval-allow')).toBeInTheDocument();

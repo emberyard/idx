@@ -539,9 +539,9 @@ describe('request card context and borders', () => {
     const body = document.querySelector<HTMLElement>('[data-card-body]')!;
     const footer = document.querySelector<HTMLElement>('[data-question-footer]')!;
     expect(body.className).toContain('overflow-y-auto');
-    expect(footer.contains(screen.getByRole('button', { name: 'Submit answer' }))).toBe(true);
+    expect(footer.contains(screen.getByRole('button', { name: 'Send answer' }))).toBe(true);
     expect(footer.contains(screen.getByTestId('question-skip'))).toBe(true);
-    expect(body.contains(screen.getByRole('button', { name: 'Submit answer' }))).toBe(false);
+    expect(body.contains(screen.getByRole('button', { name: 'Send answer' }))).toBe(false);
     expect(footer.closest('[data-card-body]')).toBeNull();
   });
   it('a question without previews draws no preview box', () => {

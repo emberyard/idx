@@ -4,6 +4,7 @@
  * means On. An older Mac that still lists a row uses that row. A Mac that cannot answer `labs.get` is Off, so the older screens stay
  * and nothing throws. One file (not config.ts) so parallel work does not collide. Browser-safe.
  */
+import { WORDS } from './config.js';
 import type { PermissionRisk } from './schemas/entities.js';
 
 /** Phone Labs that ship On. A current Mac does not list them. An older Mac may still send `off` or `limited`. */
@@ -90,18 +91,18 @@ export const PHONE_V2 = {
     doneEmpty: 'Nothing finished in the last day.',
     seeAll: 'See all',
     risk: { low: 'Low risk', medium: 'Medium risk', high: 'High risk', question: 'Question', plan: 'Plan', unknown: 'Checking…' },
-    approve: 'Allow',
-    deny: 'Deny',
+    approve: WORDS.request.allow,
+    deny: WORDS.request.deny,
     later: 'Later',
     undo: 'Undo',
     rule: 'Nothing is approved by accident.',
     /** IDX-1185 PH-21: same words as APPROVAL_FLOW.copy.allowing(5). The live count comes from phone-core `allowingRow`. */
     undoAllow: 'Allowing in 5 s',
-    runNow: 'Run now',
+    runNow: WORDS.request.allowNow,
     undoLater: 'Moved to Later. Undo to put it back.',
     /** After a swipe left on a request: nothing is sent until the time is up. */
     undoDeny: 'Denying. Undo to keep it waiting.',
-    confirmTitle: 'Allow this?',
+    confirmTitle: WORDS.request.confirm,
     confirmAllow: 'Allow',
     confirmCancel: 'Not now',
     openChat: 'Open chat',

@@ -557,11 +557,11 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
     // The behaviour is unchanged: Deny left of Review, and a press never allows.
     expect(slots()).toEqual(['approval-deny', 'approval-review']);
   });
-  it('R2-31: the Undo line reads "Allowing in 5 s" with Undo and Run now, and the card never says Needs you', () => {
+  it('R2-31: the Undo line reads "Allowing in 5 s" with Undo and Allow now, and the card never says Needs you', () => {
     show(LOW);
     mouse(tid('approval-allow'));
     expect(tid('approval-undo-line')).toHaveTextContent('Allowing in 5 s');
-    expect(tid('approval-send-now')).toHaveTextContent('Run now');
+    expect(tid('approval-send-now')).toHaveTextContent('Allow now');
     expect(tid('approval-card')).not.toHaveTextContent('Needs you');
   });
 });

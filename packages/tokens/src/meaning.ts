@@ -94,12 +94,12 @@ export const MEANINGS: readonly Meaning[] = [
   {
     id: 'high-risk', name: 'High risk',
     tokens: [], shapes: ['filled octagon'], words: ['High risk'],
-    mayAppear: 'chip, rail, 2 px border, Review and Hold, in `danger`', mustNeverAppear: 'anywhere but a High-risk request',
+    mayAppear: 'chip, rail, 2 px border, Review and Hold, in `danger`', mustNeverAppear: 'anywhere but a High-risk request (a red word also names Run without asking)',
   },
   {
     id: 'mode', name: 'Permission mode scale',
     tokens: [], shapes: ['exposure bars', 'mode icon'], words: ['mode name'],
-    mayAppear: 'ink for every step, including Bypass: chip, menu row, settings row, header mode chip', mustNeverAppear: 'amber, danger, a per-chat sidebar alarm',
+    mayAppear: 'ink for every step but Run without asking, which is `danger-text` on the box and the header pill', mustNeverAppear: 'amber, a filled red, a per-chat sidebar alarm',
   },
   {
     id: 'meter', name: 'Limits and meters',

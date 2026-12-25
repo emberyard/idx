@@ -6,8 +6,8 @@ import { T } from './base';
 
 /**
  * IDX-1534: THE plan-limit bar of the iPhone app, the same rule as the desktop (`limitBar` in @idx/protocol/limit-view, `LIMIT_VIEW.bar`).
- * A progress bar: the fill is what is USED (left to right); the words say what is left ("80% left"). OK = ink, Low = amber with the one word,
- * Reached = a full red bar, Not reported = no bar, only the words. The even-pace tick is not
+ * The fill is what is LEFT and empties as the plan is used; the words say the same share ("80% left"). OK = ink, Low = amber with the one word,
+ * Reached = an empty track with a red outline, Not reported = no bar, only the words. The even-pace tick is not
  * drawn on a phone. Every limit bar and limit colour of this app comes from this file; `test/limitSites.test.ts` fails a file that draws its own.
  */
 export const LIMIT_BAR_HEIGHT = SPACE.xs + SPACE.xs / 2;
@@ -28,13 +28,13 @@ export function limitWords(bar: LimitBar): string {
 /** The bar alone. No bar at all when the figure is not reported. */
 export function Meter({ bar, width, testID, label }: { bar: LimitBar; width?: number | `${number}%`; testID?: string | undefined; label?: string | undefined }) {
   const { c } = useTheme();
-  if (bar.used === undefined || bar.state === 'unknown') return null;
+  if (bar.left === undefined || bar.state === 'unknown') return null;
   const tone = limitTone(c, bar.state);
   const reached = bar.state === 'reached';
   return (
     <View style={[st.track, { backgroundColor: c.fill }, reached ? { borderColor: c.danger, borderWidth: HAIRLINE } : null, width !== undefined ? { width } : st.grow]} testID={testID}
-      accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(bar.used), text: limitWords(bar) }}>
-      <View style={[st.fill, { width: `${bar.used}%`, backgroundColor: tone.fill }]} testID={testID ? `${testID}-fill` : undefined} />
+      accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(bar.left), text: limitWords(bar) }}>
+      <View style={[st.fill, bar.left > 0 ? st.some : null, { width: `${bar.left}%`, backgroundColor: tone.fill }]} testID={testID ? `${testID}-fill` : undefined} />
     </View>
   );
 }
@@ -60,6 +60,8 @@ const st = StyleSheet.create({
   track: { height: LIMIT_BAR_HEIGHT, borderRadius: RADIUS.pill, overflow: 'hidden' },
   grow: { flexGrow: 1, flexShrink: 1 },
   fill: { height: LIMIT_BAR_HEIGHT },
+  /** One percent left still shows its colour. */
+  some: { minWidth: SPACE.xs / 2 },
   row: { gap: SPACE.xs },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: SPACE.md },
   figure: { flexShrink: 1, textAlign: 'right' },

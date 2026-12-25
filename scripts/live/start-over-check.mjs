@@ -57,7 +57,7 @@ try {
   // IDX-1433 (ticket 1259): an opened chat with nothing in it says START_OVER.copy.noMessagesYet; the "What should we work on?" greeting belongs to a new chat only.
   await until('empty chat copy', async () => (await text(W)).includes(START_OVER.copy.noMessagesYet), 15000).catch(() => null);
   const t1 = await text(W);
-  check('1. an existing empty chat says it has no messages yet', t1.includes(START_OVER.copy.noMessagesYet) && !/What should we work on/.test(t1) && !/Start a chat/.test(t1), t1.slice(0, 300));
+  check('1. an existing empty chat says it has no messages yet', t1.includes(START_OVER.copy.noMessagesYet) && !/What should it do/.test(t1) && !/Start a chat/.test(t1), t1.slice(0, 300));
   check('1. ... and does not pretend to be a new draft ("Start a chat")', !/work on in/.test(t1), t1.slice(0, 300));
   await shot(W, 'startover-1-empty-chat');
 
