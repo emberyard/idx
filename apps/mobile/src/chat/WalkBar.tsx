@@ -9,7 +9,7 @@ import { Button, Loader, Press, Sheet, StopButton, T } from '../kit';
 import { reviewNext, useReview } from '../review';
 import { useApp } from '../store';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
-import { s } from '../ui';
+import { s, useKeyboardUp } from '../ui';
 import { workingParts } from './ChatRows';
 import { ToolCard } from './ToolCard';
 
@@ -21,7 +21,6 @@ export interface WalkBarProps {
   id: string; conn: Connection;
   /** The request that waits in this chat. */ first: Permission | undefined;
   working: boolean; stopping: boolean; onStop: () => void;
-  /** He is typing: the review line steps aside; Stop stays. */ keyboardUp?: boolean | undefined;
   messages: readonly Message[]; /** This turn's steps since its last text. */ cards: readonly ToolCardData[];
 }
 
@@ -32,9 +31,11 @@ export interface WalkBarProps {
  */
 export function WalkBar(p: WalkBarProps) {
   const held = useReview((x) => x.held?.sessionId === p.id);
+  // He is typing: the review line steps aside; Stop stays. Heard here, so the keyboard does not draw the thread.
+  const keyboardUp = useKeyboardUp();
   if (p.first) return null; // the request itself stands on the message box
   if (p.working) return <Works {...p} held={held} />;
-  if (p.keyboardUp) return null;
+  if (keyboardUp) return null;
   return <Quiet id={p.id} conn={p.conn} held={held} />;
 }
 

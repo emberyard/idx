@@ -14,7 +14,7 @@ import { HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
 import { reportMeasure } from '../truncation';
 import { EmptyState, Loader, Skeleton, T, TextButton } from '../kit';
 import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
-import { failReason, s } from '../ui';
+import { failReason, s, useKeyboardRef, useKeyboardUp } from '../ui';
 import { Approval } from './Approval';
 import { useBoxFocus } from './boxFocus';
 import { keepRemoved, noRoomFor, putBack, setHeldNotice } from './attach';
@@ -92,7 +92,7 @@ export interface ChatThreadProps {
   id: string; conn: Connection; load: ChatLoad; online: boolean; working: boolean; stopping: boolean;
   /** The run ended in an error and nothing runs now. */ failed: boolean; retrying: boolean;
   onRetry: () => void; onAskFix: () => void; onStop: () => void;
-  /** The request that waits, and how many more. */ first: Permission | undefined; more: number; keyboardUp: boolean;
+  /** The request that waits, and how many more. */ first: Permission | undefined; more: number;
   /** The last finished answer, and whether the Mac was asked for it yet. */ result: ChatResult | null; resultRead: boolean;
   /** Opened as a finished result: it starts at his request, not at its end. */ asResult: boolean;
   /** The page stands still: older rows may be drawn now. */ settled: boolean;
@@ -106,7 +106,7 @@ export interface ChatThreadProps {
  * there); a finished result opens at his request, with the verdict card and the start of the answer under it (ticket 1904). It follows new
  * text only while the reader is at the end, asks for older messages before the top is reached, and draws only the rows that changed.
  */
-export const ChatThread = memo(function ChatThread({ id, at, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, keyboardUp, result, resultRead, asResult, settled, over, onError, boxless }: ChatThreadProps) {
+export const ChatThread = memo(function ChatThread({ id, at, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, result, resultRead, asResult, settled, over, onError, boxless }: ChatThreadProps) {
   const { c } = useTheme();
   const chat = usePacedChat(id);
   const outgoing = useOutgoing(id);
@@ -191,8 +191,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     else list.current?.scrollToEnd({ animated });
   }, []);
   /** With the keyboard up the thread is short: that is no reason to leave its end. */
-  const keyboardNow = useRef(keyboardUp);
-  keyboardNow.current = keyboardUp;
+  const keyboardNow = useKeyboardRef();
   const goToEnd = useCallback((animated: boolean) => { stick.current = true; setAway(false); setNews(false); toEnd(animated); }, [toEnd]);
 
   const frame = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
@@ -507,7 +506,6 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const below = working ? mine.filter((m) => m.at >= work.current.at) : [];
   const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={boxless ? undefined : takeMine} onRemove={takeMine} />;
 
-  const { ref: cardRef, onLayout: cardLaid } = useCardGap();
   const footer = (
     <View>
       {above.map(bubble)}
@@ -526,16 +524,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
-  const bar = <WalkBar keyboardUp={keyboardUp} id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
-  // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
-  // (the card holds what is being typed, and a held Allow's Undo): while he types a message it takes one line, else it only gets shorter.
-  const win = useWindowDimensions();
-  const typing = useBoxFocus((x) => x.typing === id);
-  const ask = first ? (
-    <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={cardLaid}>
-      <Approval key={first.id} folded={(keyboardUp && typing) || win.fontScale >= C.foldRequestFromScale} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
-    </View>
-  ) : null;
+  const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
+  const ask = first ? <AskFoot p={first} sessionId={id} conn={conn} more={more} /> : null;
   if (nothing && load.state === 'failed') {
     return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={online ? C.copy.loadFailed : C.copy.notSaved} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{ask}{bar}</View>;
   }
@@ -550,12 +540,29 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
           {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
-        <JumpNew visible={(away || news) && !keyboardUp} fresh={news} onPress={() => goToEnd(true)} />
+        <JumpNew visible={away || news} fresh={news} onPress={() => goToEnd(true)} />
         {over}
       </View>{ask}{bar}</View>
     </PausedCtx.Provider>
   );
 });
+
+/**
+ * ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
+ * (the card holds what is being typed, and a held Allow's Undo): while he types a message it takes one line, else it only gets shorter.
+ * Ticket 2015: it listens to the keyboard itself, so the keyboard coming up draws the card and not the thread.
+ */
+function AskFoot({ p, sessionId, conn, more }: { p: Permission; sessionId: string; conn: Connection; more: number }) {
+  const { ref, onLayout } = useCardGap();
+  const win = useWindowDimensions();
+  const keyboardUp = useKeyboardUp();
+  const typing = useBoxFocus((x) => x.typing === sessionId);
+  return (
+    <View ref={ref} style={st.request} testID="flow-approval" onLayout={onLayout}>
+      <Approval key={p.id} folded={(keyboardUp && typing) || win.fontScale >= C.foldRequestFromScale} p={p} sessionId={sessionId} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
+    </View>
+  );
+}
 
 const keyOf = (r: Drawn): string => r.key;
 /** An agent's raw error, written as if it were its answer: "API Error: 500 {...}". */

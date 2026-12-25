@@ -9,7 +9,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { Message, Session } from '@idx/protocol/schemas';
-import { laterFromInbox, wakeFromInbox } from '../net';
+import { laterFromInbox, pinChat, wakeFromInbox } from '../net';
 import { copyText } from '../screens/ChatParts';
 import { upsertSession, useApp } from '../store';
 import { HIT, SPACE, useTheme } from '../theme';
@@ -73,9 +73,14 @@ export function ChatMenu({ id, conn, online, onNote, onStopError, onFind }: {
           void copyText(answer).then(() => note(W.copied), () => note(W.failed, true));
           return;
         }
-        if (it.id === 'pin') { const pinned = session.pinned !== true; void run(async () => { await conn.call('session.setPinned', { id, pinned }); patch({ pinned }); }); return; }
+        if (it.id === 'pin') {
+          void run(() => pinChat(conn, id, session.pinned !== true));
+          return;
+        }
         if (it.id === 'archive') {
-          if (session.archived === true) void run(async () => { await conn.call('session.unarchive', { id }); patch({ archived: false }); });
+          // Said at the tap: the Mac's answer takes a moment, and archived is only shown once it is.
+          note(session.archived === true ? W.restoring : W.archiving);
+          if (session.archived === true) void run(async () => { await conn.call('session.unarchive', { id }); patch({ archived: false }); note(W.restored); });
           else void run(async () => { await conn.call('session.archive', { id }); patch({ archived: true, status: 'idle' }); note(W.archivedNote); });
           return;
         }
