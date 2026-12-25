@@ -84,23 +84,28 @@ function WorkMenu({ sessionId, stoppable, onStopAll, list }: { sessionId: string
 }
 
 /**
+ * ticket 2006: nothing for the Helpers tab to show: nothing runs, nothing failed, nothing has finished. A chat that can start helpers is never
+ * empty: the tab's menu is the only place that switch lives, and it must be reachable before the first helper.
+ */
+export function useWorkEmpty(sessionId: string): boolean {
+  const { entries } = useChatRoster(sessionId);
+  const messages = useMessageFacts(sessionId);
+  const procs = useChatAgents(sessionId);
+  const lead = useLeadSwitch(sessionId);
+  const nothing = useMemo(() => {
+    const m = workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages));
+    return entries.length === 0 && failedJobs(messages).length === 0 && m.groups.length + m.other.length + m.finished.length === 0;
+  }, [entries, messages, procs]);
+  return nothing && !lead.visible;
+}
+
+/**
  * Work: THE list of who works for this chat (ticket 1600; the Agents panel is the same list and is no longer a second copy). One header line (the
  * roster's own counts, then the background jobs), then a ladder: the helpers (name, what it does now, agent and model as reported, time, Stop), under
  * a helper its jobs as a count, and for a coordinator chat its Workers as rows that open the Worker chat. A click on a row opens its detail IN PLACE
  * under it (one at a time; Enter opens, Esc closes). ONE flat "Finished (N)" list closes it. The tab's own ... menu holds Let this chat start workers,
  * Stop all helpers, Follow and Copy this list.
  */
-/** ticket 2006: nothing for the Helpers tab to show: nothing runs, nothing failed, nothing has finished. */
-export function useWorkEmpty(sessionId: string): boolean {
-  const { entries } = useChatRoster(sessionId);
-  const messages = useMessageFacts(sessionId);
-  const procs = useChatAgents(sessionId);
-  return useMemo(() => {
-    const m = workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages));
-    return entries.length === 0 && failedJobs(messages).length === 0 && m.groups.length + m.other.length + m.finished.length === 0;
-  }, [entries, messages, procs]);
-}
-
 export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId: string }) {
   const actions = useActions();
   const { entries: roster, counts, now: rosterNow } = useChatRoster(sessionId);

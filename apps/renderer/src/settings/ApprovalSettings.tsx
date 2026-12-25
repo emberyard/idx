@@ -1,4 +1,4 @@
-import { plainMcpStep } from '@idx/protocol/job-failure';
+import { plainMcpRecord } from '@idx/protocol/job-failure';
 import { APPROVALS, PHONE_REMOTE, SIDEBAR_COLUMN } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
@@ -46,8 +46,13 @@ const OUTCOME: Record<ApprovalEntry['outcome'], string> = {
   asked: 'Asked you', held: 'Needs you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Run without asking', 'you-allowed': 'You allowed', 'you-denied': 'You denied', 'away-chose': AWAY_ANSWER.copy.diagnostics,
 };
 
-/** ticket 2006: never a tool's internal name: an app or server tool reads in words; a command or a path stays as it is. */
-const summaryWords = (e: ApprovalEntry): string => plainMcpStep(e.tool) ?? (e.summary === e.tool ? C.toolWords[e.tool] ?? e.summary : e.summary);
+/** ticket 2006: never a tool's internal name: an app or server tool reads in words, its path or command kept after them. */
+const summaryWords = (e: ApprovalEntry): string => {
+  const words = plainMcpRecord(e.tool);
+  if (words === null) return e.summary === e.tool ? C.toolWords[e.tool] ?? e.summary : e.summary;
+  if (e.summary === e.tool) return words;
+  return `${words} ${e.summary.startsWith(`${e.tool} `) ? e.summary.slice(e.tool.length + 1) : e.summary}`;
+};
 
 /** Settings ▸ Diagnostics ▸ Approvals: what the judge decided and why, with a one-click override per kind (press again to take it back). */
 export function ApprovalsLog() {

@@ -867,7 +867,7 @@ export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext)
   return j('caution', 'tool.unknown', `Unrecognised tool: ${rawTool}`);
 }
 
-const mcpWords = (name: string): string[] => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').split(/[_-]+/).filter(Boolean).map((w) => w.toLowerCase());
+export const mcpWords = (name: string): string[] => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').split(/[_-]+/).filter(Boolean).map((w) => w.toLowerCase());
 
 /**
  * ticket 1956: a serious word counts when it is a whole word (`delete_item`, `find_and_delete`). A word that only holds one (`get_posts`,
