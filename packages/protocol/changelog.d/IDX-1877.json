@@ -1,8 +1,10 @@
 {
-  "headline": "A calmer main screen: one line per finished reply, a summary card and a smaller message box",
+  "headline": "A calmer main screen: one line per finished reply and a smaller message box",
   "improved": [
-    "A finished reply reads as one Worked for line and the answer. A summary card holds the branch, changes, what runs behind the chat and the plan limits.",
-    "The sidebar shows chat titles first, and the message box has about five items. Use the old screen in Settings > Chats brings the earlier layout back."
+    "A finished reply reads as one Worked for line and the answer.",
+    "The sidebar shows chat titles first, and the message box has about five items."
   ],
-  "switches": ["Calmer screen"]
+  "switches": [
+    "Calmer screen"
+  ]
 }
