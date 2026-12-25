@@ -1,5 +1,5 @@
 import { limitLeft, limitUsed } from '@idx/protocol/limit-view';
-import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_SAMPLES, modelScopeOf } from '#config';
+import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_READERS, USAGE_SAMPLES, modelScopeOf } from '#config';
 import { whenText } from '../accounts/meta';
 import { CREDIT_ROLES, PLAN_ROLES, type StripAccount, type StripWindow } from './stripModel';
 
@@ -18,6 +18,19 @@ export function headerMeterWindows(a: StripAccount | undefined): StripWindow[] {
   };
   return [pick('weekly'), pick('session')].filter((w): w is StripWindow => w !== undefined && !CREDIT_ROLES.has(w.role));
 }
+
+/** A real week: a month or a billing-cycle pool carries the weekly role too, and must never be read as "this week". */
+const isWeek = (w: StripWindow): boolean => w.role === 'weekly' && w.id !== 'monthly' && !(USAGE_READERS.cursor.windowIds as readonly string[]).includes(w.id);
+
+/** ticket 2036: the two windows that have their own place on Usage and Settings. Anything else is shown under its own name. */
+export function limitColumns(a: StripAccount | undefined): { session: StripWindow | null; weekly: StripWindow | null } {
+  const read = (a?.reported ? a.windows : []).filter((w) => w.percent !== undefined || w.reached);
+  const pick = (rows: StripWindow[]): StripWindow | null => rows.find((w) => general(w)) ?? rows[0] ?? null;
+  return { session: pick(read.filter((w) => w.role === 'session')), weekly: pick(read.filter(isWeek)) };
+}
+
+/** The window's column says its name; any other window in that place (a model's week, a group) has to say its own. */
+export const isPlainWindow = (w: StripWindow): boolean => w.id === 'five_hour' || w.id === 'seven_day' || w.id === 'weekly';
 
 /** The tightest plan window: the one with the least room left (highest percent, a reached window first). Credits never lead. */
 export function tightestWindow(a: StripAccount): StripWindow | undefined {

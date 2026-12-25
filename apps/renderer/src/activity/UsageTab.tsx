@@ -52,19 +52,28 @@ function NameWithBar({ name, pct, children }: { name: string; pct: number | null
 /** A day (YYYY-MM-DD) in words ("4 Nov 2026"). */
 const dayWords = (d: string): string => { const t = parseDay(d); return Number.isFinite(t) ? rangeWords(t, t) : d; };
 
+/** What the totals leave out (agents that report no tokens, the day the record begins). Always on the page: a total must not read as complete. */
+function Gaps({ data }: { data: UsageLedgerActivity }) {
+  const c = coverageOf(data);
+  if (!c.notBefore && c.notReportedBy.length === 0) return null;
+  return (
+    <div data-testid="activity-gaps" className="flex min-w-0 flex-col gap-1 type-meta text-muted-foreground">
+      {c.notBefore ? <p data-testid="activity-not-recorded">{T.range.notRecordedBefore(dayWords(c.notBefore))}</p> : null}
+      {c.notReportedBy.length > 0 ? <p data-testid="activity-not-reported-by">{V.notReportedBy(c.notReportedBy.map(cliLabel).join(', '))}</p> : null}
+    </div>
+  );
+}
+
 /**
- * ticket 1595: what the figures leave out, in words and never as 0: the first and last day with a reply (so a gap shows), where the record begins, agents that
- * report no tokens, and the older source on its own line (it may count a reply more than once, so it is never added to the figures above).
+ * ticket 1595: what the figures cover, in words and never as 0: the first and last day with a reply (so a gap shows), and the older source on its own line (it may count a reply more than once, so it is never added to the figures above).
  */
 function Coverage({ data }: { data: UsageLedgerActivity }) {
   const c = coverageOf(data);
   const o = c.older;
-  if (!c.covered && !c.notBefore && c.notReportedBy.length === 0 && !o) return null;
+  if (!c.covered && !o) return null;
   return (
     <div data-testid="activity-coverage" className="flex min-w-0 flex-col gap-1 type-meta text-muted-foreground">
       {c.covered ? <p data-testid="activity-covered">{T.range.covered(rangeWords(parseDay(c.covered[0]), parseDay(c.covered[1])))}</p> : null}
-      {c.notBefore ? <p data-testid="activity-not-recorded">{T.range.notRecordedBefore(dayWords(c.notBefore))}</p> : null}
-      {c.notReportedBy.length > 0 ? <p data-testid="activity-not-reported-by">{V.notReportedBy(c.notReportedBy.map(cliLabel).join(', '))}</p> : null}
       {o ? (
         <p data-testid="activity-older">
           {V.older(o.replies.toLocaleString('en-US'), o.out === null ? null : formatTokens(o.out), o.estimateUsd === null ? null : formatUsd(o.estimateUsd), c.notBefore ? dayWords(c.notBefore) : null, o.agents.map(cliLabel).join(', '))}
@@ -173,6 +182,9 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
           )}
       </section>
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns /> : null}
+      {data ? <Gaps data={data} /> : null}
+      {/* Says something only when recording is off or copying has stopped: records are being lost, so it is never folded away. */}
+      <LedgerHealth health={health} now={now} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <p data-testid="activity-cost-line" className="mr-auto type-meta text-muted-foreground">{data && !empty && !priced ? (data.ledger.planReplies > 0 ? L.costNotOnPlan : C.noneReported) : null}</p>
         {foot}
@@ -183,7 +195,6 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
           {how ? <p>{how}</p> : null}
           {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length < 2 ? <p data-testid="activity-daily-sparse">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p> : null}
           {data ? <Coverage data={data} /> : null}
-          <LedgerHealth health={health} now={now} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />
         </div>
       ) : null}
     </div>

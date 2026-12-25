@@ -1,7 +1,7 @@
-import { CLAUDE_SIGNINS, CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, agyChatDeclared, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { CLAUDE_SIGNINS, CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, agyChatDeclared, ANTIGRAVITY, CURSOR_CLI, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { plainError, plainText } from '../lib/plainError';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
-import { USAGE_ACTIVITY, USAGE_STRIP, modelScopeOf } from '#config';
+import { USAGE_ACTIVITY, USAGE_STRIP } from '#config';
 import { limitTextTone } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Check, Circle, Ellipsis, TriangleAlert, CircleAlert } from 'lucide-react';
@@ -15,8 +15,11 @@ import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconBut
 import { InlineEdit } from '../ui/InlineEdit';
 import { openLink } from '../links/openLink';
 import { LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, clockText, stateLabel } from '../accounts/parts';
-import { headerMeterWindows, tightestWindow } from '../usage/barModel';
-import { stripAccounts } from '../usage/stripModel';
+import { isPlainWindow, limitColumns } from '../usage/barModel';
+import { CREDIT_ROLES, stripAccounts, type StripWindow } from '../usage/stripModel';
+import { useRecheck } from '../usage/UsageBar';
+import { limitAgeText } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { windowBar } from '../activity/limitsModel';
 import { useNow } from '../lib/useNow';
 import { StackContext } from './row/context';
@@ -435,20 +438,29 @@ function HealthLine({ account }: { account: Profile }) {
   const details = useAccountMeta((s) => s.details[account.id]);
   const now = useNow(USAGE_STRIP.tickMs);
   const a = stripAccounts([account], { [account.id]: usage }, { [account.id]: details }, now)[0];
-  const plan = headerMeterWindows(a).reverse();
-  const shown = plan.length > 0 || !a ? plan : [tightestWindow(a)].filter((w) => w !== undefined);
-  if (shown.length === 0) {
-    const failed = usage?.check?.ok === false ? usage.check.failure?.message : undefined;
+  const { session, weekly } = limitColumns(a);
+  const pair = [session, weekly].filter((w): w is StripWindow => w !== null);
+  // Any other window that is low or reached is said too, under its own name; with neither of the two, every window is.
+  const rest = (a?.windows ?? []).filter((w) => !pair.includes(w) && !CREDIT_ROLES.has(w.role) && (w.percent !== undefined || w.reached));
+  const shown = [...pair, ...rest.filter((w) => pair.length === 0 || windowBar(w).state !== 'ok')];
+  const failed = usage?.check?.ok === false ? usage.check.failure?.message : undefined;
+  if (shown.length === 0 || !usage) {
     return <p data-testid={failed ? 'usage-failure' : 'account-health'} className="type-meta text-muted-foreground">{failed ?? USAGE_ACTIVITY.copy.notReported}</p>;
   }
   const bars = shown.map((w) => ({ w, bar: windowBar(w) }));
   const worst = bars.find((x) => x.bar.state === 'reached') ?? bars.find((x) => x.bar.state === 'near');
+  // An old figure says its age, so a fresh "Checked" above never vouches for it.
+  const readAt = Math.min(...shown.map((w) => usage.windows.find((x) => x.id === w.id)?.at ?? usage.updatedAt));
+  const age = now - readAt >= ACCOUNTS.usage.staleAfterMs ? LIMIT_VIEW.copy.asOf(limitAgeText(now - readAt)) : undefined;
   return (
-    <Tooltip label={ACCOUNTS.copy.healthTip}>
-      <p data-testid="account-health" data-state={worst?.bar.state ?? 'ok'} className={cn('type-meta', worst ? cn('font-medium', limitTextTone(worst.bar.state)) : 'text-muted-foreground')}>
-        {[...bars.map(({ w, bar }) => `${modelScopeOf(w.id) === undefined ? ACCOUNTS.copy.healthNames[w.role] ?? w.short : w.short} ${bar.figure}`), ...(worst?.bar.word ? [worst.bar.word] : [])].join(' · ')}
-      </p>
-    </Tooltip>
+    <>
+      <Tooltip label={ACCOUNTS.copy.healthTip}>
+        <p data-testid="account-health" data-state={worst?.bar.state ?? 'ok'} className={cn('type-meta', worst ? cn('font-medium', limitTextTone(worst.bar.state)) : 'text-muted-foreground')}>
+          {[...bars.map(({ w, bar }) => `${isPlainWindow(w) ? ACCOUNTS.copy.healthNames[w.id] : w.label} ${bar.figure}`), ...(worst?.bar.word ? [worst.bar.word] : []), ...(age ? [age] : [])].join(' · ')}
+        </p>
+      </Tooltip>
+      {failed ? <p data-testid="usage-failure" className="type-meta text-muted-foreground">{failed}</p> : null}
+    </>
   );
 }
 
@@ -539,7 +551,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   ];
   // A signed-out account has no limits to show; a signed-in one says nothing about being signed in (that is what its plan line means).
   const signedOut = status?.state === 'not-signed-in' || status?.state === 'expired';
-  const quiet = !checking && status?.state === 'signed-in';
+  // An old build is a warning, not who is signed in: it stays on the row.
+  const quiet = !checking && status?.state === 'signed-in' && !status.detail?.includes(CURSOR_CLI.updateCommand);
   const needsSignIn = info.signIn && !signedIn;
   return (
     <div data-account={account.id} data-account-kind={kind} data-reveal-group="" className="mx-4 flex flex-col gap-2 border-t border-separator py-2">
@@ -779,7 +792,9 @@ export function AccountsController({ children }: { children: ReactNode }) {
 export function RecheckAll() {
   const { accounts, statuses, checking, check } = useAccountsCtx();
   const at = Math.max(0, ...accounts.map((a) => statuses[a.id]?.checkedAt ?? 0));
-  const busy = accounts.some((a) => checking[a.id]);
+  // The head stands over the Limits column too, so it reads the plan limits again, not only who is signed in.
+  const limits = useRecheck();
+  const busy = limits.busy !== null || accounts.some((a) => checking[a.id]);
   return (
     <>
       {at > 0 ? (
@@ -787,7 +802,7 @@ export function RecheckAll() {
           <span data-testid="accounts-checked" className="type-meta text-muted-foreground">{ACCOUNTS.copy.checkedAt(clockText(at))}</span>
         </Tooltip>
       ) : null}
-      <Button size="sm" variant="secondary" disabled={busy || accounts.length === 0} onClick={() => accounts.forEach((a) => check(a.id))}><RetryIcon aria-hidden />{ACCOUNTS.copy.recheckAll}</Button>
+      <Button size="sm" variant="secondary" disabled={busy || accounts.length === 0} onClick={() => { void limits.run(); accounts.forEach((a) => check(a.id)); }}><RetryIcon aria-hidden />{ACCOUNTS.copy.recheckAll}</Button>
     </>
   );
 }

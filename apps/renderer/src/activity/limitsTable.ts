@@ -2,7 +2,7 @@ import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import { limitUsed } from '@idx/protocol/limit-view';
 import { UNITS } from '#config';
 import type { Profile } from '../host/rpc';
-import { tightestWindow } from '../usage/barModel';
+import { limitColumns, tightestWindow } from '../usage/barModel';
 import type { StripAccount, StripWindow } from '../usage/stripModel';
 import { CREDIT_ROLES } from '../usage/stripModel';
 import { limitCards, windowBar, type LimitCard } from './limitsModel';
@@ -47,7 +47,8 @@ export function stateOf(main: StripWindow | null, now: number): StateWord {
   if (bar.state === 'reached') return 'reached';
   if (bar.state === 'near') return 'low';
   if (bar.state === 'unknown') return 'notReported';
-  if (main.resetsAt !== undefined && main.resetsAt > now && main.resetsAt - now <= L.useBeforeHours * UNITS.minutesPerHour * UNITS.minuteMs && (limitUsed(main.percent) ?? 100) < L.useBeforeUsed) return 'use';
+  // Only the week is worth using up: a 5-hour window always resets soon, and a month is not a week.
+  if (main.role === 'weekly' && main.id !== 'monthly' && main.resetsAt !== undefined && main.resetsAt > now && main.resetsAt - now <= L.useBeforeHours * UNITS.minutesPerHour * UNITS.minuteMs && (limitUsed(main.percent) ?? 100) < L.useBeforeUsed) return 'use';
   return 'ok';
 }
 
@@ -59,7 +60,10 @@ export function limitsRows(accounts: readonly StripAccount[], profiles: readonly
     const plan = plans[a.id] ?? null;
     const main = c.kind === 'plan' ? tightestWindow(a) ?? null : null;
     const others = c.kind === 'plan' ? a.windows.filter((w) => w !== main && !CREDIT_ROLES.has(w.role) && (w.percent !== undefined || w.reached)) : [];
-    const state: StateWord = c.kind === 'failed' ? 'failed' : c.kind === 'metered' ? 'metered' : stateOf(main, now);
+    const tight: StateWord = c.kind === 'failed' ? 'failed' : c.kind === 'metered' ? 'metered' : stateOf(main, now);
+    // "Use before it resets" is about the week, whichever window is the tightest.
+    const week = c.kind === 'plan' ? limitColumns(a).weekly : null;
+    const state: StateWord = tight === 'ok' || tight === 'use' ? (stateOf(week, now) === 'use' ? 'use' : 'ok') : tight;
     const unused = c.kind === 'plan' && main !== null && state === 'ok' && limitUsed(main.percent) === 0 && others.every((w) => (limitUsed(w.percent) ?? 0) === 0);
     rows.push({ id: a.id, label: a.label, plan, agent: a.cli, planRank: planRankOf(plan), kind: c.kind, main, others, state, unused, failure: c.failure });
   }

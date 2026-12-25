@@ -1,5 +1,7 @@
-import { AGENT_PRESENCE, CLI_PATH, LAST_USED, SETTING_HOMES, SETTINGS_NAV, WORDS, type AgentChoice } from '#config';
+import { AGENT_PRESENCE, ANTIGRAVITY, CLI_PATH, CLI_READINESS, FIRST_RUN, LAST_USED, SETTING_HOMES, SETTINGS_NAV, WORDS, type AgentChoice } from '#config';
+import { copyText } from '../lib/clipboard';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { resetCliMemory } from '../composer/cliMemory';
@@ -29,6 +31,20 @@ function ForgetConfirm({ cli, name, onDone }: { cli: AgentChoice; name: string; 
         <Button variant="secondary" size="sm" onClick={onDone}>{LAST_USED.cancel}</Button>
         <Button variant="primary" size="sm" aria-label={`${LAST_USED.reset}: ${name}`} onClick={() => { resetCliMemory(agentOf(cli)); onDone(); }}>{LAST_USED.resetOne(name)}</Button>
       </div>
+    </div>
+  );
+}
+
+/** How to get an agent that is not here: its install command to copy (never run), or where to get it. */
+function HowToInstall({ agent }: { agent: AgentChoice }) {
+  const command = FIRST_RUN.install[agent];
+  const node = FIRST_RUN.needsNode[agent];
+  return (
+    <div data-testid="cli-install" className="flex flex-col items-start gap-1 px-4 py-2 type-meta text-muted-foreground">
+      {command ? <code className="select-all break-all rounded-md bg-muted px-2 py-1 font-mono text-foreground">{command}</code> : <span>{agent === 'antigravity' ? ANTIGRAVITY.copy.notFound : FIRST_RUN.copy.installYourself}</span>}
+      {node ? <span>{node}</span> : null}
+      {command ? <Button size="sm" variant="secondary" onClick={() => void copyText(command, FIRST_RUN.copy.installWhat)}>{START_FAILURE.copy.installCopy}</Button> : null}
+      <span>{CLI_READINESS.neverAuto}</span>
     </div>
   );
 }
@@ -121,6 +137,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
       {hasMore ? (
         <div id={moreId} hidden={!fold.open} data-cli-card-more className="border-t border-separator">
           {/* Off: nothing runs, so only its settings are here (a search for its path still lands). */}
+          {missing && brand ? <HowToInstall agent={brand} /> : null}
           {rows && !off ? <div data-cli-card-rows>{rows}</div> : null}
           {missing && !off ? children : null}
           {more}

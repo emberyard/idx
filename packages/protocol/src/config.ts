@@ -14490,7 +14490,8 @@ export const ACCOUNTS = {
     tableLimits: 'Limits',
     allLimits: 'All limits in Usage',
     healthTip: 'Open Usage for resets',
-    healthNames: { session: '5-hour', weekly: 'week' } as Readonly<Record<string, string>>,
+    /** By window id: only these two go by their column's word; every other window keeps its own name. */
+    healthNames: { five_hour: '5-hour', seven_day: 'week', weekly: 'week' } as Readonly<Record<string, string>>,
     healthAfterSignIn: 'Limits appear after you sign in',
     updateNamed: (name: string): string => `Update ${name}`,
     updateNames: { claude: 'Claude Code' } as Readonly<Record<string, string>>,

@@ -11,7 +11,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { Button, Card as KitCard, Input, LimitMeter, Skeleton, TextLink, Tooltip, Truncate, limitTextTone } from '../ui';
 import { railProps } from '../ui/attentionVisual';
 import { accountKind } from '../accounts/parts';
-import { checkedHuman, headerMeterWindows, newestCheck, resetParts } from '../usage/barModel';
+import { checkedHuman, isPlainWindow, limitColumns, newestCheck, resetParts } from '../usage/barModel';
 import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { useRecheck } from '../usage/UsageBar';
 import { spendOf } from '../usage/usagePageModel';
@@ -109,12 +109,14 @@ function PausedLine({ id, now }: { id: string; now: number }) {
 }
 
 function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; account: StripAccount | undefined; plan: string | null; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
-  const meters = r.kind === 'plan' ? headerMeterWindows(account) : [];
-  const session = meters.find((w) => w.role === 'session') ?? null;
-  const weekly = meters.find((w) => w.role === 'weekly') ?? null;
-  // Every other window the agent reported (a model's own week, a monthly plan) keeps a line under the account.
+  const { session, weekly } = limitColumns(r.kind === 'plan' ? account : undefined);
+  // Every other window the agent reported (a model's own week, a group, a month): a low or reached one, or all of them when neither column
+  // has a figure, gets its own bar and reset under its name; a calm one is a line under the account.
   const others = (account?.windows ?? []).filter((w) => w !== session && w !== weekly && !CREDIT_ROLES.has(w.role) && (w.percent !== undefined || w.reached));
-  const lone = r.kind === 'plan' && !session && !weekly ? r.main : null;
+  const columns = session !== null || weekly !== null;
+  const drawn = others.filter((w) => !columns || windowBar(w).state !== 'ok');
+  const named = columns ? drawn : drawn.slice(1);
+  const lone = columns ? null : drawn[0] ?? null;
   const rail = r.state === 'reached' ? 'failed' : r.state === 'low' ? 'needs' : undefined;
   const title = r.label.startsWith(r.agent) ? r.label : `${r.agent} · ${r.label}`;
   const whole = 'col-span-2 type-meta text-muted-foreground';
@@ -123,8 +125,8 @@ function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; 
       <span role="cell" className="flex min-w-0 flex-col">
         <Truncate data-testid="limits-agent" text={title} className="type-verb" />
         {plan ? <Truncate text={plan} className="type-meta text-muted-foreground" data-testid="limits-plan" /> : null}
-        {others.filter((w) => w !== lone).map((w) => (
-          <span key={w.id} data-testid="limits-other-window" data-usage-window={w.id} className="type-meta text-muted-foreground">{w.label} · {windowBar(w).figure}</span>
+        {others.filter((w) => !drawn.includes(w)).map((w) => (
+          <span key={w.id} data-testid="limits-other-window" data-usage-window={w.id} className="type-meta text-muted-foreground">{[w.label, windowBar(w).figure, resetWords(w.resetsAt, now)].filter(Boolean).join(' · ')}</span>
         ))}
       </span>
       {r.kind === 'metered' ? <span role="cell" className={whole}>{spend === undefined || spend === null ? L.state.notReported : L.metered(formatUsd(spend))}</span>
@@ -133,8 +135,9 @@ function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; 
             <Tooltip bare label={r.failure ?? ''}><span>{L.state.failed}</span></Tooltip><span aria-hidden>·</span><Button size="sm" variant="ghost" disabled={busy} onClick={onRecheck}>{L.tryAgain}</Button>
           </span>
         ) : lone ? <Cell w={lone} now={now} named className="col-span-2" />
-          : !session && !weekly ? <span role="cell" data-testid="limits-state" className={whole}>{L.state.notReported}</span>
-            : <><Cell w={session} column="session" now={now} /><Cell w={weekly} column="weekly" now={now} extra={r.state === 'use' ? L.state.use : undefined} /></>}
+          : !columns ? <span role="cell" data-testid="limits-state" className={whole}>{L.state.notReported}</span>
+            : <><Cell w={session} column="session" now={now} named={session !== null && !isPlainWindow(session)} /><Cell w={weekly} column="weekly" now={now} named={weekly !== null && !isPlainWindow(weekly)} extra={r.state === 'use' ? L.state.use : undefined} /></>}
+      {named.map((w) => <Cell key={w.id} w={w} now={now} named className="col-span-2 col-start-2" />)}
     </div>
   );
 }
