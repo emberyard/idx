@@ -12,7 +12,7 @@ export const PHONE_CHAT = {
   /** "Sending" shows under a bubble only when the send takes longer than this (ms). */
   sendingAfterMs: 400,
   /** The thread stays hidden until it stands at its end, never longer than this (ms). */
-  landMaxMs: 400,
+  landMaxMs: 250,
   /** The page slides in for about this long when the system does not say it has ended (ms). Nothing heavy is drawn before. */
   slideMaxMs: 700,
   /** The newest rows, drawn first so the chat opens at its end; the rest follow above them. */
