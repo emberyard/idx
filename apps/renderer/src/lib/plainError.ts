@@ -1,6 +1,6 @@
 import { describeStopError, openCodeFailureOf, SEND_LATENCY, STOP_ERROR } from '#config';
 import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
-import { plainFailure } from '@idx/protocol/config-plain-failure';
+import { plainFailure, serviceSaid } from '@idx/protocol/config-plain-failure';
 /**
  * ticket 1350: what a person may read about a failure. A message that is a plain sentence is kept; anything that reads like a program talking to a
  * programmer (a stack line, an error code, JSON, an internal call name, a path inside the app, "undefined") is never shown: the caller's own
@@ -85,8 +85,11 @@ export function plainStop(text: string | null | undefined): string {
   if (!text) return '';
   const named = openCodeFailureOf(text); // ticket 1906: already a plain sentence; the provider's words behind it are for Details
   if (named) return named.reason;
+  if (/^(?:Error: )?(?:spawn \S+ ENOENT|Command failed: git\b)/.test(text)) return plainFailure(text) ?? STOP_ERROR.fallback; // the program or git's reason is named
   if (/^fatal: /.test(text)) return plainFailure(text) ?? STOP_ERROR.fallback; // ticket 2017: git's own line, never a start failure
   if (!looksRaw(text) && !/\bstderr:/.test(text)) return plainFailure(text) ?? text;
+  const service = serviceSaid(text); // ticket 2017: the words before the status number
+  if (service) return service;
   // ticket 1899: the reason the chat's own card gives; "Could not start" is only for a failure that has no name there.
   const { reason } = describeStopError(text);
   if (reason !== STOP_ERROR.fallback && !looksRaw(reason) && !/\bstderr:/.test(reason)) return reason; // ticket 2003: a reason that is the launch output again is not plain

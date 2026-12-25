@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { plainError } from '../lib/plainError';
 import { errorMessage } from '../lib/useAsync';
 import { useEffect, useState } from 'react';
@@ -42,7 +44,7 @@ function SetupDialog() {
   if (!projectId) return null;
   const save = (next: string) => {
     void client.call('worktree.setupSet', { projectId, command: next }).then((r) => { setCommand(r.command); setSaved(r.command); if (next === r.command) close(); }).catch((e: unknown) => {
-      toast({ title: errorMessage(e), tone: 'error' });
+      failToast(FAIL_TITLE.setup, e);
     });
   };
   return (
@@ -76,7 +78,7 @@ function RemoveDialog() {
       close();
       toast({
         title: C.removed, description: r.branch, durationMs: WORKTREE_TASK.undoMs,
-        action: { label: C.undo, onClick: () => { void client.call('worktree.undo', { undoId: r.undoId }).then((u) => { if (!u.restored) toast({ title: C.undoFailed, tone: 'error' }); }).catch((e: unknown) => toast({ title: plainError(e, C.undoFailed), tone: 'error' })); } },
+        action: { label: C.undo, onClick: () => { void client.call('worktree.undo', { undoId: r.undoId }).then((u) => { if (!u.restored) toast({ title: C.undoFailed, tone: 'error' }); }).catch((e: unknown) => failToast(C.undoFailed, e)); } },
       });
     }).catch((e: unknown) => setError(errorMessage(e)));
   };

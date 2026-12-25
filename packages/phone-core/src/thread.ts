@@ -333,6 +333,9 @@ export function friendlyRpc(raw: string): { text: string; detail: string } {
  * Raw machine output (JSON, a stack, a very long line) still falls back to the generic sentence; the raw text stays behind Details.
  */
 export function rpcReason(raw: string): { text: string; detail: string } {
+  // ticket 2017: a model service's own error is read first: its "revoked" or "forbidden" is about the account, not this phone.
+  const service = /^(?:Error: )?API Error\b/.test(raw.trim()) ? plainFailure(raw) : null;
+  if (service) return { text: service, detail: raw };
   const mapped = friendlyRpc(raw);
   if (mapped.text !== C.copy.errorGeneric) return mapped;
   const known = plainFailure(raw);

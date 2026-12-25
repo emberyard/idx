@@ -53,7 +53,18 @@ const machine = [
   'fatal: something nobody has seen in /Users/x/p',
   'API Error: 401 {"type":"error","error":{"type":"authentication_error"}}',
   'API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}',
-  'claude: command not found', 'database disk image is malformed',
+  'claude: command not found', 'database disk image is malformed', '401 Unauthorized', '429 Too Many Requests', 'spawn git ENOENT', 'zsh: command not found: pnpm',
+];
+
+/** Real refusals: the next step must be true for them. [line, words the sentence must have] */
+const steps = [
+  ['API Error: 403 OAuth token has been revoked. Please run /login', /[Ss]ign in/],
+  ['API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', /[Ss]ign in/],
+  ['API Error: 400 {"type":"error","error":{"message":"Your credit balance is too low"}}', /out of credit/],
+  ['API Error: 429 You have reached your weekly limit, resets Tuesday', /usage limit/],
+  ['spawn git ENOENT', /“git”.*installed/],
+  ['zsh: command not found: pnpm', /“pnpm”.*Install/],
+  ["Command failed: git -C /Users/x/p push\nfatal: unable to access 'https://github.com/a/b.git/': The requested URL returned error: 403", /remote repository/],
 ];
 
 /** The app's own sentences and people's titles: the first line is what must still be read, word for word. */
@@ -62,6 +73,7 @@ const keep = [
   'Add a self-signed certificate page', 'Could not push: the hook said no.',
   'The commit hook failed. Nothing was committed.\nFAIL src/db.test.ts\nError: connect ECONNREFUSED 127.0.0.1:5432',
   'Could not push: the hook said no.\nfatal: not a git repository', 'You changed config.ts since this turn, so it was left as it is.',
+  '401 users were migrated.', '429 tests passed, 0 failed.', '401 Unauthorized users were removed from the list.',
   'A git hook stopped the commit. Nothing was committed.\nerror: Unexpected any', 'Explain "fatal: a branch named x already exists"', 'Fix claude: command not found in CI',
 ];
 
@@ -71,8 +83,8 @@ const keep = [
  */
 const older = new Set(['IDX-1 fix ECONNRESET on reconnect', 'Debug getaddrinfo ENOTFOUND']);
 const olderOn = {
-  'Mac stop reason': [keep[8]], // a stop reason is the agent's own failure, never a commit hook's output
-  iPhone: ['Sign in timed out. Try again.'],
+  'Mac stop reason': [keep.find((t) => t.startsWith("The commit hook failed"))], // a stop reason is the agent's own failure, never a commit hook's output
+  iPhone: ['Sign in timed out. Try again.', '401 Unauthorized users were removed from the list.'],
 };
 
 let bad = 0;
@@ -84,6 +96,9 @@ for (const [name, say] of Object.entries(surfaces)) {
   console.log(`${name}: machine lines shown ${through.length} of ${machine.length}, good text rewritten ${lost.length} of ${keep.length}, by an older rule ${known.length}`);
   for (const t of through) console.log(`  shown    ${JSON.stringify(t)} -> ${JSON.stringify(say(t))}`);
   for (const t of lost) console.log(`  rewrote  ${JSON.stringify(t)} -> ${JSON.stringify(say(t))}`);
-  bad += through.length + lost.length;
+  const wrong = steps.filter(([t, want]) => !want.test(say(t)));
+  console.log(`${name}: wrong next step ${wrong.length} of ${steps.length}`);
+  for (const [t] of wrong) console.log(`  step     ${JSON.stringify(t)} -> ${JSON.stringify(say(t))}`);
+  bad += through.length + lost.length + wrong.length;
 }
 process.exit(bad ? 1 : 0);
