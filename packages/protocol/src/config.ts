@@ -1280,6 +1280,8 @@ export const SENDING = {
     stopped: 'The reply was stopped before the agent read this message.',
     /** ticket 1956: the agent had it when the reply was stopped, and never showed that it read it. */
     stoppedUnsure: 'The reply was stopped. The agent may not have read this.',
+    /** ticket 1995: another chat's tool stopped it, not the person. */
+    stoppedByChat: (chat: string): string => `Another chat stopped this before the agent read it: ${chat}`,
     limit: 'A usage limit was reached before the agent read this message.',
     /** ticket 1932: what IDX held is never sent by itself after the chat moved to its terminal. */
     terminal: 'The chat moved to the terminal before the agent read this message.',

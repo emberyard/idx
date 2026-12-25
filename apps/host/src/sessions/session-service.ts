@@ -2399,7 +2399,8 @@ export class SessionService {
   /** Tickets 1869 / 1956: a steered message the agent never took (the person stopped first) pauses in the chat, queued or already stored. */
   private returnShown(sessionId: string, m: { id: string; text: string; images: string[]; maybeRead?: boolean | undefined }): void {
     if (this.stopping) return; // the app is closing: it stays queued, and the next start decides (carry on, or pause)
-    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : SENDING.returned.stopped;
+    const by = this.stoppers.get(sessionId);
+    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : by !== undefined ? SENDING.returned.stoppedByChat(by) : SENDING.returned.stopped;
     if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason, createdAt: this.deps.now() })
       && !this.store.outboxReturn(m.id, reason)) return;
     this.giveBack(sessionId, m.id);
@@ -3035,11 +3036,16 @@ export class SessionService {
   private readonly stoppers = new Map<string, string>();
 
   private noteStopper(id: string, byChat: string | undefined): void {
-    const from = byChat === undefined ? undefined : this.store.getSession(byChat);
     // Only a chat with a turn open has a row to name; a name left behind would sign somebody else's stop.
     const status = this.store.getSession(id)?.status;
     if (byChat === undefined || (status !== 'working' && status !== 'needs_you')) this.stoppers.delete(id);
-    else this.stoppers.set(id, from?.masterName ?? from?.title ?? byChat);
+    else this.stoppers.set(id, this.chatName(byChat));
+  }
+
+  /** The name a stop is signed with. */
+  private chatName(id: string): string {
+    const chat = this.store.getSession(id);
+    return chat?.masterName ?? chat?.title ?? id;
   }
 
   /** The agent itself is waiting on an approval or a question (the app's own questions have no turn to stop). */
@@ -5360,14 +5366,16 @@ export class SessionService {
     this.get(id);
     if (opts.force) this.noteStopper(id, opts.byChat);
     // IDX-1866: Stop chat pauses every waiting message, before the first wait, so nothing held can be sent on its own.
-    if (opts.force) this.returnForStop(id);
+    // ticket 1995: when another chat's tool asked, the paused row says so, never that the person stopped the reply.
+    const why = opts.byChat === undefined ? SENDING.returned.stopped : SENDING.returned.stoppedByChat(this.chatName(opts.byChat));
+    if (opts.force) this.returnForStop(id, why);
     if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
     if (opts.force) this.passing.stop(id); // IDX-1899: Stop chat ends the wait; closing a chat or its window does not
     // ticket 1972: and the limit wait: nothing is sent at the reset into a chat that was stopped.
     if (opts.force) { try { this.deps.limitResume?.forget(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (opts.force) this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
-    if (opts.force) this.returnForStop(id); // what was sent while the commands ended
+    if (opts.force) this.returnForStop(id, why); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };
@@ -5382,8 +5390,8 @@ export class SessionService {
   }
 
   /** IDX-1866: what IDX and the agent's own queue hold goes back to the message box; the agent's queue is emptied so it cannot start on the way down. */
-  private returnForStop(id: string): void {
-    this.returnQueued(id, SENDING.returned.stopped);
+  private returnForStop(id: string, reason: string = SENDING.returned.stopped): void {
+    this.returnQueued(id, reason);
     this.live.get(id)?.driver.takeQueued?.();
   }
 
