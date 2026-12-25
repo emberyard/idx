@@ -60,8 +60,8 @@ export const CHAT_AGENTS = {
     quiet: (min: number): string => `Quiet for ${min} min`,
     finished: 'Finished',
     ended: 'Ended',
-    /** The Details top line while the chat's own agents run and the chat itself is idle. */
-    count: (n: number): string => (n === 1 ? '1 agent working' : `${n} agents working`),
+    /** The Details top line while the chat's own helpers run and the chat itself is idle. */
+    count: (n: number): string => (n === 1 ? '1 helper working' : `${n} helpers working`),
     countText: 'Started by this chat. Each runs on its own.',
     /** Rows. */
     startedHere: 'Started by this chat',

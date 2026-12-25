@@ -43,7 +43,8 @@ describe('IDX-1570 header panel group', () => {
     setWidth(2560);
     renderWithIdx(<PanelToggles />, { state: base });
     expect(screen.getByTestId('panel-toggles')).toHaveAttribute('data-labelled');
-    expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe('Terminal');
+    expect(screen.getByRole('button', { name: 'Details' }).textContent).toBe('Details');
+    expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe(''); // ticket 2004: the word is the Chat | Terminal switch's
     expect(screen.queryByTestId('panel-more')).toBeNull(); // ticket 1600: no More button
   });
   it('a narrow chat header (the toolbar-fit width) gets icons, so the title keeps its room', () => {

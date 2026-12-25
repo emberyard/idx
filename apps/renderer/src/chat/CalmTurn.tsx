@@ -1,5 +1,5 @@
 import { TURN_ACTUALS, WORK_ROW } from '#config';
-import { memo, type ReactNode, useEffect, useRef } from 'react';
+import { memo, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd } from '../lib/format';
 import { Button, FoldChevron, Tooltip, useFold } from '../ui';
@@ -10,6 +10,7 @@ import type { QuietItem } from './longChat';
 import { foundText, ToolImages } from './ToolStep';
 import { TurnAuthor } from './TurnAuthor';
 import { useMetered } from './usage';
+import { scrollParent } from './useHistoryPaging';
 import { Entry } from './WorkRow';
 
 /** The words a closed fold hides, so Find still opens it. */
@@ -29,6 +30,7 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
 }) {
   const fold = useFold(item.id, useFoldDefault('work'));
   const ref = useRef<HTMLDivElement>(null);
+  const closedByLine = useRef(false); // this turn's own line was pressed to close it
   const metered = useMetered(sessionId);
   useFindHidden(ref, !fold.open, () => hiddenText(item), () => { if (!fold.open) fold.toggle(); });
   useEffect(() => {
@@ -45,7 +47,7 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
   const about = [cost && !item.running ? cost : '', item.modelNote ?? '', expectedTitle].filter(Boolean).join('\n');
   const line = (
-    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} data-turn-fold={item.running ? 'live' : 'done'} {...(about ? { 'aria-description': about } : {})} className={cn('type-ui -mx-2 min-w-0 max-w-full justify-start gap-1.5 self-start text-muted-foreground', item.running ? 'shrink-0' : 'shrink')}>
+    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} onClick={(e) => { closedByLine.current = fold.open; fold.toggle(e); }} data-turn-fold={item.running ? 'live' : 'done'} {...(about ? { 'aria-description': about } : {})} className={cn('type-ui -mx-2 min-w-0 max-w-full justify-start gap-1.5 self-start text-muted-foreground', item.running ? 'shrink-0' : 'shrink')}>
       <span data-work-label className="min-w-0 truncate">
         {item.running ? (steps || WORK_ROW.thought) : (
           <>
@@ -60,7 +62,23 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
       <FoldChevron open={fold.open} />
     </Button>
   );
-  const button = about ? <Tooltip label={about} className="min-w-0 max-w-full self-start">{line}</Tooltip> : line;
+  const wrapped = about ? <Tooltip label={about} className="min-w-0 max-w-full self-start">{line}</Tooltip> : line;
+  // ticket 2004: while the steps are open their line stays at the top of the thread, so they can be closed from anywhere in them.
+  // The wrapper is always there (only its classes change), so opening does not rebuild the button under the keyboard.
+  const button = item.running ? wrapped : <div data-turn-line className={cn('flex min-w-0', fold.open && 'sticky top-0 layer-sticky -mt-2 -mb-1 bg-background pt-2 pb-1')}>{wrapped}</div>;
+  // Closed by its line from further down, the turn's top comes back into view (without it the reader lands somewhere in the next turns).
+  // Only by its line: a level change closes every turn at once and must not move the thread.
+  const wasOpen = useRef(fold.open);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const closed = wasOpen.current && !fold.open;
+    wasOpen.current = fold.open;
+    const byLine = closedByLine.current;
+    closedByLine.current = false;
+    if (!closed || !byLine || !el) return;
+    const scroller = scrollParent(el);
+    if (scroller && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' });
+  }, [fold.open]);
   const body = fold.open
     ? <OpenTurnContext.Provider value><div {...fold.panelProps} data-turn-steps className="flex flex-col gap-3">{item.rows.map((r) => <div key={r.id} data-inner-row={r.id}>{row(r)}</div>)}</div></OpenTurnContext.Provider>
     : (
