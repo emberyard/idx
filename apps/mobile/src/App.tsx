@@ -101,7 +101,9 @@ function useSavedLists(origin: string): void {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { void saveLists(origin); }, SAVE_DELAY_MS);
     });
-    return () => { unsub(); if (timer) clearTimeout(timer); };
+    // Ticket 2015: and on the way out, so the next start shows what was on screen last, not only what the Mac sent at connect.
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'background') void saveLists(origin); });
+    return () => { unsub(); sub.remove(); if (timer) clearTimeout(timer); };
   }, [origin]);
 }
 /** Waits for the Labs read after the lists, so the saved copy knows which screens to show. */
