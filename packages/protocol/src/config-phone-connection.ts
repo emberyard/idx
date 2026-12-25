@@ -43,6 +43,8 @@ export const PHONE_CONNECTION = {
       /** Ticket 1920: an Allow or Deny that never reached the Mac. */
       answerTooOld: 'Your answer waited too long, so it was not given. Answer again.',
       answerChanged: 'The request changed, so your answer was not given. Answer again.',
+      /** Ticket 2010: a Later or Archive that waited too long. It may or may not have reached the Mac. */
+      tidyTooOld: 'Your Mac was away too long. Check that chat.',
     },
   },
   drafts: {
