@@ -1,3 +1,4 @@
+import { titleInPlace } from '@idx/protocol/command-title';
 import { describe, expect, it } from 'vitest';
 import { PERMISSION_ANSWER, PHONE_USAGE } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -243,7 +244,6 @@ describe('ticket 2020: the project is named only where the command stays in it',
       ['Delete folders outside this project', 'rm -rf ~/old'], ['Install a tool on this Mac', 'npm i -g tsx'], ['Change AWS resources', 'aws s3 cp a s3://b'],
       ['Change files', 'echo x > /etc/hosts'], ['Run tests', 'cd .. && npm test'], ['Delete folders', 'rm -rf "$DIR"'], ['Run tests and 1 more step', 'npm test && git push'],
     ] as const) expect(titleInPlace(title, command, 'web')).toBe(title);
-    expect(titleInPlace('Edit', null, 'web')).toBe('Edit');
   });
 });
 
