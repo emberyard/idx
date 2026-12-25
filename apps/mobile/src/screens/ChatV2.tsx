@@ -252,12 +252,14 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   // Ticket 2000: which Mac this chat runs on, and whether it is there, in words.
   const macName = macNameOf(host) ?? PHONE_NATIVE.mac.fallbackName;
   // Ticket 2020: an unreachable or removed Mac is said once, by the line under this row; here it keeps its name and a grey dot.
-  const mac = session ? { words: link === 'offline' || link === 'unpaired' ? macName : W.mac[link](macName), online } : undefined;
+  // ticket 2024: the Mac's name says something only when it is not there, or this phone knows more than one.
+  const manyMacs = useApp((x) => (x.hosts?.length ?? 0) > 1);
+  const mac = session && (!online || manyMacs) ? { words: link === 'offline' || link === 'unpaired' ? macName : W.mac[link](macName), online } : undefined;
   const retryLink = useCallback(() => conn.retryNow(), [conn]);
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <ChatBar title={title} project={project} mac={mac} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} />} more={<ChatMenu id={id} conn={conn} online={online} onNote={setNote} onStopError={setError} onFind={openFind} />} />
+        <ChatBar title={title} agent={session?.kind} project={project} mac={mac} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} />} more={<ChatMenu id={id} conn={conn} online={online} onNote={setNote} onStopError={setError} onFind={openFind} />} />
         <ConnectionLine onRetry={retryLink} />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>

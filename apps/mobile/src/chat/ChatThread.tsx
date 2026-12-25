@@ -36,7 +36,7 @@ const LIST_BATCH = 6;
 const LIST_BATCH_MS = 32;
 const LIST_WINDOW = 7;
 
-/** A row of the list: the thread's own, and the verdict card at the start of the last answer. */
+/** A row of the list: the thread's own, and the result card at the end of the last answer. */
 type Drawn = ChatRow | { key: 'verdict'; kind: 'verdict' };
 const VERDICT: Drawn = { key: 'verdict', kind: 'verdict' };
 
@@ -103,7 +103,7 @@ export interface ChatThreadProps {
 
 /**
  * The messages of a chat, newest at the end, and the one bar under them. It opens AT its end (its newest rows are drawn first, hidden until the scroll stands
- * there); a finished result opens at his request, with the verdict card and the start of the answer under it (ticket 1904). It follows new
+ * there); a finished result opens at his request, with the start of the answer under it, and ends in one card (tickets 1904, 2024). It follows new
  * text only while the reader is at the end, asks for older messages before the top is reached, and draws only the rows that changed.
  */
 export const ChatThread = memo(function ChatThread({ id, at, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, keyboardUp, result, resultRead, asResult, settled, over, onError, boxless }: ChatThreadProps) {
@@ -165,7 +165,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const [landed, setLanded] = useState(false);
   // The newest rows first; the older ones join above them once the chat stands at its end.
   const whole = landed && settled;
-  // The last answer is judged at its start: the verdict card stands under his last request, and the turn's own summary line and files are not said again.
+  // The last answer is judged at its end, on one card (ticket 2024): the turn's own summary line and files are not said again above it.
   const askAt = rows.findLastIndex((r) => r.kind === 'user' && !r.item.paused);
   const askKey = rows[askAt]?.key;
   const still = !working && !first && rows.length > 0;
@@ -178,8 +178,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const drawn = useMemo((): readonly Drawn[] => {
     if (!still) return rows;
     const end = rows.at(-1);
-    return [...rows.slice(0, askAt + 1), VERDICT, ...rows.slice(askAt + 1, end?.kind === 'summary' ? -1 : undefined)];
-  }, [rows, still, askAt]);
+    return [...(end?.kind === 'summary' ? rows.slice(0, -1) : rows), VERDICT];
+  }, [rows, still]);
   const atAsk = asResult && askAt >= 0 && still;
   const data = useMemo(() => (whole ? drawn : atAsk ? drawn.slice(askAt) : drawn.slice(-C.openRows)), [drawn, whole, atAsk, askAt]);
 
@@ -526,7 +526,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
-  const bar = <WalkBar keyboardUp={keyboardUp} id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
+  const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
   // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
   // (the card holds what is being typed, and a held Allow's Undo): while he types a message it takes one line, else it only gets shorter.
   const win = useWindowDimensions();

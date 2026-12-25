@@ -17,7 +17,7 @@ import { warmChat } from '../chatLoad';
 import { cliName, EmptyState, Icon, MacCard, MetaPath, Row, Section, Skeleton, T, Toast, type MenuItem } from '../kit';
 import { attentionMark, loadCards, loadHome } from '../net';
 import { openNewChat } from '../newChatOpen';
-import { NewChatDock, useDockRoom } from '../NewChatDock';
+import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
 import { useProbe } from '../probe';
 import { useReview } from '../review';
 import { PendingAllowToast, UndoToast } from '../safeAllow';
@@ -290,7 +290,8 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   };
 
   const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && pinned.length === 0 && later.length === 0 && !loose && !query;
-  const showBar = !firstRun && state !== 'unpaired' && !query;
+  const away = useMacAway();
+  const showBar = !firstRun && state !== 'unpaired' && !query && !away;
   const dock = useDockRoom(showBar, 0);
   return (
     <Screen testID="screen-chats" edges={['left', 'right']}>
@@ -374,14 +375,15 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
           : shown.length === 0 && here.later.length === 0 && online ? <EmptyState icon="folder" variant="compact" title={P.noChats} testID="project-empty" /> : null}
     </>
   );
-  const showBar = project !== undefined && state !== 'unpaired';
+  const away = useMacAway();
+  const showBar = project !== undefined && state !== 'unpaired' && !away;
   const dock = useDockRoom(showBar, inset);
   return (
     <Screen testID="screen-project" edges={['left', 'right']}>
       <View style={st.grow}>
         <FlatList ref={viewport as never} style={st.grow} testID="project-list" data={loaded && project ? shown : []} keyExtractor={(x) => x.id} renderItem={({ item, index }) => chat(item, index)}
           // The system header insets the list for the home indicator itself.
-          contentContainerStyle={[st.list, { paddingBottom: dock.listEnd - inset }]} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           ListHeaderComponent={top} ListFooterComponent={loaded && project ? <LaterFold items={folded} onShow={bringBack} conn={conn} online={online} profiles={profiles} projectName={() => undefined} /> : undefined}
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
         <ListToasts bottom={showBar ? dock.height : inset} tidy={tidy} front={front} />

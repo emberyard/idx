@@ -3,6 +3,9 @@ import { reportMeasure } from '../truncation';
 import { Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import {
   allowStep,
+  allowWordFor,
+  outcomeTitle,
+  saysScope,
   alwaysAllowOffered,
   answerQuestion,
   APPROVAL_TEST_IDS,
@@ -24,7 +27,6 @@ import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { alwaysLabel, alwaysScope } from '@idx/protocol/command-steps';
 import { judgeContextOf, requestTier, shellCommandOf, type RequestTier } from '@idx/protocol/approval-tier';
-import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
 import { heldShellSteps } from '@idx/protocol/bypass-policy';
 import { RISK_RULE, RISK_STRIPE } from '@idx/tokens';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
@@ -41,7 +43,7 @@ import { useStillReading } from './stillReading';
 import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
-import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, type IconName } from '../kit';
+import { Button, CliMark, cliName, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, type IconName } from '../kit';
 import { setDraft, useDrafts } from '../drafts';
 import { Sheet } from '../kit';
 
@@ -54,8 +56,6 @@ export const COMMAND_FOLD_LINES = 6;
 const COMMAND_WHOLE_LINES = COMMAND_FOLD_LINES + 2;
 /** About this many characters fit one line of the code well on the smallest iPhone. */
 const LINE_CHARS = 38;
-/** The card title shows at most this many lines. */
-const TITLE_LINES = 3;
 
 /** How many lines a command takes on a small iPhone, wrapped. */
 export function commandLines(text: string): number {
@@ -90,16 +90,21 @@ export function kindWord(kind: CardKind): string {
 }
 
 /** The risk in words at the top of a card: the shape and the word in the risk ink, on no chip. Never colour alone. */
-export function RiskLabel({ kind, testID = 'risk-pill', facts }: { kind: CardKind; testID?: string; /** Quiet facts after the word (the CLI). */ facts?: string | undefined }) {
+export function RiskLabel({ kind, testID = 'risk-pill', agent }: { kind: CardKind; testID?: string; /** Who asks (the chat's kind): its mark and name after the word. */ agent?: string | undefined }) {
   const { c } = useTheme();
   const ink = kindInk(c, kind).text;
   const word = kindWord(kind);
+  const who = agent ? cliName(agent) : undefined;
   return (
-    <View style={st.kicker} accessible accessibilityLabel={facts ? `${word}, ${facts}` : word} testID={testID}>
+    <View style={st.kicker} accessible accessibilityLabel={who ? `${word}, ${who}` : word} testID={testID}>
       <Icon name={KIND_ICON[kind]} color={ink} size={TYPE.footnote.fontSize!} />
-      <T style={[TYPE.metaStrong, st.shrink, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
-        {word}{facts ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  \u00b7  ${facts}`}</T> : null}
-      </T>
+      <T style={[TYPE.metaStrong, st.shrink, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{word}</T>
+      {agent ? (
+        <View style={st.who} testID={`${testID}-agent`}>
+          <CliMark kind={agent} />
+          <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{who}</T>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -118,8 +123,7 @@ export function cardTitle(p: Permission, place?: string | undefined): string {
   if (p.tool === 'ExitPlanMode') return APPROVAL_CARD.copy.titles.plan;
   const command = shellCommandOf(p);
   const held = command && p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
-  const what = command ? commandTitle(command, judgeContextOf(p), held) : p.title ?? p.displayName ?? p.tool;
-  return command ? titleInPlace(what, command, place, judgeContextOf(p)) : what;
+  return command ? outcomeTitle(command, place, judgeContextOf(p), held) : p.title ?? p.displayName ?? p.tool;
 }
 
 /** The project a chat's request runs in; undefined for a chat with none, or one the phone does not know. */
@@ -332,7 +336,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
   const stripe = kindInk(c, kind).stripe;
   const muted = [TYPE.secondary, { color: c['ink-2'] }];
-  const head = <RiskLabel kind={kind} />;
+  const agent = useApp((x) => x.sessions[sessionId]?.kind);
+  const head = <RiskLabel kind={kind} agent={agent} />;
   // Ticket 1970: the exact command, file or address is what is read before Allow. The agent's own words about it are only a note above it.
   const exact = requestDetail(p.input);
   const detail = exact ?? p.description;
@@ -351,8 +356,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const deny = () => { denyHaptic(); pendingAllows.undo(p.id); answer('deny'); };
   const heading = (
     <>
-      {/* With no command under it the title is what would be allowed, so it is never cut. */}
-      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={detail ? TITLE_LINES : undefined}>{title}</T>
+      {/* The title says what would happen, so it is never cut. */}
+      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header">{title}</T>
       {qs.length === 1 ? <T style={[TYPE.reading, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
     </>
   );
@@ -407,7 +412,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           footer={
             <>
               <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmDeny} />
-              <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
+              <Button size="big" variant="primary" label={allowWordFor(title, place)} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
               <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-confirm-later" />
             </>
           }>
@@ -422,7 +427,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           footer={
             <>
               <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); answer('deny'); }} testID="allow-serious-deny" />
-              <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
+              <Button size="big" variant="primary" label={allowWordFor(title, place)} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
               <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-serious-later" />
             </>
           }>
@@ -438,7 +443,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       <Button variant={left.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.deny} disabled={off}
         onPress={deny} testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
     );
-    const allowWord = step === 'review' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow;
+    const allowWord = step === 'review' ? PHONE_WORDS.buttons.review : allowWordFor(title, place);
     const allowButton = <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={allowWord} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} {...(step === 'review' ? { accessibilityLabel: `${allowWord}: ${title}` } : {})} />;
     footer = (
       <>
@@ -451,7 +456,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         {offerAlways ? (
           <View style={st.always} onLayout={(e) => { alwaysBox.current = e.nativeEvent.layout; reportAlways(); }}>
             <Button variant="quiet" label={scope.label} accessibilityHint={scope.hint} disabled={off} onPress={always} testID={APPROVAL_TEST_IDS.always} />
-            <T style={[TYPE.meta, st.hint, { color: c['ink-3'] }]} testID="always-hint">{scope.hint}</T>
+            {saysScope(scope) ? null : <T style={[TYPE.meta, st.hint, { color: c['ink-3'] }]} testID="always-hint">{scope.hint}</T>}
           </View>
         ) : null}
       </>
@@ -463,14 +468,22 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const showField = () => { if (qs.length > 0 && Keyboard.isVisible?.()) scroller.current?.scrollToEnd({ animated: false }); };
   const sheetUp = confirm !== null || holdPreview !== undefined;
   if (oneLine && !sheetUp && !shot) {
+    // ticket 2024: who and how risky, the whole title, one line of the command, then the buttons: Deny first, always, side by side or stacked.
     const what = qs[0]?.question ?? (formOnMac ? P.formOnMac : title);
     const openWord = qs.length > 0 ? PHONE_WORDS.buttons.answer : PHONE_WORDS.buttons.review;
+    const command = qs.length === 0 && !isPlan && !formOnMac ? detail : null;
     return (
       <StripeCard stripe={stripe} testID="permission">
         <View style={st.foldLine} testID="request-line">
-          <T style={[TYPE.secondary, st.foldText, { color: c['foreground-strong'] }]} numberOfLines={2} cutOk><T style={[TYPE.metaStrong, { color: kindInk(c, kind).text }]}>{kindWord(kind)}</T>{`  ${what}`}</T>
-          {plain ? <Button label={PHONE_WORDS.buttons.deny} disabled={off} onPress={deny} testID={APPROVAL_TEST_IDS.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} /> : null}
-          {formOnMac ? null : <Button variant="primary" label={openWord} disabled={off} onPress={review} testID={APPROVAL_TEST_IDS.allow} accessibilityLabel={`${openWord}: ${title}`} />}
+          {head}
+          <T style={[TYPE.secondary, SEMIBOLD, { color: c['foreground-strong'] }]} testID="request-title">{what}</T>
+          {command ? <View style={[st.foldCommand, { backgroundColor: c.well }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={1} cutOk testID="request-command">{command}</T></View> : null}
+          {formOnMac ? null : (
+            <AnswerRow labels={plain ? [PHONE_WORDS.buttons.deny, openWord] : [openWord]}>
+              {plain ? <Button label={PHONE_WORDS.buttons.deny} disabled={off} onPress={deny} testID={APPROVAL_TEST_IDS.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} /> : null}
+              <Button variant="primary" label={openWord} disabled={off} onPress={review} testID={APPROVAL_TEST_IDS.allow} accessibilityLabel={`${openWord}: ${title}`} />
+            </AnswerRow>
+          )}
         </View>
         {online || formOnMac ? null : <T style={muted} testID="answer-later">{P.answerLater}</T>}
         <PendingAllowToast />
@@ -512,9 +525,10 @@ export function AnswerRow({ labels, children, onLayout }: { labels: readonly str
 const STRIPE = HAIRLINE * 3;
 const st = StyleSheet.create({
   shrink: { flexShrink: 1 },
-  /** The folded request: its words, then Deny and Review. At large text the buttons take the next line. */
-  foldLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },
-  foldText: { flexGrow: 1, flexShrink: 1, flexBasis: '40%' },
+  /** The folded request, one under the other. */
+  foldLine: { gap: SPACE.xs },
+  foldCommand: { borderRadius: RADIUS.well, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
+  who: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
   /** Straight, inside the rounded edge (a coloured left border would curve with the corners). */
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: STRIPE },

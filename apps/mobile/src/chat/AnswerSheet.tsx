@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { allowStep, allowWordFor, alwaysAllowOffered, saysScope, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -373,16 +373,16 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {unread && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T>
           : covered && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-covered">{W.closeKeyboard}</T> : null}
         {instead()}
-        <AnswerRow labels={[B.deny, B.allow]}>
+        <AnswerRow labels={[B.deny, allowWordFor(title, place2)]}>
           <Button size="big" variant={noting ? 'primary' : 'secondary'} label={B.deny} disabled={off || speaking}
             onPress={() => say('deny', { decision: 'deny', ...(noting ? { message: denyNoteMessage(note) } : {}) })} testID="answer-deny" />
-          <Button size="big" variant={noting ? 'secondary' : 'primary'} label={B.allow} accessibilityLabel={`${B.allow}: ${title}`} disabled={off || speaking || unread || covered || noting}
+          <Button size="big" variant={noting ? 'secondary' : 'primary'} label={allowWordFor(title, place2)} accessibilityLabel={`${allowWordFor(title, place2)}: ${title}`} disabled={off || speaking || unread || covered || noting}
             onPress={allow} testID="answer-allow" />
         </AnswerRow>
         {always && scope ? (
           <View style={st.always}>
             <Button variant="quiet" label={scope.label} accessibilityHint={scope.hint} disabled={off || speaking || noting || unread || covered} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" />
-            <T style={[TYPE.meta, st.centre, { color: c['ink-3'] }]} testID="always-hint">{scope.hint}</T>
+            {saysScope(scope) ? null : <T style={[TYPE.meta, st.centre, { color: c['ink-3'] }]} testID="always-hint">{scope.hint}</T>}
           </View>
         ) : null}
         {quietOpen}
@@ -443,7 +443,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
                 <Icon name="failed" color={c['danger-text']} size={TYPE.footnote.fontSize!} />
                 <T style={[TYPE.metaStrong, { color: c['danger-text'] }]}>{PHONE_WORDS.state.failed}</T>
               </View>
-            ) : <View style={st.grow}>{kind ? <RiskLabel kind={kind} /> : null}</View>}
+            ) : <View style={st.grow}>{kind ? <RiskLabel kind={kind} agent={session?.kind} /> : null}</View>}
             {count ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} testID="answer-count">{count}</T> : null}
           </View>
         ) : null}

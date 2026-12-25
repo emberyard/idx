@@ -1,7 +1,6 @@
 import { useContext, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SIDEBAR_NAV } from '@idx/protocol/config';
-import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Project } from '@idx/protocol/schemas';
@@ -17,20 +16,22 @@ import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from './th
 const BAR_H = HIT + SPACE.sm;
 /** The most projects the field's hold menu offers (most recently opened first). */
 const NEW_IN_MAX = 6;
-/** The fade above the band: its height and the opacity of each step, top to bottom. */
-const FADE_H = SPACE.xl;
-const FADE_STEPS = [0.15, 0.35, 0.55, 0.75, 0.9] as const;
 const PW = PHONE_WORK.copy;
 const I = PHONE_NATIVE.inbox;
 
 /**
- * The room the band takes at the foot of a page: `height` is the band itself (measured; before the first layout, the same sum worked out),
- * `listEnd` what a list leaves under its last row so it scrolls fully clear of the band and its fade.
+ * The band stands under the list, never over it (ticket 2024), so it covers no row and no button. `height` is the band (measured; before the first
+ * layout, the same sum worked out) for what floats just above it; `listEnd` is what a list leaves under its last row.
  */
 export function useDockRoom(shown: boolean, inset: number): { height: number; listEnd: number; onHeight: (h: number) => void } {
   const [measured, onHeight] = useState<number | null>(null);
   const height = shown ? measured ?? SPACE.sm + BAR_H + Math.max(inset, SPACE.md) : 0;
-  return { height, listEnd: shown ? height + FADE_H + SPACE.lg : SPACE.lg + inset, onHeight };
+  return { height, listEnd: shown ? SPACE.lg : SPACE.lg + inset, onHeight };
+}
+
+/** With the Mac away no chat can start: the field steps aside, and the Mac's one line says when he can answer. */
+export function useMacAway(): boolean {
+  return useApp((x) => x.conn !== 'online' && x.conn !== 'connecting');
 }
 
 /**
@@ -49,26 +50,21 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
   const target = useMemo(() => (project ? (project.quick ? undefined : project) : recent.find((p) => p.id === newChatPrefs().projectId)), [project, recent, route]);
   // Ticket 1970: the no-project page says no project, never the one used last.
   const into = project ? { projectId: target ? target.id : null } : {};
-  // Ticket 2020: with the Mac away the field keeps its place, dimmed; the Mac card above says why. With the keyboard up it covers nothing.
-  const away = useApp((x) => x.conn !== 'online' && x.conn !== 'connecting');
   const typing = useKeyboardUp();
   const items: MenuItem[] = recent.slice(0, NEW_IN_MAX).map((p) => ({ id: `new-in-${p.id}`, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, onPress: () => openNewChat({ projectId: p.id }) }));
   const held = !project && items.length > 0 ? items : [];
-  if (typing) return null;
+  const away = useMacAway();
+  if (typing || away) return null;
   return (
       <View ref={probe} onLayout={(e) => onHeight(Math.round(e.nativeEvent.layout.height))}
-        style={[st.dock, { paddingBottom: Math.max(inset, SPACE.md), backgroundColor: c.background }]} pointerEvents="box-none" testID="inbox-dock">
-        {/* A soft fade above the band (the page colour, steps of rising opacity; no gradient module): a row passing under it fades out instead of being sliced. */}
-        <View style={st.fade} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="inbox-dock-fade">
-          {FADE_STEPS.map((o) => <View key={o} style={[st.fadeStep, { backgroundColor: c.background, opacity: o }]} />)}
-        </View>
+        style={[st.dock, { paddingBottom: Math.max(inset, SPACE.md), backgroundColor: c.background }]} testID="inbox-dock">
         <ProbeLayer.Provider value={layer}>
           <View style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]} testID="new-chat-bar">
-            <Press disabled={away} onPress={() => openNewChat(into)} {...(held.length > 0 ? { onLongPress: () => undefined, ...menuAccess(held) } : {})} testID="new-chat" label={target ? PW.newChatIn(target.name) : PW.newChat} hint={away ? PHONE_INBOX.newChat.offline : held.length > 0 ? I.newChatHint : undefined} hitSlop={0} style={[st.barPress, away ? st.away : null]}>
+            <Press onPress={() => openNewChat(into)} {...(held.length > 0 ? { onLongPress: () => undefined, ...menuAccess(held) } : {})} testID="new-chat" label={target ? PW.newChatIn(target.name) : PW.newChat} hint={held.length > 0 ? I.newChatHint : undefined} hitSlop={0} style={st.barPress}>
               <T style={[TYPE.body, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{target ? PW.newChatIn(target.name) : PW.newChat}</T>
               <HeldMenu items={held} title={I.newChatIn} testID="new-in-menu" />
             </Press>
-            <Press disabled={away} onPress={() => openNewChat({ ...into, record: true })} testID="new-chat-voice" label={PW.speak} hint={away ? PHONE_INBOX.newChat.offline : undefined} hitSlop={0} style={[st.mic, away ? st.away : null]}>
+            <Press onPress={() => openNewChat({ ...into, record: true })} testID="new-chat-voice" label={PW.speak} hitSlop={0} style={st.mic}>
               <Icon name="mic" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
             </Press>
           </View>
@@ -78,11 +74,7 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
 }
 
 const st = StyleSheet.create({
-  /** The band is in the page colour: the list ends above it (its bottom padding), so no row hides under it. */
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm },
-  fade: { position: 'absolute', left: 0, right: 0, top: -FADE_H, height: FADE_H },
-  fadeStep: { flex: 1 },
-  away: { opacity: 0.38 },
+  dock: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: BAR_H, borderRadius: RADIUS.composer, borderWidth: HAIRLINE, paddingRight: SPACE.xs },
   barPress: { flex: 1, minHeight: BAR_H, justifyContent: 'center', paddingLeft: SPACE.lg + SPACE.xs },
   mic: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },

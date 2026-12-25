@@ -2,7 +2,7 @@ import type { LimitBar } from '@idx/protocol/limit-view';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
+import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -25,7 +25,7 @@ import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sen
 import { allowSentHaptic } from '../haptic';
 import { asked, loadHome } from '../net';
 import { macLineOf } from '../macOnly';
-import { NewChatDock, useDockRoom } from '../NewChatDock';
+import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
 import { openNewChat } from '../newChatOpen';
 import { TabBar } from '../TabBar';
 import { useProbe } from '../probe';
@@ -227,7 +227,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : choices && p ? choices.labels.map((label, i) => act1(`row-choice-${i}-${id}`, label, () => act.choose(id, p, choices.question, label), { spoken: PW.answerAsk(label), off: !online }))
       : [
         deniable ? act1(`row-deny-${id}`, B.deny, () => act.deny(id, deniable), { spoken: `${B.deny}: ${what}`, off: !online }) : null,
-        allow && p ? act1(`row-allow-${id}`, B.allow, () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${B.allow}: ${what}` })
+        allow && p ? act1(`row-allow-${id}`, allowWordFor(what), () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${allowWordFor(what)}: ${what}` })
           : reading ? null : act1(`row-open-${id}`, word, open),
       ];
   return (
@@ -442,7 +442,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     </>
   );
 
-  const showBar = !firstRun && state !== 'unpaired';
+  const away = useMacAway();
+  const showBar = !firstRun && state !== 'unpaired' && !away;
   // The tab bar takes the home indicator's room.
   const dock = useDockRoom(showBar, 0);
   return (

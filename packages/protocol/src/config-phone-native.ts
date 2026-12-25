@@ -21,6 +21,8 @@ export const PHONE_NATIVE = {
     awayUnreachable: 'Is Tailscale turned on here, and is the Mac awake?',
     noLists: 'Nothing saved on this phone yet',
     retry: 'Try again',
+    /** ticket 2024: the one line while the Mac is away. */
+    answerWhenBack: 'Your Mac is not reachable. Answer when it is back.',
     pairAgain: 'Pair again',
     openSettings: 'Mac and phone settings',
   },
