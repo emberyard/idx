@@ -301,8 +301,8 @@ it('ticket 1930: Files and Changes keep what was typed or picked while another v
   expect(screen.getByLabelText('filter').closest('[data-files-body]')).toHaveClass('invisible');
 });
 
-it('IDX-1183 r3: under 1200px the Chat button says Writing while a reply is running', () => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1100 });
+it('IDX-1183 r3: with no room for both, the Chat button says Writing while a reply is running', () => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
   const { store } = renderWithIdx(
     <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />,
     { state: {
@@ -316,7 +316,7 @@ it('IDX-1183 r3: under 1200px the Chat button says Writing while a reply is runn
 });
 
 it('in a window so narrow the panel already covers the chat, Expand is dimmed and says why (the Chat button goes back)', async () => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1100 });
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
   const { store, user } = renderWithIdx(
     <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />,
     { state: { boot: { status: 'ready', error: null }, ...inProject } },

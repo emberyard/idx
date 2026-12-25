@@ -17,6 +17,9 @@ export function groupKinds(l: PaneLayout): GroupKind[] {
   return GROUP_ORDER.filter((k) => open.has(k));
 }
 
+/** ticket 2006: how many groups an area can show at a usable size: two across only when both stay `groupMinW` wide, as many rows as `rowMin` allows. */
+export const groupsThatFit = (width: number, height: number): number => Math.max(1, Math.floor(height / PANES.rowMin)) * (width >= PANES.groupMinW * 2 ? 2 : 1);
+
 export interface TileRow { id: string; cells: GroupKind[] }
 export interface TilePlan { id: string; rows: TileRow[] }
 

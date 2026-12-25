@@ -3040,7 +3040,7 @@ export const PANEL_MENU = {
    */
   fit: { charPx: 8, chromePx: 176 },
   close: 'Close panel',
-  /** R2-64: the way back to the chat when the panel took its place (a window under `LAYOUT.rightPanel.splitMinWindow`). */
+  /** R2-64: the way back to the chat when the panel took its place (a window with no room for both). */
   backToChat: 'Chat',
   /**
    * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
@@ -3811,11 +3811,6 @@ export const LAYOUT = {
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
-    /**
-     * IDX-1183 (R2-63, R2-64): from this window width (px) the panel sits beside the chat and pushes it; under it the panel replaces the chat
-     * (with a back control) and never overlays it. It was a floating sheet over the transcript and the message box at 1440.
-     */
-    splitMinWindow: 1200,
     /**
      * IDX-1467 (P2): an undragged panel stops growing where the chat's text column (the message box width) would drop under `chatText`; the
      * text column is the room right of the sidebar, minus the panel, minus `chatTextInset` (the gap beside the panel, the gutters and the box's
