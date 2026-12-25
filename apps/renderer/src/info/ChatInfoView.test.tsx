@@ -166,15 +166,12 @@ describe('Details column (v5)', () => {
     expect(block.querySelector('[data-bucket-row]')).toBeNull();
   });
 
-  it('ticket 1899: the top line says only what needs the person (no model, branch or phone switch), then five flat tabs; Overview opens first', () => {
+  it('ticket 1899: a waiting request is not repeated above the tabs, then five flat tabs; Overview opens first', () => {
     resetInfoTab();
     const permission = makePermission({ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { permissions: { s1: [permission] } }) });
-    const status = section('Status');
-    expect(within(status).getByText('Needs you')).toBeInTheDocument();
-    expect(within(status).getByText('You: 1 question or approval.')).toBeInTheDocument();
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).slice(0, 1)).toEqual(['Status']);
-    expect(status.querySelector('[data-info-model]')).toBeNull();
+    // ticket 2004: the request is its card in the chat, so it is not said again here.
+    expect(screen.queryByRole('region', { name: 'Status' })).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Phone access' })).toBeNull(); // the phone is the chat menu's Phone entry
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');

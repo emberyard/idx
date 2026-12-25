@@ -108,7 +108,8 @@ export function PanelToggles() {
         const attrs = passive ? { 'data-pane-toggle': t } : { 'data-panel-toggle': t };
         return (
           <Tooltip key={t} label={t === 'terminal' ? `${name}. ${TOP_BAR.panelMore.what.terminal}` : name} keys={keysFor(KEY[t])} side="bottom">
-            {labelled ? (
+            {/* ticket 2004: the header already says Terminal once (the Chat | Terminal switch), so the panel is its icon, named on hover. */}
+            {labelled && t !== 'terminal' ? (
               <Button variant="quiet" size="sm" aria-label={name} aria-pressed={lit} {...attrs}
                 className={cn('shrink-0 gap-1.5', lit ? 'text-foreground' : 'text-muted-foreground')} onClick={() => toggle(t, lit)}>
                 <Icon aria-hidden />

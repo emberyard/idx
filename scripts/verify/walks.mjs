@@ -567,13 +567,12 @@ export const WALKS = {
       await app.key('mod+shift+l'); await sleep(400); await still(); await atEnd('the Latest key from an old part');
     });
 
-    await step('⌘F finds what is off screen and Show lands on it', async () => {
+    await step('⌘F finds what is off screen and lands on it', async () => {
       await fresh(); await app.key('mod+f');
       await app.see('the find box', '[aria-label="Find in transcript"] input');
       await app.page.send('Input.insertText', { text: 'zebrafish' });
-      await app.see('the off-screen line', '[data-testid=find-older-show]', 15000);
-      await app.click('[data-testid=find-older-show]'); await sleep(600); await still();
-      check(await onScreen('zebrafish marker'), 'Show did not land on the match');
+      await sleep(1500); await still();
+      check(await onScreen('zebrafish marker'), 'find did not land on the match');
       await app.key('escape'); await app.key('mod+shift+l'); await sleep(400); await still();
     });
 

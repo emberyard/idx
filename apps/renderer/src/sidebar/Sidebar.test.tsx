@@ -271,7 +271,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     const rows = [...document.querySelectorAll('[data-sidebar-edge] > div > [data-kit="row"], [data-sidebar-edge] > div [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
     expect(rows).toEqual(['New chat', 'Search']);
     expect(screen.queryByTestId('nav-inbox')?.closest('[data-kit="row"]') ?? null).toBeNull();
-    expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘N');
+    expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘T'); // ticket 2003: a chat of p1 is in front
     expect(screen.getByTestId('nav-search').querySelector('[data-nav-key]')).toHaveTextContent('⌘K');
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');

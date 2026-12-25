@@ -8,6 +8,7 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
+import { openedByApp } from '../usage/UsageTimelineRecorder';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { motionIsQuiet, usePresence } from '../ui/presence';
 import { useFlipOnChange } from '../lib/flip';
@@ -233,7 +234,7 @@ function useNarrowKeepsChat(/** Where the panes would go if they were open: it m
     // `useNewestPaneWins` closes the older pane so the chat stays; only when even those two do not fit does it open in the chat's place with its way back.
     if (was && was.room === room) return;
     if (placement === 'replace' && open) { putAway.current = true; actions.closePanel(); }
-    else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) actions.togglePanel(); }
+    else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) openedByApp(() => actions.togglePanel()); }
   }, [placement, open, room, actions]);
 }
 

@@ -912,6 +912,7 @@ export function registerCoreHandlers(
     const base = s.sessions.search(p.query, p.limit);
     return (await (s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base)).map(readable);
   });
+  server.handle('session.find', (p) => s.sessions.find(p.sessionId, p.query));
   const outputs = (): OutputsService => { if (!s.outputs) throw new RpcError(RpcErrorCode.Conflict, 'Outputs are not available'); return s.outputs; };
   server.handle('output.list', (p) => outputs().list(p.projectId, p.query));
   server.handle('output.preview', (p) => outputs().preview(p.id));

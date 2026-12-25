@@ -771,6 +771,7 @@ export const CAPTURE_FIXTURE = {
 export const COMPACT_TIME = {
   today: 'Today',
   yesterday: 'Yesterday',
+  tomorrow: 'Tomorrow',
   weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
 } as const;
@@ -1204,9 +1205,11 @@ export const SENDING = {
   /** ticket 1878: how many removed paused messages the host keeps for Undo while it runs. */
   removedKept: 50,
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
+  /** ticket 2003: shown after the first press of Redirect; the second press does it. */
+  redirectAgain: (key: string): string => `${key} again stops the reply and any running tool, then sends.`,
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
-    sendNow: 'Sends this now. A running command or agent moves to the background and keeps running; a reply being written is cut.',
+    sendNow: 'Sends now. A reply being written is cut; running commands keep running.',
     redirect: 'Stops the reply, including a running tool, and sends this.',
   },
   /** The one state line that does not depend on the agent. */
@@ -1253,8 +1256,8 @@ export const SENDING = {
    * approval waiting, Enter keeps Send anyway. The same Skip and Use as the answer sit on a message already queued behind a card.
    */
   blocked: {
-    approvalTitle: 'Needs you: the card above.',
-    questionTitle: 'Needs you: the question above.',
+    approvalTitle: 'Needs you: answer the card first.',
+    questionTitle: 'Needs you: a question is waiting.',
     sendAnyway: 'Send anyway',
     sendAnywayDetail: 'The agent reads it right after you answer. Nothing is approved.',
     answerFirst: 'Answer the card first',
@@ -1325,7 +1328,7 @@ export const SENDING = {
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Add a note for after you answer',
   /** IDX-1407: a question waits in a chat whose CLI can skip it: Enter Enter skips the question and sends. */
-  waitingQuestionPlaceholder: "Answer above, or type: Don't answer and send",
+  waitingQuestionPlaceholder: 'Answer above, or type here to skip the question',
 } as const;
 
 /**
@@ -2986,6 +2989,8 @@ export const FOCUS_KEYS = {
   noteMs: 1600,
   /** Frames a key's new item (a terminal tab) is waited for before focus moves into it (about one second). */
   newItemFrames: 60,
+  /** ticket 2002: how long typed keys are held back while a terminal the person opened has no input on the page yet (ms). */
+  terminalWaitMs: 4000,
   /** ticket 1882: how long after a click or a shortcut the view it opened may take focus from a text field (ms); typing ends it at once. */
   commandMs: 2000,
 } as const;
@@ -2993,6 +2998,9 @@ export const FOCUS_KEYS = {
 export const ACTION_COPY = {
   /** Leaving a page (Settings, Archive, the browsers) for the chat view: one label everywhere. */
   backToChats: 'Back to chats',
+  /** ticket 2002: a button or menu row that only LOOKS at the archive; never the bare word "Archive", which reads as doing it. */
+  seeArchived: 'See archived',
+  archivedChats: 'Archived chats',
   openNewWindow: 'Open in new window',
   popOut: 'Pop out to new window',
   /** A project that is pinned goes to the top of the sidebar and the tabs (pinned first), so it says so; chats just pin. */
@@ -3255,7 +3263,7 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     failed: 'Could not read the tool servers.',
   },
-  waiting: { you: (n: number): string => (n === 1 ? 'You: 1 question or approval' : `You: ${n} questions or approvals`), error: 'It stopped with an error' },
+  waiting: { error: 'It stopped with an error' },
   outputs: { summary: (results: number, files: number): string => [results > 0 ? `${results} result${results === 1 ? '' : 's'}` : '', files > 0 ? `${files} file${files === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '), noResults: 'No reports or pictures yet.', changed: 'Changed files', none: 'No files written yet.', open: (name: string): string => `Open ${name}`, edited: 'Edited', written: 'Written' },
   /** The one line a folded section keeps. */
   summary: {
@@ -3446,7 +3454,7 @@ export const PROJECT_MENU = {
     { id: 'new-window', label: 'Open in new window' },
     { id: 'pin', label: 'Pin project' },
     { id: 'terminal', label: 'Open terminal here' },
-    { id: 'archived-chats', label: 'Archive of this project' },
+    { id: 'archived-chats', label: 'Archived chats' },
     { id: 'close', label: 'Close project' },
     { id: 'archive', label: 'Archive project' },
   ] as const,
@@ -3480,7 +3488,7 @@ export const CHAT_ACTIONS = {
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
-  stop: { label: 'Stop', command: 'chat-stop', on: ALL_SURFACES },
+  stop: { label: 'Stop', on: ['header', 'sidebar', 'palette'] }, // ticket 2002: the menu bar has Stop reply; two Stops there could not be told apart
   /** IDX-1753: a failed chat clears its red Needs you mark. The chat, its messages and the error text stay; only the attention item goes. */
   dismissError: { label: 'Dismiss error', on: ['header', 'sidebar', 'palette'] },
   archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },
@@ -3562,6 +3570,7 @@ export const CHAT_MENU = {
   groups: { chat: 'This chat', view: 'View', work: 'Work' },
   panels: 'Panels',
   phone: 'Phone',
+  find: 'Find in chat',
   allActions: 'All actions\u2026',
   allActionsHint: 'Search every action for this chat',
   /** A switch row of the palette's chat actions that is on (Allow phone access). */
@@ -6209,7 +6218,8 @@ export const COMPOSER = {
   placeholder: 'Ask anything',
   placeholderNew: 'Ask anything',
   /** The hint at the right of the bottom row, before the ring (hidden once text is typed or the row is narrow). */
-  hint: '@ files \u00b7 / commands',
+  hintFiles: '@ files',
+  hintCommands: '/ commands',
   /** IDX-1259: the left of the status row under a started chat's box: the project and the branch it runs on. */
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
   /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
@@ -6292,7 +6302,7 @@ export const COMPOSER = {
   historySearchEmpty: 'No earlier prompt matches',
   historyMoreLines: (n: number) => `+${n} ${n === 1 ? 'line' : 'lines'}`,
   mentionEmpty: 'No matching files',
-  mentionNeedsFolder: 'Open a folder to mention its files',
+  mentionNeedsFolder: 'Pick a project to mention its files',
   commandEmpty: 'No matching commands',
   commandWaiting: 'Commands appear once a chat has started',
   /** `/` menu: how many commands show. */
@@ -6776,7 +6786,7 @@ export const LIVE_STATUS = {
     reconnectingDetail: 'Your chat is safe; the line comes back when the connection does',
     retrying: (attempt: number, max: number): string => `Retrying\u2026${max > 0 ? ` (${attempt}/${max})` : ''}`,
     compacting: 'Compacting the conversation',
-    agents: (n: number): string => (n === 1 ? 'Waiting for 1 agent' : `Waiting for ${n} agents`),
+    agents: (n: number): string => (n === 1 ? 'Waiting for 1 helper' : `Waiting for ${n} helpers`),
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
     /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
     workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
@@ -10238,7 +10248,7 @@ export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Search', scope: 'app', menu: 'view', menuLabel: 'Search…', command: 'command-palette' },
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
   { id: 'shortcuts.guide', keys: ['mod+/'], label: 'Keyboard shortcuts', scope: 'app', menu: 'help', menuLabel: 'Keyboard Shortcuts', command: 'shortcuts-guide' },
-  { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
+  { id: 'chat.new', keys: ['mod+n'], label: 'New chat with no project', scope: 'app', menu: 'file', menuLabel: 'New Chat With No Project', command: 'new-chat' },
   // IDX-461: ⌘T makes a new item of the kind that has focus: a terminal in the terminal (panel tab or drawer), a tab in the Browser, else a chat in this project (store/newByFocus.ts).
   { id: 'session.new', keys: ['mod+t'], label: 'New chat, terminal or browser tab (follows focus)', scope: 'app', menu: 'file', menuLabel: 'New Chat or Tab', command: 'new-session' },
   // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
@@ -11559,14 +11569,9 @@ export const SEARCH = {
   hitsPerChat: 2,
   /** ticket 1933: words a dictated phrase carries that say nothing about what is wanted; a close match leaves them out. */
   fillerWords: ['a', 'an', 'the', 'that', 'this', 'these', 'those', 'you', 'your', 'i', 'me', 'my', 'we', 'our', 'it', 'is', 'was', 'were', 'be', 'been', 'do', 'did', 'does', 'made', 'make', 'for', 'of', 'to', 'in', 'on', 'at', 'with', 'about', 'from', 'and', 'or', 'but', 'so', 'one', 'some', 'thing', 'where', 'what', 'which', 'who', 'when', 'how', 'can', 'could', 'would', 'should', 'had', 'has', 'have', 'there', 'then', 'please'],
-  /** ticket 1936: ⌘F on a long chat: matches in the messages that are not on screen, from the search index. */
+  /** ticket 2004: ⌘F on a chat that is not all on screen counts the stored messages (`session.find`). */
   find: {
     debounceMs: 200,
-    older: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} earlier ${n === 1 && !capped ? 'message matches' : 'messages match'}`,
-    /** ticket 1975: an old part of the chat is on screen, so the matches off screen are before and after it. */
-    offScreen: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} ${n === 1 && !capped ? 'message off screen matches' : 'messages off screen match'}`,
-    open: 'Show',
-    none: 'No whole-word match in earlier messages. Earlier tool steps are not searched.',
     failed: 'Only what is on screen was searched.',
   },
   /**
@@ -13399,7 +13404,7 @@ export const SUBAGENT_BOARD = {
 const PANEL_NEEDS = (n: number): string => `${n} needs you`;
 
 export const AGENT_RUNS = {
-  name: 'Agents',
+  name: 'Helpers',
   /** A run's state word, as the row and the opened run say it. */
   states: { working: 'Working', needs: 'Needs you', stopped: 'Stopped', failed: 'Failed', done: 'Done' } as const,
   /** IDX-1643: the person's own hook blocked a helper. It is a note, not a failure. */
@@ -13415,33 +13420,33 @@ export const AGENT_RUNS = {
     if (c.stopped > 0) parts.push(`${c.stopped} stopped`);
     if ((c.paused ?? 0) > 0) parts.push(`${c.paused} paused`);
     if (c.done > 0) parts.push(`${c.done} done`);
-    return { lead: c.total === 1 ? '1 agent' : `${c.total} agents`, rest: parts.join(' \u00b7 ') };
+    return { lead: c.total === 1 ? '1 helper' : `${c.total} helpers`, rest: parts.join(' \u00b7 ') };
   },
   openAll: 'Open all',
   doneFold: (n: number): string => `${n} done`,
   /** A lone finished agent shows open with its result line (the outcome without opening it); two or more fold into "n done" (one row). */
   doneShownUpTo: 1,
-  doneFoldLabel: (n: number, open: boolean): string => `${open ? 'Hide' : 'Show'} ${n} finished ${n === 1 ? 'agent' : 'agents'}`,
+  doneFoldLabel: (n: number, open: boolean): string => `${open ? 'Hide' : 'Show'} ${n} finished ${n === 1 ? 'helper' : 'helpers'}`,
   openRun: (title: string): string => `Open ${title}`,
   /** The one line under a run's title. */
   asks: (what: string): string => `Asks: ${what}`,
   ruleLine: (message: string): string => `Paused by your own rule: ${message}`,
   startingLine: 'Starting',
   /** The chat header's button. */
-  button: { label: 'Agents', count: (label: string, n: number): string => `${label}, ${n}` },
+  button: { label: 'Helpers', count: (label: string, n: number): string => `${label}, ${n}` },
   pane: {
     filters: { all: 'All', needs: 'Needs you', stopped: 'Stopped', paused: 'Paused', working: 'Working', done: 'Done' } as const,
-    filterLabel: 'Show agents',
+    filterLabel: 'Show helpers',
     stopAll: 'Stop all',
-    listLabel: 'Agents in this chat',
-    emptyTitle: 'No agents in this chat yet',
-    emptyBody: 'When a reply starts agents of its own, they are listed here.',
+    listLabel: 'Helpers in this chat',
+    emptyTitle: 'No helpers in this chat yet',
+    emptyBody: 'When a reply starts helpers, they are listed here.',
     emptyFilter: 'None of these.',
     closeRun: (title: string): string => `Close ${title}`,
-    gone: 'This agent is no longer in the chat.',
+    gone: 'This helper is no longer in the chat.',
     follow: 'Follow',
-    followHint: 'Show the agent that is working now',
-    more: 'More about this agent',
+    followHint: 'Show the helper that is working now',
+    more: 'More about this helper',
   },
   run: {
     kOf: (k: number, n: number): string => `${k} of ${n}`,
@@ -13463,14 +13468,14 @@ export const AGENT_RUNS = {
     noResultYet: 'The result appears here when it finishes.',
     stop: 'Stop',
     copyResult: 'Copy result',
-    menuLoaded: 'What the agent loaded',
+    menuLoaded: 'What the helper loaded',
     menuKnows: 'What IDX knows',
     menuTimeline: 'Timeline',
     back: 'Back to the run',
   },
-  details: { title: 'Agents in this chat', openAll: 'Open all' },
+  details: { title: 'Helpers in this chat', openAll: 'Open all' },
   /** Part of a chat's sidebar fold: it opens the same group. */
-  sidebarOpen: 'Open agents',
+  sidebarOpen: 'Open helpers',
   /**
    * IDX-1574: the roster. ONE list (the reply's own agents and this chat's workers) and ONE count: the panel, its tab, the chat header button
    * and the line under the chat all read `rosterCounts` in `agentruns/roster.ts`. An agent counts while it works, waits for you or is queued
@@ -13484,7 +13489,7 @@ export const AGENT_RUNS = {
     needsPart: PANEL_NEEDS,
     /** The panel's footer and the line under the chat: "4 agents \u00b7 2 working \u00b7 1 stuck \u00b7 1 failing". A zero part is left out. */
     line: (c: { running: number; working: number; needs: number; queued: number; stuck: number; failing: number; finished: number }): string => {
-      const parts: string[] = [c.running === 0 ? 'No agents running' : c.running === 1 ? '1 agent' : `${c.running} agents`];
+      const parts: string[] = [c.running === 0 ? 'No helpers running' : c.running === 1 ? '1 helper' : `${c.running} helpers`];
       if (c.working > 0) parts.push(`${c.working} working`);
       if (c.needs > 0) parts.push(PANEL_NEEDS(c.needs));
       if (c.queued > 0) parts.push(`${c.queued} queued`);
@@ -13520,7 +13525,7 @@ export const AGENT_RUNS = {
     /** A ticket key is capital letters, a dash and digits; these prefixes are something else (an encoding, a hash, a file type). */
     notTickets: ['UTF', 'SHA', 'MD', 'ISO', 'ES', 'TLS', 'HTTP', 'RFC', 'CVE', 'GPT', 'PNG', 'JPEG', 'AES', 'RSA', 'ECMA', 'WCAG', 'ASCII', 'TS', 'JS'] as readonly string[],
     finishedFold: (n: number, open: boolean): string => `${open ? 'Hide' : 'Show'} ${n} finished`,
-    stopAllAsk: (n: number): string => (n === 1 ? 'Stop the 1 running agent? Work so far is kept.' : `Stop the ${n} running agents? Work so far is kept.`),
+    stopAllAsk: (n: number): string => (n === 1 ? 'Stop the 1 running helper? Work so far is kept.' : `Stop the ${n} running helpers? Work so far is kept.`),
   },
 } as const;
 
@@ -16152,6 +16157,7 @@ export const ANSWER_MARKUP = {
   copy: {
     diagram: 'Diagram',
     table: 'Table',
+    copyTable: 'Copy table',
     copyCode: 'Copy code',
     copied: 'Copied',
     /** How long the block's Copy button stays on Copied after the write succeeds. */
@@ -16397,6 +16403,9 @@ export const TERMINAL_DRAFT = {
     /** ticket 476: ⌥⌘T. The CLI chip says which CLI; the title names the surface. */
     title: 'New chat in terminal',
     hint: (cli: string): string => `Opens ${cli} in a terminal here. Press Enter to start.`,
+    /** ticket 2003: the message box is not on this card: say where its words are. */
+    keptWords: (words: string): string => `Your words stay in Chat: “${words}”`,
+    keptFiles: 'Your files stay in Chat.',
     start: 'Start',
     starting: 'Starting…',
   },

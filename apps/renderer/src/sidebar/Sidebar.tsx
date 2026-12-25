@@ -11,7 +11,7 @@ import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { useNeedsYouList } from '../store/attention';
-import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
+import { focusedProjectId, isListedProject, projectLabel, projectOfChatInFront, sidebarChats, thisProjectId } from '../store/selectors';
 import { Button, IconButton, Row, Tooltip } from '../ui';
 import { useHintSlotStore } from '../ui/Toast';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -76,6 +76,8 @@ export function Sidebar() {
   const phonePaired = usePhonePaired();
   const onSettings = useIdx((s) => s.view === 'settings' && (s.settingsSection !== 'phone' || phonePaired !== false));
   const build = useBuildLabel();
+  // ticket 2003: the button stays in the project of the chat in front, so it names the key that does the same there.
+  const newKeys = useIdx((s) => keysFor(projectOfChatInFront(s) ? 'session.new' : 'chat.new'));
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 817: no count on Projects: it read as the number of projects below (Open / Other projects counts its own list); the Projects page counts all.
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
@@ -96,11 +98,10 @@ export function Sidebar() {
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col pr-2 pl-3 pt-2">
-            {/* ticket 1388: New chat is always the start screen the app opens on (no project, with Recent), the same as ⌘N and the rail button; a project's own
-                row starts a chat in it. */}
+            {/* ticket 2003: New chat opens the start screen in the project of the chat in front (No project is in its place list); ⌘N is always no project. */}
             {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
-            <NavItem roving strong testId="sidebar-new-chat" icon={<NewChatIcon aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
-              onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
+            <NavItem roving strong testId="sidebar-new-chat" icon={<NewChatIcon aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={newKeys} current={onNewChat}
+              onClick={() => { void actions.newChatHere(); if (newKeys) hintShortcut(newKeys, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
             {/* ticket 1563: the top is New chat and Search; the Projects page link is in the Projects section's header (⌘0 and ⌘K still open the page). Inbox and Activity are icons in the foot. */}

@@ -1564,6 +1564,12 @@ export class SessionService {
     return text.length < SEARCH.minQueryChars ? [] : this.store.searchMessages(text, { limit: n, radius: SEARCH.snippetRadiusChars, sessionId });
   }
 
+  /** ticket 2004: ⌘F counts the whole chat, from the stored rows (tool steps too), whatever the window has on screen. */
+  find(sessionId: string, query: string): Array<{ messageId: string; ts: number; n: number }> {
+    this.get(sessionId);
+    return this.store.findInSession(sessionId, query);
+  }
+
   /** IDX-705 O1: the recap card's facts (stored rows only). The Claude transcript path is given only when the file is there. */
   async recap(id: string): Promise<ChatRecap> {
     const session = this.get(id);

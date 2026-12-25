@@ -379,12 +379,13 @@ export function composeCard(project: Pick<Project, 'id'>, facts: CardFacts | nul
   if ((f.dirty ?? 0) > 0) reasons.push('dirty');
   if ((f.unpushed ?? 0) > 0) reasons.push('unpushed');
   if (f.git && f.remote === null) reasons.push('noRemote');
-  const unsaved = reasons.length > 0;
+  // ticket 2002: a committed repository with no remote has nothing unsaved. It still is the only copy, so it is not suggested for archive.
+  const unsaved = reasons.some((r) => r !== 'noRemote');
   const state = cardState(at, now);
   return {
     projectId: project.id, description: f.description, descriptionSource: f.descriptionSource, stack: f.stack, monorepo: f.monorepo, git: f.git,
     remote: f.remote, branch: f.branch, dirty: f.dirty, unpushed: f.unpushed, chats: chat.chats, lastActivityAt: at, lastActivitySource: source,
-    state, unsaved, unsavedReasons: reasons, suggestArchive: facts !== null && state === 'dormant' && !unsaved, folderMissing: f.folderMissing, sampled: f.sampled, computedAt,
+    state, unsaved, unsavedReasons: reasons, suggestArchive: facts !== null && state === 'dormant' && reasons.length === 0, folderMissing: f.folderMissing, sampled: f.sampled, computedAt,
   };
 }
 

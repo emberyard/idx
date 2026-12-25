@@ -1,7 +1,10 @@
 import { createElement, isValidElement, memo, useContext, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { Copy } from 'lucide-react';
 import { preload } from '../host/preload';
+import { copyText } from '../lib/clipboard';
+import { IconButton, Reveal } from '../ui';
 import { splitTarget } from '../files/openFile';
 import { FileLink, KnownPathsContext, MESSAGE_LINK, useChatLinks, WebLink } from './ChatLinks';
 import { CodeBlock } from './CodeBlock';
@@ -25,6 +28,23 @@ function Img({ src, alt, title }: { src?: string | undefined; alt?: string | und
   return url === null ? <span data-blocked-image>{alt}</span> : <img src={url} alt={alt} title={title} loading="lazy" className="max-w-full h-auto" />;
 }
 
+/** ticket 2004: the cells as tab-separated lines, which a spreadsheet pastes as a table. */
+const tableText = (table: HTMLTableElement): string => [...table.rows].map((r) => [...r.cells].map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim()).join('\t')).join('\n');
+function Table({ children }: { children?: ReactNode }) {
+  const ref = useRef<HTMLTableElement>(null);
+  return (
+    <div data-block data-table data-wide-block data-reveal-group="" tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-ring">
+      <table ref={ref}>{children}</table>
+      {/* ticket 2004: under the table, so no cell is ever covered. */}
+      <Reveal as="div" data-find-ignore="" className="flex justify-end">
+        <IconButton label={ANSWER_MARKUP.copy.copyTable} size="xs" variant="quiet" data-copy-table onClick={() => { if (ref.current) void copyText(tableText(ref.current), ANSWER_MARKUP.copy.table); }}>
+          <Copy />
+        </IconButton>
+      </Reveal>
+    </div>
+  );
+}
+
 /** ticket 926: every block of text picks its own direction (an Arabic or Hebrew line reads right to left inside an English reply). */
 const auto = (Tag: 'p' | 'li' | 'td' | 'th' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote') => ({ node: _node, ...rest }: { node?: unknown } & object) => createElement(Tag, { dir: 'auto', ...rest });
 
@@ -34,11 +54,7 @@ const components: Components = {
   img: (props) => <Img src={typeof props.src === 'string' ? props.src : undefined} alt={props.alt} title={props.title} />,
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
-  table: ({ children }) => (
-    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-ring">
-      <table>{children}</table>
-    </div>
-  ),
+  table: ({ children }) => <Table>{children}</Table>,
   // ticket 541: a one-line fence with no language is told from inline code only here (its parent is a <pre>): a shell command in it
   // is a real block, so it can have Run. Anything else keeps the old look.
   pre: ({ children }) => {

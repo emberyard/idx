@@ -1,5 +1,6 @@
 import { SENDING } from '#config';
-import { Button, Kbd, Tooltip } from '../ui';
+import { X } from 'lucide-react';
+import { Button, IconButton, Kbd, Tooltip } from '../ui';
 
 export type BlockedChoice = 'send-anyway' | 'answer-first' | 'use-as-answer' | 'skip-card';
 
@@ -31,11 +32,14 @@ export function SendChoice({ question, canAnswer, canSkip, mode, enterSkips = fa
         <span className="block text-xs text-muted-foreground">{mode === 'now' ? c.skipCardDetail : c.sendAnywayDetail}</span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
-        <Tooltip label={c.sendAnywayDetail}>
-          <Button size="sm" variant={mode === 'queue' ? 'primary' : 'secondary'} data-choice="send-anyway" data-enter={enterSkips ? undefined : 'true'} aria-description={c.sendAnywayDetail} onClick={() => onPick('send-anyway')}>
-            {c.sendAnyway}{enterSkips ? null : <Kbd keys="enter" tone={mode === 'queue' ? 'on-primary' : 'default'} />}
-          </Button>
-        </Tooltip>
+        {/* ticket 2003: a typed reply to one question that can be skipped has two ways to go: the answer, or a new instruction. */}
+        {enterSkips && canAnswer ? null : (
+          <Tooltip label={c.sendAnywayDetail}>
+            <Button size="sm" variant={mode === 'queue' ? 'primary' : 'secondary'} data-choice="send-anyway" data-enter={enterSkips ? undefined : 'true'} aria-description={c.sendAnywayDetail} onClick={() => onPick('send-anyway')}>
+              {c.sendAnyway}{enterSkips ? null : <Kbd keys="enter" tone={mode === 'queue' ? 'on-primary' : 'default'} />}
+            </Button>
+          </Tooltip>
+        )}
         {canAnswer ? (
           <Tooltip label={c.useAsAnswerDetail}>
             <Button size="sm" variant="secondary" data-choice="use-as-answer" aria-description={c.useAsAnswerDetail} onClick={() => onPick('use-as-answer')}>{c.useAsAnswer}</Button>
@@ -48,7 +52,9 @@ export function SendChoice({ question, canAnswer, canSkip, mode, enterSkips = fa
             </Button>
           </Tooltip>
         ) : null}
-        <Button size="sm" variant="secondary" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>
+        <Tooltip label={c.answerFirst} keys="esc">
+          <IconButton size="xs" variant="quiet" label={c.answerFirst} data-choice="answer-first" onClick={() => onPick('answer-first')}><X /></IconButton>
+        </Tooltip>
       </span>
     </div>
   );

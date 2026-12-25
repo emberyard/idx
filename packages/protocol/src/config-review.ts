@@ -494,6 +494,7 @@ export const REVIEW = {
     generatedRow: (add: number, del: number): string => `Generated · +${add.toLocaleString('en-US')} −${del.toLocaleString('en-US')} · Show`,
     emptyChat: 'No changes in this chat yet',
     emptyTurn: 'Nothing changed in this reply',
+    notCommitted: (n: number): string => (n === 1 ? '1 file in the folder is not committed.' : `${n} files in the folder are not committed.`),
     nothingToCommit: 'Nothing to commit',
     upToDate: (branch: string): string => `Up to date with origin/${branch}`,
     commitsNotPushed: (n: number): string => `${n} ${n === 1 ? 'commit' : 'commits'} not pushed`,

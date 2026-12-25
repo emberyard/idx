@@ -82,7 +82,6 @@ export const RESYNC_EXCEPTIONS: Readonly<Record<string, string>> = {
   'browse/AllChatsPage.tsx': SEARCH,
   'browse/indexNote.ts': SEARCH,
   'browse/ArchivedChat.tsx': CLICK,
-  'chat/FindBar.tsx': SEARCH,
   'projects/PastChatsTab.tsx': SEARCH,
   'recall/PastChatViewer.tsx': SEARCH,
   'palette/CommandPalette.tsx': SEARCH,

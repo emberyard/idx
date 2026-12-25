@@ -4,7 +4,7 @@ import { useProjectAccent } from '../lib/projectAccent';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
-import { isListedProject, projectLabel, thisProjectId } from '../store/selectors';
+import { isListedProject, projectLabel, projectOfChatInFront, thisProjectId } from '../store/selectors';
 import { IconButton, Tooltip } from '../ui';
 import { NewChatIcon } from '../ui/icons';
 
@@ -41,6 +41,8 @@ export function SidebarRail() {
   const n = waiting.length;
   const view = useIdx((s) => s.view);
   const inFront = useIdx(thisProjectId);
+  // ticket 2003: the same New chat as the open sidebar's button, with the same key.
+  const newKeys = useIdx((s) => keysFor(projectOfChatInFront(s) ? 'session.new' : 'chat.new'));
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   const windowIds = useIdx((s) => s.windowProjectIds);
   const byId = useIdx((s) => s.projects);
@@ -51,7 +53,7 @@ export function SidebarRail() {
       className="surface-grain flex h-full shrink-0 flex-col items-center gap-1 border-r border-sidebar-border bg-sidebar pb-2 text-sidebar-foreground">
       {/* The window buttons sit in this strip (it drags the window); nothing else does. */}
       <div aria-hidden className="app-drag traffic-row w-full shrink-0" />
-      <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><NewChatIcon aria-hidden className={icon} /></RailButton>
+      <RailButton label="New chat" keys={newKeys} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChatHere()}><NewChatIcon aria-hidden className={icon} /></RailButton>
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${NEEDS_YOU.count(n)}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
         <Inbox aria-hidden className={icon} />
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-sidebar-muted-foreground">{n}</span> : null}

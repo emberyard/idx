@@ -22,6 +22,8 @@ import { Button, DialogFooter, EmptyState, IconButton, toast, Tooltip } from '..
 import { useTabClose } from '../ui/TabCloseMenu';
 import type { Actions } from '../store/actions';
 import { rovingTab } from '../ui/tablist';
+import { takeTerminalKeys } from '../ui/focusPolicy';
+import { terminalInput } from '../terminal/terminalInput';
 import { usePrefs } from '../theme/prefs';
 import { terminalLabels } from './terminalLabels';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
@@ -79,6 +81,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     return out;
   }));
   const currentTab = tabs.find((t) => t.id === current);
+  // ticket 2002: a terminal the person clicks takes the keyboard.
+  const show = (id: string) => { setActive(id); takeTerminalKeys(terminalInput(id)); };
   // ticket 639: the panel header's Pop out acts on the terminal tab in front (the one-row ⋯ "Terminal actions" is gone).
   useRegisterPopOut('terminal', currentTab && !popped[currentTab.id]
     ? () => void actions.popOut({ kind: 'terminal', projectId, ref: { terminalId: currentTab.id, ...(currentTab.launch ? { launch: currentTab.launch } : {}) } }) : null);
@@ -181,12 +185,12 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           }}>
           {strip.visible.map(({ tab: t, i }) => (
             <div key={t.id} data-terminal-tab={t.id} {...tabClose.tabAttrs(t.id)} className={cn('flex h-7 shrink-0 items-center rounded-md pl-1 text-sm', t.id === current ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-              <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2">{labels[i]}</button>
+              <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => show(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2">{labels[i]}</button>
               <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id} onClick={() => void requestClose(t.id, false)}><X /></IconButton>
             </div>
           ))}
         </div>
-        <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
+        <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={show} />
         {tabClose.more}
         <Tooltip label="New terminal tab"><IconButton label="New terminal tab" size="sm" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton></Tooltip>
         {place !== 'strip' ? tools : null}
