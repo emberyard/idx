@@ -44,7 +44,7 @@ export function SettingsGroup({ children, pad, gap, testID }: { children: ReactN
 }
 
 const st = StyleSheet.create({
-  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', columnGap: SPACE.sm, minHeight: HIT - SPACE.sm, paddingTop: SPACE.xs, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', alignContent: 'flex-end', justifyContent: 'space-between', columnGap: SPACE.sm, minHeight: HIT - SPACE.sm, paddingTop: SPACE.xs, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge },
   headText: { lineHeight: PHONE_GRID.text },
   headRight: { flexShrink: 1, textAlign: 'right' },
   group: { marginHorizontal: PHONE_GRID.edge, borderRadius: RADIUS.control, overflow: 'hidden' },

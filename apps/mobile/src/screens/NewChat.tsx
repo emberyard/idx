@@ -266,7 +266,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
 
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <PageBack label={going ? W.close : PHONE_INBOX.newChat.cancel} onPress={back} testID="new-chat-cancel" />
+      <PageBack label={A.back} onPress={back} testID="new-chat-cancel" />
       {/* The page's foot is the screen's foot, so the box sits exactly the keyboard's height up, and moves with it. */}
       <KeyboardRoom rest={Math.max(insets.bottom - SPACE.sm, 0)}>
       {going ? (
@@ -285,7 +285,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
             {written && !unfolded ? (
               <Press onPress={() => setUnfolded(true)} testID="new-chat-folded" label={`${folded}, ${modeLabel}`} state={{ expanded: false }} hitSlop={0} style={[st.group, st.summary, { backgroundColor: c.fill }]}>
                 <T style={[TYPE.meta, st.grow, { color: c['ink-2'] }]}>{`${beforeLimit} \u00b7 `}{several ? <><T style={[TYPE.meta, { color: limitInk ?? c['ink-2'] }]} testID="folded-limit">{limit}</T>{' \u00b7 '}</> : null}{modelWord ? `${modelWord} \u00b7 ` : ''}<T style={[TYPE.meta, { color: bypass ? c['danger-text'] : c['ink-2'] }]}>{modeLabel}</T></T>
-                <Chevron dir="down" color={c['ink-2']} size={ROW_CHEVRON} />
+                <Chevron dir="right" color={c['ink-2']} size={ROW_CHEVRON} />
               </Press>
             ) : (
               <View style={[st.group, { backgroundColor: c.fill }]}>
@@ -294,14 +294,14 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
                     style={[st.row, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.hairline } : null]}>
                     {x.mark && isBrandIcon(x.mark) ? <View style={st.mark}><BrandMark id={x.mark} size={16} mono={c['ink-2']} /></View> : <Icon name={x.icon ?? 'desktop'} color={c['ink-2']} size={ROW_ICON} />}
                     <View style={[st.pair, large ? st.stack : null]}>
-                      <T style={[TYPE.rowTitle, large ? null : st.grow, { color: c['foreground-strong'] }]}>{x.name}</T>
-                      <View style={[st.values, large ? st.valuesStacked : null]}>
+                      <T style={[TYPE.rowTitle, st.name, { color: c['foreground-strong'] }]}>{x.name}</T>
+                      <View style={large ? st.valuesStacked : st.values}>
                         <T style={[TYPE.secondary, st.value, { color: x.red ? c['danger-text'] : c['ink-2'] }]} numberOfLines={2} cutOk>{x.value}</T>
                         {x.sub ? <T style={[TYPE.caption, { color: x.subColor ?? c['ink-3'] }]} numberOfLines={2} cutOk>{x.sub}</T> : null}
                       </View>
                     </View>
                     {/* A row that opens a list says so (ticket 2010). */}
-                    {x.fixed ? <View style={st.noChevron} /> : <Chevron dir="down" color={c['ink-3']} size={ROW_CHEVRON} />}
+                    {x.fixed ? <View style={st.noChevron} /> : <Chevron dir="right" color={c['ink-3']} size={ROW_CHEVRON} />}
                   </Press>
                 ))}
               </View>
@@ -402,8 +402,10 @@ const st = StyleSheet.create({
   pair: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 0, paddingVertical: SPACE.sm },
   grow: { flex: 1 },
-  values: { flexShrink: 1, alignItems: 'flex-end' },
-  valuesStacked: { alignItems: 'flex-start' },
+  /** The name is always read whole; a long value gives way beside it (two lines, then cut). */
+  name: { flexShrink: 0 },
+  values: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
+  valuesStacked: { flexShrink: 1, alignItems: 'flex-start' },
   value: { lineHeight: TYPE.rowTitle.lineHeight },
   noChevron: { width: ROW_CHEVRON },
   /** The agent's mark stands in the icons' column. */

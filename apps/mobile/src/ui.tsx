@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { withPlainFailure } from '@idx/protocol/config-plain-failure';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
+import { setLimitClock } from '@idx/protocol/limit-view';
 import { Animated, Easing, Keyboard, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { PHONE_REMOTE, STOP_ERROR, WORDS, describeStopError } from '@idx/protocol/config';
@@ -127,8 +128,12 @@ export const clock = clockDay;
 /** From this text size up the offline line stacks. */
 const STACK_SCALE = 1.3;
 
+/** The iPhone's own clock, for "saved" and for a limit's reset alike. */
+const timeOfDay = (at: number): string => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+setLimitClock(timeOfDay);
+
 /** When what is on screen was saved: the time alone today, with its day before that. */
-const savedClock = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : clockDay(at));
+const savedClock = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? timeOfDay(at) : clockDay(at));
 
 /** One quiet capsule under a screen's bar while the socket is not up (never a modal; the screen keeps what it showed). */
 export function ConnectionLine({ onRetry }: { /** Ticket 2000: in a chat, an unreachable Mac can be tried again on the spot. */ onRetry?: (() => void) | undefined } = {}) {

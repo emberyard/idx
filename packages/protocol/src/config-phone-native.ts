@@ -172,9 +172,9 @@ export const PHONE_NATIVE = {
       finished: 'Finished',
       failed: 'Failed',
       stopped: 'Stopped',
-      supervisor: 'Looks stuck',
-      limit: 'Usage limit',
-      bypass: 'Risky action',
+      supervisor: 'A chat looks stuck',
+      limit: 'A usage limit',
+      bypass: 'A risky action',
     },
   },
 } as const;

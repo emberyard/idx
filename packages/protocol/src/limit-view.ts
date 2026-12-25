@@ -75,8 +75,13 @@ export function limitPercentText(used: number | undefined): string {
 const pad = (n: number): string => String(n).padStart(2, '0');
 const sameDay = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** "03:30" in the device's time zone, 24-hour. */
+let deviceClock: ((at: number) => string) | null = null;
+/** The iPhone app gives its own clock (12 or 24 hours, as the person set it) once, so a reset and "saved" read alike there. */
+export function setLimitClock(format: (at: number) => string): void { deviceClock = format; }
+
+/** "03:30" in the device's time zone, 24-hour, unless the app gave its own clock. */
 export function limitClock(at: number): string {
+  if (deviceClock) return deviceClock(at);
   const d = new Date(at);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
