@@ -11,7 +11,7 @@ import { useActions, useIdx } from '../store/context';
 import { openedByApp } from '../usage/UsageTimelineRecorder';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { motionIsQuiet, usePresence } from '../ui/presence';
-import { FLIP_DEEP, useFlipOnChange } from '../lib/flip';
+import { flipDeepRoots, useFlipOnChange } from '../lib/flip';
 import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { WindowChrome } from './TopBar';
@@ -135,8 +135,8 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const leaving = panelClosing;
   // ticket 1581: the sidebar itself slides; the header keeps its title where it was, so the column does not slide with it.
   useFlipOnChange(`${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
-  // ticket 2016: with the sidebar only the centred words move (the header's title stays put, ticket 1581).
-  useFlipOnChange(`${sidebarWanted}`, () => [...(shellColumn.current?.querySelectorAll<HTMLElement>(FLIP_DEEP) ?? [])], { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
+  // ticket 2016: with the sidebar what the page shows moves; the header's title stays put (ticket 1581).
+  useFlipOnChange(`${sidebarWanted}`, () => flipDeepRoots(shellColumn.current), { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
   const asideFullHeight = placement === 'dock' && !maximized;
   const aside = panelMounted && panel ? (
     <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>

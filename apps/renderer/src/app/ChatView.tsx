@@ -226,7 +226,7 @@ export function ChatView() {
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
           {inViewWindow ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-          <AntigravityChat projectId={projectId} sessionId={sessionId} />
+          <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><AntigravityChat projectId={projectId} sessionId={sessionId} /></div>
         </div>
       </SlotChat.Provider>
     );
@@ -237,7 +237,7 @@ export function ChatView() {
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
           {inViewWindow ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-          <ChatTerminal projectId={projectId} tab={chatTerm} />
+          <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><ChatTerminal projectId={projectId} tab={chatTerm} /></div>
           <SlotLines chat={slot} />
           {sessionId ? <div className="pt-2"><ReviewBar sessionId={sessionId} /></div> : null}
         </div>
@@ -266,7 +266,7 @@ export function ChatView() {
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} sessionId={sessionId} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}
         <div ref={scroller} data-transcript-scroller
-          className={cn('min-h-0 overflow-x-hidden overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
+          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
             (centred || hug) && 'flex flex-col justify-end-safe')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
           {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-6 equals it, so the last line is never under it. */}
@@ -288,7 +288,7 @@ export function ChatView() {
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
-        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
+        <div ref={introBox} data-new-chat-intro data-flip-deep data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
           <NewChatHeading end={agyDraft ? undefined : <SurfaceSwitch />} />
         </div>
@@ -308,7 +308,7 @@ export function ChatView() {
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {/* ticket 1259 (large display): under the box (or a terminal CLI's start card), what needs you and the recent chats, on Home too. */}
       {centred && !sessionId ? (
-        <div className="shrink-0">
+        <div data-flip-deep className="shrink-0">
           {!termDraft && !agyDraft ? <TicketStart /> : null}
           {!termDraft && !agyDraft ? <ChatSuggestions /> : null}
           <NewChatDeck />

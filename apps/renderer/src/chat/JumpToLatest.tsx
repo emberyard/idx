@@ -4,11 +4,18 @@ import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { createPinWriter } from './pinWriter';
-import { slide } from '../lib/flip';
+import { slide, slideOffset } from '../lib/flip';
 
 /** ticket 1975: the thread shows an old part of a long chat (it says so on its scroller): its end is not the chat's end. */
 const moreBelow = (el: HTMLElement) => el.dataset.moreBelow === '1';
 const nearBottom = (el: HTMLElement) => !moreBelow(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
+const logs = (el: HTMLElement) => el.querySelectorAll<HTMLElement>('[role=log]');
+const wordsHeight = (el: HTMLElement) => Array.from(logs(el), (log) => log.offsetHeight).reduce((a, b) => a + b, 0);
+/** The words start `by` px from where they now sit (plus whatever a running glide still has to go) and travel there. */
+const glide = (el: HTMLElement, by: number) => {
+  if (document.documentElement.dataset.resizing) return;
+  for (const log of logs(el)) slide(log, { y: by + slideOffset(log) }, { ms: 'base', curve: 'drawer' });
+};
 
 /**
  * Keeps the transcript pinned to the newest output while the reader is at the bottom. Scrolling up
@@ -53,19 +60,25 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const pinning = useRef(false);
   const writer = useRef<ReturnType<typeof createPinWriter> | null>(null);
   const writerEl = useRef<HTMLElement | null>(null);
+  /** ticket 2016: a card arrived while the pin was waiting for the reader: the words glide when it is written, not before. */
+  const glideOnWrite = useRef(false);
   const pinWriter = useCallback((el: HTMLElement) => {
     if (writer.current && writerEl.current === el) return writer.current;
     writer.current?.dispose();
     writerEl.current = el;
     let seenHeight = 0;
+    let gliding = 0;
     writer.current = createPinWriter({
-      distance: () => { seenHeight = el.scrollHeight; return seenHeight - el.clientHeight - el.scrollTop; },
+      // A glide still running is not content: pinning to it would chase the words and undo the glide.
+      distance: () => { gliding = Math.max(0, ...Array.from(logs(el), slideOffset)); seenHeight = el.scrollHeight - gliding; return seenHeight - el.clientHeight - el.scrollTop; },
       write: () => {
+        const from = el.scrollTop;
         pinning.current = true;
-        el.scrollTop = seenHeight;
+        el.scrollTop = gliding > 0 ? seenHeight - el.clientHeight : seenHeight;
         lastTop.current = el.scrollTop;
-        lastHeight.current = seenHeight;
+        lastHeight.current = el.scrollHeight;
         pinning.current = false;
+        if (glideOnWrite.current) { glideOnWrite.current = false; glide(el, el.scrollTop - from); }
       },
       now: () => performance.now(),
       // ticket 1690: the reader scrolled up while this pin waited: never pull them back down.
@@ -188,19 +201,28 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     if (following.current && workingRef.current) armProbe();
     let width = el.clientWidth;
     let height = el.clientHeight;
+    let words = wordsHeight(el);
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
       if (document.visibilityState === 'hidden') return;
       // ticket 2016: a card or bar arrived under the thread (or left): the words glide to their new place instead of jumping.
       const shift = height - el.clientHeight;
       height = el.clientHeight;
+      // Words that arrived in the same step (a send shrinks the box and adds the message) just appear: gliding then would bounce.
+      const now = wordsHeight(el);
+      const grew = Math.abs(now - words);
+      words = now;
       if (following.current) {
+        const moved = height > 0 && Math.abs(shift) >= RENDERER.threadGlideMinPx && grew <= Math.abs(shift) / 2 && el.scrollHeight - height > Math.abs(shift);
         pin(el);
-        if (height > 0 && Math.abs(shift) >= RENDERER.threadGlideMinPx && el.scrollHeight - height > Math.abs(shift) && !document.documentElement.dataset.resizing) {
-          for (const log of el.querySelectorAll<HTMLElement>('[role=log]')) slide(log, { y: shift }, { ms: 'base', curve: 'drawer' });
+        if (moved) {
+          // Already at the end: the words are in their new place, so glide now. Otherwise the pin is waiting and glides when it writes.
+          if (el.scrollHeight - Math.max(0, ...Array.from(logs(el), slideOffset)) - el.clientHeight - el.scrollTop <= 1) glide(el, shift);
+          else glideOnWrite.current = true;
         }
         return;
       }
+      glideOnWrite.current = false;
       const w = el.clientWidth;
       if (w === width) return;
       width = w;

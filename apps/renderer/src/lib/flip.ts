@@ -33,9 +33,23 @@ const running = new WeakMap<HTMLElement, Animation>();
 /** Subtrees whose rows move rigidly with their container; never walked (a 2,000-message transcript must not be measured row by row). */
 const LEAF = '[role="log"], [role="tree"], [role="grid"], pre, table, textarea, svg, canvas, [data-flip-leaf]';
 
-/** The centred columns (the transcript and the message box). They sit deeper than the walk reaches, and their words move with their middle, not their left edge. */
-export const FLIP_DEEP = '[role="log"], [data-flip-deep]';
-const spot = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return el.matches(FLIP_DEEP) ? r.x + r.width / 2 : r.x; };
+/**
+ * What a page really shows (the transcript, the message box, a page's column). It sits deeper than the walk reaches, and a centred column's words
+ * move with its middle, not its left edge. A full-width page that reads from the left marks itself `data-flip-deep="left"` (ticket 2016).
+ */
+export const FLIP_DEEP = '[role="log"], [data-flip-deep], [data-page-column]';
+const spot = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return el.matches(FLIP_DEEP) && el.dataset.flipDeep !== 'left' ? r.x + r.width / 2 : r.x; };
+
+/** The outermost of them under `root`: a column inside a column moves with it, never twice. */
+export const flipDeepRoots = (root: HTMLElement | null | undefined): HTMLElement[] =>
+  [...(root?.querySelectorAll<HTMLElement>(FLIP_DEEP) ?? [])].filter((el) => !el.parentElement?.closest(FLIP_DEEP));
+
+/** How far down an element still is from its place while it slides. A scroll box counts that as content, so the bottom pin takes it off. */
+export function slideOffset(el: Element | null): number {
+  if (!(el instanceof HTMLElement) || !running.has(el)) return 0;
+  const t = getComputedStyle(el).transform;
+  return t && t !== 'none' && typeof DOMMatrixReadOnly !== 'undefined' ? Math.max(0, new DOMMatrixReadOnly(t).m42) : 0;
+}
 
 /** A scroll the app starts itself: it glides, or jumps straight there with Reduce Motion (the CSS override does not reach a scroll asked for in code). */
 export const scrollGlide = (): ScrollBehavior => (prefersReducedMotion() ? 'auto' : 'smooth');
@@ -82,7 +96,7 @@ const ms = (m: NonNullable<FlipOptions['ms']>): number => Number.parseFloat(moti
 
 /** Cancel what an earlier toggle left running, so the layout can be read clean. Returns nothing: the visual position was already captured. */
 function settle(nodes: readonly FlipNode[]): void {
-  for (const n of nodes) { const a = running.get(n.el); if (a) { a.cancel(); running.delete(n.el); } }
+  for (const n of nodes) { const a = running.get(n.el); if (a) { a.cancel(); running.delete(n.el); delete n.el.dataset.sliding; n.el.style.willChange = ''; } }
 }
 
 /** Play the slide for a snapshot taken before a layout change. Returns how many elements moved. */
@@ -107,9 +121,10 @@ export function slide(el: HTMLElement, from: { x?: number; y?: number }, opts: F
   if (duration <= 0) return false;
   running.get(el)?.cancel();
   el.style.willChange = 'transform';
+  el.dataset.sliding = '';
   const a = el.animate([{ transform: `translate(${from.x ?? 0}px, ${from.y ?? 0}px)` }, { transform: 'none' }], { duration, easing: ease[opts.curve ?? 'drawer'] });
   running.set(el, a);
-  const done = (): void => { el.style.willChange = ''; if (running.get(el) === a) running.delete(el); };
+  const done = (): void => { if (running.get(el) !== a && running.has(el)) return; el.style.willChange = ''; delete el.dataset.sliding; running.delete(el); };
   a.addEventListener('finish', done); a.addEventListener('cancel', done);
   return true;
 }

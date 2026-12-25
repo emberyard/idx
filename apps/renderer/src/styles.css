@@ -953,6 +953,8 @@ button[data-picker] .lucide-chevron-down {
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
+/* ticket 2016: a sliding column never adds a sideways scrollbar; at rest the thread scrolls as it always did. */
+[data-transcript-scroller]:has([data-sliding]) { overflow-x: hidden; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
    override this block used to hold (the bubble forced to 16) is gone: the user bubble and the answer are both `read` (text-read, prose-idx). */
