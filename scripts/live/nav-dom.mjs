@@ -99,18 +99,6 @@ export function openPane(pane, only = true) {
     return { ok: true };
   }
   const b = document.querySelector(`[data-panel-toggle="${pane}"]`);
-  // ticket 1655: a narrow chat header keeps one "Panels" button and no toggles: open the pane the way a person does, by its menu row.
-  const group = document.querySelector('[data-testid=panel-toggles][data-grouped] button');
-  if (!b && group) {
-    const name = { info: 'Details', terminal: 'Shell', files: 'Files', browser: 'Browser' }[pane];
-    if (document.querySelector(pane === 'info' ? '[data-pane=info], [data-details-column]' : `[data-pane="${pane}"]`)) return { ok: true, grouped: true };
-    group.click();
-    return new Promise((done) => setTimeout(() => {
-      const row = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((x) => x.innerText.trim().startsWith(name));
-      row?.click();
-      done(row ? { ok: true, grouped: true } : { ok: false, reason: `no "${name}" row in the Panels menu` });
-    }, 300));
-  }
   if (!b) return { ok: false, reason: `no [data-panel-toggle=${pane}] (the chat header shows its pane toggles only on a chat)`, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((e) => e.getAttribute('data-panel-toggle')) };
   if (b.getAttribute('aria-pressed') !== 'true') b.click();
   return { ok: true };
@@ -121,7 +109,7 @@ export function closePanes() {
   const open = [...document.querySelectorAll('[data-panel-toggle][aria-pressed=true]')];
   for (const b of open) b.click();
   let closed = open.length;
-  // ticket 1570 / 1655: panes with no toggle on screen (rows of More, or a grouped narrow header) close with the panel's own action.
+  // ticket 1570: panes with no toggle on screen (rows of the chat menu) close with the panel's own action.
   if (['diff', 'agents', 'work', 'files', 'terminal', 'browser', 'info'].some((name) => document.querySelector(name === 'info' ? '[data-pane=info], [data-details-column]' : `[data-pane="${name}"]`) && !document.querySelector(`[data-panel-toggle="${name}"]`))) { window.__idxTest?.actions?.closePanel?.(); closed += 1; }
   return { closed };
 }

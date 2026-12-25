@@ -1,15 +1,14 @@
 import { keysFor, PANEL_MENU, TOP_BAR } from '#config';
-import { ClipboardList, FolderTree, Globe, ListChecks, type LucideIcon, PanelRight, Server, SquareTerminal } from 'lucide-react';
+import { ClipboardList, FolderTree, Globe, ListChecks, type LucideIcon, Server, SquareTerminal } from 'lucide-react';
 import { useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
 import { usePaneCommands, useScopedPaneKey } from '../panel/RightPanel';
 import { usePaneStore } from '../panes/paneStore';
 import { useChatScope } from '../store/chatScope';
-import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { IconButton, type MenuEntry, Tooltip } from '../ui';
+import { formatShortcut } from '../lib/format';
 import { useHostUi } from '../host/hostSession';
-import { cn } from '../lib/cn';
-import { useLayoutEffect, useRef, useState } from 'react';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useMasterHere } from '../master/useMaster';
@@ -18,24 +17,8 @@ type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, files: FolderTree, browser: Globe, terminal: SquareTerminal };
 const KEY = { info: 'panel.info', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
 
-/** ticket 1570: the width of the header this group sits in, by layout (not a window breakpoint): words from `TOP_BAR.panelLabelsFrom`; unknown reads as roomy. */
-function useHeaderWidth(ref: React.RefObject<HTMLElement | null>): number | null {
-  const [w, setW] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const host = ref.current?.closest('header');
-    if (!host) return undefined;
-    const read = (): void => { const x = Math.round(host.getBoundingClientRect().width); if (x > 0) setW(x); };
-    read();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(read);
-    ro.observe(host);
-    return () => ro.disconnect();
-  }, [ref]);
-  return w;
-}
-
 /**
- * ticket 1600: what the four named buttons do not cover (the coordinator's work list in a narrow window, This Mac), as rows of
+ * ticket 1600: what the four panel buttons do not cover (the coordinator's work list in a narrow window, This Mac), as rows of
  * the chat's ... menu under its Panels group. The separate More button is gone; this is the one place those panels are opened from the header.
  */
 export function usePanelMenu(): { entries(): MenuEntry[] } {
@@ -64,9 +47,9 @@ export function usePanelMenu(): { entries(): MenuEntry[] } {
 }
 
 /**
- * ticket 1259 / ticket 1570: what you can open beside the chat, named. Four buttons (`TOP_BAR.panelToggles`) with a word each while the header is wide
- * (an icon with the name on hover when it is narrow), each opens its pane or closes it when it is open. ticket 1600: the rest (This Mac, the
- * coordinator's work list) are the Panels group of the chat's ... menu (`usePanelMenu`). ticket 1948: no count and no dot on any of them.
+ * ticket 1259 / ticket 2008: what you can open beside the chat. Four icon buttons (`TOP_BAR.panelToggles`), one form at every width, each named
+ * with its key on hover and to VoiceOver; one click opens its pane, shows it or closes it, and an open one is lit. ticket 1600: the rest (This Mac,
+ * the coordinator's work list) are the Panels group of the chat's ... menu (`usePanelMenu`). ticket 1948: no count and no dot on any of them.
  */
 export function PanelToggles() {
   const panes = usePaneCommands();
@@ -80,27 +63,8 @@ export function PanelToggles() {
   const open = passive ? !hidden : windowOpen;
   const toggle = (t: string, on: boolean): void => { if (on) panes.close(t as never); else panes.open(t as never); };
   const on = (t: string): boolean => open && hasPane(panes.layout, t as never);
-  const root = useRef<HTMLDivElement>(null);
-  const headerW = useHeaderWidth(root);
-  const labelled = headerW === null || headerW >= TOP_BAR.panelLabelsFrom;
-  // ticket 1655: a very narrow header (a 720 px window) keeps ONE button; the four panels are its menu rows, so the title keeps its room.
-  const oneMenu = headerW !== null && headerW < TOP_BAR.panelGroupBelow;
-  if (oneMenu) {
-    const anyLit = TOP_BAR.panelToggles.some((t) => on(t));
-    return (
-      <div ref={root} data-testid="panel-toggles" data-grouped="" className="app-no-drag flex shrink-0 items-center gap-0.5">
-        <DropdownMenu label={TOP_BAR.panelsMenu} side="bottom" align="end"
-          entries={TOP_BAR.panelToggles.map((t): MenuEntry => ({ kind: 'item', id: `panel-${t}`, label: PANEL_MENU.tabLabel[t], icon: ICON[t], checked: on(t), keys: keysFor(KEY[t]), onSelect: () => toggle(t, on(t)) }))}
-          trigger={(p) => (
-            <IconButton {...p} size="md" variant="quiet" label={TOP_BAR.panelsMenu} aria-pressed={anyLit}>
-              <PanelRight aria-hidden />
-            </IconButton>
-          )} />
-      </div>
-    );
-  }
   return (
-    <div ref={root} data-testid="panel-toggles" data-labelled={labelled || undefined} className="app-no-drag flex shrink-0 items-center gap-0.5">
+    <div data-testid="panel-toggles" className="app-no-drag flex shrink-0 items-center gap-0.5">
       {TOP_BAR.panelToggles.map((t) => {
         const Icon = ICON[t];
         const name = PANEL_MENU.tabLabel[t];
@@ -108,17 +72,10 @@ export function PanelToggles() {
         const attrs = passive ? { 'data-pane-toggle': t } : { 'data-panel-toggle': t };
         return (
           <Tooltip key={t} label={t === 'terminal' ? `${name}. ${TOP_BAR.panelMore.what.terminal}` : name} keys={keysFor(KEY[t])} side="bottom">
-            {labelled ? (
-              <Button variant="quiet" size="sm" aria-label={name} aria-pressed={lit} {...attrs}
-                className={cn('shrink-0 gap-1.5', lit ? 'text-foreground' : 'text-muted-foreground')} onClick={() => toggle(t, lit)}>
-                <Icon aria-hidden />
-                <span>{name}</span>
-              </Button>
-            ) : (
-              <IconButton size="md" variant="quiet" label={name} aria-pressed={lit} {...attrs} onClick={() => toggle(t, lit)}>
-                <Icon aria-hidden />
-              </IconButton>
-            )}
+            {/* VoiceOver hears the name, then the key, also before the hover text is up. */}
+            <IconButton size="md" variant="quiet" label={name} aria-description={formatShortcut(keysFor(KEY[t]))} aria-pressed={lit} {...attrs} onClick={() => toggle(t, lit)}>
+              <Icon aria-hidden />
+            </IconButton>
           </Tooltip>
         );
       })}

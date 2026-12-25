@@ -11,6 +11,7 @@ import { type Bounds, type BrowserState, type BrowserTab, preload } from '../hos
 import { cn } from '../lib/cn';
 import { noteOpen } from '../store/frecency';
 import { poppedElsewhere } from '../store/selectors';
+import { noMessageBoxReason } from '../chat/chatTerminalTab';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, menuModel, Tooltip, toast } from '../ui';
@@ -303,6 +304,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   }, [api, onlyTab, projectId]);
 
   const failure = active?.error ?? null;
+  // ticket 2008: a chat with a message box is beside this panel (never in a popped-out Browser window, never for a chat shown as its terminal).
+  const chatBeside = useIdx((s) => !onlyTab && s.view === 'chat' && s.activeProjectId === projectId && !noMessageBoxReason(s, projectId, s.activeSessionByProject[projectId] ?? null));
   const loading = !!active?.isLoading && !failure;
   const readable = (v: string): string => pathOfFileUrl(v) ?? v;
   const page = !!active && (active.url !== '' || !!failure);
@@ -533,7 +536,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
         {!active || !page || otherKind ? (
           <BrowserStartPage projectId={projectId} servers={servers} recent={state.recent} onOpen={open} onClearRecent={() => api.clearRecent(projectId)} onTypeAddress={() => addressRef.current?.focus()} />
         ) : failure && !popped ? (
-          <BrowserViewError error={failure} onRetry={() => api.navigateTab(active.id, failure.url)} onCopy={() => void copyUrl()}
+          <BrowserViewError error={failure} onRetry={() => api.navigateTab(active.id, failure.url)}
+            onAskStart={chatBeside ? () => actions.mentionInComposer(BROWSER_LOAD.ask.text(failure.url)) : undefined} onCopy={() => void copyUrl()}
             onOpenExternal={() => cmd({ type: 'openIn', app: 'default' })} onReveal={(path) => void preload().revealInFinder(path)} />
         ) : popped ? (
           <div className="absolute inset-0 flex items-center justify-center bg-background">
