@@ -12808,7 +12808,7 @@ export const RESTART_RESUME = {
       antigravity: 'Antigravity is resumed only. Say "continue" in its terminal yourself.',
       terminal: 'Continue resumes the agent in its terminal. Nothing is typed for you.',
       'no-resume': 'DeepSeek Harness cannot reopen this chat. Start a new chat to carry on.',
-      limit: 'Not carried on by itself: its account is at its usage limit.',
+      limit: 'Not carried on yet: its account is at its usage limit.',
       failed: 'Could not carry on by itself. Press Continue to try again.',
     },
     /**

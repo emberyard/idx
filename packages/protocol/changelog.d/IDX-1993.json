@@ -1,0 +1,7 @@
+{
+  "headline": "A chat held by a usage limit after a restart carries on at the reset",
+  "fixed": [
+    "A chat that was working when the app restarted, on an account at its usage limit, is now set to continue when the limit resets, unless you chose to be asked.",
+    "Update all, app restarts last: the restart is no longer forgotten while a newer version is still downloading."
+  ]
+}
