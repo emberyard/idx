@@ -214,7 +214,7 @@ function InboxButton() {
   const name = shortcutInfo('inbox.go').label;
   return (
     <Tooltip label={name} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="quiet" className="shrink-0 gap-1.5 px-2 text-sidebar-muted-foreground" data-testid="nav-inbox" aria-pressed={on} aria-label={n > 0 ? `${name}, ${NEEDS_YOU.count(n)}` : name} onClick={() => actions.openHome()}>
+      <Button size="sm" variant="quiet" className="shrink-0 text-sidebar-muted-foreground" data-testid="nav-inbox" aria-pressed={on} aria-label={n > 0 ? `${name}, ${NEEDS_YOU.count(n)}` : name} onClick={() => actions.openHome()}>
         {name}
         {n > 0 ? <span data-nav-count={n} className="type-caption tabular-nums">{n}</span> : null}
       </Button>

@@ -1,4 +1,5 @@
 import { REVIEW } from '@idx/protocol/config-review';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -30,7 +31,8 @@ describe('sent review comments in the transcript', () => {
     expect(screen.queryByText(/Address each one/)).toBeNull();
     await user.click(links[1]!);
     expect(store.getState().diffTarget).toMatchObject({ sessionId: 's1', path: 'README.md', line: 3, scope: 'chat' });
-    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' }); // ticket 1930: Changes is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('changes');
     await user.click(screen.getByRole('button', { name: 'Show the full message' }));
     expect(screen.getByTestId('review-comments-bubble').textContent).toContain('Address each one');
   });

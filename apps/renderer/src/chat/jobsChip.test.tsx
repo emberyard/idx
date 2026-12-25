@@ -26,7 +26,7 @@ describe('jobs chip (ticket 1796)', () => {
   it('shows the running count', async () => {
     render(10);
     const chip = await screen.findByTestId('jobs-chip');
-    expect(chip.querySelector('[data-jobs-count]')?.textContent).toBe('10 jobs');
+    expect(chip.querySelector('[data-jobs-count]')?.textContent).toBe('10 background tasks');
   });
   it('is hidden at 0', async () => {
     render(0);
@@ -41,7 +41,7 @@ describe('jobs chip (ticket 1796)', () => {
     render(5);
     const chip = await screen.findByTestId('jobs-chip');
     const hover = chip.getAttribute('aria-label') ?? '';
-    expect(hover).toMatch(/5 background jobs running/);
+    expect(hover).toMatch(/5 background tasks running/);
     expect(hover).toMatch(/and 2 more/);
     expect(chip.className).not.toMatch(/attn|danger|amber|red/);
   });

@@ -1,6 +1,7 @@
 import { DETAIL_LEVEL, shortcutCollisions } from '#config';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { useToasts } from '../ui/Toast';
 import { foldMemory } from '../store/foldMemory';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -8,8 +9,6 @@ import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { cycleChatDetailLevel, foldDefaultOpen, foldIdsOf, setAllFolds, setChatDetailLevel } from './detailLevel';
 import { buildTimeline } from './timeline';
 
-const toasts = vi.hoisted(() => ({ calls: [] as { action?: { onClick: () => void } }[] }));
-vi.mock('../ui/Toast', async (orig) => ({ ...(await orig<object>()), toast: (t: { action?: { onClick: () => void } }) => { toasts.calls.push(t); } }));
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { Transcript } = await import('./Transcript');
 
@@ -29,8 +28,8 @@ const state = () => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
   messages: { s1: messages }, messagesLoad: { s1: ready },
 });
-/** The turn's work line reads as verbs now; it is found by place. */
-const workLine = (): HTMLElement => document.querySelector<HTMLElement>('[data-work-head] button')!;
+/** ticket 1877: the turn's one "Worked" line. */
+const workLine = (): HTMLElement => document.querySelector<HTMLElement>('[data-turn-fold]')!;
 const expanded = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-expanded');
 const steps = () => [...document.querySelectorAll('[data-tool-step]')].map((d) => `${d.getAttribute('data-tool-step')} ${(d.querySelector('[data-tool-summary]') ?? d.querySelector('[data-step-label]'))?.textContent}:${d.querySelector('button')?.getAttribute('aria-expanded')}`);
 
@@ -61,14 +60,14 @@ describe('Detail level in the transcript', () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     expect(workLine().getAttribute('aria-expanded')).toBe('false');
     await user.click(workLine());
-    expect(steps()).toEqual(['Bash Ran ls:false', 'Bash Ran pnpm test:true', 'Edit /r/a.ts:false']);
+    expect(steps()).toEqual(['Bash Listed files:false', 'Bash Ran pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Summary: thinking is out of the opened block; only the failed step is open', async () => {
     usePrefs.getState().update({ detailLevel: 'summary' });
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     await user.click(workLine());
     expect(screen.queryByRole('button', { name: /^Thought/ })).toBeNull();
-    expect(steps()).toEqual(['Bash Ran ls:false', 'Bash Ran pnpm test:true', 'Edit /r/a.ts:false']);
+    expect(steps()).toEqual(['Bash Listed files:false', 'Bash Ran pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Everything: the block, thinking and every step are open', () => {
     usePrefs.getState().update({ detailLevel: 'everything' });
@@ -80,16 +79,16 @@ describe('Detail level in the transcript', () => {
   it('a chat\'s own level beats the Settings default, and changing it resets that chat\'s own clicks, with Undo', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     await user.click(workLine());
-    expect(foldMemory.all('s1')).toEqual({ 'work-a1': true });
+    expect(foldMemory.all('s1')).toEqual({ 'calm-work-a1': true });
     act(() => setChatDetailLevel('s1', 'everything'));
     expect(foldMemory.all('s1')).toEqual({});
     expect(foldMemory.level('s1')).toBe('everything');
     expect(expanded(/^Thought/)).toBe('true');
     expect(usePrefs.getState().detailLevel).toBe('normal'); // the Settings default is untouched
-    expect(toasts.calls.at(-1)?.action).toBeDefined(); // one toast with Undo
-    act(() => toasts.calls.at(-1)!.action!.onClick());
+    expect(useToasts.getState().items.at(-1)?.action).toBeDefined(); // one toast with Undo
+    act(() => useToasts.getState().items.at(-1)!.action!.onClick());
     expect(foldMemory.level('s1')).toBeUndefined();
-    expect(foldMemory.all('s1')).toEqual({ 'work-a1': true });
+    expect(foldMemory.all('s1')).toEqual({ 'calm-work-a1': true });
     act(() => setChatDetailLevel('s1', 'summary'));
     act(() => setChatDetailLevel('s1', null)); // back to the Settings default
     expect(foldMemory.level('s1')).toBeUndefined();
@@ -107,7 +106,7 @@ describe('Detail level in the transcript', () => {
   it('Expand all opens every fold of the chat, Collapse all closes every one (and they reverse each other)', async () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     const items = buildTimeline(messages, false);
-    expect(foldIdsOf(items)).toEqual(['work-a1', 'work-a1:thinking:0', 't1', 't2', 't3']);
+    expect(foldIdsOf(items)).toEqual(['work-a1', 'work-a1:thinking:0', 't1', 't2', 't3', 'calm-work-a1']);
     act(() => setAllFolds('s1', items, true));
     expect(workLine().getAttribute('aria-expanded')).toBe('true');
     expect(expanded(/^Thought/)).toBe('true');
@@ -117,6 +116,7 @@ describe('Detail level in the transcript', () => {
     act(() => setAllFolds('s1', items, true));
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
     act(() => setAllFolds('s1', items, false));
-    expect(document.querySelector('[data-steps]')).toBeNull(); // closed, even the failed one, by the user's own Collapse all
+    expect(document.querySelector('[data-turn-steps]')).toBeNull();
+    expect(steps()).toEqual(['Bash Ran pnpm test:false']); // ticket 1877: the failed step stays in view as one closed line
   });
 });

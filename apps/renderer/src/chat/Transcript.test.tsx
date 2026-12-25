@@ -1,4 +1,5 @@
 import { cleanup, screen, within } from '@testing-library/react';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { describe, expect, it, vi } from 'vitest';
 import { HISTORY, START_OVER, WORK_ROW } from '#config';
 import { createFakeHost } from '../test/fakeHost';
@@ -59,14 +60,14 @@ describe('Transcript', () => {
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
     // The finished turn's work row is no longer a fold button (one-line step rows); its steps are tested in their own files.
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    // IDX-1150: the work row's open-changes button (WORK_ROW.openDiff, "Open changes" since #1149) is a 24px target. The words stay text-xs; the hit area is the control height (a minimum, so larger text grows it, IDX-1196).
-    const workDiff = screen.getAllByRole('button', { name: WORK_ROW.openDiff }).find((b) => b.closest('[data-work-row]'));
-    expect(workDiff).toHaveClass('min-h-control-sm');
+    // IDX-1150: the button that opens the changes is a 24px target (the result block's "See changes" since ticket 1877).
+    expect(screen.getByTestId('result-changes')).toHaveClass('min-h-control-sm');
     // ticket 1798: the changed files are a chip on the answer's action row, not a card.
     expect(screen.queryByTestId('turn-end-card')).toBeNull();
     await user.click(within(screen.getByTestId('result-block')).getByTestId('result-changes'));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Changes is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('changes');
   });
   it('hides Open diff when the host holds no snapshots for that turn', () => {
     const messages = [

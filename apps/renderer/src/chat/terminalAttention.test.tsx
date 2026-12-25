@@ -68,7 +68,7 @@ describe('ticket 416 terminal attention', () => {
     vi.useRealTimers();
   });
 
-  it('unread drives the check: a read finished chat is calm (idle), an unread one keeps the check; the project tab and window title follow', () => {
+  it('unread drives the check: a read finished chat is calm (idle), an unread one keeps the check; the project tab follows; the window title has no count', () => {
     expect(glyphFor('done', true).kind).toBe('done');
     expect(glyphFor('done', false).kind).toBe('idle');
     const s = {
@@ -81,8 +81,8 @@ describe('ticket 416 terminal attention', () => {
     expect(isUnread(s, 's1')).toBe(true);
     expect(isProjectBusy(s as never, 'p1')).toBe('done');
     expect(isProjectBusy(s as never, 'p2')).toBe('needs_you');
-    // IDX-577: the title counts what waits (p2's permission), the same as the sidebar rail, in any window; an unread finished reply is not waiting.
-    expect(windowTitle(s as never, 'App')).toBe('(1) alpha');
+    // ticket 1950: the window title carries no count (the Inbox button and the Dock badge do).
+    expect(windowTitle(s as never, 'App')).toBe('alpha');
     expect(windowTitle({ ...s, attention: [] } as never, 'App')).toBe('alpha');
   });
 

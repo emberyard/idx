@@ -109,16 +109,16 @@ describe('Settings', () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
     await openAdvanced(user, 'data');
-    expect(screen.getByText('Archive idle sandboxes after')).toBeInTheDocument();
+    expect(screen.getByText('Archive idle scratch folders after')).toBeInTheDocument();
     expect(screen.getByText(DATA_PAGE.copy.sandboxHelp)).toBeInTheDocument();
-    const trigger = await screen.findByRole('button', { name: 'Archive idle sandboxes after: Never' });
+    const trigger = await screen.findByRole('button', { name: 'Archive idle scratch folders after: Never' });
     await user.click(trigger);
     const items = screen.getAllByRole('menuitemcheckbox');
     expect(items.map((i) => i.textContent?.trim())[0]).toBe('Never');
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('menuitemcheckbox', { name: '30 days' }));
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 30 });
-    await screen.findByRole('button', { name: 'Archive idle sandboxes after: 30 days' });
+    await screen.findByRole('button', { name: 'Archive idle scratch folders after: 30 days' });
   });
   it('tidy up empty chats: on when unset, and an explicit off is saved', async () => {
     let on: boolean | undefined;

@@ -9,7 +9,7 @@ const LINE = /<p\b[^>]*>\{[A-Za-z_.]*\.(?:empty\w*|none\w*|nothing\w*|emptyTitle
 const BASELINE: Record<string, number> = {
   'sidebar/PinnedSection.tsx': 1, 'sidebar/OtherProjects.tsx': 1, 'settings/ApprovalSettings.tsx': 1, 'settings/Devices.tsx': 1, 'settings/RunWatchRows.tsx': 1,
   'panel/BrowserReports.tsx': 2, 'chat/EmptyThreadTitle.tsx': 1, 'chat/WorktreeDialogs.tsx': 1, 'shell/TilesView.tsx': 1, 'activity/UsageTab.tsx': 1,
-  'setup/FirstRunSetup.tsx': 1, 'details/ItemViews.tsx': 1, 'info/OverviewTab.tsx': 1, 'info/OutputsTab.tsx': 1, 'accounts/ClaudeSignInsOnMac.tsx': 1,
+  'setup/FirstRunSetup.tsx': 1, 'details/ItemViews.tsx': 1, 'info/OverviewTab.tsx': 1, 'accounts/ClaudeSignInsOnMac.tsx': 1,
   'lessons/Lessons.tsx': 1, 'browse/AllChatsPage.tsx': 1, 'ship/CommitSheet.tsx': 1,
 };
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');

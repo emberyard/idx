@@ -4,8 +4,7 @@ import * as pkg from '../src/index.js';
 describe('package exports', () => {
   it('exposes the driver, errors and session helpers', () => {
     expect(Object.keys(pkg).sort()).toEqual([
-      'ClaudeDriver', 'DriverStartError', 'DriverStateError', 'TRANSCRIPT_MARK_IDS', 'UnknownPermissionError', 'UnsupportedImageError', 'appendedRows', 'claudeTitleCall', 'cliHasAccountSwitch', 'compactSummaryText',
-      'latestCompactSummary',
+      'ClaudeDriver', 'DriverStartError', 'DriverStateError', 'TRANSCRIPT_MARK_IDS', 'UnknownPermissionError', 'UnsupportedImageError', 'appendedRows', 'cancelTranscriptReads', 'claudeTitleCall', 'cliHasAccountSwitch', 'compactSummaryText', 'latestCompactSummary',
       'listClaudeSessions', 'loadClaudeHistory', 'probeClaudeAccount', 'probeClaudeModels', 'probeClaudeUsage', 'realSessionFns', 'scopedSessionFns', 'seenPrompt', 'toModelOption', 'transcriptMark', 'transcriptPrompts',
     ]);
   });

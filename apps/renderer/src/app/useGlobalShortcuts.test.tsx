@@ -283,7 +283,7 @@ describe('IDX-1183: F6 walks the areas, keys move focus into a view, pin has a k
   it('UX-62: ⌃⌘A opens the Archive', async () => {
     const { user, store } = renderWithIdx(<Probe />, { state: state('idle') });
     await user.keyboard('{Control>}{Meta>}a{/Meta}{/Control}');
-    expect(store.getState().view).toBe('archive'); // the Archive page (Projects ▸ Archived)
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsStartFilter: 'archived' }); // ticket 1946: archived chats live in All chats
   });
 });
 

@@ -1,4 +1,5 @@
 import { NIGHTLY_CHANNEL, UPDATE_CENTRE, UPDATE_PILL, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
+import { moveFocus } from '../ui/focusPolicy';
 import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -112,7 +113,7 @@ function useCommandCount(paused: boolean): number | null {
 function AskingCard() {
   const cancel = useRef<HTMLButtonElement>(null);
   const { stage } = useRestartSheet();
-  useEffect(() => { cancel.current?.focus({ preventScroll: true }); }, [stage]);
+  useEffect(() => { moveFocus(cancel.current); }, [stage]);
   // The card went away under the question (the update changed, the sidebar was hidden): the question goes with it.
   const here = useRef(false);
   useEffect(() => { here.current = true; return () => { here.current = false; queueMicrotask(() => { if (!here.current && sheetState().inCard && sheetState().stage !== 'installing') closeSheet(); }); }; }, []);

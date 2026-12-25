@@ -1,7 +1,7 @@
 import { Children, type ReactNode, useEffect } from 'react';
 import { cn } from '../lib/cn';
 import { useClient } from '../store/context';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { ROW_UNDER } from './geometry';
 import { FoldChevron } from '../ui/Fold';
 import { setWorkerLinks } from './nest';
@@ -33,10 +33,10 @@ export function NestEngine() {
  */
 export function NestFoldLine({ open, text, label, onToggle, parentId }: { open: boolean; /** What the line says ("4 workers"). */ text: string; /** What a click does ("Hide 4 workers"). */ label: string; onToggle: () => void; parentId: string }) {
   return (
-    <Button look="text" variant="quiet" size="sm" title={label} aria-label={label} aria-expanded={open} data-nest-toggle={parentId} onClick={onToggle}
-      className={cn(ROW_UNDER, 'h-control justify-start gap-1 px-2 text-xs font-normal text-sidebar-subtle-foreground hover:text-sidebar-foreground')}>
+    <Tooltip label={label}><Button look="text" variant="quiet" size="sm" aria-label={label} aria-expanded={open} data-nest-toggle={parentId} onClick={onToggle}
+      className={cn(ROW_UNDER, 'min-h-control justify-start gap-1 type-meta font-normal text-sidebar-subtle-foreground hover:text-sidebar-foreground')}>
       <span data-nest-count>{text}</span><FoldChevron open={open} size="sm" />
-    </Button>
+    </Button></Tooltip>
   );
 }
 

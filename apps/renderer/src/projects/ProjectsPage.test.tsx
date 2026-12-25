@@ -124,23 +124,18 @@ describe('Projects page (ticket 1165)', () => {
     expect(screen.queryByTestId('projects-no-project-row')).toBeNull(); // a search is over projects
   });
 
-  it('the No project row opens the chats with no project, and Back returns to the table', async () => {
-    const { user } = renderWithIdx(<ProjectsPage />, { state });
+  // ticket 1899: chats have one list, the All chats page; these two doors open it on their chats.
+  it('the No project row opens All chats on the chats with no project', async () => {
+    const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     await user.click(screen.getByTestId('projects-no-project-row'));
-    const drill = await screen.findByTestId('projects-chats-drill');
-    expect(drill).toHaveAttribute('data-drill', 'none');
-    expect(await within(drill).findAllByRole('option')).toHaveLength(6);
-    await user.click(screen.getByTestId('projects-chats-back'));
-    expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true });
   });
 
-  it('⋯ All chats… drills into that project and Back returns', async () => {
-    const { user } = renderWithIdx(<ProjectsPage />, { state });
+  it('⋯ All chats… opens All chats on that project', async () => {
+    const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     await user.click(within(rowsOf()[1]!).getByRole('button', { name: 'Project actions: website' }));
     await user.click(await screen.findByRole('menuitem', { name: /^All chats/ }));
-    expect(await screen.findByTestId('projects-chats-drill')).toHaveAttribute('data-drill', 'p2');
-    await user.click(screen.getByTestId('projects-chats-back'));
-    expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p2', chatsNoProject: false });
   });
 
   it('ticket 1946: the "Archive" link leaves a project page, so the fold it opens can be seen', async () => {
@@ -188,12 +183,12 @@ describe('Projects page (ticket 1165)', () => {
     expect(await within(dialog).findByText('No other project folders found.')).toBeInTheDocument();
   });
 
-  it('first install: the polish pass empty state with Add folder and New sandbox, and no table', async () => {
+  it('first install: the polish pass empty state with Add folder and New scratch folder, and no table', async () => {
     renderWithIdx(<ProjectsPage />, { state: { ...ready, projects: {}, sessions: {} } });
     expect(screen.getByText('Add your first project')).toBeInTheDocument();
     const actions = screen.getByTestId('projects-empty-actions');
     expect(within(actions).getByRole('button', { name: /Add folder/ })).toBeInTheDocument();
-    expect(within(actions).getByRole('button', { name: /New sandbox/ })).toBeInTheDocument();
+    expect(within(actions).getByRole('button', { name: /New scratch folder/ })).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Projects' })).toBeNull();
   });
 });

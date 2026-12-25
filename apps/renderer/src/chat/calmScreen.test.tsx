@@ -28,6 +28,8 @@ const finished = (opts: { rerun?: boolean } = {}): Message[] => [
 ];
 const turns = (msgs: Message[], working = false): CalmItem[] => calmTurns(groupAgents(buildTimeline(msgs, working)), { working });
 const foldOf = (rows: CalmItem[]): TurnFoldItem => rows.find((r): r is TurnFoldItem => r.kind === 'turn-fold')!;
+/** ticket 1918: the failed checks the reply's result block names (the work line does not count them a second time). */
+const namedFailures = (rows: CalmItem[]): number => rows.flatMap((r) => (r.kind === 'text' ? r.answer?.checks?.checks ?? [] : [])).filter((c) => !c.ok).length;
 
 describe('calmTurns', () => {
   it('a finished turn is its line, then the answer', () => {
@@ -36,8 +38,9 @@ describe('calmTurns', () => {
     const f = foldOf(rows);
     expect(f.ms).toBe(134_000);
     expect(f.steps).toBe(2);
-    expect(f.failed).toBe(1);
-    expect(f.inView).toHaveLength(1);
+    expect(f.failed).toBe(0); // the failed test run is the result block's to say
+    expect(namedFailures(rows)).toBe(1);
+    expect(f.inView).toHaveLength(0); // nor listed a second time under the closed line
     expect(calmRows(f).some((r) => r.kind === 'text' && r.text === 'Looking first.')).toBe(true);
   });
   it('a failed step that a later run fixed is not shown as failed', () => {
@@ -79,8 +82,17 @@ describe('calmTurns', () => {
     expect(two(first, second).failed).toBe(1);
   });
   it('a later run that fails too, or one only started in the background, fixes nothing', () => {
-    expect(two('pnpm vitest run src/orders', 'pnpm vitest run', { isError: true }).failed).toBe(2);
-    expect(two('pnpm vitest run src/orders', 'pnpm vitest run', { background: true }).failed).toBe(1);
+    // ticket 1918: a failed check is said once, by the reply's result block, so it is read there
+    const red = (isError: boolean) => namedFailures(turns([
+      m('u1', 'user', [textPart('fix it')], 1000),
+      m('a1', 'assistant', [use('t1', 'pnpm vitest run src/orders')], 2000),
+      m('r1', 'tool', [result('t1', '1 failed', true)], 3000),
+      m('a2', 'assistant', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm vitest run' } }], 4000),
+      m('r2', 'tool', [result('t2', 'ok', isError)], 5000),
+      m('a3', 'assistant', [textPart('Done.')], 6000),
+    ]));
+    expect(red(true)).toBeGreaterThan(0);
+    expect(two('pnpm vitest run src/orders', 'pnpm vitest run', { background: true }).failed).toBe(1); // unfinished: the line still counts the failure
   });
   it('a running turn keeps its words in the flow, and a message sent into it does not close it', () => {
     const live = finished().slice(0, 5);
@@ -117,12 +129,13 @@ const state = (messages: Message[], extra: Record<string, unknown> = {}) => ({
 });
 
 describe('the thread', () => {
-  it('one named button; it opens to every row; the failed step is in view while closed', async () => {
+  it('one named button; it opens to every row; the failed check is said by the result block while closed', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished()) });
-    const line = screen.getByRole('button', { name: /Worked ?2m 14s · 2 steps ?· 1 failed/ });
+    const line = screen.getByRole('button', { name: /Worked ?2m 14s · 2 steps/ });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Looking first.')).toBeNull();
-    expect(document.querySelector('[data-turn-in-view]')).not.toBeNull();
+    expect(line).not.toHaveTextContent('failed');
+    expect(screen.getByTestId('result-block').querySelector('[data-check].text-danger-text')).not.toBeNull();
     expect(screen.getByText('The total is right now.')).toBeInTheDocument();
     await user.click(line);
     expect(screen.getByText('Looking first.')).toBeInTheDocument();

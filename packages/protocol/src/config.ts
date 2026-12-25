@@ -1106,7 +1106,21 @@ export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): 
 }
 
 /** Rahul (13 Oct): a chat whose transcript Claude Code is not writing says so; it never fails silently. */
+/**
+ * Ticket 1983: reading a long Claude conversation back. Up to `inlineMaxBytes` the SDK reads it on the spot. Above that only the end is read
+ * when the file simply carried on (at most `tailMaxBytes`), else a worker thread reads it, holding long texts out of memory meanwhile.
+ */
+export const TRANSCRIPT_READ = {
+  inlineMaxBytes: 4 * 1024 * 1024,
+  tailMaxBytes: 4 * 1024 * 1024,
+  slowMs: 2_000,
+  tmpPrefix: 'idx-transcript-',
+  workerYoungMb: 32,
+  worker: { longString: 1024, head: 512, tail: 128, chunkBytes: 1 << 20, batchBytes: 2 << 20, batchRows: 500, compactionScanBytes: 16 * 1024 * 1024 },
+} as const;
+
 export const TRANSCRIPT_CHECK = {
+  readingTitle: 'Reading this long conversation. Your other chats keep working.',
   notSavedTitle: "Claude Code isn't saving this chat",
   notSavedDetail: 'The last reply was not saved, so this chat cannot be continued later. '
     + 'Restart the app; if it keeps happening, check that CLAUDE_CODE_FORCE_SESSION_PERSISTENCE is not overridden in your profile env.',
@@ -9339,7 +9353,7 @@ export const OPENCODE_CLI = {
     /** A failure of no known kind, in the provider's own words (never a program's: those stay in the log). */
     other: (words: string): string => `OpenCode could not finish. It says: ${words}`,
     /** The words read like a program: they stay behind Details, on the second line. */
-    unknown: 'OpenCode could not finish this turn.',
+    unknown: 'OpenCode could not finish this reply.',
   },
   /** The live line names a command that has no description by its first line, cut here. */
   shortCommandMax: 60,
@@ -13168,7 +13182,7 @@ export const CLI_CHIP = {
   fixedNoAccounts: 'Add another account of this agent in Settings to be able to move it.',
   /** ⌥⌘T Start card: a CLI that cannot start as a terminal chat today is listed with this tag and reason, never turned into a chat silently. */
   chatViewOnlyTag: 'Chat view only',
-  chatViewOnly: (cli: string): string => (cli === 'Gemini' ? GEMINI_TERMINAL_START.reason : `${cli} has no terminal chat here yet. Use \u201cWrite in the chat instead\u201d to chat with it.`),
+  chatViewOnly: (cli: string): string => (cli === 'Gemini' ? GEMINI_TERMINAL_START.reason : `${cli} has no terminal chat here yet. Write to it in the chat view.`),
 } as const;
 
 /**

@@ -113,15 +113,15 @@ describe('IDX-1259 chat width: Standard, Wide, Full and Auto', () => {
 });
 
 
-describe('Auto column: clamp(820, 62% of the chat region, 1200), never past the region less 24 px each side', () => {
+describe('Auto column: one text line (ticket 1899), never past the region less 24 px each side; blocks up to clamp(820, 62%, 1200)', () => {
   const SIDEBAR = 268;
   const DETAILS = 420;
   const cases: Array<[number, number, number, number]> = [
     // window, region without Details, column without Details, column with Details open
-    [1440, 1440 - SIDEBAR, 820, 704],
-    [1920, 1920 - SIDEBAR, 1024, 820],
-    [2226, 2226 - SIDEBAR, 1200, 954],
-    [2560, 2560 - SIDEBAR, 1200, 1161],
+    [1440, 1440 - SIDEBAR, 760, 704],
+    [1920, 1920 - SIDEBAR, 760, 760],
+    [2226, 2226 - SIDEBAR, 760, 760],
+    [2560, 2560 - SIDEBAR, 760, 760],
   ];
   for (const [win, region, bare, withDetails] of cases) {
     it(`a ${win} px window: ${bare} px alone, ${withDetails} px with Details open`, () => {
@@ -137,11 +137,13 @@ describe('Auto column: clamp(820, 62% of the chat region, 1200), never past the 
   });
   it('the CSS carries the same clamp, so the column follows the region and never moves while a reply streams', () => {
     const v = chatWidthVars('auto');
-    expect(v['--chat-measure']).toContain('clamp(820px, 62cqw, 1200px)');
+    expect(v['--chat-block']).toContain('clamp(820px, 62cqw, 1200px)');
+    expect(v['--chat-block']).toContain('100cqw - 48px');
     expect(v['--chat-measure']).toContain('100cqw - 48px');
     // IDX-1485: the prose line obeys the config cap (live:display measured 105-148 characters with 110ch).
-    const em = Number.parseFloat(v['--chat-prose']!);
-    expect(v['--chat-prose']).toMatch(/em$/);
+    // The prose line is the column itself: a fixed number of em of the answer text.
+    expect(v['--chat-prose']).toBe(v['--chat-measure']);
+    const em = Number(/min\((\d+) \* var\(--idx-text-read\)/.exec(v['--chat-measure']!)?.[1]);
     expect(em * CHAT_WIDTH.charsPerEm).toBeLessThanOrEqual(CHAT_WIDTH.autoMaxLineChars);
   });
 });

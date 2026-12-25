@@ -11,6 +11,7 @@ import { TERMINAL_FIND_EVENT } from './find-event.js'
 import { classifyStartFailure, START_FAILURE } from '@idx/protocol/config-start-failure'
 import { stripAnsi } from './copy-text.js'
 import { StartFailureView } from '../startfailure/StartFailureView.js'
+import { Button } from '../ui'
 
 /**
  * ticket 69: a restored tab never re-runs its old command by itself. A chat handoff (or a `claude` tab whose conversation
@@ -237,13 +238,9 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
       {state.kind === 'ready' && ended && visible ? (
         <div role="group" aria-label={START_FAILURE.copy.terminalEnded} data-testid="terminal-ended" className="absolute right-2 top-2 flex items-center gap-2 rounded-md border border-border bg-background pl-2 text-xs text-muted-foreground">
           <span>{START_FAILURE.copy.terminalEnded}</span>
-          <button
-            type="button"
-            className="h-control rounded-md px-2 text-foreground state-fill focus-ring"
-            onClick={() => { registry.invalidate?.(terminalId); setAttempt((a) => a + 1) }}
-          >
+          <Button variant="ghost" onClick={() => { registry.invalidate?.(terminalId); setAttempt((a) => a + 1) }}>
             {START_FAILURE.copy.restart}
-          </button>
+          </Button>
         </div>
       ) : null}
       {state.kind === 'loading' && (

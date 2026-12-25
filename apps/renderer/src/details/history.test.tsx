@@ -103,12 +103,12 @@ describe('ticket 268: Follow agent', () => {
     expect(screen.queryByTestId('follow-status')).toBeNull();
     act(() => detailsMemory.setFollow('s1', true));
     expect(detailsMemory.get('s1')).toMatchObject({ follow: true, active: B });
-    expect(screen.getByTestId('follow-status')).toHaveTextContent('Following the running sub-agent');
+    expect(screen.getByTestId('follow-status')).toHaveTextContent('Following the running helper');
     expect(screen.getByTestId('agent-title')).toBeInTheDocument();
     // B finishes: the panel keeps showing it; "idle" says so
     setMessages(store, turn([task('toolu_B', 'completed')]));
     expect(detailsMemory.get('s1').active).toEqual(B);
-    expect(screen.getByTestId('follow-status')).toHaveTextContent('no sub-agent is running now');
+    expect(screen.getByTestId('follow-status')).toHaveTextContent('no helper is running now');
   });
   it('switching the content never moves focus: a text field being typed in keeps it', () => {
     const { store } = renderWithIdx(<><textarea aria-label="Message" /><DetailsView projectId="p1" /></>, { state: state(turn()) });
@@ -173,7 +173,7 @@ describe('IDX-528: header clarity', () => {
     expect(screen.queryByRole('button', { name: DETAILS.copy.forward })).toBeNull();
     expect(screen.getAllByRole('tab')).toHaveLength(2);
   });
-  it('the empty hint names files, outputs, changes and plans, not only sub-agents', () => {
-    for (const w of ['file', 'output', 'change', 'plan', 'sub-agent']) expect(DETAILS.copy.emptyHint).toContain(w);
+  it('the empty hint names files, outputs, changes and plans, not only helpers', () => {
+    for (const w of ['file', 'output', 'change', 'plan', 'helper']) expect(DETAILS.copy.emptyHint).toContain(w);
   });
 });

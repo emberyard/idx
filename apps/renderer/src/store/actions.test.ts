@@ -207,7 +207,7 @@ describe('actions', () => {
     const { host, store, actions } = setup('working');
     await actions.send({ text: 'next', attachments: [], mode: 'queue' });
     expect(host.calls).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'next', clientId: expect.any(String), attachments: [] } }]);
-    expect(store.getState().queued.s1 ?? []).toEqual([]);
+    expect(store.getState()).not.toHaveProperty('queued'); // the window keeps no queue of its own any more
   });
   it('redirect is one send, so the text is never lost between two requests', async () => {
     const { host, actions } = setup('working');
@@ -331,7 +331,7 @@ describe('actions', () => {
     await actions.newChat();
     expect(store.getState().view).toBe('chat');
     actions.openBrowser({ kind: 'chats', projectId: null });
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' });
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true }); // ticket 1899: one list of chats, All chats
     actions.openBrowser({ kind: 'projects' });
     expect(store.getState()).toMatchObject({ view: 'projects' });
     actions.openBrowser({ kind: 'chats', projectId: 'p1' });

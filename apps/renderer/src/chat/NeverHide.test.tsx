@@ -36,7 +36,7 @@ describe('never-hide rules (ticket 248)', () => {
   it('a fold you closed stays closed while new steps and a failure stream in; one you opened stays open', async () => {
     const first = [user, asst([use('t1', 'Bash', { command: 'ls' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'a')];
     const { user: u, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(first, 'working') });
-    const row = () => screen.getByRole('button', { name: /\d+ steps?/ });
+    const row = () => document.querySelector<HTMLElement>('[data-turn-fold]')!; // ticket 1877: the turn's one line
     expect(row()).toHaveAttribute('aria-expanded', 'false'); // a running turn starts folded: its one sign is the running line
     await u.click(row()); // open by hand
     expect(row()).toHaveAttribute('aria-expanded', 'true');
@@ -46,18 +46,22 @@ describe('never-hide rules (ticket 248)', () => {
     expect(row()).toHaveAttribute('aria-expanded', 'false'); // the failure does not open the block
     expect(row()).toHaveTextContent('1 failed'); // it says so on the closed row, in place
     await u.click(row());
+    const run = document.querySelector<HTMLElement>('[data-work-head] button[aria-expanded="false"]');
+    if (run) await u.click(run); // ticket 1895: a run still going keeps its own fold
     const stepBtn = [...document.querySelectorAll('[data-tool-step] button[aria-expanded]')].find((b) => /pnpm test/.test(b.textContent ?? ''));
     expect(stepBtn).toHaveAttribute('aria-expanded', 'true'); // the failed step opens with the block
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [use('t3', 'Bash', { command: 'pwd' })], ts: 9 })] } })));
     expect(row()).toHaveAttribute('aria-expanded', 'true');
   });
-  it('a failure that a later identical step fixed reads "retried" and muted, not red', () => {
+  it('a failure that a later identical step fixed is not counted or shown in red on the turn', () => {
     const msgs = [user, asst([use('t1', 'Bash', { command: 'pnpm test' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'Exit code 1\nx', true), res('t2', 'ok'),
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 2 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
-    const row = screen.getByText(/1 retried/).closest('[data-work-row]') ?? document.body;
-    expect(row).toHaveTextContent('1 retried');
-    expect(row.querySelector('[data-failed-count="fixed"]')).not.toHaveClass('text-error-foreground');
+    const line = document.querySelector<HTMLElement>('[data-turn-fold]')!;
+    expect(line).toHaveTextContent('2 steps');
+    expect(line).not.toHaveTextContent('failed');
+    expect(line.querySelector('[data-failed-count]')).toBeNull();
+    expect(document.querySelector('[data-turn-in-view]')).toBeNull();
   });
   it('a failed subagent shows its error on its row in the agents block', () => {
     const msgs = [user, asst([use('t1', 'Agent', { subagent_type: 'Explore', description: 'Look around', prompt: 'x' })]), res('t1', 'Agent crashed: out of context', true),

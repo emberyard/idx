@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import { PALETTE_VIEW } from '@idx/protocol/config-settings-search';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RECALL } from '#config';
 import type { RecallHit, RecallRead } from '../host/rpc';
@@ -38,7 +39,7 @@ describe('⌘K Past chats', () => {
     const client = createFakeHost({ 'recall.search': () => [hit()] });
     const { user } = renderWithIdx(<CommandPalette />, { state, client });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'character swap');
-    const group = await screen.findByRole('group', { name: RECALL.copy.paletteGroup });
+    const group = await screen.findByRole('group', { name: PALETTE_VIEW.copy.kinds.elsewhere });
     const row = within(group).getByRole('option', { name: /character swap GPU job/ });
     expect(row.querySelector('mark')?.textContent).toBe('status');
     for (const t of ['Grok', 'GPU job status', 'video-rating', shortDate(NOW - 86_400_000), RECALL.copy.repeats(2)]) expect(row).toHaveTextContent(t);

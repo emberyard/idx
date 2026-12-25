@@ -121,7 +121,7 @@ export type SignInCheck = 'checking' | 'signed-in' | 'signed-out' | 'unknown';
  */
 export function useSignInCheck(profileId: string | undefined, active: boolean, message: string): SignInCheck | null {
   const client = useClient();
-  // IDX-1958: a sign-in terminal that ends bumps this, so the card looks again by itself.
+  // ticket 1958: a sign-in terminal that ends bumps this, so the card looks again by itself.
   const signedAgain = useIdx((st) => st.claudeCheckNonce);
   const [state, setState] = useState<SignInCheck | null>(active ? 'checking' : null);
   useEffect(() => {
@@ -186,7 +186,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const kind: 'refusal' | 'othersignin' | 'gone' | 'signin' | 'plain' = refused ? 'refusal' : otherSignIn ? 'othersignin' : goneText ? 'gone' : signInText ? 'signin' : 'plain';
   const signIn = useSignInCheck(profileId, kind === 'signin', message);
   const [asked, setAsked] = useState(false);
-  // IDX-1958: the card signs in itself; Settings only when the chat's account is gone.
+  // ticket 1958: the card signs in itself; Settings only when the chat's account is gone.
   const signInHere = () => {
     if (!profileId) { actions.openSettings('profiles'); return; }
     setAsked(true);

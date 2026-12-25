@@ -49,7 +49,7 @@ describe('live navigation (scripts/live/nav-dom.mjs) on the real App', () => {
     expect(ev(() => openPane('files'))).toEqual({ ok: true });
     await waitFor(() => expect(where().panes).toEqual(['files']));
     expect(ev(() => openPane('diff'))).toEqual({ ok: true });
-    await waitFor(() => expect(where().panes).toEqual(['diff']));
+    await waitFor(() => expect(where().panes).toEqual(['files'])); // ticket 1930: Changes is a view inside Files
     expect(ev(() => closePanes()).closed).toBe(1);
     await waitFor(() => expect(where().panes).toEqual([]));
 

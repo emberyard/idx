@@ -83,6 +83,8 @@ describe('IDX-277 Folders IDX no longer uses', () => {
 
   it('is closed and quiet; opens to a list; Also delete files stays disabled until the name is typed and the adopted tick is set', async () => {
     const { user, client } = setup({ 'account.retiredFolders': (() => [left]) as never, 'account.deleteFolder': (() => ({ ok: true })) as never });
+    // ticket 1928: retired folders sit behind the page's More settings row.
+    await user.click(await screen.findByRole('button', { name: 'More settings' }));
     const fold = await screen.findByRole('button', { name: new RegExp(C.retiredHeading) });
     expect(screen.queryByTestId('retired-folder')).toBeNull();
     await user.click(fold);

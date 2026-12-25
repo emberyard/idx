@@ -50,7 +50,7 @@ describe('IDX-1191 batch C: settings surface', () => {
     expect(row.className).toMatch(/\bmin-h-13\b/);
     expect(row.className).toMatch(/\bpx-4\b/);
     const headed = document.querySelector('[data-settings-section="Chat"] h2') as HTMLElement;
-    expect(headed.className).toMatch(/\bgroup-label\b/);
+    expect(headed.className).toMatch(/\bcard-title\b/); // ticket 1899: a group's heading is a card title
     const help = row.querySelector('[data-setting-help]') as HTMLElement;
     expect(help).not.toHaveAttribute('data-help-rest');
     expect(help.textContent).not.toBe('');

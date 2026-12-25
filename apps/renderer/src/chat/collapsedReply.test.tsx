@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { useRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
@@ -14,7 +15,7 @@ vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async
 // ticket 1724: a finished sub-agent's report is one line in the thread; the full text is read in Details or opened in place with the chevron.
 const report = '## Independence and coupling\n\nThe modules are independent. The zebra finding is in the second table.\n\n| a | b |\n| - | - |\n| 1 | 2 |';
 const part = (o: Partial<NoticePart> = {}): NoticePart => ({ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: report, tone: 'info', ...o });
-const state = { messages: { s1: [{ id: 't', sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: 'bt1', toolUseId: 'x', taskType: 'local_agent', description: 'Research: independence and coupling', status: 'completed', background: true, startedAt: 0 }] }] } } as never;
+const state = { activeProjectId: 'p1', messages: { s1: [{ id: 't', sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: 'bt1', toolUseId: 'x', taskType: 'local_agent', description: 'Research: independence and coupling', status: 'completed', background: true, startedAt: 0 }] }] } } as never;
 
 beforeEach(() => { resetDetailsMemoryForTests(); foldMemory.clear('s1'); usePrefs.getState().update({ openBackgroundReplies: false }); });
 
@@ -34,7 +35,8 @@ describe('ticket 1724: finished sub-agent results are collapsed', () => {
     const row = container.querySelector('[data-reply-open]') as HTMLElement;
     await user.pointer({ target: row, keys: '[MouseLeft]' });
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'reply', id: 'm1-notice' });
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Opened is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('opened');
     expect(store.getState().composerFocus).toBe(focusBefore);
     expect(container.querySelector('[data-background-reply]')).toBeNull();
   });

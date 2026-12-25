@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_NAV, WORKING_RULES } from '#config';
 import { resolveRules } from '@idx/protocol/working-rules';
@@ -27,7 +27,12 @@ function host(initial: Partial<HostSettings> = {}) {
 }
 const sets = (client: ReturnType<typeof host>['client']) => client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params);
 const opener = (title: string) => ({ name: `${title}: more` });
-const card = async (title: string) => (await screen.findByText(title)).closest('[data-rule-id]') as HTMLElement;
+// ticket 1928: the rules sit behind the "Each rule" row: open it once, then read the rule's card.
+const card = async (title: string) => {
+  const list = await waitFor(() => { const b = document.querySelector<HTMLElement>('[data-list-toggle="working-rules"]'); expect(b).not.toBeNull(); return b!; });
+  if (list.getAttribute('aria-expanded') !== 'true') fireEvent.click(list);
+  return (await screen.findByText(title)).closest('[data-rule-id]') as HTMLElement;
+};
 
 describe('Settings ▸ Working rules (IDX-547)', () => {
   it('toggling a rule writes the whole workingRules record', async () => {

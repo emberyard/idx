@@ -8,7 +8,7 @@ import { makeMessage, makeProject, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { DetailsView } from './DetailsView';
-import { AgentsPane } from '../agentruns/AgentsPane';
+import { WorkTab } from '../info/WorkTab';
 import { detailsMemory } from './detailsMemory';
 
 /** Messages shaped exactly as the Gemini adapter emits them over ACP (acp-map.ts presentTool / toolOutput / planAsTodos). */
@@ -44,7 +44,7 @@ beforeEach(() => { usePrefs.getState().update({ detailLevel: 'everything', openP
 
 describe('ticket 269: a Gemini chat uses the same chips and Details as a Claude chat, with only what ACP sends', () => {
   it('the sub-agent is a row of the agents block with its name; its opened run shows no steps (none are sent) and says so', async () => {
-    const { user } = renderWithIdx(<><Transcript sessionId="s1" /><AgentsPane projectId="p1" /></>, { state: { ...state(), rightPanel: { open: false, tab: 'files' as const } } });
+    const { user } = renderWithIdx(<><Transcript sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { state: { ...state(), rightPanel: { open: false, tab: 'files' as const } } });
     const row = document.querySelector('[data-run-row="invoke_agent__invoke_agent_1_0"]') as HTMLElement;
     expect(row).toHaveAttribute('data-run-state', 'done');
     await user.click(row);

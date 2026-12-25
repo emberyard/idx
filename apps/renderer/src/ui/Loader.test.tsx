@@ -47,9 +47,10 @@ describe('Loader (ticket 651: one calm loader that reads as alive)', () => {
     expect(container.querySelector('[data-glyph=working] [data-loader-mark=moving]')).not.toBeNull();
     expect(container.querySelector('[data-glyph=running] [data-loader-mark=still]')).not.toBeNull();
   });
-  it('no repeating indicator is stepped (a jump-then-hold reads as stuck)', () => {
-    expect(css).not.toMatch(/steps\(/);
-    expect(css).toMatch(/--animate-loader: idx-spin var\(--idx-motion-loader-period\) linear infinite/);
+  it('only the two loader marks are stepped (ticket 1905: a smooth ring cost a tenth of a core); skeleton, status and breathing stay smooth', () => {
+    expect(css).toMatch(/--animate-loader: idx-spin var\(--idx-motion-loader-period\) steps\(12\) infinite/);
+    expect(css).toMatch(/--animate-loader-list: idx-breathe var\(--idx-motion-loader-list\) steps\(6\) infinite/);
+    for (const name of ['skeleton', 'pulse-status', 'loader-breathe']) expect(css).toMatch(new RegExp(`--animate-${name}: [^;]*var\\(--ease-standard\\) infinite`));
   });
   it('reduced motion: a loader breathes forever instead of freezing into an arc (a quiet one stays still)', () => {
     expect(reducedBlock).toMatch(/\[data-loader-mark\]:not\(\[data-loader-mark="quiet"\]\)\s*\{[^}]*animation-name: idx-breathe !important[^}]*animation-iteration-count: infinite !important/);

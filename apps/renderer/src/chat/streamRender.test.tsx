@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { applySessionEvent } from '../store/reduce';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
 
 const { workRenders, sentRenders } = vi.hoisted(() => ({
   workRenders: [] as string[],
@@ -47,6 +48,7 @@ describe('stream render hold', () => {
       makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', ts: 4, parts: [use('t2', 'Bash', { command: 'ls' }), result('t2', 'ok'), use('t3', 'Bash', { command: 'pwd' }), result('t3', 'ok'), textPart('Hel')] }),
       makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('later please')], ts: 5, queued: true }),
     ];
+    usePrefs.getState().update({ detailLevel: 'everything' }); // ticket 1877: a closed turn draws no rows, so the turns are open here
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, {
       state: {
         activeProjectId: 'p1', sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
