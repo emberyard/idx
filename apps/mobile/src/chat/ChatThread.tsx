@@ -285,7 +285,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   }, [newest, goToEnd]);
 
   // ---- A search hit (ticket 1920): older pages are read until the message is there, then the thread stands at it and marks it ------
-  const [target, setTarget] = useState(at);
+  const [target, setTarget] = useState<{ id: string; ts: number; /** Picked among the rows the phone holds. */ held?: true } | undefined>(at);
   const seeking = useRef(at !== undefined);
   const found = useRef(-1);
   /** The oldest row when a page was last asked for: one that failed is not asked again in a loop. */
@@ -299,12 +299,14 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     jumped.current = jump.n;
     seeking.current = true;
     askedFrom.current = undefined;
-    setTarget({ id: jump.id, ts: jump.ts });
+    setTarget({ id: jump.id, ts: jump.ts, held: true });
   }, [jump]);
   useEffect(() => {
     const at = target;
-    if (!at || !seeking.current || !whole || rows.length === 0 || load.state === 'cached' || load.state === 'loading') return undefined;
+    if (!at || !seeking.current || !whole || rows.length === 0) return undefined;
     const i = messages.findIndex((m) => m.id === at.id);
+    // A search hit waits for the Mac's rows. A pick from Find, or a hit the saved copy holds with the Mac away, is here already.
+    if (!at.held && (load.state === 'loading' || (load.state === 'cached' && (online || i < 0)))) return undefined;
     if (i < 0 && load.hasEarlier && (messages[0]?.ts ?? 0) >= at.ts) {
       if (online && !load.loadingEarlier && askedFrom.current !== messages[0]?.id) { askedFrom.current = messages[0]?.id; void load.loadEarlier().catch(() => undefined); }
       return undefined;
@@ -404,7 +406,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   }, [follow, land, keepPlace, askFirst]);
   const held = useMemo(() => ({
     onTouchStart: () => { joined.current = null; },
-    onScrollBeginDrag: () => { dragged.current = true; fitted.current = false; handling.current = true; },
+    // His own scroll also ends a walk to a message still waiting for the Mac: it must not move him later.
+    onScrollBeginDrag: () => { seeking.current = false; dragged.current = true; fitted.current = false; handling.current = true; },
     onScrollEndDrag: () => { handling.current = false; },
     onMomentumScrollBegin: () => { handling.current = true; },
     onMomentumScrollEnd: () => { handling.current = false; },
