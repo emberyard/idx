@@ -21,12 +21,12 @@ import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
 import { useProbe } from '../probe';
 import { useReview } from '../review';
-import { FoldLine, HeadButton, ListHead, RootTitle } from '../RootHead';
+import { FoldLine, HeadButton, ListHead, RootTitle, rowAge } from '../RootHead';
 import { PendingAllowToast, UndoToast } from '../safeAllow';
 import { back as goBack, go, useApp } from '../store';
 import { Swipe } from '../Swipe';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
-import { Screen, ago, useKeyboardHeight } from '../ui';
+import { Screen, useKeyboardHeight } from '../ui';
 import { undoHidden, useAside } from '../workList';
 import { useMarks, type Mark } from './chatMarks';
 import { MessageHits } from './MessageHits';
@@ -177,8 +177,8 @@ function useChatRow({ ctx, away }: ReturnType<typeof useRowActions>, shown: read
     const m = mark(x);
     const since = m.detailTone === 'needs' ? attention.find((a) => a.sessionId === x.id)?.since : undefined;
     const twin = shown.some((y) => y.id !== x.id && y.title === x.title);
-    const fact = since !== undefined ? PHONE_WORK.copy.waitingFor(ago(since)) : twin ? x.preview : undefined;
-    return <ProjectChatRow key={x.id} x={x} fact={fact} detail={m.detail} detailTone={m.detailTone} age={ago(lastActive(x))} away={away.has(x.id)} ctx={ctx} />;
+    const fact = since !== undefined ? PHONE_WORK.copy.waitingFor(rowAge(since)) : twin ? x.preview : undefined;
+    return <ProjectChatRow key={x.id} x={x} fact={fact} detail={m.detail} detailTone={m.detailTone} age={rowAge(lastActive(x))} away={away.has(x.id)} ctx={ctx} />;
   };
 }
 
@@ -188,7 +188,7 @@ function useLineRows({ ctx, away }: ReturnType<typeof useRowActions>): (x: Sessi
   const mark = useMarks();
   return (x, grouped = false) => {
     const m = mark(x);
-    return <ChatLine key={x.id} x={x} grouped={grouped} detail={m.detail} detailTone={m.detailTone} age={ago(lastActive(x))} away={away.has(x.id)} ctx={ctx} place={nameOf(projects.find((p) => p.id === x.projectId)) ?? GLOSSARY.noProject} />;
+    return <ChatLine key={x.id} x={x} grouped={grouped} detail={m.detail} detailTone={m.detailTone} age={rowAge(lastActive(x))} away={away.has(x.id)} ctx={ctx} place={nameOf(projects.find((p) => p.id === x.projectId)) ?? GLOSSARY.noProject} />;
   };
 }
 
@@ -338,7 +338,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const shownRecent = small && !allRecent ? kept : recent;
 
   const project = (r: ProjectRow) => (
-    <ProjectLine key={r.project.id} id={r.project.id} name={r.project.name} pinned={!!r.project.pinned} path={cards[r.project.id]?.branch ?? undefined} fact={facts(r.project.id)} age={ago(r.lastAt)} />
+    <ProjectLine key={r.project.id} id={r.project.id} name={r.project.name} pinned={!!r.project.pinned} path={cards[r.project.id]?.branch ?? undefined} fact={facts(r.project.id)} age={rowAge(r.lastAt)} />
   );
 
   const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && pinned.length === 0 && later.length === 0 && !loose && !query;
@@ -377,7 +377,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
                     <View>
                       <ListHead title={V.projects} />
                       {rows.map(project)}
-                      {loose ? <ProjectLine testID="quick-chats" id={loose.id} name={GLOSSARY.noProject} pinned={false} path={undefined} fact={P.noProjectSub} age={ago(loose.at)} /> : null}
+                      {loose ? <ProjectLine testID="quick-chats" id={loose.id} name={GLOSSARY.noProject} pinned={false} path={undefined} fact={P.noProjectSub} age={rowAge(loose.at)} /> : null}
                     </View>
                   ) : <EmptyState icon="folder" variant="compact" title={P.empty} testID="projects-empty" />}
                   <LaterFold items={later.filter((r) => !above.has(r.session.id))} onShow={bringBack} conn={conn} online={online} profiles={profiles} projectName={nameOf} />
@@ -466,7 +466,7 @@ const st = StyleSheet.create({
   titleRow2: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   searchRow: { paddingHorizontal: PHONE_GRID.edge, paddingBottom: SPACE.xs },
   searchRowOn: { minHeight: HIT + SPACE.md, justifyContent: 'center', paddingBottom: 0 },
-  back: { flexDirection: 'row', minHeight: HIT + SPACE.md, alignItems: 'center', paddingHorizontal: PHONE_GRID.edge },
+  back: { flexDirection: 'row', minHeight: HIT + SPACE.sm, alignItems: 'center', paddingTop: SPACE.xs, paddingHorizontal: PHONE_GRID.edge },
   shrink: { flexShrink: 1 },
   projectLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge, paddingBottom: SPACE.xs },
 });

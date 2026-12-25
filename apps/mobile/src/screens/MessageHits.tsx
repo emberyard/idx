@@ -8,9 +8,8 @@ import type { Session, SessionSearchHit } from '@idx/protocol/schemas';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { ago } from '../ui';
 import { Row, T, hitText } from '../kit';
-import { ListHead } from '../RootHead';
+import { ListHead, rowAge } from '../RootHead';
 import { useMarks } from './chatMarks';
 
 const W = PHONE_V2.copy.search;
@@ -81,7 +80,7 @@ export function MessageHits({ conn, query, named = [] }: { conn?: Connection | u
         const at = !h || (h.source && h.source !== 'chat') || h.messageId.startsWith('smart:') ? {} : { at: { id: h.messageId, ts: h.ts } };
         const line = h ? <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={1} cutOk>{prefix}{hitText(around(h.snippet, q), q, c['attn-surface'])}</T> : undefined;
         return <Row key={id} {...(h?.past ? {} : { onPress: () => go({ name: 'chat', id, ...at }) })} testID={h ? `hit-${id}` : `chat-${id}`} {...(chat ? { kind: chat.kind, detail: m.detail, detailTone: m.detailTone, eyebrow: project && !project.quick ? project.name : GLOSSARY.noProject, line } : { detail: h ? `${prefix}${h.snippet}` : undefined, detailMark: q })}
-          title={chat?.title || h?.title || GLOSSARY.newChat} titleMark={q} age={ago(h ? h.ts : lastActive(chat!))} />;
+          title={chat?.title || h?.title || GLOSSARY.newChat} titleMark={q} age={rowAge(h ? h.ts : lastActive(chat!))} />;
       })}
       {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
       {done?.ok && list.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}

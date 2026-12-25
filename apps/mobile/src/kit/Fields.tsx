@@ -4,7 +4,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_GRID } from '@idx/tokens';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Button } from './Button';
+import { Press } from './Press';
 import { Icon, IconTile, T, type IconName } from './base';
 import { ROW_SIZES } from './Row';
 
@@ -88,7 +88,11 @@ export function SearchField({ value, onChange, placeholder, label, testID, onCan
           </Pressable>
         ) : null}
       </View>
-      {(open ?? focused) && onCancel ? <Button variant="ghost" label={PHONE_V2.copy.search.cancel} onPress={cancel} testID={`${testID}-cancel`} /> : null}
+      {(open ?? focused) && onCancel ? (
+        <Press onPress={cancel} testID={`${testID}-cancel`} label={PHONE_V2.copy.search.cancel} hitSlop={0} style={st.cancel}>
+          <T style={[TYPE.secondary, { color: c.link }]}>{PHONE_V2.copy.search.cancel}</T>
+        </Press>
+      ) : null}
     </View>
   );
 }
@@ -136,7 +140,8 @@ const st = StyleSheet.create({
   area: { minHeight: TEXTAREA_SIZES.regular },
   off: { opacity: 0.38 },
   fieldWrap: { gap: SPACE.xs },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  cancel: { minWidth: HIT, minHeight: HIT, alignItems: 'center', justifyContent: 'center' },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: PHONE_GRID.gap, minHeight: HIT, borderRadius: HIT, paddingHorizontal: SPACE.md },
   searchLarge: { paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   searchInput: { padding: 0, minHeight: HIT, lineHeight: undefined },

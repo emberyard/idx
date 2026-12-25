@@ -1,9 +1,15 @@
 import type { ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { PRODUCT_NAME } from '@idx/protocol/config';
+import { PRODUCT_NAME, WORDS } from '@idx/protocol/config';
 import { PHONE_GRID } from '@idx/tokens';
 import { Chevron, GlassButton, Icon, Press, T, type IconName } from './kit';
 import { HIT, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
+
+/** A row's age in the one short form (`WORDS.age`: "now", "1 min", "1 hr", "3 days"). */
+export function rowAge(at: number, now: number = Date.now()): string {
+  const min = Math.floor(Math.max(0, now - at) / 60_000);
+  return min < 1 ? WORDS.age.now : min < 60 ? WORDS.age.minutes(min) : min < 24 * 60 ? WORDS.age.hours(Math.floor(min / 60)) : WORDS.age.days(Math.floor(min / (24 * 60)));
+}
 
 /** Ticket 2037: the head of a root page and of a project's page: the large title, the app's mark beside it and the round buttons. It scrolls with the list. */
 export function RootTitle({ title, mark = true, right }: { title: string; mark?: boolean; right?: ReactNode }) {

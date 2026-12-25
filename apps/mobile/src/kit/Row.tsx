@@ -338,7 +338,7 @@ const st = StyleSheet.create({
   chatPressNarrow: { paddingRight: SPACE.md },
   chatAction: { alignSelf: 'stretch', justifyContent: 'center', paddingRight: SPACE.lg },
   chatActionBelow: { alignItems: 'flex-start', paddingBottom: SPACE.md },
-  chatMain: { flex: 1, minWidth: 0, gap: SPACE.xs / 2 },
+  chatMain: { flex: 1, minWidth: 0 },
   chatLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
   chatFooter: { marginTop: -SPACE.xs, marginBottom: SPACE.md },
   titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE.sm },
