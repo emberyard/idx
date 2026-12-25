@@ -1,9 +1,9 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
-import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
+import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, rpcReason, stackAnswers, swipeApprovable, unbrokenWords, chatLimitView, type Connection } from '@idx/phone-core';
+import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
@@ -13,12 +13,14 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import { requestReason } from '@idx/protocol/approval-tier';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import type { Attention, Permission, Project } from '@idx/protocol/schemas';
+import { CARD_RAIL, PHONE_GRID } from '@idx/tokens';
 import { openAnswer, useAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { pairAgain } from '../cache';
-import { cardTitle, kindWord, RiskLabel, tierOf, type CardKind } from '../chat/Approval';
+import { cardTitle, kindInk, kindWord, tierOf, type CardKind } from '../chat/Approval';
 import { useStillReading } from '../chat/stillReading';
 import { comesBack, keepRemoved, noRoomFor } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
@@ -36,12 +38,11 @@ import { Swipe } from '../Swipe';
 import { usePr } from '../ship';
 import { go, useApp } from '../store';
 import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
-import { Screen, ago, clock, failReason, s, useLate } from '../ui';
-import { hideRows, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, EmptyState, Loader, MacCard, Press, Row, Skeleton, T, TextButton, Toast, type MenuItem } from '../kit';
+import { Screen, clock, failReason, s, useLate } from '../ui';
+import { drawnCommand, hideRows, putLast, rowAge, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
+import { Button, CliMark, cliName, EmptyState, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
+import { heldOnly } from '../kit/ContextMenu';
 
-/** Every action button on a card has at least this width. */
-const ACTION_W = HIT * 2;
 const A = PHONE_REMOTE.app;
 const V = PHONE_V2.copy;
 const I = PHONE_NATIVE.inbox;
@@ -51,7 +52,7 @@ const PW = PHONE_WORK.copy;
 const B = PHONE_WORDS.buttons;
 const LATER = PHONE_WORDS.later;
 const STALL = WORK_COLUMN.copy.stall;
-/** A command on a list row is one short line: anything longer is read whole before it can be allowed (`rowAllow`). */
+/** The most lines of a command a card draws; a longer one is read whole on the sheet before it can be allowed (`rowAllow`). */
 const ROW_COMMAND_LINES = PHONE_INBOX.commandLines;
 /** The most lines of a question or an error on its Inbox card; the whole of it is one tap away. */
 const ROW_WORDS_LINES = 4;
@@ -137,40 +138,77 @@ interface Acts {
 const openChat = (id: string): void => go({ name: 'chat', id });
 /** The project a row names: none for a chat without one. */
 const placeOf = (projects: readonly Project[], projectId: string): string | undefined => { const p = projects.find((x) => x.id === projectId); return p && !p.quick ? p.name : undefined; };
-/** An account near or at its limit shows on the row (IDX-1529: the limit of that chat's own account and model). */
-function useGauge(id: string): LimitBar | undefined {
+/** An account near or at its limit shows on the row (IDX-1529: the limit of that chat's own account and model), with the window it is. */
+function useGauge(id: string): { name: string; bar: LimitBar } | undefined {
   const usage = useApp((x) => x.accountUsage);
   const profileId = useApp((x) => x.sessions[id]?.profileId);
   const model = useApp((x) => x.sessions[id]?.model);
-  return useMemo(() => chatLimitGauge({ profileId, model }, usage, Date.now()), [usage, profileId, model]);
+  return useMemo(() => {
+    const now = Date.now();
+    const bar = chatLimitGauge({ profileId, model }, usage, now);
+    const window = bar ? chatLimitView({ profileId, model }, usage, now)?.tightest : undefined;
+    return bar && window ? { name: window.short, bar } : undefined;
+  }, [usage, profileId, model]);
+}
+/** "Week 19% left" and its short bar, on a line of its own under a row. */
+function Gauge({ g, testID }: { g: { name: string; bar: LimitBar }; testID: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={st.gauge} accessible accessibilityLabel={`${g.name} ${limitWords(g.bar)}`} testID={testID}>
+      <T style={[TYPE.meta, TYPE.num, { color: limitTone(c, g.bar.state).text }]}>{PHONE_CHAT.copy.limitChip(g.name, g.bar.figure, g.bar.state === 'reached')}</T>
+      <Meter bar={g.bar} label={g.name} chip />
+    </View>
+  );
+}
+
+/** The command in its box: whole, each step of a chain on its own line. Read out as the command itself. */
+function Command({ text, drawn, lines, testID }: { text: string; drawn: string; lines?: number; testID: string }) {
+  const { c } = useTheme();
+  return <T style={[TYPE.code, { color: c.foreground }]} numberOfLines={lines} cutOk={lines !== undefined} accessibilityLabel={text} testID={testID}>{unbrokenWords(drawn)}</T>;
+}
+
+/** The mark of the agent and "chat · project · agent": which chat asks. */
+function Place({ id, title, place }: { id: string; title: string; place: string | undefined }) {
+  const { c } = useTheme();
+  const kind = useApp((x) => x.sessions[id]?.kind) ?? 'claude';
+  return (
+    <View style={st.place}>
+      <CliMark kind={kind} />
+      <T style={[TYPE.meta, st.shrink, { color: c['ink-3'] }]} testID={`row-place-${id}`}>{WORDS.request.place([title, place, cliName(kind)])}</T>
+    </View>
+  );
 }
 
 /**
- * A chat that waits on him: its title, what it asks (amber) with the project and the age, the command where there is one, and under them, across the card,
- * the next steps: Deny and Allow (only when the whole command fits its line; Low behind Undo), the options of a short question, Send for
- * a message that did not go, else Review or Answer. A tap anywhere else opens the whole of it.
+ * A chat that waits on him, as a card: the risk (or what it is) in words and since when, what it asks, which chat, what it loses, the whole command,
+ * and under them the next steps: Deny and Allow (only when the whole command is on the card; Low behind Undo, Medium after a second step), the options
+ * of a short question, Send for a message that did not go, else Review or Answer. A tap anywhere above the buttons opens the whole of it.
  * Swipe right: Skip, which moves it to the end of the group. Deny is a button and in the long-press menu, never a swipe (ticket 2010).
  */
 const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, online, act }: { id: string; kind: Attention['kind']; since: number; summary: string | undefined; why: string | undefined; place: string | undefined; online: boolean; act: Acts }) {
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions();
   useClock(PHONE_WORK.ageMs);
   const session = useApp((x) => x.sessions[id]);
   const p = useApp((x) => x.waiting[id]);
   const unsent = useSyncExternalStore(sendQueue.subscribe, () => (why === 'send' ? sendQueue.items().find((m) => m.chatId === id && m.state === 'failed') : undefined));
+  const pr = usePr(id).pr;
   const [measured, setMeasured] = useState<{ text: string; lines: number } | null>(null);
+  const [width, setWidth] = useState(0);
   const error = kind === 'error';
   // A message not sent has no request: nothing is read and nothing is answered for it.
   const stalled = why === 'send';
   const risk = error || stalled ? null : riskKind(p);
   const command = !error && !stalled && p && risk !== 'question' && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
-  const step = error || stalled ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
+  const drawn = command === null ? null : drawnCommand(command);
+  const step = error || stalled ? null : rowAllow(p, command === null ? undefined : measured?.text === drawn ? measured.lines : null);
   useOffersAllow(step === 'undo' ? p?.id : undefined);
   // Ticket 1994: a question answered from its row is open on the phone while the Inbox is in front, not under another screen or the sheet.
   const inboxFront = useApp((x) => x.route.name === 'inbox');
   const sheetShut = useAnswer((x) => x.chatId === null);
   useStillReading(act.conn, id, online && !error && !stalled && inboxFront && sheetShut && rowChoices(p) !== null);
+  const title = session?.title || GLOSSARY.newChat;
   if (!session) return null;
-  const title = session.title || GLOSSARY.newChat;
   // Review K-12: an open approval or question is the action; Continue is not offered then.
   const restart = why === 'restart' && !p ? session.restartInterrupt : undefined;
   const question = risk === 'question' && p ? (p.elicitation ? ND.form : questionsOf(p.input)[0]?.question ?? ND.question) : null;
@@ -178,12 +216,21 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const terminal = !stalled && !p && !!session.handoff?.terminalId && (kind === 'permission' || kind === 'question');
   // A finished chat whose pull request checks fail: there is nothing to answer, the chat is where it is read.
   const checks = why === 'checks';
-  const what = why === 'send' ? STALL.unsent
-    : checks ? ND.extra.checks : terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
-      : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
+  const what = stalled ? (unsent?.text ? `\u201c${unsent.text}\u201d` : STALL.unsent)
+    : checks ? (pr ? WORDS.inbox.checksFail(pr.number) : ND.extra.checks) : terminal ? WORDS.inbox.terminal : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : WORDS.inbox.cutOffBy)
+      : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p, place) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
-  // A question's or an error's words can run to pages and would push the other requests away; a request's own title stays whole.
-  const words = error || !!question || (!p && !stalled && !checks && !terminal && !restart);
+  // Ticket 2020: the risk (or Question, Plan) in words on every card that holds a request. Not read yet = no word, never "Low".
+  const asks: CardKind | null = error || stalled || !p ? null : risk === 'question' || risk === 'plan' ? risk : p.held ? 'high' : tierOf(p);
+  const head: { word: string | null; ink: string; rail: RailColor } = asks
+    ? { word: kindWord(asks), ink: kindInk(c, asks).text, rail: asks === 'question' ? CARD_RAIL.ask : CARD_RAIL[asks] }
+    : stalled ? { word: WORDS.held.notSent, ink: c['attn-text'], rail: CARD_RAIL.unsent }
+      : checks ? { word: PHONE_INBOX.label.checks, ink: c['danger-text'], rail: CARD_RAIL.checks }
+        : error ? { word: WORDS.state.failed, ink: c['danger-text'], rail: CARD_RAIL.failed }
+          : { word: terminal ? PHONE_INBOX.label.terminal : restart ? PHONE_INBOX.label.cutOff : null, ink: c['attn-text'], rail: CARD_RAIL.ask };
+  // What is lost, from the Mac's own sentence. A low risk loses nothing worth a line.
+  const loses = stalled ? (unsent?.error ? rpcReason(unsent.error).text : null)
+    : asks === 'medium' || asks === 'high' ? (p!.held ? p!.held.reason : requestReason(p!)) : null;
   // Nothing to answer on a sheet: the chat itself is where it is read.
   const answers = !stalled && !terminal && !checks;
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
@@ -191,8 +238,6 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   /** A plain tool request may be denied from the list; a question or a plan is answered on its sheet. */
   const deniable = !error && !stalled && needsSwipeLeft(p) === 'deny' ? p : undefined;
   const choices = !error && !stalled ? rowChoices(p) : null;
-  // Ticket 2020: the risk (or Question, Plan) in words on every row that holds a request. Not read yet = no word, never "Low".
-  const asks: CardKind | null = error || stalled || !p ? null : risk === 'question' || risk === 'plan' ? risk : p.held ? 'high' : tierOf(p);
   const word = question ? B.answer : error || !answers ? ND.open : B.review;
   const menu: MenuItem[] = [
     { id: 'open', title: V.openChat, icon: 'open', onPress: () => openChat(id) },
@@ -200,23 +245,21 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     ...(deniable && online ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id, true); } }] : []),
   ];
   // The command stands in a box of its own, set apart from the words about it.
-  const box = (inner: React.ReactNode) => <View style={[st.command, { backgroundColor: c.well }]}><View>{inner}</View></View>;
-  const line = command ? box(
+  const well = (inner: React.ReactNode) => <View style={[st.command, { backgroundColor: c.background }]}><View>{inner}</View></View>;
+  const box = command !== null && drawn !== null ? well(
     <>
-      <T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={ROW_COMMAND_LINES} cutOk testID={`row-command-${id}`}>{command}</T>
+      <Command text={command} drawn={drawn} lines={ROW_COMMAND_LINES} testID={`row-command-${id}`} />
       {/* The same text with no line limit, only to read how many lines it needs at this width and text size. */}
       <T style={[TYPE.code, st.measure]} cutOk accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`row-measure-${id}`}
-        onTextLayout={(e) => { const lines = e.nativeEvent.lines.length; setMeasured((cur) => (cur?.text === command && cur.lines === lines ? cur : { text: command, lines })); }}>{command}</T>
+        onTextLayout={(e) => { const lines = e.nativeEvent.lines.length; setMeasured((cur) => (cur?.text === drawn && cur.lines === lines ? cur : { text: drawn, lines })); }}>{unbrokenWords(drawn)}</T>
     </>
-  // The line is kept free while the request is read, so the row does not grow under his thumb.
-  ) : reading ? box(<T style={[TYPE.code, { color: c['well-muted'] }]}>{ND.checking}</T>)
-    : unsent?.text ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={ROW_COMMAND_LINES} cutOk>{unsent.text}</T> : null;
-  const under = asks || line ? <>{asks ? <RiskLabel kind={asks} testID={`row-risk-${id}`} /> : null}{line}</> : null;
+  // The line is kept free while the request is read, so the card does not grow under his thumb.
+  ) : reading ? well(<T style={[TYPE.code, { color: c['well-muted'] }]}>{ND.checking}</T>) : null;
   const act1 = (testID: string, label: string, run: () => void, o: { primary?: boolean; off?: boolean; spoken?: string } = {}) => (
     <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
   );
-  const steps = why === 'send' && unsent ? [
-    act1(`row-discard-${id}`, comesBack(unsent) ? PHONE_CONNECTION.sending.copy.toBox : PHONE_CHAT.copy.remove, () => {
+  const steps = stalled && unsent ? [
+    act1(`row-discard-${id}`, comesBack(unsent) ? PHONE_CONNECTION.sending.copy.toBox : STALL.discard, () => {
       const full = noRoomFor(id, unsent);
       if (full) { useApp.setState({ inboxNote: full }); return; }
       const m = removeOutgoing(unsent.clientId);
@@ -230,14 +273,65 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
       : [
         deniable ? act1(`row-deny-${id}`, B.deny, () => act.deny(id, deniable), { spoken: `${B.deny}: ${what}`, off: !online }) : null,
         allow && p ? act1(`row-allow-${id}`, allowWordFor(what), () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${allowWordFor(what)}: ${what}` })
-          : reading ? null : act1(`row-open-${id}`, word, open),
+          : reading ? null : act1(`row-open-${id}`, word, open, { off: !online && answers && !error }),
       ];
+  const shown = steps.filter((x) => x !== null);
+  const stacked = !!choices || stackAnswers({ width, labels: shown.map((x) => x.props.label), fontScale, gap: SPACE.md, pad: SPACE.md });
+  const large = fontScale >= PHONE_INBOX.stackScale;
+  const age = rowAge(since);
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }}>
-      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detail={what.replace(/\s+/g, ' ')} detailCap={words ? ROW_WORDS_LINES : undefined} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
+      <View style={[st.card, { backgroundColor: c.raised }]}>
+        <Press label={[title, head.word, what, loses, command, place, age].filter(Boolean).join(', ')} {...menuAccess(menu)} onLongPress={heldOnly} onPress={open} testID={`needs-${id}`} style={st.cardOpen}>
+          <View style={large ? st.cardTopStack : st.cardTop}>
+            <T style={[TYPE.metaStrong, st.shrink, { color: head.ink }]} {...(asks ? { testID: `row-risk-${id}` } : {})}>{head.word ?? ''}</T>
+            <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{age}</T>
+          </View>
+          {/* A request's own title stays whole; a question's, a message's or an error's words can run to pages and would push the other requests away. */}
+          <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} numberOfLines={error || stalled || question ? ROW_WORDS_LINES : undefined} cutOk={error || stalled || !!question}>{what.replace(/\s+/g, ' ')}</T>
+          <Place id={id} title={title} place={place} />
+          {loses ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID={`row-why-${id}`}>{loses}</T> : null}
+          {box}
+          <HeldMenu items={menu} testID={`needs-${id}-menu`} />
+        </Press>
+        {shown.length > 0 ? <View style={stacked ? st.actsStack : st.acts} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>{shown}</View> : null}
+        <Rail role={head.rail} testID="card-rail" />
+      </View>
     </Swipe>
   );
 });
+
+/**
+ * Medium risk from the Inbox: the second step before Allow. It names the chat, shows the whole command again and allows only the request as he saw it.
+ * It closes by itself when the request is gone or has changed.
+ */
+function ConfirmSheet({ id, p, online, onClose, onAllow, onDeny }: { id: string; p: Permission; online: boolean; onClose: () => void; onAllow: () => void; onDeny: () => void }) {
+  const { c } = useTheme();
+  const session = useApp((x) => x.sessions[id]);
+  const now = useApp((x) => x.waiting[id]);
+  const projects = useApp((x) => x.projects);
+  const stale = !session || !now || now.id !== p.id || asked(now) !== asked(p);
+  useEffect(() => { if (stale) onClose(); }, [stale, onClose]);
+  if (!session) return null;
+  const place = placeOf(projects, session.projectId);
+  const what = cardTitle(p, place);
+  const reason = requestReason(p);
+  const command = requestDetail(p.input) ?? p.description ?? what;
+  return (
+    <Sheet visible hug onClose={onClose} title={kindWord('medium')} testID="inbox-confirm"
+      footer={
+        <View style={st.confirmActs}>
+          <Button label={B.deny} disabled={!online} onPress={onDeny} testID="inbox-confirm-deny" style={st.confirmAction} />
+          <Button variant="primary" label={allowWordFor(what, place)} disabled={!online || stale} onPress={onAllow} testID="inbox-confirm-allow" style={st.confirmAction} />
+        </View>
+      }>
+      <Place id={id} title={session.title || GLOSSARY.newChat} place={place} />
+      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]}>{what}</T>
+      {reason ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{reason}</T> : null}
+      <View style={[st.command, { backgroundColor: c.well }]}><Command text={command} drawn={drawnCommand(command)} testID="inbox-confirm-command" /></View>
+    </Sheet>
+  );
+}
 
 /** The pull request of a chat, only when its checks fail: the one state a list must not be silent about. */
 function usePrFailing(id: string): boolean {
@@ -261,9 +355,14 @@ const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: 
   const later = () => act.later(id);
   return (
     <Swipe right={{ word: PW.good, run: good }} left={{ word: LATER.action, run: later }}>
-      <Row testID={`review-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(at)} note={facts?.files ? PW.files(facts.files) : undefined} detail={failed} detailTone={failed ? 'error' : 'new'}
-        gauge={gauge} macLine={macLineOf(session, profiles)} onPress={open} onPressIn={() => warmChat(id)}
-        line={facts?.said ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={PHONE_INBOX.reviewLines} cutOk testID={`review-said-${id}`}>{facts.said}</T> : undefined}
+      <Row testID={`review-${id}`} kind={session.kind} marked title={session.title || GLOSSARY.newChat} eyebrow={place} age={rowAge(at)} note={facts?.files ? PW.files(facts.files) : undefined} detail={WORDS.state.reply} detailTone="new" bad={failed}
+        macLine={macLineOf(session, profiles)} onPress={open} onPressIn={() => warmChat(id)}
+        line={facts?.said || gauge ? (
+          <>
+            {facts?.said ? <T style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={PHONE_INBOX.reviewLines} cutOk testID={`review-said-${id}`}>{facts.said}</T> : null}
+            {gauge ? <Gauge g={gauge} testID={`review-${id}-gauge`} /> : null}
+          </>
+        ) : undefined}
         menu={[{ id: 'open', title: V.open, icon: 'open', onPress: open }, { id: 'good', title: PW.good, icon: 'check', onPress: good }, { id: 'later', title: LATER.action, icon: 'later', onPress: later }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: () => act.archive(id) }]} />
     </Swipe>
   );
@@ -271,7 +370,7 @@ const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: 
 
 /** A working chat: what it does right now and for how long. An older Mac sends no step: "Working" and the time since the turn began. A lead says how many helpers run. */
 const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: string; helpers: number; place: string | undefined; act: Acts }) {
-  const now = useClock(PHONE_INBOX.tickMs);
+  useClock(PHONE_WORK.ageMs);
   const session = useApp((x) => x.sessions[id]);
   const profiles = useApp((x) => x.profiles);
   const gauge = useGauge(id);
@@ -282,7 +381,8 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   const later = () => act.later(id);
   return (
     <Swipe left={{ word: LATER.action, run: later }}>
-      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} detailTone="running" gauge={gauge} macLine={macLineOf(session, profiles)}
+      <Row testID={`chat-${id}`} kind={session.kind} marked title={session.title || GLOSSARY.newChat} eyebrow={place} age={rowAge(since)} detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} detailTone="running" macLine={macLineOf(session, profiles)}
+        line={gauge ? <Gauge g={gauge} testID={`chat-${id}-gauge`} /> : undefined}
         onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: LATER.action, icon: 'later', onPress: later }]} />
     </Swipe>
   );
@@ -324,6 +424,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   const front = useApp((x) => x.route.name === 'inbox');
   const hasChats = useApp((x) => Object.values(x.sessions).some((y) => !y.archived && y.kind !== 'shell'));
   const [open, setOpen] = useState(NONE_OPEN);
+  const [confirm, setConfirm] = useState<{ id: string; p: Permission } | null>(null);
+  const closeConfirm = useCallback(() => setConfirm(null), []);
   const [refreshing, setRefreshing] = useState(false);
   const { note: undoNote, cancel, arm, later, archive } = useTidy(conn);
   useWorkReads(conn);
@@ -338,10 +440,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
       conn,
       allow: (id, p, step) => {
         if (step === 'undo') { pendingAllows.pressAllow(p.id, id); return; }
-        if (step !== 'send' || !conn) return;
-        allowSentHaptic();
-        // `p` = the request as he saw it: one that reads differently by now, or is held or serious, is not allowed.
-        sendAnswer(conn, { sessionId: id, permissionId: p.id, decision: 'allow' }, (now) => swipeApprovable(now) && asked(now) === asked(p));
+        // Medium asks twice: the second step names it and shows the command again.
+        if (step === 'send' && conn) setConfirm({ id, p });
       },
       // Nothing is sent until the Undo time is up. An Allow of the same request still counting down is taken back.
       deny: (id, p) => { pendingAllows.undo(p.id); arm(V.undoDeny, () => answer(id, p.id), { key: p.id, chatId: id }); },
@@ -377,16 +477,15 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
 
   const parts = useMemo((): Part[] => {
     const at = (id: string): string | undefined => placeOf(projects, id);
-    const part = <T,>(id: Group, title: string, rows: T[], item: (r: T) => Item, hidden?: (rest: T[], n: number) => string): Part => {
-      const drawn = (open[id] ? rows : rows.slice(0, PHONE_WORK.rows[id])).map(item);
-      const more = rows.length - PHONE_WORK.rows[id];
-      const fold: Item[] = more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : hidden ? hidden(rows.slice(PHONE_WORK.rows[id]), more) : PW.more(more) }];
+    const part = <T,>(id: Group, title: string, rows: T[], item: (r: T) => Item): Part => {
+      const most = id === 'needs' ? rows.length : PHONE_WORK.rows[id];
+      const drawn = (open[id] ? rows : rows.slice(0, most)).map(item);
+      const more = rows.length - most;
+      const fold: Item[] = more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : PW.more(more) }];
       return { id, title, count: rows.length, shown: drawn.map((x) => x.id), data: [...drawn, ...fold] };
     };
     return [
-      part('needs', PW.needs, lists.needs, (r): Item => ({ t: 'needs', id: r.session.id, kind: r.item.kind, since: r.item.since, summary: r.item.summary ?? undefined, why: r.why, place: at(r.session.projectId) }),
-        // Ticket 2010: the newest stand first, so what the fold hides says how long the longest has waited.
-        (rest, n) => PW.moreWaiting(n, ago(Math.min(...rest.map((r) => r.item.since))))),
+      part('needs', PW.needs, lists.needs, (r): Item => ({ t: 'needs', id: r.session.id, kind: r.item.kind, since: r.item.since, summary: r.item.summary ?? undefined, why: r.why, place: at(r.session.projectId) })),
       part('review', PW.review, lists.review, (r): Item => ({ t: 'review', id: r.session.id, at: r.at, place: at(r.projectId) })),
       part('working', PW.working, lists.working, (r): Item => ({ t: 'working', id: r.session.id, helpers: r.helpers, place: at(r.projectId) })),
     ].filter((x) => x.data.length > 0);
@@ -420,8 +519,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   const first = parts[0]?.id;
   const heading = (part: Part) => (
     <View style={[st.sectionHead, part.id === first ? null : st.sectionNext]} testID={`work-${part.id}`}>
-      <T style={[TYPE.section, st.sectionTitle, { color: part.id === 'needs' ? c['attn-text'] : c['ink-2'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
-        {part.title}<T style={[TYPE.section, TYPE.num, { color: c['ink-3'] }]}>{`  ${part.count}`}</T>
+      <T style={[TYPE.metaStrong, st.sectionTitle, { color: c['ink-3'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
+        {part.title}<T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ${part.count}`}</T>
       </T>
       {part.id === 'needs' ? <AllowAll ids={part.shown} online={online} /> : null}
       {part.id === 'review' && part.count > 1 ? <TextButton align="flex-end" label={PW.clearAll} onPress={() => act.good(lists.review.map((r) => r.session.id))} testID="work-review-clear" /> : null}
@@ -439,7 +538,13 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="inbox-loading" rows={4} />)
         : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="inbox-welcome" />
           // Offline it is only true as of the saved lists, so it says when.
-          : parts.length === 0 && online ? <EmptyState icon="check" title={PW.allClear} testID="needs-you-empty" />
+          : parts[0]?.id !== 'needs' && online ? (
+            <View style={st.nothing} testID="needs-you-empty">
+              <Rail color={c['ok-text']} x={PHONE_GRID.edge} inset={SPACE.sm} testID="nothing-rail" />
+              <Icon name="check" color={c['ok-text']} size={SPACE.lg + SPACE.xs / 2} />
+              <T style={[TYPE.title3, st.shrink, { color: c['foreground-strong'] }]}>{PW.allClear}</T>
+            </View>
+          )
             : parts[0]?.id !== 'needs' && !online && homeAt !== null ? <T style={[TYPE.secondary, st.quiet, { color: c['ink-2'] }]} testID="needs-you-empty">{I.nothingNeededAt(clock(homeAt))}</T> : null}
     </>
   );
@@ -465,6 +570,18 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         <Toast variant="error" note={note} testID="inbox-note" />
         <UndoToast note={undoNote} onUndo={() => { cancel(); undoHidden(); }} testID="inbox-undo" />
       </View>
+      {confirm ? (
+        <ConfirmSheet id={confirm.id} p={confirm.p} online={online} onClose={closeConfirm}
+          onDeny={() => { closeConfirm(); act.deny(confirm.id, confirm.p); }}
+          onAllow={() => {
+            const { id, p } = confirm;
+            closeConfirm();
+            if (!conn) return;
+            allowSentHaptic();
+            // `p` = the request as he saw it: one that reads differently by now, or is held or serious, is not allowed.
+            sendAnswer(conn, { sessionId: id, permissionId: p.id, decision: 'allow' }, (now) => swipeApprovable(now) && asked(now) === asked(p));
+          }} />
+      ) : null}
       {showBar || away ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
       </View>
       <TabBar on="inbox" />
@@ -499,13 +616,25 @@ const st = StyleSheet.create({
   quiet: { marginHorizontal: SPACE.lg, marginTop: SPACE.md },
   /** At the largest text the action takes a line of its own; the title is never squeezed. */
   sectionTitle: { flexGrow: 1, flexShrink: 0 },
-  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },
-  sectionNext: { marginTop: SPACE.md },
-  more: { paddingHorizontal: SPACE.lg },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: SPACE.sm, minHeight: PHONE_GRID.text + SPACE.sm, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge },
+  sectionNext: { marginTop: SPACE.xs },
+  more: { paddingHorizontal: PHONE_GRID.text - SPACE.sm },
   toasts: { position: 'absolute', left: 0, right: 0 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
-  /** The next steps of a waiting row: on the right, wrapping at large text. */
-  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
-  action: { flexGrow: 1, minWidth: ACTION_W, paddingHorizontal: SPACE.lg },
-  command: { borderRadius: RADIUS.well, padding: SPACE.sm, marginTop: SPACE.xs },
+  shrink: { flexShrink: 1 },
+  /** A request's card: 8 pt under what is above it, its words on the screen's text edge. */
+  card: { marginHorizontal: PHONE_GRID.edge, marginTop: PHONE_GRID.gap, borderRadius: RADIUS.card, overflow: 'hidden', paddingBottom: SPACE.md },
+  cardOpen: { paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, gap: SPACE.sm - SPACE.xs / 2 },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: SPACE.sm, marginBottom: -SPACE.xs },
+  cardTopStack: { gap: SPACE.xs / 2 },
+  place: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm - SPACE.xs / 2 },
+  command: { borderRadius: RADIUS.well, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md },
+  /** The next steps, 8 pt clear of the area that opens the chat: side by side, or one under the other when a word would not fit. */
+  acts: { flexDirection: 'row', gap: SPACE.md, paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },
+  actsStack: { gap: SPACE.sm, paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },
+  action: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  confirmActs: { flexDirection: 'row', gap: SPACE.md },
+  confirmAction: { flex: 1, minHeight: PHONE_GRID.buttonTall },
+  gauge: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
+  nothing: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge, paddingVertical: SPACE.md, marginVertical: SPACE.sm },
 });

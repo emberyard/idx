@@ -13,6 +13,7 @@ import { laterFromInbox, loadLabs } from '../src/net';
 import { pendingAllows, resetPendingAllows } from '../src/safeAllow';
 import { useApp } from '../src/store';
 import { clock } from '../src/ui';
+import { WORDS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
@@ -65,7 +66,7 @@ describe('v2 Inbox', () => {
     const at = new Date(2026, 10, 4, 12, 0).getTime();
     await act(async () => { useApp.setState({ homeLoaded: true, homeAt: at, sessions: { d: session('d') }, attention: [] }); });
     expect(screen.getByTestId('needs-you-empty')).toHaveTextContent(PHONE_NATIVE.inbox.nothingNeededAt(clock(at)));
-    expect(screen.getByTestId('mac-card-lists')).toHaveTextContent(PHONE_NATIVE.mac.listsFrom(clock(at)));
+    expect(screen.getByTestId('mac-card-state')).toHaveTextContent(WORDS.phone.away(PHONE_NATIVE.mac.fallbackName, ''), { exact: false });
     view.unmount();
   });
   // IDX-1113 look pass: a request that needs you is a plain row (mark, title, one amber line, the dot). Allow and Deny live on the card in the chat; nothing here can allow.
@@ -168,10 +169,10 @@ describe('Working rows', () => {
       o: session('o', { status: 'working', lastEventAt: now - 5_000 }),
     } });
     await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('chat-r')).toHaveTextContent('1m 12sRunning pnpm test', { exact: false });
-    await act(async () => { jest.advanceTimersByTime(3000); });
-    expect(screen.getByTestId('chat-r')).toHaveTextContent('1m 15sRunning pnpm test', { exact: false });
-    expect(screen.getByTestId('chat-o')).toHaveTextContent(/\d+sWorking/);
+    expect(screen.getByTestId('chat-r')).toHaveTextContent(`${WORDS.age.minutes(1)}Running pnpm test`, { exact: false });
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(screen.getByTestId('chat-r')).toHaveTextContent(`${WORDS.age.minutes(2)}Running pnpm test`, { exact: false });
+    expect(screen.getByTestId('chat-o')).toHaveTextContent(`${WORDS.age.minutes(1)}Working`, { exact: false });
     expect(screen.queryAllByTestId('state-rail', { includeHiddenElements: true }).length).toBe(2); // ticket 2028: every chat row has the rail
   });
 });

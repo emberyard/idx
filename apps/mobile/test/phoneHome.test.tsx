@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
 import { SIDEBAR_NAV } from '@idx/protocol/config';
+import { WORDS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
@@ -134,9 +135,9 @@ describe('Inbox as the app root', () => {
     await render(wrap(<InboxV2 />));
     const row = () => screen.getByTestId('chat-run');
     expect(row()).toHaveTextContent('Running pnpm test', { exact: false });
-    expect(row()).toHaveTextContent('1m 12s', { exact: false });
-    await act(async () => { jest.advanceTimersByTime(3000); });
-    expect(row()).toHaveTextContent('1m 15s', { exact: false });
+    expect(row()).toHaveTextContent(WORDS.age.minutes(1), { exact: false });
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(row()).toHaveTextContent(WORDS.age.minutes(2), { exact: false });
   });
 
   it('the New chat bar opens New chat; holding it offers New chat in a recent project', async () => {

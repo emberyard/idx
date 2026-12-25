@@ -12,6 +12,7 @@ export const SF_SYMBOL = {
   compose: 'square.and.pencil',
   /** The paired Mac (Settings). */
   desktop: 'desktopcomputer',
+  offline: 'wifi.slash',
   gear: 'gearshape',
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',

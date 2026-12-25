@@ -218,12 +218,15 @@ describe('Inbox: answer from the waiting row (item 5)', () => {
     expect(rowAllow(pm('safe', { isQuestion: true } as never), 1)).toBeNull();
   });
 
-  it('medium: Allow on the row sends it at once', async () => {
+  it('medium: Allow on the row asks a second time, with the whole command, before anything is sent', async () => {
     const p = pm('caution');
     const { conn, calls } = fake([p]);
     await inbox(p, conn);
-    expect(screen.getByTestId('row-command-b')).toHaveTextContent('pnpm -r test');
+    expect(screen.getByTestId('row-command-b').props.accessibilityLabel).toBe('pnpm -r test');
     await act(async () => { await fireEvent.press(screen.getByTestId('row-allow-b')); });
+    expect(answers(calls)).toEqual([]);
+    expect(screen.getByTestId('inbox-confirm-command').props.accessibilityLabel).toBe('pnpm -r test');
+    await act(async () => { await fireEvent.press(screen.getByTestId('inbox-confirm-allow')); });
     expect(answers(calls)).toEqual(['allow']);
   });
 

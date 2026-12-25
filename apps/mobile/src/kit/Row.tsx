@@ -79,6 +79,8 @@ export interface RowProps {
   gauge?: LimitBar | undefined;
   /** Chat rows: more quiet facts after the project and the time ("2 files"). */
   note?: string | undefined;
+  /** Chat rows: what did not pass, in red after the quiet facts. */
+  bad?: string | undefined;
   /** Chat rows: a third line in the same column (the command it wants to run). */
   line?: ReactNode;
   /** Chat rows: the one action at the right, 44 pt, centred. It is its own target: a tap anywhere else is the row's. */
@@ -126,7 +128,7 @@ function AgentMark({ kind, always }: { kind: string; always?: boolean | undefine
  * the project or branch and whatever else is quiet; a third line where one is needed. The rail at the left says the state too. Its words start on
  * the screen's text edge. At large text the age goes under the title.
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, marked: always, detailCap }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, marked: always, detailCap }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const { fontScale } = useWindowDimensions();
@@ -160,11 +162,11 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
         <T style={[TYPE.rowTitle, large ? null : st.grow, { color: c['foreground-strong'] }]} numberOfLines={2} cutOk>{title}</T>
         {large ? <View style={st.titleEnd}>{when}{extras}</View> : <>{extras}{when}</>}
       </View>
-      {quiet || state || agent ? (
+      {quiet || state || agent || bad ? (
         <View style={st.chatLine}>
           <AgentMark kind={kind} always={always} />
           {/* Two lines: what tells two chats of one title apart is never cut away. A card's own words stay whole unless they are capped. */}
-          <T style={[TYPE.meta, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={card ? detailCap : 2} cutOk>{state}{detailCap ? null : <>{dot}{quiet}</>}{!quiet && !state ? cliName(kind) : null}</T>
+          <T style={[TYPE.meta, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={card ? detailCap : 2} cutOk>{state}{detailCap ? null : <>{dot}{quiet}</>}{bad ? <T style={[TYPE.meta, { color: c['danger-text'] }]}>{`${quiet || state ? ' \u00b7 ' : ''}${bad}`}</T> : null}{!quiet && !state && !bad ? cliName(kind) : null}</T>
         </View>
       ) : null}
       {detailCap && quiet ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} numberOfLines={2} cutOk>{quiet}</T> : null}

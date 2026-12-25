@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { needsYou, workOf, type Connection, type HelperLink, type NeedsYouFacts, type WorkLists } from '@idx/phone-core';
+import { WORDS } from '@idx/protocol/config';
+import { splitSteps } from '@idx/protocol/command-steps';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { useNeedsFacts } from './attention';
 import { attentionMark, loadWaiting } from './net';
@@ -159,4 +161,24 @@ export function useResultFacts(conn: Connection | undefined, id: string, at: num
     }, () => undefined).finally(() => asking.delete(key));
   }, [conn, online, id, key]);
   return facts;
+}
+
+/** A row's or a card's age in the one short form (`WORDS.age`: "now", "1 min", "1 hr", "3 days"). */
+export function rowAge(at: number, now: number = Date.now()): string {
+  const min = Math.floor(Math.max(0, now - at) / 60_000);
+  return min < 1 ? WORDS.age.now : min < 60 ? WORDS.age.minutes(min) : min < 24 * 60 ? WORDS.age.hours(Math.floor(min / 60)) : WORDS.age.days(Math.floor(min / (24 * 60)));
+}
+
+/** A flag and its value stay together up to this many characters, so a line breaks between options. */
+const PAIR_CHARS = 36;
+/**
+ * A command as a card draws it: each step of a chain (`&&`, `||`, `;`) on its own line, and a flag beside its value. Drawing only: what is read out
+ * and what is answered is the command itself. A command the split cannot give back character for character (blank space aside) is drawn as it is.
+ */
+export function drawnCommand(command: string): string {
+  const steps = splitSteps(command);
+  const bare = (t: string): string => t.replace(/\s+/g, '');
+  const chain = steps.map((s, i) => `${s.text}${steps[i + 1]?.op && steps[i + 1]!.op !== '\n' ? `${steps[i + 1]!.op === ';' ? '' : ' '}${steps[i + 1]!.op}` : ''}`).join('\n');
+  const lines = bare(chain) === bare(command) && !command.includes('\n') ? chain : command;
+  return lines.replace(/(^| )(--[\w-]+) (?=([^\s-]\S*))/gm, (all, lead: string, flag: string, value: string) => (flag.length + value.length < PAIR_CHARS ? `${lead}${flag}\u00a0` : all));
 }

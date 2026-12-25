@@ -5,10 +5,10 @@
 export const PHONE_INBOX = {
   /** From this text size up, a row's title and quiet line may take a second line instead of being cut. */
   stackScale: 1.2,
-  /** A command on a list row is one line; a longer one is read whole (Review) before it can be allowed. */
-  commandLines: 1,
+  /** The most lines of a command an Inbox card draws; a longer one is read whole (Review) before it can be allowed. */
+  commandLines: 6,
   /** Lines of what the agent says it did, on a To review row. */
-  reviewLines: 2,
+  reviewLines: 1,
   /** The one clock the working rows share. */
   tickMs: 1000,
   /** A connection that is being made says so only after this long, so a quick return shows nothing. */
@@ -17,6 +17,8 @@ export const PHONE_INBOX = {
   replyFocusMs: 1500,
   /** Lines of a finished answer on the Results list. */
   resultLines: 4,
+  /** What an Inbox card with no request says it is, above its words. */
+  label: { cutOff: 'Cut off', terminal: 'Terminal', checks: 'Checks failing' },
   state: {
     finished: 'Finished',
     failed: 'Failed',
