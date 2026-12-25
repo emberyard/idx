@@ -1,0 +1,6 @@
+{
+  "headline": "A chat in its terminal shows who is working",
+  "fixed": [
+    "Agents and workflows started in a chat's terminal are listed and counted until they are done, and the files a turn changed are shown."
+  ]
+}
