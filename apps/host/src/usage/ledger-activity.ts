@@ -74,7 +74,7 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
   const stmt = d.db.prepare(`SELECT ${key} AS k, ${CHAT_KEY()} AS ck, account_id AS acct, agent, day, MAX(ts) AS last, MAX(project_id) AS pj, MAX(model) AS md, MAX(outside_key) AS ok,
       COUNT(*) AS replies, SUM(CASE WHEN in_tokens IS NOT NULL OR out_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END) AS tracked,
       SUM(in_tokens) AS i, SUM(out_tokens) AS o, SUM(cache_write_tokens) AS cw, SUM(cache_read_tokens) AS cr, SUM(est_micros) AS est,
-      SUM(CASE WHEN est_micros IS NULL THEN 1 ELSE 0 END) AS unpriced, SUM(CASE WHEN price_flag = 'family_estimate' THEN 1 ELSE 0 END) AS guessed
+      SUM(CASE WHEN est_micros IS NULL THEN 1 ELSE 0 END) AS unpriced, SUM(CASE WHEN price_flag = 'family_estimate' AND est_micros IS NOT NULL THEN 1 ELSE 0 END) AS guessed
     FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from AND ts < @to GROUP BY k, ck, acct, agent, day`);
   const edge = d.db.prepare(`SELECT ts FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from AND ts < @end ORDER BY ts LIMIT 1 OFFSET @skip`);
 
