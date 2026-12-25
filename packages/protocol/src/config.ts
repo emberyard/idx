@@ -3272,7 +3272,7 @@ export const GLOSSARY = {
     /(?:title|label|navLabel|paletteCommand|home|inbox): ['"`]Home['"`]/, /['"`]Ready for review/, /\bsub-agents?\b/i, /['"`]Background (?:job|shell)\b/,
     /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Show Shell|Shell mode/,
     // ticket 2026: the words the new look replaced (`WORDS`).
-    /Submit answer|Mark all as reviewed|Copy handoff|Copy the exact command|Review before allowing|Deny and send note/, /[Tt]he background service(?! it loaded)/,
+    /Submit answer|Mark all as reviewed|Copy handoff|Copy the exact command|Review before allowing|Deny and send note/, /[Tt]he background service(?! it loaded)|['"`]Background service(?!', args)/, // the launchctl line in email/facts.ts is about other apps' services
     /Open Activity|label(?:: |=)['"]Activity['"]/, /New [Ss]andbox|idle sandbox/,
     /Context pointers/, /Terminal scrollback/, /Refresh login shell/, /Fresh starts for the CEO/, /\(AppleScript\)/, /Data and about [>▸] Labs/, // IDX-1680: plain words
     /Master chat/, /Master (?:\u00b7|\\u00b7|›)/, /Back to master/i, /\bthe master\b/i, // IDX-1587: the coordinators are the CEO and Team Leads, their chats Workers
@@ -8404,8 +8404,6 @@ export const ABOUT = {
   copyBuild: 'Copy build',
   buildCopied: 'Build copied',
   copyFailed: "Couldn't copy",
-  /** IDX-792: the process behind the window. "Host" is an internal name. */
-  serviceLabel: 'Background service',
   /** ticket 1165 (wave 4, L1): the About page's sections and one-line words. */
   page: {
     sections: { version: 'Version and updates', previous: 'Install previous version', links: 'Links', licence: 'Licence', notices: 'Third-party notices' },
@@ -14836,6 +14834,9 @@ export const OBSERVABILITY = {
     unreachable: 'Not reachable',
     details: 'Details',
     process: (n: number) => `Process number ${n}`,
+    engineVersion: `${WORDS.engine.name}, version`,
+    /** The error record and notice when it exits. */
+    engineStopped: (reason: string) => `${WORDS.engine.name} stopped (${reason}); restarting`,
     /** One line: when the background service last stopped and why. */
     lastStopped: (when: string, reason: string) => `Last stopped ${when}: ${reason}`,
     /** Ticket 1751: the data folder is measured in the background; this shows until the figure is in, and the page asks again after this long. */
@@ -14869,7 +14870,7 @@ export const OBSERVABILITY = {
       newest: (shown: number) => `The newest ${shown} lines, newest at the bottom.`,
       whole: (shown: number) => (shown === 1 ? 'One line.' : `All ${shown} lines, newest at the bottom.`),
       /** Friendly names for the known files; a rotated copy reads "<name> (older, 1)". */
-      names: { 'main.jsonl': 'App', 'host.jsonl': 'Background service', 'host.log': 'Background service output' } as Readonly<Record<string, string>>,
+      names: { 'main.jsonl': 'App', 'host.jsonl': WORDS.engine.name, 'host.log': `${WORDS.engine.name}, raw output` } as Readonly<Record<string, string>>,
       older: (name: string, n: string) => `${name} (older, ${n})`,
     },
   },
@@ -15451,7 +15452,7 @@ export const HEALTH = {
     { id: 'eacces', pattern: /EACCES|EPERM|operation not permitted/i, text: 'macOS or the folder permissions refused access. Check Settings > Safety.' },
     { id: 'timeout', pattern: /timed? ?out|ETIMEDOUT/i, text: 'Something took too long to answer. It is retried; if it keeps repeating, check the network or restart the agent.' },
     { id: 'network', pattern: /ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed/i, text: 'A network call failed. Usually a dropped connection; it is retried.' },
-    { id: 'rpc', pattern: /rpc handler failed/i, text: `A request from a window failed inside ${WORDS.engine.name}. The window shows its own error; this line is the host side of it.` },
+    { id: 'rpc', pattern: /rpc handler failed/i, text: `A request from a window failed inside ${WORDS.engine.name}. The window shows its own error; this line is the engine’s side of it.` },
   ] as readonly { id: string; pattern: RegExp; text: string }[],
   copy: {
     section: 'Log health',

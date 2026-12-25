@@ -101,7 +101,7 @@ export function createPreloadMock(): IdxPreload {
         crashDumps: 0,
         logs: [{ name: 'main.jsonl', bytes: 2048 }],
         errorsThisWeek: 2,
-        errors: [{ id: 'e1', ts: 1_000, count: 2, version: '0.1.0-test', component: 'host', kind: 'exit', message: 'Background service stopped (exit code=null signal=SIGSEGV); restarting', context: { pid: 11 } }],
+        errors: [{ id: 'e1', ts: 1_000, count: 2, version: '0.1.0-test', component: 'host', kind: 'exit', message: 'IDX’s engine stopped (exit code=null signal=SIGSEGV); restarting', context: { pid: 11 } }],
       })),
       clearErrors: vi.fn(async () => {}),
       startupMs: vi.fn(async () => null),

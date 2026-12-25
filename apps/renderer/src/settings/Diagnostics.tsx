@@ -2,7 +2,7 @@ import { FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS, WORDS } from '#config';
 import { chatHealthLine } from '@idx/protocol/chat-facts';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
@@ -102,7 +102,7 @@ export function Diagnostics() {
       {logsOpen ? <div ref={logsRef} data-diagnostics-logs><Section name={OBSERVABILITY.viewer.copy.title} bare><LogViewer onLoaded={onLogsLoaded} /></Section></div> : null}
       {d ? (
         <Section name="Health">
-          <Row label="Background service" description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>
+          <Row label={WORDS.engine.name} description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>
             <span className="flex items-center gap-2">
               <Value>{d.host ? OBSERVABILITY.page.up(formatDuration(d.host.uptimeMs), formatBytes(d.host.memory.rssBytes)) : OBSERVABILITY.page.unreachable}</Value>
               {d.host ? (
@@ -147,7 +147,7 @@ export function VersionsRows({ d }: { d: DiagnosticsData }) {
   return (
     <>
       <Row label={d.main.app.name} compact><Value>{d.main.app.version}{d.main.app.packaged ? '' : ' (not packaged)'}</Value></Row>
-      <Row label="Background service version" compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
+      <Row label={OBSERVABILITY.page.engineVersion} compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
       <Row label="Electron" compact><Value>{`${d.main.runtime.electron} · Chromium ${d.main.runtime.chrome} · Node ${d.main.runtime.node}`}</Value></Row>
       <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
       {!d.claude?.found && d.claude?.tried?.length ? (

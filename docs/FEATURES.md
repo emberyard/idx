@@ -833,7 +833,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Health | Background service uptime, memory, restarts, chats, terminals, crash reports | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
+| Health | Uptime of the engine that runs the chats, memory, restarts, chats, terminals, crash reports | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
 | Running now | Lists running processes with stop | ✅ done | apps/renderer/src/settings/RunningNow.tsx |  |
 | Supervisor | Four rules watch for stuck, failing, looping and costly chats; limits per rule | ✅ done | apps/renderer/src/settings/SupervisorCard.tsx | IDX-506 |
 | Approvals log and What Bypass did | Recent approvals and Bypass actions, with always-ask per kind | ✅ done | apps/renderer/src/settings/Diagnostics.tsx | IDX-916 |

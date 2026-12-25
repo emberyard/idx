@@ -10,7 +10,7 @@ import { Button, Select, EmptyState } from '../ui';
 const V = OBSERVABILITY.viewer.copy;
 const MAX = OBSERVABILITY.viewer.maxLines;
 
-/** The live logs first (App, Background service, its raw output), then the rotated copies. */
+/** The live logs first (App, IDX's engine, its raw output), then the rotated copies. */
 function orderLogs(names: readonly string[]): string[] {
   const live = Object.keys(V.names);
   const rank = (n: string): number => { const i = live.indexOf(n); return i >= 0 ? i : live.length; };

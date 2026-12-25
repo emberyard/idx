@@ -83,7 +83,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     // Disk + errors with details.
     expect(screen.getByText('50 MB')).toBeInTheDocument();
     const errs = screen.getByRole('list', { name: 'Recent errors' });
-    await user.click(within(errs).getByRole('button', { name: /Background service stopped/ }));
+    await user.click(within(errs).getByRole('button', { name: /IDX’s engine stopped/ }));
     expect(screen.getByLabelText('Error details').textContent).toContain('pid 11');
     await user.click(screen.getByRole('button', { name: 'Clear errors' }));
     expect(pm().obs.clearErrors).toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   });
 
   it('IDX-1419: Show logs opens the logs here, readable, and never hands the folder to Finder', async () => {
-    const line = JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'host', msg: 'Background service stopped (SIGSEGV)', pid: 11 });
+    const line = JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'host', msg: 'IDX’s engine stopped (SIGSEGV)', pid: 11 });
     vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${line}\nplain output line\n`, bytes: 2048, found: true, cut: false, files: ['host.jsonl', 'main.jsonl'] }));
     renderWithIdx(<SettingsView />, { ...diag, client: host() });
     await screen.findByText('Restarts since launch');
@@ -133,7 +133,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     const viewer = await screen.findByTestId('log-viewer');
     const lines = await within(viewer).findByTestId('log-viewer-lines');
     expect(pm().obs.readLog).toHaveBeenCalledWith('main.jsonl');
-    expect(lines).toHaveTextContent('Background service stopped (SIGSEGV)');
+    expect(lines).toHaveTextContent('IDX’s engine stopped (SIGSEGV)');
     expect(lines).toHaveTextContent('pid=11');
     expect(lines).toHaveTextContent('plain output line');
     expect(lines).not.toHaveTextContent('"msg"');
@@ -228,7 +228,7 @@ describe('renderer error capture (ticket 67)', () => {
     const { useObservability } = await import('../obs/useObservability');
     const Obs = () => { useObservability(); return null; };
     renderWithIdx(<><Obs /><ToastViewport /></>, { client: host() });
-    act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: WORDS.engine.name, message: 'Background service stopped' }); });
+    act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: WORDS.engine.name, message: 'IDX’s engine stopped' }); });
     // ticket 2019: it waits a moment in case the line above the message box says it instead.
     expect(await screen.findByText(OBSERVABILITY.notice.title(WORDS.engine.name), undefined, { timeout: RENDERER.engine.noticeWaitMs + 1000 })).toBeInTheDocument();
   }, 20_000);
