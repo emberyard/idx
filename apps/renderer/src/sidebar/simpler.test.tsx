@@ -182,10 +182,6 @@ describe('Put away in the sidebar', () => {
   });
 });
 
-describe('one attention vocabulary', () => {
-  const info = (turn: 'you' | 'ai' | 'idle' | 'unknown', cause = 'approval') => ({ turn, cause, text: 'x', basis: 'exact', flagged: false, remindAt: null, reminderDue: false }) as unknown as Parameters<typeof TurnTag>[0]['info'];
-});
-
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
   it('the nav lists 9 sections, in this order; Diagnostics, Labs and What IDX can do are not in it', () => {
