@@ -1127,6 +1127,11 @@ export const methods = {
     }),
     result: z.array(SessionSearchHit),
   },
+  /** ticket 2004: ⌘F on a long chat: how often `query` occurs in each stored message of one chat, oldest first. Mac windows only. */
+  'session.find': {
+    params: z.object({ sessionId: Id, query: z.string().trim().min(SEARCH.minQueryChars).max(SEARCH.maxQueryChars) }),
+    result: z.array(z.object({ messageId: Id, ts: Timestamp, n: z.number().int().positive() })),
+  },
   /** Files a chat wrote (reports, pictures, pages, documents), including the copy kept after the original is removed. */
   'output.list': {
     params: z.object({ projectId: ProjectId.optional(), query: z.string().max(200).optional() }),

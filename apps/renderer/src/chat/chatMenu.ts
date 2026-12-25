@@ -24,6 +24,8 @@ export interface ChatMenuExtras {
   extra?: MenuEntry[];
   /** Ticket 1183 (R3-28 header, R3-29 row): a short top. Everything else sits under More. */
   surface?: 'header' | 'sidebar';
+  /** ticket 2004: Find in chat (header only; the chat has to be on screen to be searched). */
+  find?: MenuEntry[];
   /** ticket 1600: the header's Panels group (Changes, Work, This Mac, Phone ...). */
   panels?: MenuEntry[];
   /** ticket 1600: the "All actions..." row opens the command palette on this chat's actions (the full list `buildFullChatMenu` makes). */
@@ -65,7 +67,7 @@ export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtra
   return oneLine([
     ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'markUnread', 'fork'), ...copyGroup, ...(x.notes ?? []), ...pick('later', 'bringBack', 'archive')]),
     // ticket 1899: the header draws Chat | Terminal as its own switch, a hand's width from this menu, so only a sidebar row offers it here.
-    ...group('view', CHAT_MENU.groups.view, x.surface === 'header' ? pick('popOut', 'dockBack', 'goToWindow') : pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
+    ...group('view', CHAT_MENU.groups.view, x.surface === 'header' ? [...(x.find ?? []), ...pick('popOut', 'dockBack', 'goToWindow')] : pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
     ...group('work', CHAT_MENU.groups.work, pick('sideQuestion', 'dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
     ...group('panels', CHAT_MENU.panels, x.panels ?? []),
     sep('sep-all'),

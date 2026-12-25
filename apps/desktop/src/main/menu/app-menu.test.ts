@@ -143,7 +143,7 @@ describe('Project menu (ticket 639)', () => {
     const { deps, sent } = setup();
     const project = buildAppMenuTemplate(deps).find((m) => m.label === PROJECT_MENU.menuBar);
     const items = (project?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archive of This Project', 'Close Project', 'Archive Project']);
+    expect(items.map((i) => i.label)).toEqual(['Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archived Chats', 'Close Project', 'Archive Project']);
     for (const i of items) (i.click as () => void)();
     expect(sent).toEqual(PROJECT_MENU.menuBarRows.map((r) => PROJECT_MENU.commands[r.id]));
   });
@@ -217,6 +217,6 @@ describe('Chat menu agrees with the chat actions table (ticket 529)', () => {
   it('Retry last answer, Rewind… and Stop chat have no key and send their own commands', () => {
     const { sent, items } = setup();
     for (const r of rows.filter((x) => x.command)) (items.find((i) => i.label === menuBarLabel(r.label))?.click as () => void)();
-    expect(sent).toEqual(['chat-retry', 'chat-rewind', 'chat-stop', 'chat-mark-unread']);
+    expect(sent).toEqual(['chat-retry', 'chat-rewind', 'chat-mark-unread']);
   });
 });

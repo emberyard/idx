@@ -94,7 +94,7 @@ describe('IDX-1259: the reply\'s agents block and the Agents group', () => {
   it('nothing opens by itself: two finished agents are one block with a closed "2 done" fold, the panel stays shut and focus is where it was', () => {
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn()) });
     expect(document.querySelectorAll('[data-agents-block]')).toHaveLength(1);
-    expect(document.querySelector('[data-agents-header]')).toHaveTextContent('2 agents · 2 done');
+    expect(document.querySelector('[data-agents-header]')).toHaveTextContent('2 helpers · 2 done');
     expect(document.querySelector('[data-agents-done-fold]')).toHaveTextContent('2 done');
     expect(document.querySelectorAll('[data-run-row]')).toHaveLength(0);
     openDone();
