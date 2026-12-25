@@ -1,4 +1,6 @@
+import { RENDERER } from '#config';
 import { useEffect } from 'react';
+import { lineSaidSince } from '../app/engine';
 import { preload } from '../host/preload';
 import { productName } from '../lib/productName';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -14,8 +16,15 @@ export function useObservability(): void {
   const ready = useIdx((s) => s.boot.status === 'ready');
   useEffect(() => {
     setOpenDiagnostics(() => actions.openSettings('diagnostics'));
-    const off = preload().obs.onNotice((n) => showFailureNotice(n.where, n.message));
-    return () => { off(); };
+    // ticket 2019: a failure of the background service that the line above the message box already said is not said a second time.
+    const waiting = new Set<ReturnType<typeof setTimeout>>();
+    const off = preload().obs.onNotice((n) => {
+      if (n.component.split('.')[0] !== 'host') { showFailureNotice(n.where, n.message); return; }
+      const at = Date.now();
+      const timer = setTimeout(() => { waiting.delete(timer); if (!lineSaidSince(at)) showFailureNotice(n.where, n.message); }, RENDERER.engine.noticeWaitMs);
+      waiting.add(timer);
+    });
+    return () => { off(); for (const t of waiting) clearTimeout(t); };
   }, [actions]);
   useEffect(() => {
     setTimingRecorder((timing, ms) => { void client.call('metrics.record', { timing, ms }).catch(() => undefined); });

@@ -3,7 +3,7 @@ import type { LimitBar } from '@idx/protocol/limit-view';
 
 /**
  * IDX-1534: THE plan-limit bar of the web phone app, the same rule as the desktop (`limitBar` in @idx/protocol/limit-view, `LIMIT_VIEW.bar`).
- * A progress bar: the fill is what is USED (left to right); the words say both ("20% used · 80% left"). OK = ink, Low = amber with the one word,
+ * A progress bar: the fill is what is USED (left to right); the words say what is left ("80% left"). OK = ink, Low = amber with the one word,
  * Reached = a full red bar, Not reported = no bar, only the words. The even-pace tick is not
  * drawn on a phone. Every phone limit bar and limit colour comes from this file; `limitSites.test.ts` fails a file that draws its own.
  */
