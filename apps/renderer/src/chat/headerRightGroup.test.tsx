@@ -1,4 +1,4 @@
-import { CHAT_TERMINAL, TOP_BAR } from '#config';
+import { CHAT_TERMINAL } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -44,9 +44,6 @@ describe('ticket 1771: the chat header in the top bar', () => {
     expect(left.querySelector('button:not([data-testid=header-title])')).toBeNull();
   });
 
-  it('the Worked text goes before the panel names do (the width that drops it is above the one that drops them)', () => {
-    expect(TOP_BAR.measuredFrom).toBeGreaterThan(TOP_BAR.panelLabelsFrom);
-  });
 });
 
 describe('ticket 1832: the header right side is one calm row', () => {

@@ -2,7 +2,7 @@ import { ExternalLink, FolderOpen } from 'lucide-react';
 import { BROWSER_LOAD } from '#config';
 import type { BrowserTab } from '../host/preload';
 import { Button, EmptyState, Tooltip } from '../ui';
-import { isWebUrl, pathOfFileUrl, subjectOf } from './addressInfo';
+import { addressTag, isWebUrl, pathOfFileUrl, subjectOf } from './addressInfo';
 import { RetryIcon, WarnIcon } from '../ui/icons';
 
 /**
@@ -10,12 +10,14 @@ import { RetryIcon, WarnIcon } from '../ui/icons';
  * BROWSER_LOAD (never a white panel), the address, and what can be done: Try again, Open in default browser (web pages only),
  * Copy URL, and for a missing local file Show the folder.
  */
-export function BrowserViewError({ error, onRetry, onOpenExternal, onCopy, onReveal }: {
-  error: NonNullable<BrowserTab['error']>; onRetry(): void; onOpenExternal(): void; onCopy(): void; onReveal(path: string): void;
+export function BrowserViewError({ error, onRetry, onAskStart, onOpenExternal, onCopy, onReveal }: {
+  error: NonNullable<BrowserTab['error']>; onRetry(): void; /** ticket 2008: given only where a chat with a message box is beside the panel. */ onAskStart?: (() => void) | undefined; onOpenExternal(): void; onCopy(): void; onReveal(path: string): void;
 }) {
   const words = BROWSER_LOAD.errors[error.kind];
   const copy = BROWSER_LOAD.copy;
   const filePath = error.kind === 'notFound' ? pathOfFileUrl(error.url) : null;
+  // ticket 2008: only a refused page on this Mac: a server that can be started. Try again stays first.
+  const ask = error.kind === 'refused' && addressTag(error.url) === 'local' ? onAskStart : undefined;
   const retry = error.kind !== 'blocked' && error.kind !== 'unsupported';
   return (
     <div data-testid="browser-error" data-error-kind={error.kind} className="absolute inset-0 overflow-auto bg-background">
@@ -24,6 +26,7 @@ export function BrowserViewError({ error, onRetry, onOpenExternal, onCopy, onRev
           action={(
             <div className="flex flex-wrap items-center justify-center gap-2">
               {retry ? <Button variant="primary" size="sm" onClick={onRetry}><RetryIcon />{copy.retry}</Button> : null}
+              {ask ? <Button size="sm" variant="secondary" onClick={ask}>{BROWSER_LOAD.ask.button}</Button> : null}
               {isWebUrl(error.url) ? <Button size="sm" variant="secondary" onClick={onOpenExternal}><ExternalLink />{copy.openDefault}</Button> : null}
               <Button size="sm" variant="secondary" onClick={onCopy}>{copy.copyUrl}</Button>
               {filePath ? <Button size="sm" variant="secondary" onClick={() => onReveal(filePath)}><FolderOpen />{copy.reveal}</Button> : null}
