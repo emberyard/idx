@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { HAIRLINE, HIT, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Chevron, Icon, IconTile, T, type IconName } from './base';
 import { HeldMenu, heldOnly, menuAccess, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
@@ -96,11 +96,20 @@ export interface RowProps {
   pinned?: boolean;
   /** IDX-1592: a third quiet line for a chat that needs the Mac ("Needs the Mac · terminal chat"). */
   macLine?: string | undefined;
+  /** Ticket 2001: a chat on one line: the title, then its one mark (`detail` as the word, `detailTone` as the shape). */
+  oneLine?: boolean;
+  /** One-line rows: what tells this chat from another with the same title, after the title. */
+  apart?: string | undefined;
+  /** The head of the long-press menu (what a one-line row leaves out). */
+  menuTitle?: string | undefined;
+  /** Chat rows: a card of its own, the `footer` buttons inside it and clear of the area that opens the chat. */
+  card?: boolean;
 }
 
 /** One list row. A chat (`kind` given) and everything else are two layouts on one contract. */
 export function Row(p: RowProps) {
-  return p.kind !== undefined && (p.variant === undefined || p.variant === 'list') ? <ChatRow {...p} kind={p.kind} /> : <PlainRow {...p} />;
+  if (p.kind === undefined || (p.variant !== undefined && p.variant !== 'list')) return <PlainRow {...p} />;
+  return p.oneLine ? <LineRow {...p} /> : <ChatRow {...p} kind={p.kind} />;
 }
 
 /** A row's commands: the system menu on a long press, and the same entries as VoiceOver actions on the row. */
@@ -114,11 +123,60 @@ const REACH = SPACE.xxl * 5;
 /** Text this large (the first accessibility size) puts a row's button under its words. */
 const ACTION_UNDER_SCALE = 1.5;
 
+/** The mark of a one-line row, a shape and a word: a triangle needs you, a still ring works, a dot is a new reply. Only the first is amber. */
+function LineMark({ word, tone }: { word: string; tone: RowProps['detailTone'] }) {
+  const { c } = useTheme();
+  const ink = tone === 'needs' ? c['attn-text'] : tone === 'new' ? c['foreground-strong'] : c['ink-3'];
+  return (
+    <View style={st.lineMark}>
+      {tone === 'needs' ? <Icon name="warn" color={c.attn} size={TYPE.footnote.fontSize!} />
+        : <View style={tone === 'new' ? [st.dot, { backgroundColor: ink }] : [st.ring, { borderColor: ink }]} />}
+      <T style={[TYPE.secondary, { color: ink }]} numberOfLines={1}>{word}</T>
+    </View>
+  );
+}
+
+/** A chat row names its agent by its mark where it is not the default one (as in the Mac's lists). */
+function AgentMark({ kind }: { kind: string | undefined }) {
+  const { c } = useTheme();
+  const id = kind === 'shell' ? 'terminal' : kind;
+  return id && id !== CLI_MARK.fallbackDefault && isBrandIcon(id) ? <BrandMark id={id} size={14} mono={c['ink-3']} /> : null;
+}
+
+/**
+ * Ticket 2001: a chat in a browsing list: one line, at least a touch target tall. What tells two same-titled chats apart goes under the title,
+ * whole: cut short, both rows would read the same. At large text the title takes two lines and the state mark goes under it.
+ */
+function LineRow({ title = '', kind, detail, detailTone, apart, menu, menuTitle, onPress, onPressIn, testID, accessibilityLabel }: RowProps) {
+  const { c } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const large = fontScale >= PHONE_INBOX.stackScale;
+  const under = fontScale >= ACTION_UNDER_SCALE;
+  const m = rowMenu(menu);
+  const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
+  const mark = detail ? <LineMark word={detail} tone={detailTone} /> : null;
+  const extra = apart ? <T style={[TYPE.secondary, { color: c['ink-3'] }]}>{apart}</T> : null;
+  return (
+    <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} onPressIn={onPressIn} {...m.props} testID={testID}
+      style={({ pressed }) => [st.oneLine, under ? st.oneLineStacked : null, pressed ? { backgroundColor: c.pressed } : null]}>
+      <View style={under ? st.oneLineText : st.oneLineTitle}>
+        <View style={st.lineHead}>
+          <AgentMark kind={kind} />
+          <T style={[TYPE.rowTitle, MEDIUM, st.shrink, { color: c['foreground-strong'] }]} numberOfLines={large ? 2 : 1} cutOk>{title}</T>
+        </View>
+        {extra}
+      </View>
+      {mark}
+      <HeldMenu items={m.items} testID={`${testID}-menu`} title={menuTitle} />
+    </Pressable>
+  );
+}
+
 /**
  * ticket 1904: a chat. Everything starts on the page's left edge: the title, then one quiet line (project, time, facts, the state in words; only the state words
  * are coloured), and a third line where one is needed. The agent is named by its mark where it is not the default one (as in the Mac's lists).
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const { fontScale } = useWindowDimensions();
@@ -134,15 +192,15 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   const tone = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c['foreground-strong'] : c['ink-3'];
   const state = words ? <T style={[TYPE.secondary, TYPE.num, { color: tone }]}>{markText(words, detailMark, c['foreground-strong'])}</T> : null;
   const dot = quiet && words ? ' \u00b7 ' : '';
-  const mark = kind === CLI_MARK.fallbackDefault ? null : kind === 'shell' ? 'terminal' : kind;
+  const marked = kind !== CLI_MARK.fallbackDefault;
   // A row with an action or a third line is a little taller.
   const tall = trailing || line ? st.chatTall : null;
   const text = (
     <View style={st.chatMain}>
       <T style={[TYPE.rowTitle, strong ? SEMIBOLD : MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={lines} cutOk>{title}</T>
-      {quiet || state || mark ? (
+      {quiet || state || marked ? (
         <View style={st.chatLine}>
-          {mark && isBrandIcon(mark) ? <BrandMark id={mark} size={14} mono={c['ink-3']} /> : null}
+          <AgentMark kind={kind} />
           <T style={[TYPE.secondary, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>{detailFirst ? <>{state}{dot}{quiet}</> : <>{quiet}{dot}{state}</>}{!quiet && !state ? cliName(kind) : null}</T>
         </View>
       ) : null}
@@ -158,11 +216,11 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
     </>
   );
   // Ticket 1899: chips sit under the row, outside its press (VoiceOver reaches each one).
-  const under = footer ? <View style={st.chatFooter}>{footer}</View> : null;
+  const under = footer ? <View style={card ? st.cardFooter : st.chatFooter}>{footer}</View> : null;
   const reach = trailing && !below ? { top: 0, bottom: 0, left: 0, right: REACH } : undefined;
   if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={[st.chatRow, st.chatPad, tall]}>{text}{end}</View>{under}</View>;
   return (
-    <View>
+    <View style={card ? [st.card, { backgroundColor: c.raised }] : null}>
       <View style={[below ? null : st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
         <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
           onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={reach} style={[below ? st.chatRow : st.chatPress, st.chatPad, tall, trailing && !below ? st.chatPressNarrow : null]}>
@@ -316,5 +374,15 @@ const st = StyleSheet.create({
   chatMain: { flex: 1, minWidth: 0, gap: SPACE.xs / 2 },
   chatLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
   chatFooter: { marginTop: -SPACE.xs, marginBottom: SPACE.md, paddingHorizontal: SPACE.lg },
+  ring: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm, borderWidth: HAIRLINE * 3 },
+  oneLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
+  oneLineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: SPACE.xs },
+  oneLineTitle: { flex: 1, minWidth: 0, gap: SPACE.xs / 2 },
+  oneLineText: { alignSelf: 'stretch', gap: SPACE.xs / 2 },
+  lineHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
+  lineMark: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  card: { marginHorizontal: SPACE.lg, marginVertical: SPACE.xs, borderRadius: RADIUS.groupCard, overflow: 'hidden' },
+  /** The space above is the room between the area that opens the chat and the buttons. */
+  cardFooter: { paddingTop: SPACE.sm, paddingBottom: SPACE.md, paddingHorizontal: SPACE.lg },
   dot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },
 });
