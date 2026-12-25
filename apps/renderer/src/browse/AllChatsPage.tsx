@@ -72,8 +72,9 @@ const keptPages = new WeakMap<IdxStore, Kept>();
  * ticket 1941: the words typed, searched in what was said: the message search of ⌘K (`session.search`), asked after a short pause. ticket 1946: an
  * answer counts only for the words and scope it was asked for, so no row (and no Return) is ever left over from the words before.
  */
-function useMessageHits(query: string, projectId: string | null, /** The chats with no project: their own folders' ids, else null. */ only: string[] | null): { hits: SessionSearchHit[]; busy: boolean; failed: boolean; cut: boolean } {
+function useMessageHits(query: string, projectId: string | null, /** The chats with no project: their own folders' ids, else null. */ only: string[] | null): { hits: SessionSearchHit[]; busy: boolean; failed: boolean; cut: boolean; retry(): void } {
   const client = useClient();
+  const [again, setAgain] = useState(0);
   const trimmed = query.trim().slice(0, SEARCH.maxQueryChars);
   const q = trimmed.length >= SEARCH.minQueryChars && only?.length !== 0 ? trimmed : '';
   const onlyKey = only?.join('\n') ?? '';
@@ -89,10 +90,10 @@ function useMessageHits(query: string, projectId: string | null, /** The chats w
       );
     }, ALL_CHATS.contentSearchDelayMs);
     return () => { live = false; clearTimeout(timer); };
-  }, [client, q, projectId, onlyKey, key]);
+  }, [client, q, projectId, onlyKey, key, again]);
   const answered = q !== '' && got.key === key;
   const hits = answered ? got.hits : [];
-  return { hits, busy: q !== '' && !answered, failed: answered && got.failed, cut: hits.length >= SEARCH.perChatLimit };
+  return { hits, busy: q !== '' && !answered, failed: answered && got.failed, cut: hits.length >= SEARCH.perChatLimit, retry: () => { setGot({ key: '', hits: [], failed: false }); setAgain((n) => n + 1); } };
 }
 
 interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; /** ticket 1711: the Project column, on the every-project page only. */ showProject: boolean; /** ticket 1946: an archived chat's Restore. */ onRestore(c: AllChatItem): void; restoring: boolean; /** ticket 1946: in the Archived filter a row can be picked, for one Restore of many; null elsewhere. */ picked: boolean | null; onPick(c: AllChatItem): void }
@@ -375,7 +376,8 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
         </div>
         {list.length === 0 ? (
           <EmptyState variant="page" icon={MessagesSquare} title={search.busy ? SEARCH.copy.searching : picking && archiveData.status === 'loading' ? C.archivedLoading : query.trim() ? C.noMatch(query.trim()) : filter === 'all' ? C.empty : C.filterEmpty(filterWord)}
-            description={search.busy ? null : search.failed ? C.searchFailed : query.trim() ? SEARCH.copy.notSearched : filter === 'all' ? C.emptyHint : null} />
+            description={search.busy ? null : search.failed ? C.searchFailed : query.trim() ? SEARCH.copy.notSearched : filter === 'all' ? C.emptyHint : null}
+            action={search.failed && !search.busy ? <Button size="sm" variant="secondary" onClick={search.retry}>{C.reader.retry}</Button> : undefined} />
         ) : (
           <VirtualList handle={handle} items={lines} rowPx={ALL_CHATS.rowPx} id={listId} role="listbox" label={C.title} tabIndex={0}
             activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 flex-1 focus-ring-inset outline-none" getKey={(l) => l.id}
@@ -388,7 +390,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
         )}
         <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>
-          {search.failed && list.length > 0 ? <span role="status">{C.searchFailed}</span> : null}
+          {search.failed && list.length > 0 ? <><span role="status">{C.searchFailed}</span><Button size="sm" variant="quiet" onClick={search.retry}>{C.reader.retry}</Button></> : null}
           {search.cut ? <span role="status" data-testid="all-chats-cut">{C.cut(SEARCH.perChatLimit)}</span> : null}
           {indexNote ? <span role="status" data-testid="all-chats-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
           {archiveData.status === 'error' ? <><span role="status">{C.archivedFailed}</span><Button size="sm" variant="quiet" onClick={archiveData.retry}>{C.reader.retry}</Button></> : null}
