@@ -20,12 +20,12 @@ import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { useProbe } from '../probe';
 import { useReview } from '../review';
-import { UndoToast } from '../safeAllow';
+import { PendingAllowToast, UndoToast } from '../safeAllow';
 import { go, upsertSession, useApp } from '../store';
 import { Swipe } from '../Swipe';
 import { TabBar } from '../TabBar';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Screen, ago } from '../ui';
+import { Screen, ago, useKeyboardHeight } from '../ui';
 import { undoHidden, useAside } from '../workList';
 import { MessageHits } from './MessageHits';
 import { LaterFold } from './PutAway';
@@ -134,12 +134,17 @@ function useRowActions(conn: Connection | undefined, online: boolean, tidy: Retu
   };
 }
 
-/** The Undo line and the word about what did not work, over the foot of the list. */
+/**
+ * The Undo line, what waits for the Mac (with its Undo) and the word about what did not work, over the foot of the list and above the
+ * keyboard while it is up.
+ */
 function ListToasts({ bottom, tidy, front }: { bottom: number; tidy: ReturnType<typeof useTidy>; front: boolean }) {
   const note = useApp((x) => x.inboxNote);
+  const keyboard = useKeyboardHeight();
   useNoteFades(front);
   return (
-    <View style={[st.toasts, { bottom }]} pointerEvents="box-none">
+    <View style={[st.toasts, { bottom: Math.max(bottom, keyboard) + SPACE.sm }]} pointerEvents="box-none">
+      <PendingAllowToast />
       <Toast variant="error" note={note} testID="list-note" />
       <UndoToast note={tidy.note} onUndo={() => { tidy.cancel(); undoHidden(); }} testID="list-undo" />
     </View>
@@ -318,7 +323,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
                 </>
               )}
         </ScrollView>
-        <ListToasts bottom={(showBar ? dock.height : 0) + SPACE.sm} tidy={tidy} front={front} />
+        <ListToasts bottom={showBar ? dock.height : 0} tidy={tidy} front={front} />
         {showBar ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
       </View>
       <TabBar on="chats" />
@@ -379,7 +384,7 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
           contentContainerStyle={[st.list, { paddingBottom: dock.listEnd - inset }]} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           ListHeaderComponent={top} ListFooterComponent={loaded && project ? <LaterFold items={folded} onShow={bringBack} conn={conn} online={online} profiles={profiles} projectName={() => undefined} /> : undefined}
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
-        <ListToasts bottom={(showBar ? dock.height : inset) + SPACE.sm} tidy={tidy} front={front} />
+        <ListToasts bottom={showBar ? dock.height : inset} tidy={tidy} front={front} />
         {showBar ? <NewChatDock project={project} inset={inset} onHeight={dock.onHeight} /> : null}
       </View>
     </Screen>

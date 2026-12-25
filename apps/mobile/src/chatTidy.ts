@@ -5,9 +5,26 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { attentionMark, laterFromInbox, tidyFromInbox } from './net';
-import { sendTidy, useArmedAction } from './safeAllow';
+import { keptTidies, sendTidy, useArmedAction, type KeptTidy } from './safeAllow';
 import { upsertSession, useApp } from './store';
 import { hideRows, markSent } from './workList';
+
+/** One Later or Archive on its way. `restored`: written before a restart, so it first asks whether the chat has something new to say. */
+function sendKeptTidy(conn: Connection, t: KeptTidy, restored = false): void {
+  const id = t.chatId;
+  const later = t.say === 'later';
+  const act = later ? () => laterFromInbox(conn, id) : async () => { upsertSession(await conn.call('session.archive', { id })); };
+  sendTidy(t, (wanted, again) => tidyFromInbox(conn, id, t.mark, act, wanted, again || restored), later ? PHONE_WORDS.later.failed : PHONE_V2.copy.archiveFailed);
+}
+
+/** The app started (or came back to this Mac): Later and Archive that never reached it are tried again, or said as not done. */
+export function restoreTidies(conn: Connection): void {
+  for (const t of keptTidies()) {
+    hideRows([t.chatId]);
+    markSent(t.chatId);
+    sendKeptTidy(conn, t, true);
+  }
+}
 
 /**
  * Ticket 2010: Later and Archive from a list, the same on the Inbox, Chats and a project's page: the row leaves at once, the Mac hears of
@@ -15,17 +32,16 @@ import { hideRows, markSent } from './workList';
  */
 export function useTidy(conn: Connection | undefined) {
   const { note, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
-  const tidy = useCallback((id: string, words: string, say: string, run: (c: Connection) => Promise<unknown>, failed: string): void => {
+  const tidy = useCallback((id: string, say: KeptTidy['say'], words: string): void => {
     if (!conn) return;
     hideRows([id]);
     arm(words, () => {
       markSent(id);
-      const mark = attentionMark(useApp.getState().attention, id);
-      sendTidy(id, say, (wanted, again) => tidyFromInbox(conn, id, mark, () => run(conn), wanted, again), failed);
+      sendKeptTidy(conn, { chatId: id, say, mark: attentionMark(useApp.getState().attention, id), at: Date.now() });
     });
   }, [conn, arm]);
-  const later = useCallback((id: string) => tidy(id, PHONE_WORDS.later.undo, 'later', (k) => laterFromInbox(k, id), PHONE_WORDS.later.failed), [tidy]);
-  const archive = useCallback((id: string) => tidy(id, PHONE_NATIVE.inbox.undoArchive, 'archive', async (k) => { upsertSession(await k.call('session.archive', { id })); }, PHONE_V2.copy.archiveFailed), [tidy]);
+  const later = useCallback((id: string) => tidy(id, 'later', PHONE_WORDS.later.undo), [tidy]);
+  const archive = useCallback((id: string) => tidy(id, 'archive', PHONE_NATIVE.inbox.undoArchive), [tidy]);
   return { note, cancel, arm, later, archive };
 }
 
