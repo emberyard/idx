@@ -131,6 +131,23 @@ export class LimitResumeService {
     this.emit();
   }
 
+  /**
+   * ticket 1993: ends a waiting continue because the chat is being carried on now, or its restart mark was dismissed (`only` = a wait the app
+   * set itself; the person's own tick stays). Returns how to put it back, for a carry-on that delivered nothing.
+   */
+  takeWaiting(sessionId: string, only?: 'auto'): (() => void) | undefined {
+    const r = this.row(sessionId);
+    if (r?.state !== 'waiting' || (only !== undefined && r.source !== only)) return undefined;
+    this.drop(sessionId);
+    this.emit();
+    return () => {
+      const s = this.d.session(sessionId);
+      if (!s || s.archived || this.row(sessionId)) return; // a newer wait (the limit was hit again) stays
+      this.put(s, r.reset_at, r.source, r.text, r.tries);
+      this.emit();
+    };
+  }
+
   /** ticket 1993: this host has already sent the chat its continue at the reset (so nothing else carries it on too). */
   sentSinceStart(sessionId: string): boolean {
     const r = this.row(sessionId);

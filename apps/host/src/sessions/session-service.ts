@@ -198,7 +198,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
-  readonly limitResume?: (Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget' | 'list'> & Partial<Pick<LimitResumeService, 'armHeld' | 'clear' | 'sentSinceStart'>>) | undefined;
+  readonly limitResume?: (Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget' | 'list'> & Partial<Pick<LimitResumeService, 'armHeld' | 'takeWaiting' | 'sentSinceStart'>>) | undefined;
   /** A usage limit can wait, move to another account, or hand the chat to another agent. When set, it owns the notice; the resume service is only armed for a wait. */
   readonly limitContinue?: { onNotice(sessionId: string): void } | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
@@ -946,7 +946,7 @@ export class SessionService {
       atLimit: (s) => this.recentRejectedLimit(s.id, s.profileId) || this.deps.accountAtLimit?.(s.profileId) === true,
       armLimit: (s) => this.armLimitAfterRestart(s),
       limitSent: (sessionId) => this.deps.limitResume?.sentSinceStart?.(sessionId) === true,
-      dropLimitWait: (sessionId) => { try { if (this.deps.limitResume?.list().some((r) => r.sessionId === sessionId && r.state === 'waiting')) this.deps.limitResume.clear?.(sessionId); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } },
+      dropLimitWait: (sessionId, only) => { try { return this.deps.limitResume?.takeWaiting?.(sessionId, only); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); return undefined; } },
       checkAgentQueue: (sessionId) => this.checkAgentQueue(sessionId),
       carriedOn: (sessionIds) => { this.carried = { sessionIds: [...sessionIds], at: deps.now() }; this.deps.restartCarriedOn?.(sessionIds); },
       // IDX-1765: only the person's own chats are listed as cut off: never a worker, a helper chat of the Team Lead or a try lane.

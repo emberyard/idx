@@ -71,8 +71,8 @@ export interface RestartPorts {
   armLimit?(session: Session): void;
   /** ticket 1993: a limit continue already went to the chat since this host started. */
   limitSent?(sessionId: string): boolean;
-  /** ticket 1993: the chat is being carried on now, so a wait for a reset is over. */
-  dropLimitWait?(sessionId: string): void;
+  /** ticket 1993: ends the wait for a reset (`only` = one the app set itself). Returns how to put it back when nothing was delivered. */
+  dropLimitWait?(sessionId: string, only?: 'auto'): (() => void) | undefined;
   /** IDX-1644: that item ends (the chat carried on, or the person dismissed the mark). */
   clearNeedsYou?(sessionId: string): void;
   /** IDX-1644: timer seam for the stable-period re-check (tests). */
@@ -97,7 +97,7 @@ export class RestartService {
   /** ticket 1932: tabs the restart note is being typed into right now. */
   private readonly typingIn = new Set<string>();
   /** Terminal chats waiting for their CLI before the note is typed: session id -> terminal id. */
-  private readonly armed = new Map<string, { terminalId: string; mark: NonNullable<Session['restartInterrupt']>; auto: boolean; cancel: () => void }>();
+  private readonly armed = new Map<string, { terminalId: string; mark: NonNullable<Session['restartInterrupt']>; auto: boolean; giveBack: (() => void) | undefined; cancel: () => void }>();
 
   constructor(private readonly p: RestartPorts) {}
 
@@ -333,14 +333,15 @@ export class RestartService {
     if (opts.auto && this.p.limitSent?.(sessionId)) return { sent: false };
     const mark = this.p.store.takeRestartInterrupt(sessionId);
     if (!mark) return { sent: false };
-    this.p.dropLimitWait?.(sessionId);
+    // Ended before the send, so the reset cannot send a second continue meanwhile; put back if nothing gets through.
+    const giveBack = this.p.dropLimitWait?.(sessionId);
     this.p.clearNeedsYou?.(sessionId);
     const fresh = this.p.store.getSession(sessionId);
     if (fresh) this.p.emitSession(fresh);
     const startedAt = this.p.now();
     try {
       if (before.handoff) {
-        const r = await this.continueInTerminal(before, mark, opts);
+        const r = await this.continueInTerminal(before, mark, opts, giveBack);
         if (r.typed !== 'later') this.continued(sessionId, opts.auto === true, startedAt);
         return r;
       }
@@ -355,15 +356,18 @@ export class RestartService {
       this.p.store.setRestartInterrupt(sessionId, opts.auto ? { ...mark, held: 'failed' } : mark);
       const back = this.p.store.getSession(sessionId);
       if (back) this.p.emitSession(back);
+      giveBack?.();
       throw err;
     }
   }
 
   dismiss(sessionId: string): void {
+    // ticket 1993: a dismissed chat is not continued at the reset either.
+    if (this.p.store.getSession(sessionId)?.restartInterrupt) this.p.dropLimitWait?.(sessionId, 'auto');
     this.clear(sessionId);
   }
 
-  private async continueInTerminal(s: Session, mark: NonNullable<Session['restartInterrupt']>, opts: { auto?: boolean }): Promise<{ sent: boolean; typed: 'now' | 'later' | 'no' }> {
+  private async continueInTerminal(s: Session, mark: NonNullable<Session['restartInterrupt']>, opts: { auto?: boolean }, giveBack?: () => void): Promise<{ sent: boolean; typed: 'now' | 'later' | 'no' }> {
     const terminals = this.p.terminals();
     const tid = s.handoff?.terminalId;
     if (!terminals || !tid || !terminals.has(tid)) throw conflict("Open this chat's terminal first, then press Continue");
@@ -377,7 +381,7 @@ export class RestartService {
     if (terminals.restoredPending(tid)) {
       this.claudeUp.delete(tid);
       if (agy) { await terminals.rerun(tid); return { sent: true, typed: 'no' }; } // Antigravity: resume only, never typed into
-      this.arm(s, tid, mark, opts.auto === true);
+      this.arm(s, tid, mark, opts.auto === true, giveBack);
       await terminals.rerun(tid);
       return { sent: true, typed: 'later' };
     }
@@ -386,23 +390,23 @@ export class RestartService {
       if (!(await this.type(tid, opts.auto ? 'auto' : 'continue', s.id))) throw conflict("Open this chat's terminal first, then press Continue");
       return { sent: true, typed: 'now' };
     }
-    this.arm(s, tid, mark, opts.auto === true); // Claude is starting: the note is typed when SessionStart arrives
+    this.arm(s, tid, mark, opts.auto === true, giveBack); // Claude is starting: the note is typed when SessionStart arrives
     return { sent: true, typed: 'later' };
   }
 
-  private arm(s: Session, tid: string, mark: NonNullable<Session['restartInterrupt']>, auto: boolean): void {
+  private arm(s: Session, tid: string, mark: NonNullable<Session['restartInterrupt']>, auto: boolean, giveBack?: () => void): void {
     this.armed.get(s.id)?.cancel();
     const done = (): void => { clearTimeout(cap); this.armed.delete(s.id); };
     const cap = setTimeout(() => {
       // The CLI never became ready: nothing was typed, so the mark returns and Continue can be pressed again.
       if (this.armed.get(s.id)?.cancel !== cancel) return;
       done();
-      this.restoreMark(s.id, mark);
+      this.restoreMark(s.id, mark, giveBack);
       this.p.log(`session ${s.id}: the CLI was not ready to take the restart note; Continue is available again`);
     }, RESTART_RESUME.terminalReadyCapMs);
     cap.unref?.();
     const cancel = (): void => done();
-    this.armed.set(s.id, { terminalId: tid, mark, auto, cancel });
+    this.armed.set(s.id, { terminalId: tid, mark, auto, giveBack, cancel });
   }
 
   /** The CLI in a chat's terminal started (Claude SessionStart): types the note if Continue armed it, or the setting allows. */
@@ -412,13 +416,14 @@ export class RestartService {
     if (armed && armed.terminalId === terminalId) {
       const mark = armed.mark;
       const auto = armed.auto;
+      const giveBack = armed.giveBack;
       armed.cancel();
       const at = this.p.now();
       void this.type(terminalId, 'continue', sessionId).then((typed) => {
         if (typed) this.continued(sessionId, auto, at);
-        else this.restoreMark(sessionId, mark);
+        else this.restoreMark(sessionId, mark, giveBack);
       }, (err: unknown) => {
-        this.restoreMark(sessionId, mark);
+        this.restoreMark(sessionId, mark, giveBack);
         this.p.log(`session ${sessionId}: the restart note was not typed`, err);
       });
       return;
@@ -437,14 +442,15 @@ export class RestartService {
     this.claudeUp.delete(terminalId);
     const armed = this.armed.get(sessionId);
     if (!armed) return;
-    const mark = armed.mark;
+    const { mark, giveBack } = armed;
     armed.cancel();
     // Nothing was typed (the ready-cap would have put the mark back; cancel drops that timer).
-    this.restoreMark(sessionId, mark);
+    this.restoreMark(sessionId, mark, giveBack);
     this.p.log(`session ${sessionId}: the terminal ended before the restart note was typed; Continue is available again`);
   }
 
-  private restoreMark(sessionId: string, mark: NonNullable<Session['restartInterrupt']>): void {
+  private restoreMark(sessionId: string, mark: NonNullable<Session['restartInterrupt']>, giveBack?: () => void): void {
+    giveBack?.();
     this.p.store.setRestartInterrupt(sessionId, mark);
     const back = this.p.store.getSession(sessionId);
     if (back) this.p.emitSession(back);

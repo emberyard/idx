@@ -5,6 +5,7 @@ import { toast } from '../ui';
 import { preload } from '../host/preload';
 import { ageText, centreState, centreView, highlightsOf, progressOf, setCentre, useCentre, type CentreView } from './updateCentreState';
 import { useResync } from '../store/resync';
+import { useUpdateStatus } from './UpdatePill';
 
 const C = UPDATE_CENTRE;
 
@@ -27,6 +28,8 @@ export async function startUpdate(client: { call: (m: 'agentUpdates.run', p: { i
 export function UpdateCentreEngine() {
   const client = useClient();
   const s = useCentre();
+  const app = useUpdateStatus();
+  const skipped = app.state === 'ready' && app.skipped === true;
 
   const sync = useResync('update-centre');
   useEffect(() => {
@@ -55,9 +58,10 @@ export function UpdateCentreEngine() {
   useEffect(() => {
     if (s.phase !== 'app-wait') return;
     // ticket 1993: also while a newer build is still downloading: main waits for it, so the wish is not dropped.
-    if (s.withApp) void preload().update.arm(true);
+    // A version skipped while the agents updated is never installed by this.
+    if (s.withApp && !skipped) void preload().update.arm(true);
     setCentre({ phase: 'idle' });
-  }, [s.phase, s.withApp]);
+  }, [s.phase, s.withApp, skipped]);
 
   useEffect(() => {
     if (s.phase !== 'done') return;
