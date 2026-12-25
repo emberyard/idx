@@ -21,7 +21,8 @@ const L = HOME_PAGE.copy.list;
 /** ticket 1960: the row's one line: what is wrong or asked (else what the answer said), and what still runs behind the chat. */
 function Outcome({ sessionId, verdict, said }: { sessionId: string; verdict: Verdict | undefined; said: string | null }) {
   const running = useBackgroundCount(sessionId).running;
-  const text = [verdict?.line, running > 0 ? C.row.running(running) : null, verdict ? null : said].filter(Boolean).join(' \u00b7 ');
+  const draft = useReview((s) => s.unsent.includes(sessionId));
+  const text = [draft ? C.row.draft : null, verdict?.line, running > 0 ? C.row.running(running) : null, verdict ? null : said].filter(Boolean).join(' \u00b7 ');
   return text ? <Truncate text={text} className={cn('min-w-0 type-meta', verdict?.failed ? 'text-danger-text' : verdict?.first ? 'text-foreground' : 'text-muted-foreground')} data-testid="row-outcome" /> : null;
 }
 

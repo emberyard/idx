@@ -202,6 +202,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const projects = useIdx((s) => s.projects);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const profiles = useIdx((s) => s.profiles);
+  const chatAgents = useIdx((s) => s.chatAgents);
   const waitingList = useWaitingChats();
   const waitingKey = waitingList.map((w) => w.sessionId).join('\n');
   const waiting = useMemo(() => new Set(waitingKey ? waitingKey.split('\n') : []), [waitingKey]);
@@ -232,7 +233,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const index = useOutsideIndexLoaded();
   const outsideOn = index.on === true;
   const outside = useOutsideChats(scopeId === null ? null : path, outsideOn && !noProject && (scopeId === null || path !== null));
-  const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, scopeId, noProject), [sessions, projects, pendingArchive, profiles, waiting, scopeId, noProject, hideRev]);
+  const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles, chatAgents }, waiting, scopeId, noProject), [sessions, projects, pendingArchive, profiles, chatAgents, waiting, scopeId, noProject, hideRev]);
   const all = useMemo(() => {
     const rows = [...live, ...outside.items];
     if (!held) sortedAt.current = new Map();
