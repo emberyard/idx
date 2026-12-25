@@ -27,7 +27,7 @@ export async function copyText(text: string): Promise<void> {
 }
 
 /** What a tap inside a text can ask of the screen it is on. Outside a chat (a request card on the Inbox) there is none: see `openLink` and `Inlines`. */
-export interface ReadingActions { linkFailed: () => void; path: (path: string) => void }
+export interface ReadingActions { linkFailed: () => void; path: (path: string) => void; /** Opens what an earlier turn changed. Absent: this Mac keeps no changes to open. */ turnChanges?: (messageId: string) => void }
 export const ReadingCtx = createContext<ReadingActions | null>(null);
 
 /** Opens a link; one that does not open says so (ticket 1899: it did nothing). */

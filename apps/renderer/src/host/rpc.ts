@@ -482,8 +482,8 @@ export interface RpcMap {
   };
   'session.setModel': { params: { sessionId: string; model: string }; result: void };
   /** ticket 202: effort / fast mode / output style of a Claude chat; `null` clears one back to the CLI default. */
-  'session.setChatOptions': { params: { sessionId: string; effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }; result: Session };
-  'session.chatOptionsInfo': { params: { sessionId: string }; result: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string } };
+  'session.setChatOptions': { params: { sessionId: string; effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null; autoCompactWindow?: number | null }; result: Session };
+  'session.chatOptionsInfo': { params: { sessionId: string }; result: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string; summariseWaits?: 'phone' | 'task' | 'scheduled' } };
   'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
   /** Summarise one chat now. The host does not throw when the engine is off or fails. */

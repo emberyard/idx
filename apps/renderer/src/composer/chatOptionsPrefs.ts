@@ -50,7 +50,9 @@ export function forgetChatOptions(provider?: string): void {
 export function rememberChatOptions(projectId: string | null, options: ChatOptions, provider?: string): void {
   try {
     const all = read();
-    const kept: ChatOptions = provider === 'grok' ? (options.effort === undefined ? {} : { effort: options.effort }) : options;
+    // ticket 2009: the summarise point belongs to one chat, so a new chat never inherits it.
+    const { autoCompactWindow: _own, ...shared } = options;
+    const kept: ChatOptions = provider === 'grok' ? (options.effort === undefined ? {} : { effort: options.effort }) : shared;
     // ticket 827: also kept for the CLI as a whole (so a new chat in any project starts on it; ticket 1720: all options, an empty record when Default was chosen).
     const anyKey = keyFor(LAST_USED.anyProjectKey, provider);
     all[anyKey] = provider === 'grok' ? (kept.effort === undefined ? {} : { effort: kept.effort }) : { ...kept };

@@ -19,6 +19,7 @@ import { ChatLookupCtx } from '../chat/ChatChip';
 import { ChatLimit } from '../chat/ChatLimit';
 import { ChatMenu } from '../chat/ChatMenu';
 import { ChatThread } from '../chat/ChatThread';
+import { FindSheet } from '../chat/FindSheet';
 import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
 import { useChatPr, useChatResult } from '../chat/ShipCard';
 import { PictureCtx } from '../chat/ThreadPicture';
@@ -89,6 +90,9 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [settings, setSettings] = useState<DetailsPage | null>(() => { const page = useShotMenu.getState().page; return page === 'limits' ? null : page; });
+
+  const [finding, setFinding] = useState(false);
+  const openFind = useCallback(() => { Keyboard.dismiss(); setFinding(true); }, []);
 
   // ---- What the Mac is asked while the chat is open ----------------------------------------------------------------------------
   const covered = useApp((x) => x.route.name === 'chat' && x.route.id !== id);
@@ -230,7 +234,9 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   // A tap on a file path in an answer: its two commands, as the system draws them.
   const turn = useRef<{ result: ChatResult | null; summaryId: string | null }>({ result, summaryId });
   turn.current = { result, summaryId };
+  const diffs = compat !== null && has(compat, 'results.v1');
   const reading = useMemo<ReadingActions>(() => ({
+    ...(diffs ? { turnChanges: (messageId: string) => go({ name: 'changes', id, summaryId: messageId }) } : {}),
     linkFailed: () => setNote({ text: W.linkFailed, bad: true }),
     path: (path) => {
       const { result: last, summaryId: summary } = turn.current;
@@ -239,7 +245,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
         ...(summary && changed(last, path) ? [{ id: 'path-change', title: W.seeChange, onPress: () => go({ name: 'changes', id, summaryId: summary }) }] : []),
       ]);
     },
-  }), [id]);
+  }), [id, diffs]);
 
   // A chat the phone's list does not hold yet has no name to show; one it holds without a name is a new chat.
   const title = session ? session.title || GLOSSARY.newChat : '';
@@ -250,7 +256,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <ChatBar title={title} project={project} mac={mac} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} />} more={<ChatMenu id={id} conn={conn} online={online} onNote={setNote} onStopError={setError} />} />
+        <ChatBar title={title} project={project} mac={mac} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} />} more={<ChatMenu id={id} conn={conn} online={online} onNote={setNote} onStopError={setError} onFind={openFind} />} />
         <ConnectionLine onRetry={retryLink} />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
@@ -265,6 +271,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
           </View>
         </KeyboardAvoidingView>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
+      <FindSheet id={id} visible={finding} onClose={() => setFinding(false)} load={load} online={online} />
       <SettingsSheet conn={conn} online={online} visible={settings !== null} page={settings ?? 'root'} onClose={closeSettings} session={session} safety={safety} changes={changesLine}
         modelName={modelName} models={modelPick.kind === 'menu' ? modelPick.rows.map((r) => ({ id: r.id, label: r.label })) : []}
         /* IDX-1689: a picker only where the Mac would accept the pick (its own list, not billed, not a terminal or Antigravity chat, a Mac that has the call); otherwise the model is text. */

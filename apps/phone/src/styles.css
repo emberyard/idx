@@ -1080,7 +1080,6 @@ b, strong, .rich strong { font-weight: 600; }
 .reply-pin-command { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); }
 .reply-pin-note { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .reply-pin .actions { margin: 0; }
-.reply-pin .always-allow { display: none; }
 
 /* IDX-1592 area 6: New chat is header, a scrolling form, then the Start bar in the flow. The form ends above the bar, so the bar never covers a section. */
 .screen-form-split { height: calc(var(--idx-size-phone-screen) / var(--text-zoom, 1)); display: flex; flex-direction: column; padding-bottom: 0; }

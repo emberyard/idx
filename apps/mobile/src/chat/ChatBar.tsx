@@ -24,7 +24,11 @@ export function ChatBar({ title, project, mac, onBack, onTitle, limit, more }: {
     <View ref={probe} style={st.bar} testID="nav-bar"><ProbeLayer.Provider value={layer}>
       <GlassButton label={PHONE_REMOTE.app.back} onPress={onBack} testID="bar-back"><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs + SPACE.xs / 2} /></GlassButton>
       <Press label={[title, project, mac?.words].filter(Boolean).join(', ')} hint={PHONE_WORK.copy.chat} onPress={onTitle} disabled={title === ''} testID="chat-title" hitSlop={0} style={st.title}>
-        <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={lines} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-title-text">{title}</T>
+        {/* Ticket 2013: the small arrow says the title opens something. */}
+        <View style={st.name}>
+          <T style={[TYPE.navTitle, st.nameText, { color: c['foreground-strong'] }]} numberOfLines={lines} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-title-text">{title}</T>
+          {title ? <Chevron color={c['ink-3']} dir="down" size={SPACE.md} /> : null}
+        </View>
         {project || mac ? (
           <View style={st.under} testID="chat-under">
             {project ? <T style={[TYPE.meta, st.project, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{mac ? `${project} \u00b7` : project}</T> : null}
@@ -42,6 +46,8 @@ export function ChatBar({ title, project, mac, onBack, onTitle, limit, more }: {
 const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT + SPACE.md, paddingHorizontal: SPACE.lg },
   title: { flex: 1, minWidth: 0, minHeight: HIT, justifyContent: 'center' },
+  name: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  nameText: { flexShrink: 1 },
   under: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xs },
   project: { flexShrink: 1 },
   mac: { flexShrink: 1 },

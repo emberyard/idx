@@ -64,7 +64,10 @@ export function VoiceRow({ v }: { v: VoiceNote }) {
   }
   if (s.phase !== 'recording') return null;
   return (
-    <View style={st.row} testID="voice-lane">
+    <View style={st.speaking}>
+      {/* The words as the iPhone hears them, the newest end kept. The Mac may write it down a little differently. */}
+      {s.heard ? <T style={[TYPE.meta, st.heard, { color: c['ink-2'] }]} numberOfLines={2} ellipsizeMode="head" cutOk testID="voice-heard">{s.heard}</T> : null}
+      <View style={st.row} testID="voice-lane">
       {s.holding ? null : <TextButton label={V.cancel} onPress={v.cancel} testID="voice-cancel" align="center" />}
       <View style={[st.dot, { backgroundColor: c.danger }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
       <T style={[TYPE.secondary, TYPE.num, st.clock, { color: c['foreground-strong'], fontFamily: TYPE.code.fontFamily }]} testID="voice-clock" accessibilityLabel={`${V.recording} ${voiceClock(s.ms)}`}>{voiceClock(s.ms)}</T>
@@ -74,6 +77,7 @@ export function VoiceRow({ v }: { v: VoiceNote }) {
       ) : (
         <RoundButton icon="stop" tone="accent" label={V.stop} onPress={() => { stopHaptic(); v.finish(); }} testID="voice-done" />
       )}
+      </View>
     </View>
   );
 }
@@ -126,6 +130,8 @@ export function VoiceNotice({ v }: { v: VoiceNote }) {
 const st = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: SPACE.xxl + SPACE.xl, paddingLeft: SPACE.sm },
   grow: { flex: 1 },
+  speaking: { flex: 1 },
+  heard: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.xs },
   gone: { display: 'none' },
   noticeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexWrap: 'wrap' },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },

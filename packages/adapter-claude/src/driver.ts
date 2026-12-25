@@ -57,6 +57,14 @@ export interface ClaudeDriverConfig {
   saveImage?: SaveImage | undefined;
 }
 
+/** ticket 2009: what the reading says about summarising. `autocompactSource` is sent by the CLI but not in the SDK's types, so it is read as unknown. */
+export function compactFacts(u: unknown): { compactAt?: number; compactBlock?: 'env' | 'off' } {
+  const r = (u ?? {}) as { autoCompactThreshold?: unknown; isAutoCompactEnabled?: unknown; autocompactSource?: unknown };
+  if (r.isAutoCompactEnabled === false) return { compactBlock: 'off' };
+  const at = Number(r.autoCompactThreshold);
+  return { ...(Number.isFinite(at) && at > 0 ? { compactAt: Math.round(at) } : {}), ...(r.autocompactSource === 'env' ? { compactBlock: 'env' as const } : {}) };
+}
+
 export class DriverStateError extends Error { name = 'DriverStateError'; }
 export class DriverStartError extends Error { name = 'DriverStartError'; }
 
@@ -741,7 +749,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       const percentage = Number.isFinite(reported) ? Math.max(0, reported) : max > 0 ? (used / max) * 100 : 0;
       this.events.emit('message', {
         id: `context:${key}`, sessionId: this.sessionId, role: 'system', ts: this.#now(),
-        parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage }],
+        parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage, ...compactFacts(u) }],
       });
     }).catch(() => { /* older CLIs or a closing process: the meter keeps its last value */ });
   }

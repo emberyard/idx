@@ -114,6 +114,8 @@ export const VOICE_NOTES = {
     /** Phone setting (per phone). */
     sendStraightAway: 'Send voice notes straight away',
     sendStraightAwayHint: 'Off: the text waits in the message box so you can check it first.',
+    /** Ticket 2013: a recording found again after the app was closed. */
+    notWritten: 'This recording is not written down yet.',
     errors: {
       micDenied: 'The microphone is off for this app. Allow it in iPhone Settings ▸ IDX to record a voice note.',
       micDeniedWeb: 'The microphone is blocked for this page. Allow it in Safari (aA ▸ Website Settings), then try again.',
