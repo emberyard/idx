@@ -23,6 +23,7 @@ function fakeConn() {
   const calls: Array<[string, unknown]> = [];
   const conn = { call: jest.fn(async (method: string, params: unknown) => { calls.push([method, params]); if (method === 'safety.get') return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
     if (method === 'session.messages') { const chat = useApp.getState().chats.s; return { messages: chat?.messages ?? [], pendingPermissions: chat?.pending ?? [] }; }
+    if (method === 'account.usage') return useApp.getState().accountUsage;
     return method === 'session.setMode' ? session({ permissionMode: (params as { mode: never }).mode }) : {}; }) } as unknown as Connection;
   return { conn, calls };
 }

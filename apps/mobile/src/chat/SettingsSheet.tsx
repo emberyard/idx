@@ -97,10 +97,13 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
     checksText ? <Row key="checks" first variant="nav" testID="sheet-checks" onPress={() => setPage('checks')} accessory={<Value text={checksText} danger={failedChecks > 0} />}>{label(D.checks)}</Row> : null,
     facts && facts.pictures.length > 0 ? <Row key="pictures" first variant="nav" testID="sheet-pictures" onPress={() => setPage('pictures')} accessory={<Value text={String(facts.pictures.length)} />}>{label(D.pictures)}</Row> : null,
     <Row key="agent" first variant="setting" testID="sheet-agent">
+      {/* The word keeps its width; an agent and account too long for the rest go to their own line. */}
       <View style={st.agentRow}>
-        <View style={st.grow}>{label(C.agentRow)}</View>
-        {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={16} /> : null}
-        <T style={[TYPE.secondary, st.agentName, { color: c['ink-2'] }]} numberOfLines={1} testID="sheet-account">{[agent ?? C.modelUnknown, accountLabel].filter(Boolean).join(' · ')}</T>
+        <View style={st.keep}>{label(C.agentRow)}</View>
+        <View style={st.agentValue}>
+          {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={16} /> : null}
+          <T style={[TYPE.secondary, st.agentName, { color: c['ink-2'] }]} numberOfLines={2} testID="sheet-account">{[agent ?? C.modelUnknown, accountLabel].filter(Boolean).join(' · ')}</T>
+        </View>
       </View>
     </Row>,
   ].filter(Boolean);
@@ -185,8 +188,9 @@ const st = StyleSheet.create({
   err: { marginHorizontal: SPACE.lg + SPACE.lg },
   value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, maxWidth: SPACE.xxl * 7 },
   valueText: { flexShrink: 1 },
-  agentRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  grow: { flex: 1 },
+  agentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.md, rowGap: SPACE.xs },
+  keep: { flexShrink: 0 },
+  agentValue: { flexDirection: 'row', flexGrow: 1, flexShrink: 1, alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm },
   agentName: { flexShrink: 1 },
   modeLine: { position: 'absolute', top: 0, left: SPACE.lg, right: SPACE.lg, height: HAIRLINE },
   factRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },

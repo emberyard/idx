@@ -37,6 +37,8 @@ export const PHONE_CHAT = {
   composer: { maxLines: 6, maxShare: 0.3 },
   /** Kinds of step named on one steps line before "and N more steps". */
   stepKinds: 3,
+  /** The open chat asks the Mac for its held limit figures this often (ms). */
+  limitReadMs: 60_000,
   /** A quiet line stays on one line of text up to this text size; larger text may wrap. */
   wrapFromScale: 1.3,
   copy: {

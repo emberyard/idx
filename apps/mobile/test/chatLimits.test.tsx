@@ -1,11 +1,12 @@
 import type * as React from 'react';
 import { StyleSheet } from 'react-native';
 import { describe, expect, it } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { macNameOf } from '@idx/phone-core';
 import type { Session } from '@idx/protocol/schemas';
 import { ChatLimit } from '../src/chat/ChatLimit';
+import { emitWake } from '../src/live';
 import { useApp } from '../src/store';
 
 /*
@@ -43,6 +44,22 @@ describe('the chat\'s limit (ticket 2000)', () => {
     expect(StyleSheet.flatten(screen.getByTestId('chat-limit-bar-fill').props.style)).toMatchObject({ width: '81%' });
     await fireEvent.press(screen.getByTestId('chat-limit'));
     expect(screen.getByTestId('usage-account-0')).toHaveTextContent(/Work/);
+  });
+
+  it('says how old an old reading is, and reads the Mac again on opening the chat and on coming back', async () => {
+    const then = Date.now() - 2 * 3_600_000;
+    useApp.setState({ profiles: [], usage: null, accountUsage: [{ accountId: 'work', updatedAt: then, windows: [{ id: 'seven_day', percent: 70, at: then, resetsAt: then + 86_400_000 }] }] });
+    await view();
+    expect(screen.getByTestId('chat-limit-age')).toHaveTextContent('as of 2 h ago');
+    const asked: string[] = [];
+    const live = { call: async (m: string) => { asked.push(m); return m === 'account.usage' ? [{ accountId: 'work', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 96, at: Date.now() }] }] : null; } } as never;
+    await screen.unmount();
+    await render(wrap(<ChatLimit conn={live} online session={session} />));
+    expect(await screen.findByText('4% left')).toBeTruthy();
+    expect(screen.queryByTestId('chat-limit-age')).toBeNull();
+    await act(async () => { emitWake(); });
+    expect(asked.filter((m) => m === 'account.usage')).toHaveLength(2);
+    await screen.unmount();
   });
 
   it('draws nothing when the phone holds no reading for the chat\'s account (never 0% or another account\'s)', async () => {
