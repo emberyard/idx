@@ -14,7 +14,7 @@ export { Button, IconButton, StopButton, buttonColors, type ButtonVariant, type 
 export { ActionRow, type RowAction } from './ActionRow';
 export { Badge, Chip, badgeColors, type BadgeTone } from './Chip';
 export { Field, Input, SearchField, Segmented, Switch as SwitchRow, Textarea } from './Fields';
-export { CliMark, InfoRow, MetaPath, Row, markText, type RowProps, type RowVariant } from './Row';
+export { CliMark, cliName, InfoRow, MetaPath, Row, markText, type RowProps, type RowVariant } from './Row';
 export { Sheet, type SheetDetent } from './Sheet';
 export { Card, EmptyState, Lift, Loader, Notice, Skeleton, Toast, TopLight } from './Surfaces';
 export { LimitRow, Meter, limitTone, limitWords } from './LimitBar';
