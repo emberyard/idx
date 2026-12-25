@@ -9,12 +9,12 @@ import { keptTidies, sendTidy, useArmedAction, type KeptTidy } from './safeAllow
 import { upsertSession, useApp } from './store';
 import { hideRows, markSent } from './workList';
 
-/** One Later or Archive on its way. `restored`: written before a restart, so it first asks whether the chat has something new to say. */
-function sendKeptTidy(conn: Connection, t: KeptTidy, restored = false): void {
+/** One Later or Archive on its way. The Mac is always asked first whether the chat has something new to say. */
+function sendKeptTidy(conn: Connection, t: KeptTidy): void {
   const id = t.chatId;
   const later = t.say === 'later';
   const act = later ? () => laterFromInbox(conn, id) : async () => { upsertSession(await conn.call('session.archive', { id })); };
-  sendTidy(t, (wanted, again) => tidyFromInbox(conn, id, t.mark, act, wanted, again || restored), later ? PHONE_WORDS.later.failed : PHONE_V2.copy.archiveFailed);
+  sendTidy(t, (wanted) => tidyFromInbox(conn, id, t.mark, act, wanted), later ? PHONE_WORDS.later.failed : PHONE_V2.copy.archiveFailed);
 }
 
 /** The app started (or came back to this Mac): Later and Archive that never reached it are tried again, or said as not done. */
@@ -22,7 +22,7 @@ export function restoreTidies(conn: Connection): void {
   for (const t of keptTidies()) {
     hideRows([t.chatId]);
     markSent(t.chatId);
-    sendKeptTidy(conn, t, true);
+    sendKeptTidy(conn, t);
   }
 }
 
@@ -34,10 +34,12 @@ export function useTidy(conn: Connection | undefined) {
   const { note, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
   const tidy = useCallback((id: string, say: KeptTidy['say'], words: string): void => {
     if (!conn) return;
+    // What the chat wanted when it was pressed: a request that arrives during the Undo time keeps the chat where it is.
+    const mark = attentionMark(useApp.getState().attention, id);
     hideRows([id]);
     arm(words, () => {
       markSent(id);
-      sendKeptTidy(conn, { chatId: id, say, mark: attentionMark(useApp.getState().attention, id), at: Date.now() });
+      sendKeptTidy(conn, { chatId: id, say, mark, at: Date.now() });
     });
   }, [conn, arm]);
   const later = useCallback((id: string) => tidy(id, 'later', PHONE_WORDS.later.undo), [tidy]);
