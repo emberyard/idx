@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { chatLimitView, freshReadAccount, has, phoneBar, type Connection } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -19,8 +19,9 @@ export function ChatLimit({ conn, online, session }: { conn: Connection; online:
   const { c } = useTheme();
   const accountUsage = useApp((x) => x.accountUsage);
   const account = useApp((x) => x.profiles.find((p) => p.id === session?.profileId));
-  const view = useMemo(() => chatLimitView(session, accountUsage, Date.now()), [session, accountUsage]);
-  const window = view?.tightest ?? view?.windows[0];
+  // Not memoised: a window past its reset must not keep its old figure.
+  const view = chatLimitView(session, accountUsage, Date.now());
+  const binding = view?.tightest ?? view?.windows[0];
   const [open, setOpen] = useState(() => useShotMenu.getState().page === 'limits');
   // ticket 1530: opening the limits asks the Mac for ONE fresh read of this chat's Claude account when its figures are old.
   const id = session?.id;
@@ -31,15 +32,15 @@ export function ChatLimit({ conn, online, session }: { conn: Connection; online:
     const stale = freshReadAccount(st.sessions[id], st.profiles, st.accountUsage, st.compat !== null && has(st.compat, 'usage.fresh'));
     if (stale) void conn.call('usage.recheck', { accountId: stale, reason: 'details' }).then(() => loadUsage(conn)).catch(() => undefined);
   }, [open, online, conn, id]);
-  if (!window) return null;
-  const bar = phoneBar(window);
+  if (!binding) return null;
+  const bar = phoneBar(binding);
   // Ink until it is low: the colour is the one limit rule's.
   const ink = bar.state === 'ok' ? c['ink-2'] : limitTone(c, bar.state).text;
   return (
     <>
-      <Press label={[window.name, limitWords(bar), window.age].filter(Boolean).join(', ')} hint={PHONE_CHAT.copy.limitHint} onPress={() => setOpen(true)} testID="chat-limit" hitSlop={0} style={st.limit}>
+      <Press label={[binding.name, limitWords(bar), binding.age].filter(Boolean).join(', ')} hint={PHONE_CHAT.copy.limitHint} onPress={() => setOpen(true)} testID="chat-limit" hitSlop={0} style={st.limit}>
         <T style={[TYPE.metaStrong, TYPE.num, { color: ink }]} numberOfLines={2} maxFontSizeMultiplier={CHROME_SCALE} testID="chat-limit-text">{bar.short}</T>
-        <View style={st.meter}><Meter bar={bar} label={window.name} testID="chat-limit-bar" /></View>
+        <View style={st.meter}><Meter bar={bar} label={binding.name} testID="chat-limit-bar" /></View>
       </Press>
       <Sheet visible={open} onClose={() => setOpen(false)} floating detent="medium" title={PHONE_CHAT_V2.copy.limitsRow} testID="limits-sheet">
         <View style={st.bars}>
