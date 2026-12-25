@@ -1031,7 +1031,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // ticket 1967: built after the session service, like the fresh-start service.
   let prServiceRef: PrService | null = null;
   // Ticket 1986: a chat in its terminal has its usage read as it is written (the file reader is made further down; nothing calls before then).
-  const terminalUsage = new TerminalUsage((folder, sessionId) => usageScan.readSession(folder, sessionId), log);
+  const terminalUsage = new TerminalUsage(async (folder, sessionId, chatId) => { await Promise.all([sessions.readTerminalAgents(chatId, folder, sessionId), usageScan.readSession(folder, sessionId)]); }, log);
   sessions = new SessionService({
     terminalUsage,
     master,

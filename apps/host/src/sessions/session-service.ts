@@ -27,7 +27,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { appendedRows, cancelTranscriptReads, type ReadHints, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns, type HelperSeen } from '@idx/adapter-claude';
+import { appendedRows, cancelTranscriptReads, aggregateChanges, changeFor, isFileTool, type ReadHints, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns, type HelperSeen } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isIncludedModel, isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -110,6 +110,7 @@ import { SharedResult } from '../recap/merged-cache.js';
 import { ChatResultReader } from '../recap/chat-result.js';
 import { folderConversations, readHead, tabConversation, type TerminalConversation } from './terminal-conversations.js';
 import type { TerminalUsage } from '../usage/terminal-usage.js';
+import { TerminalAgents, type TaskPart } from './terminal-agents.js';
 import { findTranscriptDir, isInsideDir, isPlainSessionId, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { modelFromCliOutput } from './terminal-model.js';
@@ -779,6 +780,9 @@ export class SessionService {
   /** Ticket 1977: one Return to chat at a time per chat. */
   private readonly returning = new Map<string, Promise<Session>>();
   private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
+  /** Ticket 1986: the agents working under chats that are in their terminal. */
+  private readonly terminalAgents = new TerminalAgents({ now: () => this.deps.now(), put: (id, task) => this.putTerminalTask(id, task) });
+  private readonly startedAt = Date.now();
   /** Ticket 1998: how far each chat's helper files are read, and the read-back waiting after a burst of hooks. */
   private readonly helperSeen = new Map<string, HelperSeen>();
   private readonly soonTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -994,7 +998,7 @@ export class SessionService {
           .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt, ...(j.endless && !j.helper ? { endless: true as const } : {}) })));
       },
       adopted: (sessionId, task, state) => { this.restart.noteAdopted(sessionId, task, state); },
-      isLive: (id) => this.isLive(id),
+      isLive: (id) => this.isLive(id) || this.terminalAgents.has(id),
       history: deps.jobHistory,
       ledger: this.jobLedger,
     });
@@ -2902,6 +2906,7 @@ export class SessionService {
     this.atPrompt.delete(terminalId);
     this.restart.cliGone(terminalId);
     this.terminalReady.delete(id);
+    void this.endTerminalAgents(id);
     const status = this.get(id).status;
     if (status === 'working' || status === 'needs_you') this.apply(id, { type: 'terminalSignal', signal: 'error', message: CHAT_SYNC.terminalStopped });
   }
@@ -4204,6 +4209,7 @@ export class SessionService {
     }
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
+    if (h) await this.endTerminalAgents(id);
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
     if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
@@ -4524,7 +4530,7 @@ export class SessionService {
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
           return;
-        case 'done': this.terminalReady.add(s.id); void this.syncFromStore(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
+        case 'done': this.terminalReady.add(s.id); void this.noteTerminalFiles(s.id).catch((err: unknown) => this.deps.log(`files of the terminal turn for ${s.id} dropped`, err)); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
         // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
         case 'seen': this.terminalReady.delete(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'seen' }); void this.deliverToTerminal(s.id); return;
         // IDX-416: Esc / Ctrl-C ended the turn and Claude Code sends no Stop for that.
@@ -5328,7 +5334,7 @@ export class SessionService {
     this.deps.broadcast('session.event', { sessionId: id, event: { type: 'live', live: now, ...(why ? { why } : {}) } });
     // IDX-945: the chat's CLI ended (not paused for a terminal, which keeps its own tasks): the subagents and background shells it ran
     // ended with it. Their rows say so now, so no Background work line counts a dead task as running for hours.
-    if (!now && entry?.paused !== true) {
+    if (!now && entry?.paused !== true && !this.terminalAgents.has(id)) {
       for (const m of this.store.stopStaleTasks(TASK_ENDS.cliEnded, this.deps.now(), id)) this.emit(id, { type: 'message', message: m });
     }
   }
@@ -6123,6 +6129,7 @@ export class SessionService {
    * idle chat whose agent did not take the result asks for the person, after `deliveryWaitMs` to let its CLI wake it.
    */
   private jobFailed(sessionId: string, task: Extract<Message['parts'][number], { type: 'task' }>): void {
+    if (this.store.getSession(sessionId)?.handoff) return; // ticket 1986: the CLI in the terminal has the result; the row says Failed
     const s = this.store.getSession(sessionId);
     if (!s) return;
     const endedAt = task.endedAt ?? this.deps.now();
@@ -6933,10 +6940,60 @@ export class SessionService {
     this.watchUsage(id);
   }
 
+  private taskRow(id: string, task: TaskPart): Message {
+    const messageId = `task:${task.taskId}`;
+    return { id: messageId, sessionId: id, role: 'system', parts: [task], ts: this.store.getMessage(messageId)?.ts ?? this.deps.now() };
+  }
+
+  /** Ticket 1986: the same task row a chat-view chat stores, so it is listed and counted the same way. */
+  private putTerminalTask(id: string, task: TaskPart): void {
+    const message = this.taskRow(id, task);
+    this.emit(id, { type: 'message', message: this.saveMessage(message) });
+    this.jobs.observe(id, message);
+  }
+
+  /** Ticket 1986: the chat's folder was written while it is in its terminal. */
+  async readTerminalAgents(id: string, folder: string, conversation: string): Promise<void> {
+    const s = this.store.getSession(id);
+    if (!s?.handoff) return;
+    await this.terminalAgents.read(id, folder, conversation, Math.max(s.handoff.since, this.startedAt));
+    // Still running and something was just written: seen alive, without storing the row again.
+    for (const task of this.terminalAgents.running(id)) this.jobs.observe(id, this.taskRow(id, task));
+  }
+
+  private endTerminalAgents(id: string): Promise<void> {
+    return this.terminalAgents.end(id, TASK_ENDS.cliEnded).catch((err: unknown) => this.deps.log(`ending the terminal's agents of ${id} failed`, err));
+  }
+
+  /**
+   * Ticket 1986: a turn in the terminal ended: its changed files show like a chat-view turn's: what its edit tools wrote, then whatever
+   * else the folder shows.
+   */
+  private async noteTerminalFiles(id: string): Promise<void> {
+    await this.syncFromStore(id);
+    const prompt = this.promptsOf(id).at(-1);
+    if (!prompt) return;
+    const parts = this.store.listMessages(id, { limit: CHAT_SYNC.turnFilesScanRows }).filter((m) => m.ts >= prompt.ts).flatMap((m) => m.parts);
+    const ok = new Set(parts.flatMap((p) => (p.type === 'tool_result' && !p.isError ? [p.id] : [])));
+    const files = aggregateChanges(parts.flatMap((p) => (p.type === 'tool_use' && isFileTool(p.name) && ok.has(p.id) ? [changeFor(p.name, p.input, undefined)] : [])).filter((f) => f !== undefined));
+    if (files.length > 0) {
+      const messageId = `turn:term:${prompt.id}`;
+      const message: Message = { id: messageId, sessionId: id, role: 'system', parts: [{ type: 'files_changed', files }], ts: this.store.getMessage(messageId)?.ts ?? this.deps.now() };
+      this.emit(id, { type: 'message', message: this.saveMessage(message) });
+      this.noteOutputs(id, files.map((f) => ({ path: f.path })));
+    }
+    const ended = await this.turnSnaps.endTurn(id);
+    if (ended) await this.noteSnapshotFiles(id, ended.messageId);
+  }
+
   private watchUsage(id: string): void {
     const s = this.store.getSession(id);
     if (s?.kind !== 'claude' || !this.deps.terminalUsage || this.deps.terminalUsage.watched(id)) return;
-    void this.deps.terminalUsage.watch(id, async () => dirname(transcriptFilePath(await this.claudeConfigDir(s), this.cwdFor(s), 'x')), () => this.store.getSession(id)?.providerSessionId);
+    void this.deps.terminalUsage.watch(id, async () => {
+      const sid = s.providerSessionId;
+      const held = sid ? findTranscriptDir(await this.claudeConfigDirs(s), this.cwdFor(s), sid) : undefined; // whichever sign-in holds it
+      return dirname(transcriptFilePath(held ?? await this.claudeConfigDir(s), this.cwdFor(s), 'x'));
+    }, () => this.store.getSession(id)?.providerSessionId);
   }
 
   private stopFollow(id: string): void {

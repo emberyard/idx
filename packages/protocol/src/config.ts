@@ -1536,6 +1536,8 @@ export const CHAT_SYNC = {
   },
   /** Live follow: a visible terminal's writes reach the chat view after this quiet time. */
   followDebounceMs: 400,
+  /** Ticket 1986: newest rows looked at for the files a turn in the terminal wrote. */
+  turnFilesScanRows: 2000,
   followPollMs: 1500,
 } as const;
 
