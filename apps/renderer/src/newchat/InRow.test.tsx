@@ -31,7 +31,7 @@ describe('New chat place line', () => {
 
   it('follows the project in front, and choosing No project is kept', async () => {
     const { user, store } = renderWithIdx(<ContextStrip />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1', activeSessionByProject: { p1: null }, homeIn: 'p1' } });
-    expect(screen.getByRole('button', { name: new RegExp(`^${PROJECTS_PAGE.inAria}: `) })).toHaveTextContent(/^idx$/);
+    expect(screen.getByRole('button', { name: new RegExp(`^${PROJECTS_PAGE.inAria}: `) })).toHaveTextContent(/^In idx$/);
     await openChip(user);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'No project' }));
     expect(store.getState().homeIn).toBeNull();
@@ -88,7 +88,7 @@ describe('a first message follows the place chip', () => {
     const inProject = renderWithIdx(<ChatView />, {
       state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1', homeIn: 'p1', activeSessionByProject: { p1: null }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} },
     });
-    expect(screen.getByRole('button', { name: new RegExp(PROJECTS_PAGE.inAria) })).toHaveTextContent(/^idx$/);
+    expect(screen.getByRole('button', { name: new RegExp(PROJECTS_PAGE.inAria) })).toHaveTextContent(/^In idx$/);
     (inProject.client.handlers as Record<string, (p: unknown) => unknown>)['session.create'] = () => makeSession({ id: 's1', projectId: 'p1' });
     await inProject.user.type(screen.getAllByRole('textbox', { name: 'Message' })[0]!, 'in the project{Enter}');
     await waitFor(() => expect(inProject.client.calls.some((c) => c.method === 'session.create')).toBe(true));

@@ -1,10 +1,10 @@
-import { AGENT_CHOICE_LABEL, MODEL_SWITCHER, STATUS_STRIP } from '#config';
+import { AGENT_CHOICE_LABEL, MODEL_SWITCHER, STATUS_STRIP, WORDS, keysFor } from '#config';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
-import { CornerDownRight } from 'lucide-react';
+import { ChevronDown, CornerDownRight } from 'lucide-react';
 import { memo, type RefObject, useRef } from 'react';
 import { accountShortLabel, siblingsOf } from '../../accounts/shortName';
 import { cn } from '../../lib/cn';
-import { joinSentences } from '../../lib/format';
+import { formatShortcut, joinSentences } from '../../lib/format';
 import { useChatSessionId } from '../../store/chatScope';
 import { useIdx } from '../../store/context';
 import { chatCli, isAntigravityAgent, kindInfo } from '../../store/profiles';
@@ -22,6 +22,26 @@ import { useEffortWord } from './EffortPicker';
  */
 const K = COMPOSER_PICKERS.copy;
 
+const toggleList = (scope: string): void => { const st = useSwitcher.getState(); if (st.scope === scope) st.close(); else st.open(scope, 'search'); };
+
+/** New chat: the agent is the first chip of the row. It opens the same one list as the model word beside it. */
+export const AgentWord = memo(function AgentWord({ scope }: { scope: string }) {
+  const profiles = useIdx((s) => s.profiles);
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  const { profile, cli } = chatCli(profiles, undefined, draftProfileId);
+  const agent = profile ? kindInfo(profile).agent : cli;
+  const name = isAntigravityAgent(profile) ? AGENT_CHOICE_LABEL.antigravity : (agent === 'acp' ? profile?.label : AGENT_CHOICE_LABEL[agent]) ?? AGENT_CHOICE_LABEL[cli];
+  return (
+    <Tooltip label={`${WORDS.newChat.agent}: ${name} (${formatShortcut(keysFor('composer.model'))})`} className="min-w-0 shrink">
+      <Button look="text" variant="ghost" size="sm" data-picker="agent" data-cli={cli} aria-label={`${WORDS.newChat.agent}: ${name}`} aria-haspopup="dialog" onClick={() => toggleList(scope)} className="min-w-0 shrink gap-1.5">
+        {profile ? <AccountMark profile={profile} /> : null}
+        <span className="min-w-0 truncate">{name}</span>
+        <ChevronDown aria-hidden className="size-icon-sm shrink-0" />
+      </Button>
+    </Tooltip>
+  );
+});
+
 export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { scope: string; modelAnchor: RefObject<HTMLButtonElement | null> }) {
   const chatId = useChatSessionId();
   const session = useIdx((s) => (chatId ? s.sessions[chatId] : undefined));
@@ -34,7 +54,8 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { s
   const hiddenModel = useRef<HTMLButtonElement>(null);
   const effort = useEffortWord();
   const accountName = profile ? accountShortLabel(profile, profiles) : MODEL_SWITCHER.copy.account.menuLabel;
-  const usualAccount = profile === undefined || siblingsOf(profile, profiles)[0]?.id === profile.id;
+  // The account is named whenever this agent has more than one here.
+  const severalAccounts = profile !== undefined && siblingsOf(profile, profiles).length > 1;
   const modelName = shortModelName(useModelLabel());
   // Near a plan limit the model word turns amber and says what is left; its hover names the window.
   const chosen = useIdx((s) => chipModel(s, chatId));
@@ -45,7 +66,9 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { s
   const summary = [agentName, accountName === agentName ? null : accountName, modelName === K.modelUnreadWord ? `${K.modelUnreadWord} ${K.modelUnreadName}` : modelName, effort].filter(Boolean).join(' \u00b7 ');
   const facts = joinSentences([swapped ? MODEL_SWITCHER.copy.ranOn(swapped.asked, swapped.ran) : null, near?.hover ?? null, fixed, said]);
   const tip = `${K.merged(summary)} (${keys})`;
-  const toggle = () => { const st = useSwitcher.getState(); if (st.scope === scope) st.close(); else st.open(scope, 'search'); };
+  const toggle = () => toggleList(scope);
+  // A started chat names its agent here; a new chat has the agent as its own first chip (AgentWord).
+  const lead = chatId !== null && !modelName.startsWith(agentName) ? agentName : null;
   return (
     <>
       {/* Stays mounted out of sight for its \u2325P key and its check that a new chat keeps only a model its agent offers. */}
@@ -55,12 +78,16 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { s
           onClick={toggle} className="min-w-0 shrink gap-2 border-0 text-foreground shadow-none">
           {profile ? <AccountMark profile={profile} /> : null}
           {/* ticket 1370: a long name is cut in the middle with its tag kept; the hover has the whole name. */}
-          <span data-picker-label data-limit-near={near ? '' : undefined} className={cn('flex min-w-6 max-w-56 shrink font-medium', near && limitTextTone(near.reached ? 'reached' : 'near'))}><ModelName text={modelName} lead={agentName} className="min-w-0" /></span>
+          <span data-picker-model className={cn('flex min-w-6 max-w-72 shrink', near && limitTextTone(near.reached ? 'reached' : 'near'))}>
+            {lead ? <span data-picker-agent className="shrink-0 whitespace-pre">{`${lead} \u00b7 `}</span> : null}
+            <span data-picker-label data-limit-near={near ? '' : undefined} className={cn('flex min-w-6 max-w-56 shrink', near && limitTextTone(near.reached ? 'reached' : 'near'))}><ModelName text={modelName} lead={agentName} className="min-w-0" /></span>
+          </span>
           {/* ticket 2023: the chip says why it is amber, not only its hover. */}
           {near ? <span data-picker-left className={cn('shrink-0 whitespace-nowrap tabular-nums', limitTextTone(near.reached ? 'reached' : 'near'))}>{near.reached ? MODEL_SWITCHER.copy.short.limited : STATUS_STRIP.left(near.left)}</span> : null}
-          {profile && !usualAccount ? <span data-picker-account className="min-w-0 truncate text-muted-foreground">{accountName}</span> : null}
+          {severalAccounts && accountName !== agentName ? <span className="flex min-w-0 gap-1"><span aria-hidden className="shrink-0">{'\u00b7'}</span><span data-picker-account className="min-w-0 truncate">{accountName}</span></span> : null}
           {swapped ? <CornerDownRight aria-hidden data-picker-ran className="size-icon-sm shrink-0" /> : null}
-          {effort ? <span data-picker-effort className="shrink-0 whitespace-nowrap text-muted-foreground">{effort}</span> : null}
+          {effort ? <span data-picker-effort className="shrink-0 whitespace-nowrap">{`\u00b7 ${WORDS.newChat.effort(effort)}`}</span> : null}
+          <ChevronDown aria-hidden className="size-icon-sm shrink-0" />
         </Button>
       </Tooltip>
     </>

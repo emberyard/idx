@@ -24,7 +24,8 @@ import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
 import { NoMessagesYet } from './EmptyThreadTitle';
 import { EarlierParts, useHasEarlier } from './EarlierParts';
-import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, EmptyState } from '../ui';
+import { LoadingChat } from '../app/LoadingChat';
 import { FIND_AT_EVENT, type FindAt, findRanges, paintMatches } from './find';
 import { buildTimeline, type TimelineItem } from './timeline';
 import { useRawTranscript } from './replayRepair';
@@ -496,7 +497,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       onRetry={() => void loadMessages(client, store, sessionId)}
       errorTitle="This chat didn't load"
       compact={false}
-      skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
+      skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><LoadingChat sessionId={sessionId ?? ''} /></div> : null}
       empty={hasEarlier ? (
         <div role="log" aria-label="Transcript" className={cn('mx-auto flex min-h-full w-full flex-col justify-end gap-transcript px-gutter pb-6 pt-6', width)}><EarlierParts sessionId={sessionId} /></div>
       ) : <NoMessagesYet />}

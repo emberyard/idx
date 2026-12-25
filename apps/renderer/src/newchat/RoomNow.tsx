@@ -1,0 +1,57 @@
+import { AGENT_CHOICE_LABEL, USAGE_STRIP, WORDS, agentAccountName } from '#config';
+import { accountSignedOut, limitBarOf, limitView } from '@idx/protocol/limit-view';
+import { capabilitiesOf } from '../accounts/capabilities';
+import type { Profile } from '../host/rpc';
+import { accountRefusal, useAccountMeta } from '../accounts/meta';
+import { accountTag } from '../accounts/shortName';
+import { AccountMark } from '../composer/switcher/AccountChip';
+import { cn } from '../lib/cn';
+import { useReadingWidth } from '../lib/readingWidth';
+import { useNow } from '../lib/useNow';
+import { useIdx } from '../store/context';
+import { kindInfo } from '../store/profiles';
+import { limitTextTone, Tooltip } from '../ui';
+
+interface Room { p: Profile; name: string; out: boolean; window: string | undefined; left: number | undefined; low: boolean; detail: string | undefined }
+
+/**
+ * New chat: what is left on each account before a word is typed. Only what an agent reported: a signed-out account says so, the chat's own
+ * account with no reading says "Limit not reported", and accounts without plan limits (pay per use, local) are left out.
+ */
+export function RoomNow() {
+  const profiles = useIdx((s) => s.profiles);
+  const usage = useAccountMeta((s) => s.usage);
+  const status = useAccountMeta((s) => s.status);
+  const now = useNow(USAGE_STRIP.tickMs);
+  const width = useReadingWidth();
+  const chosen = useIdx((s) => s.draft.profileId);
+  const offered = profiles.filter((p) => !p.off && p.available !== false);
+  const rows = offered.flatMap((p): Room[] => {
+    const agent = kindInfo(p).agent;
+    const name = agentAccountName(agent === 'acp' ? p.label : AGENT_CHOICE_LABEL[agent], accountTag(p, offered) ?? '', ' \u00b7 ');
+    if (accountSignedOut(status[p.id], usage[p.id])) return [{ p, name, out: true, window: undefined, left: undefined, low: false, detail: status[p.id]?.detail }];
+    if (capabilitiesOf(p).usageStyle !== 'plan-windows') return [];
+    const view = accountRefusal(usage[p.id]) === undefined ? limitView(usage[p.id], now, { model: '' }) : undefined;
+    const tight = view?.tightest;
+    const bar = tight ? limitBarOf(tight) : undefined;
+    // No reading is said only for the account this chat will use; a line per silent account would bury the ones that reported.
+    if (bar?.left === undefined && p.id !== chosen) return [];
+    return [{ p, name, out: false, window: tight?.name, left: bar?.left, low: bar !== undefined && bar.state !== 'ok', detail: undefined }];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <div data-room className={cn('mx-auto w-full px-gutter', width)}>
+      <ul aria-label={WORDS.limit.roomNow} className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-separator px-[calc(var(--spacing)*4.25)] pt-3 type-meta text-muted-foreground">
+        <li aria-hidden className="text-subtle-foreground">{WORDS.limit.roomNow}</li>
+        {rows.map((r) => (
+          <li key={r.p.id} data-room-row={r.p.id} data-low={r.low || undefined} className={cn('inline-flex min-h-6 min-w-0 items-center gap-1.5', r.low && limitTextTone('near'))}>
+            <AccountMark profile={r.p} />
+            {r.out ? <Tooltip label={r.detail ?? WORDS.limit.afterSignIn} className="min-w-0"><span className="truncate">{WORDS.limit.notSignedIn(r.name)}</span></Tooltip>
+              : r.left === undefined ? <span className="truncate">{`${r.name} \u00b7 ${WORDS.limit.notReported}`}</span>
+              : <span className="truncate">{r.name} <b className={cn('font-semibold', !r.low && 'text-foreground')}>{`${r.left}%`}</b> {WORDS.limit.leftIn(r.window!.replace(/^This /, 'this '))}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

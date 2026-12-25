@@ -30,8 +30,8 @@ describe('message box: what is left on this chat\'s account', () => {
     const word = await findModelWord('Opus');
     expect(word.textContent).not.toMatch(/%/);
     expect(word.querySelector('[data-limit-near]')).toBeNull();
-    await user.click(screen.getByTestId('context-ring'));
-    await vi.waitFor(() => expect(document.querySelector('[data-ring-limits]')).toHaveTextContent(/39%/));
+    await user.click(word);
+    await vi.waitFor(() => expect(document.querySelector('[data-tray-room]')).toHaveTextContent(/39%/));
   });
   it('the model word turns amber only when the account is low, and its description says why', async () => {
     const now = Date.now();
@@ -47,7 +47,7 @@ describe('message box: what is left on this chat\'s account', () => {
     const word = await findModelWord('Opus');
     expect(word.querySelector('[data-limit-near]')).toBeNull();
     expect(word.getAttribute('aria-description') ?? '').not.toMatch(/%/);
-    await user.click(screen.getByTestId('context-ring'));
-    expect(document.querySelector('[data-ring-limits]')?.textContent ?? '').not.toMatch(/0%/);
+    await user.click(word);
+    expect(document.querySelector('[data-tray-room]')?.textContent ?? '').not.toMatch(/0%/);
   });
 });

@@ -832,6 +832,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
 }
+/* The engine's line is one surface with the box: no top corners under it. The box's state bar keeps its own shadow. */
+[data-engine-slot] + .composer-surface { border-start-start-radius: 0; border-start-end-radius: 0; }
+.composer-surface[data-rail] { --lift: var(--idx-shadow-composer); }
 /* Typed text and placeholder: 16/26. One line is 42 tall with the 16 above it. */
 .composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4); line-height: calc(var(--idx-size-spacing) * 6.5); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 10.5); }
 /* Selectors under the field are words, not chips. The chevron stays at 60% (10 px), including at rest. */
@@ -886,7 +889,7 @@ button[data-picker] .lucide-chevron-down {
   height: var(--idx-size-icon);
 }
 /* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
-.composer-surface [data-stop] { padding: 0; overflow: hidden; }
+.composer-surface [data-stop] { padding: 0; overflow: hidden; margin-inline-start: 0; }
 .composer-surface [data-stop]:hover,
 .composer-surface [data-stop]:focus-visible { padding: 0; }
 .composer-surface [data-stop] [data-stop-word] { display: none; }
@@ -983,15 +986,15 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* A spacer above the greeting sets where the pair starts; whatever follows the box (Recent) hangs below it and never pushes the pair up. */
 [data-new-chat-page][data-placement='center'] { justify-content: flex-start; padding-bottom: 0; }
 /* (real-app sweep D12): the greeting starts at about 16% of the height whatever follows the box (it sat at 19.5% on a 2560 window). */
-[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
+[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), calc(50% - var(--idx-size-spacing) * 36)); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
-[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 3.5); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 5); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
    the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
 /* Ticket 1899: the greeting, the box and the Recent list stand in the chat's own column, so the first send moves the box down and nowhere else. The greeting starts at the box's left edge. */
-[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: var(--idx-size-gutter); font-size: var(--idx-text-title-page); line-height: var(--idx-leading-title-page); font-weight: 500; }
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing) * 4.25); font-size: var(--idx-text-title-page); line-height: var(--idx-leading-title-page); font-weight: 600; }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
@@ -1097,7 +1100,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 
 /* State rail (ticket 2027): the bar at the left edge of a row or a card. `railProps` (ui/attentionVisual.ts) says the colour from the tokens; it holds still,
    and the glyph and word say the same. */
-[data-rail] { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail); }
+[data-rail] { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail), var(--lift, 0 0 transparent); }
 
 /* Figures line up (ages, limits, counts in rows and in Details). They are interface text: mono is for code, paths and ids (ticket 1899). */
 :is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) { font-variant-numeric: tabular-nums; }
@@ -1115,9 +1118,12 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 }
 .prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); padding-block: calc(var(--idx-size-spacing) * 1.5); }
 /* The message box: one row of controls inside it. The agent's mark and model read as one chip; the mode and the place are words. */
-[data-composer-row] [data-pickers] { gap: calc(var(--idx-size-spacing) * 1.5); }
+[data-composer-row] [data-pickers] { gap: var(--idx-size-spacing); }
 [data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
 [data-composer-row] button[data-picker]:hover, [data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-hover); }
+/* The message box's own chips: the agent (a new chat) has a hairline; the mode reads in the text ink, the model in the quieter one. */
+[data-composer-row] button[data-picker="agent"] { border: var(--idx-size-hairline) solid var(--idx-border); padding-inline: calc(var(--idx-size-spacing) * 2); color: var(--idx-foreground); }
+[data-composer-row] button[data-picker="mode"] { color: var(--idx-foreground); }
 [data-composer-row] button[data-picker="profile"] { padding-inline-end: calc(var(--idx-size-spacing) * 0.5); }
 /* ticket 1830: the model word has the same padding as every other word (it kept a 2 px start for the old chip with a mark, which made the dot before it hug it). */
 button[data-picker] .lucide-chevron-down { display: none; }

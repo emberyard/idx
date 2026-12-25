@@ -18,10 +18,10 @@ const box = (mode: 'ask' | 'bypass' | 'plan') => {
 const modeChip = () => document.querySelector('[data-picker="mode"]');
 
 describe('the message box', () => {
-  it('one agent control with a name, and no mode chip while the mode is the usual one', () => {
+  it('one agent control with a name, and the mode is always on the box', () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
     box('ask');
-    expect(modeChip()).toBeNull();
+    expect(modeChip()).not.toBeNull();
     expect(document.querySelector('[data-picker="all"]')).toHaveAccessibleName(/.+/);
     expect(document.querySelector('[data-picker-words]')).toBeNull();
   });

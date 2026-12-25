@@ -15,7 +15,7 @@ export { CLI_LOADED, SUBAGENT_BOARD, AGENT_RUNS } from '@idx/protocol/config';
 export type { AnnotationKind, AnnotationTarget, GitFileState } from '@idx/protocol/config';
 export { FILES_GIT, FILES_NESTING } from '@idx/protocol/config';
 export type { PermissionModeId, PermissionModeInfo, ModeAgent, BrowserLoadErrorKind } from '@idx/protocol/config';
-export { CURSOR_CLI, DSH_CLI, KIMI_CLI, kimiPermissionModes, codexPermissionModes, OPENCODE_CLI, opencodePermissionModes, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
+export { SEND_MODE, isSendingKind, CODEX_CLI, CURSOR_CLI, DSH_CLI, KIMI_CLI, kimiPermissionModes, codexPermissionModes, OPENCODE_CLI, opencodePermissionModes, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT, grokContextWindow, NEW_CHAT_CLI, USAGE_LEDGER, USAGE_READERS } from '@idx/protocol/config';
 export type { ChatPillState } from '@idx/protocol/config';
 export { TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, SEND_HOLD, SEND_MENU, SIGN_IN_STOP } from '@idx/protocol/config';

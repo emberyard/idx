@@ -23,7 +23,7 @@ describe('IDX-1162: new chat and message box', () => {
     const strip = screen.getByRole('group', { name: COMPOSER.strip.label });
     expect(options.contains(strip)).toBe(false);
     expect(strip.previousElementSibling).toBe(document.querySelector('.composer-surface')); // ticket 1953: under the box
-    expect(within(strip).getByRole('button', { name: /Checkout app/ })).toHaveTextContent(/^Checkout app$/);
+    expect(within(strip).getByRole('button', { name: /Checkout app/ })).toHaveTextContent(/^In Checkout app$/);
     expect(within(strip).queryByRole('button', { name: new RegExp(COMPOSER.strip.thisMac) })).toBeNull(); // ticket 1953: the machine is named only when it is not this Mac
     expect(screen.queryByTestId('in-chip')).toBeNull();
   });

@@ -82,10 +82,8 @@ describe('ticket 1573 three accounts of one agent', () => {
     const chip = await findModelWord('Opus 5.5');
     expect(chip.querySelector('[data-picker-account]')).toBeNull();
     expect(chip.textContent).not.toMatch(/%/);
-    await user.click(screen.getByTestId('context-ring'));
-    await waitFor(() => expect(document.querySelector('[data-ring-limits]')).toHaveTextContent(/92%/));
-    await user.keyboard('{Escape}');
     const tray = await openModelTray(user);
+    await waitFor(() => expect(tray.querySelector('[data-tray-room]')).toHaveTextContent(/92%/));
     expect(tray.querySelector('[data-tray-account]')).toBeNull();
   });
 

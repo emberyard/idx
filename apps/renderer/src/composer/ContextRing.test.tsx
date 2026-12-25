@@ -1,12 +1,12 @@
-import { CONTEXT_MAP, CONTEXT_RING } from '#config';
+import { CONTEXT_RING } from '#config';
 import { claudeContextMap } from '@idx/protocol/context-map';
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
-import { contextFacts, contextRingRows, ContextRing } from './ContextRing';
+import { contextFacts, ContextRing } from './ContextRing';
 import { tipOf } from '../test/tooltip';
 
 /** Captured shape of getContextUsage({ detail: 'full' }) (Claude Code 2.1.295 / SDK categories behind /context). */
@@ -34,16 +34,6 @@ const chat = (kind: string, used = 72_000, max = 1_000_000) => ({
 });
 
 describe('ticket 810: context ring', () => {
-  it('maps the captured /context categories to percentage rows and leaves deferred out of the window', () => {
-    const map = claudeContextMap(captured(), 's1', 1)!;
-    const rows = contextRingRows(map);
-    expect(rows.map((r) => r.label)).toEqual(['Free space', 'Autocompact buffer', 'Messages', 'System prompt', 'System tools', 'MCP tools', 'Memory files', 'Custom agents', 'Skills']);
-    expect(rows.find((r) => r.label === 'Free space')!.share).toBe('89.5%');
-    expect(rows.some((r) => /deferred/i.test(r.label))).toBe(false);
-    expect(contextRingRows({ ...map, level: 'total', slices: [] })).toEqual([]);
-    expect(contextRingRows({ ...map, level: 'none', slices: [{ key: 'messages', tokens: 10 }] })).toEqual([]);
-  });
-
   it('the ring opens a used/limit popover and stays calm under the warn level', async () => {
     const map = claudeContextMap(captured(), 's1', 1)!;
     const client = createFakeHost({ 'session.contextMap': () => map } as never);
@@ -53,15 +43,10 @@ describe('ticket 810: context ring', () => {
     expect(ring).not.toHaveAttribute('title'); // no browser tooltip (design v3)
     expect(ring).toHaveAttribute('data-tone', 'calm');
     expect(ring.className).not.toMatch(/transition|animate/);
-    expect(client.calls.some((c) => c.method === 'session.contextMap')).toBe(false);
     await user.click(ring);
     expect(screen.getByRole('dialog', { name: 'Context 40k/1M' })).toBeInTheDocument();
-    const list = await screen.findByTestId('context-ring-rows');
-    expect(list).toHaveTextContent('Free space');
-    expect(within(list).getByText('Free space')).not.toHaveAttribute('title');
-    expect(within(list).getByText('Free space')).toHaveAttribute('data-kit', 'truncate');
-    expect(list).toHaveTextContent('Autocompact buffer');
-    expect(list).toHaveTextContent('89.5%');
+    expect(screen.getByTestId('context-ring-panel')).toHaveTextContent(CONTEXT_RING.heading(4));
+    expect(screen.getByTestId('context-ring-panel')).toHaveTextContent(CONTEXT_RING.amounts('40k', '1M'));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Context 40k/1M' })).toBeNull();
   });
@@ -84,8 +69,7 @@ describe('ticket 810: context ring', () => {
     const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('grok', 26_000, 256_000), client });
     await user.click(screen.getByTestId('context-ring'));
     expect(screen.getByRole('dialog', { name: 'Context 26k/256k' })).toBeInTheDocument();
-    expect(screen.getByTestId('context-ring-total')).toBeInTheDocument();
-    expect(screen.queryByTestId('context-ring-rows')).toBeNull();
+    expect(screen.getByTestId('context-ring-panel')).toHaveTextContent(CONTEXT_RING.amounts('26k', '256k'));
     expect(client.calls.some((c) => c.method === 'session.contextMap')).toBe(false);
   });
 
@@ -117,8 +101,8 @@ describe('ticket 810: context ring', () => {
     expect(facts).toHaveTextContent(CONTEXT_RING.compacted('75.8k', '13.3k'));
   });
 
-  it('ticket 1259: contextFacts says "not compacted yet" for a fresh chat and "compacting now" while it runs', () => {
-    expect(contextFacts([], false)).toEqual([CONTEXT_RING.neverCompacted]);
+  it('ticket 1259: contextFacts says nothing for a fresh chat and "compacting now" while it runs', () => {
+    expect(contextFacts([], false)).toEqual([]);
     expect(contextFacts([], true)).toEqual([CONTEXT_RING.compacting]);
   });
 });

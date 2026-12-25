@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS, COMPOSER, MODE_MENU, RENDERER } from '#config';
+import { CHAT_OPTIONS, COMPOSER, MODE_MENU } from '#config';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { LEAD } from '@idx/protocol/config-lead';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
@@ -12,11 +12,10 @@ import { useChatSessionId } from '../store/chatScope';
 import { DropdownMenu, IconButton, Tooltip } from '../ui';
 
 /**
- * The mode word shows only when it is not the usual one (ticket 1877); this brings it up and opens it. Both stay with this message
- * box: with chat columns open there is one per column, and the menu changes the permissions of its own chat.
+ * Opens the mode word's list. It stays with this message box: with chat columns open there is one per column, and the menu changes the
+ * permissions of its own chat.
  */
-function openModes(form: HTMLFormElement | null | undefined, chatId: string | null): void {
-  window.dispatchEvent(new CustomEvent(RENDERER.showModeChipEvent, { detail: chatId }));
+function openModes(form: HTMLFormElement | null | undefined): void {
   requestAnimationFrame(() => requestAnimationFrame(() => form?.querySelector<HTMLElement>('[data-picker="mode"]')?.click()));
 }
 
@@ -42,7 +41,7 @@ export function ComposerPlus({ disabled, onAttach, onTry, sessionId }: { disable
         { kind: 'item', id: 'attach', label: COMPOSER.attachFiles, icon: Paperclip, ...(disabled ? { disabled: true } : {}), onSelect: onAttach },
         ...(showHand ? [{ kind: 'item' as const, id: 'hand', label: CHAT_SURFACE.hand, icon: GitBranch, ...(leadOff ? { disabled: true, description: LEAD.switchOff } : {}), onSelect: () => setHand(true) }] : []),
         ...(onTry ? [{ kind: 'item' as const, id: 'try-ways', label: TRY_N_WAYS.copy.menu, icon: Columns3, onSelect: onTry }] : []),
-        { kind: 'item', id: 'mode', label: MODE_MENU.entry, icon: Shield, onSelect: () => openModes(here.current?.closest('form'), chatId) },
+        { kind: 'item', id: 'mode', label: MODE_MENU.entry, icon: Shield, onSelect: () => openModes(here.current?.closest('form')) },
         ...(cli === 'claude' && (fast.blocked === undefined || fast.on) ? [{ kind: 'item' as const, id: 'fast', label: CHAT_OPTIONS.fastTitle, icon: Zap, checked: fast.on, description: fast.description, onSelect: fast.toggle }] : []),
         ...(style.styled ? [{ kind: 'item' as const, id: 'output-style', label: CHAT_OPTIONS.styleTitle, icon: Palette, onSelect: () => undefined,
           submenu: style.styles.map((x) => ({ kind: 'item' as const, id: `style:${x}`, label: CHAT_OPTIONS.styleLabel(x), checked: x === style.now, onSelect: () => style.set(x) })) }] : []),

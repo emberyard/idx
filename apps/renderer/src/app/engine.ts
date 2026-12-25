@@ -11,7 +11,7 @@ import { useReconnectNotice } from './useReconnectNotice';
  * (the app's watchdog does that) and nothing is sent again by itself.
  */
 export type EngineDown = 'silent' | 'closed' | null;
-export const useEngine = create<{ down: EngineDown; /** The message boxes on screen, oldest first: the first one says the line. */ boxes: readonly string[] }>(() => ({ down: null, boxes: [] }));
+export const useEngine = create<{ down: EngineDown; /** When the silence or the drop began, for the seconds on the line. */ since: number; /** The message boxes on screen, oldest first: the first one says the line. */ boxes: readonly string[] }>(() => ({ down: null, since: 0, boxes: [] }));
 
 let saidAt = 0;
 useEngine.subscribe((s, p) => { if (p.down !== null && s.down !== p.down) saidAt = Date.now(); });
@@ -48,7 +48,7 @@ export function useEngineWatch(connection: ConnectionStatus, ping: () => Promise
         missingSince ??= now;
         void ping().then(answered, (e: unknown) => { if (!isConnectionClosed(e) && !isTimedOut(e)) answered(); }).finally(() => { asking = false; });
       }
-      if (missingSince !== null && now - missingSince >= RENDERER.engine.silentMs && useEngine.getState().down !== 'silent') useEngine.setState({ down: 'silent' });
+      if (missingSince !== null && now - missingSince >= RENDERER.engine.silentMs && useEngine.getState().down !== 'silent') useEngine.setState({ down: 'silent', since: missingSince });
     };
     tick();
     const timer = setInterval(tick, RENDERER.engine.tickMs);
@@ -56,7 +56,7 @@ export function useEngineWatch(connection: ConnectionStatus, ping: () => Promise
     return () => { alive = false; clearInterval(timer); };
   }, [connection, ping]);
   useEffect(() => {
-    if (closed) useEngine.setState({ down: 'closed' });
+    if (closed) useEngine.setState({ down: 'closed', since: Date.now() - RENDERER.reconnect.quietMs });
     else if (useEngine.getState().down === 'closed') useEngine.setState({ down: null });
   }, [closed]);
 }
