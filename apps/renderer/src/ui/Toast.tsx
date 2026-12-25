@@ -86,12 +86,11 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
   },
   push(input) {
     // ticket 1350: a toast never shows raw error text (a stack, an error code, JSON, a path inside the app): its title says what failed, the body the next step.
-    const t = { ...input };
-    // ticket 2017: the title too (some callers pass the failure itself as the title). What was said stays in the console for Diagnostics.
-    for (const k of ['title', 'description'] as const) {
-      const said = input[k];
-      if (said !== undefined && needsPlainWords(said)) { console.warn('shown in plain words:', said); t[k] = plainText(said); }
-    }
+    // ticket 2017: a failure of a known kind gets its own sentence. The body only: a title can hold a chat's own name. What was said stays in the console.
+    const said = input.description;
+    const reword = said !== undefined && needsPlainWords(said);
+    if (reword) console.warn('shown in plain words:', said);
+    const t = reword ? { ...input, description: plainText(said) } : input;
     const id = uid('toast');
     const place = t.placement ?? 'top';
     const dropped = new Set<string>();

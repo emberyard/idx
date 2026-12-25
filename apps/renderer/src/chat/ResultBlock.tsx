@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { CHANGED_FILES, SNAPSHOTS } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -176,7 +177,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   const review = (): void => actions.openDiff({ sessionId, messageId });
   const undoTheUndo = (): void => {
     if (!undone?.undoId) { markUndone(sessionId, messageId, null); return; }
-    void client.call('session.snapshotUndo', { sessionId, messageId, undoId: undone.undoId }).then(() => markUndone(sessionId, messageId, null), (e: unknown) => toast({ title: e instanceof Error ? e.message : String(e), tone: 'error' }));
+    void client.call('session.snapshotUndo', { sessionId, messageId, undoId: undone.undoId }).then(() => markUndone(sessionId, messageId, null), (e: unknown) => toast({ title: errorMessage(e), tone: 'error' }));
   };
   const commitOlder = (): void => openSheet(sessionId, 'commit', messageId);
   const key = (e: KeyboardEvent<HTMLElement>): void => {

@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { LESSONS } from '#config';
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -63,7 +64,7 @@ function SaveForm({ draft, onClose }: { draft: LessonDraft; onClose: () => void 
       toast({ title: C.saved });
       onClose();
     } catch (err) {
-      toast({ title: err instanceof Error ? err.message : String(err) });
+      toast({ title: errorMessage(err) });
       setBusy(false);
     }
   };
@@ -151,7 +152,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
     const t = setTimeout(() => {
       client.call('lesson.search', { ...(query.trim() ? { query: query.trim() } : {}) }).then(
         (r) => { if (live) setRows(r); },
-        (err: unknown) => { if (live) { setRows([]); toast({ title: err instanceof Error ? err.message : String(err) }); } },
+        (err: unknown) => { if (live) { setRows([]); toast({ title: errorMessage(err) }); } },
       );
     }, LESSONS.limits.searchDebounceMs);
     return () => { live = false; clearTimeout(t); };
@@ -161,7 +162,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
   const titleOf = (id: string | null) => rows?.find((r) => r.id === id)?.title ?? '';
   const attach = (r: Lesson, e: LessonEvidence) => {
     if (r.evidence.length >= L.evidence) return;
-    void client.call('lesson.update', { id: r.id, evidence: [...r.evidence, e] }).then(() => setRev((n) => n + 1), (err: unknown) => toast({ title: err instanceof Error ? err.message : String(err) }));
+    void client.call('lesson.update', { id: r.id, evidence: [...r.evidence, e] }).then(() => setRev((n) => n + 1), (err: unknown) => toast({ title: errorMessage(err) }));
   };
   const goBack = (e: LessonEvidence) => {
     const s = e.sessionId ? store.getState().sessions[e.sessionId] : undefined;
@@ -180,7 +181,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
       toast({ title: C.contextPut(out.ids.length) });
       onClose();
     } catch (err) {
-      toast({ title: err instanceof Error ? err.message : String(err) });
+      toast({ title: errorMessage(err) });
     }
   };
   return (

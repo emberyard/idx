@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { CLOSE_MANY, PUT_AWAY, type SnoozePresetId } from '#config';
 import { useEffect, useMemo } from 'react';
 import { snoozeWakeAt, wakeWords } from '../lib/snoozeTime';
@@ -53,7 +54,7 @@ export function usePutAwayOps(): PutAwayOps {
             onClick: () => { helpers?.undo(); void (previous ? client.call('snooze.set', { sessionId, wakeAt: previous.wakeAt }) : client.call('snooze.wake', { sessionId, quiet: true })).catch(() => undefined); },
           },
         });
-      }).catch((e: unknown) => { toast({ title: e instanceof Error ? e.message : String(e) }); });
+      }).catch((e: unknown) => { toast({ title: errorMessage(e) }); });
     };
     return {
       at,

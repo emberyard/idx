@@ -28,14 +28,14 @@ const RULES: readonly (readonly [RegExp, Kind])[] = [
   [/^(?:fatal: )?not a git repository\b/im, 'notGit'],
   [/self[- ]signed certificate|certificate in certificate chain|unable to verify the first certificate|CERT_HAS_EXPIRED/i, 'certificate'],
   [/^(?:TypeError: )?fetch failed\.?$|\bgetaddrinfo\b|\bE(?:NOTFOUND|AI_AGAIN|CONNREFUSED|NETUNREACH|HOSTUNREACH)\b/i, 'network'],
-  [/^(?:API Error: )?5\d\d\b|status(?: code)?:? 5\d\d\b|^HTTP\/?[\d.]* 5\d\d\b|\boverloaded(?:_error)?\b/i, 'busy'],
+  [/^(?:API Error: )?5\d\d\b|status(?: code)?:? 5\d\d\b|^HTTP\/?[\d.]* 5\d\d\b|\boverloaded_error\b/i, 'busy'],
   [/^socket hang up$|^Connection closed\.?$|stream disconnected before completion|\bwrite (?:after end|EPIPE)\b|\bECONNRESET\b/i, 'cut'],
   [/^Request timed out\.?$|\bETIMEDOUT\b/i, 'slow'],
   [/^(?:AbortError: )?(?:This|The) operation was aborted\.?$/i, 'stopped'],
   [/^Host is not running\.?$/i, 'engine'],
-  [/process exited with code \d+|\bexited \(code \d+\)|^panic: |: panic: /im, 'crashed'],
+  [/(?:^|: )(?:(?:Claude Code|the)? ?process|agent) exited(?: with code \d+| \(code \d+\))|^panic: |: panic: /im, 'crashed'],
   [/^(?:Unknown method|Method not found)\b/i, 'versions'],
-  [/\bSQLITE_BUSY\b|database is locked/i, 'locked'],
+  [/\bSQLITE_BUSY\b|^database is locked\b/i, 'locked'],
   [/^Internal error\.?$|(?:^|\s)-32603\b/i, 'inside'],
 ];
 
