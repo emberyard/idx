@@ -1,6 +1,7 @@
 import { getSessionInfo, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
 import type { getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
 import { boundedSessionMessages } from './transcript-read.js';
+import { readHelperRows } from './helper-rows.js';
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { spawnGroup } from '@idx/protocol/proc';
 import { PassThrough, type Readable } from 'node:stream';
@@ -112,9 +113,11 @@ export interface SessionStoreFns {
   /** IDX-270: a sub-agent's steps live in `<session>/subagents/agent-<id>.jsonl`, not in the main chain. Optional: a fake without them restores none. */
   listSubagents?: typeof listSubagents;
   getSubagentMessages?: typeof getSubagentMessages;
+  /** Ticket 1998: every helper's new rows in one walk; used instead of the two above when there. */
+  helperRows?: typeof readHelperRows;
 }
 
-export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages: boundedSessionMessages, listSubagents, getSubagentMessages };
+export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages: boundedSessionMessages, listSubagents, getSubagentMessages, helperRows: readHelperRows };
 
 /**
  * IDX-1667: the Agent SDK's session readers take no config folder: they read `CLAUDE_CONFIG_DIR` (else ~/.claude) of the host process

@@ -7,9 +7,8 @@ import { useFindHidden } from '../ui/findReveal';
 import type { TurnFoldItem } from './calmTurns';
 import { OpenTurnContext, QuietFailuresContext, useFoldDefault } from './detailLevel';
 import type { QuietItem } from './longChat';
-import { ToolImages } from './ToolStep';
+import { foundText, ToolImages } from './ToolStep';
 import { TurnAuthor } from './TurnAuthor';
-import { foundText } from './toolSteps';
 import { useMetered } from './usage';
 import { Entry } from './WorkRow';
 

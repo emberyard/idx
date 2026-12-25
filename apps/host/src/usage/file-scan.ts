@@ -99,16 +99,15 @@ export class FileScan {
   /** Ticket 1986: one conversation and its helpers, now (a chat in its terminal). Rows dedupe, so a pass running beside it is harmless. */
   async readSession(folder: string, sessionId: string): Promise<void> {
     if (this.#stopped || !this.d.ledger.enabled() || this.d.skip?.().has('claude')) return;
-    let rows = 0;
     let sliceAt = Date.now();
     for (const f of await listSessionFiles(this.d.homes(), folder, sessionId)) {
       const key = keyOf(f.path);
       const cur = this.#cursor(key);
       if (Date.now() - sliceAt >= W.sliceMs) { await this.#pause(W.pauseMs); sliceAt = Date.now(); if (this.#stopped) return; }
       if (cur && cur.size === f.size && cur.mtime_ms === f.mtimeMs) continue;
-      rows += (await this.#file(f, key, cur)).rows;
+      await this.#file(f, key, cur);
     }
-    if (rows > 0) { try { this.d.afterPass?.(); } catch (e) { this.d.log('usage file scan: after-pass step failed', e); } }
+    // Ticket 1998: no after-pass step here: it goes through every stored usage reading, and the next full pass does it.
   }
 
   #has(key: string): boolean { try { return this.d.db.prepare('SELECT 1 FROM usage_file_cursor WHERE file_key = ?').get(key) !== undefined; } catch { return false; } }

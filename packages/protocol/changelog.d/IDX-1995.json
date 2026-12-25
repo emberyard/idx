@@ -1,0 +1,7 @@
+{
+  "headline": "After you sign in from a stopped chat, its card checks again by itself",
+  "fixed": [
+    "A stopped chat notices that you signed in, and offers to try again.",
+    "A message still waiting when another chat stops yours now says which chat did it."
+  ]
+}

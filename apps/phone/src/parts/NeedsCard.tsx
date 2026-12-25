@@ -16,6 +16,7 @@ import { usePr } from '../ship';
 import { lastSentByPerson, phoneShip } from '@idx/phone-core';
 import { filesLine } from './ResultCard';
 import { RiskPill, RiskReason, ToolActions } from './Approve';
+import { useStillReading } from '../stillReading';
 import { CliMark, when } from './ui';
 import { BareButton, Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -65,6 +66,8 @@ export function NeedsCard({ row, now, quiet = false, current = false, result, co
     : failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
+  // Ticket 1994: a question listed with its options here is being read, so Answer for me waits.
+  useStillReading(conn, row.session.id, !compact && shown.length > 0);
   const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
   // IDX-1592: in a compact row Review (high risk, or a command the row cuts) opens the full card here, never a one-tap Allow.
   const review = compact && onExpand ? onExpand : open;
