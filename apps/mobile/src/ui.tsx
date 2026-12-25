@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { withPlainFailure } from '@idx/protocol/config-plain-failure';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
-import { Keyboard, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { PHONE_REMOTE, STOP_ERROR, describeStopError } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -28,23 +28,76 @@ export function Screen({ children, testID, edges = ['top', 'left', 'right', 'bot
   );
 }
 
+/**
+ * Ticket 2015: the keyboard as its own events last said (height 0 while down or going down), heard from the start: a card or a page that arrives with the keyboard already up gets no
+ * event of its own. Never `Keyboard.metrics()` or `isVisible()`: they still say "up" while it is closing, and a page opened then stayed raised.
+ */
+const kb = { up: false, height: 0 };
+const SHOW = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+const HIDE = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+Keyboard.addListener(SHOW, (e) => { kb.up = true; kb.height = e?.endCoordinates?.height ?? 0; });
+Keyboard.addListener(HIDE, () => { kb.up = false; kb.height = 0; });
+
 /** True while the iOS keyboard is up (the composer then drops the home-indicator padding: the keyboard covers it). */
 export function useKeyboardUp(): boolean {
-  const [up, setUp] = useState(false);
+  const [up, setUp] = useState(kb.up);
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setUp(true));
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setUp(false));
+    const show = Keyboard.addListener(SHOW, () => setUp(true));
+    const hide = Keyboard.addListener(HIDE, () => setUp(false));
+    setUp(kb.up); // an event may have passed between the first draw and listening
     return () => { show.remove(); hide.remove(); };
   }, []);
   return up;
 }
 
+/** The same, read when needed: it draws nothing again. */
+export function useKeyboardRef(): { readonly current: boolean } {
+  const up = useRef(kb.up);
+  useEffect(() => {
+    const show = Keyboard.addListener(SHOW, () => { up.current = true; });
+    const hide = Keyboard.addListener(HIDE, () => { up.current = false; });
+    up.current = kb.up;
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return up;
+}
+
+/**
+ * Room for the keyboard under a full-height page (Android resizes the window itself); `rest` is what stays under it with no keyboard. Ticket 2015: it moves with the keyboard, with the
+ * system's own duration and its curve. The system avoider's layout animation does not run on this renderer: the message box jumped ahead.
+ */
+export function KeyboardRoom({ rest, children }: { rest: number; children: ReactNode }) {
+  // A page opened while the keyboard is already up gets no event: it starts above it.
+  const [first] = useState(() => (Platform.OS === 'ios' ? kb.height : 0));
+  const room = useRef(new Animated.Value(first || rest)).current;
+  const still = useRef(rest);
+  still.current = rest;
+  const up = useRef(first > 0);
+  useEffect(() => { if (!up.current) room.setValue(rest); }, [room, rest]);
+  useEffect(() => {
+    const move = (to: number, duration: number | undefined, delay = 0) => {
+      if (duration) Animated.timing(room, { toValue: to, duration, delay, easing: KEYBOARD_CURVE, useNativeDriver: false }).start();
+      else room.setValue(to);
+    };
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { up.current = true; move(Platform.OS === 'ios' ? e.endCoordinates.height : 0, e.duration, KEYBOARD_LAG_MS); });
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', (e) => { up.current = false; move(still.current, e?.duration); });
+    // An event may have passed between the first draw and listening (a chat opened by the tap that closed the keyboard).
+    if (up.current !== kb.up) { up.current = kb.up; room.setValue(kb.up ? (Platform.OS === 'ios' ? kb.height : 0) : still.current); }
+    return () => { show.remove(); hide.remove(); };
+  }, [room]);
+  return <Animated.View style={[s.fill, { paddingBottom: room }]}>{children}</Animated.View>;
+}
+const KEYBOARD_CURVE = Easing.bezier(0.38, 0.7, 0.125, 1);
+/** Coming up, the keys start about a frame after the event: without this the box ran 35 to 55 pt ahead of them (filmed, iOS 26.5). Going down they do not wait. */
+const KEYBOARD_LAG_MS = 16;
+
 /** The keyboard's height while it is up, else 0. For a sheet, whose foot is the screen's foot (the system avoider mismeasures there). */
 export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
+  const [height, setHeight] = useState(kb.height);
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setHeight(0));
+    setHeight(kb.height);
     return () => { show.remove(); hide.remove(); };
   }, []);
   return height;

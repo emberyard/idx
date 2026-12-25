@@ -14,14 +14,17 @@ import {
   questionsOf,
   requestDetail,
   stackAnswers,
+  unbrokenWords,
   wrappedCommandLines,
   type Connection,
 } from '@idx/phone-core';
 import { create } from 'zustand';
 import { useShotSheet } from '../shotFixture';
 import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { alwaysLabel, alwaysScope } from '@idx/protocol/command-steps';
 import { judgeContextOf, requestTier, shellCommandOf, type RequestTier } from '@idx/protocol/approval-tier';
-import { commandTitle } from '@idx/protocol/command-title';
+import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
 import { heldShellSteps } from '@idx/protocol/bypass-policy';
 import { RISK_RULE, RISK_STRIPE } from '@idx/tokens';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
@@ -110,15 +113,26 @@ export function RiskPill({ risk, question, plan }: { risk: RequestTier; question
  * The card's one plain title, the same words as the desktop card: what a shell command does ("Run tests", "Delete build folders"),
  * "Answer a question", "Review the plan", or the request's own title.
  */
-export function cardTitle(p: Permission): string {
+export function cardTitle(p: Permission, place?: string | undefined): string {
   if (p.isQuestion) return APPROVAL_CARD.copy.titles.question(Math.max(1, questionsOf(p.input).length));
   if (p.tool === 'ExitPlanMode') return APPROVAL_CARD.copy.titles.plan;
   const command = shellCommandOf(p);
-  if (command) {
-    const held = p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
-    return commandTitle(command, judgeContextOf(p), held);
-  }
-  return p.title ?? p.displayName ?? p.tool;
+  const held = command && p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
+  const what = command ? commandTitle(command, judgeContextOf(p), held) : p.title ?? p.displayName ?? p.tool;
+  return command ? titleInPlace(what, command, place, judgeContextOf(p)) : what;
+}
+
+/** The project a chat's request runs in; undefined for a chat with none, or one the phone does not know. */
+export function usePlace(sessionId: string): string | undefined {
+  return useApp((x) => { const p = x.projects.find((y) => y.id === x.sessions[sessionId]?.projectId); return p && !p.quick ? p.name : undefined; });
+}
+
+/** The words of "Always allow" for this request and this chat's agent, as the Mac's card says them: what it covers, and for how long. */
+export function useAlways(sessionId: string, p: Permission | undefined): { label: string; hint: string } | null {
+  const cli = useApp((x) => x.sessions[sessionId]?.kind ?? 'claude');
+  if (!p) return null;
+  const scope = alwaysScope(cli, p);
+  return { label: alwaysLabel(scope), hint: scope.hint };
 }
 
 /**
@@ -134,7 +148,7 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
   // Phone v2: the command sits in the kit well (no header row); copy is a quiet icon in its corner; a long one folds with a fade.
   return (
-    <CodeWell text={text} testID={testID} onCopy={() => void copyText(text).catch(() => undefined)} copyLabel={C.copyCode} lines={shown ? undefined : COMMAND_FOLD_LINES}
+    <CodeWell text={unbrokenWords(text, LINE_CHARS)} spoken={text} testID={testID} onCopy={() => void copyText(text).catch(() => undefined)} copyLabel={C.copyCode} lines={shown ? undefined : COMMAND_FOLD_LINES}
       footer={
         <>
           {!shown ? (
@@ -301,9 +315,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     const { answers, message } = extra;
     sendAnswer(conn, { sessionId, permissionId: p.id, decision: decision === 'deny' ? 'deny' : 'allow', always: decision === 'always', answers, message }, stillAsks(p));
   };
+  const scope = useAlways(sessionId, p)!;
   const risk = tierOf(p);
+  const { fontScale } = useWindowDimensions();
+  const oneLine = folded || (alwaysAllowOffered(p, risk) && fontScale >= PHONE_CHAT.foldAlwaysFromScale);
   const serious = risk === 'high' || !!p.held;
-  const title = cardTitle(p);
+  const place = usePlace(sessionId);
+  const title = cardTitle(p, place);
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
@@ -432,7 +450,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         {/* IDX-1343: one visible tap, 44 pt tall, set apart from Deny and Allow by its own gap so a thumb on either cannot reach it. */}
         {offerAlways ? (
           <View style={st.always} onLayout={(e) => { alwaysBox.current = e.nativeEvent.layout; reportAlways(); }}>
-            <Button variant="quiet" label={A.always} disabled={off} onPress={always} testID={APPROVAL_TEST_IDS.always} />
+            <Button variant="quiet" label={scope.label} accessibilityHint={scope.hint} disabled={off} onPress={always} testID={APPROVAL_TEST_IDS.always} />
+            <T style={[TYPE.meta, st.hint, { color: c['ink-3'] }]} testID="always-hint">{scope.hint}</T>
           </View>
         ) : null}
       </>
@@ -443,7 +462,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const showField = () => { if (qs.length > 0 && Keyboard.isVisible?.()) scroller.current?.scrollToEnd({ animated: false }); };
   const sheetUp = confirm !== null || holdPreview !== undefined;
-  if (folded && !sheetUp && !shot) {
+  if (oneLine && !sheetUp && !shot) {
     const what = qs[0]?.question ?? (formOnMac ? P.formOnMac : title);
     const openWord = qs.length > 0 ? PHONE_WORDS.buttons.answer : PHONE_WORDS.buttons.review;
     return (
@@ -453,6 +472,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           {plain ? <Button label={PHONE_WORDS.buttons.deny} disabled={off} onPress={deny} testID={APPROVAL_TEST_IDS.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} /> : null}
           {formOnMac ? null : <Button variant="primary" label={openWord} disabled={off} onPress={review} testID={APPROVAL_TEST_IDS.allow} accessibilityLabel={`${openWord}: ${title}`} />}
         </View>
+        {online || formOnMac ? null : <T style={muted} testID="answer-later">{P.answerLater}</T>}
         <PendingAllowToast />
       </StripeCard>
     );
@@ -462,6 +482,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       <StripeCard stripe={sheet ? undefined : stripe} flat={!!sheet} testID="permission">
         {cap ? <ScrollView ref={scroller} onLayout={(e) => { const view = e.nativeEvent.layout.height; setRoom((r) => (r.view === view ? r : { ...r, view })); showField(); }} onContentSizeChange={(_w, content) => setRoom((r) => (r.content === content ? r : { ...r, content }))} style={{ maxHeight: cap, flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
         {sheetUp ? null : footer}
+        {sheetUp || online || formOnMac ? null : <T style={muted} testID="answer-later">{P.answerLater}</T>}
         {sheetUp ? null : <PendingAllowToast />}
         {moreLine}
       </StripeCard>
@@ -511,6 +532,7 @@ const st = StyleSheet.create({
   answerFull: { alignSelf: 'stretch' },
   scrollInner: { gap: SPACE.md },
   always: { marginTop: SPACE.sm },
+  hint: { textAlign: 'center' },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm, gap: SPACE.sm },

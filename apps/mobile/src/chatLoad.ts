@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
@@ -108,5 +108,7 @@ export function useChatLoad(chatId: string, given?: Connection): ChatLoad {
   const away = conn === 'offline' || conn === 'unpaired';
   const state: ChatLoadState = loaded ? 'ready' : rows ? 'cached' : failed || away ? 'failed' : 'loading';
   // Before the Mac answered it is not known what is above the saved copy.
-  return { state, loadEarlier, hasEarlier: loaded && earlier && conn === 'online', loadingEarlier, retry: load };
+  const hasEarlier = loaded && earlier && conn === 'online';
+  // One object while nothing changed: the thread that takes it is not drawn again when only the screen around it is.
+  return useMemo(() => ({ state, loadEarlier, hasEarlier, loadingEarlier, retry: load }), [state, loadEarlier, hasEarlier, loadingEarlier, load]);
 }

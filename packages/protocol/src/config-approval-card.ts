@@ -106,7 +106,7 @@ export const DANGER_RULES = {
  * leads with Deny and says Review; Review opens a hold-to-allow. Same words and 1.2 s hold as the iPhone app (`PHONE_NATIVE`).
  */
 export const SERIOUS_APPROVAL = {
-  /** How long the pointer must stay down on "Hold to allow" (the iPhone's `ios.motion.hold`). */
+  /** How long the pointer must stay down on "Hold to allow" (the same 1200 ms as the Mac tokens attention time). */
   holdMs: 1200,
   copy: {
     review: PHONE_NATIVE.needs.review,
@@ -195,6 +195,8 @@ export const APPROVAL_CARD = {
       deleteOutside: 'Delete folders outside this project', gitApply: 'Apply a commit', setup: 'Check the setup',
       account: (cli: string) => `Change your ${cli} account`, accountRead: (cli: string) => `Look at your ${cli} account`,
       question: (n: number) => (n > 1 ? `Answer ${n} questions` : 'Answer a question'), plan: 'Review the plan',
+      /** Tickets 2018 and 2020: what runs and where ("Run a script in marketing-site"). Only where it is true (`titleInPlace`). */
+      inPlace: (title: string, place: string): string => `${title} in ${place}`,
       andMore: (title: string, n: number) => `${title} and ${n} more ${n === 1 ? 'step' : 'steps'}`,
     },
     /** The small line above the title: who asks, and the risk in words. */
@@ -230,9 +232,19 @@ export const APPROVAL_CARD = {
     chatPatterns: (shown: string, more: number) => `For this chat: allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
     alwaysExact: 'For this chat: allow this exact command',
     alwaysTool: (tool: string) => `For this chat: allow ${tool}`,
+    alwaysExactRequest: 'For this chat: allow this exact request',
+    /** What a Claude mode switch lets through, said on the button. A mode that grants nothing is not listed. */
+    alwaysModes: {
+      acceptEdits: 'file changes without asking, deletes too',
+      auto: 'what Claude’s own check passes, without asking',
+      bypassPermissions: 'everything without asking',
+    },
+    alwaysFolder: (path: string): string => `work in the folder ${path}`,
     alwaysPlain: 'Always allow',
     alwaysHintChat: 'For the rest of this chat',
     alwaysHintProject: 'Saved to this project’s Claude settings',
+    alwaysHintUser: 'Saved to your Claude settings, for every project',
+    alwaysHintMixed: 'Some is saved to Claude settings; the rest lasts for this chat',
     alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
     /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
     bypassNote: (agent: string) => `This chat is in Run without asking, and ${agent} asked anyway.`,

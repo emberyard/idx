@@ -52,6 +52,13 @@ import { NewChatIcon, WarnIcon } from '../ui/icons';
 
 const C = HOME_PAGE.copy;
 
+/**
+ * A waiting chat's answer button, on its opened card or (ticket 2019) on its line. A selection that landed there by itself (`keys` false)
+ * never answers from the line: a key aimed at the card before must not start on this one.
+ */
+const CHAT_ATTR = 'data-session';
+const rowButton = (sid: string, testId: string, keys: boolean): string => `:is([data-testid="inbox-row"]${keys ? ', [data-testid="home-needs-row"]' : ''})[${CHAT_ATTR}="${CSS.escape(sid)}"] [data-testid="${testId}"]`;
+
 /** Rows keep their place while the pointer or focus is on the page (the sidebar's rule); new rows join at the end until it leaves. */
 function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
   const by = useMemo(() => new Map(rows.map((r) => [key(r), r])), [rows, key]);
@@ -182,7 +189,7 @@ function NeedsGroup({ list, extras, fetched, now, activeKey, keysLive, onCopied,
   for (const e of entries) {
     const kind = needsKind(e.waiting, fetched);
     const isOpen = openIds.has(e.sessionId);
-    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} primary={e.sessionId === focusId} onToggle={() => toggle(e.sessionId)} />);
+    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} primary={e.sessionId === focusId} disarmed={disarmed} onToggle={() => toggle(e.sessionId)} />);
     if (isOpen) items.push(
       <ul key={`card:${e.sessionId}`} data-testid="home-answer-card" className="flex flex-col px-2 pb-3">
         <NeedsRow entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
@@ -382,11 +389,11 @@ function Body() {
     const id = window.setTimeout(() => setCopied(null), HOME_PAGE.copiedMs);
     return () => window.clearTimeout(id);
   }, [copied]);
-  const liveRef = useRef({ live, order, sessions, projects });
-  liveRef.current = { live, order, sessions, projects };
+  const liveRef = useRef({ live, order, sessions, projects, keysLive });
+  liveRef.current = { live, order, sessions, projects, keysLive };
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      const { live: cur, order: o, sessions: ss, projects: ps } = liveRef.current;
+      const { live: cur, order: o, sessions: ss, projects: ps, keysLive: keys } = liveRef.current;
       const inside = e.target instanceof Element && e.target.closest('[data-home-page]') !== null;
       if (isEditableTarget(e.target) || (!focusIsIdle() && !inside) || store.getState().paletteOpen) return;
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
@@ -409,12 +416,16 @@ function Body() {
       if (e.key === 'j' || e.key === 'ArrowDown') { move(1); return; }
       if (e.key === 'k' || e.key === 'ArrowUp') { move(-1); return; }
       if (e.key === 'a' || e.key === 'A') {
-        if (!inside && !focusIsIdle()) return;
+        if (e.repeat || (!inside && !focusIsIdle())) return; // ticket 2019: a held key never walks on to a second press
         e.preventDefault();
         const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-allow"]`) : null;
+        // During the Undo window the next press is Send now, as on the card.
+        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-allow', keys)) ?? document.querySelector<HTMLElement>(rowButton(sid, 'approval-send-now', keys)) : null;
         if (allow) allow.click();
         else if (sid && !e.shiftKey && e.key === 'a') {
+          // A row already answered takes no more: the key must not reach past it to Allow all safe.
+          const row = `[data-session="${CSS.escape(sid)}"]`;
+          if (document.querySelector(`[data-testid="inbox-row-answered"]${row}, ${row} [data-testid="approval-send-now"], ${row} [data-testid="approval-sent"]`)) return;
           // The card is closed: the first press opens it (Answer); the next press allows.
           const answer = document.querySelector<HTMLElement>(`[data-testid="home-needs-row"][data-session="${CSS.escape(sid)}"] [data-testid="home-answer"]`);
           if (answer) answer.click(); else allowAll.open();
@@ -422,9 +433,9 @@ function Body() {
         return;
       }
       if (e.key === 'd' || e.key === 'D') {
-        if (!inside && !focusIsIdle() || e.shiftKey) return;
+        if (e.repeat || (!inside && !focusIsIdle()) || e.shiftKey) return;
         const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const deny = sid ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-deny"]`) : null;
+        const deny = sid ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-deny', keys)) : null;
         if (!deny) return;
         e.preventDefault();
         deny.click();
@@ -498,7 +509,7 @@ export function InboxPage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
+      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-flip-deep="parts" data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
         <Body />
       </section>
     </SidebarHold.Provider>

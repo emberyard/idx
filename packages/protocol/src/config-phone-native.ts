@@ -18,7 +18,7 @@ export const PHONE_NATIVE = {
     listsFrom: (time: string): string => `Showing what we saw at ${time}`,
     asleep: 'Is your Mac asleep? Open IDX on it.',
     /** IDX-1682: the Mac is not reachable and this phone has a Tailscale or away address for it: the two usual causes, in one line. */
-    awayUnreachable: 'Check that Tailscale is on here and the Mac is awake.',
+    awayUnreachable: 'Is Tailscale turned on here, and is the Mac awake?',
     noLists: 'Nothing saved on this phone yet',
     retry: 'Try again',
     pairAgain: 'Pair again',
@@ -86,6 +86,8 @@ export const PHONE_NATIVE = {
     hold: 'Hold to allow',
     holding: 'Keep holding…',
     holdHint: 'Press and hold for about a second. Letting go early sends nothing.',
+    /** Ticket 2020: under a request's dimmed buttons while the Mac is away. The connection line above already says it is away. */
+    answerLater: 'Answer when your Mac is back.',
     offline: 'Your Mac is not reachable. Answer when it is back.',
   },
   /** After the last request of a chat is answered and another chat still waits (IDX-916): one row offers it, never opens it by itself. */

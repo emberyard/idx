@@ -70,7 +70,7 @@ export function HomeHero({ inProject = false }: { inProject?: boolean } = {}) {
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
   const readingWidth = useReadingWidth();
   return (
-    <div data-preflights data-blocked={blocked ?? undefined} className={cn('mx-auto flex w-full flex-col items-start gap-1 rounded-lg px-gutter pb-3 text-left data-[attention]:ring-2 data-[attention]:ring-attn', readingWidth)}>
+    <div data-preflights data-flip-deep data-blocked={blocked ?? undefined} className={cn('mx-auto flex w-full flex-col items-start gap-1 rounded-lg px-gutter pb-3 text-left data-[attention]:ring-2 data-[attention]:ring-attn', readingWidth)}>
       {/* ticket 1162: the visible "New chat" label under the box is gone (the sidebar and the box already say it); the heading stays for screen readers. */}
       {inProject ? null : <h1 className="sr-only">{NEW_CHAT_TITLE}</h1>}
       {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}

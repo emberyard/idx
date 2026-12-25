@@ -55,9 +55,9 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
   const plan = rows.filter((w) => rank(w.id, w.resetsAt) < 2);
   const pots = rows.filter((w) => rank(w.id, w.resetsAt) === 2);
   return (
-    // ticket 82: one grid for all rows (name | bar | % | resets), so every bar starts and ends at the same x whatever
-    // the reset text says. Each row is `display: contents` and keeps its data attribute for tests.
-    <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
+    // ticket 82: one grid for all rows (name | bar | left | resets), so every bar starts and ends at the same x whatever
+    // the reset text says. ticket 2019: the reset is never cut: its column is as wide as the longest one, and a narrow box gives it its own line. Each row is `display: contents` and keeps its data attribute for tests.
+    <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_minmax(var(--idx-size-meter-reset),max-content)]', className)}>
       {plan.map((w) => {
         // The one bar rule (fill = what is used; ink, amber when low, red when reached), one state word, then the reset.
         const bar = limitBar({ percent: w.percent, reached: limitReached(w, now), warning: w.status === 'allowed_warning' });
@@ -69,7 +69,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
             <Tooltip bare label={info.tooltip}><span className="truncate">{name}</span></Tooltip>
             <LimitMeter bar={bar} label={`${name} usage`} />
             <span data-limit-figure className={cn('text-right tabular-nums font-medium', limitTextTone(bar.state))}>{bar.figure}</span>
-            <span className="hidden truncate sm:inline">{bar.word ? <span className={cn('font-medium', limitTextTone(bar.state))}>{`${bar.word}${reset ? ' \u00b7 ' : ''}`}</span> : null}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
+            <span data-limit-reset className="col-span-full sm:col-span-1">{bar.word ? <span className={cn('font-medium', limitTextTone(bar.state))}>{`${bar.word}${reset ? ' \u00b7 ' : ''}`}</span> : null}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
           </div>
         );
       })}

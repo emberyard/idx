@@ -194,15 +194,15 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
   });
 
   it('ticket 1929: Other answer can be typed with the keyboard up, and the words are what is sent', async () => {
-    const handlers: Record<string, () => void> = {};
-    const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: () => void) => { handlers[name] = fn; return { remove: () => undefined }; }) as never);
+    const handlers: Record<string, Array<(e: object) => void>> = {};
+    const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: (e: object) => void) => { (handlers[name] ??= []).push(fn); return { remove: () => undefined }; }) as never);
     setup([perm('q1', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which branch?', options: [{ label: 'main' }, { label: 'dev' }] }] } } as never)], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    await act(async () => { handlers.keyboardWillShow?.(); });
+    await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
     await act(async () => { fireEvent.changeText(screen.getByTestId('question-other'), 'release'); });
-    await act(async () => { handlers.keyboardWillHide?.(); });
-    await act(async () => { handlers.keyboardWillShow?.(); });
+    await act(async () => { handlers.keyboardWillHide?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
+    await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
     expect(screen.getByTestId('question-other').props.value).toBe('release');
     await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
     expect(calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1]).toMatchObject({ permissionId: 'q1', answers: { 'Which branch?': 'release' } });
@@ -216,7 +216,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command-text')).toHaveTextContent(/pkg-11/);
+    expect(screen.getByTestId('allow-confirm-command-text').props.accessibilityLabel).toMatch(/pkg-11/); // the command itself; what is drawn holds its words together
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
     await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
@@ -229,7 +229,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_NATIVE.needs.review);
     await fireEvent.press(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-serious-command-text')).toHaveTextContent('pnpm -r test');
+    expect(screen.getByTestId('allow-serious-command-text').props.accessibilityLabel).toBe('pnpm -r test');
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
     await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);

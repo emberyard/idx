@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Platform, useColorScheme, type TextStyle } from 'react-native';
+import { AccessibilityInfo, Easing, Platform, useColorScheme, type TextStyle } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
-import { ios, oklchToSrgb, radius, resolveToken, size, srgbToOklch, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
+import { ios, movement, oklchToSrgb, radius, resolveToken, size, srgbToOklch, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
 
 /**
  * IDX-674: the one place the native app turns IDX design tokens (`@idx/tokens`) into what React Native paints: OKLCH colours
@@ -182,8 +182,11 @@ export const TYPE = {
 } as const satisfies Record<string, TextStyle>;
 export const SEMIBOLD: TextStyle = { fontWeight: ios.weight.semibold };
 export const MEDIUM: TextStyle = { fontWeight: ios.weight.medium };
-/** Durations (ms) from the tokens; `useReduceMotion()` says when to skip slides. */
-export const MOTION = ios.motion;
+/** The one set of movement, shared with the Mac (tokens); `useReduceMotion()` says when nothing may travel. */
+export const MOTION = movement;
+export const EASE = { arrive: Easing.bezier(...movement.arrive), leave: Easing.bezier(...movement.leave) } as const;
+/** How far something arriving travels. */
+export const RISE = movement.rise;
 export const MAX_SCALE = ios.maxFontScale;
 /** Large titles, tab labels, chips and badges: they grow less than body text so the frame around the content holds. */
 export const CHROME_SCALE = ios.chromeFontScale;

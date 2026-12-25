@@ -67,7 +67,10 @@ describe('ticket 1746: project lines and the open block', () => {
 
 describe('ticket 1746: quieter chat rows', () => {
   it('ticket 1756: the agent mark first at the left in company colours, the state mark and the time in their slots at the right, the pin keeps its mark with no fill', () => {
-    renderWithIdx(<Sidebar />, { state: seed({ workingIn: null }) as never });
+    // ticket 2019: the person's usual agent has no mark, so the row is another agent's.
+    const st = seed({ workingIn: null }) as unknown as { sessions: Record<string, { kind: string }> };
+    st.sessions.sp = { ...st.sessions.sp!, kind: 'gemini' };
+    renderWithIdx(<Sidebar />, { state: st as never });
     const pinned = document.querySelector<HTMLElement>('[data-chat-row="sp"]')!;
     expect(pinned.querySelector(`[aria-label="${PINNED_MARK.label}"]`)).not.toBeNull();
     expect(pinned.querySelector('[data-row-leading] [data-agent-slot] [data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');

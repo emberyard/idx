@@ -16,6 +16,7 @@ import { isChatStopped } from '../chat/stoppedAsk';
 import { PRESSED_ALLOW } from './pressedCopy';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
+import { type PendingEntry, usePending } from './pending';
 
 /*
  * Lane D: Allow all safe. One button, one confirmation that lists every request and its count, one undo line, then one
@@ -195,6 +196,8 @@ function dropItem(item: Item, why: string): void {
   useFlow.setState({ ticked, excluded, failures });
 }
 
+const isPressed = (e: PendingEntry | undefined): boolean => e !== undefined && e.state !== 'failed';
+
 /**
  * The state the Inbox button, its confirmation and the palette share. `count` is what the button says; `open()` opens the confirmation
  * with the requests that are safe right now (nothing when none are). The palette command calls `open()`; it also brings the Inbox up.
@@ -204,13 +207,15 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
   const client = useClient();
   const actions = useActionsOr();
   const key = useIdx((s) => safeRequests(s).map((p) => p.id).join(' '));
+  // ticket 2019: a request already pressed (its Undo window, or sent) is not offered a second time.
+  const pressed = usePending((s) => s.entries);
   const excluded = useFlow((s) => s.excluded);
   const phase = useFlow((s) => s.phase);
-  const count = key === '' ? 0 : key.split(' ').filter((id) => excluded[id] === undefined).length;
+  const count = key === '' ? 0 : key.split(' ').filter((id) => excluded[id] === undefined && !isPressed(pressed[id])).length;
   const open = useCallback(() => {
     const st = store.getState();
     const skip = useFlow.getState().excluded;
-    const items: Item[] = safeRequests(st).filter((p) => skip[p.id] === undefined).map((p) => {
+    const items: Item[] = safeRequests(st).filter((p) => skip[p.id] === undefined && !isPressed(usePending.getState().entries[p.id])).map((p) => {
       const session = st.sessions[p.sessionId]!;
       return {
         id: p.id, sessionId: p.sessionId, project: st.projects[session.projectId]?.name ?? '',

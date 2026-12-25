@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { rpcReason, allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, lastSentByPerson, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { rpcReason, allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -24,9 +24,9 @@ import { isAnswering, onAnswerSettled, pendingAllows, sendAnswer } from '../safe
 import { Prose } from '../screens/ChatParts';
 import { sendMessage } from '../sender';
 import { go, useApp } from '../store';
-import { HIT, SPACE, TYPE, useTheme } from '../theme';
+import { HIT, reduceMotionNow, SPACE, TYPE, useTheme } from '../theme';
 import { failReason } from '../ui';
-import { AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
+import { useAlways, usePlace, AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
 import { useStillReading } from './stillReading';
 import { loadSpeech, useMacVoice, useVoiceNote, useWriting } from './voice';
 import { draftOf, setDraft, useDraft } from '../drafts';
@@ -177,6 +177,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   }, [how]);
 
   // ---- Answering ------------------------------------------------------------------------------------------------------------------
+  const place2 = usePlace(chatId);
+  const scope = useAlways(chatId, p ?? undefined);
   const tier = p ? (p.held ? 'high' : tierOf(p)) : 'low';
   const isPlan = p?.tool === 'ExitPlanMode';
   const plain = !!p && !p.isQuestion && !p.elicitation && !isPlan;
@@ -260,8 +262,10 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   // Counted only once the buttons have their size, on a view that already fits above them.
   const atEnd = size.page === page && size.foot > 0 && size.view > 0 && size.content > 0 && size.view <= room + 1 && size.at + size.view >= size.content - END_SLACK;
   useEffect(() => { if (atEnd && text && at.whole !== text) set({ whole: text }); }, [atEnd, text, at.whole, set]);
-  useEffect(() => { if (kb > 0) scroller.current?.scrollToEnd({ animated: true }); }, [kb]);
+  useEffect(() => { if (kb > 0) scroller.current?.scrollToEnd({ animated: !reduceMotionNow() }); }, [kb]);
   // Allow waits until all of it has been on the screen, whatever the risk (`allowStep`'s rule).
+  // Ticket 2020: with the keyboard up, a request that no longer fits has part of it off the screen: Allow waits until the keyboard is down.
+  const covered = plain && kb > 0 && size.page === page && size.view > 0 && !fitsInView(size.content, size.view);
   const unread = plain && at.whole !== text;
 
   // ---- What it says --------------------------------------------------------------------------------------------------------------------
@@ -354,10 +358,11 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     const detail = requestDetail(p.input) ?? p.description;
     const always = alwaysAllowOffered(p, tier);
     kind = tier;
+    const title = cardTitle(p, place2);
     body = (
       <>
-        {heading(cardTitle(p))}
-        {from}
+        {heading(title)}
+        {place2 ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={2} testID="answer-chat">{chatName}</T> : from}
         {p.risk?.reason ? <T style={quiet} testID="risk-reason">{p.risk.reason}</T> : null}
         {detail ? <CommandWell text={detail} full testID="answer-command" /> : null}
       </>
@@ -365,16 +370,22 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     // With words written, Deny takes them to the agent and Allow waits: nothing moves under a finger.
     foot = (
       <>
-        {unread && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T> : null}
+        {unread && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T>
+          : covered && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-covered">{W.closeKeyboard}</T> : null}
         {instead()}
         <AnswerRow labels={[B.deny, B.allow]}>
           <Button size="big" variant={noting ? 'primary' : 'secondary'} label={B.deny} disabled={off || speaking}
             onPress={() => say('deny', { decision: 'deny', ...(noting ? { message: denyNoteMessage(note) } : {}) })} testID="answer-deny" />
-          <Button size="big" variant={noting ? 'secondary' : 'primary'} label={B.allow} accessibilityLabel={`${B.allow}: ${cardTitle(p)}`} disabled={off || speaking || unread || noting}
+          <Button size="big" variant={noting ? 'secondary' : 'primary'} label={B.allow} accessibilityLabel={`${B.allow}: ${title}`} disabled={off || speaking || unread || covered || noting}
             onPress={allow} testID="answer-allow" />
         </AnswerRow>
-        {always ? <AnswerRow labels={[W.openChat, A.always]}>{openQuiet}<Button variant="quiet" label={A.always} disabled={off || speaking || noting || unread} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
-        {always ? pass : null}
+        {always && scope ? (
+          <View style={st.always}>
+            <Button variant="quiet" label={scope.label} accessibilityHint={scope.hint} disabled={off || speaking || noting || unread || covered} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" />
+            <T style={[TYPE.meta, st.centre, { color: c['ink-3'] }]} testID="always-hint">{scope.hint}</T>
+          </View>
+        ) : null}
+        {quietOpen}
       </>
     );
   } else if (session?.handoff?.terminalId && (row?.why === 'approval' || row?.why === 'question')) {
@@ -504,6 +515,7 @@ const st = StyleSheet.create({
   tight: { gap: SPACE.xs + SPACE.xs / 2 },
   grow: { flex: 1 },
   centre: { textAlign: 'center' },
+  always: { marginTop: SPACE.sm },
   instead: { gap: SPACE.xs },
   field: { minHeight: HIT, maxHeight: HIT * 3 },
 });

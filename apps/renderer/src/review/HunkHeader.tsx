@@ -41,15 +41,15 @@ export function Counts({ add, del }: { add: number; del: number }) {
  * ticket 1247: the folder is relative to the project (a file outside it reads from `~`), and a long folder is cut at its start, so the part next to
  * the name stays readable; the whole path is the hover title.
  */
-export function FileName({ fm }: { fm: FileModel }) {
+export function FileName({ fm, wrap = false, bare = false }: { fm: FileModel; /** ticket 2018: a file header gives a long name a second line, never an ellipsis. */ wrap?: boolean; /** A narrow header leaves the folder to the hover text. */ bare?: boolean }) {
   const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
   const dir = tildePath(fm.path.slice(0, fm.path.lastIndexOf('/') + 1).replace(/\/$/, ''));
-  if (fm.file.oldPath) return <Truncate data-path="" text={C.renamedFrom(fm.file.oldPath, fm.path)} className="type-code-inline" />;
+  if (fm.file.oldPath && !wrap) return <Truncate data-path="" text={C.renamedFrom(fm.file.oldPath, fm.path)} className="type-code-inline" />;
   return (
     <Tooltip bare label={tildePath(fm.path)}>
     <span data-path className="flex min-w-0 items-baseline gap-2" aria-description={tildePath(fm.path)}>
-      <span className="min-w-0 truncate type-code-inline text-foreground">{name}</span>
-      {dir ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
+      <span className={cn('min-w-0 type-code-inline text-foreground', wrap ? 'line-clamp-2 break-all' : 'truncate')}>{fm.file.oldPath ? C.renamedFrom(fm.file.oldPath, fm.path) : name}</span>
+      {dir && !bare ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
     </span>
     </Tooltip>
   );
@@ -60,6 +60,8 @@ const slotFor = (compact: boolean): string => (compact ? '' : 'min-w-24 justify-
 // ticket 1339: the kit reveal (styles.css): shown on hover or focus in the header, and on the keyboard cursor's hunk (`data-shown`).
 const reveal = 'transition-quick';
 const shownAt = (cursor: boolean | undefined) => ({ 'data-reveal': '', 'data-shown': cursor ? '' : undefined });
+/** ticket 2018: a file header button that is an icon only says its name on hover. */
+const named = (iconOnly: boolean, label: string, button: ReactElement<Record<string, unknown>>) => (iconOnly ? <Tooltip label={label}>{button}</Tooltip> : button);
 
 export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: FileModel; collapsed: boolean; cursor: boolean; pinned?: boolean }) {
   const b = useBody();
@@ -72,14 +74,18 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const comments = b.fileCommentCount(fm.path);
   const confirming = b.confirming === fm.path;
   const compact = b.viewportW < VIEW.compactBelow;
-  const slot = slotFor(compact);
-  const lbl = (t: string): string | null => (compact ? null : t);
+  // ticket 2018: the hidden buttons keep their room, so nothing moves under the pointer; they are icons until the name has room beside their words.
+  const iconOnly = b.viewportW < VIEW.fileLabelsFrom;
+  const slot = slotFor(iconOnly);
+  const lbl = (t: string): string | null => (iconOnly ? null : t);
   const deleteOnly = b.scope === 'commit' && fm.status === 'added';
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   // ticket 2006: deleting a file that is the person's own never sits one button from Accept: it is a red row in the file's menu.
   const canDelete = canAct && deleteOnly && !fm.file.found && !b.noRevert && !rev;
+  // ticket 2018: in a narrow panel Ask is a row of the file's menu, so the file name has its room.
   const entries: MenuEntry[] = [
+    ...(iconOnly ? [{ kind: 'item', id: 'ask', label: PANES_ASK.about, icon: MessageSquare, onSelect: () => b.act.askAbout(fm) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'editor', label: REVIEW.copy.openInEditor, icon: Code, onSelect: () => b.act.openEditor(fm.path) },
     ...(canDelete ? [{ kind: 'item', id: 'delete', label: C.deleteFile, icon: Trash2, destructive: true, onSelect: () => b.act.revertFile(fm) } satisfies MenuEntry] : []),
   ];
@@ -90,7 +96,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
         className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-sm text-left focus-ring-inset">
         {collapsed ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
         <StatusLetter status={fm.status} />
-        <FileName fm={fm} />
+        <FileName fm={fm} wrap bare={compact} />
         {notMine ? <span data-testid="not-from-chat" className="type-caption shrink-0 text-subtle-foreground">{C.notFromChat}</span> : null}
         {fm.generated ? <span className="type-caption shrink-0 text-subtle-foreground">Generated</span> : null}
         {fm.file.found ? <span data-testid="found-on-disk" aria-description={REVIEW.copy.foundOnDisk.why} className="type-caption shrink-0 text-subtle-foreground">{REVIEW.copy.foundOnDisk.word}</span> : null}
@@ -108,18 +114,22 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
         <>
           {refused ? <RefusedNote /> : null}
           {fm.file.found || b.noRevert || canDelete ? null : rev ? (
-            rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><UndoIcon />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+            rev.undoToken ? named(iconOnly, C.undoRevert, <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" aria-label={`${C.undoRevert} ${fm.path}`} onClick={() => b.act.undoRevert(fm.path)}><UndoIcon />{lbl(C.undoRevert)}</Button>) : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(C.revertFile)}</Button>
+            named(iconOnly, C.revertFile, <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(C.revertFile)}</Button>)
           )}
-          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
-            <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
-          </Button>
+          {named(iconOnly, accepted ? C.accepted : C.acceptFile,
+            <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+              <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
+            </Button>,
+          )}
         </>
       ) : null}
-      <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
-        <MessageSquare />{lbl(PANES_ASK.label)}
-      </Button>
+      {iconOnly ? null : (
+        <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
+          <MessageSquare />{PANES_ASK.label}
+        </Button>
+      )}
       <IconButton ref={moreRef} label={C.fileMore(fm.path)} size="xs" variant="quiet" data-testid="file-more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((o) => !o)}><Ellipsis /></IconButton>
       {more ? <DropdownMenu label={C.fileMore(fm.path)} entries={entries} anchorRef={moreRef} open onOpenChange={setMore} /> : null}
     </div>

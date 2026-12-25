@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { useContext } from 'react';
+import { memo, useContext } from 'react';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useAttentionCount } from './attention';
@@ -12,7 +12,7 @@ import { useKeyboardUp } from './ui';
 const ICON: Readonly<Record<TabId, IconName>> = { chats: 'chats', inbox: 'inbox', settings: 'gear' };
 
 /** Ticket 1942: Chats, Inbox, Settings at the foot of the three top pages. The Inbox stays at the bottom of the stack; the other two stand on it, one at a time. */
-export function TabBar({ on }: { on: TabId }) {
+export const TabBar = memo(function TabBar({ on }: { on: TabId }) {
   const { c } = useTheme();
   const bottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const count = useAttentionCount();
@@ -43,7 +43,7 @@ export function TabBar({ on }: { on: TabId }) {
       })}
     </View>
   );
-}
+});
 
 const st = StyleSheet.create({
   bar: { flexDirection: 'row', borderTopWidth: HAIRLINE },

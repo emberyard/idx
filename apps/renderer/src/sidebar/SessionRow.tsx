@@ -16,7 +16,7 @@ import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
-import { type KeyboardEvent, type MouseEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, type RefObject, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -25,6 +25,10 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
 import { LEAD } from '@idx/protocol/config-lead';
+import { helperLeaves } from './helperLeave';
+import { SidebarHold } from './stableOrder';
+import { buildIdleFacts } from './useIdleHide';
+import { useIdleRuns } from '../store/idleHide';
 import { type ChildStatus, childStatus, nestDot, useNestFold, useNestRev, workersUnder, workerTaskOf } from './nest';
 import { NestFoldLine, NestList } from './NestRows';
 import { useSectionIndex } from './sections';
@@ -177,7 +181,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const ownMark = rowMarkKind(markKind);
   // ticket 1329: a lead chat's workers are listed under its row (tree rows only: a row nested under a project, a section or Settled).
   const tree = nested && !slim && !leaf;
-  const workers = useWorkers(session.id, tree);
+  const workers = useWorkers(session.id, tree, now);
   const nestFold = useNestFold(session.id, workers.map((w) => w.status));
   // Folded, the lead carries the one mark of the workers under it: needs you beats its own mark, a failure shows when it has none.
   const workerDot = workers.length > 0 && !nestFold.open ? nestDot(workers.map((w) => w.status)) : null;
@@ -193,7 +197,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
   // ticket 1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
-  const cliOn = usePrefs((p) => itemShown(p, 'cliMark'));
   const behind = useHasBehind(session.id);
   // ticket 1757: R1 holds the time (the work behind the chat takes its place); a waiting chat counts from when it began to wait.
   const ageAt = attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session);
@@ -222,8 +225,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const baseFull = (leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull;
   const yieldedTip = yieldLevel >= 2 && chipText ? chipText : '';
   const rowFull = slim ? (yieldedTip ? `${baseFull ?? withoutInnerCutMark(title)} \u00b7 ${yieldedTip}` : baseFull)
-        // ticket 1830: the title (the tooltip shows it only when the row cuts it), then where and when; never an excerpt of the last message.
-    : [baseFull && baseFull !== withoutInnerCutMark(title) ? baseFull : '', yieldedTip, place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
+        // ticket 2019: the whole title first, always (a cut row's tooltip showed only "Last activity"), then where and when; never an excerpt of the last message (ticket 1830).
+    : [baseFull ?? withoutInnerCutMark(title), yieldedTip, place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
@@ -239,9 +242,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         ) : undefined}
         rootRef={rowBtn} trailingOverlay
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
-        // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
         // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.
-        leading={<AgentSlot session={session} on={cliOn} />}
+        leading={<AgentSlot session={session} />}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
@@ -263,7 +265,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             </span>
             <span data-one-slot className="inline-flex shrink-0 items-center gap-1">
               {/* A failed chat keeps its age: when it failed is the next thing asked. Its mark stands before the time, so every time ends on one edge. */}
-              <RowEnd r1Replaced dropEmptyR2 {...(rowMark === 'failed' && !slim ? {
+              <RowEnd fit r1Replaced dropEmptyR2 {...(rowMark === 'failed' && !slim ? {
                 r2: <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>, r1: <span data-failed-age><RestAge at={ageAt} now={now} /></span>,
               } : { r1: rowMark ? (
                 <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
@@ -303,12 +305,27 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   );
 }
 
-/** ticket 1329: the workers listed under a lead, with each one's state. */
-export function useWorkers(leadId: string, on = true): { id: string; status: ChildStatus }[] {
+/** ticket 1329: the workers listed under a lead, with each one's state. Ticket 2022: finished ones leave; not while the pointer is in the sidebar. */
+export function useWorkers(leadId: string, on = true, now = Date.now()): { id: string; status: ChildStatus }[] {
   useNestRev();
   const sectionIndex = useSectionIndex();
-  const key = useIdx((s) => (on ? workersUnder(leadId, s, sectionIndex).map((w) => `${w.id}:${childStatus(w, s)}`).join('|') : ''));
-  return useMemo(() => (key ? key.split('|').map((p) => { const i = p.lastIndexOf(':'); return { id: p.slice(0, i), status: p.slice(i + 1) as ChildStatus }; }) : []), [key]);
+  const hours = usePrefs((p) => p.chatIdleHideHours);
+  const busy = useIdleRuns((s) => s.busy);
+  const holding = useContext(SidebarHold);
+  const gone = useRef(new Set<string>());
+  const key = useIdx((s) => {
+    if (!on) return '';
+    const all = workersUnder(leadId, s, sectionIndex);
+    if (all.length === 0) return '';
+    const facts = buildIdleFacts(s, { now, hours, days: null, busy });
+    return all.map((w) => { const status = childStatus(w, s); return `${w.id}:${status}:${helperLeaves(w, status, facts) ? 1 : 0}`; }).join('|');
+  });
+  return useMemo(() => (key ? key.split('|') : []).flatMap((p) => {
+    const [id, status, leaves] = p.split(':') as [string, ChildStatus, string];
+    if (leaves === '0') gone.current.delete(id);
+    else if (!holding || gone.current.has(id)) { gone.current.add(id); return []; }
+    return [{ id, status }];
+  }), [key, holding]);
 }
 
 /** The "N workers" line under a lead's row and, open, its workers: the same under a project and in the groups above (ticket 1923). */

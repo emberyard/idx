@@ -1,7 +1,7 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_CLI, GEMINI_CLI, OBSERVABILITY } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, OBSERVABILITY, RENDERER } from '#config';
 import type { MenuCommand } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -229,8 +229,9 @@ describe('renderer error capture (ticket 67)', () => {
     const Obs = () => { useObservability(); return null; };
     renderWithIdx(<><Obs /><ToastViewport /></>, { client: host() });
     act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: 'the background service', message: 'Background service stopped' }); });
-    expect(await screen.findByText(OBSERVABILITY.notice.title('the background service'))).toBeInTheDocument();
-  });
+    // ticket 2019: it waits a moment in case the line above the message box says it instead.
+    expect(await screen.findByText(OBSERVABILITY.notice.title('the background service'), undefined, { timeout: RENDERER.engine.noticeWaitMs + 1000 })).toBeInTheDocument();
+  }, 20_000);
 
   it('ticket 76: 300 errors show a bounded list with "Show all N" and a filter', async () => {
     const base = await pm().obs.diagnostics();

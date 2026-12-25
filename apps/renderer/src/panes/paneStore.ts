@@ -42,6 +42,17 @@ function readHidden(): Record<string, true> {
   }
 }
 
+/** ticket 2018: the panel tab asked for last in each chat, so a switch of chat brings the same side back to the front. */
+function readFront(): Record<string, string> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(PANES.frontStore) ?? '{}');
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 /** What the person dragged in one chat: the panes' width, and each divider's weights (see tiling.ts). */
 export interface PaneSizes { panel?: number; weights?: Record<string, number> }
 
@@ -101,6 +112,9 @@ interface PaneStore {
   /** ticket 1273: chats whose panes the person put away (⌘J, the last button), so they stay away while another chat is focused. */
   hidden: Record<string, true>;
   setHidden(key: string, on: boolean): void;
+  /** ticket 2018: the panel tab asked for last, per chat (the same key as the layout). */
+  front: Record<string, string>;
+  setFront(key: string, tab: string): void;
   /** ticket 1273: the chat area is a row of two or more chat groups; each group draws its own panes and the window panel steps aside. */
   groupsOn: boolean;
   setGroupsOn(on: boolean): void;
@@ -183,6 +197,13 @@ export const usePaneStore = create<PaneStore>((set, get) => ({
     if (on) next[key] = true; else delete next[key];
     set({ hidden: next });
     try { localStorage.setItem(GROUPS.hiddenKey, JSON.stringify(next)); } catch { /* not remembered */ }
+  },
+  front: readFront(),
+  setFront: (key, tab) => {
+    if (get().front[key] === tab) return;
+    const next = { ...get().front, [key]: tab };
+    set({ front: next });
+    try { localStorage.setItem(PANES.frontStore, JSON.stringify(next)); } catch { /* not remembered */ }
   },
   groupsOn: false,
   setGroupsOn: (groupsOn) => { if (get().groupsOn !== groupsOn) set({ groupsOn }); },

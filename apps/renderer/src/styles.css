@@ -598,8 +598,11 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 /* ticket 1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
-[data-permission-card]:not([data-docked-question]) :is(kbd, [data-key-hint]) { opacity: 0 !important; }
-[data-permission-card]:not([data-docked-question]):focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }
+[data-permission-card]:not([data-docked-question]) kbd:not([data-key-hint] kbd) { opacity: 0 !important; }
+[data-permission-card]:not([data-docked-question]):focus-within kbd:not([data-key-hint] kbd) { opacity: 1 !important; }
+/* ticket 2018: an answer button's key number shows only while the key answers this card; otherwise it takes no room, so the label is centred. */
+[data-permission-card] [data-key-hint] { display: none; }
+[data-permission-card][data-keys-live] [data-key-hint] { display: contents; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }
@@ -743,9 +746,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
     min-width: 100%;
     max-width: var(--wide-w);
   }
-  /* A table is only as wide as its content (it may be narrower than the column). */
-  & > [data-table], & > [data-table-block] { width: max-content; }
-  & > [data-table][data-wide-block], & > [data-table-block] { min-width: 0; }
+  /* ticket 2018: a table is at least as wide as the column, so it shares the text's and the message box's two edges; a wider one grows as above. */
+  & > [data-table], & > [data-table-block] { width: max-content; min-width: 100%; max-width: 100%; }
+  & > [data-table][data-wide-block], & > [data-table-block][data-wide-block] { max-width: var(--wide-w); }
+  & > [data-table] > table, & > [data-table-block] table { min-width: 100%; }
   /* ticket 926: sentences stop at a readable line. In Auto that line IS the column (ticket 1899). */
   & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--chat-prose, var(--idx-size-prose-measure)), var(--chat-measure)); }
   /* Ticket 1899 (this reverses ticket 1183 r3, where h2 and h3 were body text in bold): headings step by size on 16 px text, h1 22/30, h2 19/26, h3 17/24,
@@ -953,6 +957,10 @@ button[data-picker] .lucide-chevron-down {
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
+/* ticket 2016: a sliding column never adds a sideways scrollbar; at rest the thread scrolls as it always did. */
+[data-transcript-scroller]:has([data-sliding]), [data-settings-scroller]:has([data-sliding]) { overflow-x: hidden; }
+/* Settings' section list arrives from behind the sidebar's edge, never over it. */
+[data-settings-page]:has([data-sliding]) { overflow: clip; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
    override this block used to hold (the bubble forced to 16) is gone: the user bubble and the answer are both `read` (text-read, prose-idx). */
@@ -1050,7 +1058,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
   margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);
   background: var(--idx-background); box-shadow: none; overflow: hidden;
 }
-[data-desk] > [data-sheet]:first-child { margin-left: var(--sheet-gap); }
+/* ticket 2016: a sidebar that is leaving is already out of the flow, so the sheet takes its gap at once: one step, not a late 8 px nudge. */
+[data-desk] > [data-sheet]:first-child, [data-desk] > [data-testid="sidebar-column"][data-closing] + [data-sheet] { margin-left: var(--sheet-gap); }
 [data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }
 /*
  * v5: ONE work area. The chat, Details and the panes are a single sheet: the radius sits on its four OUTER corners, one rim, and between the regions
@@ -1086,7 +1095,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 .prose-idx [data-table] :is(tr, th, td) { border-color: var(--idx-separator); }
 .prose-idx [data-table] th { color: var(--idx-muted-foreground); font-weight: 500; }
 
-/* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel (breathing). Glyph and word stay. */
+/* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel. It holds still (ticket 2016): glyph and word say it too. */
 [data-chat-row] > button { position: relative; }
 [data-chat-row]:has([data-kit="status-glyph"]:is([data-variant="attn"], [data-variant="danger"], [aria-label="Working"])) > button::before {
   content: ''; position: absolute; left: var(--idx-size-hairline); top: calc(var(--idx-size-spacing) * 1.75); bottom: calc(var(--idx-size-spacing) * 1.75);
@@ -1094,10 +1103,6 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
 [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
-@media (prefers-reduced-motion: no-preference) {
-  [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { animation: rail-breathe var(--idx-motion-loader-list) steps(6) infinite; }
-}
-@keyframes rail-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 [data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="attn"]) [data-row-title] { font-weight: 600; }
 

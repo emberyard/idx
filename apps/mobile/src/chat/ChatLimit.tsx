@@ -51,7 +51,7 @@ export function ChatLimit({ conn, online, session }: { conn: Connection; online:
   return (
     <>
       <Press label={[binding.name, limitWords(bar), binding.age].filter(Boolean).join(', ')} hint={PHONE_CHAT.copy.limitHint} onPress={() => setOpen(true)} testID="chat-limit" hitSlop={0} style={st.limit}>
-        <T style={[TYPE.metaStrong, TYPE.num, { color: ink }]} numberOfLines={2} maxFontSizeMultiplier={CHROME_SCALE} testID="chat-limit-text">{bar.short}</T>
+        <T style={[TYPE.metaStrong, TYPE.num, { color: ink }]} numberOfLines={2} maxFontSizeMultiplier={CHROME_SCALE} testID="chat-limit-text">{PHONE_CHAT.copy.limitChip(binding.short, bar.figure, bar.state === 'reached')}</T>
         <View style={st.meter}><Meter bar={bar} label={binding.name} testID="chat-limit-bar" /></View>
         {/* An old reading is never shown as the current one: it says how old it is. */}
         {binding.age ? <T style={[TYPE.meta, st.age, { color: c['ink-3'] }]} numberOfLines={2} maxFontSizeMultiplier={CHROME_SCALE} testID="chat-limit-age">{binding.age}</T> : null}
@@ -66,7 +66,7 @@ export function ChatLimit({ conn, online, session }: { conn: Connection; online:
 }
 
 const st = StyleSheet.create({
-  limit: { minHeight: HIT, minWidth: HIT, maxWidth: HIT * 2 + SPACE.md, alignItems: 'flex-end', justifyContent: 'center', gap: SPACE.xs },
+  limit: { minHeight: HIT, minWidth: HIT, maxWidth: HIT * 2 + SPACE.lg, alignItems: 'flex-end', justifyContent: 'center', gap: SPACE.xs },
   meter: { flexDirection: 'row', alignSelf: 'stretch' },
   age: { textAlign: 'right' },
   bars: { marginHorizontal: -SPACE.lg },

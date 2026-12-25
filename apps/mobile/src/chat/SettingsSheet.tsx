@@ -34,12 +34,13 @@ export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'ch
  * and the Bypass confirmation are unchanged: the Mac still decides, the sheet only asks. Opened by the chat's title, or by the words under the
  * message box. The account's limits stand at the top of the chat.
  */
-export function SettingsSheet({ conn, online, visible, onClose, session, safety, onMode, onModel, error, modelName, models = [], page: start = 'root', changes }: {
+export function SettingsSheet({ conn, online, visible, onClose, session, safety, onMode, onModel, picking, error, modelName, models = [], page: start = 'root', changes }: {
   conn: Connection; online: boolean;
   visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts;
   onMode: (mode: PermissionModeId, confirmBypass: boolean) => void;
   /** Present when the Mac lists models (`session.setModel`). Absent = the name is plain text. */
   onModel?: (model: string) => void;
+  /** The model or mode on its way to the Mac. */ picking?: string | null | undefined;
   error: string | null;
   modelName?: string;
   models?: ReadonlyArray<{ id: string; label: string }>;
@@ -144,7 +145,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
         <View style={st.root}>
           <Grouped testID="sheet-models">
             {onModel && models.length > 0 ? models.map((m, i) => {
-              const short = compactModelName(m.label, 64); const pm = providerMarkFor(session?.kind, m.id); const item: MenuItem = { id: m.id, title: short, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
+              const short = compactModelName(m.label, 64); const pm = providerMarkFor(session?.kind, m.id); const item: MenuItem = { id: m.id, title: short, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, busy: picking === m.id, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" accessory={<ProviderMark kind={session?.kind} model={session?.model} />} />}
           </Grouped>
@@ -154,7 +155,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
         <View style={st.root}>
           <Grouped testID="sheet-modes">
             {choices.map((m, i) => {
-              const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, icon: MODE_ICON[m.id] ?? 'mode', warn: m.dangerous, selected: m.id === current, disabled: !m.available && m.id !== current, testID: `mode-${m.id}`, onPress: () => choose(m.id) };
+              const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, icon: MODE_ICON[m.id] ?? 'mode', warn: m.dangerous, selected: m.id === current, busy: picking === m.id, disabled: !m.available && m.id !== current, testID: `mode-${m.id}`, onPress: () => choose(m.id) };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             })}
           </Grouped>

@@ -236,7 +236,12 @@ describe('agent mark first, in its own slot at the left (ticket 1756)', () => {
     });
     return screen.getByRole('button', { name: /Row/ }).closest('[data-chat-row]') as HTMLElement;
   };
-  it('a chat on the default agent shows its mark too, after the title, and the row name stays the title', async () => {
+  it('a chat on the default agent is unmarked; with the mark on every row it shows, and the row name stays the title', async () => {
+    const calm = rowOn({ status: 'idle' });
+    expect(calm.querySelector('[data-row-leading] [data-agent-slot]')).not.toBeNull();
+    expect(calm.querySelector('[data-cli-mark]')).toBeNull();
+    cleanup();
+    act(() => usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }));
     const r = rowOn({ status: 'idle' });
     const slot = r.querySelector('[data-row-leading] [data-agent-slot]')!;
     expect(slot.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
@@ -245,6 +250,7 @@ describe('agent mark first, in its own slot at the left (ticket 1756)', () => {
     expect(screen.getByRole('button', { name: /^Row/ })).toBeInTheDocument();
   });
   it('ticket 1756: the mark is in company colours by default, and a stored Monochrome choice is kept', () => {
+    act(() => usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }));
     const r = rowOn({ status: 'idle' });
     expect(r.querySelector('[data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');
     act(() => usePrefs.setState({ cliMarkColour: false }));

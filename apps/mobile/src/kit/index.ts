@@ -18,7 +18,7 @@ export { CliMark, cliName, InfoRow, MetaPath, Row, markText, type RowProps, type
 export { Sheet, type SheetDetent } from './Sheet';
 export { Card, EmptyState, Lift, Loader, Notice, Skeleton, Toast, TopLight } from './Surfaces';
 export { LimitRow, Meter, limitTone, limitWords } from './LimitBar';
-export { ENTER, EnterFade, PRESS, enterEasing, usePressFx } from './Motion';
+export { ENTER, EnterFade, PRESS, usePressFx } from './Motion';
 export { Press, TextButton } from './Press';
 export { MacCard } from './widgets';
 export { GlassButton, Grouped, NavBar, Section } from './Layout';

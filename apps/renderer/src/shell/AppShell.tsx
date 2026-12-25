@@ -2,7 +2,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { focusedProjectId, selectPanelOpen } from '../store/selectors';
 import { LAYOUT, PANES, RENDERER } from '#config';
 import { paneKey, useDetailsWidth, usePaneStore } from '../panes/paneStore';
-import { closePane, hasPane, openPane } from '../panes/paneLayout';
+import { hasPane } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -11,7 +11,7 @@ import { useActions, useIdx } from '../store/context';
 import { openedByApp } from '../usage/UsageTimelineRecorder';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { motionIsQuiet, usePresence } from '../ui/presence';
-import { useFlipOnChange } from '../lib/flip';
+import { flipDeepRoots, useFlipOnChange, windowResizing } from '../lib/flip';
 import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { WindowChrome } from './TopBar';
@@ -20,7 +20,7 @@ import { useReadingFrame } from '../lib/readingFrame';
 import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor, undraggedPaneWidth } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
-interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
+interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean; /** ticket 2018: one right column: only this side is drawn, the other stays open behind it (null = both may show). */ only: 'details' | 'panes' | null }
 /**
  * ticket 1403: the Details column beside the chat gets its width and drag limit from the shell (which knows the room). Anywhere else (inside
  * the panel, or a chat group in a row of chats) there is no value: Details is drawn at the default width with no drag edge.
@@ -28,7 +28,7 @@ interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide break
 export const DetailsFitContext = createContext<{ width: number; max: number } | null>(null);
 export const useDetailsFit = (): { width: number; max: number } | null => useContext(DetailsFitContext);
 
-const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
+const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false, only: null });
 export const useShell = () => useContext(ShellContext);
 
 export function AppShell({ topBar, sidebar, main, panel, details, overlay, side }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode; /** ticket 1577: a page drawn over the content column (header and page; Settings). The sidebar beside it stays as it is; the header and page under it are inert. */ overlay?: ReactNode; /** Details: a fixed column between the chat and the panes. */ details?: ReactNode; /** ticket 1587: the Work column of a master chat, right of the chat (fixed width, only in a window wide enough). */ side?: ReactNode }) {
@@ -54,13 +54,21 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const wantsDetails = hasPane(layoutHere, 'info') || askedTab === 'info';
   // ticket 1403: Details at the width the person dragged it to, kept inside the room beside the chat.
   const detailsDragged = useDetailsWidth();
-  const detailsMax = Math.max(PANES.detailsMin, Math.min(PANES.detailsMax, detailsRoom(windowWidth, beside, rightOpen && wantsGroups)));
+  // ticket 2018: one right column. Where Details and a pane cannot both stand beside the chat at a usable size, the one asked for last is drawn
+  // and the other waits, still open, for the room to come back. Nothing is closed. Never read from the open state (ticket 1331).
+  const roomFor = (groups: boolean) => Math.max(PANES.detailsMin, Math.min(PANES.detailsMax, detailsRoom(windowWidth, beside, groups)));
+  const oneColumn = wantsDetails && !!details && wantsGroups
+    && (windowWidth < LAYOUT.rightPanel.oneColumnBelow || panePlacement(windowWidth, beside, true, true, detailsFit(detailsDragged, roomFor(true))) !== 'dock');
+  const only: 'details' | 'panes' | null = !oneColumn ? null : askedTab === 'info' ? 'details' : 'panes';
+  const showDetails = wantsDetails && only !== 'panes';
+  const showGroups = wantsGroups && only !== 'details';
+  const detailsMax = roomFor(rightOpen && showGroups);
   const detailsW = detailsFit(detailsDragged, detailsMax);
-  const placement = panePlacement(windowWidth, beside, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups, detailsW);
+  const placement = panePlacement(windowWidth, beside, rightOpen && showDetails && !!details, rightOpen && showGroups, detailsW);
   const maximizedNow = useIdx((s) => s.panelMaximized);
-  const detailsOn = rightOpen && wantsDetails && !!details && placement === 'dock' && !maximizedNow;
+  const detailsOn = rightOpen && showDetails && !!details && placement === 'dock' && !maximizedNow;
   // A narrow window, or a maximized panel, has no column beside the chat: the panel carries Details too, so Details alone still has a place to show.
-  const panelOpen = rightOpen && (wantsGroups || ((placement === 'replace' || maximizedNow) && wantsDetails));
+  const panelOpen = rightOpen && (showGroups || ((placement === 'replace' || maximizedNow) && showDetails));
   const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s)) && !groupsOn;
   // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
   const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel, 'panel');
@@ -105,11 +113,8 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const panelDefault = undraggedPaneWidth(windowWidth - beside, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
-  useNewestPaneWins({ open: rightOpen, wantsDetails: wantsDetails && !!details, wantsGroups, windowWidth, docked: beside, detailsW, key: paneLayout });
   useNarrowKeepsChat({
-    placement: panePlacement(windowWidth, beside, wantsDetails && !!details, wantsGroups, detailsW), open: panelOpen || detailsOn, room: `${windowWidth}|${beside}`, key: paneLayout,
-    canShedDetails: wantsDetails && !!details && wantsGroups && panePlacement(windowWidth, beside, false, true, detailsW) === 'dock',
-    detailsFits: panePlacement(windowWidth, beside, true, wantsGroups, detailsW) === 'dock',
+    placement: panePlacement(windowWidth, beside, showDetails && !!details, showGroups, detailsW), open: panelOpen || detailsOn, room: `${windowWidth}|${beside}`,
   });
   const panelWidth = clamp(savedWidth ?? sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
@@ -134,7 +139,11 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   useEffect(() => { wideRef.current = wide; });
   const leaving = panelClosing;
   // ticket 1581: the sidebar itself slides; the header keeps its title where it was, so the column does not slide with it.
-  useFlipOnChange(`${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
+  // ticket 2016: Details is a column of the shell, not the panel: it takes room from the chat the same way. A window resize that moves them snaps.
+  const still = wideChanged || motionIsQuiet() || windowResizing();
+  useFlipOnChange(`${panelDocked}|${detailsOn}`, () => [shellColumn.current, desk.current?.querySelector<HTMLElement>('aside[aria-label=Panel]')], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, still);
+  // ticket 2016: with the sidebar what the page shows moves; the header's title stays put (ticket 1581).
+  useFlipOnChange(`${sidebarWanted}`, () => flipDeepRoots(shellColumn.current), { ms: 'slow', curve: 'drawer' }, still);
   const asideFullHeight = placement === 'dock' && !maximized;
   const aside = panelMounted && panel ? (
     <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
@@ -148,7 +157,7 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
     </PanelAside>
   ) : null;
   return (
-    <ShellContext.Provider value={{ wide, rail, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace' }}>
+    <ShellContext.Provider value={{ wide, rail, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace', only }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
           the top bar sits over the main column only. */}
       <div ref={desk} data-desk className="relative flex h-dvh max-h-dvh overflow-hidden bg-sidebar text-foreground">
@@ -192,74 +201,28 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
 }
 
 /**
- * ticket 1614: opening Details beside a leftover pane (or a pane beside Details) must never swap the chat for a "Chat" bar when the window can show the chat
- * and ONE pane side by side. The pane asked for last wins; the older one is put away (closed in this chat's layout, reopenable from its button), so the
- * chat stays. When even the chat and the newest pane alone do not fit, nothing is closed: the panel still opens in the chat's place with its way back
- * (ticket 1352). Only a change of what is wanted counts as an ask; a window that gets narrower is `useNarrowKeepsChat`'s job.
- */
-function useNewestPaneWins(a: { open: boolean; wantsDetails: boolean; wantsGroups: boolean; windowWidth: number; docked: number; detailsW: number; key: string | null }) {
-  const actions = useActions();
-  const was = useRef<{ details: boolean; groups: boolean } | null>(null);
-  useEffect(() => {
-    const before = was.current;
-    was.current = { details: a.wantsDetails, groups: a.wantsGroups };
-    if (!before || !a.open || !a.key || !a.wantsDetails || !a.wantsGroups) return;
-    const detailsNew = !before.details;
-    const groupsNew = !before.groups;
-    if (detailsNew === groupsNew) return; // nothing new, or both at once: no way to tell which is older
-    if (panePlacement(a.windowWidth, a.docked, true, true, a.detailsW) === 'dock') return; // both fit already
-    const l = usePaneStore.getState().get(a.key);
-    if (detailsNew) {
-      if (panePlacement(a.windowWidth, a.docked, true, false, a.detailsW) !== 'dock') return;
-      let next = l;
-      for (const k of groupKinds(l)) next = closePane(next, k);
-      usePaneStore.getState().set(a.key, next);
-      actions.openPanel('info');
-    } else {
-      if (panePlacement(a.windowWidth, a.docked, false, true, a.detailsW) !== 'dock') return;
-      usePaneStore.getState().set(a.key, closePane(l, 'info'));
-    }
-  }, [a.open, a.wantsDetails, a.wantsGroups, a.windowWidth, a.docked, a.detailsW, a.key, actions]);
-}
-
-/**
  * ticket 1274 (real-app sweep 18): a window too narrow for the chat and a pane side by side shows the chat. A panel that was open when the
  * window got that narrow (or at launch) is put away, not left covering the chat, and comes back when the window is wide again. Asking for a
  * pane while narrow still opens it in the chat's place, with its way back.
- * ticket 2006: when the panes alone still fit, only Details steps aside, and it comes back when there is room for both.
  */
 function useNarrowKeepsChat(a: {
-  /** Where the panes would go if they were open: it must not depend on whether they are. */ placement: 'dock' | 'replace'; open: boolean;
-  /** The room beside the chat: window width and sidebar or rail. */ room: string; key: string | null; canShedDetails: boolean; detailsFits: boolean;
+  /** Where the panel would go if it were open: it must not depend on whether it is. */ placement: 'dock' | 'replace'; open: boolean;
+  /** The room beside the chat: window width and sidebar or rail. */ room: string;
 }) {
   const actions = useActions();
   const seen = useRef<{ placement: 'dock' | 'replace'; room: string } | null>(null);
   const putAway = useRef(false);
-  const shed = useRef<string | null>(null);
-  const { placement, open, room, key, canShedDetails, detailsFits } = a;
+  const { placement, open, room } = a;
   useEffect(() => {
     const was = seen.current;
     seen.current = { placement, room };
     if (was?.placement === placement) return;
-    // ticket 1352: only a change of room (the window or the sidebar) puts the panel away. Asking for one more pane also flips the placement; that is an ask,
-    // never closing every pane while its button lights. ticket 1614 changed what the ask does: while the chat and the newest pane fit side by side,
-    // `useNewestPaneWins` closes the older pane so the chat stays; only when even those two do not fit does it open in the chat's place with its way back.
+    // ticket 1352: only a change of room (the window or the sidebar) puts the panel away. Asking for a pane also flips the placement; that is an ask,
+    // never closing every pane while its button lights: it opens in the chat's place with its way back.
     if (was && was.room === room) return;
-    if (placement === 'replace' && open) {
-      if (key && canShedDetails) {
-        shed.current = key;
-        const next = closePane(usePaneStore.getState().get(key), 'info');
-        usePaneStore.getState().set(key, next);
-        const first = groupKinds(next)[0];
-        if (first) openedByApp(() => actions.openPanel(first));
-      } else { putAway.current = true; actions.closePanel(); }
-    } else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) openedByApp(() => actions.togglePanel()); }
-  }, [placement, open, room, key, canShedDetails, actions]);
-  useEffect(() => {
-    if (!key || shed.current !== key || !detailsFits || !open) return;
-    shed.current = null;
-    usePaneStore.getState().set(key, openPane(usePaneStore.getState().get(key), 'info', { cols: 1, rows: 1 }));
-  }, [key, detailsFits, open, room]);
+    if (placement === 'replace' && open) { putAway.current = true; actions.closePanel(); }
+    else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) openedByApp(() => actions.togglePanel()); }
+  }, [placement, open, room, actions]);
 }
 
 /**

@@ -88,7 +88,7 @@ describe('IDX-1541: other accounts after a reset', () => {
     const figure = (id: string) => document.querySelector(`[data-limits-account="${id}"] [data-limit-value]`)?.textContent;
     // A reading past its reset, or a full one with no reset read long ago, is "Not reported" (still listed); a current one still counts.
     expect(['afterReset', 'oldFull'].map((id) => document.querySelector(`[data-limits-account="${id}"] [data-limits-note]`)?.textContent)).toEqual(['Not reported', 'Not reported']);
-    expect([figure('current'), figure('room')]).toEqual(['Limit reached', '30% used \u00b7 70% left']);
+    expect([figure('current'), figure('room')]).toEqual(['Limit reached', '70% left']);
   });
 });
 

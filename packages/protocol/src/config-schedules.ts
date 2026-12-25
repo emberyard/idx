@@ -140,7 +140,7 @@ export const SCHEDULES = {
     withoutAskingRequired: 'Confirm Run this schedule without asking, or pick another mode.',
     runFailed: 'The run did not start.',
     promptRequired: 'Write what should run.',
-    limit: (label: string, percent: number, window: string) => `${label} is at ${percent}% of its ${window} limit, so this schedule is paused. It starts again when the account is under the limit.`,
+    limit: (label: string, percent: number, window: string) => `${label} has ${Math.max(0, 100 - percent)}% of its ${window} limit left, so this schedule is paused. It starts again when there is room.`,
     leadNote: (n: number) => `${n} helpers are doing this task. Their results come back as cards. Do not redo their work.`,
     states: {
       running: 'Running',
