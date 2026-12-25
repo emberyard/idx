@@ -25,7 +25,7 @@ import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { setDraft, useDraft } from '../drafts';
 import { sendHaptic } from '../haptic';
-import { Bubble, MenuSheet, NavBar, Press, SearchField, T, TextButton, WorkLine, type MenuItem } from '../kit';
+import { Bubble, Chevron, MenuSheet, NavBar, Press, SearchField, T, TextButton, WorkLine, type MenuItem } from '../kit';
 import { takeRecord } from '../newChatOpen';
 import { newChatPrefs, rememberNewChat, type NewChatPrefs } from '../newChatPrefs';
 import { useProbe } from '../probe';
@@ -255,7 +255,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
             <Fragment key={x.id}>
               {i > 0 ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={CHROME_SCALE}>·</T> : null}
               <Press onPress={() => pick(x.id)} disabled={x.fixed} label={x.a11y} testID={`${x.id}-word`} hitSlop={{ left: SPACE.xs, right: SPACE.xs, top: 0, bottom: 0 }} style={[st.word, x.gives ? st.gives : st.keeps]}>
-                <T style={[TYPE.secondary, x.strong ? MEDIUM : null, { color: x.strong ? c['foreground-strong'] : c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{x.label}</T>
+                <T style={[TYPE.secondary, st.wordText, x.strong ? MEDIUM : null, { color: x.strong ? c['foreground-strong'] : c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{x.label}</T>
+                {/* Ticket 2010: a word that opens a list says so. */}
+                {x.fixed ? null : <Chevron dir="down" color={c['ink-3']} size={SPACE.sm} />}
               </Press>
             </Fragment>
           ))}
@@ -344,7 +346,8 @@ const st = StyleSheet.create({
   picture: { width: HIT * 3, height: HIT * 3, borderRadius: RADIUS.card },
   line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
   wrap: { flexWrap: 'wrap' },
-  word: { minHeight: HIT, justifyContent: 'center' },
+  word: { minHeight: HIT, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs / 2 },
+  wordText: { flexShrink: 1 },
   gives: { flexShrink: 1 },
   keeps: { flexShrink: 0 },
   note: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
