@@ -1,9 +1,9 @@
 import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Animated, Easing, Keyboard, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Keyboard, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, reduceMotionNow, shadowFor, useReduceMotion, useTheme } from '../theme';
+import { CHROME_SCALE, EASE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, reduceMotionNow, shadowFor, useReduceMotion, useTheme } from '../theme';
 import { TopLight } from './Surfaces';
 import { GlassButton } from './Layout';
 import { Chevron, T } from './base';
@@ -77,7 +77,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   sizeRef.current = size;
   const grow = (to: SheetDetent) => {
     if (sizeRef.current === to) return;
-    if (!reduceMotionNow()) LayoutAnimation.configureNext(LayoutAnimation.create(MOTION.fast, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.scaleY));
+    if (!reduceMotionNow()) LayoutAnimation.configureNext(LayoutAnimation.create(MOTION.base, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.scaleY));
     setSize(to);
   };
   const growRef = useRef(grow);
@@ -93,7 +93,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const out = useRef(() => {
     if (leaving.current) return;
     leaving.current = true;
-    Animated.timing(enter, { toValue: 0, duration: MOTION.fast, easing: Easing.in(Easing.cubic), useNativeDriver: DRIVER }).start(() => closeRef.current());
+    Animated.timing(enter, { toValue: 0, duration: MOTION.base, easing: EASE.leave, useNativeDriver: DRIVER }).start(() => closeRef.current());
   }).current;
   useEffect(() => { if (!leave) return undefined; leave.current = out; return () => { leave.current = null; }; }, [leave, out]);
 
@@ -103,7 +103,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
     drag.setValue(0);
     enter.setValue(0);
     // IDX-942: Reduce Motion is read when the sheet opens, not a trigger: its late answer used to restart the sheet's entrance.
-    Animated.timing(enter, { toValue: 1, duration: reduceMotionNow() ? MOTION.fast : MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: DRIVER }).start();
+    Animated.timing(enter, { toValue: 1, duration: reduceMotionNow() ? MOTION.quick : MOTION.slow, easing: EASE.arrive, useNativeDriver: DRIVER }).start();
   }, [visible, drag, enter]);
 
   const pan = useRef(PanResponder.create({
@@ -117,7 +117,8 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
         out();
         return;
       }
-      Animated.spring(drag, { toValue: 0, useNativeDriver: DRIVER, bounciness: 0 }).start();
+      if (reduceMotionNow()) drag.setValue(0);
+      else Animated.spring(drag, { toValue: 0, useNativeDriver: DRIVER, bounciness: 0 }).start();
     },
   })).current;
 

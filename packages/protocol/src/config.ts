@@ -1366,6 +1366,8 @@ export const SEND_LATENCY = {
   phoneMaxChars: 200_000,
   copy: {
     sending: 'Sending…',
+    /** ticket 2023: the background service does not answer: the message is held here and handed over once when it does. */
+    waiting: 'Waiting. Sends when the service is back.',
     starting: (cli: string) => `Starting ${cli}…`,
     /** Open Antigravity: the chat view comes when its terminal has started; until then the Start card says so at once. */
     startingAntigravity: 'Starting Antigravity in a terminal…',
@@ -3260,6 +3262,7 @@ export const CHAT_INFO = {
     signIn: 'Sign in',
     signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
     reconnect: 'Reconnect',
+    reading: 'Reading the tool servers…',
     notRunning: 'Start the chat to see its tool servers.',
     /** IDX-1274: the chat is not running but used servers before: name them, and say when their state shows. */
     usedNotRunning: (n: number): string => (n === 1 ? 'Used in this chat. Whether it is signed in shows while the chat is running.' : `These ${n} were used in this chat. Whether each is signed in shows while the chat is running.`),
@@ -4809,6 +4812,13 @@ export const RENDERER = {
   motionQuietMs: 50,
   /** IDX-1181: most elements a layout slide (lib/flip.ts) measures at once; and how long element transitions stay off after a theme change begins its cross-fade, past its duration. */
   flipMaxElements: 320,
+  /** ticket 2016: how many right-hung things on screen (the person's own bubbles, the message box's trailing controls) slide on their own. */
+  flipMaxOwnRows: 20,
+  /** ticket 2016: the thread glides when its room changes height by at least this (a typed line, a card, a bar); a way under `threadGlideShortPx` takes the quick time. */
+  threadGlideMinPx: 12,
+  threadGlideShortPx: 48,
+  /** ticket 2016: nothing glides this soon after the window changed size. */
+  windowResizeQuietMs: 200,
   themeSwapHoldMs: 40,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
@@ -4854,6 +4864,14 @@ export const RENDERER = {
     pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 5000, saidWithinMs: 10_000,
     silent: 'The background service is not answering. You can read and type. Sending waits.',
     closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
+    restart: 'Restart',
+    restartHint: 'Asks first, then restarts the background service.',
+    restartTitle: 'Restart the background service?',
+    restartBody: 'Replies and commands in progress stop. It may only be busy and come back by itself.',
+    /** Over the chats this window last saw working or waiting. There can be others, so none listed never reads as none running. */
+    restartSeen: 'Working or waiting on you when last seen:',
+    restartKeep: 'Keep waiting',
+    answered: 'The background service was not restarted.',
   },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
@@ -11479,6 +11497,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
+    tryAgain: 'Try again',
     statusFailedTitle: 'Tool connections did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',
@@ -14913,6 +14932,7 @@ export const MAC_ACTIVITY = {
   copy: {
     app: 'This app', mac: 'Whole Mac', switchLabel: 'What Usage covers',
     scopeApp: 'This page covers chats run in this app.',
+    how: 'How these figures are counted',
     scopeMac: 'This page covers chats run in this app and the chats the agents saved on this Mac.',
     outside: 'outside', outsideHint: 'Saved by the agent outside this app',
     reading: (done: number, total: number) => `Reading saved chats: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`,

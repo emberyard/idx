@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import type { JiraStatus } from '@idx/protocol/schemas';
 import { useEffect, useRef, useState } from 'react';
@@ -41,7 +42,7 @@ export function JiraCard() {
   const run = async (f: () => Promise<JiraStatus>, after?: () => void): Promise<void> => {
     setBusy(true);
     setError(null);
-    try { setStatus(await f()); after?.(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    try { setStatus(await f()); after?.(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
   const configured = status?.configured === true;
   const canSave = site.trim() !== '' && email.trim() !== '' && (token.trim() !== '' || configured);

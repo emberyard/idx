@@ -1,10 +1,11 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { SNAPSHOTS } from '#config';
 import { REVIEW } from '@idx/protocol/config-review';
 import type { SnapshotPlan } from '@idx/protocol/schemas';
 import { useRef } from 'react';
 import { create } from 'zustand';
 import type { HostClient } from '../host/rpc';
-import { errorMessage } from '../lib/useAsync';
 import { changedReason } from '../rewind/SnapshotRestore';
 import { getShipUi, markUndone } from '../ship/shipStore';
 import { labs } from '../store/labs';
@@ -61,7 +62,7 @@ export function retryCheck(client: HostClient, store: IdxStore, sessionId: strin
       toast({ title: SNAPSHOTS.copy.restored(r.files), tone: 'success', sessionId });
       return true;
     } catch (e) {
-      toast({ title: errorMessage(e), tone: 'error', sessionId });
+      failToast(FAIL_TITLE.sendAgain, e, { sessionId });
       return false;
     }
   };

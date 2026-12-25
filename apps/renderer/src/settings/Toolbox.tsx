@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { CLI_MARK } from '#config';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
 import { plainError } from '../lib/plainError';
@@ -323,7 +324,7 @@ function Apply({ projectId, agentNote, onPreview, onApply }: {
     const p = { agent, scope, ...(scope === 'project' && projectId ? { projectId } : {}) };
     void onPreview(p)
       .then((view) => { setPending((o) => ({ ...o, [agent]: p })); setNotes((o) => ({ ...o, [agent]: `${view.note}\n${view.files.map((f) => `${f.action} ${f.file}`).join('\n')}`.trim() })); })
-      .catch((err: unknown) => setNotes((o) => ({ ...o, [agent]: err instanceof Error ? err.message : String(err) })));
+      .catch((err: unknown) => setNotes((o) => ({ ...o, [agent]: errorMessage(err) })));
   };
   const apply = (agent: string) => {
     const p = pending[agent];

@@ -11,7 +11,7 @@ import { useActions, useIdx } from '../store/context';
 import { openedByApp } from '../usage/UsageTimelineRecorder';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { motionIsQuiet, usePresence } from '../ui/presence';
-import { useFlipOnChange } from '../lib/flip';
+import { flipDeepRoots, useFlipOnChange, windowResizing } from '../lib/flip';
 import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { WindowChrome } from './TopBar';
@@ -139,7 +139,11 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   useEffect(() => { wideRef.current = wide; });
   const leaving = panelClosing;
   // ticket 1581: the sidebar itself slides; the header keeps its title where it was, so the column does not slide with it.
-  useFlipOnChange(`${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
+  // ticket 2016: Details is a column of the shell, not the panel: it takes room from the chat the same way. A window resize that moves them snaps.
+  const still = wideChanged || motionIsQuiet() || windowResizing();
+  useFlipOnChange(`${panelDocked}|${detailsOn}`, () => [shellColumn.current, desk.current?.querySelector<HTMLElement>('aside[aria-label=Panel]')], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, still);
+  // ticket 2016: with the sidebar what the page shows moves; the header's title stays put (ticket 1581).
+  useFlipOnChange(`${sidebarWanted}`, () => flipDeepRoots(shellColumn.current), { ms: 'slow', curve: 'drawer' }, still);
   const asideFullHeight = placement === 'dock' && !maximized;
   const aside = panelMounted && panel ? (
     <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>

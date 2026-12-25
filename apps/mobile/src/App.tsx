@@ -102,7 +102,9 @@ function useSavedLists(origin: string): void {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { void saveLists(origin); }, SAVE_DELAY_MS);
     });
-    return () => { unsub(); if (timer) clearTimeout(timer); };
+    // Ticket 2015: and on the way out, so the next start shows what was on screen last, not only what the Mac sent at connect.
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'background') void saveLists(origin); });
+    return () => { unsub(); sub.remove(); if (timer) clearTimeout(timer); };
   }, [origin]);
 }
 /** Ticket 2013: waiting and unread chats are saved for reading with the Mac away, a moment after the lists or their marks change. */

@@ -139,7 +139,7 @@ describe('ticket 1600: Work', () => {
     const w = document.querySelector('[data-roster-row="w"]') as HTMLElement;
     expect(w.querySelector('[data-roster-identity]')!.textContent).toMatch(/Sonnet/i);
     expect(within(w).getByRole('button', { name: 'Stop Layout audit' })).toBeInTheDocument();
-    expect(document.querySelector(`[data-roster-row="${U(1)}"] [data-roster-identity]`)!.textContent).toMatch(/model-x|Model not reported/);
+    expect(document.querySelector(`[data-roster-row="${U(1)}"] [data-roster-identity]`)!.textContent).toMatch(/model-x|Claude/);
     expect(w.querySelector('[data-bg-job]')).toBeNull();
     await user.click(within(w).getByRole('button', { name: /^1 job/ }));
     expect(w.querySelector('[data-bg-job="job1"]')).not.toBeNull();
@@ -150,10 +150,10 @@ describe('ticket 1600: Work', () => {
     expect(nestedFolds(document.body)).toBe(0);
   });
 
-  it('a helper with no model reported says so, never a guess', async () => {
+  it('a helper with no model reported names only its agent, never a guess', async () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     await waitFor(() => expect(document.querySelector('[data-roster-row="d"]')).not.toBeNull());
-    expect(document.querySelector('[data-roster-row="d"] [data-roster-identity]')!.textContent).toMatch(/Model not reported/);
+    expect(document.querySelector('[data-roster-row="d"] [data-roster-identity]')!.textContent).not.toMatch(/not reported|Opus|Sonnet/i);
   });
 
   it('Stop asks first, then stops that helper', async () => {

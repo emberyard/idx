@@ -242,7 +242,7 @@ describe('ticket 2020: the project is named only where the command stays in it',
   it('leaves it off for the Mac, the cloud, an account, an outside path, a variable or no command', () => {
     for (const [title, command] of [
       ['Delete folders outside this project', 'rm -rf ~/old'], ['Install a tool on this Mac', 'npm i -g tsx'], ['Change AWS resources', 'aws s3 cp a s3://b'],
-      ['Change files', 'echo x > /etc/hosts'], ['Run tests', 'cd .. && npm test'], ['Delete folders', 'rm -rf "$DIR"'], ['Run tests and 1 more step', 'npm test && git push'],
+      ['Change files', 'echo x > /etc/hosts'], ['Run tests', 'cd .. && npm test'], ['Delete folders', 'rm -rf "$DIR"'], ['Run tests and push commits', 'npm test && git push'],
     ] as const) expect(titleInPlace(title, command, 'web')).toBe(title);
   });
 });

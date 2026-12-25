@@ -52,6 +52,18 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('HostSupervisor', () => {
+  it('ticket 2023: a restart asked for by the person kills only a host that fails a ping', async () => {
+    let answers = true;
+    const { sup, children } = setup({ ping: async () => answers });
+    await sup.start();
+    await expect(sup.restartSilent()).resolves.toBe(false);
+    expect(children[0]!.signals).toEqual([]);
+    answers = false;
+    await expect(sup.restartSilent()).resolves.toBe(true);
+    expect(children[0]!.signals).toEqual(['SIGKILL']);
+    await sup.stop();
+  });
+
   it('adopts a live, answering host from the lockfile without spawning', async () => {
     const ping = vi.fn(async () => true);
     const { sup, children } = setup({ readLock: async () => ({ pid: 42, port: 4200, token: 'tk' }), isPidAlive: () => true, ping });

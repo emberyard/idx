@@ -1,4 +1,5 @@
 import { quietGoal } from '@idx/protocol/config-goal';
+import { plainFailure } from '@idx/protocol/config-plain-failure';
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -321,7 +322,7 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
 
 /** A plain sentence for a raw RPC error. The raw text stays available as `detail`. */
 export function friendlyRpc(raw: string): { text: string; detail: string } {
-  const hay = raw.toLowerCase();
+  const hay = raw.trim().split('\n')[0]!.toLowerCase(); // ticket 2017: the first line only, so output under a sentence never rewrites it
   const hit = C.errorRules.find((rule) => rule.includes.some((bit) => hay.includes(bit)));
   return { text: hit?.text ?? C.copy.errorGeneric, detail: raw };
 }
@@ -332,9 +333,16 @@ export function friendlyRpc(raw: string): { text: string; detail: string } {
  * Raw machine output (JSON, a stack, a very long line) still falls back to the generic sentence; the raw text stays behind Details.
  */
 export function rpcReason(raw: string): { text: string; detail: string } {
+  // ticket 2017: a model service's own error is read first: its "revoked" or "forbidden" is about the account, not this phone.
+  const service = /^(?:Error: )?API Error\b/.test(raw.trim()) ? plainFailure(raw) : null;
+  if (service) return { text: service, detail: raw };
   const mapped = friendlyRpc(raw);
   if (mapped.text !== C.copy.errorGeneric) return mapped;
-  const said = raw.trim();
+  const known = plainFailure(raw);
+  if (known) return { text: known, detail: raw };
+  // ticket 2017: a sentence with a program's output under it keeps the sentence; the whole text stays behind Details.
+  const first = raw.trim().split('\n')[0]!.trim();
+  const said = /[.?!]$/.test(first) ? first : raw.trim();
   const plain = said.length > 0 && said.length <= 220 && !/[\n{}[\]]/.test(said) && !/\bat\s+\S+:\d+/.test(said) && /[a-z]{3}/i.test(said) && !machineWords(said);
   return { text: plain ? said : mapped.text, detail: raw };
 }
@@ -344,9 +352,10 @@ export function rpcReason(raw: string): { text: string; detail: string } {
  * received undefined", "Required", "Unrecognized key"), an RPC method name ("session.setModel"), an error class name or code.
  */
 export function machineWords(said: string): boolean {
-  return /^(invalid|expected|required|unrecognized|unknown method|no handler|method not found)\b/i.test(said)
+  return /^(?:error|fatal): /i.test(said) // ticket 2017: a command's own line
+    || /^(invalid|expected|required|unrecognized|unknown method|no handler|method not found)\b/i.test(said)
     || /\b(received|zod|schema|rpc|errno|undefined|null)\b/i.test(said)
-    || /\b[a-z]+\.[a-z][A-Za-z]+\b/.test(said)
+    || /\b[a-z]+\.[a-z][A-Za-z]+\b/.test(said.replace(/\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|json|md|css|py|sh|toml|yaml|yml|txt|env|html|swift)\b/g, '')) // a file's name is not a method's
     || /\b[A-Z][a-z]+Error\b|\bE[A-Z]{3,}\b/.test(said);
 }
 

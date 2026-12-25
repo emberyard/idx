@@ -226,7 +226,7 @@ export function ChatView() {
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
           {inViewWindow ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-          <AntigravityChat projectId={projectId} sessionId={sessionId} />
+          <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><AntigravityChat projectId={projectId} sessionId={sessionId} /></div>
         </div>
       </SlotChat.Provider>
     );
@@ -237,7 +237,7 @@ export function ChatView() {
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
           {inViewWindow ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-          <ChatTerminal projectId={projectId} tab={chatTerm} />
+          <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><ChatTerminal projectId={projectId} tab={chatTerm} /></div>
           <SlotLines chat={slot} />
           {sessionId ? <div className="pt-2"><ReviewBar sessionId={sessionId} /></div> : null}
         </div>
@@ -288,7 +288,7 @@ export function ChatView() {
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
-        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
+        <div ref={introBox} data-new-chat-intro data-flip-deep data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
           <NewChatHeading end={agyDraft ? undefined : <SurfaceSwitch />} />
         </div>
@@ -297,18 +297,18 @@ export function ChatView() {
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+      <div ref={composerSlot} data-testid="composer-slot" data-flip-deep className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {asideOpen && sessionId ? <SlotItem rank="opened" line={CALM_SCREEN.slot.side}><Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense></SlotItem> : null}
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
-        {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} /> : null}
+        {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} away={follow.away} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {/* ticket 1259 (large display): under the box (or a terminal CLI's start card), what needs you and the recent chats, on Home too. */}
       {centred && !sessionId ? (
-        <div className="shrink-0">
+        <div data-flip-deep className="shrink-0">
           {!termDraft && !agyDraft ? <TicketStart /> : null}
           {!termDraft && !agyDraft ? <ChatSuggestions /> : null}
           <NewChatDeck />

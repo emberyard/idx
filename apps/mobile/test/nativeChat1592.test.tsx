@@ -47,11 +47,12 @@ const view = (conn: Connection) => render(<SafeAreaProvider initialMetrics={fram
 
 /** The keyboard events the screen listens to. */
 function keyboard() {
-  const handlers: Record<string, () => void> = {};
-  jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: () => void) => { handlers[name] = fn; return { remove: () => undefined }; }) as never);
+  // Several parts of the screen listen (ticket 2015): every one hears it.
+  const handlers: Record<string, Array<(e: object) => void>> = {};
+  jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: (e: object) => void) => { (handlers[name] ??= []).push(fn); return { remove: () => undefined }; }) as never);
   return {
-    up: async () => { await act(async () => { handlers.keyboardWillShow?.(); }); },
-    down: async () => { await act(async () => { handlers.keyboardWillHide?.(); }); },
+    up: async () => { await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); }); },
+    down: async () => { await act(async () => { handlers.keyboardWillHide?.forEach((f) => f({ endCoordinates: { height: 336 } })); }); },
   };
 }
 

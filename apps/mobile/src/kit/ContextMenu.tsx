@@ -6,6 +6,7 @@ import { HAIRLINE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Icon, T, type IconName } from './base';
 import { SF_SYMBOL } from './symbols';
 import { Sheet } from './Sheet';
+import { Loader } from './Surfaces';
 import { useProbe } from '../probe';
 import { BrandMark } from '../BrandMark';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -21,6 +22,8 @@ export interface MenuItem {
   detail?: string;
   /** The current choice: a check at the end, and "selected" for VoiceOver. */
   selected?: boolean;
+  /** Picked and on its way: a small turning ring where the check goes. Sheet rows only. */
+  busy?: boolean;
   /** Red words (a remove). The confirm that follows is the caller's. */
   destructive?: boolean;
   /** Amber words: a choice to be careful with (Run without asking). Sheet rows only. */
@@ -37,7 +40,7 @@ export function MenuRow({ item, first, onPick }: { item: MenuItem; first: boolea
   const probe = useProbe('target', item.testID ?? `menu-${item.id}`, item.title, { row: true, danger: !!item.destructive });
   return (
     <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={item.detail ? `${item.title}, ${item.detail}` : item.title}
-      accessibilityState={{ selected: !!item.selected, disabled: !!item.disabled }} disabled={item.disabled}
+      accessibilityState={{ selected: !!item.selected, disabled: !!item.disabled, busy: !!item.busy }} disabled={item.disabled}
       onPress={() => onPick(item.id)} testID={item.testID ?? `menu-${item.id}`}
       style={({ pressed }) => [st.row, pressed ? { backgroundColor: c.hover } : null, item.disabled ? st.off : null]}>
       {!first ? <View style={[st.line, { backgroundColor: c.separator }, item.icon ? st.lineInset : null]} /> : null}
@@ -47,7 +50,7 @@ export function MenuRow({ item, first, onPick }: { item: MenuItem; first: boolea
         <T style={[TYPE.body, MEDIUM, { color: ink }]} numberOfLines={2}>{item.title}</T>
         {item.detail ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={3}>{item.detail}</T> : null}
       </View>
-      {item.selected ? <Icon name="check" color={c.accent} size={SPACE.lg} /> : null}
+      {item.busy ? <Loader size="tiny" /> : item.selected ? <Icon name="check" color={c.accent} size={SPACE.lg} /> : null}
     </Pressable>
   );
 }

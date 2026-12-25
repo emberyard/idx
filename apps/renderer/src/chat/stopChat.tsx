@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { CHAT_STOP, RENDERER } from '#config';
 import { useCallback, useRef } from 'react';
 import { create } from 'zustand';
@@ -21,7 +22,7 @@ export function shortChatName(name: string, max: number = RENDERER.chatNameMaxCh
   return clean.length > max ? `${clean.slice(0, max).trimEnd()}\u2026` : clean === name.trim() ? clean : `${clean}\u2026`;
 }
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown): string => (errorMessage(e));
 
 /**
  * ticket 232 Stop chat: frees one chat's CLI process now and keeps the chat in the list (the next message resumes it).

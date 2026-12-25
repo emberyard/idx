@@ -90,6 +90,8 @@ export const IPC = {
   dataRemoveAll: 'idx:data:remove-all',
   /** IDX-549: a Recovery screen exit (restore, start fresh, open anyway, retry, open folder, quit). */
   recoveryRun: 'idx:recovery:run',
+  /** ticket 2023: restart a background service that does not answer (never one that does). */
+  hostRestartSilent: 'idx:host:restart-silent',
   /** IDX-549: Settings > Data > Restore…: the backup is applied by the next start, which main triggers by restarting the app. */
   dbRestore: 'idx:db:restore',
   updateCheck: 'idx:update:check',

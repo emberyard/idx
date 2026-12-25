@@ -148,6 +148,7 @@ export const IPC_ARGS = {
   [IPC.listEditors]: z.tuple([]),
   [IPC.openRuntimeLicences]: z.tuple([]),
   [IPC.secretsReset]: z.tuple([]),
+  [IPC.hostRestartSilent]: z.tuple([]),
   [IPC.permList]: z.tuple([]),
   [IPC.permGrant]: z.tuple([z.string().min(1).max(PERMISSIONS.idMax)]),
   [IPC.permOpenPane]: z.tuple([z.string().min(1).max(PERMISSIONS.idMax)]),

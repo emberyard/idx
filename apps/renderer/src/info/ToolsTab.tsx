@@ -1,5 +1,5 @@
+import { FailedLine } from '../ui/FailedLine';
 import { CHAT_INFO, MCP } from '#config';
-import { CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { allCalls } from '../details/itemKinds';
@@ -12,9 +12,9 @@ import { usedInChat } from './infoModel';
 import { Note, useCapped, useChatCli } from './shared';
 import { useResync } from '../store/resync';
 
-function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer[] | null; running: boolean; error: string | null; reload: () => void } {
+function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer[] | null; running: boolean; reading: boolean; error: string | null; reload: () => void } {
   const client = useClient();
-  const [state, setState] = useState<{ servers: McpServer[] | null; running: boolean; error: string | null }>({ servers: null, running: false, error: null });
+  const [state, setState] = useState<{ servers: McpServer[] | null; running: boolean; reading: boolean; error: string | null }>({ servers: null, running: false, reading: true, error: null });
   const [n, setN] = useState(0);
   const live = useIdx((s) => s.live[sessionId] === true);
   const sync = useResync('chat-connectors');
@@ -22,12 +22,13 @@ function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer
     if (!wanted) return undefined;
     let on = true;
     client.call('mcp.status', { sessionId }).then(
-      (r) => { if (on) setState({ servers: r.sessionId === sessionId ? r.servers : null, running: r.sessionId === sessionId, error: null }); },
-      (e) => { if (on) setState({ servers: null, running: false, error: `${CHAT_INFO.connectors.failed} ${errorMessage(e)}`.trim() }); },
+      (r) => { if (on) setState({ servers: r.sessionId === sessionId ? r.servers : null, running: r.sessionId === sessionId, reading: false, error: null }); },
+      (e) => { if (on) setState({ servers: null, running: false, reading: false, error: `${CHAT_INFO.connectors.failed} ${errorMessage(e)}`.trim() }); },
     );
     return () => { on = false; };
   }, [client, sessionId, wanted, live, n, sync]);
-  return { ...state, reload: () => setN((x) => x + 1) };
+  // ticket 2017: Try again shows it is reading again, not the old error.
+  return { ...state, reload: () => { setState((s) => ({ ...s, error: null, reading: true })); setN((x) => x + 1); } };
 }
 
 /** A dot only where something needs you: amber for a server that waits on a sign-in, red for a failed one. A server that works shows no dot. */
@@ -85,7 +86,7 @@ export function useToolsEmpty(sessionId: string): boolean {
 export function ToolsPart({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
   const claude = key === 'claude';
-  const { servers, running, error, reload } = useMcpServers(sessionId, claude);
+  const { servers, running, reading, error, reload } = useMcpServers(sessionId, claude);
   // A chat that is not running still lists the servers it used, instead of "start the chat".
   const items = useChatFacts(sessionId);
   const used = useMemo(() => usedInChat(allCalls(items).map((c) => c.call)), [items]);
@@ -97,7 +98,7 @@ export function ToolsPart({ sessionId }: { sessionId: string }) {
     <section aria-label={CHAT_INFO.toolsTab.title} data-info-tools className="flex flex-col gap-1">
       <div>
         {!claude ? <Note>{CHAT_INFO.connectors.notReported(name)}</Note>
-          : error ? <p role="alert" className="py-1 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>
+          : error ? <FailedLine text={error} onRetry={reload} className="py-1" />
           : idleUsed ? (
             <>
               <ul data-testid="info-servers-used" className="flex flex-col">
@@ -106,6 +107,7 @@ export function ToolsPart({ sessionId }: { sessionId: string }) {
               {running ? null : <Note>{CHAT_INFO.connectors.usedNotRunning(used.servers.length)}</Note>}
             </>
           )
+          : reading && !running ? <Note>{CHAT_INFO.connectors.reading}</Note>
           : !running ? <Note>{CHAT_INFO.connectors.notRunning}</Note>
           : servers && servers.length === 0 ? <Note>{CHAT_INFO.connectors.none}</Note>
           : servers ? <ServerList sessionId={sessionId} servers={servers} onChanged={reload} /> : null}

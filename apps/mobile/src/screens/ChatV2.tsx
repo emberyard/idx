@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { agentLineFor, bypassFlag, has, imagePreviewParams, lastSentByPerson, macNameOf, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
+import { rpcReason, agentLineFor, bypassFlag, has, imagePreviewParams, lastSentByPerson, macNameOf, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -34,7 +34,7 @@ import { useShotMenu } from '../shotFixture';
 import { useSlidIn } from '../slidIn';
 import { back, go, upsertSession, useApp } from '../store';
 import { SPACE } from '../theme';
-import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
+import { ConnectionLine, KeyboardRoom, Screen } from '../ui';
 import { copyText, ReadingCtx, type ReadingActions } from './ChatParts';
 
 export { elapsed, workingLine, workingParts } from '../chat/ChatRows';
@@ -61,7 +61,6 @@ export function ChatV2({ id, at, conn }: { id: string; /** A search hit: the mes
 function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: number } | undefined; conn: Connection }) {
   if (PERF_ON) perfCount.screen += 1;
   const insets = useSafeAreaInsets();
-  const keyboardUp = useKeyboardUp();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId)?.name : undefined));
   const pending = useApp((x) => x.chats[id]?.pending ?? NO_PENDING);
@@ -203,18 +202,30 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   };
   // IDX-1689: change the model of a started chat. The Mac judges the pick (this chat's own list, never billed); its refusal is shown as written.
   const modelPick = modelPickOf(session, profiles, modelRows, compat !== null && has(compat, 'chat.model'));
+  /** Ticket 2015: the choice on its way to the Mac. Its row turns at the tap; the check stays on what is in force until the Mac says so. */
+  const [picking, setPicking] = useState<string | null>(null);
+  /** Every pick is sent, in the order made (never dropped: it may be the switch to a stricter mode); the ring stays on the last one until all are answered. */
+  const picks = useRef(0);
+  const picked = () => { if ((picks.current -= 1) === 0) setPicking(null); };
   const setModel = async (model: string) => {
+    picks.current += 1;
+    setPicking(model);
     setSheetError(null);
-    try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setSheetError(e instanceof Error && e.message ? e.message : CN.modelPick.failed); }
+    try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setSheetError(e instanceof Error && e.message ? rpcReason(e.message).text : CN.modelPick.failed); }
+    finally { picked(); }
   };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
+    picks.current += 1;
+    setPicking(mode);
     setSheetError(null);
     try {
       upsertSession(await conn.call('session.setMode', { id, mode, ...(confirmBypass ? bypassFlag(mode) : {}) }));
       void loadSafety(conn);
     } catch (e) {
       // IDX-1185: the host's refusal (for example "Change to Bypass on the Mac") is the message. A failure with no words stays generic.
-      setSheetError(e instanceof Error && e.message ? e.message : C.settingsFailed);
+      setSheetError(e instanceof Error && e.message ? rpcReason(e.message).text : C.settingsFailed);
+    } finally {
+      picked();
     }
   };
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
@@ -261,23 +272,23 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
         <ConnectionLine onRetry={retryLink} />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
-        <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardRoom rest={Math.max(insets.bottom - SPACE.sm, 0)}>
           <ChatThread id={id} at={at} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
-            first={first} more={pending.length - 1} keyboardUp={keyboardUp} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} boxless={!!agentLine}
+            first={first} more={pending.length - 1} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} boxless={!!agentLine}
             over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
-          <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
+          <View style={st.foot}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError}
                 mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} asked={first !== undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardRoom>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
       <FindSheet id={id} visible={finding} onClose={() => setFinding(false)} load={load} online={online} />
       <SettingsSheet conn={conn} online={online} visible={settings !== null} page={settings ?? 'root'} onClose={closeSettings} session={session} safety={safety} changes={changesLine}
         modelName={modelName} models={modelPick.kind === 'menu' ? modelPick.rows.map((r) => ({ id: r.id, label: r.label })) : []}
         /* IDX-1689: a picker only where the Mac would accept the pick (its own list, not billed, not a terminal or Antigravity chat, a Mac that has the call); otherwise the model is text. */
         {...(modelPick.kind === 'menu' ? { onModel: (m: string) => void setModel(m) } : {})}
-        onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
+        onMode={(m, ok) => void setMode(m, ok)} picking={picking} error={sheetError} />
     </Screen>
   );
 }
@@ -289,6 +300,7 @@ function changed(result: ChatResult | null, path: string): boolean {
 }
 
 const st = StyleSheet.create({
+  foot: { paddingBottom: SPACE.sm },
   /** Over the end of the thread, above the message box. */
   note: { position: 'absolute', left: SPACE.sm, right: SPACE.sm, bottom: SPACE.sm },
 });

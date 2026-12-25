@@ -140,25 +140,26 @@ Separation comes from **1px hairlines in alpha**, not shadows. Dark borders are 
 
 ## 7. Motion
 ### 7.0 IDX motion system (IDX-61, supersedes the reference numbers below)
-Source of truth: `packages/tokens/src/tokens.ts` `motion` + `ease` (CSS `--idx-motion-*`, `--ease-*`); keyframes and `animate-*` utilities in `apps/renderer/src/styles.css`. Calm and quick, never bouncy (a test fails any curve whose y control points leave 0..1).
+Source of truth: `packages/tokens/src/tokens.ts` `movement`, used by the Mac and the iPhone (ticket 2016). The Mac reads it as `motion` + `ease` (CSS `--idx-motion-*`, `--ease-*`), the iPhone as `MOTION` + `EASE` (`apps/mobile/src/theme.ts`). Calm and quick, never bouncy (a test fails any curve whose y control points leave 0..1).
 
-| Token | Value | Use |
+| Time | Value | Use |
 |---|---|---|
-| `fast` | 120ms | in-place state: hover/press colour, row reveal, tooltips, chevrons |
-| `base` | 180ms | small floating layers entering: menus, popovers, ⌘K, dialogs, toasts, update pill |
-| `slow` / `panel` | 240ms | big surfaces entering: right panel, terminal drawer, sidebar, pop-out placeholders, a sent message, a permission card |
-| `exit` | 120ms | anything leaving (menus, dialogs, toasts): quicker than it came |
-| `stream-fade` | 240ms | opacity only, on a streaming reply's block, so streamed text never moves |
-| `rise` / `shift` | 4px / 12px | travel of a message or toast / of a panel or drawer |
+| `quick` (`fast`, `exit`) | 120ms | hover and press, tooltips, chevrons, anything small leaving |
+| `base` (`list`, `stream-fade`) | 160ms | something small arrives or a list closes up: menu, dialog, toast, row, message, card |
+| `slow` (`panel`) | 220ms | a large surface travels: panel, sidebar, drawer, iPhone sheet (and the words beside it slide with it) |
 
-Curves: `out` `cubic-bezier(0.16,1,0.3,1)` for arrivals, `in` `cubic-bezier(0.4,0,1,1)` for exits, `standard` `cubic-bezier(0.4,0,0.2,1)` for in-place state, `drawer` `cubic-bezier(0.32,0.72,0,1)` for surfaces sliding from an edge.
+Arriving starts fast and stops softly (`arrive`, `cubic-bezier(0.2,0.8,0.2,1)`), leaving speeds up (`leave`, `cubic-bezier(0.4,0,1,1)`), a thing already on screen changes place with `move` (`cubic-bezier(0.4,0,0.2,1)`). `rise` (4) is how far something arriving travels.
+
+Measured in the owner's recordings (25 Dec 2026): Claude desktop's short fades reach 90% in about 70 to 135 ms; Claude iPhone's bottom sheet reaches 90% in about 135 ms and settles in about 250 ms.
 
 Rules:
-- **Only opacity and transform animate.** Width, height, flex and position snap once (one layout); the content then eases in. (The composer dock no longer animates `flex-grow`; Polish A moves it with a transform.)
+- **Only opacity and transform animate.** Width, height, flex and position snap once (one layout); the content then eases in. (The composer dock no longer animates `flex-grow`; Polish A moves it with a transform.) Two exceptions: a short fold opens by its grid row (`ui/Disclosure.tsx`), and the iPhone's lists and sheet detents use the system layout animation.
 - **Enters fill `backwards` only**, so a finished animation holds no transform: a panel never stays a containing block or stacking context.
+- **The words beside something that arrives glide** (`lib/flip`): a sidebar, panel or Details column, the header title when the project name steps aside, and the thread under a card or a taller box. A column of text is moved by its left edge; what hangs from the right (your own bubbles, the box's trailing controls, `data-flip-own`) by its own. A window resize never glides: it snaps with the window.
 - **Exits** play through `usePresence` (`ui/presence.ts`): the layer stays mounted for `--idx-motion-exit`, marked `data-closing`, input off; 0ms (unmount at once) under reduced motion.
 - **Nothing animates at launch or restore.** Panel, drawer and sidebar get their enter class only when they appear after `RENDERER.motionSettleMs`; transcript rows and permission cards only when they arrive live (rows present at load, and older pages prepended later, are just there). The class is fixed at mount, so re-renders never restart or cut an animation.
-- **Reduced motion:** the global `prefers-reduced-motion` rule collapses every duration to a cut and turns off smooth scrolling.
+- **Reduced motion:** nothing travels or scales; short fades stay. A scroll started in code asks too (`scrollGlide` in `lib/flip.ts`; the CSS rule does not reach it). On the iPhone, pages and the New chat sheet cross-fade, a sheet fades in, and a swiped row is simply back.
+- **Working holds still in a list.** No breathing rail: the ring, the bar's colour and the word say it.
 - Repeating indicators are smooth (IDX-651): skeleton 2.4s and status pulse 2s ease in and out; the one loader (`ui/Loader.tsx`, a faint track with a short arc) turns linearly in `--idx-motion-loader-period`, and breathes in `--idx-motion-loader-breathe` when still (list rows) or under reduced motion. Stepped timing was dropped: a jump-then-hold read as stuck (`pnpm live:loaders` measures it).
 
 ### 7.1 Reference (T3 Code)

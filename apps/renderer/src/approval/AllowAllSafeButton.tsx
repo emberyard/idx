@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
@@ -74,7 +75,7 @@ function showUndoToast(): void {
   const chosen = s.items.filter((i) => s.ticked[i.id]);
   const seconds = Math.max(1, Math.ceil(ALLOW_ALL_SAFE.undoMs / ALLOW_ALL_SAFE.secondMs));
   toastId = toast({
-    title: `Allow all safe · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
+    title: `${ALLOW_ALL_SAFE.copy.button(chosen.length)} · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
     undo: true,
     tone: 'neutral',
     durationMs: ALLOW_ALL_SAFE.undoMs + ALLOW_ALL_SAFE.secondMs,
@@ -101,7 +102,7 @@ export function useAllowFailure(permissionId: string): string | null {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
+const messageOf = (e: unknown): string => (errorMessage(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
 
 /** Send every ticked, still-safe request, in parallel. Runs once per batch (the phase leaves 'undo' before the first call). */
 async function send(): Promise<void> {
@@ -316,7 +317,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     <div ref={root} data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
         <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
-          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">({count})</span>
+          <span data-testid="allow-all-safe-count" className="tabular-nums">{C.button(count)}</span>
         </Button></Tooltip>
       ) : null}
       {phase === 'confirm' ? (

@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { isTicketKey, ticketDraftText } from '@idx/protocol/jira-links';
 import type { JiraStatus } from '@idx/protocol/schemas';
@@ -58,7 +59,7 @@ export function TicketStart() {
         composerPut: { key: draftKey, text: ticketDraftText(issue.key, issue.summary, issue.description), nonce: (st.composerPut?.nonce ?? 0) + 1 },
       }));
     } catch (e) {
-      setError(JIRA_LINKS.copy.failed(key, e instanceof Error ? e.message : String(e)));
+      setError(JIRA_LINKS.copy.failed(key, errorMessage(e)));
     } finally {
       setBusy(false);
     }

@@ -36,7 +36,7 @@ export const PHONE_WEB = {
   skeletonRows: 3,
   /** A failed tool step shows this many of its last output lines, open, wrapped (the rest behind Show all). */
   failedTailLines: 8,
-  /** Press-and-hold to allow a serious request: the iPhone app's hold time (`ios.motion.hold` in the tokens package, 1200 ms). */
+  /** Press-and-hold to allow a serious request: the iPhone app's hold time (1200 ms, the tokens package attention time). */
   holdMs: 1200,
   /** iOS Text Size (Settings ▸ Display ▸ Text Size) scales the whole app, up to the iPhone app's Dynamic Type limit (`ios.maxFontScale`). */
   textScaleMax: 1.6,
@@ -252,7 +252,10 @@ export const PHONE_WEB = {
       cancel: 'Cancel',
       copied: 'Copied',
       noAnswer: 'No answer to copy yet',
+      archiving: 'Archiving…',
       archivedNote: 'Archived. It is hidden from your lists.',
+      restoring: 'Restoring…',
+      restored: 'Back in your lists.',
       archivedTag: 'Archived',
       stopFailed: 'Could not stop the chat.',
       failed: 'The Mac did not take that. Nothing changed.',

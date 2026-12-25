@@ -20,7 +20,7 @@ describe('IDX-1404 approval card words', () => {
     expect(commandTitle('sqlite3 db.sqlite "select 1" | awk \'{print $1}\' | tr -s " " | head -8', ctx)).toBe('Change a database');
   });
   it('real separate steps still count', () => {
-    expect(commandTitle('pnpm test && git push', ctx)).toBe('Push commits and 1 more step');
+    expect(commandTitle('pnpm test && git push', ctx)).toBe('Run tests and push commits');
     expect(commandTitle('find . -name x | xargs rm', ctx)).toBe('Delete files');
   });
   it('review: a pipe that sends what it read is named by the send, not by the read', () => {

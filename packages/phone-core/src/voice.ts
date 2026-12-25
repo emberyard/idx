@@ -1,3 +1,4 @@
+import { plainFailure } from '@idx/protocol/config-plain-failure';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { VOICE_NOTES, voiceMime, voiceParts, type VoiceMime } from '@idx/protocol/config-voice';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -77,7 +78,7 @@ export function voiceErrorWords(err: unknown, opts: { web?: boolean } = {}): { k
     if (err.code === RpcErrorCode.Forbidden || err.code === RpcErrorCode.MethodNotFound) return { kind: 'macOld', text: E.macOld(featureSince('voice.notes')) };
     const reason = (err.data as { reason?: unknown } | undefined)?.reason;
     if (reason === 'noSpeech') return { kind: 'noSpeech', text: E.noSpeech };
-    return { kind: 'mac', text: err.message || E.failed };
+    return { kind: 'mac', text: plainFailure(err.message) ?? (err.message || E.failed) };
   }
   const msg = err instanceof Error ? err.message : String(err);
   if (/offline|closed|network|socket/i.test(msg)) return { kind: 'unreachable', text: E.unreachable };

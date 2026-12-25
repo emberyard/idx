@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native';
-import { useReduceMotion } from '../theme';
+import { Animated, type StyleProp, type ViewStyle } from 'react-native';
+import { EASE, MOTION, RISE, useReduceMotion } from '../theme';
 
 /**
  * Motion primitives. Nothing animates that is not reporting a change: a new row or streamed text arrives, a control is pressed.
  * Both run on the native driver (no JS frame per tick) and both fall back to a plain cross-fade with Reduce Motion on.
  */
-/** A new message row or a streamed chunk: opacity 0 to 1 and 6 pt up into place over 200 ms, ease-out (cubic-bezier .2 .8 .2 1). */
-export const ENTER = { ms: 200, rise: 6, bezier: [0.2, 0.8, 0.2, 1] as const } as const;
-/** A pressed control: scale .98 and a dip in opacity, 120 ms. */
-export const PRESS = { ms: 120, scale: 0.98, opacity: 0.7 } as const;
-
-/** The shared easing, so every entrance feels the same. */
-export const enterEasing = Easing.bezier(...ENTER.bezier);
+/** A new message row or a streamed chunk: it fades in and rises into place. The same time, curve and distance as on the Mac. */
+export const ENTER = { ms: MOTION.base, rise: RISE } as const;
+/** A pressed control: scale .98 and a dip in opacity. */
+export const PRESS = { ms: MOTION.quick, scale: 0.98, opacity: 0.7 } as const;
 
 /**
  * Wrap a row that has just arrived. `animate` false (rows that were already on screen when the chat opened, or history loaded above) renders
@@ -25,7 +22,7 @@ export function EnterFade({ children, animate = true, style, testID }: { childre
   const p = useRef(new Animated.Value(play ? 0 : 1)).current;
   useEffect(() => {
     if (!play) return;
-    Animated.timing(p, { toValue: 1, duration: ENTER.ms, easing: enterEasing, useNativeDriver: true }).start();
+    Animated.timing(p, { toValue: 1, duration: ENTER.ms, easing: EASE.arrive, useNativeDriver: true }).start();
   }, [play, p]);
   const rise = reduce ? [] : [{ translateY: p.interpolate({ inputRange: [0, 1], outputRange: [ENTER.rise, 0] }) }];
   return <Animated.View testID={testID} style={[style, { opacity: p, transform: rise }]}>{children}</Animated.View>;
@@ -35,7 +32,7 @@ export function EnterFade({ children, animate = true, style, testID }: { childre
 export function usePressFx(): { style: { opacity: Animated.AnimatedInterpolation<number>; transform: { scale: Animated.AnimatedInterpolation<number> }[] }; onPressIn: () => void; onPressOut: () => void } {
   const reduce = useReduceMotion();
   const v = useRef(new Animated.Value(0)).current;
-  const to = (n: number) => Animated.timing(v, { toValue: n, duration: PRESS.ms, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  const to = (n: number) => Animated.timing(v, { toValue: n, duration: PRESS.ms, easing: EASE.arrive, useNativeDriver: true }).start();
   return {
     style: {
       opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, PRESS.opacity] }),
