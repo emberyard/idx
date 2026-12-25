@@ -170,11 +170,13 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
 
   const armed = useArmed(permission.id);
   useEffect(() => { if (active) focusCardIfIdle(rootRef.current); }, [active, permission.id]);
-  const move = (d: 1 | -1) => { if (!q) return; setHi((h) => ({ ...h, [qi]: (hiIndex + d + rows) % rows })); };
+  const move = (d: 1 | -1) => { if (!q) return; focusCardIfIdle(rootRef.current); setHi((h) => ({ ...h, [qi]: (hiIndex + d + rows) % rows })); };
   useCardKeys(active, permission.id, (e) => {
     if (e.key === 'Enter') {
       // A focused button does its own click; holding the key must not run through the steps.
       if (e.repeat || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement || total === 0) return false;
+      // The row Enter would take is marked only while the keyboard is on the card: the first press brings it here, so nothing goes that was not on screen.
+      if (!review && !fromBox && !answered(p) && !rootRef.current?.contains(document.activeElement)) { focusCardIfIdle(rootRef.current); return true; }
       advance(true);
       return true;
     }
@@ -198,7 +200,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     : total > 1 ? WORDS.box.sendAnswers : WORDS.box.sendAnswer;
   const showsSubmit = review || lastStep;
   const C = QUESTION_STEPS.copy;
-  useAnswerInBox(permission.sessionId, onBox && active && !review && (p.other || fromBox), { label: showsSubmit ? submitLabel : C.next, own: p.other }, () => { if (armed()) advance(false); });
+  useAnswerInBox(permission.sessionId, onBox && active, { label: showsSubmit ? submitLabel : C.next, own: p.other && !review, after: review || !(p.other || fromBox) }, () => { if (armed()) advance(false); });
   // ticket 1899: the keys are the hover text of Next / Submit, not a line of the card.
   const keysHint = [q?.multiSelect ? C.hintKeysMulti : C.hintKeys, onBox ? C.hintType : ''].filter(Boolean).join(' · ');
   const dots = total > 1 ? (
@@ -243,7 +245,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
                   <div key={o.label} data-option={o.label} data-at={oi === hiIndex} data-chosen={chosen || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={chosen} aria-label={shownLabel(o.label)}
                     aria-keyshortcuts={String(oi + 1)} tabIndex={0} {...(o.description ? { 'aria-description': o.description } : {})}
                     onClick={() => pick(qi, o.label)} onKeyDown={rowKey(() => pick(qi, o.label))}
-                    className={cn(OPTION, atRow(oi) && 'bg-hover')}>
+                    className={cn(OPTION, atRow(oi) && AT)}>
                     <span data-option-number aria-hidden data-on={filled(oi) || undefined}><Kbd keys={String(oi + 1)} /></span>
                     <span className={cn('flex min-w-0 flex-wrap items-center gap-x-2', !o.description && 'col-span-2')}>
                       <span className="min-w-0 break-words font-medium text-foreground">{shownLabel(o.label)}</span>
@@ -254,7 +256,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
                 );
               })}
               <div data-option="other" data-at={hiIndex === q.options.length} data-chosen={p.other || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={p.other} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)} tabIndex={0}
-                onClick={() => pickOther(qi)} onKeyDown={rowKey(() => pickOther(qi))} className={cn(OPTION, atRow(q.options.length) && 'bg-hover')}>
+                onClick={() => pickOther(qi)} onKeyDown={rowKey(() => pickOther(qi))} className={cn(OPTION, atRow(q.options.length) && AT)}>
                 <span data-option-number aria-hidden data-on={filled(q.options.length) || undefined}><Kbd keys={String(q.options.length + 1)} /></span>
                 <span className={cn('min-w-0 font-medium text-foreground', !onBox && 'col-span-2')}>{C.otherRow}</span>
                 {onBox ? <p data-other-words className={cn('min-w-0 break-words type-meta', p.other && !boxWords && p.otherText ? 'text-foreground' : 'text-subtle-foreground')}>{p.other && !boxWords && p.otherText ? p.otherText : WORDS.question.otherHint}</p> : null}
@@ -283,7 +285,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       </div>
       {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="type-meta text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
       {reason ? (
-        <ReasonBox draftId={typedId.why(permission.id)} label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip} allowEmpty
+        <ReasonBox draftId={typedId.why(permission.id)} label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.send : APPROVAL_FLOW.copy.skip} allowEmpty
           onSubmit={(t) => answer('deny', t.trim() ? { message: denyMessage(t) } : undefined)} onClose={() => setReason(false)} />
       ) : null}
       <div data-question-footer data-answer-row className="flex min-h-control flex-wrap items-center gap-2">
@@ -301,5 +303,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     </CardFrame>
   );
 }
+/** The row Enter would take, marked only while the keyboard is on the card. */
+const AT = 'group-focus-within/perm:bg-hover';
 /** One answer: number, label, what it means, on the card's own columns (styles.css `question-options`). */
 const OPTION = 'col-span-full grid min-h-control-sm cursor-pointer grid-cols-subgrid items-center rounded-md px-2 type-ui outline-none transition-quick hover:bg-hover focus-visible:bg-hover';

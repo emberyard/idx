@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LIMIT_CARD, LIMIT_REACHED } from '#config';
+import { LIMIT_CARD, LIMIT_REACHED, LIMIT_VIEW, WORDS } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
 import type { LimitResume, Message } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -18,6 +18,10 @@ const L = LIMIT_CARD.copy;
 const gem = makeProfile({ id: 'gem', label: 'Gem', provider: 'gemini', kind: 'gemini-google' });
 const gem2 = makeProfile({ id: 'gem2', label: 'Gem two', provider: 'gemini', kind: 'gemini-google' });
 const claude = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
+/** Ticket 2032: the button that continues the chat at the reset. */
+const atReset = () => screen.getByTestId('limit-at-reset');
+/** Ticket 2032: the quieter ways are in the card's menu. */
+const more = async (user: { click(e: Element): Promise<void> }): Promise<void> => { await user.click(screen.getByTestId('limit-more')); };
 const note = (ts = Date.now() - 1000): Message => makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts, parts: [{ type: 'notice', kind: 'limit', title: LIMIT_CARD.noticeTitle, detail: 'Quota exceeded', tone: 'warning', limitStatus: 'rejected' }] });
 const state = (kind: 'gemini' | 'grok', profiles = [gem, claude], messages: Message[] = [note()]) => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
@@ -34,29 +38,25 @@ beforeEach(() => { act(() => { useAccountMeta.setState({ usage: {}, details: {},
 afterEach(() => act(() => useLabsStore.setState({ snapshot: null, load: 'loading' })));
 
 describe('limit card for a non-Claude CLI (IDX-728)', () => {
-  it('a quota note shows the card with the CLI named, the reset unknown said plainly, and no Wait (nothing to wait for)', () => {
-    renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini') });
-    expect(screen.getByTestId('limit-title')).toHaveTextContent('Gemini Gem hit its limit');
+  it('a quota note shows the card with the CLI named, the reset unknown said plainly, and no Wait (nothing to wait for)', async () => {
+    const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini') });
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(LIMIT_VIEW.copy.reached);
+    expect(screen.getByTestId('limit-line').textContent).toBe(WORDS.limit.line('Gemini · Gem', undefined, LIMIT_VIEW.copy.resetsUnknown));
     expect(screen.getByTestId('limit-next')).toHaveTextContent(L.next('Gemini', null));
     expect(screen.getByTestId('limit-next')).not.toHaveTextContent('Claude');
-    expect(screen.queryByTestId('limit-usage')).toBeNull();
-    // IDX-1328: one choice for the reset; with no reset time neither option can be picked, and each says why.
-    expect(screen.getByTestId('limit-fallback')).toHaveTextContent(L.whenLabel);
-    for (const name of [L.whenContinue, L.whenTell]) {
-      const o = screen.getByRole('radio', { name });
-      expect(o).toHaveAttribute('aria-checked', 'false');
-      expect(o).toHaveAttribute('aria-disabled', 'true');
-      expect(o).not.toHaveAttribute('title');
-      expect(o).toHaveAttribute('aria-description', L.resumeNoTime);
-      expect(tipOf(o)).toBe(L.resumeNoTime);
-    }
-    expect(screen.getByTestId('limit-resume-closed')).toHaveTextContent(L.resumeClosed);
+    // With no reset time neither way to wait can be picked, and each says why.
+    expect(atReset()).toHaveAttribute('aria-disabled', 'true');
+    expect(atReset()).toHaveAttribute('aria-pressed', 'false');
+    expect(tipOf(atReset())).toBe(L.resumeNoTime);
+    await more(user);
+    expect(screen.getByRole('menuitemcheckbox', { name: new RegExp(L.whenTell) })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: LIMIT_REACHED.copy.openUsage })).toBeNull();
   });
 
   it('IDX-1499: a default account named like its CLI is said once in the title', () => {
     const plain = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' });
     renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini', [plain, claude]) });
-    expect(screen.getByTestId('limit-title').textContent).toBe('Gemini hit its limit · reset time not reported');
+    expect(screen.getByTestId('limit-line').textContent).toBe('Gemini. Reset time not reported.');
   });
 
   it('a tick with a reset time schedules one Continue and Undo clears it; nothing is sent by the tick', async () => {
@@ -69,19 +69,16 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
       client,
       state: state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]),
     });
-    const tick = screen.getByRole('radio', { name: L.whenContinue });
-    expect(tick).not.toHaveAttribute('aria-disabled');
-    expect(tick).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('radio', { name: L.whenTell })).toHaveAttribute('aria-checked', 'false'); // nothing is picked by default
-    await user.click(tick);
-    await waitFor(() => expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true'));
-    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('aria-description')).toMatch(/^Waiting for Gemini limit · resumes /);
-    expect(tipOf(screen.getByRole('radio', { name: L.whenContinue }))).toMatch(/^Waiting for Gemini limit · resumes /);
+    expect(atReset()).not.toHaveAttribute('aria-disabled');
+    expect(atReset()).toHaveAttribute('aria-pressed', 'false'); // nothing is picked by default
+    await user.click(atReset());
+    await waitFor(() => expect(atReset()).toHaveAttribute('aria-pressed', 'true'));
+    expect(tipOf(atReset())).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(client.calls.filter((c) => c.method === 'limitResume.arm').map((c) => c.params)).toEqual([{ sessionId: 's1', at }]);
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(store.getState().resumeAt.s1).toMatchObject({ at, state: 'waiting' });
-    await user.click(screen.getByRole('radio', { name: L.whenContinue })); // pressing the picked option again clears it
-    expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'false');
+    await user.click(atReset()); // pressing it again clears it
+    expect(atReset()).toHaveAttribute('aria-pressed', 'false');
     expect(client.calls.some((c) => c.method === 'limitResume.clear')).toBe(true);
     expect(store.getState().resumeAt.s1).toBeUndefined();
   });
@@ -91,16 +88,12 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     const client = createFakeHost({ 'limitResume.clear': () => ({ ok: true as const }) });
     const base = state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]);
     const { user, store } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: { ...base, resumeAt: { s1: wait({ sessionId: 's1', at }) } } });
-    expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('aria-description')).toMatch(/^Waiting for Gemini limit · resumes /);
-    expect(tipOf(screen.getByRole('radio', { name: L.whenContinue }))).toMatch(/^Waiting for Gemini limit · resumes /);
-    expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
-    // IDX-1328: ticket 2032: the way on is rightmost, waiting is quiet at the left of the same row. No lead sentences.
-    const now = screen.getByTestId('limit-continue-now');
-    expect(now.closest('[data-answer-row]')).toContainElement(screen.getByTestId('limit-fallback'));
-    expect(screen.getByTestId('limit-banner')).not.toHaveTextContent(/Or wait|Continue now on another/);
+    expect(atReset()).toHaveAttribute('aria-pressed', 'true');
+    expect(tipOf(atReset())).toMatch(/^Waiting for Gemini limit · resumes /);
+    // Ticket 2032: the way on is rightmost, waiting beside it.
+    expect(screen.getByTestId('limit-handoff').closest('[data-answer-row]')).toContainElement(atReset());
     expect(screen.getByTestId('limit-handoff').className).toMatch(/bg-primary/);
-    await user.click(screen.getByRole('radio', { name: L.whenContinue }));
+    await user.click(atReset());
     expect(client.calls.filter((c) => c.method === 'limitResume.clear').map((c) => c.params)).toEqual([{ sessionId: 's1' }]);
     expect(store.getState().resumeAt.s1).toBeUndefined();
   });
@@ -110,7 +103,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     const base = state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]);
     renderWithIdx(<LimitReached sessionId="s1" />, { state: { ...base, resumeAt: { s1: wait({ sessionId: 's1', at, state: 'stopped', reason: L.stopped.approval }) } } });
     expect(screen.getByTestId('limit-resume-stopped')).toHaveTextContent(L.stoppedLine(L.stopped.approval));
-    expect(screen.getByRole('radio', { name: L.whenContinue })).not.toHaveAttribute('aria-disabled');
+    expect(atReset()).not.toHaveAttribute('aria-disabled');
   });
 
   it('Switch agent only opens the model picker on its agents (ticket 1266); it sends and creates nothing', async () => {
@@ -127,15 +120,21 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     const client = createFakeHost();
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: state('gemini', [gem, gem2, claude]) });
     expect(client.calls.some((c) => c.method === 'session.setAccount')).toBe(false);
-    await user.click(screen.getByRole('button', { name: /Switch account/ }));
+    await more(user);
+    await user.click(screen.getByRole('menuitem', { name: /Switch account/ }));
     expect(screen.getByRole('menuitem', { name: /Gem two/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Personal/ })).toBeNull();
   });
 
-  it('no other CLI, but another sign-in of the same CLI: Switch agent opens on that account (ticket 1340)', () => {
-    renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini', [gem, gem2]) });
+  it('no other CLI, but another sign-in of the same CLI: the way on names that account, and a press asks first (tickets 1340, 2032)', async () => {
+    const client = createFakeHost();
+    const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: state('gemini', [gem, gem2]) });
     expect(screen.getByTestId('limit-banner')).toBeInTheDocument();
-    expect(screen.getByTestId('limit-handoff').getAttribute('data-suggest')).toBe('gem2');
+    const on = screen.getByTestId('limit-continue-account');
+    expect(on).toHaveTextContent(WORDS.limit.continueWith('Gem two', undefined)); // nothing reported: nothing said about what is left
+    await user.click(on);
+    expect(screen.getByTestId('switch-warning')).toBeInTheDocument();
+    expect(client.calls.some((c) => c.method === 'session.setAccount')).toBe(false);
   });
 
   it('no hand-off button when no other CLI and no other sign-in has an account', () => {

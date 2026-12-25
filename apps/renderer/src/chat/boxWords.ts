@@ -13,8 +13,8 @@ interface Box { take(): TakenWords; bring(): void }
 const boxes = new Map<string, Box>();
 /** What Return in the box does while the words in it are the open question's answer. */
 const returns = new Map<string, () => void>();
-/** The open question's answer field is the box: what its button is called, and whether the person picked "Other" for it (then anything typed is the answer, a path too). */
-export interface BoxAnswer { label: string; own: boolean }
+/** The open question's answer field is the box: what its button is called, and whether the person picked "Other" for it (then anything typed is the answer, a path too). `after` = the question has its answer already, so typed words are a message for after it. */
+export interface BoxAnswer { label: string; own: boolean; after?: boolean }
 interface BoxState { /** Chats whose box holds words an answer can carry. */ words: Readonly<Record<string, true>>; answers: Readonly<Record<string, BoxAnswer>> }
 const useBox = create<BoxState>(() => ({ words: {}, answers: {} }));
 const mark = <K extends keyof BoxState>(key: K, id: string, value: BoxState[K][string] | null): void => {
@@ -48,17 +48,17 @@ export function takeWords(sessionId: string): TakenWords | null {
 }
 export const focusBoxOf = (sessionId: string): void => boxes.get(sessionId)?.bring();
 
-/** The question card, while the words in the box are its answer ("Other" is picked, or words are typed and nothing is picked): Return in the box gives it. */
-export function useAnswerInBox(sessionId: string, on: boolean, { label, own }: BoxAnswer, answer: () => void): void {
+/** The question or plan card, while the words in the box are its answer ("Other" is picked, words are typed and nothing is picked, or a plan waits): Return in the box gives it. */
+export function useAnswerInBox(sessionId: string, on: boolean, { label, own, after = false }: BoxAnswer, answer: () => void): void {
   const live = useRef(answer);
   live.current = answer;
   useLayoutEffect(() => {
     if (!on) return undefined;
     const run = (): void => live.current();
     returns.set(sessionId, run);
-    mark('answers', sessionId, { label, own });
+    mark('answers', sessionId, { label, own, after });
     return () => { if (returns.get(sessionId) === run) { returns.delete(sessionId); mark('answers', sessionId, null); } };
-  }, [sessionId, on, label, own]);
+  }, [sessionId, on, label, own, after]);
 }
 export const useBoxAnswers = (sessionId: string | null | undefined): BoxAnswer | undefined => useBox((s) => (sessionId ? s.answers[sessionId] : undefined));
 /** True when the question took it. */

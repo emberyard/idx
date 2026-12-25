@@ -13,6 +13,7 @@ import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { limitLine, previewLine } from '../sidebar/rowDetail';
 import { limitTextReset, whenText } from './limit';
+import { limitResetText } from '@idx/protocol/limit-view';
 import { LimitReached } from './LimitReached';
 import { LimitStoppedRow } from './LimitStopped';
 import { useAccountMeta } from './meta';
@@ -72,26 +73,19 @@ describe('IDX-1328 item 2: one line in the message list', () => {
 });
 
 describe('IDX-1328 items 3 and 4: the banner is two rows and says the time without a zone name', () => {
-  it('row 1 is who and when; row 2 is the quiet ways to wait; no lead sentences and no zone name anywhere', () => {
+  it('row 1 is what, who and when; row 2 is one way to wait and the menu; no lead sentences and no zone name anywhere', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { client: createFakeHost({}), state: chat(at) });
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title').textContent).toBe(`Claude Personal hit its limit · resets ${whenText(at)}`);
-    const row2 = screen.getByTestId('limit-fallback');
-    // One control for the reset: "When it resets:" with two options, neither picked by default.
-    expect(row2).toHaveTextContent('When it resets:');
-    const options = within(row2).getAllByRole('radio');
-    expect(options.map((o) => o.textContent)).toEqual(['Continue by itself', 'Just tell me']);
-    expect(options.every((o) => o.getAttribute('aria-checked') === 'false')).toBe(true);
-    expect(within(row2).queryByRole('checkbox')).toBeNull();
-    expect(within(banner).getByRole('button', { name: 'Usage settings' })).toBeInTheDocument();
+    expect(screen.getByTestId('limit-title').textContent).toBe('Limit reached');
+    expect(screen.getByTestId('limit-line').textContent).toBe(`Claude · Personal, this week. Resets ${limitResetText(at, Date.now())}.`);
+    const row2 = within(banner.querySelector<HTMLElement>('[data-answer-row]')!);
+    expect(row2.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['More', 'Continue at reset']);
+    expect(row2.getByRole('button', { name: 'Continue at reset' })).toHaveAttribute('aria-pressed', 'false');
     expect(banner).not.toHaveTextContent(/Or wait|Continue now on another|Asia\/|\(.*\/.*\)/);
-    // Two rows on screen: the main row and the quiet row are the only visible children of the banner's column.
-    const visible = [...screen.getByTestId('limit-row-main').parentElement!.children].filter((c) => !c.classList.contains('sr-only'));
-    expect(visible.map((c) => c.getAttribute('data-testid'))).toEqual(['limit-row-main', null]);
   });
-  it('with no reset time the title says so once (ticket 1340)', () => {
+  it('with no reset time the line says so once (ticket 1340)', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { client: createFakeHost({}), state: chat() });
-    expect(screen.getByTestId('limit-title').textContent).toBe('Claude Personal hit its limit · reset time not reported');
+    expect(screen.getByTestId('limit-line').textContent).toBe('Claude · Personal, this week. Reset time not reported.');
   });
   it('a reset time read from the agent\'s sentence is a time, shown in the person\'s own zone without the zone name', () => {
     const parsed = limitTextReset(SAID, NOW);

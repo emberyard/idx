@@ -160,6 +160,8 @@ export function PermissionBody({ permission }: { permission: Permission }) {
       </div>
     );
   }
+  // ticket 2032: nothing to show is not a box with {} in it.
+  if (input === undefined || input === null || (typeof input === 'object' && Object.keys(input).length === 0)) return null;
   if (mcpName(tool) || !['Bash', 'Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill'].includes(tool)) {
     return <KeyValueView input={input} />;
   }

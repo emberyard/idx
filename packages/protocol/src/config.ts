@@ -375,6 +375,8 @@ export const WORDS = {
     sendAfter: 'Send after answer',
     /** The Mac's line under the box while a request waits. */
     returnAfterAnswer: '↵ sends this after your answer. Deny sends it with the refusal',
+    /** The same line when the card's own button does not take the words: an answer is already picked. */
+    returnAfterPick: '↵ sends this after your answer',
     returnAddsToTurn: '↵ adds this to the running turn, read at the next pause',
     sendingWaits: 'Sending waits',
   },
@@ -475,6 +477,12 @@ export const WORDS = {
   limit: {
     notReported: 'Limit not reported',
     continueAtReset: 'Continue at reset',
+    /** The card's one line: "Claude · Personal, 5-hour window. Resets in 2 h 29 min." The window is left out when no agent named it. */
+    line: (who: string, window: string | undefined, when: string): string => `${who}${window ? `, ${window.replace(/^This/, 'this')}` : ''}. ${when}.`,
+    /** What is left on an account, with its window: "14% left this week". */
+    leftIn: (left: string, window: string): string => (/^This/.test(window) ? `${left} ${window.replace(/^This/, 'this')}` : `${left} · ${window}`),
+    /** The card's menu: the other ways to wait and to go on. */
+    more: 'More',
     /** "Continue with Work · 14% left this week": the caller adds what is left only when that account reported it. */
     continueWith: (account: string, left: string | undefined): string => `Continue with ${account}${left ? ` · ${left}` : ''}`,
     roomNow: 'Room now',
@@ -3118,7 +3126,10 @@ export const STOPPED_ASK = {
     /** Real-app sweep D35: a stopped chat's card says what each button really does: the chat starts again, then the answer is sent. */
     allow: 'Resume and allow',
     deny: 'Resume and deny',
-    denyWhy: 'Resume and send',
+    denyAndSend: 'Resume, deny and send',
+    /** "Don't answer" with a note, and a new message sent past the waiting card. */
+    send: 'Resume and send',
+    sendNote: '↵ resumes the chat with this as a new message. The request closes and nothing is allowed',
     resuming: 'Resuming…',
     resume: 'Resume',
     sent: 'Chat resumed',
@@ -12896,10 +12907,8 @@ export const LIMIT_CARD = {
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
     /** IDX-1340: the account Switch agent opens on, when another account of the same agent has room. */
     suggestFirst: (row: string) => `Opens on ${row}.`,
-    /** IDX-1328: one choice for the reset on the banner's quiet row; nothing is picked until the person picks. */
-    whenLabel: 'When it resets:',
-    whenContinue: 'Continue by itself',
-    whenTell: 'Just tell me',
+    /** ticket 2032: in the card's menu, the other thing to do at the reset (the button is `WORDS.limit.continueAtReset`). */
+    whenTell: 'Just tell me when it resets',
     resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
     resumeNoTime: 'Reset time not reported, so this chat cannot continue on its own.',
     /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */

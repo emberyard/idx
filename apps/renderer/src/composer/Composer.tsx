@@ -7,7 +7,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef, WORDS } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, STOPPED_ASK, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef, WORDS } from '#config';
 import { QUESTION_STEPS } from '@idx/protocol/config-approval-card';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
@@ -196,8 +196,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const stoppedCard = useStoppedChat(sessionId ?? '').stopped;
   /** ticket 2032: the words in the box are the open question's answer: Return gives it. `own` = the person picked "Other" on the card, so a leading / or ! is only text. */
   const boxAnswer = useBoxAnswers(sessionId);
-  const answering = boxAnswer !== undefined;
-  const ownAnswer = boxAnswer?.own === true;
+  const answering = boxAnswer !== undefined && boxAnswer.after !== true;
+  const ownAnswer = answering && boxAnswer.own;
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   // ticket 1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
   const canSkip = SENDING.blocked.skipClis.includes(kind ?? '');
@@ -789,11 +789,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
   /** ticket 2032: plain words a waiting card can carry with its answer. Files, a shell command, a history search and a slash command stay the box's own; with "Other" picked every typed word is the answer, and files stay in the box. */
   const offers = pending && !shell && !search && !handedOff && (ownAnswer ? text.trim() !== '' : att.items.length === 0 && att.texts.length === 0 && !text.trim().startsWith('/') && fitsAnswer(text));
-  /** A tool request waits and the line under the words says what Return and Deny do with them. */
-  const saysAfter = offers && waitingCard !== undefined && waitingCard.elicitation === undefined && !stoppedCard && waitingCard.tool !== 'ExitPlanMode' && waitingCard.isQuestion !== true && waitingCard.tool !== 'AskUserQuestion';
+  /** A tool request waits, or a question that has its answer: the words go after the answer, and the line under them says so. */
+  const saysAfter = offers && waitingCard !== undefined && waitingCard.elicitation === undefined && !stoppedCard && (boxAnswer?.after === true || (waitingCard.tool !== 'ExitPlanMode' && waitingCard.isQuestion !== true && waitingCard.tool !== 'AskUserQuestion'));
+  /** The chat behind the card is not running: words that are not its answer start it again as a new message, and the old request closes. */
+  const resumesWith = offers && stoppedCard && !answering;
+  const cardLine = saysAfter ? (boxAnswer?.after === true ? WORDS.box.returnAfterPick : WORDS.box.returnAfterAnswer) : resumesWith ? STOPPED_ASK.copy.sendNote : null;
   /** What the send button does with a card waiting, by name. */
-  const sendLabel = boxAnswer && offers ? boxAnswer.label : saysAfter ? WORDS.box.sendAfter : words.sendLabel;
-  const sendHoverText = `${sendLabel} (${SEND_KEY})${answering && offers ? '' : ` · ${words.sendExplain}`}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
+  const sendLabel = answering && offers ? boxAnswer.label : saysAfter ? WORDS.box.sendAfter : resumesWith ? STOPPED_ASK.copy.send : words.sendLabel;
+  const sendHoverText = `${sendLabel} (${SEND_KEY})${answering && offers ? '' : ` · ${saysAfter ? SENDING.blocked.sendAnywayDetail : resumesWith ? STOPPED_ASK.copy.sendNote : words.sendExplain}`}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
   const sendMenuProps = {
     onContextMenu: (e: { preventDefault(): void }) => { if (!sendMenuOn) return; e.preventDefault(); setSendMenuOpen(true); },
     onPointerDown: (e: { button: number }) => {
@@ -893,7 +896,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // ticket 1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
     // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
     // ticket 2032: over a request the line under the words already says Return sends them after the answer, so it does, once.
-    if (pending && sessionId && mode !== 'redirect' && mode !== 'now' && saysAfter) confirmed = true;
+    if (pending && sessionId && mode !== 'redirect' && mode !== 'now' && (saysAfter || resumesWith)) confirmed = true;
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
       setChoice(mode === 'now' || enterSkips ? 'now' : 'queue');
       return;
@@ -1267,6 +1270,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         data-testid="composer"
         {...(midTurn && !shell && words.hint ? { 'aria-description': words.hint } : {})}
         data-mode={shell ? 'shell' : undefined}
+        data-bypass={(sessionId && mode === 'bypass') || undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
@@ -1412,7 +1416,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           style={sizing.style}
           className={cn('field-sizing-content w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read pe-3.5')}
         />
-        {saysAfter ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{WORDS.box.returnAfterAnswer}</p> : null}
+        {cardLine ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{cardLine}</p> : null}
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
         <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-2">
           <div data-lead className="flex shrink-0 items-center gap-1">

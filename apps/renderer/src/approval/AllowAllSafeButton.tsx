@@ -1,5 +1,6 @@
 import { errorMessage } from '../lib/useAsync';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
+import { plainMcpRecord } from '@idx/protocol/job-failure';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { toolTitle } from '../chat/toolSteps';
@@ -10,7 +11,7 @@ import { markAnsweredHere, unmarkAnsweredHere } from '../store/answeredHere';
 import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
-import { Button, Check, Dialog, Kbd, Tooltip } from '../ui';
+import { Button, Check, Dialog, Tooltip } from '../ui';
 import { CodeWell } from '../chat/CommandSteps';
 import { tildePath } from '../chat/paths';
 import { toast, useToasts } from '../ui/Toast';
@@ -19,7 +20,7 @@ import { PRESSED_ALLOW } from './pressedCopy';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
 import { RiskLabel } from './CardFrame';
-import { PermissionBody } from './parts';
+import { KeyHint, PermissionBody } from './parts';
 import { requestFolder, riskReason } from './riskWord';
 import { type PendingEntry, usePending } from './pending';
 
@@ -110,7 +111,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** What would run: a command by itself, anything else by its tool, its title and every argument. */
 const askKey = (p: Permission): string => (p.tool === 'Bash' ? toolSummary(p.tool, p.input) : JSON.stringify([p.tool, askName(p), p.input]));
 /** The line over a request that is not a command: its own title, else the tool in plain words. */
-const askName = (p: Permission): string => p.title ?? p.displayName ?? toolTitle(p.tool, p.input);
+const askName = (p: Permission): string => p.title ?? p.displayName ?? plainMcpRecord(p.tool) ?? toolTitle(p.tool, p.input);
 const messageOf = (e: unknown): string => (errorMessage(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
 
 /** Send every ticked, still-safe request, in parallel. Runs once per batch (the phase leaves 'undo' before the first call). */
@@ -343,7 +344,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
             </section>
           ))}
           <div data-answer-row className="flex items-center justify-end gap-2">
-            <Button ref={cancel} size="sm" data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel} <Kbd keys="esc" size="sm" /></Button>
+            <Button ref={cancel} size="sm" data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel} <KeyHint keys="esc" /></Button>
             <Button size="sm" variant="primary" data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
         </div>

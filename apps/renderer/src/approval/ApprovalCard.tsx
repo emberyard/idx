@@ -182,7 +182,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const send = (d: 'allow' | 'always') => (e: { detail: number }) => guardKeyboard(armed, () => { flow.press(d, undefined, e.detail === 0 ? 'key' : 'pointer'); if (canAnswer && (d === 'always' || high)) refocusCard(sectionRef.current); })(e);
   const sendDeny = (e: { detail: number }) => guardKeyboard(armed, () => deny(e.detail === 0 ? 'key' : 'pointer'))(e);
   const allowLabel = stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : tier === 'medium' ? WORDS.request.allowStep : WORDS.request.allow;
-  const denyLabel = stopped ? (words ? STOPPED_ASK.copy.denyWhy : STOPPED_ASK.copy.deny) : words ? WORDS.box.denyAndSend : WORDS.request.deny;
+  const denyLabel = stopped ? (words ? STOPPED_ASK.copy.denyAndSend : STOPPED_ASK.copy.deny) : words ? WORDS.box.denyAndSend : WORDS.request.deny;
   const riskChipHint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
   const canAnswer = (state === 'idle' || state === 'failed') && !resuming;
 
@@ -252,7 +252,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   ) : null;
   const folder = requestFolder(permission);
   const reasonBox = reason ? (
-    <ReasonBox draftId={typedId.why(permission.id)} label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
+    <ReasonBox draftId={typedId.why(permission.id)} label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyAndSend : APPROVAL_FLOW.copy.deny}
       onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
   ) : null;
 

@@ -185,10 +185,10 @@ export const APPROVAL_CARD = {
      * in the small line above it ("Claude · High risk"). `andMore` adds the other steps of a chained command.
      */
     titles: {
-      tests: 'Run tests', lint: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
-      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
+      tests: 'Run tests', lint: 'Run the linter', format: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
+      script: (name: string) => `Run the ${name} script`, program: 'Run a script', /** ticket 2032: a script is named by its file: what it is for is not known. */ runFile: (file: string) => `Run ${file}`, command: 'Run a command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
       read: 'Read files', search: 'Search files', list: 'List files', gitLook: 'Look at git changes', gitCommit: 'Commit changes', gitStage: 'Stage changes',
-      gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
+      gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', /** The branch it overwrites, when the line names it. */ forcePushTo: (branch: string) => `Force-push ${branch}`, gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
       discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
       write: 'Change files', deleteFile: 'Delete a file', deleteFiles: 'Delete files', deleteBuild: 'Delete build folders', deleteFolders: 'Delete folders',
       deleteProject: 'Delete the whole project folder', fetch: 'Fetch from the web', send: 'Send data to a server', publish: 'Publish a package', deploy: 'Deploy',

@@ -379,7 +379,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   outline: var(--idx-size-hairline) solid var(--idx-separator);
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
-  /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */
+  /* ticket 1190: focus stays the neutral input edge, never a red ring, also in Run without asking (its bar is below, ticket 2032). */
 }
 @utility surface-grain {
   position: relative;
@@ -616,6 +616,12 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 }
 [data-request-card] [data-option-number] kbd { border-color: var(--idx-border); color: var(--idx-subtle-foreground); font-size: var(--idx-text-caption); line-height: var(--idx-leading-caption); }
 [data-request-card] [data-option-number][data-on] kbd { border-color: var(--idx-primary); background: var(--idx-primary); color: var(--idx-primary-foreground); }
+/* ticket 2032: Review is the one answer with a red edge, as drawn. */
+[data-request-card] [data-review][data-variant='danger'] { border: var(--idx-size-hairline) solid var(--idx-danger); }
+[data-request-card] [data-review][data-variant='danger']:not(:hover, :active) { background-color: transparent; }
+/* A chat that runs without asking has the red bar down its message box. */
+[data-bypass]:not([data-mode='shell']) .composer-surface { --rail: var(--idx-danger); --lift: var(--idx-shadow-composer); }
+[data-recommended] { font-weight: 600; }
 /* The second step just opened: its button says by its look that it takes no press yet. */
 [data-request-card] [data-arming] { opacity: 0.75; }
 @utility question-options {
@@ -1142,7 +1148,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 
 /* State rail (ticket 2027): the bar at the left edge of a row or a card. `railProps` (ui/attentionVisual.ts) says the colour from the tokens; it holds still,
    and the glyph and word say the same. */
-[data-rail] { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail); }
+[data-rail], [data-bypass]:not([data-mode='shell']) .composer-surface { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail), var(--lift, 0 0 transparent); }
 
 /* Figures line up (ages, limits, counts in rows and in Details). They are interface text: mono is for code, paths and ids (ticket 1899). */
 :is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) { font-variant-numeric: tabular-nums; }

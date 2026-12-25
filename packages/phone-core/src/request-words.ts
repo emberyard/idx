@@ -42,7 +42,9 @@ export function outcomeTitle(command: string, place: string | null | undefined, 
 export function allowWordFor(title: string, place?: string | null): string {
   const suffix = place ? T.inPlace('', place) : '';
   const plain = suffix && title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
-  return PHONE_WORK.copy.allowWords[plain] ?? PHONE_WORDS.buttons.allow;
+  // ticket 2032: a title that names the branch is still a force push.
+  const known = plain.startsWith(T.forcePushTo('')) && !plain.includes(' and ') ? T.forcePush : plain;
+  return PHONE_WORK.copy.allowWords[known] ?? PHONE_WORDS.buttons.allow;
 }
 
 /** "Always allow" says how long it lasts once: true when the button's own words ("For this chat: ...") already say the line under it. */

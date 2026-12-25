@@ -6,7 +6,7 @@ import type { Permission, PermissionMode } from '../host/rpc';
 import { useActions } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { Button, StatusGlyph, Tooltip } from '../ui';
-import { takeWords, useBoxHasWords } from './boxWords';
+import { takeWords, useAnswerInBox, useBoxHasWords } from './boxWords';
 import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { useOnBox } from './questionDock';
@@ -171,6 +171,9 @@ function PlanCard({ permission, active, enter, thread }: { permission: Permissio
     const w = takeWords(permission.sessionId);
     keepPlanning(w?.text ?? '', w?.sent);
   };
+  // ticket 2032: typed words are the answer to a plan: Return keeps planning and sends them, and the send button says so.
+  const keepChoice = choices.find((c) => c.mode === null);
+  useAnswerInBox(permission.sessionId, active && words && keepChoice !== undefined, { label: WORDS.box.keepPlanningAndSend, own: false }, () => { if (armed() && keepChoice) choose(keepChoice); });
   useCardKeys(active, permission.id, (e) => {
     const i = (PERMISSION_ANSWER.planKeys as readonly string[]).indexOf(e.key);
     const c = choices[i];

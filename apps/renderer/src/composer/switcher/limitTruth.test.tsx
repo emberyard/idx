@@ -127,7 +127,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(planSwitch({ hasChat: false, currentAccountId: 'personal', currentAgent: 'claude', target, ready: true, hasMessages: false })).toEqual({ kind: 'draft' });
   });
 
-  it('the limit bar shows Switch agent with only Claude accounts, and opens the picker on the roomy account, first and selected', async () => {
+  it('the limit card names the roomy account, and Switch agent in its menu opens the picker on the roomy account, first and selected', async () => {
     useAccountMeta.setState({ usage: { personal: roomReport, work: usage('work', [{ id: 'five_hour', percent: 39 }], Date.now()) } });
     const state = {
       activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/w' }) }, profiles: [personal, work],
@@ -137,10 +137,12 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<><LimitReached sessionId="s1" /><Composer /></>, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
     // No reset known: the bar says so once.
-    expect(screen.getByTestId('limit-title').textContent).toBe('Claude Personal hit its limit · reset time not reported');
-    const btn = screen.getByTestId('limit-handoff');
+    expect(screen.getByTestId('limit-line').textContent).toMatch(/^Claude · Personal.*\. Reset time not reported\.$/);
+    const btn = screen.getByTestId('limit-continue-account');
     expect(btn.getAttribute('data-suggest')).toBe('work');
-    await user.click(btn);
+    expect(btn).toHaveTextContent('Continue with Work · 61% left · 5-hour window');
+    await user.click(screen.getByTestId('limit-more'));
+    await user.click(screen.getByRole('menuitem', { name: /^Switch agent/ }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     // ticket 1573: the list opens on the suggested account's models, the first one highlighted.
     const first = within(within(tray).getByRole('listbox')).getAllByRole('option')[0]!;
