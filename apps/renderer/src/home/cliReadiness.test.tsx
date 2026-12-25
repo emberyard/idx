@@ -230,10 +230,12 @@ describe('IDX-475: composer, Grok and Cursor use the same inline notice as the o
     const a2 = createActions(signedOut, s2);
     await a2.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(useToasts.getState().items).toHaveLength(0);
-    // control: any other failure still toasts
-    const other = createActions(createFakeHost({ 'session.create': () => { throw new Error('boom'); } }), createIdxStore('w3', { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'cur' }, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } }));
+    // control: any other failure is reported once, on the message itself (ticket 2003)
+    const s3 = createIdxStore('w3', { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'cur' }, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } });
+    const other = createActions(createFakeHost({ 'session.create': () => { throw new Error('boom'); } }), s3);
     await other.send({ text: 'hi', attachments: [], mode: 'send' });
-    expect(useToasts.getState().items.length).toBeGreaterThan(0);
+    expect(useToasts.getState().items).toHaveLength(0);
+    expect(JSON.stringify(s3.getState())).toContain('boom');
     other.dispose();
     a2.dispose();
   });

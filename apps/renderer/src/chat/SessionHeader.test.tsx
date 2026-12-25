@@ -37,7 +37,7 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
-const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Mark unread', 'Fork chat', 'Copy', 'Start fresh with notes', 'Archive', 'Find in chat⌘F', 'Pop out to new window⌘⌥N', 'Ask a side question', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'This Mac', 'Phone', 'All actions…Search every action for this chat']; // ticket 1600: This chat, View, Work, Panels, All actions…
+const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Mark unread', 'Fork chat', 'Copy', 'Start fresh with notes', 'Later', 'Archive', 'Find in chat⌘F', 'Pop out to new window⌘⌥N', 'Ask a side question', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'This Mac', 'Phone', 'All actions…Search every action for this chat']; // ticket 1600: This chat, View, Work, Panels, All actions…
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat reference', 'Copy resume command']; // first row is Back
 // ticket 1600: the groups below are rows of the palette now.
 const MORE = ['More', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
@@ -334,7 +334,7 @@ describe('SessionHeader', () => {
     // Archive hides at once with Undo; the host call waits out the Undo window (see actions.test).
     expect(store.getState().pendingArchive).toEqual({ s1: true });
     expect(client.calls.some((c) => c.method === 'session.archive')).toBe(false);
-    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    expect(store.getState().activeSessionByProject.p1).toBe('s2'); // ticket 2005: on to the neighbour chat
   });
   it('Rename in the menu opens the inline editor', async () => {
     const { user } = setup();
