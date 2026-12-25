@@ -16,6 +16,7 @@ import type { Answer } from '../unsent';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { useStillReading } from '../stillReading';
 
 export { RiskPill };
 
@@ -39,6 +40,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const [picks, setPicks] = useState<string[][]>(() => qs.map(() => []));
   const [other, setOther] = useState<string[]>(() => qs.map(() => ''));
+  useStillReading(conn, sessionId, !!p.isQuestion && !elsewhere);
 
   const answer = async (a: Answer) => {
     setBusy(true);
