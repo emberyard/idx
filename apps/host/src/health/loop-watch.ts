@@ -26,6 +26,20 @@ export interface LoopWatch {
   stop(): void;
 }
 
+/** The running watch, for `section` (ticket 2007). */
+let current: Pick<LoopWatch, 'enter' | 'leave'> | null = null;
+
+/**
+ * Ticket 2007: names a synchronous piece of work that runs after an `await` (a background read), so a stall there is not "no named task".
+ * With no watch it only runs `fn`.
+ */
+export function section<T>(name: string, fn: () => T): T {
+  const w = current;
+  if (!w) return fn();
+  w.enter(name);
+  try { return fn(); } finally { w.leave(); }
+}
+
 const WORKER = `
 const { workerData } = require('node:worker_threads');
 const fs = require('node:fs');
@@ -171,7 +185,7 @@ export function startLoopWatch(file: string, hooks: { onError?: (err: unknown) =
     f[0] = now;
   }, L.beatMs);
   beat.unref();
-  return {
+  const watch: LoopWatch = {
     enter(name) { if (stack.length === 0) began = Date.now(); stack.push(name); put(b, 0, name); f[1] = Date.now(); },
     leave() {
       const name = stack.pop();
@@ -179,6 +193,8 @@ export function startLoopWatch(file: string, hooks: { onError?: (err: unknown) =
       if (top === undefined) { f[1] = 0; f[0] = Date.now(); if (name !== undefined) pauses?.add(name, f[0] - began); } else put(b, 0, top);
     },
     call(name) { put(b, 1, name); f[2] = Date.now(); lastCall = name; },
-    stop() { clearInterval(beat); pauses?.flush(); void worker?.terminate(); },
+    stop() { if (current === watch) current = null; clearInterval(beat); pauses?.flush(); void worker?.terminate(); },
   };
+  current = watch;
+  return watch;
 }

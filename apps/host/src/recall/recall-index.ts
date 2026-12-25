@@ -10,6 +10,7 @@ import type { RecallFolder, RecallFoldersParams, RecallHit, RecallMessage, Recal
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
 import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, listFolderFiles, listWholeChats, type ChatFile, type LineMeta, type LineOut, type RecallFs, type RecallHomes, type Said } from './sources.js';
+import { section } from '../health/loop-watch.js';
 import { isProbeFolder } from './probe-folders.js';
 
 /**
@@ -30,6 +31,19 @@ interface ChatRow {
 }
 
 const HOT_SLICE_MS = 20;
+const COUNT_SLICE = 1000;
+const COUNTED = "n > 0 AND agent = 0 AND folder != ''";
+type CountRow = { folder: string; cli: RecallCli; native_id: string; updated: number };
+type FolderCounts = Map<string, { folder: string; chats: number; lastActivityAt: number }>;
+
+/** One saved chat into its folder's count; a chat the app itself holds is not a chat from a terminal. */
+function countChat(by: FolderCounts, r: CountRow, held?: (cli: RecallCli, nativeId: string) => boolean): void {
+  if (held?.(r.cli, r.native_id)) return;
+  const f = by.get(r.folder) ?? { folder: r.folder, chats: 0, lastActivityAt: 0 };
+  f.chats += 1;
+  f.lastActivityAt = Math.max(f.lastActivityAt, r.updated);
+  by.set(r.folder, f);
+}
 
 export interface PassResult { files: number; read: number; bytes: number; skippedLines: number; unreadable: Array<{ cli: RecallCli; reason: string }> }
 
@@ -625,16 +639,27 @@ export class RecallIndex {
 
   /** IDX-1555: chats and the newest time per folder, in one read of this index (own chats only; no store is read). */
   folderCounts(held?: (cli: RecallCli, nativeId: string) => boolean): Array<{ folder: string; chats: number; lastActivityAt: number }> {
-    const rows = this.db.prepare("SELECT folder, cli, native_id, updated FROM chats WHERE n > 0 AND agent = 0 AND folder != ''").all() as Array<{ folder: string; cli: RecallCli; native_id: string; updated: number }>;
-    const by = new Map<string, { folder: string; chats: number; lastActivityAt: number }>();
-    for (const r of rows) {
-      if (held?.(r.cli, r.native_id)) continue; // a chat the app itself holds is not a chat from a terminal
-      const f = by.get(r.folder) ?? { folder: r.folder, chats: 0, lastActivityAt: 0 };
-      f.chats += 1;
-      f.lastActivityAt = Math.max(f.lastActivityAt, r.updated);
-      by.set(r.folder, f);
+    const by: FolderCounts = new Map();
+    for (const r of this.db.prepare(`SELECT folder, cli, native_id, updated FROM chats WHERE ${COUNTED}`).all() as CountRow[]) countChat(by, r, held);
+    return [...by.values()];
+  }
+
+  /** The same, with the host's thread given back between slices of chats (ticket 2007). null = the index was closed meanwhile. */
+  async folderCountsSliced(held?: (cli: RecallCli, nativeId: string) => boolean): Promise<Array<{ folder: string; chats: number; lastActivityAt: number }> | null> {
+    const by: FolderCounts = new Map();
+    const top = (this.db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM chats').get() as { m: number }).m;
+    const part = this.db.prepare(`SELECT folder, cli, native_id, updated FROM chats WHERE id > ? AND id <= ? AND ${COUNTED} ORDER BY id`);
+    for (let lo = 0; lo < top; lo += COUNT_SLICE) {
+      if (lo > 0) await new Promise<void>((r) => { setImmediate(r); });
+      if (!this.db.open) return null;
+      section('past chats: count by folder', () => { for (const r of part.all(lo, lo + COUNT_SLICE) as CountRow[]) countChat(by, r, held); });
     }
     return [...by.values()];
+  }
+
+  lastPassAt(): number | null {
+    const v = this.db.prepare("SELECT v FROM meta WHERE k = 'lastPassAt'").get() as { v: string } | undefined;
+    return v ? Number(v.v) : null;
   }
 
   /** IDX-1405: names the app account whose folder holds a chat file (set by the service; absent = no account folders). */
