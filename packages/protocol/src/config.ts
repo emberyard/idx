@@ -771,6 +771,7 @@ export const CAPTURE_FIXTURE = {
 export const COMPACT_TIME = {
   today: 'Today',
   yesterday: 'Yesterday',
+  tomorrow: 'Tomorrow',
   weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
 } as const;
@@ -2989,6 +2990,9 @@ export const FOCUS_KEYS = {
 export const ACTION_COPY = {
   /** Leaving a page (Settings, Archive, the browsers) for the chat view: one label everywhere. */
   backToChats: 'Back to chats',
+  /** ticket 2002: a button or menu row that only LOOKS at the archive; never the bare word "Archive", which reads as doing it. */
+  seeArchived: 'See archived',
+  archivedChats: 'Archived chats',
   openNewWindow: 'Open in new window',
   popOut: 'Pop out to new window',
   /** A project that is pinned goes to the top of the sidebar and the tabs (pinned first), so it says so; chats just pin. */
@@ -3442,7 +3446,7 @@ export const PROJECT_MENU = {
     { id: 'new-window', label: 'Open in new window' },
     { id: 'pin', label: 'Pin project' },
     { id: 'terminal', label: 'Open terminal here' },
-    { id: 'archived-chats', label: 'Archive of this project' },
+    { id: 'archived-chats', label: 'Archived chats' },
     { id: 'close', label: 'Close project' },
     { id: 'archive', label: 'Archive project' },
   ] as const,
@@ -3476,7 +3480,7 @@ export const CHAT_ACTIONS = {
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
-  stop: { label: 'Stop', command: 'chat-stop', on: ALL_SURFACES },
+  stop: { label: 'Stop', command: 'chat-stop', on: ['header', 'sidebar', 'palette'] }, // ticket 2002: the menu bar has Stop reply; two Stops there could not be told apart
   /** IDX-1753: a failed chat clears its red Needs you mark. The chat, its messages and the error text stay; only the attention item goes. */
   dismissError: { label: 'Dismiss error', on: ['header', 'sidebar', 'palette'] },
   archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },

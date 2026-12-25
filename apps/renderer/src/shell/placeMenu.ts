@@ -105,7 +105,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       { kind: 'item', id: 'put-away-finished', label: CLOSE_MANY.copy.menuFinished, icon: Archive, onSelect: () => actions.putAwayFinished(p.id) },
       { kind: 'item', id: 'import-terminal', label: OUTSIDE_CHATS.copy.menuItem, icon: Import, onSelect: () => actions.openImport(p.id) },
       // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
-      { kind: 'item', id: 'archived-chats', label: `${GLOSSARY.archive} of this ${noun}${archived > 0 ? ` (${archived})` : ''}`, icon: ArchiveRestore,
+      { kind: 'item', id: 'archived-chats', label: `${ACTION_COPY.archivedChats}${archived > 0 ? ` (${archived})` : ''}`, icon: ArchiveRestore,
         onSelect: () => actions.openArchive(p.id) },
       // ticket 298: Move to top / up / down for the list this row sits in (the keys stay on the rows).
       ...(o.move && o.move.length > 0 ? [{ kind: 'item' as const, id: 'move-group', label: PROJECT_MENU.move, icon: ArrowUpDown, onSelect: () => undefined, submenu: o.move }] : []),

@@ -8,7 +8,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
+import { ACTION_COPY, COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -2078,7 +2078,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         title: sandbox ? `Discarded “${projectLabel(before)}”` : `Archived “${projectLabel(before)}”`,
         description: sandbox ? 'Archived with its chats and files. Delete it for good at the foot of Projects.' : 'Hidden from your lists. The folder is kept.',
         durationMs: tuned('archiveToastMs'),
-        secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchivedProjects() },
+        secondaryAction: { label: ACTION_COPY.seeArchived, onClick: () => api.openArchivedProjects() },
         action: {
           label: 'Undo',
           onClick: () => {
@@ -2395,7 +2395,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         title: `Archived “${sessionLabel(sess)}”`,
         description: 'Hidden, not deleted. It is in All chats \u203a Archived.', // ticket 1183 (UX-22): the real place
         durationMs: tuned('archiveToastMs'),
-        secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
+        secondaryAction: { label: ACTION_COPY.seeArchived, onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
           onClick: () => {
