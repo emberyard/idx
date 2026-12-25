@@ -553,6 +553,8 @@ export interface RpcMap {
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
   'session.search': { params: { query: string; limit?: number; sessionId?: string; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean; perChat?: boolean; projectIds?: string[] }; result: SessionSearchHit[] };
+  /** ticket 2004: occurrences per stored message of one chat, oldest first (⌘F). */
+  'session.find': { params: { sessionId: string; query: string }; result: Array<{ messageId: string; ts: number; n: number }> };
   'output.list': { params: { projectId?: string; query?: string }; result: OutputFile[] };
   'output.preview': { params: { id: string }; result: OutputPreview };
   'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };

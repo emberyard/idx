@@ -277,8 +277,8 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
           <EmptyState variant="page" icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} description={PROJECTS_PAGE.emptyHint}
             benefits={PROJECTS_PAGE.emptyBenefits.map((b, i) => ({ icon: [MessagesSquare, GitBranch, FlaskConical][i] ?? FolderPlus, text: b }))}
             action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
-              <Button variant="primary" onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
-              <Button variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
+              <Button variant="primary" data-makes onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
+              <Button variant="secondary" data-makes onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
             </div>} />
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (

@@ -130,6 +130,8 @@ export const APPROVAL_CARD = {
   minPx: 300,
   /** ticket 1949: above the message box, the share of the window a plan card may take before its middle scrolls. */
   dockShare: 0.5,
+  /** ticket 2004: a plan takes the window's height less this (the header, the message box and their margins), so it is read with its buttons in view. */
+  tallAroundPx: 260,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */

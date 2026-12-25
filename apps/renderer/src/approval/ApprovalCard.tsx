@@ -193,10 +193,10 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             </>
           )}
         </div>
-          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus. Always allow is a
-              permanent grant, so it never sits drawn next to Allow (review N2-97-02): it shows with the note on hover or keyboard focus. */}
+          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, away from Allow (Always allow is a permanent grant, review
+              N2-97-02). ticket 2004: the chat card shows them at rest, so the note and Always allow are found; an Inbox row on hover or focus. */}
           {(canAnswer || state === 'review') && !reason ? (
-            <div data-reveal="" data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 transition-quick">
+            <div {...(compact ? { 'data-reveal': '' } : {})} data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 transition-quick">
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
                 <Tooltip className="min-w-0 max-w-full" label={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>

@@ -77,6 +77,9 @@ export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boo
  * v0.1.16, whose sandboxes were all quick chats.
  */
 export const isQuickChat = (p: Pick<Project, 'kind' | 'quick'> | undefined): boolean => p?.kind === 'sandbox' && p.quick !== false;
+/** ticket 2003: the project of the chat (or draft) on screen; null on any other page and for a chat with no project. */
+export const projectOfChatInFront = (s: Pick<IdxState, 'view' | 'activeProjectId' | 'projects'>): string | null =>
+  s.view === 'chat' && s.activeProjectId && !isQuickChat(s.projects[s.activeProjectId]) ? s.activeProjectId : null;
 /** ticket 108: a sandbox (quick chat or sandbox project): its folder is the app's, so it can be kept (moved out) or discarded. */
 export const isSandbox = (p: Pick<Project, 'kind'> | undefined): boolean => p?.kind === 'sandbox';
 /** ticket 108: listed under Projects (a folder the user added, or a sandbox project). */

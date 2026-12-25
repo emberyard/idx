@@ -7,7 +7,7 @@ import { DockMenuController, buildDockMenu, clip, dockPlaces, waitingLabel, type
 const proj = (id: string, o: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name: id, archived: false, kind: 'repo', pinned: false, lastOpenedAt: 1, ...o });
 const wait = (n: number): DockEntry[] => Array.from({ length: n }, (_, i) => ({ sessionId: `s${i}`, projectId: 'p1', label: `idx — chat ${i}` }));
 const labels = (rows: DockRow[]): string[] => rows.map((r) => (r.kind === 'separator' ? '—' : r.label));
-const ACTIONS = ['New Chat', 'New Scratch Folder', 'Search…', 'New Window'];
+const ACTIONS = ['New Chat With No Project', 'New Scratch Folder', 'Search…', 'New Window'];
 
 describe('Dock menu (IDX-159)', () => {
   it('nothing waiting, no projects: just the actions', () => {

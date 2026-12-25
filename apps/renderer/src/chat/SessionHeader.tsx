@@ -5,10 +5,10 @@ import { PanelToggles } from '../shell/PanelToggles';
 import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Search, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useShortcuts } from '../keys/shortcuts';
+import { runShortcut, useShortcuts } from '../keys/shortcuts';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -390,6 +390,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       inFront: true,
       surface: 'header',
       ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
+      // ticket 2004: a way to search the chat that can be seen (also ⌘F). Not for a chat shown as its terminal, which has its own.
+      find: !chatTerm && !agyChat && !nothingSaid ? [{ kind: 'item', id: 'find-in-chat', label: CHAT_MENU.find, icon: Search, keys: keysFor('transcript.find'), onSelect: () => { requestAnimationFrame(() => runShortcut('transcript.find')); } }] : [],
       notes: [
         { kind: 'item', id: 'start-fresh', label: CALM_SCREEN.copy.startFresh, icon: NotebookPen, disabled: nothingSaid, onSelect: () => void startFreshWithNotes(client, actions, store, sessionId) },
         ...(terminalFound?.offer ? [{ kind: 'item', id: 'find-terminal-conversation', label: TERMINAL_CONVERSATION.copy.menu, icon: SquareTerminal, onSelect: () => setFindOpen(true) } satisfies MenuEntry] : []),

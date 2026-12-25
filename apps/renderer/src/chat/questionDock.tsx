@@ -33,5 +33,5 @@ export function QuestionDockSlot({ sessionId }: { sessionId: string }) {
 /** ticket 1949: where the message box's chat draws its requests. It scrolls when a card is taller than its share of the window. */
 export function RequestDockSlot({ sessionId }: { sessionId: string }) {
   const ref = useCallback((el: HTMLDivElement | null) => register(requests, sessionId, el), [sessionId]);
-  return <div ref={ref} data-request-dock className="flex max-h-[55dvh] min-h-0 flex-col overflow-y-auto overscroll-contain empty:hidden [&>[data-slot-item]]:flex [&>[data-slot-item]]:min-h-0 [&>[data-slot-item]]:flex-col [&>[data-slot-item]]:pb-2" />;
+  return <div ref={ref} data-request-dock className="flex max-h-[55dvh] has-[[data-tall]]:max-h-[85dvh] min-h-0 flex-col overflow-y-auto overscroll-contain empty:hidden [&>[data-slot-item]]:flex [&>[data-slot-item]]:min-h-0 [&>[data-slot-item]]:flex-col [&>[data-slot-item]]:pb-2" />;
 }
