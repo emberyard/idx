@@ -30,6 +30,14 @@ function positional(words: string[], from: number, valueFlags: readonly string[]
   return out;
 }
 
+/** ticket 2023: "Deploy to staging", only when the line itself names where (`--env staging`, `--prod`, `deploy:staging`). Never guessed. */
+function deployTitle(words: readonly string[], script = ''): string {
+  const flag = words.findIndex((w) => /^--(env|environment|stage)(=|$)/.test(w));
+  const named = flag >= 0 ? (words[flag]!.includes('=') ? words[flag]!.slice(words[flag]!.indexOf('=') + 1) : words[flag + 1] ?? '')
+    : words.includes('--prod') || words.includes('--production') ? 'production' : /^deploy:([\w-]+)$/.exec(script)?.[1] ?? '';
+  return /^[A-Za-z][\w-]{0,19}$/.test(named) ? T.deployTo(named === 'prod' ? 'production' : named) : T.deploy;
+}
+
 /** What a tool or script name is for, or null. */
 function purposeOf(name: string): string | null {
   const n = base(name).toLowerCase();
@@ -72,7 +80,7 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
     if ((APPROVALS.installSubcommands as readonly string[]).includes(s0) || s0 === '') return words.includes('-g') || words.includes('--global') || p[0] === 'global' ? T.globalInstall : T.install;
     if (s0 === 'exec' || s0 === 'dlx' || s0 === 'x') return purposeOf(p[1] ?? '') ?? T.program;
     const script = s0 === 'run' || s0 === 'run-script' ? (p[1] ?? '') : s0;
-    if (SHIP_WORDS.test(script)) return /deploy/i.test(script) ? T.deploy : /publish/i.test(script) ? T.publish : T.release;
+    if (SHIP_WORDS.test(script)) return /deploy/i.test(script) ? deployTitle(words, script) : /publish/i.test(script) ? T.publish : T.release;
     return purposeOf(script) ?? T.script(script);
   }
   if (['pip', 'pip3', 'uv', 'poetry', 'gem', 'bundle'].includes(cmd) && ['install', 'add', 'sync'].includes(sub)) return T.install;
@@ -126,7 +134,7 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
   }
   if (cmd === 'scp' || cmd === 'rsync' || cmd === 'ssh' || cmd === 'sftp') return T.send;
   if (cmd === 'docker' || cmd === 'podman') return ['ps', 'logs', 'images', 'inspect', 'stats', 'top'].includes(sub) || (sub === 'compose' && ['ps', 'logs'].includes(pos[1] ?? '')) ? T.containers : T.container;
-  if (cmd === 'vercel' || cmd === 'netlify' || cmd === 'fly' || cmd === 'flyctl' || cmd === 'wrangler') return T.deploy;
+  if (cmd === 'vercel' || cmd === 'netlify' || cmd === 'fly' || cmd === 'flyctl' || cmd === 'wrangler') return deployTitle(words);
   if (cmd === 'gh' && sub === 'release') return T.publish;
   if (cmd === 'mkdir') return T.createFolder;
   if (cmd === 'cp' || cmd === 'ditto') return T.copy;
@@ -166,9 +174,11 @@ const ELSEWHERE_FLAGS = new Set(['-C', '--dir', '--cwd', '--prefix', '--git-dir'
 export function titleInPlace(title: string, command: string, place: string | null | undefined, ctx: JudgeContext | null = null): string {
   if (!place) return title;
   const plain = title.replace(/ and \d+ more steps?$/, '');
+  // ticket 2023: a title that names two steps ("Run tests and build the project") stays in the folder only when both do.
+  const stays = FOLDER_LOCAL.has(plain) || plain.split(' and ').every((part) => FOLDER_LOCAL.has(part.charAt(0).toUpperCase() + part.slice(1)));
   const segments = splitCommand(command).segments;
   const local = (s: Segment): boolean => setupOnly(s) || (FOLDER_LOCAL.has(segmentTitle(s, ctx)) && !s.words.some((w) => BEYOND.has(w)));
-  if (!FOLDER_LOCAL.has(plain) || !segments.every(local)) return title;
+  if (!stays || !segments.every(local)) return title;
   const inside = (word: string): boolean => {
     const w = word.replace(/^[^=]*=/, '').replace(/^\d*>+/, '');
     if (w === '/dev/null') return true;
@@ -182,7 +192,8 @@ export function titleInPlace(title: string, command: string, place: string | nul
 /**
  * The plain title for a shell command. `ctx` lets it name "the whole project folder"; without it the title never guesses a folder.
  * IDX-1404: a pipeline (`sqlite3 … | awk … | head -8`) is ONE step: the later stages only shape the output. "and N more steps" counts only
- * the other separate steps that do something (not set-up lines like `DB=…` or `echo ---`, and not read-only looks).
+ * the other separate steps that do something (not set-up lines like `DB=…` or `echo ---`, and not read-only looks). ticket 2023: with exactly
+ * two such steps both are named, in the order they run, when the title stays short.
  */
 export function commandTitle(command: string, ctx: JudgeContext | null = null, held: readonly string[] = []): string {
   const { pipeToShell } = splitCommand(command);
@@ -245,6 +256,13 @@ export function commandTitle(command: string, ctx: JudgeContext | null = null, h
   // Other steps that only read (list, search, look at git) feed or check the main one; only steps that do something count as "more".
   const quiet = new Set<string>([T.read, T.search, T.list, T.gitLook, T.setup, T.readDatabase]);
   const isQuiet = (t: string): boolean => quiet.has(t) || t.startsWith(T.cloudRead(''));
-  const others = steps.filter((x) => x !== top && !isQuiet(segmentTitle(x.lead.s, ctx))).length;
-  return others > 0 ? T.andMore(title, others) : title;
+  const others = steps.filter((x) => x !== top && !isQuiet(segmentTitle(x.lead.s, ctx)));
+  if (others.length === 1) {
+    const other = others[0]!;
+    const named = other.lead.secret ? (other.lead.print ? T.printSecret : T.readSecret) : segmentTitle(other.lead.s, ctx);
+    const [first, second] = steps.indexOf(other) < steps.indexOf(top) ? [named, title] : [title, named];
+    const both = T.pair(first, second);
+    if (first !== second && named !== T.command && title !== T.command && both.length <= APPROVAL_CARD.titleMaxChars) return both;
+  }
+  return others.length > 0 ? T.andMore(title, others.length) : title;
 }

@@ -148,6 +148,8 @@ export const APPROVAL_CARD = {
   middleTailChars: 24,
   /** How long Copy says "Copied". */
   copiedMs: 1500,
+  /** ticket 2023: the longest title that names both steps of a two-step line; past it the second step is only counted. */
+  titleMaxChars: 48,
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
   alwaysPatternChars: 48,
   copy: {
@@ -189,6 +191,8 @@ export const APPROVAL_CARD = {
       discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
       write: 'Change files', deleteFile: 'Delete a file', deleteFiles: 'Delete files', deleteBuild: 'Delete build folders', deleteFolders: 'Delete folders',
       deleteProject: 'Delete the whole project folder', fetch: 'Fetch from the web', send: 'Send data to a server', publish: 'Publish a package', deploy: 'Deploy',
+      deployTo: (where: string): string => `Deploy to ${where}`,
+      pair: (first: string, second: string): string => `${first} and ${second.charAt(0).toLowerCase()}${second.slice(1)}`,
       release: 'Run the release script', readSecret: 'Read a secret file', printSecret: 'Print a password or token', sudo: 'Run as administrator',
       pipeToShell: 'Download and run a script', containers: 'Check containers', container: 'Run a container', cloud: (provider: string) => `Change ${provider} resources`,
       cloudRead: (provider: string) => `Read from ${provider}`, cloudDelete: (provider: string) => `Delete ${provider} resources`, stop: 'Stop a process',
@@ -242,6 +246,8 @@ export const APPROVAL_CARD = {
     alwaysFolder: (path: string): string => `work in the folder ${path}`,
     alwaysPlain: 'Always allow',
     alwaysHintChat: 'For the rest of this chat',
+    /** ticket 2023: the hover of a button that already says "For this chat": the other half of the fact, not the same words again. */
+    alwaysOthersAsk: 'Other chats still ask',
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintUser: 'Saved to your Claude settings, for every project',
     alwaysHintMixed: 'Some is saved to Claude settings; the rest lasts for this chat',
