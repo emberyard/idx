@@ -1,9 +1,10 @@
 import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo, NEEDS_YOU } from '#config';
-import { Inbox, Gauge, LayoutList, Settings } from 'lucide-react';
+import { Inbox, Gauge, LayoutList, Search, Settings } from 'lucide-react';
 import { useProjectAccent } from '../lib/projectAccent';
 import { type ReactNode, useMemo } from 'react';
-import { useNeedsYouList } from '../store/attention';
-import { useActions, useIdx } from '../store/context';
+import { rollupFor, useAttentionByProject, useNeedsYouList } from '../store/attention';
+import { RollupDot } from './RollupMark';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, projectLabel, thisProjectId } from '../store/selectors';
 import { IconButton, Tooltip } from '../ui';
 import { NewChatIcon } from '../ui/icons';
@@ -37,6 +38,8 @@ function ProjectMark({ id, name }: { id: string; name: string }) {
 /** ticket 1581: the rail has no button of its own for the sidebar; the one button is the window chrome's. */
 export function SidebarRail() {
   const actions = useActions();
+  const store = useIdxStore();
+  const byProject = useAttentionByProject();
   const waiting = useNeedsYouList();
   const n = waiting.length;
   const view = useIdx((s) => s.view);
@@ -52,6 +55,7 @@ export function SidebarRail() {
       {/* The window buttons sit in this strip (it drags the window); nothing else does. */}
       <div aria-hidden className="app-drag traffic-row w-full shrink-0" />
       <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><NewChatIcon aria-hidden className={icon} /></RailButton>
+      <RailButton label="Search" keys={keysFor('palette')} testId="rail-search" onClick={() => store.setState({ paletteOpen: true })}><Search aria-hidden className={icon} /></RailButton>
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${NEEDS_YOU.count(n)}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
         <Inbox aria-hidden className={icon} />
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-sidebar-muted-foreground">{n}</span> : null}
@@ -67,6 +71,8 @@ export function SidebarRail() {
               <RailButton label={projectLabel(p)} selected={inFront === id && view === 'chat'} testId={`rail-project-${id}`} onClick={() => void actions.openProject(id)}>
                 {/* A project is told apart by its first letter (identical folder icons read as one): the name is the tooltip and the button's label. */}
                 <ProjectMark id={id} name={projectLabel(p)} />
+                {/* ticket 2005: the same new-reply dot a folded project row wears. */}
+                <span className="absolute right-0 top-0"><RollupDot rollup={rollupFor(byProject, [id])} /></span>
               </RailButton>
             </li>
           );
