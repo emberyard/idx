@@ -425,29 +425,3 @@ export function pastChatCount(output: string | null): string | null {
   if (output === null) return null;
   try { const r = obj(JSON.parse(output)).results; return Array.isArray(r) ? plural(r.length, 'chat') : null; } catch { return null; }
 }
-
-/** The words of a call's input that the opened step draws (see `ToolDetail`); a path or address its row already names is left out. */
-function inputWords(name: string, input: unknown): string[] {
-  const i = obj(input);
-  if (name === 'Bash') return [str(input, 'command')?.trim() ?? ''];
-  if (name === 'Read' || name === 'WebSearch' || SEARCH_TOOLS.includes(name)) return [];
-  if (name === 'WebFetch') return [str(input, 'prompt') ?? ''];
-  if (name === 'ExitPlanMode') return [str(input, 'plan') ?? ''];
-  if (name === 'TodoWrite') return todos(input).map((t) => t.content);
-  if (EDIT_TOOLS.includes(name)) {
-    const edits = Array.isArray(i.edits) ? i.edits.map(obj) : [i];
-    return [...edits.flatMap((e) => [str(e, 'old_string') ?? '', str(e, 'new_string') ?? '']), str(input, 'content') ?? '', str(input, 'new_source') ?? ''];
-  }
-  const all = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(all) : []);
-  return all(input);
-}
-
-/**
- * ticket 1962: the words of a step that Find counts while the step is closed: what it was given (a command, the lines of an edit, other
- * arguments; not what its row already shows) and what it printed. A thing the person knows ran is found even though it is not on screen.
- */
-export function foundText(call: { name: string; input: unknown; output: string | null }, shownIn?: Element | null): string {
-  const shown = shownIn?.textContent ?? '';
-  const given = inputWords(call.name, call.input).filter((w) => w !== '' && !shown.includes(w));
-  return [...given, call.output ?? ''].filter(Boolean).join('\n');
-}
