@@ -5255,6 +5255,8 @@ export const CHAT_LIST = {
    * an unsent draft. Settings ▸ Appearance ▸ Chat list ▸ Hide idle chats after.
    */
   idleHideHours: 24,
+  /** Ticket 2022: a finished helper chat leaves its chat's list this long after its last activity (Details and All chats keep it). */
+  helperHideMs: 60 * 60_000,
   /**
    * IDX-1571: an open project whose newest chat activity is older than this many days, and none of whose chats is exempt from the rule above, folds into one
    * closed "Quiet projects" group at the bottom of the projects list (each row still one click to open). It returns by itself on activity or when a chat in it is
@@ -8235,6 +8237,8 @@ export const USAGE_READERS = {
     source: 'agy /usage',
     command: 'agy -p "/usage" --output-format json',
     tooOld: 'Antigravity is too old to read usage without spending a prompt. Update agy.',
+    /** Ticket 2021: an added account has its own home folder, where macOS would ask about a keychain at every check. */
+    ownHome: 'Limits of an added Antigravity account are not checked in the background: macOS would keep asking about a keychain.',
   },
   grok: {
     command: 'grok',
