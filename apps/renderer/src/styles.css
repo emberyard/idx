@@ -598,8 +598,11 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 /* ticket 1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
-[data-permission-card]:not([data-docked-question]) :is(kbd, [data-key-hint]) { opacity: 0 !important; }
-[data-permission-card]:not([data-docked-question]):focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }
+[data-permission-card]:not([data-docked-question]) kbd:not([data-key-hint] kbd) { opacity: 0 !important; }
+[data-permission-card]:not([data-docked-question]):focus-within kbd:not([data-key-hint] kbd) { opacity: 1 !important; }
+/* ticket 2018: an answer button's key number shows only while the key answers this card; otherwise it takes no room, so the label is centred. */
+[data-permission-card] [data-key-hint] { display: none; }
+[data-permission-card][data-keys-live] [data-key-hint] { display: contents; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }
@@ -743,9 +746,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
     min-width: 100%;
     max-width: var(--wide-w);
   }
-  /* A table is only as wide as its content (it may be narrower than the column). */
-  & > [data-table], & > [data-table-block] { width: max-content; }
-  & > [data-table][data-wide-block], & > [data-table-block] { min-width: 0; }
+  /* ticket 2018: a table is at least as wide as the column, so it shares the text's and the message box's two edges; a wider one grows as above. */
+  & > [data-table], & > [data-table-block] { width: max-content; min-width: 100%; max-width: 100%; }
+  & > [data-table][data-wide-block], & > [data-table-block][data-wide-block] { max-width: var(--wide-w); }
+  & > [data-table] > table, & > [data-table-block] table { min-width: 100%; }
   /* ticket 926: sentences stop at a readable line. In Auto that line IS the column (ticket 1899). */
   & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--chat-prose, var(--idx-size-prose-measure)), var(--chat-measure)); }
   /* Ticket 1899 (this reverses ticket 1183 r3, where h2 and h3 were body text in bold): headings step by size on 16 px text, h1 22/30, h2 19/26, h3 17/24,

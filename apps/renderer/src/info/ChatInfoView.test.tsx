@@ -49,7 +49,7 @@ describe('Details column (v5)', () => {
     expect(near.className).toContain('text-attn-text');
     expect(within(section('Limits')).getByText(/Approaching your weekly limit/)).toBeInTheDocument();
   });
-  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is USED and the words say both shares', async () => {
+  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is USED and the words say what is left', async () => {
     const now = Date.now();
     const H = 3_600_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -65,7 +65,7 @@ describe('Details column (v5)', () => {
     const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
     expect([...own.querySelectorAll('[data-limits-window-row]')].map((r) => r.getAttribute('data-limits-window-row'))).toEqual(['five_hour', 'seven_day', 'seven_day_model_fable']);
     expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['12%', '81%', '14%']);
-    expect([...own.querySelectorAll('[data-limit-value]')].map((f) => f.textContent)).toEqual(['12% used \u00b7 88% left', '81% used \u00b7 19% left', '14% used \u00b7 86% left']);
+    expect([...own.querySelectorAll('[data-limit-value]')].map((f) => f.textContent)).toEqual(['88% left', '19% left', '86% left']);
     expect(within(section('Limits')).queryByRole('button', { name: /more limit/i })).toBeNull();
     expect(section('Limits').querySelector('[data-limit-more], [data-limit-near]')).toBeNull();
     expect(own.querySelector('[data-limits-own]')).toHaveTextContent('This chat');
@@ -309,7 +309,7 @@ describe('Details column (v5)', () => {
     const limits = section('Limits');
     expect(limits.querySelector('[data-limits-use-first]')).toBeNull();
     const own = limits.querySelector('[data-limits-account="a"] [data-limit-value]') as HTMLElement;
-    expect(own).toHaveTextContent('100% used \u00b7 0% left');
+    expect(own).toHaveTextContent('0% left');
     expect(own.className).toContain('text-danger-text');
     const old = limits.querySelector('[data-limits-account="b"]') as HTMLElement;
     expect(old.querySelector('[data-limit-window]')).toHaveTextContent(/as of 3 days ago$/);

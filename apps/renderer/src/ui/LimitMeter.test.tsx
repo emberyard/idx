@@ -15,7 +15,7 @@ describe('one limit bar', () => {
     const details = limitBarOf(limitView(usage as never, now).tightest!);
     const strip = stripAccounts([makeProfile({ id: 'dub', label: 'Dubmate', provider: 'claude', kind: 'claude-subscription' })], { dub: usage } as never, {}, now)[0]!;
     const activity = windowBar(strip.windows.find((w) => w.id === 'seven_day')!);
-    expect(details).toMatchObject({ used: 91, left: 9, state: 'near', figure: '91% used · 9% left', short: '9% left', word: 'Running low' });
+    expect(details).toMatchObject({ used: 91, left: 9, state: 'near', figure: '9% left', word: 'Running low' });
     expect({ used: activity.used, state: activity.state, figure: activity.figure, word: activity.word }).toEqual({ used: details.used, state: details.state, figure: details.figure, word: details.word });
   });
 
@@ -24,7 +24,7 @@ describe('one limit bar', () => {
     expect((container.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
     expect(container.querySelector('[data-limit-fill]')!.className).toContain('bg-attn');
     expect(container.querySelector('[data-limit-figure]')!.className).toContain('text-attn-text');
-    expect(container.textContent).toBe('This week91% used · 9% leftRunning low · Resets Today 03:30');
+    expect(container.textContent).toBe('This week9% leftRunning low · Resets Today 03:30');
   });
 
   it('a refused window: red "Limit reached", a full red track with a red outline, and no "Near" or "Running low"', () => {

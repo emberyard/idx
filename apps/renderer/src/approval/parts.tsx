@@ -32,6 +32,24 @@ export function KeyHint({ keys, tone = 'default' }: { keys: string; tone?: 'defa
 }
 export const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 
+/**
+ * ticket 2018: do the card's number keys answer it now? Only for the card that takes them, and only while the keyboard is free (not in the
+ * message box or another control). The card says so as `data-keys-live`; without it a key number takes no room, so the label is centred.
+ */
+export function useKeysLive(active: boolean): { 'data-keys-live'?: '' } {
+  const [idle, setIdle] = useState(() => focusIsIdle());
+  useEffect(() => {
+    let alive = true;
+    // After the move has landed: on focusout nothing has the focus yet.
+    const read = () => queueMicrotask(() => { if (alive) setIdle(focusIsIdle()); });
+    read();
+    window.addEventListener('focusin', read);
+    window.addEventListener('focusout', read);
+    return () => { alive = false; window.removeEventListener('focusin', read); window.removeEventListener('focusout', read); };
+  }, []);
+  return active && idle ? { 'data-keys-live': '' } : {};
+}
+
 /** The open note box of one request, if any. */
 export const noteBox = (permissionId: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-reason-box="${typedId.why(permissionId)}"]`);
 

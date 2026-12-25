@@ -234,13 +234,13 @@ describe('ticket 1600: Usage', () => {
     expect(document.querySelector('[data-usage-value="Cost"]')).toHaveTextContent('Not reported');
     expect(document.querySelector('[data-usage-plan-note]')).toBeNull();
   });
-  it('the chat\'s own account limits are bars that fill with what is used: "N% used", the reset beside it', async () => {
+  it('the chat\'s own account limits are bars that fill with what is used: "N% left", the reset beside it', async () => {
     useAccountMeta.setState({ loaded: true, details: {}, usage: { acc1: { accountId: 'acc1', updatedAt: NOW, windows: [{ id: 'five_hour', percent: 62, resetsAt: NOW + 3_600_000, at: NOW }] } } } as never);
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: stateFor({ kind: 'claude-subscription' }, [usage(1)]) });
     await openTab(user, 'Usage');
     const win = document.querySelector('[data-limits-window-row="five_hour"]') as HTMLElement;
     expect((win.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('62%');
-    expect(win.querySelector('[data-limit-value]')).toHaveTextContent(/^62% used/);
+    expect(win.querySelector('[data-limit-value]')).toHaveTextContent(/^38% left/);
     expect(win.querySelector('[data-limit-window]')).toHaveTextContent(/resets in/);
   });
 });

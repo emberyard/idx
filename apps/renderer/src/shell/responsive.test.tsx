@@ -122,7 +122,7 @@ describe('shell: panel docks or floats by window width', () => {
   const withDetails = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details</div>} />;
   const lim = { cols: 4, rows: 4 };
   const sidebar280 = { sizes: { ...DEFAULT_SIZES, sidebar: 280 } };
-  it('IDX-1614: at 1280 (sidebar 280) with the pane open, opening Details keeps the chat and closes the pane; reopening the pane closes Details', () => {
+  it('ticket 2018: under the one-column width Details and the pane take turns beside the chat; nothing is closed, and both come back wide', () => {
     mockMatchMedia(() => true);
     setWindow(1280);
     usePaneStore.getState().set('chat:s1', openPane(EMPTY_LAYOUT, 'browser', lim));
@@ -130,15 +130,18 @@ describe('shell: panel docks or floats by window width', () => {
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
     act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'info', lim)); store.setState({ rightPanel: { open: true, tab: 'info' } }); });
     expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
-    expect(screen.queryByRole('complementary', { name: 'Panel' })).toBeNull(); // Details is its own column, the pane is closed
+    expect(screen.queryByRole('complementary', { name: 'Panel' })).toBeNull(); // Details is its own column, the pane waits
     expect(screen.getByText('details')).toBeInTheDocument();
-    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'browser')).toBe(false);
+    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'browser')).toBe(true);
     // the pane asked for again: Details goes, the chat stays.
     act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'browser', lim)); store.setState({ rightPanel: { open: true, tab: 'browser' } }); });
     expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
     expect(screen.queryByText('details')).toBeNull();
-    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'info')).toBe(false);
+    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'info')).toBe(true);
+    act(() => { setWindow(1920); window.dispatchEvent(new Event('resize')); });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+    expect(screen.getByText('details')).toBeInTheDocument();
     usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
   });
   it('IDX-1614: where the chat, Details and the pane all fit (1920), both stay open', () => {

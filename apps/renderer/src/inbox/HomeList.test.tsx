@@ -56,15 +56,15 @@ describe('IDX-1602 Home: title and the three groups', () => {
     expect(screen.getByTestId('home-count-working')).toHaveTextContent('1');
   });
 
-  it('2 a Needs you row: what it asks in one line, project, chat, age; Answer is primary, Open is secondary; Answer opens the card', async () => {
+  it('2 a Needs you row: what it asks in one line, project, chat, age; a short command is answered on the line; the whole request and the chat are one click away', async () => {
     const { store } = page({ sessions: [waitingChat('n1')], permissions: [askOf('n1')], attention: [makeAttention({ sessionId: 'n1', projectId: 'p1', kind: 'permission', since: NOW - 12 * MIN })] });
     const row = screen.getByTestId('home-needs-row');
     expect(within(row).getByTestId('home-ask')).toHaveTextContent('pnpm test');
     expect(row).toHaveTextContent('idx');
     expect(row).toHaveTextContent('Chat n1');
     expect(within(row).getByTestId('row-age')).toHaveTextContent('12m');
-    expect(within(row).getByTestId('home-answer')).toHaveAttribute('data-variant', 'primary');
-    expect(within(row).getByTestId('home-open')).toHaveAttribute('data-variant', 'secondary');
+    expect(within(row).getByTestId('approval-allow')).toHaveAttribute('data-variant', 'primary');
+    expect(within(row).getByTestId('approval-deny')).toHaveAttribute('data-variant', 'secondary');
     expect(screen.queryByTestId('inbox-row')).toBeNull();
     fireEvent.click(within(row).getByTestId('home-answer'));
     expect(screen.getByTestId('inbox-row')).toBeInTheDocument();
@@ -73,12 +73,12 @@ describe('IDX-1602 Home: title and the three groups', () => {
     await waitFor(() => expect(store.getState().view).toBe('chat'));
   });
 
-  it('2 a Working row: what it does now, project, agent and model as reported, time running, Open', () => {
+  it('2 a Working row: what it does now, project, agent and model on hover, time running; the name opens', () => {
     page({ sessions: [makeSession({ id: 'w1', projectId: 'p2', title: 'Run the checks', status: 'working', kind: 'claude', model: undefined, lastActivityAt: NOW - 4 * MIN })] });
     const row = screen.getByTestId('inbox-working-row');
     expect(within(row).getByTestId('row-chat')).toHaveTextContent('Run the checks');
     expect(row).toHaveTextContent('site');
-    expect(within(row).getByTestId('row-agent')).toHaveTextContent(/Claude/);
+    expect(within(row).getByTestId('row-chat')).toHaveAttribute('aria-description', expect.stringMatching(/Claude/));
     expect(within(row).getByTestId('row-elapsed')).toHaveTextContent(/^4m/);
     expect(within(row).getByTestId('home-open')).toBeInTheDocument();
   });
