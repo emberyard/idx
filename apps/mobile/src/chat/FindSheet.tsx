@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { findInChat } from '@idx/phone-core';
+import { elapsedText, findInChat } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import type { Message } from '@idx/protocol/schemas';
 import type { ChatLoad } from '../chatLoad';
 import { useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { elapsedText } from '../ui';
 import { Grouped, Input, Loader, Row, Sheet, T, TextButton } from '../kit';
 import { jumpTo } from './jump';
 
