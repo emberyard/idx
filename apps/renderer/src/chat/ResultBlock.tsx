@@ -239,7 +239,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
             <Tooltip label={C.askToFixHelp}><Button size="sm" variant="secondary" data-testid="answer-fix" onClick={() => actions.mentionInComposer(C.fixText(failed.join(', ')))}>{C.askToFix}</Button></Tooltip>
           ) : null}
           {changes && files.length === 0 ? <Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{R.card.showUncommitted}</Button> : null}
-          {files.length > 0 && snaps && !undone && !moved ? (working ? <Tooltip label={SNAPSHOTS.copy.working}>{undo}</Tooltip> : undo) : null}
+          {files.length > 0 && snaps && !undone && !moved ? <Tooltip label={working ? SNAPSHOTS.copy.working : C.undo}>{undo}</Tooltip> : null}
           {moved && !answered ? (
             <DropdownMenu label={R.card.more} align="end" entries={[{ kind: 'item', id: 'undo-files', label: R.card.undoFiles, onSelect: () => setUndoOpen(true) }]}
               trigger={(p) => <IconButton {...p} label={R.card.more} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
@@ -252,6 +252,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
       ) : null}
       {files.length > 0 && list.open ? (
         <ul {...list.panelProps}>
+          <li role="presentation"><Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{C.seeChanges}</Button></li>
           {shown.map((f, i) => (
             <Fragment key={f.path}>
               {isOutside(f) && (i === 0 || !isOutside(shown[i - 1]!)) ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
@@ -266,7 +267,6 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
               </Button>
             </li>
           ) : null}
-          <li role="presentation"><Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{C.seeChanges}</Button></li>
         </ul>
       ) : null}
       {extra.length > 0 ? <MadeRow sessionId={sessionId} made={extra} root={root} /> : null}

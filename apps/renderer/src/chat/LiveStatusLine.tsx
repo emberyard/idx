@@ -104,7 +104,8 @@ function GoalHover({ sessionId, children }: { sessionId: string; children: React
 export const TurnStepsContext = createContext<ReactNode>(null);
 
 /** What the block says in one line, for the line above the message box while the block is out of view. */
-interface Away { words: string; since: number | null; el: HTMLElement }
+type Mark = 'working' | 'idle';
+interface Away { words: string; mark: Mark; since: number | null; el: HTMLElement }
 const useAway = create<{ byChat: Readonly<Record<string, Away | undefined>> }>(() => ({ byChat: {} }));
 const setAway = (chat: string, away: Away | undefined): void => useAway.setState((s) => ({ byChat: { ...s.byChat, [chat]: away } }));
 
@@ -113,15 +114,18 @@ const setAway = (chat: string, away: Away | undefined): void => useAway.setState
  * while one still works; a helper that waits on you then has its own line over the message box (ticket 1971).
  */
 function useWorkingHelpers(sessionId: string): { rows: RosterEntry[]; extra: number } {
+  // With the engine down no working block is drawn (ticket 2019), so it lists no helper and each reply keeps its own helper box.
+  const down = useEngine((e) => e.down !== null);
+  const cut = useIdx((s) => s.connection === 'closed' && s.sessions[sessionId]?.status === 'working') && down;
   const { entries, counts, extraHelper } = useChatRoster(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const messages = useMessageFacts(sessionId);
   return useMemo(() => {
     const extra = Math.max(0, counts.helpers - entries.filter((e) => isActive(e.state)).length);
-    if (!working && (counts.needs > 0 || counts.helpers === 0)) return { rows: [], extra: 0 };
+    if (cut || (!working && (counts.needs > 0 || counts.helpers === 0))) return { rows: [], extra: 0 };
     const since = lastUserAt(messages);
     return { rows: entries.filter((e) => isActive(e.state) || (e.startedAt ?? 0) >= since), extra: extraHelper === null ? 0 : extra };
-  }, [entries, counts, extraHelper, working, messages]);
+  }, [entries, counts, extraHelper, working, messages, cut]);
 }
 
 /** A reply's helper block, without the ones the working block already lists: a helper is never listed twice. */
@@ -156,8 +160,8 @@ function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string
     <Button look="text" variant="quiet" size="sm" data-run-row={entry.run?.id ?? entry.key} data-run-state={entry.state} aria-label={AGENT_RUNS.openRun(entry.title)}
       {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className="w-full min-w-0 justify-start gap-2 px-px font-normal">
       <HelperMark entry={entry} />
-      <Truncate data-run-title className={cn(NAME, 'text-left')} text={entry.title} />
-      <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-muted-foreground @max-2xl:invisible" text={detail} />
+      <Truncate data-run-title className={cn(NAME, 'text-left @max-2xl:w-2/5')} text={entry.title} />
+      <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-muted-foreground" text={detail} />
       {entry.ranMs !== null ? <span data-run-time className="shrink-0 text-caption/5 font-normal tabular-nums text-muted-foreground">{formatDuration(entry.ranMs)}</span> : null}
       <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
     </Button>
@@ -192,14 +196,15 @@ function Helpers({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** "Stop tests": the task's own name when it is short enough, else just "Stop". */
-const stopWords = (title: string): string => (title.length <= CALM_SCREEN.stopNameMax ? WORDS.work.stopTask(title.charAt(0).toLowerCase() + title.slice(1)) : BACKGROUND_WORK.stopAsk);
+/** "Stop Tests": the task's own name, spelled as it is, when it is short enough, else just "Stop". */
+const stopWords = (title: string): string => (title.length <= CALM_SCREEN.stopNameMax ? WORDS.work.stopTask(title) : BACKGROUND_WORK.stopAsk);
 
 /** One background task: what it is, how long, its exact command on request, and its own Stop (which asks first). */
 function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: string; name: string; now: number }) {
   const actions = useActions();
   const stop = useStopConfirm();
   const [shown, setShown] = useState(false);
+  const panes = usePaneCommands();
   const elapsed = formatDuration(Math.max(0, now - task.startedAt));
   const command = task.taskType === 'local_bash' || task.detached ? task.description : '';
   // A detached job without a pid cannot be stopped from here (there is no process to signal).
@@ -207,9 +212,11 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
   return (
     <li data-bg-job={task.taskId} className="flex min-w-0 flex-col">
       <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-2 pl-px">
-        <StatusGlyph kind="working" label={BACKGROUND_WORK.running} title={BACKGROUND_WORK.running} />
-        <Truncate data-bg-name className={NAME} text={name} full={command && command !== name ? BACKGROUND_WORK.commandHover(command) : undefined} />
-        <span className="min-w-0 flex-1 truncate type-meta text-muted-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
+        <Button look="text" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="min-w-0 flex-1 basis-54 justify-start gap-2 px-0 font-normal">
+          <StatusGlyph kind="working" label={BACKGROUND_WORK.running} title={BACKGROUND_WORK.running} />
+          <Truncate data-bg-name className={cn(NAME, 'text-left')} text={name} full={command && command !== name ? BACKGROUND_WORK.commandHover(command) : undefined} />
+          <span className="min-w-0 flex-1 truncate text-left type-meta text-muted-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
+        </Button>
         <span data-bg-meta className="shrink-0 text-caption/5 font-normal tabular-nums text-muted-foreground">{elapsed}</span>
         {command ? <Button size="sm" variant="quiet" data-bg-command aria-expanded={shown} onClick={() => setShown((v) => !v)}>{shown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button> : null}
         {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" data-bg-stop aria-expanded={stop.asking} onClick={stop.ask}>{stopWords(name)}</Button></Tooltip> : null}
@@ -254,15 +261,18 @@ function Tasks({ sessionId }: { sessionId: string }) {
 }
 
 /** The block: the head, then the helpers and the tasks, between two hairlines. Out of view, it says itself to the line above the message box. */
-function WorkingBlock({ sessionId, head, words, since }: { sessionId: string; head: ReactNode; words: string; since: number | null }) {
+function WorkingBlock({ sessionId, head, words, mark = 'working', since }: { sessionId: string; head: ReactNode; words: string; mark?: Mark; since: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [out, setOut] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') return undefined;
-    const io = new IntersectionObserver((entries) => { const e = entries[entries.length - 1]; if (e) setAway(sessionId, e.isIntersecting ? undefined : { words, since, el }); });
+    const io = new IntersectionObserver((entries) => { const e = entries[entries.length - 1]; if (e) setOut(!e.isIntersecting); });
     io.observe(el);
     return () => { io.disconnect(); setAway(sessionId, undefined); };
-  }, [sessionId, words, since]);
+  }, [sessionId]);
+  // New words change the line in place: taking it away and back would move the thread and drop the focus on Show.
+  useEffect(() => { setAway(sessionId, out && ref.current ? { words, mark, since, el: ref.current } : undefined); }, [sessionId, out, words, mark, since]);
   return (
     <div ref={ref} data-working-block className="@container flex w-full min-w-0 flex-col border-y border-separator py-1.5">
       {head}
@@ -281,8 +291,8 @@ export function LiveAboveBox({ sessionId }: { sessionId: string }) {
   return (
     <SlotItem rank="quiet" line={away.words}>
       <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
-        <div data-live-above {...railProps('working')} className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2">
-          <StatusGlyph kind="working" label={away.words} title={away.words} />
+        <div data-live-above {...railProps(away.mark === 'working' ? 'working' : undefined)} className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2">
+          <StatusGlyph kind={away.mark} label={away.words} title={away.words} />
           <span className="min-w-0 truncate type-ui font-semibold text-foreground">{away.words}</span>
           {away.since !== null ? <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{formatDuration(Math.max(0, now - away.since))}</span> : null}
           <Tooltip label={WORDS.work.showHelp}><Button size="sm" variant="quiet" data-live-show className="ml-auto shrink-0" onClick={() => away.el.scrollIntoView({ block: 'nearest', behavior: scrollGlide() })}><ArrowDown />{WORDS.work.show}</Button></Tooltip>
@@ -318,7 +328,7 @@ function BehindHead({ sessionId, since }: { sessionId: string; since: number | n
     <div data-testid="live-status" data-kind="background" className={HEAD}>
       <StatusGlyph kind="working" label={words} title={words} />
       <GoalHover sessionId={sessionId}>
-        <span data-live-text className={HEAD_WORD}>{LIVE_STATUS.copy.working}</span>
+        <span aria-hidden className="min-w-0 overflow-hidden"><Truncate data-live-text className={cn('block', HEAD_WORD, 'shrink')} text={words} /></span>
       </GoalHover>
       <HeadMeta since={since} now={now} />
       <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{words}</span>
@@ -365,7 +375,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
     const kept = keptWaiting.has(sessionId) && keptWaiting.get(sessionId) === signalAt;
     // Only a named step is worth saying beside the silence ("Bash npm test"); a bare "Working" would contradict "No activity".
     const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
-    return <WorkingBlock sessionId={sessionId} words={LIVE_STATUS.copy.stalled(ago)} since={null} head={(
+    return <WorkingBlock sessionId={sessionId} words={LIVE_STATUS.copy.stalled(ago)} mark="idle" since={null} head={(
       <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="flex min-w-0 flex-col gap-1 type-ui text-muted-foreground">
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
@@ -413,7 +423,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
     </div>
   );
   // The line above the box names what runs: the step, else the background task, else the state word.
-  return <WorkingBlock sessionId={sessionId} head={head} words={step ?? (task ? plainJobName(jobTitle(task, messages)) : s.label)} since={turnSince} />;
+  return <WorkingBlock sessionId={sessionId} head={head} words={step ?? (task ? plainJobName(jobTitle(task, messages)) : s.label)} mark={s.kind === 'reconnecting' ? 'idle' : 'working'} since={turnSince} />;
 });
 
 /** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */
