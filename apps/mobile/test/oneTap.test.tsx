@@ -109,7 +109,8 @@ describe('Always allow (item 4)', () => {
     useApp.setState({ conn: 'online' });
     await card(perm('caution', { allowAlways: true }), conn);
     const always = screen.getByTestId(APPROVAL_TEST_IDS.always);
-    expect(always).toHaveTextContent('Always allow');
+    expect(always).toHaveTextContent('For this chat: allow this exact command');
+    expect(screen.getByTestId('always-hint')).toHaveTextContent('For the rest of this chat');
     await act(async () => { await fireEvent.press(always); });
     expect(answers(calls)).toEqual(['always']);
     expect(screen.queryByTestId(APPROVAL_TEST_IDS.confirm)).toBeNull();

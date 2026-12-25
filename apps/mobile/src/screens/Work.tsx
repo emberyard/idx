@@ -18,7 +18,7 @@ import type { Attention, Permission, Project } from '@idx/protocol/schemas';
 import { openAnswer, useAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { pairAgain } from '../cache';
-import { cardTitle, tierOf } from '../chat/Approval';
+import { cardTitle, kindWord, RiskLabel, tierOf, type CardKind } from '../chat/Approval';
 import { useStillReading } from '../chat/stillReading';
 import { comesBack, keepRemoved, noRoomFor } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
@@ -187,13 +187,15 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
   const reading = online && !stalled && !p && !terminal && kind === 'permission';
   /** A plain tool request may be denied from the list; a question or a plan is answered on its sheet. */
-  const deniable = online && !error && !stalled && needsSwipeLeft(p) === 'deny' ? p : undefined;
-  const choices = online && !error && !stalled ? rowChoices(p) : null;
+  const deniable = !error && !stalled && needsSwipeLeft(p) === 'deny' ? p : undefined;
+  const choices = !error && !stalled ? rowChoices(p) : null;
+  // Ticket 2020: the risk (or Question, Plan) in words on every row that holds a request. Not read yet = no word, never "Low".
+  const asks: CardKind | null = error || stalled || !p ? null : risk === 'question' || risk === 'plan' ? risk : p.held ? 'high' : tierOf(p);
   const word = question ? B.answer : error || !answers ? ND.open : B.review;
   const menu: MenuItem[] = [
     { id: 'open', title: V.openChat, icon: 'open', onPress: () => openChat(id) },
     { id: 'last', title: PW.bar.later, icon: 'skip', onPress: () => putLast(id, since) },
-    ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id, true); } }] : []),
+    ...(deniable && online ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id, true); } }] : []),
   ];
   // The command stands in a box of its own, set apart from the words about it.
   const box = (inner: React.ReactNode) => <View style={[st.command, { backgroundColor: c.well }]}><View>{inner}</View></View>;
@@ -207,6 +209,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   // The line is kept free while the request is read, so the row does not grow under his thumb.
   ) : reading ? box(<T style={[TYPE.code, { color: c['well-muted'] }]}>{ND.checking}</T>)
     : unsent?.text ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={ROW_COMMAND_LINES} cutOk>{unsent.text}</T> : null;
+  const under = asks || line ? <>{asks ? <RiskLabel kind={asks} testID={`row-risk-${id}`} /> : null}{line}</> : null;
   const act1 = (testID: string, label: string, run: () => void, o: { primary?: boolean; off?: boolean; spoken?: string } = {}) => (
     <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
   );
@@ -221,15 +224,15 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     // The same message under the same id: the Mac answers a repeat with the one it has.
     act1(`row-send-${id}`, STALL.send, () => retryOutgoing(unsent.clientId), { primary: true }),
   ] : restart ? [act1(`row-continue-${id}`, PHONE_WEB.copy.needs.restartContinue, () => act.carryOn(id), { primary: true, off: !online })]
-    : choices && p ? choices.labels.map((label, i) => act1(`row-choice-${i}-${id}`, label, () => act.choose(id, p, choices.question, label), { spoken: PW.answerAsk(label) }))
+    : choices && p ? choices.labels.map((label, i) => act1(`row-choice-${i}-${id}`, label, () => act.choose(id, p, choices.question, label), { spoken: PW.answerAsk(label), off: !online }))
       : [
-        deniable ? act1(`row-deny-${id}`, B.deny, () => act.deny(id, deniable), { spoken: `${B.deny}: ${what}` }) : null,
+        deniable ? act1(`row-deny-${id}`, B.deny, () => act.deny(id, deniable), { spoken: `${B.deny}: ${what}`, off: !online }) : null,
         allow && p ? act1(`row-allow-${id}`, B.allow, () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${B.allow}: ${what}` })
           : reading ? null : act1(`row-open-${id}`, word, open),
       ];
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }}>
-      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
+      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });

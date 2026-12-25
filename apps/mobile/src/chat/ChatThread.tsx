@@ -540,7 +540,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
           {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
-        <JumpNew visible={away || news} fresh={news} bottom={SPACE.md} onPress={() => goToEnd(true)} />
+        <JumpNew visible={away || news} fresh={news} onPress={() => goToEnd(true)} />
         {over}
       </View>{ask}{bar}</View>
     </PausedCtx.Provider>
@@ -559,7 +559,7 @@ function AskFoot({ p, sessionId, conn, more }: { p: Permission; sessionId: strin
   const typing = useBoxFocus((x) => x.typing === sessionId);
   return (
     <View ref={ref} style={st.request} testID="flow-approval" onLayout={onLayout}>
-      <Approval key={p.id} folded={keyboardUp && typing} p={p} sessionId={sessionId} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
+      <Approval key={p.id} folded={(keyboardUp && typing) || win.fontScale >= C.foldRequestFromScale} p={p} sessionId={sessionId} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
     </View>
   );
 }
@@ -604,7 +604,7 @@ function useCardGap() {
   const onLayout = useCallback(() => {
     if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h - SPACE.sm; measured(); }), 1000);
+    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h - SPACE.md; measured(); }), 1000);
   }, []);
   return { ref, onLayout };
 }
@@ -624,5 +624,5 @@ const st = StyleSheet.create({
   bones: { position: 'absolute', top: SPACE.lg, left: SPACE.lg, right: SPACE.lg },
   centre: { justifyContent: 'center' },
   /** Full width of the thread, like every other card in it. */
-  request: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
+  request: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: SPACE.md },
 });

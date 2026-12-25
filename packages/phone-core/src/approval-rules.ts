@@ -150,6 +150,14 @@ export function commandCutByLayout(neededLines: number | null, shownLines: numbe
   return neededLines > shownLines;
 }
 
+/**
+ * Ticket 2020: the command as a narrow screen draws it: a word no longer than a line never breaks inside ("./build" stays whole). Drawing only:
+ * what is copied or answered is always the command itself. A longer word is left to break where it must.
+ */
+export function unbrokenWords(text: string, chars: number = INBOX_COMMAND_CHARS): string {
+  return text.replace(/\S+/g, (word) => (word.length > chars ? word : Array.from(word).join('\u2060')));
+}
+
 /** IDX-1185 PH-19: only low-risk tool approvals go in Allow all. Medium and high stay on their own cards. */
 export function lowRiskBatch(items: readonly BatchCandidate[]): AllowSendLike[] {
   return items.filter((item) => item.risk === 'low').map(({ requestId, sessionId }) => ({ requestId, sessionId }));
