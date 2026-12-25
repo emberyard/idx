@@ -230,7 +230,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
       ];
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }}>
-      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
+      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });
@@ -278,7 +278,7 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   const later = () => act.later(id);
   return (
     <Swipe left={{ word: LATER.action, run: later }}>
-      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
+      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
         onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: LATER.action, icon: 'later', onPress: later }]} />
     </Swipe>
   );

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Easing, Platform, useColorScheme, type TextStyle } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
-import { ios, movement, oklchToSrgb, radius, resolveToken, size, srgbToOklch, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
+import { PHONE_GRID, ios, movement, oklchToSrgb, radius, resolveToken, size, srgbToOklch, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
 
 /**
  * IDX-674: the one place the native app turns IDX design tokens (`@idx/tokens`) into what React Native paints: OKLCH colours
@@ -195,12 +195,12 @@ export const CODE_SCALE = ios.codeFontScale;
 export const HIT = step * 11;
 export const BIG = pt(ios.button);
 /**
- * Phone v2 radii: buttons and controls 12, cards and grouped lists 14, the code well 8, the composer and the bubble 20 (16 + one step), pills round.
+ * Phone v2 radii: buttons and controls 12, cards and grouped lists 16, the code well 8, the composer and the bubble 20 (16 + one step), pills round.
  */
 export const RADIUS = {
   card: pt(radius.dialog), control: pt(radius.lg), button: pt(radius.lg), bubble: 22, pill: 999, code: pt(radius.md), well: pt(radius.md),
-  /** IDX-1113 look pass (phone drawing): the floating composer pill 28, a sheet's top corners 30, a grouped card 20. */
-  composer: 28, sheet: 30, groupCard: 20,
+  /** The floating composer pill 28, a sheet's top corners 28, a card or a group the grid's card radius (ticket 2028). */
+  composer: 28, sheet: 28, groupCard: PHONE_GRID.card,
 } as const;
 const BLACK = toRgbaString({ r: 0, g: 0, b: 0, a: 1 });
 /**

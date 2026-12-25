@@ -1,7 +1,7 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { has, lastActive, browseOf, inProject, needsYou, projectRows, searchLocal, tellApart, unreadIds, workingChats, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
+import { has, lastActive, browseOf, inProject, needsYou, projectRows, searchLocal, unreadIds, workingChats, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
 import { ATTENTION_STATE, CLI_MARK, GLOSSARY, CHAT_ACTIONS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -169,24 +169,20 @@ const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age
   return (
     <Swipe left={a.swipe}>
       <Row testID={`chat-${x.id}`} first={first} kind={x.kind} title={x.title || GLOSSARY.newChat} age={age}
-        detailFirst detail={detail} detailTone={detailTone} pinned={!detail && x.pinned} menu={a.menu} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} />
+        detail={detail} detailTone={detailTone} pinned={!detail && x.pinned} menu={a.menu} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} />
     </Swipe>
   );
 });
 
-/**
- * Ticket 2001: a chat on the Chats tab, one line: the title and its one mark. The project (and when, and the agent) is in the long-press
- * preview and said by VoiceOver; on the row only when two of the listed chats share a title.
- */
-const ChatLine = memo(function ChatLine({ x, detail, detailTone, age, away, ctx, place, apart }: ChatRowProps & { place: string; apart: string | undefined }) {
+/** A chat on the Chats tab: the same row, with the project it belongs to. */
+const ChatLine = memo(function ChatLine({ x, detail, detailTone, age, away, ctx, place }: ChatRowProps & { place: string }) {
   const title = x.title || GLOSSARY.newChat;
   const agent = x.kind === CLI_MARK.fallbackDefault ? null : cliName(x.kind);
   const a = rowActions(x, detailTone === 'needs', away, ctx);
   return (
     <Swipe left={a.swipe}>
-      <Row oneLine testID={`chat-${x.id}`} kind={x.kind} title={title} detail={detail} detailTone={detailTone} apart={apart} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)}
-        menu={a.menu} menuTitle={[place, age, agent].filter(Boolean).join(' \u00b7 ')}
-        accessibilityLabel={[title, detail, place, age, agent].filter(Boolean).join(', ')} />
+      <Row testID={`chat-${x.id}`} kind={x.kind} title={title} detail={detail} detailTone={detailTone} eyebrow={place} age={age} pinned={!detail && x.pinned}
+        menu={a.menu} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} accessibilityLabel={[title, detail, place, age, agent].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });
@@ -199,17 +195,13 @@ function useChatRow({ ctx, away }: ReturnType<typeof useRowActions>): (x: Sessio
   };
 }
 
-/** Chats on the Chats tab. `listed` = the ones on screen, to tell two with one title apart. */
-function useLineRows({ ctx, away }: ReturnType<typeof useRowActions>): (listed: readonly Session[]) => (x: Session) => React.ReactElement {
+/** Chats on the Chats tab. */
+function useLineRows({ ctx, away }: ReturnType<typeof useRowActions>): (x: Session) => React.ReactElement {
   const projects = useApp((x) => x.projects);
   const mark = useMarks();
-  return (listed) => {
-    const place = (x: Session) => nameOf(projects.find((p) => p.id === x.projectId)) ?? GLOSSARY.chats;
-    const apart = tellApart(listed.map((x) => ({ id: x.id, title: x.title || GLOSSARY.newChat, place: place(x), age: ago(lastActive(x)) })));
-    return (x) => {
-      const m = mark(x);
-      return <ChatLine key={x.id} x={x} detail={m.detail} detailTone={m.detailTone} age={ago(lastActive(x))} away={away.has(x.id)} ctx={ctx} place={place(x)} apart={apart.get(x.id)} />;
-    };
+  return (x) => {
+    const m = mark(x);
+    return <ChatLine key={x.id} x={x} detail={m.detail} detailTone={m.detailTone} age={ago(lastActive(x))} away={away.has(x.id)} ctx={ctx} place={nameOf(projects.find((p) => p.id === x.projectId)) ?? GLOSSARY.chats} />;
   };
 }
 
@@ -307,7 +299,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   }, [projects, sessions]);
   const found = useMemo(() => searchLocal(query, { projects, sessions, attention }, {}, Date.now()), [query, projects, sessions, attention]);
   const results = found.chats.filter((x) => !x.archived && !hidden(x.id));
-  const chat = lineRows(query ? results : [...pinned, ...recent]);
+  const chat = lineRows;
 
   const project = (r: ProjectRow, i: number) => (
     <ProjectLine key={r.project.id} id={r.project.id} first={i === 0} name={r.project.name} pinned={!!r.project.pinned} branch={cards[r.project.id]?.branch ?? undefined} age={ago(r.lastAt)} />

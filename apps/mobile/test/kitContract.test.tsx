@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { StyleSheet } from 'react-native';
 import { cleanup, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { KIT, expectedImpl, kitFor } from '@idx/tokens';
+import { KIT, PHONE_GRID, expectedImpl, kitFor } from '@idx/tokens';
 import { Badge, Button, Chip, IconButton, Input, Row, SearchField, SwitchRow, Textarea } from '../src/kit';
 import { KIT_IMPL, NOT_ON_NATIVE } from '../src/kit';
 import { BUTTON_SIZES, BUTTON_VARIANTS } from '../src/kit/Button';
@@ -66,7 +66,7 @@ describe('native kit contract', () => {
       <Badge text="Medium risk" tone="attn" testID="badge" />
       <SwitchRow label="Alerts" value onChange={noop} testID="sw" />
     </>));
-    expect(flat('row').minHeight).toBe(KIT.Row.sizes.phone!.md);
+    expect(flat('row').minHeight).toBe(PHONE_GRID.row); // ticket 2028: one row height on the iPhone
     expect(screen.getByTestId('row').props.accessibilityRole).toBe('button');
     expect(flat('chip').minHeight).toBe(KIT.Chip.sizes.phone!.md);
     expect(flat('badge').minHeight).toBe(KIT.Badge.sizes.phone!.md);
