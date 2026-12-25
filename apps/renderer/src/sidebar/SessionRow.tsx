@@ -232,7 +232,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
+        variant="list" size="md" rail={rowMark === 'needs' || rowMark === 'failed' ? rowMark : undefined} selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
         editor={renaming ? (
           <InlineEdit value={sessionLabel(session)} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);

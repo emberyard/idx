@@ -1098,12 +1098,6 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* State rail (ticket 2027): the bar at the left edge of a row or a card. `railProps` (ui/attentionVisual.ts) says the colour from the tokens; it holds still,
    and the glyph and word say the same. */
 [data-rail] { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail); }
-/* A sidebar chat row draws its rail from its own mark: a chat that waits on you in amber, a failed one in red; every other row has none. */
-[data-chat-row] > button { position: relative; }
-[data-chat-row]:has([data-row-mark-kind='needs'], [data-row-mark-kind='failed']) > button::before {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--idx-attn); pointer-events: none;
-}
-[data-chat-row]:has([data-row-mark-kind='failed']) > button::before { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--idx-danger); }
 
 /* Figures line up (ages, limits, counts in rows and in Details). They are interface text: mono is for code, paths and ids (ticket 1899). */
 :is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) { font-variant-numeric: tabular-nums; }
