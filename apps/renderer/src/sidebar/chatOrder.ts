@@ -56,7 +56,8 @@ export function orderQuickRows(byActivity: readonly ChatRow[], sort: string, man
  */
 export function archiveNeighbour(st: IdxState, sessionId: string, now: number): WalkStop | null {
   const session = st.sessions[sessionId];
-  if (!session) return null;
+  // A popped-out chat's window shows that one chat: it closes with it, and nothing else opens.
+  if (!session || st.windowKind === 'view') return null;
   let order: WalkStop[];
   if (isQuickChat(st.projects[session.projectId])) {
     // A project's own window stays on its project.
