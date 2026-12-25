@@ -12,17 +12,19 @@ import { usePr } from '../ship';
 import { Button, Chevron, Icon, Lift, Press, T } from '../kit';
 import { focusBox } from './boxFocus';
 import { PrRow } from './ShipCard';
+import { ReviewActions, useReviewing } from './WalkBar';
 
 const V = PHONE_WORK.copy.verdict;
 const C = CALM_SCREEN.copy;
 
 /**
- * ticket 1904: did it work? The card at the start of the last answer, under his request. First what the Mac saw (which checks ran and how each ended, what
- * changed, the pull request), then what the agent says (what it did not do, the question it ended on). All read from the Mac's stored rows by rules, never a model. A row with
- * nothing to say is not drawn; no rows, no card.
+ * ticket 1904: did it work? One card at the end of the last reply (ticket 2024). First what the Mac saw (which checks ran and how each ended, what
+ * changed, the pull request), then what the agent says (what it did not do, the question it ended on), then Skip and Done while it is being judged. All
+ * read from the Mac's stored rows by rules, never a model. A row with nothing to say is not drawn; nothing to say or do, no card.
  */
-export const Verdict = memo(function Verdict({ id, conn, result, brief = false }: { id: string; conn: Connection; result: ChatResult | null; /** The whole answer stands right under the card: what it says itself is not repeated here. */ brief?: boolean }) {
+export const Verdict = memo(function Verdict({ id, conn, result, brief = false }: { id: string; conn: Connection; result: ChatResult | null; /** The whole answer stands right above the card: what it says itself is not repeated here. */ brief?: boolean }) {
   const { c } = useTheme();
+  const reviewing = useReviewing(id);
   const { pr, checks: prChecks } = usePr(id);
   const ship = pr ? phoneShip(pr, prChecks) : null;
   const checks = result?.detail?.checks ?? [];
@@ -60,7 +62,7 @@ export const Verdict = memo(function Verdict({ id, conn, result, brief = false }
       <Said head={V.asks} text={question} testID="verdict-asks" />
       <Button label={V.reply} accessibilityHint={question} onPress={() => focusBox(id)} testID="verdict-reply" style={st.reply} />
     </View>);
-  if (rows.length === 0 && said.length === 0) return null;
+  if (rows.length === 0 && said.length === 0 && !reviewing) return null;
   const part = (title: string, list: React.ReactNode[], testID: string) => (list.length === 0 ? null : (
     <View testID={testID}>
       <T style={[TYPE.metaStrong, st.cap, { color: c['ink-3'] }]} accessibilityRole="header">{title}</T>
@@ -71,6 +73,7 @@ export const Verdict = memo(function Verdict({ id, conn, result, brief = false }
     <Lift radius={RADIUS.groupCard} innerStyle={st.card} testID="verdict">
       {part(V.saw(PRODUCT_NAME), rows, 'verdict-saw')}
       {part(V.says, said, 'verdict-says')}
+      {reviewing ? <View>{rows.length + said.length > 0 ? <View style={[st.line, { backgroundColor: c.hairline }]} /> : null}<ReviewActions id={id} conn={conn} /></View> : null}
     </Lift>
   );
 });

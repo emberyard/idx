@@ -59,11 +59,13 @@ describe('markdown table', () => {
   it('sizes columns to their text and shrinks them to fit the screen, never below the minimum', () => {
     const head = [t('Viewport'), t('Width'), t('Crop')];
     const rows = [[t('iPhone SE'), t('375'), t('face box, biased up and to the left a little')]];
-    const wide = columnWidths(head, rows);
+    const wide = columnWidths(head, rows)!;
     expect(wide[2]).toBeGreaterThan(wide[1]!);
-    const fit = columnWidths(head, rows, 340);
+    const fit = columnWidths(head, rows, 340)!;
     expect(fit.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(340);
     for (const w of fit) expect(w).toBeGreaterThanOrEqual(72);
+    // Too many columns for the room: the rows stack instead of being cut.
+    expect(columnWidths(Array.from({ length: 8 }, () => t('Column')), [], 340)).toBeNull();
   });
   it('breaks a long unbroken token and leaves a short sentence whole', () => {
     const broken = breakUnbroken('x'.repeat(40));

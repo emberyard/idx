@@ -36,3 +36,5 @@ export * from './model-pick.ts';
 export * from './chat-names.ts';
 export * from './review.ts';
 export * from './mac-name.ts';
+export * from './request-words.ts';
+export * from './table-fit.ts';

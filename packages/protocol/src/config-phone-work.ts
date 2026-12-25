@@ -1,6 +1,8 @@
+import { APPROVAL_CARD } from './config-approval-card.js';
 import { WORK_COLUMN } from './config-work-column.js';
 
 const W = WORK_COLUMN.copy;
+const T = APPROVAL_CARD.copy.titles;
 
 /**
  * ticket 1904: the iPhone app as a queue he empties: what needs him, results to judge, what runs. Words the Mac already has come from `WORK_COLUMN`, never typed again.
@@ -41,6 +43,13 @@ export const PHONE_WORK = {
     newChat: 'New chat',
     speak: 'Speak a new chat',
     verdict: { title: 'This result', saw: (app: string): string => `${app} saw`, says: 'The agent says', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes', showAll: 'Show all of it' },
+    /** ticket 2024: Allow says what it lets happen, for a request that does one known thing. The key is the request's title; anything else stays "Allow". */
+    allowWords: {
+      [T.gitPush]: 'Allow push', [T.forcePush]: 'Allow force-push', [T.deploy]: 'Allow deploy', [T.publish]: 'Allow publish',
+      [T.install]: 'Allow install', [T.gitCommit]: 'Allow commit', [T.tests]: 'Allow tests', [T.build]: 'Allow build', [T.send]: 'Allow sending',
+      [T.discard]: 'Allow discard', [T.deleteFile]: 'Allow delete', [T.deleteFiles]: 'Allow delete', [T.deleteFolders]: 'Allow delete',
+      [T.deleteBuild]: 'Allow delete', [T.deleteOutside]: 'Allow delete', [T.deleteProject]: 'Allow delete', [T.gitClean]: 'Allow delete', [T.deleteBranch]: 'Allow delete',
+    } as Readonly<Record<string, string>>,
     steps: 'Steps so far', chat: 'This chat', allowAsk: (what: string): string => `Allow: ${what}`, answerAsk: (what: string): string => `Answer: ${what}`,
     answer: { /** The top of the Answer sheet. */ title: 'Answer', /** The question card's way out, which declines it. Not "Skip": on this phone that passes a chat over and sends nothing. */
       decline: 'Don’t answer', of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
