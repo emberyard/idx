@@ -170,13 +170,13 @@ describe('ticket 1602: the Usage tab', () => {
     expect(order).toEqual(['activity-number-out', 'activity-number-replies', 'activity-number-chats', 'activity-number-cost']);
     await waitFor(() => expect(screen.getByTestId('activity-cost-note')).toHaveTextContent('list-price estimate · not billed on a plan'));
   });
-  it('the table is by account first; columns are name, replies, tokens read, tokens written, from cache, estimate; each row has a thin bar; the totals row says what it leaves out', async () => {
+  it('the table is by account first; columns are name, replies, tokens read, tokens written, read from cache, estimate; each row has a thin bar; the totals row says what it leaves out', async () => {
     const queries: ActivityQuery[] = [];
     const three = [row('max', 'Claude Max', { costCliUsd: 4 }), row('light', 'Claude Light', { costCliUsd: 1 }), row('work', 'Claude Work', { costCliUsd: 1 })];
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': (p) => { queries.push(asQuery(p)); return led(result({ rows: three, rowCount: 3 })); } }), state });
     const table = await screen.findByTestId('activity-breakdown-table');
     await waitFor(() => expect(queries.some((q) => q.groupBy === 'account')).toBe(true));
-    expect([...table.querySelectorAll('[role=columnheader]')].map((e) => e.textContent?.trim())).toEqual(['Account', 'Replies', 'Tokens read', 'Tokens written', 'From cache', 'Estimate']);
+    expect([...table.querySelectorAll('[role=columnheader]')].map((e) => e.textContent?.trim())).toEqual(['Account', 'Replies', 'Tokens read', 'Tokens written', 'Read from cache', 'Estimate']);
     expect(table.querySelectorAll('[data-testid=activity-bar]').length).toBeGreaterThan(0);
     expect(screen.getByTestId('activity-total-leaves')).toHaveTextContent('all rows');
   });
@@ -243,20 +243,20 @@ describe('ticket 1602: the Usage tab', () => {
 
 describe('ticket 1602: the Limits tab', () => {
   const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=limits-row]')];
-  it('one table: accounts grouped by agent; the bar fills with what is left and the figure says "N% left"; resets in; other windows as small bars; state in words', async () => {
+  it('one table: account, the 5-hour window, the week; the bar fills with what is left and the figure says "N% left"; other windows as a line; state in words', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
     expect(screen.getByRole('table', { name: 'Account and plan' })).toBeInTheDocument();
     const max = rows().find((r) => r.dataset.account === 'max')!;
-    expect(within(max).getByTestId('limits-used')).toHaveTextContent('9% left');
-    expect((within(max).getByTestId('limits-meter').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('9%');
-    expect(within(max).getByTestId('limits-resets')).toHaveTextContent(/^2d 4h$/);
-    expect(within(max).getAllByTestId('limits-other-window').length).toBe(1);
+    const tight = within(max).getAllByTestId('limits-used').find((e) => e.textContent === '9% left')!;
+    expect(tight).toBeDefined();
+    expect((within(tight.closest('[role=cell]') as HTMLElement).getByTestId('limits-meter').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('9%');
+    expect(within(tight.closest('[role=cell]') as HTMLElement).getByTestId('limits-resets')).toHaveTextContent(/^Resets /);
     expect(within(max).getByTestId('limits-state')).toHaveTextContent('Running low');
-    expect(within(max).getByTestId('limits-dot').className).toMatch(/bg-attn/);
+    expect(max.dataset.rail).toBe('needs');
     expect(document.body.textContent).not.toMatch(/\d+ more windows?/);
     const work = rows().find((r) => r.dataset.account === 'work')!;
-    expect(within(work).getByTestId('limits-state')).toHaveTextContent('Limit reached');
+    expect(work).toHaveTextContent('Limit reached');
   });
   it('higher plans first inside an agent; "Checked N min ago" and Re-check all sit at the top', async () => {
     useAccountMeta.setState({ details: { light: { plan: 'Pro' } as never, max: { plan: 'Max 20x' } as never, work: { plan: 'Free' } as never } });
@@ -384,7 +384,8 @@ describe('ticket 1595: the Usage tab reads the per-reply record, with All time a
 
   it('under the table: the first and last day with a reply, where the record begins, agents that report no tokens; never a 0', async () => {
     const r = led(result(), { coveredFrom: '2026-11-10', coveredTo: '2026-12-02', notRecordedBefore: '2026-11-10', notReportedBy: ['grok', 'cursor'] });
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    await user.click(await screen.findByTestId('activity-how'));
     expect(await screen.findByTestId('activity-covered')).toHaveTextContent('Replies recorded: 10 Nov – 2 Dec 2026');
     expect(screen.getByTestId('activity-not-recorded')).toHaveTextContent('Not recorded before 10 Nov 2026');
     expect(screen.getByTestId('activity-not-reported-by')).toHaveTextContent('Not reported by Grok, Cursor');
@@ -393,7 +394,8 @@ describe('ticket 1595: the Usage tab reads the per-reply record, with All time a
 
   it('older data that only the older source holds is its own labelled line and is never added to the figures', async () => {
     const r = led(result(), { notRecordedBefore: '2026-11-10', older: { until: new Date(2026, 10, 10).getTime(), replies: 120, chats: 9, out: 52_000, estimateUsd: 13.5, agents: ['claude', 'grok'] } });
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    await user.click(await screen.findByTestId('activity-how'));
     const line = await screen.findByTestId('activity-older');
     expect(line).toHaveTextContent('Older estimate (may count a reply more than once): 120 replies');
     expect(line).toHaveTextContent('before 10 Nov 2026');
@@ -412,8 +414,9 @@ describe('ticket 1595: the Usage tab reads the per-reply record, with All time a
 
   it('a range with no reply shows the plain "nothing" line and still says where the record begins', async () => {
     const r = led(result({ rows: [], rowCount: 0, totals: totals({ turns: 0, chats: 0, out: null, inTotal: null, costCliUsd: null }), days: [] }), { notRecordedBefore: '2026-11-10' });
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
     expect(await screen.findByTestId('activity-none')).toBeInTheDocument();
+    await user.click(screen.getByTestId('activity-how'));
     expect(screen.getByTestId('activity-not-recorded')).toHaveTextContent('Not recorded before 10 Nov 2026');
   });
 });
@@ -442,20 +445,22 @@ describe('IDX-1629: All time counts every record the app knows, and the Whole Ma
 
   it('Whole Mac: the saved chats found are listed per agent, the figures say what they count, and agents without tokens are named', async () => {
     const agents = [{ cli: 'grok', chats: 1287, inApp: 0, withTokens: 0 }, { cli: 'claude', chats: 700, inApp: 100, withTokens: 700 }, { cli: 'gemini', chats: 578, inApp: 0, withTokens: 578 }, { cli: 'codex', chats: 33, inApp: 0, withTokens: 0 }];
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady({ total: 2598, agents }) }), state });
-    // ticket 2023: how the figures are counted is one tip, not four paragraphs.
-    const how = await screen.findByTestId('activity-how');
-    await waitFor(() => expect(how.getAttribute('aria-description')).toContain('2,598 saved chats found on this Mac: Grok 1,287, Claude 700, Gemini 578, Codex 33.'));
-    const said = how.getAttribute('aria-description');
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady({ total: 2598, agents }) }), state });
+    // ticket 2036: how the figures are counted is behind "How this is counted".
+    await user.click(await screen.findByTestId('activity-how'));
+    const how = await screen.findByTestId('activity-how-text');
+    await waitFor(() => expect(how.textContent).toContain('2,598 saved chats found on this Mac: Grok 1,287, Claude 700, Gemini 578, Codex 33.'));
+    const said = how.textContent;
     expect(said).toContain('The figures count each Claude reply once');
     expect(said).toContain('1,320 saved chats (Grok, Codex) do not record tokens, so tokens read Not reported for them.');
     expect(said).toContain('Cursor is not read');
   });
 
   it('an older host (no per-agent list) keeps the one-line count', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady() }), state });
-    const how = await screen.findByTestId('activity-how');
-    await waitFor(() => expect(how.getAttribute('aria-description')).toContain('2,760 saved chats counted.'));
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady() }), state });
+    await user.click(await screen.findByTestId('activity-how'));
+    const how = await screen.findByTestId('activity-how-text');
+    await waitFor(() => expect(how.textContent).toContain('2,760 saved chats counted.'));
   });
 });
 

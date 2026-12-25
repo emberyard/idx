@@ -2,13 +2,14 @@ import { USAGE_ACTIVITY } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import type { ActivityQuery, ActivityRow } from '@idx/protocol/observability';
 import type { UsageLedgerActivity, UsageLedgerHealth } from '@idx/protocol/schemas';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { formatTokens, formatUsd } from '../lib/format';
+import { cn } from '../lib/cn';
 import { useActions, useClient } from '../store/context';
-import { Button, Segmented, toast, Truncate } from '../ui';
+import { Button, Card as KitCard, Segmented, toast, Truncate } from '../ui';
 import { cliLabel, parseDay, rowName, type ActivityFilters } from '../usage/activityModel';
 import { dayBars } from './costModel';
-import { Card, DataTable, NotReported, type Column } from './parts';
+import { DataTable, type Column } from './parts';
 import { RefreshLine } from './RefreshLine';
 import { useLive } from './useLive';
 import { barShare, cacheShare, coverageOf, ledgerParams, noThreads, numbersOf, tableOf } from './usageModel';
@@ -22,16 +23,17 @@ const A = USAGE_ACTIVITY;
 const P = A.page;
 const C = P.copy.cost;
 const V = T.coverage;
+const L = T.limits;
 const tokenText = (v: number | null): string | null => (v === null ? null : formatTokens(v));
 
 /** One of the four figures: the number first, its label under it. Not reported is said in words, never 0. */
 function Figure({ id, label, value, note }: { id: string; label: string; value: string | null; note?: string }) {
   return (
-    <div data-testid={`activity-number-${id}`} className="flex min-w-0 flex-col gap-1 border-l border-border pl-5 first:border-l-0 first:pl-0">
+    <KitCard padded={false} data-testid={`activity-number-${id}`} className="flex min-h-16 min-w-0 flex-col justify-center px-4 py-2">
       {value === null ? <span data-testid="stat-not-reported" className="type-stat text-muted-foreground">{T.numbers.notReported}</span> : <span className="type-stat tabular-nums text-foreground">{value}</span>}
       <span className="type-meta text-muted-foreground">{label}</span>
       {note ? <span data-testid="activity-cost-note" className="type-caption text-subtle-foreground">{note}</span> : null}
-    </div>
+    </KitCard>
   );
 }
 
@@ -78,7 +80,7 @@ function Coverage({ data }: { data: UsageLedgerActivity }) {
  * for what it adds up by, and the replies-per-day chart under it. It always shows the last figures: a later answer replaces them, a failed one
  * leaves them with one line.
  */
-export function UsageTab({ filters, set, query, nonce, now, enabled, health }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null; health: UsageLedgerHealth | null }) {
+export function UsageTab({ filters, set, query, nonce, now, enabled, health, how, foot }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null; health: UsageLedgerHealth | null; /** How Whole Mac figures are counted, when that scope is on. */ how: string | null; /** The Time toggle, on the foot row. */ foot: ReactNode }) {
   const client = useClient();
   const actions = useActions();
   const group = filters.group;
@@ -87,6 +89,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
   const res = useLive<UsageLedgerActivity>(() => client.call('usage.messages.activity', ledgerParams(query, group, now, A.rowsMax)), [client, key, group, nonce]);
   const [all, setAll] = useState(false);
   const [turning, setTurning] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const data = res.data;
   const nums = data ? numbersOf(data) : null;
   const view = useMemo(() => (data ? tableOf(data, all) : null), [data, all]);
@@ -107,9 +110,12 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
     { id: 'replies', label: T.table.replies, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
     { id: 'read', label: T.table.read, width: '6.5rem', right: true, sort: (r) => r.inTotal, cell: (r) => <Cell text={tokenText(r.inTotal)} /> },
     { id: 'written', label: T.table.written, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={tokenText(r.out)} /> },
-    { id: 'cache', label: T.table.cacheShare, width: '6rem', right: true, sort: (r) => cacheShare(r), cell: (r) => { const c = cacheShare(r); return <Cell text={c === null ? null : `${c}%`} />; } },
+    { id: 'cache', label: T.table.cacheShare, width: '8rem', right: true, sort: (r) => r.cacheRead, cell: (r) => <Cell text={tokenText(r.cacheRead)} /> },
     { id: 'estimate', label: T.table.estimate, hint: T.table.estimateHint, width: '6.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={r.costCliUsd === null ? null : formatUsd(r.costCliUsd)} /> },
   ];
+  // ticket 2036: no column of dashes: the estimate stands only when some reply had a price; the line under the table says when none had.
+  const priced = !data || data.totals.costCliUsd !== null;
+  const shownCols = priced ? cols : cols.filter((c) => c.id !== 'estimate');
   const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
   const shown = useMemo(() => {
     const rows = view?.shown ?? [];
@@ -132,7 +138,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
         <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="secondary" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
       ) : null}
       {/* ticket 1899: nothing in the period = the one sentence below, not four zeros above it. */}
-      {empty ? null : <section aria-label={T.numbers.out} data-testid="activity-numbers" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-4">
+      {empty ? null : <section aria-label={T.numbers.out} data-testid="activity-numbers" className={cn('grid grid-cols-2 gap-3', priced ? '@2xl:grid-cols-4' : '@2xl:grid-cols-3')}>
         <Figure id="out" label={T.numbers.out} value={nums?.out == null ? null : formatTokens(nums.out)} />
         <Figure id="replies" label={T.numbers.replies} value={nums ? nums.replies.toLocaleString('en-US') : null} />
         <Figure id="chats" label={T.numbers.chats} value={nums ? nums.chats.toLocaleString('en-US') : null} />
@@ -141,25 +147,25 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
       </section>}
       <section aria-label={T.by.label} className="flex min-w-0 flex-col gap-3">
         <div data-testid="activity-group" className="flex flex-wrap items-center gap-3">
-          <Segmented label={T.by.label} value={group} onValueChange={(g) => { set({ group: g as ActivityFilters['group'] }); setAll(false); setSort(null); }} options={T.by.options.map((o) => ({ value: o.id, label: o.label }))} />
+          <Segmented look="flat" label={T.by.label} value={group} onValueChange={(g) => { set({ group: g as ActivityFilters['group'] }); setAll(false); setSort(null); }} options={T.by.options.map((o) => ({ value: o.id, label: o.label }))} />
         </div>
         {!data ? <p className="type-ui text-muted-foreground" aria-busy>{A.copy.loading}</p>
           : empty ? <p data-testid="activity-none" className="type-ui text-muted-foreground">{T.status.nothing}</p>
           : group === 'work' && noThreads(data) ? <p data-testid="activity-no-threads" className="type-ui text-muted-foreground">{T.by.workNote}</p>
           : (
             <>
-              <Card>
-                <DataTable label={T.by.label} testid="activity-breakdown-table" columns={cols} rows={shown} rowKey={(r) => r.key || '__none'} sort={sort} rowPx={44} rowProps={(r) => ({ 'data-row-key': r.key || '__none' })}
+              <KitCard padded={false} className="px-1">
+                <DataTable label={T.by.label} testid="activity-breakdown-table" columns={shownCols} rows={shown} rowKey={(r) => r.key || '__none'} sort={sort} rowPx={44} rowProps={(r) => ({ 'data-row-key': r.key || '__none' })}
                   onSort={(id) => setSort((s) => (s?.id === id ? { id, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { id, dir: id === 'name' ? 'asc' : 'desc' }))}
                   footer={<>
                     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span>{T.table.total}</span><span data-testid="activity-total-leaves" className="type-meta font-normal text-muted-foreground">{view!.totalsLine}</span></span>
                     <span className="text-right tabular-nums" data-testid="activity-total-turns">{t!.turns.toLocaleString('en-US')}</span>
                     <span className="text-right"><Cell text={tokenText(t!.inTotal)} /></span>
                     <span className="text-right" data-testid="activity-total-out"><Cell text={tokenText(t!.out)} /></span>
-                    <span className="text-right"><Cell text={(() => { const c = cacheShare(t!); return c === null ? null : `${c}%`; })()} /></span>
-                    <span className="text-right" data-testid="activity-total-cost"><Cell text={t!.costCliUsd === null ? null : formatUsd(t!.costCliUsd)} /></span>
+                    <span className="text-right"><Cell text={tokenText(t!.cacheRead)} /></span>
+                    {priced ? <span className="text-right" data-testid="activity-total-cost"><Cell text={t!.costCliUsd === null ? null : formatUsd(t!.costCliUsd)} /></span> : null}
                   </>} />
-              </Card>
+              </KitCard>
               {view!.rows.length > T.table.shown ? (
                 <div><Button size="sm" variant="ghost" data-testid="activity-show-more" onClick={() => setAll(!all)}>{all ? T.table.showFewer : T.table.showAll(view!.rows.length - T.table.shown)}</Button></div>
               ) : null}
@@ -167,10 +173,19 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
           )}
       </section>
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns /> : null}
-      {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length < 2 ? <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p> : null}
-      {data ? <Coverage data={data} /> : null}
-      <LedgerHealth health={health} now={now} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />
-      {data && !empty && t && t.costCliUsd === null && t.turns > 0 ? <p className="type-meta text-muted-foreground"><NotReported /> {C.noneReported}</p> : null}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <p data-testid="activity-cost-line" className="mr-auto type-meta text-muted-foreground">{data && !empty && !priced ? (data.ledger.planReplies > 0 ? L.costNotOnPlan : C.noneReported) : null}</p>
+        {foot}
+        <Button size="sm" variant="quiet" aria-expanded={howOpen} data-testid="activity-how" onClick={() => setHowOpen(!howOpen)}>{L.howCounted}</Button>
+      </div>
+      {howOpen ? (
+        <div data-testid="activity-how-text" className="flex min-w-0 flex-col gap-1 type-meta text-muted-foreground">
+          {how ? <p>{how}</p> : null}
+          {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length < 2 ? <p data-testid="activity-daily-sparse">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p> : null}
+          {data ? <Coverage data={data} /> : null}
+          <LedgerHealth health={health} now={now} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />
+        </div>
+      ) : null}
     </div>
   );
 }

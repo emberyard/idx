@@ -126,7 +126,7 @@ export function clockText(at: number, now = Date.now()): string {
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
 }
-export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false, agent }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean; agent?: AgentChoice }) {
+export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false, agent, wrap = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean; agent?: AgentChoice; /** Never cut: the line takes a second one (the accounts table). */ wrap?: boolean }) {
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
   if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status, agent).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
@@ -137,7 +137,7 @@ export function StatusLine({ status, pending = false, omit, compact = false, hid
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-muted-foreground' : STATE_TONE[status.state])} />
-      <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''}${usageUnknown ? '' : ` · ${when}`}`}>{label}{detail ? ` · ${detail}` : ''}{compact || usageUnknown ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
+      <span className={cn('min-w-0', wrap ? '[overflow-wrap:anywhere]' : 'truncate')} title={`${label}${status.detail ? ` · ${status.detail}` : ''}${usageUnknown ? '' : ` · ${when}`}`}>{label}{detail ? ` · ${detail}` : ''}{compact || usageUnknown ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
     </span>
   );
 }

@@ -6,7 +6,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, DropdownMenu, IconButton, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, DropdownMenu, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { useShell } from '../shell/AppShell';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
@@ -113,7 +113,7 @@ export function SettingsView() {
   return (
     <div ref={outer} data-settings-scroller onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className="scrollbar-gutter-stable edge-fade-y @container h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
       <div ref={page} data-page-column data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: width >= LAYOUT.settingsLargeFrom ? LAYOUT.settingsColumnWidthLarge : LAYOUT.settingsColumnWidth }}
-        className="mx-auto flex w-full min-w-0 flex-col gap-6 px-8 pt-7 pb-12">
+        className="mx-auto flex w-full min-w-0 flex-col gap-6 px-8 pt-6 pb-12">
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>
@@ -139,7 +139,7 @@ export function SettingsView() {
  * ticket 1577: Settings is a page of the main window's content area, not a takeover. It draws over the work sheet (the shell passes it in as the
  * overlay of its content column), so the main sidebar stays as it was: same width, scroll and folds, and a click on a chat or project in it leaves
  * Settings for that chat. The section list is a column inside this page, with the search box on top; under `LAYOUT.settingsTopNavBelow` it is the
- * Select at the top of the page. The header is a normal content header: the way back ("Back to <where you were>", Esc) and the title (the page names itself once, below).
+ * Select at the top of the page. The way back ("Back to <where you were>", Esc) heads that column; the page names itself once, below.
  * Nothing behind it takes focus (the shell makes the page and its header inert), and the chat stays mounted, so Back finds it as it was.
  */
 export function SettingsShell() {
@@ -163,22 +163,26 @@ export function SettingsShell() {
   useEffect(() => () => useSettingsLook.getState().clear(), []);
   // Focus starts on the page body, so opening Settings shows no focus ring and no tooltip on the way back; Tab goes to search.
   useEffect(() => { body.current?.focus({ preventScroll: true }); }, []);
+  const wayBack = (
+    <Tooltip label={back} keys="esc" side="bottom">
+      <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 flex-1 justify-start" onClick={() => actions.closeSettings()}>
+        <ChevronLeft aria-hidden /><Truncate text={back} /><Kbd keys="esc" />
+      </Button>
+    </Tooltip>
+  );
   return (
     <div ref={body} tabIndex={-1} role="region" aria-label={SETTINGS_NAV.copy.title} data-settings-page data-settings-pane="content"
       className="absolute inset-0 layer-sticky flex min-h-0 min-w-0 flex-col bg-background text-foreground outline-none">
-      <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row' : 'pl-3')} style={besideButtons ? { paddingLeft: 'var(--chrome-w)' } : undefined}>
-        <div data-flip-deep="left" className="flex min-w-0 items-center gap-1">
-        <Tooltip label={back} keys="esc" side="bottom">
-          <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 shrink" onClick={() => actions.closeSettings()}>
-            <ChevronLeft aria-hidden /><Truncate text={back} />
-          </Button>
-        </Tooltip>
-        <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
+      {/* ticket 2036: the way back heads the section list. A header of its own is drawn only where the window buttons sit over the page, or there is no list column. */}
+      {besideButtons || topNav ? (
+        <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row' : 'pl-3')} style={besideButtons ? { paddingLeft: 'var(--chrome-w)' } : undefined}>
+          <div data-flip-deep="left" className="flex min-w-0 items-center gap-1">{wayBack}</div>
         </div>
-      </div>
+      ) : null}
       <div className="flex min-h-0 flex-1">
         {topNav ? null : (
-          <div data-settings-nav-slot data-flip-deep="left" className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
+          <div data-settings-nav-slot data-flip-deep="left" className="flex w-settings-nav shrink-0 flex-col overflow-y-auto border-e border-border bg-sidebar">
+            {besideButtons ? null : <div data-settings-header className="app-drag flex shrink-0 items-center px-1 pt-2">{wayBack}</div>}
             <SettingsNav />
           </div>
         )}

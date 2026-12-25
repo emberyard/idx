@@ -12,6 +12,7 @@ import { defaultAccountName } from '../settings/Accounts';
 import { linkIn, useSignIn } from './signin';
 import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
+import { pickFromAdd } from '../test/addMenu';
 
 /** Ticket 274: Sign in / Check / Diagnose in Settings ▸ Accounts, every state, against a fake host (no real login). */
 const personal = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -268,7 +269,7 @@ describe('ticket 274: naming an added account', () => {
     expect(defaultAccountName('claude-subscription', [personal, second])).toBe('Claude account 3');
     expect(defaultAccountName('gemini-google', [])).toBe('Gemini account 2');
     const { user } = setup(() => SIGNED_OUT);
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
     const name = within(dialog).getByRole('textbox', { name: 'Account name' });
     expect(name).toHaveValue('Claude account 3');

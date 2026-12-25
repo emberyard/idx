@@ -4191,10 +4191,10 @@ export const LAYOUT = {
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
-   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183 r2: 760; 880 was tried and put controls too far from their labels). The wide 1400 column (IDX-814) is gone:
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-2036: 960, the new look's drawing). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 760,
+  settingsColumnWidth: 960,
   /** IDX-1259 (large display): from this window width (CSS px, the `huge` breakpoint) the Settings dialog grows to 1280 × 1000 and its page column to this. */
   settingsLargeFrom: 2000,
   /** IDX-1327: 1120 since the dialog grows to 1760 on a large window (920 left a third of it blank). */
@@ -14485,6 +14485,23 @@ export const ACCOUNTS = {
     /** IDX-754: appended when the reading is older than `usage.staleAfterMs`. `time` is a clock, e.g. "09:12". */
     usageStaleAsOf: (time: string) => `as of ${time}`,
     usageResets: 'Resets',
+    /** IDX-2036: Settings ▸ Agents and accounts, one table: account, then one line of what its plan has left. */
+    tableAccount: 'Account',
+    tableLimits: 'Limits',
+    allLimits: 'All limits in Usage',
+    healthTip: 'Open Usage for resets',
+    healthNames: { session: '5-hour', weekly: 'week' } as Readonly<Record<string, string>>,
+    healthAfterSignIn: 'Limits appear after you sign in',
+    updateNamed: (name: string): string => `Update ${name}`,
+    updateNames: { claude: 'Claude Code' } as Readonly<Record<string, string>>,
+    checkedAt: (clock: string): string => `Checked ${clock}`,
+    recheckAll: 'Re-check all',
+    add: 'Add',
+    addTip: 'Add an account or an agent, detect agents',
+    addAccount: 'Add account',
+    addAgent: 'Add agent',
+    detectAll: 'Detect all',
+    more: 'Check, sign out, diagnose, rename, remove',
     usageChipTitle: 'Plan usage',
     usageAsOf: (time: string) => `As last reported at ${time}`,
     usageAsOfNote: 'Claude reports usage while it works, so this is not live.',
@@ -15297,14 +15314,14 @@ export const USAGE_ACTIVITY = {
     /** Chats whose cost is listed under the headline when the range shows no chats yet. */
     copy: {
       title: 'Usage',
-      stepBack: 'Earlier period', stepForward: 'Later period', stepToday: 'Back to now',
+      stepBack: 'Earlier period', stepForward: 'Later period', stepBackWeek: 'Earlier 7 days', stepForwardWeek: 'Later 7 days', stepToday: 'Back to now',
       refresh: 'Refresh',
       more: 'More',
       /** IDX-1559: what the page covers, one line under the title. The count is the Past chats index's own total; no count = scope only (never 0). */
       scope: 'This page covers chats run in this app.',
       scopeSaved: (n: number) => (n === 1 ? '1 chat is saved on this Mac by the agents themselves.' : `${n.toLocaleString()} chats are saved on this Mac by the agents themselves.`),
       scopeOpen: 'See saved chats',
-      menu: { csv: 'Export activity as CSV', json: 'Export activity as JSON', ledger: 'Export usage ledger', timeCsv: 'Export time ledger as CSV', timeJson: 'Export time ledger as JSON', reads: 'What IDX reads' },
+      menu: { csv: 'Export as CSV', json: 'Export as JSON', ledger: 'Export usage ledger', timeCsv: 'Export time as CSV', timeJson: 'Export time as JSON', reads: 'Saved records…' },
       readsTitle: 'What IDX reads',
       readsClose: 'Close',
       readsSettings: 'Which agents IDX reads is set per agent in Settings > Agents.',
@@ -16940,6 +16957,8 @@ export const NEW_CHAT_CLI = {
   ids: ['last', 'claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly StartCliId[],
   default: 'last' as StartCliId,
   label: 'New chats start with',
+  /** IDX-2036: Settings ▸ Chats: the one row with the three things a new chat starts with. */
+  rowCopy: { label: 'A new chat starts with', help: 'A project can choose its own', agent: 'Agent', opens: 'Opens as', permissions: 'Permissions', linksTitle: 'Titles, links and files' },
   lastLabel: 'Last used',
   hint: 'The agent a new chat opens on. Last used follows the chat you started most recently.',
   projectHint: 'Overrides Settings for this project only.',

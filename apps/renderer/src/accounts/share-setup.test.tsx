@@ -6,6 +6,7 @@ import { SettingsView } from '../settings/SettingsView';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { pickFromAdd } from '../test/addMenu';
 
 const C = ACCOUNTS.share.copy;
 const work = makeProfile({ id: 'work', label: 'Work', kind: 'claude-subscription', folder: '/d/accounts/work/claude', sharingMode: 'share' });
@@ -98,7 +99,7 @@ describe('ticket 279 Shares with your setup', () => {
 
   it('adding a sign-in account asks with Share my setup ticked, and sends the choice', async () => {
     const { user, client } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const form = await screen.findByRole('form', { name: 'Add an account' });
     const box = within(form).getByRole('checkbox', { name: C.modes.share });
     expect(box).toBeChecked();

@@ -25,7 +25,7 @@ describe('settings, projects, usage copy', () => {
 
   it('ticket 1928: the new-chat agent row is on the Chats page, with its one plain line', () => {
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
-    expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agent: Last used' })).toBeInTheDocument();
   });
 
   it('ticket 1259: opening Settings focuses the page body, not the way back (no ring, no tooltip on open)', async () => {
@@ -50,7 +50,6 @@ describe('settings, projects, usage copy', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 2560 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
     const header = document.querySelector('[data-settings-header]') as HTMLElement;
-    expect(header).toHaveTextContent('Settings');
     expect(header.querySelector('[data-testid="settings-back"]')).not.toBeNull();
     // The header is a window title bar: it can drag the window, and the way back is clickable inside it.
     expect(header.className).toContain('app-drag');

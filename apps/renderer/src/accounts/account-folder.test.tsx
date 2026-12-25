@@ -7,6 +7,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useAccountMeta } from './meta';
+import { openAccountInfo } from '../test/addMenu';
 
 /** IDX-277: the folder tied to an account is shown with Reveal and Copy, Remove keeps files, Also delete files needs the name typed. */
 const personal = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -32,6 +33,7 @@ afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: fals
 describe('IDX-277 folder on the account row', () => {
   it('shows the path, who made it, created, last used and checked, with Reveal in Finder and Copy path', async () => {
     const { user, client } = setup();
+    await openAccountInfo(user, 'Work');
     const box = await screen.findByTestId('account-folder');
     expect(within(box).getByTestId('account-folder-path')).toHaveTextContent('/d/accounts/work/claude');
     const facts = within(box).getByTestId('account-folder-facts');
@@ -45,17 +47,19 @@ describe('IDX-277 folder on the account row', () => {
 
   it('IDX-308: after a Check the folder line says "last checked", not "not checked yet"', async () => {
     let checked = false;
-    setup({
+    const { user } = setup({
       'account.status': ((p: { id: string }) => { checked = true; return { id: p.id, state: 'signed-in', checkedAt: Date.now() }; }) as never,
       'profile.list': (() => [personal, checked ? { ...work, lastCheckedAt: Date.now() } : work]) as never,
     });
+    await openAccountInfo(user, 'Work');
     const facts = within(await screen.findByTestId('account-folder')).getByTestId('account-folder-facts');
     await waitFor(() => expect(facts).toHaveTextContent(/last checked/));
     expect(facts).not.toHaveTextContent(C.neverChecked);
   });
 
   it('the built-in account shows no folder block', async () => {
-    setup();
+    const { user } = setup();
+    await openAccountInfo(user, 'Work');
     await screen.findByTestId('account-folder');
     expect(screen.getAllByTestId('account-folder')).toHaveLength(1);
   });
@@ -104,7 +108,8 @@ describe('IDX-277 Folders IDX no longer uses', () => {
   });
 
   it('shows nothing when no folder was left behind', async () => {
-    setup();
+    const { user } = setup();
+    await openAccountInfo(user, 'Work');
     await screen.findByTestId('account-folder');
     expect(screen.queryByTestId('retired-folders')).toBeNull();
   });

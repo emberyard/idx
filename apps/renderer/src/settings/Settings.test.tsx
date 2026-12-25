@@ -74,14 +74,14 @@ describe('Settings', () => {
   it('IDX-293: New chats open as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
     usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'New chats open as: Same as last time' }));
+    await user.click(screen.getByRole('button', { name: 'Opens as: Same as last time' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     expect(items.map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
     expect(screen.getByRole('menuitemcheckbox', { name: 'Same as last time' })).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Terminal' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
-    expect(document.querySelector('[data-setting-key="chatSurface"] [data-changed-dot]')).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Reset to default: New chats open as' }));
+    await user.click(screen.getByRole('button', { name: 'Opens as: Terminal' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Reset to default' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'last', chatSurfaceChosen: false });
   });
   it('IDX-1247: the editor setting starts at System default with the installed editors after it; only a pick sets an editor', async () => {

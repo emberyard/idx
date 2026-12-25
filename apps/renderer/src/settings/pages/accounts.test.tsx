@@ -13,6 +13,7 @@ import { preferredModel, rememberModel } from '../../composer/modelPrefs';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { SettingsView } from '../SettingsView';
 import { useLabsStore } from '../../store/labs';
+import { pickFromAdd } from '../../test/addMenu';
 
 /** ticket 1165 (lane L2): Accounts & CLIs as one card per CLI. Everything runs against a fake host: no real sign-in, no real CLI, no network. */
 const claude = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -72,12 +73,14 @@ describe('added agents on the accounts page', () => {
     });
     const codex = await screen.findByRole('region', { name: 'Codex' });
     expect(within(codex).queryByRole('button', { name: 'Add account' })).toBeNull();
+    await user.click(within(codex).getByRole('button', { name: 'Codex agent: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'More' }));
     await user.click(within(codex).getByRole('button', { name: 'Another account' }));
     const dialog = await screen.findByRole('dialog', { name: 'Another account' });
     await user.type(within(dialog).getByLabelText('Account name'), 'Work');
     await user.click(within(dialog).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(calls(client, 'account.create')).toEqual([{ method: 'account.create', params: { kind: 'codex-home', label: 'Work' } }]));
-    await user.click(screen.getByRole('button', { name: 'Add agent' }));
+    await pickFromAdd(user, 'Add agent');
     expect(await screen.findByRole('dialog', { name: 'Add agent' })).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'More settings' }));
     expect(await screen.findByText(ACP_ISOLATION.dsh)).toBeInTheDocument();
@@ -192,9 +195,8 @@ describe('IDX-1165 Detect all', () => {
       'kimi.check': found('kimi'), 'opencode.check': found('opencode'), 'dsh.check': found('dsh'),
     });
     await settle();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Detect all' })).not.toBeDisabled());
     const before = Object.fromEntries(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'].map((c) => [c, calls(client, `${c}.check`).length]));
-    await user.click(screen.getByRole('button', { name: 'Detect all' }));
+    await pickFromAdd(user, 'Detect all');
     for (const c of ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']) {
       await waitFor(() => expect(calls(client, `${c}.check`).filter((x) => (x.params as { ignoreSetting?: boolean }).ignoreSetting === true)).toHaveLength(1), { timeout: 3000 });
       expect(before[c]).toBeDefined();

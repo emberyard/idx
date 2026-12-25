@@ -1,17 +1,18 @@
 import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, OUTSIDE_CHATS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
-import { CalendarClock, Clock, DollarSign, Gauge, Info } from 'lucide-react';
+import { CalendarClock, ChevronRight, Clock, DollarSign, Gauge } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Dialog, DropdownMenu, EmptyState, Fold, IconButton, Kbd, PageHeader, Segmented, toast, Tooltip, type MenuEntry } from '../ui';
+import { Button, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, PageHeader, Segmented, toast, type MenuEntry } from '../ui';
+import { cn } from '../lib/cn';
 import { usePageColumn } from '../shell/pageFrame';
 import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { LedgerHealth } from './LedgerHealth';
-import { LimitsTab } from './LimitsTab';
+import { LimitsHead, LimitsTab, ResetsLeft } from './LimitsTab';
 import { RangeControl } from './RangeControl';
 import { TimeRegion } from './TimeRegion';
 import { UsageTab } from './UsageTab';
@@ -118,13 +119,11 @@ export function ActivityPage() {
   const refreshNow = (): void => { void run().then(reload); reload(); };
   // ticket 1183 r2: the page header is the title, the range and one menu; the period stepper and Refresh live in the menu.
   const entries: MenuEntry[] = [
-    { kind: 'item', id: 'earlier', label: H.stepBack, disabled: !steppable, onSelect: stepBack },
-    { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
-    { kind: 'item', id: 'refresh', label: H.refresh, disabled: busy !== null, onSelect: refreshNow },
+    { kind: 'item', id: 'earlier', label: effectiveRange(filters) === 'week' ? H.stepBackWeek : H.stepBack, disabled: !steppable, onSelect: stepBack },
+    { kind: 'item', id: 'later', label: effectiveRange(filters) === 'week' ? H.stepForwardWeek : H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
     { kind: 'separator', id: 's0' },
     { kind: 'item', id: 'csv', label: H.menu.csv, onSelect: () => exportActivity('csv') },
     { kind: 'item', id: 'json', label: H.menu.json, onSelect: () => exportActivity('json') },
-    { kind: 'separator', id: 's1' },
     { kind: 'item', id: 'ledger', label: H.menu.ledger, onSelect: () => void client.call('usage.export', {}).then((r) => saved(r.path), failed) },
     { kind: 'item', id: 'time-csv', label: H.menu.timeCsv, onSelect: () => void client.call('time.export', { format: 'csv' }).then((r) => saved(r.path), failed) },
     { kind: 'item', id: 'time-json', label: H.menu.timeJson, onSelect: () => void client.call('time.export', { format: 'json' }).then((r) => saved(r.path), failed) },
@@ -137,34 +136,38 @@ export function ActivityPage() {
       <div data-page-column style={{ maxWidth: max }} className="mx-auto w-full min-w-0 px-page-gutter pt-8">
        <PageHeader testId="activity-header" title={H.title} actions={<>
         {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
-        <Button look="text" variant="quiet" size="sm" data-testid="activity-open-scheduled" className="gap-1 text-muted-foreground" onClick={() => actions.openScheduled()}>
+        <LimitsHead busy={busy !== null} onRecheck={refreshNow} />
+        <Button variant="secondary" size="sm" data-testid="activity-open-scheduled" onClick={() => actions.openScheduled()}>
           <CalendarClock aria-hidden />{SCHEDULES.copy.title}
         </Button>
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><MoreIcon /></IconButton>} />
        </>} />
       </div>
-      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className="mx-auto flex w-full min-w-0 flex-col gap-10 px-page-gutter pt-6 pb-12">
+      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className="mx-auto flex w-full min-w-0 flex-col gap-3 px-page-gutter pt-4 pb-12">
         <section aria-label={S.limits} data-testid="activity-section-limits" className="min-w-0">
-          <LimitsTab nonce={nonce} title={S.limits} />
+          <LimitsTab nonce={nonce} />
         </section>
-        <section aria-label={S.use} data-testid="activity-section-use" className="flex min-w-0 flex-col gap-6">
+        <section aria-label={S.use} data-testid="activity-section-use" className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="card-title text-foreground">{S.use}</h2>
-            <span className="mr-auto">{mac ? <MacHow status={macStatus} /> : null}</span>
             <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
             <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
           </div>
-          {/* ticket 2023: only what is happening now (switched off, still reading, could not read) stands above the numbers; how they are counted is the tip beside the heading. */}
+          {/* ticket 2023: only what is happening now (switched off, still reading, could not read) stands above the numbers; how they are counted is behind "How this is counted". */}
           {mac ? <MacScope status={macStatus} /> : null}
           {nothing && !(mac && (macStatus?.total ?? 0) > 0) ? <ActivityTeach /> : null}
-          <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null} />
+          <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null}
+            how={mac ? macHow(macStatus) : null}
+            foot={(
+              <Button size="sm" variant="quiet" aria-expanded={timeOpen} onClick={() => setTimeOpen(!timeOpen)}>
+                <ChevronRight aria-hidden className={cn('transition-quick', timeOpen && 'rotate-90')} />{S.time}
+              </Button>
+            )} />
         </section>
-        <section ref={timeRef} aria-label={S.time} data-testid="activity-section-time" className="min-w-0 scroll-mt-4">
-          <Fold label={S.time} memory={{ value: timeOpen, set: setTimeOpen }}>
-            {/* Drawn only while open: it asks the host again on every heartbeat. */}
-            {timeOpen ? <div className="pt-3"><TimeRegion from={time.from} to={time.to} nonce={nonce} /></div> : null}
-          </Fold>
+        <section ref={timeRef} aria-label={S.time} data-testid="activity-section-time" className="min-w-0 scroll-mt-4 empty:hidden">
+          {/* Drawn only while open: it asks the host again on every heartbeat. */}
+          {timeOpen ? <TimeRegion from={time.from} to={time.to} nonce={nonce} /> : null}
         </section>
+        <ResetsLeft nonce={nonce} />
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
@@ -191,22 +194,17 @@ function MacScope({ status }: { status: MacActivityStatus | null }) {
   );
 }
 
-/** ticket 1629, 2023: one tip for how the Whole Mac figures are counted (words from MAC_ACTIVITY.copy). A figure an agent's store does not hold is said, never shown as 0. */
-function MacHow({ status }: { status: MacActivityStatus | null }) {
+/** ticket 1629, 2023: how the Whole Mac figures are counted (words from MAC_ACTIVITY.copy). A figure an agent's store does not hold is said, never shown as 0. */
+function macHow(status: MacActivityStatus | null): string {
   const ready = status?.state === 'ready' && status.total !== null;
   const agents = ready ? (status.agents ?? []).filter((a) => a.chats > 0) : [];
   const noTokens = agents.filter((a) => a.withTokens === 0 && a.chats > a.inApp);
-  const text = [
+  return [
     M.scopeMac,
     ...(ready ? agents.length === 0 ? [M.ready(status.total!)] : [M.found(agents.reduce((n, a) => n + a.chats, 0), agents.map((a) => `${cliLabel(a.cli)} ${a.chats.toLocaleString('en-US')}`)), M.countedIn] : []),
     ...(noTokens.length > 0 ? [M.noTokens(noTokens.reduce((n, a) => n + a.chats - a.inApp, 0), noTokens.map((a) => cliLabel(a.cli)).join(', '))] : []),
     M.noCost, M.cursor,
   ].join(' ');
-  return (
-    <Tooltip label={text}>
-      <IconButton label={M.how} aria-description={text} size="sm" variant="quiet" data-testid="activity-how"><Info /></IconButton>
-    </Tooltip>
-  );
 }
 
 const TEACH_ICONS = [DollarSign, Gauge, Clock, CalendarClock] as const;

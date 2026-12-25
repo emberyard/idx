@@ -40,7 +40,7 @@ describe('Settings in the content area', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'appearance' } });
     const header = document.querySelector('[data-settings-header]') as HTMLElement;
-    expect(header).toHaveTextContent(SETTINGS_NAV.copy.title);
+    expect(header.querySelector('[data-testid="settings-back"]')).not.toBeNull();
     // ticket 1899: the section is named by the list beside it, not a second time in the header.
     expect(screen.queryByTestId('settings-header-section')).toBeNull();
   });

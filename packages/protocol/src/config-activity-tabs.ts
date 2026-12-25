@@ -34,7 +34,7 @@ export const ACTIVITY_TABS = {
 
   /** The four numbers of the Usage tab, in this order. Output tokens first, cost last. */
   numbers: {
-    out: 'Output tokens',
+    out: 'Tokens the agents wrote',
     replies: 'Replies',
     chats: 'Chats',
     cost: 'Cost',
@@ -67,7 +67,7 @@ export const ACTIVITY_TABS = {
     replies: 'Replies',
     read: 'Tokens read',
     written: 'Tokens written',
-    cacheShare: 'From cache',
+    cacheShare: 'Read from cache',
     estimate: 'Estimate',
     estimateHint: 'List-price estimate from what the agent reported, at standard speed. Not what a plan bills.',
     total: 'Total',
@@ -139,6 +139,13 @@ export const ACTIVITY_TABS = {
     /** Higher plans first inside an agent: the first pattern that matches the plan name sets the rank. */
     planRank: [/20x|ultra|enterprise/i, /\bmax\b|\bpro\+|\bplus\b/i, /\bpro\b|team|business/i, /free|basic|go\b/i] as readonly RegExp[],
     metered: (spent: string) => `${spent} this month`,
+    /** IDX-2036: the plan table's two window columns, and when each one refills. */
+    fiveHour: '5-hour window',
+    week: 'This week',
+    resetsIn: (hours: number, minutes: number) => `Resets in ${hours > 0 ? `${hours} h ` : ''}${minutes} min`,
+    resetsAt: (when: string) => `Resets ${when}`,
+    howCounted: 'How this is counted',
+    costNotOnPlan: 'Cost: not reported on a plan.',
   },
 
   /** ticket 2019: what was still left at each reset, from the stored readings, read-only. Said as "left", like every limit. */

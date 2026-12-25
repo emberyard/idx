@@ -7,6 +7,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { nameFromPath, shortPath } from './ClaudeSignInsOnMac';
+import { pickFromAdd } from '../test/addMenu';
 
 /** IDX-1340: Add account › Claude subscription › "Use a sign-in already on this Mac". */
 const S = CLAUDE_SIGNINS.copy;
@@ -32,7 +33,7 @@ function setup(found = FOUND) {
   return { ...view, client };
 }
 const openOnMac = async (user: ReturnType<typeof setup>['user']) => {
-  await user.click(await screen.findByRole('button', { name: 'Add account' }));
+  await pickFromAdd(user, 'Add account');
   const form = await screen.findByRole('form', { name: 'Add an account' });
   return form;
 };
