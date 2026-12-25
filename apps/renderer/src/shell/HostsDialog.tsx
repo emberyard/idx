@@ -127,7 +127,7 @@ function AddressForm({ busy, onBusy, onError, onDone }: { busy: boolean; onBusy:
       setToken('');
       onDone();
     } catch (err) {
-      onError(err instanceof Error ? err.message : copy.healthDown);
+      onError(plainError(err, copy.healthDown));
     } finally {
       onBusy(false);
     }
@@ -162,7 +162,7 @@ function SshForm({ busy, onBusy, onError, onDone }: { busy: boolean; onBusy: (v:
       });
       onDone();
     } catch (err) {
-      onError(err instanceof Error ? err.message : copy.sshFail);
+      onError(plainError(err, copy.sshFail));
     } finally {
       onBusy(false);
     }

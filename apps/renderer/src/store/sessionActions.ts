@@ -1,4 +1,4 @@
-import { INTERRUPT, RESTART_RESUME } from '#config';
+import { MCP, INTERRUPT, RESTART_RESUME } from '#config';
 import { useMemo } from 'react';
 import { retryCheck } from '../chat/RetryAsk';
 import type { AttachmentRef, HostClient, Session } from '../host/rpc';
@@ -117,9 +117,11 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
     async stopTurn(sessionId) {
       // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn. Always through the host:
       // a message queued a moment ago may not have reached this window yet, and it must not run after a Stop either.
-      await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
-        toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+      // ticket 2017: asking to stop twice changes nothing, so the message itself carries Try again.
+      const stop = (): Promise<void> => client.call('session.takeQueued', { sessionId, then: 'stop' }).then(() => undefined, (e: unknown) => {
+        toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error', action: { label: MCP.copy.tryAgain, onClick: () => void stop() } });
       });
+      await stop();
     },
     async sendQueuedNow(sessionId) {
       const r = await client.call('session.takeQueued', { sessionId, then: 'redirect' }).catch((e: unknown) => {

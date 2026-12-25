@@ -1,3 +1,4 @@
+import { plainText } from '../lib/plainError';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { DB_RECOVERY, type BackupInfo, type RecoveryAction, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import { copyText } from '../lib/clipboard';
@@ -104,7 +105,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
     setMessage(null);
     const r = await preload().recovery.run(action, name).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
     setBusy(false);
-    if (!r.ok) setMessage(C.screen.failed(r.message));
+    if (!r.ok) setMessage(C.screen.failed(plainText(r.message)));
   };
   const label = (a: RecoveryAction): string => (a === 'openAnyway' ? (report.kind === 'backup-failed' ? C.openAnywayBackup : report.kind === 'restore-failed' ? C.openAnywayRestore : report.kind === 'synced-folder' ? C.synced.openAnyway : C.exits.openAnyway.label) : C.exits[a].label);
   const onExit = (a: RecoveryAction): void => {

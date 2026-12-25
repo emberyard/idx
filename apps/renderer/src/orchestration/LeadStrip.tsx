@@ -1,3 +1,4 @@
+import { plainText } from '../lib/plainError';
 import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION, type ChildState } from '@idx/protocol/config-orchestration';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
@@ -28,7 +29,7 @@ export function useWorkers(sessionId: string) {
   const bringIn = (childId: string, asUncommitted = false): void => {
     void client.call('orchestration.bringIn', { childId, ...(asUncommitted ? { asUncommitted: true } : {}) }).then((r) => {
       const offer = !r.ok && r.offerUncommitted && !asUncommitted;
-      toast({ title: r.message || LEAD.bringIn, ...(offer ? { action: { label: WORKTREE_TASK.bring.applyUnsaved, onClick: () => bringIn(childId, true) } } : {}) });
+      toast({ title: plainText(r.message) || LEAD.bringIn, ...(offer ? { action: { label: WORKTREE_TASK.bring.applyUnsaved, onClick: () => bringIn(childId, true) } } : {}) });
       refresh();
     }, (e: unknown) => fail(LEAD.bringIn, e));
   };

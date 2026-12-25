@@ -14,6 +14,7 @@ export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
   /\bat (?:file:|node:|async |Object\.|\/|[\w$.]+ \()/, // a stack line
   /\bE(?:NOENT|ACCES|PERM|CONNREFUSED|CONNRESET|ADDRINUSE|TIMEDOUT|NOTFOUND|PIPE|EXIST|ISDIR|NOTDIR|NOSPC)\b/,
   /(?:^|\s)-32\d{3}\b/, // a JSON-RPC code
+  /^Command failed: |^error: unknown (?:option|command|argument)\b/, // ticket 2017: a command line, not a sentence
   /SQLITE_[A-Z]+/,
   /\[object \w+\]/,
   /\bundefined\b/,
@@ -92,7 +93,16 @@ export function plainStop(text: string | null | undefined): string {
 }
 
 /** ticket 1350: a line from the host or a CLI shown as is, unless it reads raw: then the plain next step. Empty stays empty. */
-export const plainText = (t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string => (!t ? '' : plainFailure(t) ?? (looksRaw(t) ? codeWords(t) ?? fallback : forPeople(t)));
+export function plainText(t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string {
+  if (!t) return '';
+  const known = plainFailure(t);
+  if (known) return known;
+  if (!looksRaw(t)) return forPeople(t);
+  // ticket 2017: a sentence with a program's output under it keeps the sentence ("The commit hook failed."): only the output goes.
+  const first = (t.split('\n')[0] ?? '').trim();
+  if (first !== t.trim() && /[.?!]$/.test(first) && !looksRaw(first)) return forPeople(first);
+  return codeWords(t) ?? fallback;
+}
 
 /** ticket 2017: true when a line must be reworded before a person reads it (a failure of a known kind, or program talk). */
 export const needsPlainWords = (text: string): boolean => plainFailure(text) !== null || looksRaw(text);
