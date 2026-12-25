@@ -65,7 +65,7 @@ export const RISK_STRIPE = { low: 'muted-foreground', medium: 'attn', high: 'dan
 
 /**
  * Ticket 2026: ONE mark per chat state, on every surface of the Mac and the iPhone: the sidebar or list row, the header pill, the edge of a
- * card. `rail` paints the bar at the left edge (`null` = none on a Mac row; the iPhone draws `quietRail` so the column still reads), `ink`
+ * card. `rail` paints the bar at the left edge (`null` = none on a Mac row; the iPhone draws `QUIET_RAIL` so the column still reads), `ink`
  * the word, `pill` the header pill. The words are `WORDS.state` in @idx/protocol. Shapes keep their meaning: triangle = needs you, loader =
  * working, dot = new reply, x = failed,
  * shield-alert = runs without asking.
