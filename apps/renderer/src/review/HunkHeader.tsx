@@ -41,15 +41,15 @@ export function Counts({ add, del }: { add: number; del: number }) {
  * ticket 1247: the folder is relative to the project (a file outside it reads from `~`), and a long folder is cut at its start, so the part next to
  * the name stays readable; the whole path is the hover title.
  */
-export function FileName({ fm }: { fm: FileModel }) {
+export function FileName({ fm, wrap = false }: { fm: FileModel; /** ticket 2018: a narrow header gives the name two lines and leaves the folder to the hover text. */ wrap?: boolean }) {
   const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
   const dir = tildePath(fm.path.slice(0, fm.path.lastIndexOf('/') + 1).replace(/\/$/, ''));
-  if (fm.file.oldPath) return <Truncate data-path="" text={C.renamedFrom(fm.file.oldPath, fm.path)} className="type-code-inline" />;
+  if (fm.file.oldPath && !wrap) return <Truncate data-path="" text={C.renamedFrom(fm.file.oldPath, fm.path)} className="type-code-inline" />;
   return (
     <Tooltip bare label={tildePath(fm.path)}>
     <span data-path className="flex min-w-0 items-baseline gap-2" aria-description={tildePath(fm.path)}>
-      <span className="min-w-0 truncate type-code-inline text-foreground">{name}</span>
-      {dir ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
+      <span className={cn('min-w-0 type-code-inline text-foreground', wrap ? 'line-clamp-2 break-all leading-4' : 'truncate')}>{fm.file.oldPath ? C.renamedFrom(fm.file.oldPath, fm.path) : name}</span>
+      {dir && !wrap ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
     </span>
     </Tooltip>
   );
@@ -60,6 +60,8 @@ const slotFor = (compact: boolean): string => (compact ? '' : 'min-w-24 justify-
 // ticket 1339: the kit reveal (styles.css): shown on hover or focus in the header, and on the keyboard cursor's hunk (`data-shown`).
 const reveal = 'transition-quick';
 const shownAt = (cursor: boolean | undefined) => ({ 'data-reveal': '', 'data-shown': cursor ? '' : undefined });
+/** ticket 2018: in a narrow file header a button that shows on hover, focus or the keyboard cursor takes no room until then, so the name has it. */
+const tucked = (compact: boolean, cursor: boolean): string => (compact && !cursor ? 'sr-only group-hover/head:not-sr-only group-focus-within/head:not-sr-only' : '');
 
 export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: FileModel; collapsed: boolean; cursor: boolean; pinned?: boolean }) {
   const b = useBody();
@@ -90,7 +92,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
         className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-sm text-left focus-ring-inset">
         {collapsed ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
         <StatusLetter status={fm.status} />
-        <FileName fm={fm} />
+        <FileName fm={fm} wrap={compact} />
         {notMine ? <span data-testid="not-from-chat" className="type-caption shrink-0 text-subtle-foreground">{C.notFromChat}</span> : null}
         {fm.generated ? <span className="type-caption shrink-0 text-subtle-foreground">Generated</span> : null}
         {fm.file.found ? <span data-testid="found-on-disk" aria-description={REVIEW.copy.foundOnDisk.why} className="type-caption shrink-0 text-subtle-foreground">{REVIEW.copy.foundOnDisk.word}</span> : null}
@@ -110,14 +112,14 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
           {fm.file.found || b.noRevert || canDelete ? null : rev ? (
             rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><UndoIcon />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(C.revertFile)}</Button>
+            <Button size="sm" variant="quiet" className={cn(slot, reveal, tucked(compact, cursor))} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(C.revertFile)}</Button>
           )}
-          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal, !accepted && tucked(compact, cursor))} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
             <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
           </Button>
         </>
       ) : null}
-      <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
+      <Button size="sm" variant="quiet" className={cn(reveal, tucked(compact, cursor))} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
         <MessageSquare />{lbl(PANES_ASK.label)}
       </Button>
       <IconButton ref={moreRef} label={C.fileMore(fm.path)} size="xs" variant="quiet" data-testid="file-more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((o) => !o)}><Ellipsis /></IconButton>
