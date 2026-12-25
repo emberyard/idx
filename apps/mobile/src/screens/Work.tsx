@@ -640,8 +640,8 @@ const st = StyleSheet.create({
   actsStack: { gap: SPACE.sm, paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },
   /** Side by side the two share the width evenly. */
   action: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  /** A heading's link stands a little into the gap under it, as tall as a finger needs without pushing the list down. */
-  headLink: { marginBottom: -SPACE.sm },
+  /** A heading's link reaches into the gap beside it: as tall as a finger needs without pushing the list down, and clear of the rows. */
+  headLink: { marginTop: -SPACE.sm },
   headLinkTop: { marginTop: SPACE.xs, marginBottom: -SPACE.sm },
   confirmActs: { flexDirection: 'row', gap: SPACE.md },
   confirmAction: { flex: 1, minHeight: PHONE_GRID.buttonTall },
