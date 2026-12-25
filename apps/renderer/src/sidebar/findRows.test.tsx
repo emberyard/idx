@@ -44,11 +44,11 @@ describe('ticket 1496 H1: time and where it stands on a chat row', () => {
   it('the hover text says when it was last active and never a message excerpt', () => {
     row({ preview: 'Add a remember-me box to the sign in form' });
     const title = screen.getByText('Fix the login page');
-    expect(title).toHaveAttribute('aria-description', expect.stringMatching(/^Last activity (Today|Yesterday) \d\d:\d\d$/));
+    expect(title).toHaveAttribute('aria-description', expect.stringMatching(/^Fix the login page · Last activity (Today|Yesterday) \d\d:\d\d$/));
   });
 
   it('a working chat hover is still only the last activity', () => {
     row({ status: 'working' });
-    expect(screen.getByText('Fix the login page')).toHaveAttribute('aria-description', expect.stringMatching(/^Last activity /));
+    expect(screen.getByText('Fix the login page')).toHaveAttribute('aria-description', expect.stringMatching(/^Fix the login page · Last activity /));
   });
 });
