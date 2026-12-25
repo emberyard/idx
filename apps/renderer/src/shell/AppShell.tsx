@@ -182,6 +182,8 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
         {/* ticket 2029: one header across the whole sheet; the columns stand under it, so its buttons never move. */}
         <div ref={headerBox} className={cn('shrink-0', overlay != null && 'invisible')} inert={overlay ? true : undefined}>{topBar}</div>
         <div className="flex min-h-0 min-w-0 flex-1">
+        {/* The chat and its panel share one box, so a panel sliding out stops at Details, which is the far right column (ticket 2029). */}
+        <div className="relative flex min-h-0 min-w-0 flex-1">
         <div ref={shellColumn} data-testid="shell-column" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlaySidebarMounted ? (
@@ -193,9 +195,10 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
             {asideFullHeight ? null : aside}
           </div>
         </div>
-        {detailsOn ? <DetailsFitContext.Provider value={{ width: detailsW, max: detailsMax }}>{details}</DetailsFitContext.Provider> : null}
         {/* A docked panel runs the sheet's height under the header. */}
         {asideFullHeight ? aside : null}
+        </div>
+        {detailsOn ? <DetailsFitContext.Provider value={{ width: detailsW, max: detailsMax }}>{details}</DetailsFitContext.Provider> : null}
         </div>
         {overlay}
         </div>

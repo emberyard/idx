@@ -4,7 +4,7 @@ import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
 import { useAppEntries } from '../shell/TopBar';
 import { useShell } from '../shell/AppShell';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, MODEL_SWITCHER, STATUS_STRIP, WORDS } from '#config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, MODEL_SWITCHER, STATUS_STRIP, WORDS } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, MessageSquare, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Search, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -324,8 +324,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column data-column-head className="flex h-sheet-header shrink-0 items-center gap-2 border-b border-separator pl-4 pr-2">
-        <span className="min-w-0 flex-1 truncate chat-title text-muted-foreground">New chat</span>
+      <header aria-label="Chat" data-draft-column data-column-head className={cn('flex h-sheet-header shrink-0 items-center gap-2 border-b border-separator pl-4 pr-2', focused && 'bg-hover')}>
+        <span className="min-w-0 flex-1 truncate chat-title text-foreground">{GLOSSARY.newChat}</span>
         {/* The window has no header row of its own here, so its menu rows are this column's (a new chat has no chat menu to hold them). */}
         {appHere ? (
           <span className="inline-flex shrink-0">
@@ -468,8 +468,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 1259: in the bar the ⋯ menu draws at the far end, after the panel buttons (TopBar's more slot).
   const moreSpan = (
     <span ref={moreRef} className="inline-flex shrink-0">
-      <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && (inBar || appHere)) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
-        trigger={(p) => <IconButton {...p} label={WORDS.mac.chatMenu} size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
+      <DropdownMenu label="Chat" shape="chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && (inBar || appHere)) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
+        trigger={(p) => <IconButton {...p} label={WORDS.mac.chatMenu} size="sm" variant="quiet" className={cn('aria-expanded:bg-overlay-selected aria-expanded:text-foreground', noDrag)}><Ellipsis /></IconButton>} />
     </span>
   );
   const trail = (
@@ -533,6 +533,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* The thin bar in the pill's colour over this header (in the top bar: over the sheet's whole header, its positioned parent). */}
       <StateBar state={state} />
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
+      {/* In columns the shell draws them in the window chrome (one set, also when the focused column is a new chat). */}
       {embedded || inViewWindow || multi || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       <StatePill state={state} iconOnly={narrow} className={noDrag} />
       {/* The title (two lines at most, the full text on hover) over the project and the branch. */}
@@ -560,7 +561,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
             // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first).
             <Tooltip label={CHAT_ID_CARD.tooltip} keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', noTitleRoom ? 'min-w-0 shrink' : shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
               <button type="button" aria-label={`Rename chat: ${shownTitle}`} ref={titleRef} onClick={() => setCardOpen((o) => !o)} onDoubleClick={() => { setCardOpen(false); setEditing(true); }} aria-haspopup="dialog" aria-expanded={cardOpen} data-testid="header-title"
-                className={cn('flex w-full min-w-0 max-w-full items-center rounded-sm text-left transition-quick', multi && !focused ? 'text-muted-foreground' : 'text-foreground', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+                className={cn('flex w-full min-w-0 max-w-full items-center rounded-sm text-left transition-quick', 'text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
                 <span data-title-text title={session.titleFull ?? shownTitle} className="line-clamp-2 min-w-0 whitespace-normal break-words chat-title">{shownTitle}</span>
               </button>
             </Tooltip>

@@ -3348,7 +3348,7 @@ export const PANEL_MENU = {
   resizeDetails: 'Resize Details',
   /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
   filesViews: 'Views of Files',
-  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Helpers', work: 'Work list' },
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: WORDS.mac.shell, details: 'Opened', agents: 'Helpers', work: 'Work list' },
   /**
    * ticket 1247 r2: how the tab row decides what fits (px). A tab is about `charPx` per letter plus `tabPadPx`; `chromePx` is the row's padding,
    * the More button and the three buttons at the right. Tabs are kept in order while they fit; the tab in front always stays.
@@ -10636,7 +10636,7 @@ export const SHORTCUTS = [
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Shell', scope: 'app', menu: 'view', menuLabel: 'Shell', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },

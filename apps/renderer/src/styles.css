@@ -993,6 +993,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* A spacer above the greeting sets where the pair starts; whatever follows the box (Recent) hangs below it and never pushes the pair up. */
 [data-new-chat-page][data-placement='center'] { justify-content: flex-start; padding-bottom: 0; }
 /* (real-app sweep D12): the greeting starts at about 16% of the height whatever follows the box (it sat at 19.5% on a 2560 window). */
+/* Ticket 2029: a new chat in a column keeps its header on top, above the spacer. */
+[data-new-chat-page][data-placement='center'] > header { order: -3; flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
@@ -1082,7 +1084,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* Ticket 2029: chats in columns share the one sheet, a hairline between them; the focused one has a full edge, drawn over what it holds. */
 [data-chat-column][data-focused]:not([data-columns="1"])::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: var(--idx-layer-raised);
-  border: var(--idx-size-hairline) solid var(--idx-ring);
+  border: var(--idx-size-focus-ring) solid var(--idx-ring);
 }
 
 /* Secondary ink on a selected or highlighted row is lifted, so .74 secondary keeps 4.5:1 on the selection wash (contrast pair "menu description highlighted"). */

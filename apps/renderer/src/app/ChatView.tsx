@@ -261,7 +261,8 @@ export function ChatView() {
       ) : null}
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
-      {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
+      {/* ticket 2029: in columns every column has its header, a new chat too. */}
+      {inViewWindow || (centred && !sessionId && !multi) ? null : <SessionHeader />}
       <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} sessionId={sessionId} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}

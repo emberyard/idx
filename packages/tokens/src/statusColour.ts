@@ -76,10 +76,10 @@ export const STATE_MARK = {
   needs: { icon: 'triangle', rail: 'attn', ink: 'attn-text', pill: { fill: 'attn-surface', border: 'attn-border' } },
   failed: { icon: 'x', rail: 'danger', ink: 'danger-text', pill: { fill: null, border: 'danger' } },
   bypass: { icon: 'shield-alert', rail: null, ink: 'danger-text', pill: { fill: null, border: 'danger' } },
-  working: { icon: 'loader', rail: 'subtle-foreground', ink: 'muted-foreground', pill: { fill: null, border: 'border' } },
+  working: { icon: 'loader', rail: 'subtle-foreground', bar: 'muted-foreground', ink: 'muted-foreground', pill: { fill: null, border: 'border' } },
   reply: { icon: 'dot', rail: 'foreground', ink: 'foreground', pill: { fill: null, border: 'border' } },
   quiet: { icon: null, rail: null, ink: 'subtle-foreground', pill: null },
-} as const satisfies Record<StateId, { icon: string | null; rail: ColorRole | null; ink: ColorRole; pill: { fill: ColorRole | null; border: ColorRole } | null }>;
+} as const satisfies Record<StateId, { icon: string | null; rail: ColorRole | null; /** The header's bar, where it is not the rail's colour. */ bar?: ColorRole; ink: ColorRole; pill: { fill: ColorRole | null; border: ColorRole } | null }>;
 /** The rail of a quiet row on the iPhone, where every row has one. */
 export const QUIET_RAIL = 'muted' as const satisfies ColorRole;
 

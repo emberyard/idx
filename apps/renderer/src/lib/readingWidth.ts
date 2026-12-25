@@ -36,7 +36,7 @@ const AUTO_LINE_EM = Math.floor(CHAT_WIDTH.autoMaxLineChars / CHAT_WIDTH.charsPe
 /** The CSS variables the chat column carries for a drawn width. `cqw` is the chat column (`@container` in ChatView). */
 export function chatWidthVars(drawn: ChatWidthDrawn | 'auto'): Record<string, string> {
   const g = 'var(--idx-size-gutter)';
-  // The whole column (gutters included) never passes the region less one 24 px margin on each side.
+  // The whole column (gutters included) never passes the region less `COLUMN_MARGIN` on each side.
   const fit = (col: string): string => `calc(min(${col}, 100cqw - ${2 * COLUMN_MARGIN}px) - 2 * ${g})`;
   // Ticket 1899: in Auto the column IS the text line (autoMaxLineChars characters: 720 px at 16 px text, 765 at 17), so your message, the answer and the message
   // box end at one edge at every window size. Only a table or code block that needs it grows right, up to clamp(820, 62% of the chat region, 1200).
@@ -51,13 +51,14 @@ export function chatWidthVars(drawn: ChatWidthDrawn | 'auto'): Record<string, st
   return { '--chat-measure': fill, '--chat-prose': PROSE, '--chat-block': fill };
 }
 
-/** The column in CSS px (gutters included) drawn for a chat region `regionPx` wide: Auto one text line of `readPx` text, Standard 820, Wide clamp(820, 62%, 1400); never past the region less 24 px each side. */
+/** The column in CSS px (gutters included) drawn for a chat region `regionPx` wide: Auto one text line of `readPx` text, Standard 820, Wide clamp(820, 62%, 1400); never past the region less `COLUMN_MARGIN` each side. */
 export function autoColumnPx(regionPx: number, drawn: 'auto' | 'standard' | 'wide' = 'auto', readPx: number = Number.parseFloat(text.read[0])): number {
   const want = drawn === 'auto' ? AUTO_LINE_EM * readPx + 2 * Number.parseFloat(size.gutter)
     : drawn === 'standard' ? CHAT_WIDTH.autoMin : Math.min(CHAT_WIDTH.wideMax, Math.max(CHAT_WIDTH.autoMin, (regionPx * CHAT_WIDTH.autoShare) / 100));
   return Math.min(want, regionPx - 2 * COLUMN_MARGIN);
 }
-const COLUMN_MARGIN = 24;
+/** Outside the column's own gutter: a column narrower than the reading width puts the message box 24 px from the sheet's edge (ticket 2029). */
+const COLUMN_MARGIN = 24 - Number.parseFloat(size.gutter);
 
 /**
  * The column the CSS draws (gutters included) for a drawn width, a window `windowPx` real px wide and a chat area `panePx` CSS px wide:

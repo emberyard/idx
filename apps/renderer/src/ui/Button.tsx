@@ -20,7 +20,7 @@ const canonical = (v: ButtonVariant): ButtonVariantName => (v in BUTTON_ALIASES 
  *   hover     `overlay-hover`   (primary: `primary-hover`)
  *   pressed   `overlay-pressed` (primary: `primary-pressed`), never an opacity change
  *   focus     the shared 2 px `focus` ring, 2 px outside (`focus-ring`), keyboard only
- *   selected  `aria-pressed="true"`: `overlay-selected` + strong text
+ *   selected  `aria-pressed="true"`: `overlay-selected` + the primary ink
  *   disabled  content at the disabled opacity, no hover, no pointer; a disabled primary is NOT primary-coloured (a quiet `overlay-hover` fill)
  *   hint      a Kbd inside a button is 16 tall (`kbd-sm`, 12/16 tabular); 20 is for everywhere else
  *   loading   `loading`: a 12 px Loader in place of the leading icon, width unchanged
@@ -29,7 +29,7 @@ const canonical = (v: ButtonVariant): ButtonVariantName => (v in BUTTON_ALIASES 
 const base =
   'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-quick focus-ring ' +
   'disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity) ' +
-  'aria-pressed:bg-overlay-selected aria-pressed:text-foreground-strong ' +
+  'aria-pressed:bg-overlay-selected aria-pressed:text-foreground ' +
   '[&_svg]:size-icon [&_svg]:shrink-0 [&_kbd]:h-kbd-sm [&_kbd]:min-w-kbd-sm [&_kbd]:text-caption [&_kbd]:tabular-nums';
 const variants: Record<ButtonVariantName, string> = {
   // Secondary: the faint fill (white 7% in the dark look) with the primary ink, no border.
@@ -78,7 +78,7 @@ export interface ButtonProps extends ComponentProps<'button'> {
 export function Button({ variant = 'secondary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look === 'inline' && 'min-h-control-xs rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', look === 'line' && 'min-h-0 rounded-sm px-0 py-1 type-caption! font-normal! text-subtle-foreground hover:bg-transparent hover:text-foreground', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look === 'inline' && 'min-h-control-xs rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', look === 'line' && '[&_svg]:size-icon-status! min-h-0 rounded-sm px-0 py-1 type-caption! font-normal! text-subtle-foreground hover:bg-transparent hover:text-foreground', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
       onClick={(e) => { if (loading) { e.preventDefault(); return; } onClick?.(e); }}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}

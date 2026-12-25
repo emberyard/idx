@@ -15,6 +15,7 @@ import { useShell } from './AppShell';
 import { sidebarWidthFor } from './layout';
 import { useWindowSize } from '../lib/useWindowSize';
 
+import { HistoryButtons } from '../chat/HistoryButtons';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
 import { PanelToggles, usePanelMenu } from './PanelToggles';
@@ -46,11 +47,16 @@ export function WindowChrome() {
   const winW = useWindowSize().width;
   const docked = useIdx((s) => wide && s.sidebarOpen);
   const sidebarPx = useIdx((s) => sidebarWidthFor(s.sizes.sidebar, winW));
+  // ticket 2029: one chat's header draws Back / Forward into the slot below; with chats in columns no header can, so the shell does.
+  const groupsOn = usePaneStore((s) => s.groupsOn);
+  const chatView = useIdx((s) => s.view === 'chat');
   return (
     <div data-testid="window-chrome" data-window-chrome style={docked ? { width: sidebarPx } : undefined} className="traffic-row pointer-events-none absolute left-0 top-0 layer-popup flex items-center gap-1 pr-2">
       <TrafficInset />
       <span className="pointer-events-auto app-no-drag flex items-center"><SidebarToggle /></span>
-      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="pointer-events-auto app-no-drag ml-auto flex shrink-0 items-center gap-1" />
+      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="pointer-events-auto app-no-drag ml-auto flex shrink-0 items-center gap-1">
+        {docked && groupsOn && chatView ? <HistoryButtons /> : null}
+      </span>
     </div>
   );
 }
