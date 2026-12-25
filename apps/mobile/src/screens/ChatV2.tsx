@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
@@ -34,7 +34,7 @@ import { useShotMenu } from '../shotFixture';
 import { useSlidIn } from '../slidIn';
 import { back, go, upsertSession, useApp } from '../store';
 import { SPACE } from '../theme';
-import { ConnectionLine, KeyboardRoom, Screen, s, useKeyboardUp } from '../ui';
+import { ConnectionLine, KeyboardRoom, Screen } from '../ui';
 import { copyText, ReadingCtx, type ReadingActions } from './ChatParts';
 
 export { elapsed, workingLine, workingParts } from '../chat/ChatRows';
@@ -60,6 +60,7 @@ export function ChatV2({ id, at, conn }: { id: string; /** A search hit: the mes
  */
 function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: number } | undefined; conn: Connection }) {
   if (PERF_ON) perfCount.screen += 1;
+  const insets = useSafeAreaInsets();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId)?.name : undefined));
   const pending = useApp((x) => x.chats[id]?.pending ?? NO_PENDING);
@@ -271,15 +272,15 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
         <ConnectionLine onRetry={retryLink} />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
-        <KeyboardRoom>
+        <KeyboardRoom rest={Math.max(insets.bottom - SPACE.sm, 0)}>
           <ChatThread id={id} at={at} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
             first={first} more={pending.length - 1} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} boxless={!!agentLine}
             over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
-          <BoxFoot>
+          <View style={st.foot}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError}
                 mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
-          </BoxFoot>
+          </View>
         </KeyboardRoom>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
       <FindSheet id={id} visible={finding} onClose={() => setFinding(false)} load={load} online={online} />
@@ -292,13 +293,6 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   );
 }
 
-/** The room under the message box. Ticket 2015: only this listens to the keyboard, so the keyboard coming up does not draw the whole screen again. */
-function BoxFoot({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const keyboardUp = useKeyboardUp();
-  return <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>{children}</View>;
-}
-
 /** The last turn changed this file. The agent writes a path whole, from the project, or with a line number behind it. */
 function changed(result: ChatResult | null, path: string): boolean {
   const p = path.replace(/(:\d+)+$/, '').replace(/^\.\//, '');
@@ -306,6 +300,7 @@ function changed(result: ChatResult | null, path: string): boolean {
 }
 
 const st = StyleSheet.create({
+  foot: { paddingBottom: SPACE.sm },
   /** Over the end of the thread, above the message box. */
   note: { position: 'absolute', left: SPACE.sm, right: SPACE.sm, bottom: SPACE.sm },
 });
