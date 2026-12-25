@@ -152,17 +152,6 @@ export function inProject(projects: CoreState['projects'], projectId: string): (
   return (x) => x.projectId === projectId || (loose.has(projectId) && loose.has(x.projectId));
 }
 
-/**
- * After one chat's last request is answered, the next chat that waits (newest by project, the inbox order), and how many others
- * wait behind it. A chat put away with Later is not offered. Null when nothing else waits.
- */
-export function nextWaiting(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, exceptSessionId: string): { row: NeedsYouRow; others: number } | null {
-  const later = new Set(s.snoozes.map((z) => z.sessionId));
-  const rows = needsYou(s).filter((r) => r.session.id !== exceptSessionId && !later.has(r.session.id) && (r.why === 'approval' || r.why === 'question' || r.why === 'error' || r.why === undefined));
-  const row = rows[0];
-  return row ? { row, others: rows.length - 1 } : null;
-}
-
 export interface ActivityEvent { at: number; sessionId: string; projectId: string; kind: 'needs' | 'done' | 'failed' | 'working'; session: Session | undefined }
 
 /** The Activity feed: what is waiting (attention items) and every chat's last move, newest first. Rules only. */

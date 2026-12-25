@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { chatRows, has, mainRows, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem, type SendDelivery } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
@@ -11,13 +12,15 @@ import { sendMessage, useOutgoing } from '../sender';
 import { useApp } from '../store';
 import { HIT, MAX_SCALE, reduceMotionNow, SPACE, TYPE, useTheme } from '../theme';
 import { reportMeasure } from '../truncation';
-import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
+import { EmptyState, Loader, Skeleton, T, TextButton } from '../kit';
 import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
 import { failReason, s } from '../ui';
 import { Approval } from './Approval';
+import { useBoxFocus } from './boxFocus';
 import { keepRemoved, noRoomFor, putBack, setHeldNotice } from './attach';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
+import { useJump } from './jump';
 import { Verdict } from './Verdict';
 import { WalkBar } from './WalkBar';
 
@@ -284,14 +287,28 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   }, [newest, goToEnd]);
 
   // ---- A search hit (ticket 1920): older pages are read until the message is there, then the thread stands at it and marks it ------
+  const [target, setTarget] = useState<{ id: string; ts: number; /** Picked among the rows the phone holds. */ held?: true } | undefined>(at);
   const seeking = useRef(at !== undefined);
   const found = useRef(-1);
   /** The oldest row when a page was last asked for: one that failed is not asked again in a loop. */
   const askedFrom = useRef<string | undefined>(undefined);
   const [marked, setMarked] = useState<string | null>(null);
+  // Find in chat picked a message of the open chat: the same walk as a search hit.
+  const jump = useJump((x) => (x.to?.chatId === id ? x.to : null));
+  const jumped = useRef(jump?.n);
   useEffect(() => {
-    if (!at || !seeking.current || !whole || rows.length === 0 || load.state === 'cached' || load.state === 'loading') return undefined;
+    if (!jump || jump.n === jumped.current) return;
+    jumped.current = jump.n;
+    seeking.current = true;
+    askedFrom.current = undefined;
+    setTarget({ id: jump.id, ts: jump.ts, held: true });
+  }, [jump]);
+  useEffect(() => {
+    const at = target;
+    if (!at || !seeking.current || !whole || rows.length === 0) return undefined;
     const i = messages.findIndex((m) => m.id === at.id);
+    // A search hit waits for the Mac's rows. A pick from Find, or a hit the saved copy holds with the Mac away, is here already.
+    if (!at.held && (load.state === 'loading' || (load.state === 'cached' && (online || i < 0)))) return undefined;
     if (i < 0 && load.hasEarlier && (messages[0]?.ts ?? 0) >= at.ts) {
       if (online && !load.loadingEarlier && askedFrom.current !== messages[0]?.id) { askedFrom.current = messages[0]?.id; void load.loadEarlier().catch(() => undefined); }
       return undefined;
@@ -310,7 +327,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
       list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.2 });
     }, FIND_AGAIN_MS);
     return () => clearTimeout(t);
-  }, [at, whole, rows, data, messages, load, online]);
+  }, [target, whole, rows, data, messages, load, online]);
   useEffect(() => {
     if (marked === null) return undefined;
     const t = setTimeout(() => setMarked(null), MARK_MS);
@@ -391,7 +408,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   }, [follow, land, keepPlace, askFirst]);
   const held = useMemo(() => ({
     onTouchStart: () => { joined.current = null; },
-    onScrollBeginDrag: () => { dragged.current = true; fitted.current = false; handling.current = true; },
+    // His own scroll also ends a walk to a message still waiting for the Mac: it must not move him later.
+    onScrollBeginDrag: () => { seeking.current = false; dragged.current = true; fitted.current = false; handling.current = true; },
     onScrollEndDrag: () => { handling.current = false; },
     onMomentumScrollBegin: () => { handling.current = true; },
     onMomentumScrollEnd: () => { handling.current = false; },
@@ -511,21 +529,23 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
   // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
-  // (the card holds what is being typed, and a held Allow's Undo): it only gets shorter.
+  // (the card holds what is being typed, and a held Allow's Undo): while he types a message it takes one line, else it only gets shorter.
   const win = useWindowDimensions();
+  const typing = useBoxFocus((x) => x.typing === id);
   const ask = first ? (
     <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={cardLaid}>
-      <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
+      <Approval key={first.id} folded={keyboardUp && typing} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
     </View>
   ) : null;
   if (nothing && load.state === 'failed') {
-    return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={C.copy.loadFailed} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{ask}{bar}</View>;
+    return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={online ? C.copy.loadFailed : C.copy.notSaved} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{ask}{bar}</View>;
   }
   return (
     <PausedCtx.Provider value={paused}>
       <View style={s.fill}><View style={st.clip}>
         <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={marked ?? fresh}
-          ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View> : undefined}
+          ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View>
+            : !online && whole && (chat?.earlier === true || raw.length >= PHONE_CONNECTION.savedChats.rows) ? <View style={st.older}><T style={[TYPE.meta, { color: c['ink-3'] }]} testID="chat-older-on-mac">{C.copy.olderOnMac}</T></View> : undefined}
           ListFooterComponent={footer} contentContainerStyle={st.thread} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" testID="chat-thread"
           maintainVisibleContentPosition={KEEP_PLACE} onScrollToIndexFailed={findAgain}
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}

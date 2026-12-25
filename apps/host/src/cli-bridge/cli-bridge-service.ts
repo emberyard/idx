@@ -4,7 +4,7 @@ import { OPEN_CHAT_ASK } from '@idx/protocol/config';
 import type { OpenChatOutcome } from '../open-chat.js';
 import { INCIDENTS, type IncidentKind } from '@idx/protocol/config-incidents';
 import type { IncidentService } from '../incidents/incident-service.js';
-import { billedPerToken, AGENT_CHOICE_LABEL, AGENT_SHOWN, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
+import { billedPerToken, AGENT_CHOICE_LABEL, AGENT_SHOWN, CLI_BRIDGE, COMPOSER, CONTEXT_RING, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
@@ -403,7 +403,7 @@ export class CliBridge {
       case 'idx_project_colour': return this.colourProject(s('projectId')!, typeof a.colour === 'number' ? a.colour : null, caller);
       case 'idx_sidebar_projects_fold': return this.foldProjectRows(a.open === true, a.projectIds as string[] | undefined, caller);
       case 'idx_sidebar_fold': return this.foldSidebar(s('id')!, a.open === true, caller);
-      case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
+      case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), s('summariseAt'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
       case 'idx_running_stop': return this.stopRunning(s('jobId')!, claimed ?? caller);
       case 'idx_approval_answer': return this.answer(a, claimed, caller);
@@ -1381,19 +1381,26 @@ export class CliBridge {
     return { id, open, ...r };
   }
 
-  private async setChat(chatId: string, model: string | undefined, asked: string | undefined, sw: Switches, caller: string | undefined, verified?: string | undefined): Promise<Data> {
-    if (model === undefined && asked === undefined) throw new ControlError('bad_input', 'Give model, mode or both.');
+  private async setChat(chatId: string, model: string | undefined, asked: string | undefined, summariseAt: string | undefined, sw: Switches, caller: string | undefined, verified?: string | undefined): Promise<Data> {
+    if (model === undefined && asked === undefined && summariseAt === undefined) throw new ControlError('bad_input', 'Give model, mode or summariseAt.');
     if (asked === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
     this.notSelf(caller, chatId);
     const ceiling = asked !== undefined ? await this.modeCeiling(sw, verified) : undefined;
     const mode = asked !== undefined && ceiling ? stricterMode(asked, ceiling) : asked;
     const rpc = this.rpc();
     const x = await this.session(chatId);
-    const from = { model: x.model ?? null, mode: x.permissionMode ?? null };
+    if (summariseAt !== undefined && x.kind !== 'claude') throw new ControlError('bad_input', 'Only Claude chats choose when older messages are summarised.');
+    // ticket 2009: the point is part of the change (and of Undo) only when it was asked for.
+    const state = (y: typeof x): { model: string | null; mode: string | null; summariseAt?: number | null } => ({ model: y.model ?? null, mode: y.permissionMode ?? null, ...(summariseAt !== undefined ? { summariseAt: y.chatOptions?.autoCompactWindow ?? null } : {}) });
+    const from = state(x);
     let now = x;
     if (model !== undefined && model !== x.model) now = await rpc('session.setModel', { id: chatId, model });
     if (mode !== undefined && mode !== x.permissionMode) now = await rpc('session.setMode', { id: chatId, mode: mode as 'ask' });
-    const to = { model: now.model ?? null, mode: now.permissionMode ?? null };
+    if (summariseAt !== undefined) {
+      const tokens = CONTEXT_RING.summarise.steps.find((x) => x.id === summariseAt)?.tokens ?? null;
+      if (tokens !== (x.chatOptions?.autoCompactWindow ?? null)) now = await rpc('session.setChatOptions', { id: chatId, autoCompactWindow: tokens });
+    }
+    const to = state(now);
     if (sameJson(from, to)) return { chatId, changed: false, ...to };
     const change = this.record({ key: 'idx_chat_set', from, to, tool: 'idx_chat_set', what: 'Changed a chat\'s model or mode', caller, group: mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'chat', target: chatId } });
     return { chatId, changed: true, ...to, changeId: change.id };
@@ -2421,8 +2428,10 @@ export class CliBridge {
       }
       case 'chat': {
         const x = await this.session(u.target);
-        const from = change.from as { model: string | null; mode: string | null };
-        if (!sameJson({ model: x.model ?? null, mode: x.permissionMode ?? null }, change.to)) stale();
+        const from = change.from as { model: string | null; mode: string | null; summariseAt?: number | null };
+        const at = from.summariseAt !== undefined ? { summariseAt: x.chatOptions?.autoCompactWindow ?? null } : {};
+        if (!sameJson({ model: x.model ?? null, mode: x.permissionMode ?? null, ...at }, change.to)) stale();
+        if (from.summariseAt !== undefined && from.summariseAt !== (x.chatOptions?.autoCompactWindow ?? null)) await this.rpc()('session.setChatOptions', { id: u.target, autoCompactWindow: from.summariseAt });
         if (from.model && from.model !== x.model) await this.rpc()('session.setModel', { id: u.target, model: from.model });
         if (from.mode && from.mode !== x.permissionMode) await this.rpc()('session.setMode', { id: u.target, mode: from.mode as 'ask' });
         break;

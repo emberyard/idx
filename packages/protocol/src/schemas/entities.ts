@@ -395,6 +395,8 @@ export const ChatOptions = z.object({
   outputStyle: z.string().min(1).max(100).optional(),
   /** IDX-557: Grok only. The window asked for on session/new (`GROK_CONTEXT`). */
   contextWindow: z.union([z.literal(256_000), z.literal(500_000)]).optional(),
+  /** ticket 2009: Claude only. `autoCompactWindow` for this chat (`CONTEXT_RING.summarise`); absent = the agent's own default. */
+  autoCompactWindow: z.number().int().min(100_000).max(1_000_000).optional(),
 });
 export type ChatOptions = z.infer<typeof ChatOptions>;
 /** IDX-702: rule-derived facts about one chat. Every field is optional; an empty object is never stored. */
@@ -1020,6 +1022,10 @@ export const ContextPart = z.object({
   maxTokens: z.number().int().nonnegative(),
   /** 0–100, as the CLI reports it. */
   percentage: z.number().nonnegative(),
+  /** ticket 2009: the tokens at which the CLI said it summarises by itself; absent = not reported. */
+  compactAt: z.number().int().positive().optional(),
+  /** ticket 2009: why a chat's own choice would do nothing: the person's environment variable outranks it, or summarising is off. */
+  compactBlock: z.enum(['env', 'off']).optional(),
 });
 export type ContextPart = z.infer<typeof ContextPart>;
 export const Part = z.discriminatedUnion('type', [

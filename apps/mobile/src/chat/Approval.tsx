@@ -9,6 +9,7 @@ import {
   approvalButtons,
   commandClippedOnCard,
   denyNoteMessage,
+  fitsInView,
   INBOX_COMMAND_LINES,
   questionsOf,
   requestDetail,
@@ -59,6 +60,9 @@ export function commandLines(text: string): number {
 }
 
 export { commandClippedOnCard, INBOX_COMMAND_LINES };
+
+/** The card draws only the start of this command, behind Show the whole command. */
+const commandFolds = (text: string): boolean => commandLines(text) > COMMAND_WHOLE_LINES;
 
 /** What a card asks for: a tool request at a risk tier, or a question / plan / form, which waits on you (amber). */
 export type CardKind = RequestTier | 'question' | 'plan';
@@ -125,7 +129,7 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const lines = commandLines(text);
-  const folds = !full && lines > COMMAND_WHOLE_LINES;
+  const folds = !full && commandFolds(text);
   const shown = !folds || open;
   const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
   // Phone v2: the command sits in the kit well (no header row); copy is a quiet icon in its corner; a long one folds with a fade.
@@ -260,13 +264,13 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
 
 /**
  * One request waiting on you, pinned above the message box. The whole command, wrapped; the Mac's reason; then the answer.
- * IDX-1343 (the phone asks no more than the Mac): Low risk: Allow waits on an Undo line. Medium: one tap when the card shows the
- * whole command; a confirm sheet with the whole command only when the card cuts it off. Serious (and held, and unrated-but-dangerous):
- * "Review" opens a tall sheet with the reason in red and one tap on Allow there. Always allow is a visible one-tap button under the
- * answers when the Mac offers it (never for serious). Questions and plans answer as before; a form is answered on the Mac.
+ * Allow is here only while the whole command is on the screen (`allowStep`): Low waits on an Undo line, Medium is one tap. When any
+ * of it is folded or scrolled out of the card, and for serious (and held) requests, the button says Review and opens the full
+ * request. Always allow is a visible one-tap button under the answers when the Mac offers it and Allow is offered. Questions and
+ * plans answer as before; a form is answered on the Mac. While he types a message the card is one line (`folded`).
  * With the Mac unreachable every answer is off and says why. Nothing answers by itself.
  */
-export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp, onSheetClose }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Pictures: opens the Review sheet. Sends nothing. */ holdPreview?: number; /** IDX-1343: sheet only (the Inbox's Review): the card is not drawn, and this is called when the sheet closes. */ onSheetClose?: () => void }) {
+export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp, onSheetClose, folded }: { /** He is typing in the message box: the request takes one line. */ folded?: boolean; p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Pictures: opens the Review sheet. Sends nothing. */ holdPreview?: number; /** IDX-1343: sheet only (the Inbox's Review): the card is not drawn, and this is called when the sheet closes. */ onSheetClose?: () => void }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
   const shot = useShotSheet((x) => x.sheet);
@@ -311,9 +315,26 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const stripe = kindInk(c, kind).stripe;
   const muted = [TYPE.secondary, { color: c['ink-2'] }];
   const head = <RiskLabel kind={kind} />;
+  // Ticket 1970: the exact command, file or address is what is read before Allow. The agent's own words about it are only a note above it.
+  const exact = requestDetail(p.input);
+  const detail = exact ?? p.description;
+  const said = exact && p.description && p.description !== exact && p.description !== title ? p.description : null;
+  // Whether all of it is on the screen: the command is not folded, and the capped card has nothing scrolled out of it (measured).
+  const [room, setRoom] = useState<{ content: number | null; view: number | null }>({ content: null, view: null });
+  const whole = !(detail && commandFolds(detail)) && (cap === undefined || fitsInView(room.content, room.view));
+  const step = allowStep(serious ? 'high' : risk, whole);
+  const plain = qs.length === 0 && !isPlan && !formOnMac;
+  // Review: the whole request, in the one place it is read and answered (ticket 1904).
+  const review = () => {
+    Keyboard.dismiss();
+    if (hasAnswerSheet()) openAnswer(sessionId);
+    else setConfirm(serious ? 'serious' : 'medium');
+  };
+  const deny = () => { denyHaptic(); pendingAllows.undo(p.id); answer('deny'); };
   const heading = (
     <>
-      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={TITLE_LINES}>{title}</T>
+      {/* With no command under it the title is what would be allowed, so it is never cut. */}
+      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={detail ? TITLE_LINES : undefined}>{title}</T>
       {qs.length === 1 ? <T style={[TYPE.reading, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
     </>
   );
@@ -347,25 +368,15 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       </>
     );
   } else {
-    // Ticket 1970: the exact command, file or address is what is read before Allow. The agent's own words about it are only a note above it.
-    const exact = requestDetail(p.input);
-    const detail = exact ?? p.description;
-    const said = exact && p.description && p.description !== exact && p.description !== title ? p.description : null;
     const command = detail ?? title;
     const sendAllow = () => { allowSentHaptic(); setConfirm(null); answer('allow'); };
     const reason = p.risk?.reason;
-    // The whole command is on the card when the well does not fold it (or there is no command beyond the title, which shows in full).
-    const whole = detail ? commandLines(detail) <= COMMAND_WHOLE_LINES : commandLines(title) <= TITLE_LINES;
-    const step = allowStep(serious ? 'high' : risk, whole);
     const press = () => {
-      // ticket 1904: a request is read whole and answered in one place, the Answer sheet, from here as from the list.
-      if (step !== 'undo' && step !== 'send' && hasAnswerSheet()) { openAnswer(sessionId); return; }
-      if (step === 'review') { setConfirm('serious'); return; }
+      if (step === 'review') { review(); return; }
       if (step === 'undo') { pendingAllows.pressAllow(p.id, sessionId); return; }
-      if (step === 'send') { sendAllow(); return; }
-      setConfirm('medium');
+      sendAllow();
     };
-    const offerAlways = alwaysAllowOffered(p, serious ? 'high' : risk);
+    const offerAlways = step !== 'review' && alwaysAllowOffered(p, risk);
     const always = () => { if (!offerAlways) return; allowSentHaptic(); pendingAllows.undo(p.id); answer('always'); };
     const [left, right] = approvalButtons(serious ? 'high' : risk);
     body = (
@@ -407,15 +418,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     );
     const denyButton = (
       <Button variant={left.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.deny} disabled={off}
-        onPress={() => { denyHaptic(); pendingAllows.undo(p.id); answer('deny'); }}
-        testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
+        onPress={deny} testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
     );
-    const allowButton = serious
-      ? <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.review} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} accessibilityLabel={`${PHONE_WORDS.buttons.review}: ${title}`} />
-      : <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.allow} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} />;
+    const allowWord = step === 'review' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow;
+    const allowButton = <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={allowWord} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} {...(step === 'review' ? { accessibilityLabel: `${allowWord}: ${title}` } : {})} />;
     footer = (
       <>
-        <AnswerRow labels={[PHONE_WORDS.buttons.deny, serious ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow]} onLayout={(e) => { answersBox.current = e.nativeEvent.layout; reportAlways(); }}>
+        <AnswerRow labels={[PHONE_WORDS.buttons.deny, allowWord]} onLayout={(e) => { answersBox.current = e.nativeEvent.layout; reportAlways(); }}>
           {left.action === 'deny' ? denyButton : allowButton}
           {right.action === 'deny' ? denyButton : allowButton}
         </AnswerRow>
@@ -434,10 +443,24 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const showField = () => { if (qs.length > 0 && Keyboard.isVisible?.()) scroller.current?.scrollToEnd({ animated: false }); };
   const sheetUp = confirm !== null || holdPreview !== undefined;
+  if (folded && !sheetUp && !shot) {
+    const what = qs[0]?.question ?? (formOnMac ? P.formOnMac : title);
+    const openWord = qs.length > 0 ? PHONE_WORDS.buttons.answer : PHONE_WORDS.buttons.review;
+    return (
+      <StripeCard stripe={stripe} testID="permission">
+        <View style={st.foldLine} testID="request-line">
+          <T style={[TYPE.secondary, st.foldText, { color: c['foreground-strong'] }]} numberOfLines={2} cutOk><T style={[TYPE.metaStrong, { color: kindInk(c, kind).text }]}>{kindWord(kind)}</T>{`  ${what}`}</T>
+          {plain ? <Button label={PHONE_WORDS.buttons.deny} disabled={off} onPress={deny} testID={APPROVAL_TEST_IDS.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} /> : null}
+          {formOnMac ? null : <Button variant="primary" label={openWord} disabled={off} onPress={review} testID={APPROVAL_TEST_IDS.allow} accessibilityLabel={`${openWord}: ${title}`} />}
+        </View>
+        <PendingAllowToast />
+      </StripeCard>
+    );
+  }
   return (
     <View style={shot || onSheetClose ? st.shotOnly : null}>
       <StripeCard stripe={sheet ? undefined : stripe} flat={!!sheet} testID="permission">
-        {cap ? <ScrollView ref={scroller} onLayout={showField} style={{ maxHeight: cap, flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
+        {cap ? <ScrollView ref={scroller} onLayout={(e) => { const view = e.nativeEvent.layout.height; setRoom((r) => (r.view === view ? r : { ...r, view })); showField(); }} onContentSizeChange={(_w, content) => setRoom((r) => (r.content === content ? r : { ...r, content }))} style={{ maxHeight: cap, flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
         {sheetUp ? null : footer}
         {sheetUp ? null : <PendingAllowToast />}
         {moreLine}
@@ -468,6 +491,9 @@ export function AnswerRow({ labels, children, onLayout }: { labels: readonly str
 const STRIPE = HAIRLINE * 3;
 const st = StyleSheet.create({
   shrink: { flexShrink: 1 },
+  /** The folded request: its words, then Deny and Review. At large text the buttons take the next line. */
+  foldLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },
+  foldText: { flexGrow: 1, flexShrink: 1, flexBasis: '40%' },
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
   /** Straight, inside the rounded edge (a coloured left border would curve with the corners). */
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: STRIPE },
