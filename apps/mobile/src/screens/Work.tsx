@@ -113,15 +113,27 @@ export function safeBatchOf(sessionIds: readonly string[], waiting: Readonly<Rec
   return lowRiskBatch(coreSafeBatchOf(sessionIds, waiting).map((x) => ({ requestId: x.requestId, sessionId: x.sessionId, risk: 'low' as const })));
 }
 
-/** Requests whose own row offers Allow behind Undo now, so their whole command is on the screen. "Allow all safe" takes only these: never one he could not read there. */
-const useOneTap = create<{ ids: Readonly<Record<string, true>> }>(() => ({ ids: {} }));
-function useOffersAllow(requestId: string | undefined): void {
+/**
+ * The cards on the screen now, the requests whose row offers Allow behind Undo, and of those the ones that have been on the screen. "Allow all safe"
+ * takes only a request in both of the last two: never a command he could not have read. The list draws far below the fold, so drawn is not seen.
+ */
+const useCards = create<{ inView: ReadonlySet<string>; offers: Readonly<Record<string, true>>; seen: Readonly<Record<string, true>> }>(() => ({ inView: new Set(), offers: {}, seen: {} }));
+function useOffersAllow(requestId: string | undefined, onScreen: boolean): void {
   useEffect(() => {
     if (!requestId) return undefined;
-    useOneTap.setState((x) => ({ ids: { ...x.ids, [requestId]: true } }));
-    return () => useOneTap.setState((x) => { const { [requestId]: _gone, ...ids } = x.ids; return { ids }; });
+    useCards.setState((x) => ({ offers: { ...x.offers, [requestId]: true } }));
+    return () => useCards.setState((x) => { const { [requestId]: _gone, ...offers } = x.offers; return { offers }; });
   }, [requestId]);
+  useEffect(() => {
+    if (requestId && onScreen) useCards.setState((x) => ({ seen: { ...x.seen, [requestId]: true } }));
+  }, [requestId, onScreen]);
 }
+/** A card counts as on the screen only when the whole of it has been there for a moment: one flung past is not read. */
+const ON_SCREEN = { itemVisiblePercentThreshold: 100, minimumViewTime: PHONE_INBOX.seenAfterMs };
+const takeInView = ({ viewableItems }: { viewableItems: ReadonlyArray<{ item: unknown }> }): void => {
+  const cards = viewableItems.map((v) => v.item as Partial<Item> | undefined).filter((x) => x?.t === 'needs');
+  useCards.setState({ inView: new Set(cards.map((x) => x!.id!)) });
+};
 
 /** What the rows can do. One object per connection, so a row is only drawn again when its own chat changed. */
 interface Acts {
@@ -203,11 +215,14 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const command = !error && !stalled && p && risk !== 'question' && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
   const drawn = command === null ? null : drawnCommand(command);
   const step = error || stalled ? null : rowAllow(p, command === null ? undefined : measured?.text === drawn ? measured.lines : null);
-  useOffersAllow(step === 'undo' ? p?.id : undefined);
-  // Ticket 1994: a question answered from its row is open on the phone while the Inbox is in front, not under another screen or the sheet.
+  // On the screen = in the list's viewport, with the Inbox in front and no sheet over it.
+  const inView = useCards((x) => x.inView.has(id));
   const inboxFront = useApp((x) => x.route.name === 'inbox');
   const sheetShut = useAnswer((x) => x.chatId === null);
-  useStillReading(act.conn, id, online && !error && !stalled && inboxFront && sheetShut && rowChoices(p) !== null);
+  const onScreen = inView && inboxFront && sheetShut;
+  useOffersAllow(step === 'undo' ? p?.id : undefined, onScreen);
+  // Ticket 1994: a question answered from its row is open on the phone only while its card is on the screen.
+  useStillReading(act.conn, id, online && !error && !stalled && onScreen && rowChoices(p) !== null);
   const title = session?.title || GLOSSARY.newChat;
   if (!session) return null;
   // Review K-12: an open approval or question is the action; Continue is not offered then.
@@ -257,7 +272,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   // The line is kept free while the request is read, so the card does not grow under his thumb.
   ) : reading ? well(<T style={[TYPE.code, { color: c['well-muted'] }]}>{ND.checking}</T>) : null;
   const labels = stalled && unsent ? [STALL.discard, STALL.edit, STALL.send] : restart ? [PHONE_WEB.copy.needs.restartContinue] : choices && p ? choices.labels
-    : [deniable ? B.deny : null, allow && p ? allowWordFor(what) : reading ? null : word].filter((x): x is string => x !== null);
+    : [deniable ? B.deny : null, allow && p ? allowWordFor(what, place) : reading ? null : word].filter((x): x is string => x !== null);
   // One under the other: a question's options, and words that would not fit side by side at this width and text size.
   // Side by side each takes the same share, so each share must hold the longest word.
   const longest = labels.reduce((x, y) => (y.length > x.length ? y : x), '');
@@ -279,7 +294,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : choices && p ? choices.labels.map((label, i) => act1(`row-choice-${i}-${id}`, label, () => act.choose(id, p, choices.question, label), { spoken: PW.answerAsk(label), off: !online }))
       : [
         deniable ? act1(`row-deny-${id}`, B.deny, () => act.deny(id, deniable), { spoken: `${B.deny}: ${what}`, off: !online }) : null,
-        allow && p ? act1(`row-allow-${id}`, allowWordFor(what), () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${allowWordFor(what)}: ${what}` })
+        allow && p ? act1(`row-allow-${id}`, allowWordFor(what, place), () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${allowWordFor(what, place)}: ${what}` })
           : reading ? null : act1(`row-open-${id}`, word, open, { off: !online && answers && !error }),
       ];
   const shown = steps.filter((x) => x !== null);
@@ -394,11 +409,12 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   );
 });
 
-/** "Allow all safe (n)": only requests on rows he can see, never one behind "n more". One request has its own button. */
+/** "Allow all safe (n)": only requests whose card has been on the screen (`useCards`). One request has its own button. */
 function AllowAll({ ids, online }: { ids: readonly string[]; online: boolean }) {
   const waiting = useApp((x) => x.waiting);
-  const oneTap = useOneTap((x) => x.ids);
-  const batch = safeBatchOf(ids, waiting).filter((x) => oneTap[x.requestId]);
+  const offers = useCards((x) => x.offers);
+  const seen = useCards((x) => x.seen);
+  const batch = safeBatchOf(ids, waiting).filter((x) => offers[x.requestId] && seen[x.requestId]);
   if (batch.length < 2) return null;
   return <View style={st.headLinkTop}><TextButton align="flex-end" label={ALLOW_ALL_SAFE.copy.button(batch.length)} disabled={!online} onPress={() => { pendingAllows.pressAllowAll(batch); }} testID={APPROVAL_TEST_IDS.allowAll} /></View>;
 }
@@ -439,6 +455,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
 
   useEffect(() => { if (conn) bindAllowSender((item) => sendArmedAllow(conn, item)); }, [conn]);
   useNoteFades(front);
+  // A list drawn again says afresh what is on its screen.
+  useEffect(() => () => useCards.setState({ inView: new Set() }), []);
 
   const act = useMemo((): Acts => {
     const answer = (id: string, permissionId: string): void => { if (conn) sendAnswer(conn, { sessionId: id, permissionId, decision: 'deny' }); };
@@ -565,6 +583,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
       <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="automatic"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top}
+        viewabilityConfig={ON_SCREEN} onViewableItemsChanged={takeInView}
         contentContainerStyle={[st.list, firstRun ? st.listFirst : null, { paddingBottom: dock.listEnd }]}
         // Nothing moves under his finger: news is taken in once it has left the list.
         onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={hold} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
