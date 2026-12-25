@@ -1,4 +1,5 @@
 import { LIVE_STATUS, RENDERER, STEP_ROWS, UNITS, sendingCopyFor } from '#config';
+import { useEngine } from '../app/engine';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { GOAL } from '@idx/protocol/config-goal';
 import { LifeBuoy, Square } from 'lucide-react';
@@ -243,6 +244,7 @@ export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId:
   const said = useEngine((e) => e.down !== null);
   // ticket 1803: a failed chat says so in the header pill and in the one failure card; the line under the card ("Failed · waiting for you") is gone.
   if (slot === 'after') return null;
+  if (s?.kind === 'reconnecting' && said) return null;
   if (!s || s.kind === 'background' || s.kind === 'waiting-you' || s.kind === 'stopped') return <BehindLine sessionId={sessionId} />;
   return <Line sessionId={sessionId} input={input} />;
 }
