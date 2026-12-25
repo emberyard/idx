@@ -4827,6 +4827,8 @@ export const RENDERER = {
   followLatestPx: 48,
   /** IDX-1606: while the reader's wheel, touch, key or pointer moved the transcript this recently (ms), the pin waits instead of writing scrollTop against them. */
   pinQuietMs: 140,
+  /** ticket 2023: a scroll this long after a wheel, touch, key or press is still the reader's (a flick runs on by itself). */
+  readerInputMs: 1_000,
   /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
   promptJumpMarginPx: 24,
   /** ticket 1975: the Latest button on an old part of a long chat asks the thread for its newest rows. */
