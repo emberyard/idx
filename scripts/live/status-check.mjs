@@ -41,8 +41,7 @@ try {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
-  // ticket 1877: sections 1 to 7 describe the screen with Calmer screen off. Section 8 switches it on.
-  await host.call('labs.set', { id: 'ui.calm-screen', state: 'off' });
+  // ticket 1944: the calmer screen is the only one now; sections 1 to 7 still describe the old one (live suites are off, IDX-1638).
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
@@ -218,7 +217,6 @@ try {
   check('7 the step and its text are on screen once after the turn', ((await logText()).match(/Running the long step\./g) ?? []).length <= 1 && /mid-turn/.test(await logText()));
 
   // ---------- 8. ticket 1877: Calmer screen. A running reply does not fold; the card names the helpers; the reply closes to one line when it ends. ----------
-  await host.call('labs.set', { id: 'ui.calm-screen', state: 'on' });
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1920,height:1100})`);
   const calmChat = await chat();
   await openChat(calmChat.id);

@@ -5,6 +5,7 @@ import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
 import { turnDidWork, turnPrompt } from '@idx/protocol/passing-retry';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
+import { useSignIn } from '../accounts/signin';
 import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -121,8 +122,9 @@ export type SignInCheck = 'checking' | 'signed-in' | 'signed-out' | 'unknown';
  */
 export function useSignInCheck(profileId: string | undefined, active: boolean, message: string): SignInCheck | null {
   const client = useClient();
-  // ticket 1958: a sign-in terminal that ends bumps this, so the card looks again by itself.
   const signedAgain = useIdx((st) => st.claudeCheckNonce);
+  // ticket 1995: this account's sign-in (or sign-out) finished, so the card looks again by itself.
+  const signInEnded = useSignIn((s) => (profileId ? s.byAccount[profileId]?.endedAt : undefined));
   const [state, setState] = useState<SignInCheck | null>(active ? 'checking' : null);
   useEffect(() => {
     if (!active || !profileId) { setState(active ? 'unknown' : null); return; }
@@ -133,7 +135,7 @@ export function useSignInCheck(profileId: string | undefined, active: boolean, m
       () => { if (live) setState('unknown'); },
     );
     return () => { live = false; };
-  }, [client, profileId, active, message, signedAgain]);
+  }, [client, profileId, active, message, signedAgain, signInEnded]);
   useCatchUp('sign-in-check', async () => {
     if (!active || !profileId) return;
     const st = await client.call('account.status', { id: profileId, patient: true });

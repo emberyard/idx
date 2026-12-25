@@ -71,7 +71,3 @@ export function IconButton({ variant = 'quiet', round, className, type = 'button
   const cls = round ? `round-btn round-${round}` : ICON_CLASS[variant];
   return <button type={type} {...rest} className={cx(cls, className)} data-kit="icon-button" data-variant={variant} data-size="regular" data-round={round}>{children}</button>;
 }
-/** The same look on a link (Settings and New chat in the Inbox bar). */
-export function IconLink({ variant = 'quiet', className, children, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children'> & { variant?: IconButtonVariant; children?: ReactNode; 'aria-label': string }) {
-  return <a {...rest} className={cx(ICON_CLASS[variant], className)} data-kit="icon-button" data-variant={variant} data-size="regular">{children}</a>;
-}

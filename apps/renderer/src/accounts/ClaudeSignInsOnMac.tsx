@@ -3,8 +3,8 @@ import { Check, FolderKey } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ClaudeSignInCandidate, FolderValidation } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { useActions, useClient } from '../store/context';
-import { Button, Fold, Input, Listbox, Loader, toast } from '../ui';
+import { useClient } from '../store/context';
+import { Fold, Input, Listbox, Loader } from '../ui';
 import { useResync } from '../store/resync';
 
 const S = CLAUDE_SIGNINS.copy;
@@ -100,50 +100,5 @@ export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | 
         </ul>
       ) : null}
     </div>
-  );
-}
-
-/**
- * ticket 1340: the same offer in first-run setup, shown only when a sign-in that no account uses yet is on this Mac. One press adds one
- * (label from its folder name), then the usual Check says whether it is signed in.
- */
-export function ClaudeSignInsFirstRun({ enabled }: { enabled: boolean }) {
-  const client = useClient();
-  const actions = useActions();
-  const { list } = useClaudeSignIns(enabled);
-  const [state, setState] = useState<Record<string, 'adding' | 'in' | 'out' | 'failed'>>({});
-  const open = (list ?? []).filter((c) => c.usedBy === undefined);
-  if (open.length === 0 && Object.keys(state).length === 0) return null;
-  const home = list?.[0] ? list[0].path.slice(0, list[0].path.lastIndexOf('/')) : null;
-  const add = async (c: ClaudeSignInCandidate): Promise<void> => {
-    setState((s) => ({ ...s, [c.path]: 'adding' }));
-    try {
-      const p = await client.call('account.create', c.kind === 'slot' ? { kind: 'claude-keychain', label: c.name, config: { secureStorageDir: c.path } } : { kind: 'claude-subscription', label: c.name, config: { configDir: c.path } });
-      void actions.refreshProfiles();
-      const st = await client.call('account.status', { id: p.id }).catch(() => null);
-      setState((s) => ({ ...s, [c.path]: st?.state === 'signed-in' ? 'in' : 'out' }));
-    } catch (e) {
-      setState((s) => ({ ...s, [c.path]: 'failed' }));
-      toast({ title: "The account wasn't added", description: e instanceof Error ? e.message : String(e), tone: 'error' });
-    }
-  };
-  const shown = (list ?? []).filter((c) => c.usedBy === undefined || state[c.path] !== undefined);
-  return (
-    <section aria-label={S.firstRunHeading} data-first-run-signins className="flex flex-col gap-1">
-      <h3 className="group-label text-muted-foreground">{S.firstRunHeading}</h3>
-      <p className="text-muted-foreground">{S.firstRunLine(open.length)} {S.shared}</p>
-      <ul className="flex flex-col">
-        {shown.map((c) => {
-          const st = state[c.path];
-          return (
-            <li key={c.path} data-signin={c.path} className="flex min-h-control-xs items-center justify-between gap-3 py-0.5">
-              <span className="min-w-0 truncate font-mono type-caption text-foreground">{shortPath(c.path, home)}</span>
-              {st === 'in' || st === 'out' ? <span className="shrink-0 text-muted-foreground">{st === 'in' ? S.signedIn : S.notSignedIn}</span>
-                : <Button size="sm" variant="secondary" loading={st === 'adding'} disabled={st === 'adding'} onClick={() => void add(c)}>{S.addAs(c.name)}</Button>}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }

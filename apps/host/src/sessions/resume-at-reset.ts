@@ -122,6 +122,38 @@ export class LimitResumeService {
     return toItem(this.row(sessionId)!);
   }
 
+  /** ticket 1993: a restart held the chat for its account's limit: wait for the reset, as a limit hit would. Never replaces a row. */
+  armHeld(sessionId: string, at: number): void {
+    const s = this.d.session(sessionId);
+    if (!s || s.archived || this.row(sessionId) || !this.validAt(at) || this.waitingCount(sessionId) >= R.maxPending) return;
+    this.put(s, at, 'auto', INTERRUPT.continuePrompt, 0);
+    this.d.log(`limit resume ${sessionId}: armed after a restart for ${new Date(at).toISOString()}`);
+    this.emit();
+  }
+
+  /**
+   * ticket 1993: ends a waiting continue because the chat is being carried on now, or its restart mark was dismissed (`only` = a wait the app
+   * set itself; the person's own tick stays). Returns how to put it back, for a carry-on that delivered nothing.
+   */
+  takeWaiting(sessionId: string, only?: 'auto'): (() => void) | undefined {
+    const r = this.row(sessionId);
+    if (r?.state !== 'waiting' || (only !== undefined && r.source !== only)) return undefined;
+    this.drop(sessionId);
+    this.emit();
+    return () => {
+      const s = this.d.session(sessionId);
+      if (!s || s.archived || this.row(sessionId)) return; // a newer wait (the limit was hit again) stays
+      this.put(s, r.reset_at, r.source, r.text, r.tries);
+      this.emit();
+    };
+  }
+
+  /** ticket 1993: this host has already sent the chat its continue at the reset (so nothing else carries it on too). */
+  sentSinceStart(sessionId: string): boolean {
+    const r = this.row(sessionId);
+    return r?.state === 'sent' && (r.sent_at ?? 0) >= this.startedAt;
+  }
+
   /** Cancel: the chat does not continue by itself (Undo of the tick, or Cancel on the waiting line). */
   clear(sessionId: string): void {
     if (this.drop(sessionId)) this.emit();
