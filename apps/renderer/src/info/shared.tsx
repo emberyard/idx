@@ -41,7 +41,8 @@ export function useContextMap(sessionId: string, wanted: boolean, after: unknown
     );
     return () => { live = false; };
   }, [client, sessionId, wanted, after, n]);
-  return { map, error, reading, reload: () => setN((x) => x + 1) };
+  // ticket 2017: Try again takes the old error away at once, so the button is seen to work even when it fails the same way.
+  return { map, error, reading, reload: () => { setError(null); setReading(true); setN((x) => x + 1); } };
 }
 
 /** A list capped at `CHAT_INFO.tabs.listMax` rows with at most ONE "Show all (N)" link for the tail. */

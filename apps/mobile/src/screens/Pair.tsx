@@ -99,7 +99,7 @@ export function PairScreen() {
       r = await pairFound(mac, origin, finder.type, { cancel, onCode: (code) => { if (!cancel.current) setFinding({ mac, code }); } });
     } catch (e) {
       setFinding(null);
-      setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));
+      setError(problem('keychain', N.keychainFailed, undefined, e instanceof Error ? e.message : String(e)));
       return;
     }
     if (cancel.current) return;
@@ -138,7 +138,7 @@ export function PairScreen() {
       hosts = await addHost(r.host, r.replaced);
     } catch (e) {
       // The Keychain refused the token: say so (never a spinner that never ends). The Mac already counts this phone; pairing again replaces it.
-      setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));
+      setError(problem('keychain', N.keychainFailed, undefined, e instanceof Error ? e.message : String(e)));
       setBusy(false);
       handled.current = false;
       return;

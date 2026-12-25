@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { create } from 'zustand';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { isChatStopped } from '../chat/stoppedAsk';
@@ -55,7 +56,7 @@ const patch = (id: string, f: Partial<PendingEntry>): void => usePending.setStat
 const drop = (id: string): void => usePending.setState((s) => { const { [id]: _gone, ...rest } = s.entries; return { entries: rest }; });
 const clearTimer = (id: string): void => { const t = timers.get(id); if (t !== undefined) clearTimeout(t); timers.delete(id); };
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown): string => (errorMessage(e));
 
 /** Send now. Exactly once: the sender is taken out before it runs. */
 function dispatch(id: string, sessionId: string, decision: PendingDecision, sender: Sender, viaUndo: boolean): void {

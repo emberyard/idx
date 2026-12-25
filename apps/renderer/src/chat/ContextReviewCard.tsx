@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { CHAT_MEMORY, CONTEXT_CHANGES, CONTEXT_REVIEW } from '#config';
 import type { ContextReviewFlag, ContextSnapshot } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
@@ -185,7 +186,7 @@ export function ContextReviewAboveSend({
             if (!compactKey || !sessionId || !text) return;
             setNotes((s) => ({ ...s, [compactKey]: text }));
             void client.call('context.append', { chatId: sessionId, entry: { kind: 'decision', text } })
-              .catch((e: unknown) => { setNotes((s) => ({ ...s, [compactKey]: '' })); toast({ title: CONTEXT_REVIEW.noteFailed, description: e instanceof Error ? e.message : String(e), tone: 'error' }); });
+              .catch((e: unknown) => { setNotes((s) => ({ ...s, [compactKey]: '' })); toast({ title: CONTEXT_REVIEW.noteFailed, description: errorMessage(e), tone: 'error' }); });
           }}
           onSavePack={(t) => setDraftText(t)}
         />

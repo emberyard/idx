@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { SNAPSHOTS } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { useState } from 'react';
@@ -38,7 +40,7 @@ export function UndoTurn({ sessionId, messageId, onClose }: { sessionId: string;
     if (r.files > 0) markUndone(sessionId, messageId, { files: r.files, undoId: r.undoId });
     toast({
       title: r.files > 0 ? C.restored(r.files) : C.refusedAll, tone: r.files > 0 ? 'success' : 'warning',
-      ...(r.files > 0 ? { action: { label: C.undo, onClick: () => { void client.call('session.snapshotUndo', { sessionId, messageId, undoId: r.undoId }).then(() => { markUndone(sessionId, messageId, null); }, (e: unknown) => toast({ title: errorMessage(e), tone: 'error' })); } } } : {}),
+      ...(r.files > 0 ? { action: { label: C.undo, onClick: () => { void client.call('session.snapshotUndo', { sessionId, messageId, undoId: r.undoId }).then(() => { markUndone(sessionId, messageId, null); }, (e: unknown) => failToast(FAIL_TITLE.putBack, e)); } } } : {}),
     });
   };
   return (

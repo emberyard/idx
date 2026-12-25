@@ -35,7 +35,7 @@ import { useShotMenu } from '../shotFixture';
 import { Prose } from './ChatParts';
 import { back, swap, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HIT, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Screen, s, useKeyboardHeight } from '../ui';
+import { KeyboardRoom, Screen, s } from '../ui';
 
 /** IDX-1370: characters a model name keeps on the line above the box and on a picker row (the row's title has two lines). */
 const MODEL_LINE_MAX = 26;
@@ -129,8 +129,6 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const viewport = useProbe('viewport', 'new-chat-page', 'new chat');
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  // A sheet's foot is the screen's foot, so the box sits exactly the keyboard's height up.
-  const keyboard = useKeyboardHeight();
   const large = useWindowDimensions().fontScale > WRAP_SCALE;
   const online = useApp((x) => x.conn === 'online');
   const [last] = useState(newChatPrefs);
@@ -236,6 +234,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <NavBar title={GLOSSARY.newChat} backLabel={A.back} left={<TextButton label={going ? W.close : PHONE_INBOX.newChat.cancel} onPress={back} testID="new-chat-cancel" />} />
+      {/* A sheet's foot is the screen's foot, so the box sits exactly the keyboard's height up, and moves with it. */}
+      <KeyboardRoom rest={Math.max(insets.bottom - SPACE.sm, 0)}>
       {going ? (
         <ScrollView style={s.fill} contentContainerStyle={st.thread} testID="new-chat-starting">
           {going.pictures.length > 0 ? <View style={st.sent}>{going.pictures.map((uri) => <Image key={uri} source={{ uri }} style={[st.picture, { backgroundColor: c.fill }]} resizeMode="cover" accessibilityIgnoresInvertColors />)}</View> : null}
@@ -263,9 +263,10 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
           ))}
         </View>
       )}
-      <View style={{ paddingBottom: keyboard > 0 ? keyboard + SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
+      <View style={st.foot}>
         <StartBox conn={conn} agent={agent} ready={order !== null} starting={going !== null} error={error} record={record} autoFocus={autoFocus} onStart={start} />
       </View>
+      </KeyboardRoom>
       <Sheet visible={confirmBypass} hug onClose={() => setConfirmBypass(false)} title={DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)} testID="new-bypass-sheet">
         <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); rememberBypass(pid); setConfirmedTick((t) => t + 1); setMode('bypass'); }} />
       </Sheet>
@@ -338,6 +339,7 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
 }
 
 const st = StyleSheet.create({
+  foot: { paddingBottom: SPACE.sm },
   /** Why it cannot start stands right above the line and the box. */
   page: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: SPACE.md, paddingBottom: SPACE.xs },
   /** Where the chat puts his first message, so nothing jumps when the chat takes this page's place. */

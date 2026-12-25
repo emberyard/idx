@@ -14,7 +14,7 @@ import { NewChatScreen } from './screens/NewChat';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
 import { WorkScreen } from './screens/Work';
-import { HIT, useTheme } from './theme';
+import { HIT, useReduceMotion, useTheme } from './theme';
 
 /** Stack param list. `root` is the Inbox; the other two tabs and every page stand on it. */
 export type PhoneParams = {
@@ -146,7 +146,10 @@ function SettingsNav() {
 export function PhoneNav({ conn }: { conn: Connection }) {
   const { c } = useTheme();
   const theme = useNavTheme();
+  // Reduce Motion: pages and the New chat sheet cross-fade instead of sliding.
+  const reduce = useReduceMotion();
   const screenOptions = useMemo<NativeStackNavigationOptions>(() => ({
+    animation: reduce ? 'fade' : 'default',
     headerShown: false,
     gestureEnabled: true,
     // iOS 26 swipes back from anywhere on the page, and its old edge swipe never starts here (tried on the simulator). It is kept to the left side, because rows and the
@@ -157,7 +160,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
     headerStyle: { backgroundColor: c.background },
     headerTitleStyle: { color: c['foreground-strong'] },
     contentStyle: { backgroundColor: c.background },
-  }), [c]);
+  }), [c, reduce]);
 
   // Ticket 1942: the app opens on the tab used last, over the Inbox. The stack is told at mount, the store right after.
   const [start] = useState(lastTab);

@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
@@ -101,7 +102,7 @@ export function useAllowFailure(permissionId: string): string | null {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
+const messageOf = (e: unknown): string => (errorMessage(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
 
 /** Send every ticked, still-safe request, in parallel. Runs once per batch (the phase leaves 'undo' before the first call). */
 async function send(): Promise<void> {

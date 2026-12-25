@@ -1,5 +1,6 @@
 import { describeStopError, openCodeFailureOf, SEND_LATENCY, STOP_ERROR } from '#config';
 import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
+import { plainFailure, serviceSaid } from '@idx/protocol/config-plain-failure';
 /**
  * ticket 1350: what a person may read about a failure. A message that is a plain sentence is kept; anything that reads like a program talking to a
  * programmer (a stack line, an error code, JSON, an internal call name, a path inside the app, "undefined") is never shown: the caller's own
@@ -13,7 +14,9 @@ export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
   /\bat (?:file:|node:|async |Object\.|\/|[\w$.]+ \()/, // a stack line
   /\bE(?:NOENT|ACCES|PERM|CONNREFUSED|CONNRESET|ADDRINUSE|TIMEDOUT|NOTFOUND|PIPE|EXIST|ISDIR|NOTDIR|NOSPC)\b/,
   /(?:^|\s)-32\d{3}\b/, // a JSON-RPC code
+  /^Command failed: |^error: unknown (?:option|command|argument)\b/, // ticket 2017: a command line, not a sentence
   /SQLITE_[A-Z]+/,
+  /^(?:fatal|error): /, // ticket 2017: a program's own line, whatever follows
   /\[object \w+\]/,
   /\bundefined\b/,
   /(?:^|[\s:(=])null(?:$|[\s,.)])/,
@@ -62,9 +65,13 @@ const codeWords = (t: string): string | null => { const m = t.match(/\b(E[A-Z]{4
 export function plainError(e: unknown, fallback: string = PLAIN_ERROR_FALLBACK): string {
   let t = e instanceof Error ? e.message : typeof e === 'string' ? e : e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : '';
   t = t.replace(/^Error invoking remote method '[^']*': /, '');
+  const whole = t.replace(/^(?:(?:[A-Z][A-Za-z]*)?Error: )+/, '');
   t = (t.split('\n')[0] ?? '').trim();
   for (let i = 0; i < 3; i += 1) t = t.replace(/^(?:[A-Z][A-Za-z]*)?Error: /, '').trim();
   if (!t) return fallback;
+  // ticket 2017: a failure of a known kind has its own sentence and next step (the whole text is read: git's reason is on its second line).
+  const known = plainFailure(whole);
+  if (known) return known;
   if (looksRaw(t)) return codeWords(t) ?? fallback;
   return t;
 }
@@ -78,7 +85,11 @@ export function plainStop(text: string | null | undefined): string {
   if (!text) return '';
   const named = openCodeFailureOf(text); // ticket 1906: already a plain sentence; the provider's words behind it are for Details
   if (named) return named.reason;
-  if (!looksRaw(text) && !/\bstderr:/.test(text)) return text;
+  if (/^(?:Error: )?(?:spawn \S+ ENOENT|Command failed: git\b)/.test(text)) return plainFailure(text) ?? STOP_ERROR.fallback; // the program or git's reason is named
+  if (/^fatal: /.test(text)) return plainFailure(text) ?? STOP_ERROR.fallback; // ticket 2017: git's own line, never a start failure
+  if (!looksRaw(text) && !/\bstderr:/.test(text)) return plainFailure(text) ?? text;
+  const service = serviceSaid(text); // ticket 2017: the words before the status number
+  if (service) return service;
   // ticket 1899: the reason the chat's own card gives; "Could not start" is only for a failure that has no name there.
   const { reason } = describeStopError(text);
   if (reason !== STOP_ERROR.fallback && !looksRaw(reason) && !/\bstderr:/.test(reason)) return reason; // ticket 2003: a reason that is the launch output again is not plain
@@ -87,7 +98,19 @@ export function plainStop(text: string | null | undefined): string {
 }
 
 /** ticket 1350: a line from the host or a CLI shown as is, unless it reads raw: then the plain next step. Empty stays empty. */
-export const plainText = (t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string => (!t ? '' : looksRaw(t) ? codeWords(t) ?? fallback : forPeople(t));
+export function plainText(t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string {
+  if (!t) return '';
+  const known = plainFailure(t);
+  if (known) return known;
+  if (!looksRaw(t)) return forPeople(t);
+  // ticket 2017: a sentence with a program's output under it keeps the sentence ("The commit hook failed."): only the output goes.
+  const first = (t.split('\n')[0] ?? '').trim();
+  if (first !== t.trim() && /[.?!]$/.test(first) && !looksRaw(first)) return forPeople(first);
+  return codeWords(t) ?? fallback;
+}
+
+/** ticket 2017: true when a line must be reworded before a person reads it (a failure of a known kind, or program talk). */
+export const needsPlainWords = (text: string): boolean => plainFailure(text) !== null || looksRaw(text);
 
 /** ticket 2006: a sentence on a page for people: no backticks around a command, and no long file path (its last part says which). */
 export const forPeople = (t: string): string => t.replace(/`/g, '').replace(/(?<=^|[\s('"])\/(?:[^\s\/'"()]+\/)+([^\s\/'"()]+)/g, '$1');

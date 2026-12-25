@@ -1,3 +1,4 @@
+import { plainError } from '../lib/plainError';
 import { useState } from 'react';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { useHostUi } from '../host/hostSession';
@@ -25,7 +26,7 @@ export function CloneDialog() {
       setUrl('');
       setOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : copy.cloneFailed);
+      setError(plainError(err, copy.cloneFailed));
     } finally {
       setBusy(false);
     }

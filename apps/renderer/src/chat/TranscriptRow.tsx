@@ -310,7 +310,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
       <div className={PROMPT_COLUMN_CLASS}>
         {item.agentNote ? <AgentNoteLine note={item.agentNote} /> : null}
         <PhoneHover on={item.via === 'phone'}>
-          <div data-bubble data-testid="user-message" className={PROMPT_BUBBLE_CLASS} {...(item.via === 'phone' ? { 'data-origin': item.via, 'aria-description': PROVENANCE.copy.sentFrom(PROVENANCE.copy.phone) } : {})}>
+          <div data-bubble data-flip-own data-testid="user-message" className={PROMPT_BUBBLE_CLASS} {...(item.via === 'phone' ? { 'data-origin': item.via, 'aria-description': PROVENANCE.copy.sentFrom(PROVENANCE.copy.phone) } : {})}>
             {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
               <>
                 <NotInEarlier><PromptMenu sessionId={sessionId} promptId={item.id} text={item.text} editable={editable} onEdit={() => setEditing(true)} /></NotInEarlier>

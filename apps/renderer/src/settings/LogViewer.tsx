@@ -1,4 +1,4 @@
-import { OBSERVABILITY } from '#config';
+import { MCP, OBSERVABILITY } from '#config';
 import { CircleAlert, Copy, FolderOpen, RotateCw, Inbox } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { logLabel, logRowsText, parseLogText, type LogViewLine } from '@idx/protocol/log-view';
@@ -110,7 +110,7 @@ export function LogViewer({ onLoaded, source }: { onLoaded?: (() => void) | unde
       </div>
       {!source && files !== null && files.length === 0 && read.status !== 'loading' ? <EmptyState compact icon={Inbox} title={V.none} />
         : read.status === 'loading' ? <p role="status" className="type-meta text-muted-foreground">{V.loading}</p>
-        : read.status === 'failed' ? <p role="alert" className="flex items-center gap-1.5 type-meta text-danger-text"><CircleAlert aria-hidden className="size-icon" />{V.failed}</p>
+        : read.status === 'failed' ? <p role="alert" className="flex items-center gap-1.5 type-meta text-danger-text"><CircleAlert aria-hidden className="size-icon" />{V.failed}<Button size="sm" variant="quiet" onClick={() => setAttempt((n) => n + 1)}>{MCP.copy.tryAgain}</Button></p>
         : rows.length === 0 ? <EmptyState compact icon={Inbox} title={V.empty} />
         : (
           <>

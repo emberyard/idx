@@ -1,3 +1,4 @@
+import { plainText } from '../lib/plainError';
 import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyInfo } from '#config';
 import { nightlyLabel } from '@idx/protocol/nightly-label';
 import { useState } from 'react';
@@ -34,7 +35,7 @@ export function NightlyChannel() {
     setBusy(action);
     void preload().nightly.run(action).then((r) => {
       if (r.ok) { if (action !== 'reseed' && !(action === 'apply' && !data?.staged)) toast({ title: W.started }); return; }
-      if (!r.cancelled) toast({ title: r.message, tone: 'error' });
+      if (!r.cancelled) toast({ title: plainText(r.message), tone: 'error' });
       setBusy(null);
     }, () => setBusy(null));
   };

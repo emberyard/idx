@@ -488,10 +488,8 @@ export const ios = {
    * Motion (ms). `fast` presses and toggles, `base` sheets and screen pushes, `slow` the hold-to-allow fill on a serious request.
    * With Reduce Motion on, slides become cross-fades of `fast` length and nothing moves sideways.
    */
-  motion: { fast: 160, base: 260, hold: 1200 },
 } as const satisfies {
   text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; chromeFontScale: number; codeFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
-  motion: Record<string, number>;
 };
 
 /**
@@ -682,17 +680,40 @@ export const breakpoints = { wide: 900, huge: 2000 } as const;
 export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number.parseInt(size.topbar, 10) } as const;
 
 /**
+ * The ONE set of movement, used by the Mac and the iPhone (ticket 2016). Times in ms, curves as cubic-bezier control points.
+ * Three times by how big the thing is, three curves by what it is doing. Nothing else is timed, except loops and the attention flash.
+ */
+export const movement = {
+  /** Answer to a press or hover, a tooltip, anything small leaving. */
+  quick: 120,
+  /** Something small arrives or a list closes up: a menu, row, message, card. */
+  base: 160,
+  /** A large surface travels: panel, sidebar, drawer, sheet. */
+  slow: 220,
+  /** How far something arriving travels (px on the Mac, pt on the iPhone). */
+  rise: 4,
+  /** Arriving: fast start, long soft stop. */
+  arrive: [0.2, 0.8, 0.2, 1],
+  /** Leaving. */
+  leave: [0.4, 0, 1, 1],
+  /** Already on screen and moving to a new place. */
+  move: [0.4, 0, 0.2, 1],
+} as const;
+const ms = (n: number) => `${n}ms` as const;
+const curve = (p: readonly [number, number, number, number]) => `cubic-bezier(${p.join(', ')})`;
+
+/**
  * Motion (IDX-61). Calm and quick, never bouncy: every curve stays inside 0..1 (no overshoot), and only opacity and
  * transform animate (never width/height/top/flex: the layout snaps once, the content eases in).
  *
  * Durations, by what moves:
  * - `instant` 0ms: a cut. Reduced motion uses it where a transform must not travel. A fade never uses it (a 0ms fade pops).
- * - `quick` 120ms: the 100–150 slot. The same length as `fast`. Hover, press fill, tab content, the streaming caret.
+ * - `quick` 120ms: the same length as `fast`. Hover, press fill, tab content, the streaming caret.
  * - `fast` 120ms: state changes in place. Hover/press colour, row reveal, tooltips, chevrons, every exit.
  * - `base` 160ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill (fade + scale from 0.98).
- * - `list` 180ms: a list changes. A row or message arrives, rows reorder, streamed text fades in.
+ * - `list` 160ms: a list changes. A row or message arrives, rows reorder, streamed text fades in.
  * - `slow` 220ms: big surfaces entering. Right panel, terminal drawer, sidebar fold, pop-out placeholders.
- * The scale is design direction v3 §1.9 (120 hover/press, 160 menus, 180 lists, 220 panels, one ease-out curve).
+ * The numbers come from `movement` above.
  * - `exit` 120ms: anything leaving is quicker than it came (the eye already knows what it was).
  * - `enter-delay` 60ms: a control that arrives beside a moving surface waits this long, so the surface leaves first.
  * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). The hold-to-allow
@@ -703,9 +724,9 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
  * `stream-fade` is opacity only (a streaming reply's new block), so streamed text never moves.
  */
 export const motion = {
-  instant: '0ms', quick: '120ms',
-  fast: '120ms', base: '160ms', list: '180ms', slow: '220ms', exit: '120ms', 'stream-fade': '180ms', panel: '220ms', attention: '1200ms', 'enter-delay': '60ms',
-  'popup-scale': '0.98', rise: '4px', shift: '12px',
+  instant: '0ms', quick: ms(movement.quick),
+  fast: ms(movement.quick), base: ms(movement.base), list: ms(movement.base), slow: ms(movement.slow), exit: ms(movement.quick), 'stream-fade': ms(movement.base), panel: ms(movement.slow), attention: '1200ms', 'enter-delay': '60ms',
+  'popup-scale': '0.98', rise: `${movement.rise}px`, shift: '12px',
   'pulse-period': '2000ms', 'skeleton-period': '2400ms',
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
   // loader uses (sidebar rows, and every loader under reduced motion). Stepped timing (`steps()`) was dropped: a mark that jumps a sixth of a
@@ -731,10 +752,10 @@ export const layer = {
 } as const;
 
 /** Every curve's y control points sit in 0..1: no spring, no overshoot (tested). */
-const arrive = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
-const leave = 'cubic-bezier(0.4, 0, 1, 1)';
+const arrive = curve(movement.arrive);
+const leave = curve(movement.leave);
 export const ease = {
-  standard: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  standard: curve(movement.move),
   /** Arriving. `enter` is the same curve; kept so `--ease-out` stays valid. */
   out: arrive,
   /** Leaving. `exit` is the same curve; kept so `--ease-in` stays valid. */
