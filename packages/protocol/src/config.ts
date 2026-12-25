@@ -2874,16 +2874,15 @@ export const CHAT_ID_CARD = {
 
 export const TOP_BAR = {
   /**
-   * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
-   * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
-   * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
+   * ticket 1259: the right side of the header opens the four panels (in this order); an open one is lit. ticket 2008: always icons,
+   * with the name and shortcut on hover, one form at every width.
    */
   panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
-  panelLabelsFrom: 900,
-  /** IDX-1655: a header narrower than this many px groups the four panel buttons into ONE Panels menu, so the title keeps its room (a 720 px window left "St… running chat"). */
-  panelGroupBelow: 760,
-  panelsMenu: 'Panels',
-  /** IDX-1771: the chat's measured total ("Worked 8h 16m · 1661 steps") is the first thing the right group gives up: it shows while the top bar is at least this wide in px (more than `panelLabelsFrom`, so the panel names go to icons only after it is gone); a narrower bar drops it (the same figure is a row of the ⋯ menu). */
+  /** ticket 2008: the four icons never fold away; with less than this many px left of them for the project name and the chat title, the name steps aside. */
+  crumbRoom: 400,
+  /** ticket 2008: with less than this many px for the title and branch, the branch button goes (the ⋯ menu copies it; a chat in its own copy keeps it) and the title just shortens. */
+  titleRoom: 160,
+  /** IDX-1771: the chat's measured total ("Worked 8h 16m · 1661 steps") is the first thing the right group gives up: it shows while the top bar is at least this wide in px; a narrower bar drops it (the same figure is a row of the ⋯ menu). */
   measuredFrom: 1100,
   /** IDX-1771: the same, for a header that is not in the top bar (a chat column, a pop-out): the row's own width in px. */
   measuredFromRow: 560,
@@ -10171,6 +10170,8 @@ export const BROWSER_LOAD = {
     copyFailed: "Couldn't copy the address",
     technical: 'Details',
   },
+  /** ticket 2008: a page on this Mac that refuses the connection. The button puts `text` in the chat's message box; nothing is sent. */
+  ask: { button: 'Ask the agent to start it', text: (url: string): string => `Nothing is answering at ${url}. Please start its server, then tell me.` },
   /** IDX-527: the one-row toolbar (menus, tooltips), the start page and the console's empty/first lines. Wording only; sizes are tokens. */
   bar: {
     back: 'Back', forward: 'Forward', reload: 'Reload', reloadHint: 'Reload (⇧-click: hard reload)', stop: 'Stop loading', address: 'Address', addressPlaceholder: 'Search or enter address',
