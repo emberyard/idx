@@ -599,7 +599,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 /* ticket 1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
 [data-permission-card]:not([data-docked-question]) kbd:not([data-key-hint] kbd) { opacity: 0 !important; }
-[data-permission-card]:not([data-docked-question]):focus-within kbd { opacity: 1 !important; }
+[data-permission-card]:not([data-docked-question]):focus-within kbd:not([data-key-hint] kbd) { opacity: 1 !important; }
 /* ticket 2018: an answer button's key number shows only while the key answers this card; otherwise it takes no room, so the label is centred. */
 [data-permission-card] [data-key-hint] { display: none; }
 [data-permission-card][data-keys-live] [data-key-hint] { display: contents; }
