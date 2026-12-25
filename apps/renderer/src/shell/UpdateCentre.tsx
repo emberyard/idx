@@ -3,9 +3,9 @@ import { useEffect } from 'react';
 import { useClient } from '../store/context';
 import { toast } from '../ui';
 import { preload } from '../host/preload';
-import { useUpdateStatus } from './UpdatePill';
-import { ageText, appReady, centreState, centreView, highlightsOf, progressOf, setCentre, useCentre, type CentreView } from './updateCentreState';
+import { ageText, centreState, centreView, highlightsOf, progressOf, setCentre, useCentre, type CentreView } from './updateCentreState';
 import { useResync } from '../store/resync';
+import { useUpdateStatus } from './UpdatePill';
 
 const C = UPDATE_CENTRE;
 
@@ -27,8 +27,9 @@ export async function startUpdate(client: { call: (m: 'agentUpdates.run', p: { i
  */
 export function UpdateCentreEngine() {
   const client = useClient();
-  const app = useUpdateStatus();
   const s = useCentre();
+  const app = useUpdateStatus();
+  const skipped = app.state === 'ready' && app.skipped === true;
 
   const sync = useResync('update-centre');
   useEffect(() => {
@@ -48,17 +49,19 @@ export function UpdateCentreEngine() {
     if (s.phase !== 'agents' || s.agents.running) return;
     const started = s.agents.rows.filter((r) => s.ids.includes(r.id));
     const updatedCount = started.filter((r) => r.status === 'updated').length;
-    if (s.withApp && appReady(app)) setCentre({ phase: 'app-wait', updatedCount });
+    if (s.withApp) setCentre({ phase: 'app-wait', updatedCount });
     else if (started.some((r) => r.status === 'failed' || r.status === 'blocked') || updatedCount === 0) setCentre({ phase: 'idle', updatedCount });
     else setCentre({ phase: 'done', updatedCount });
-  }, [s.phase, s.agents, s.ids, s.withApp, app]);
+  }, [s.phase, s.agents, s.ids, s.withApp]);
 
   // The app restarts last. ticket 1958: the same wish as "When they finish", held in main until it restarts or the person presses Cancel.
   useEffect(() => {
     if (s.phase !== 'app-wait') return;
-    if (appReady(app)) void preload().update.arm(true);
+    // ticket 1993: also while a newer build is still downloading: main waits for it, so the wish is not dropped.
+    // A version skipped while the agents updated is never installed by this.
+    if (s.withApp && !skipped) void preload().update.arm(true);
     setCentre({ phase: 'idle' });
-  }, [s.phase, app]);
+  }, [s.phase, s.withApp, skipped]);
 
   useEffect(() => {
     if (s.phase !== 'done') return;
