@@ -360,7 +360,9 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 [data-composer-row] { container-type: inline-size; }
 @container (max-width: 38.75rem) { [data-composer-hint] { display: none; } }
 @container (max-width: 33.75rem) { [data-picker-effort] { display: none; } }
-@container (max-width: 29.375rem) { [data-picker="mode"] [data-picker-label] { display: none; } }
+[data-picker="mode"] [data-mode-glyph] { display: none; }
+[data-picker="mode"][data-icon-only] [data-mode-glyph] { display: block; }
+@container (max-width: 29.375rem) { [data-picker="mode"] [data-picker-label] { display: none; } [data-picker="mode"] [data-mode-glyph] { display: block; } }
 /* Empty states inside a group: 16 px of padding, wrapped inside the group; under 280 px wide only the icon and the action show. */
 [data-pane-body] { container-type: inline-size; }
 [data-pane-body] { overflow-y: auto; }

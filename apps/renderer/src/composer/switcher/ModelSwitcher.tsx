@@ -1014,7 +1014,7 @@ function RoomLine({ profile }: { profile: Profile }) {
         return (
           <Fragment key={w.id}>
             {i > 0 ? <span aria-hidden>·</span> : null}
-            <Tooltip label={limitHoverText(w, now)}><span className={cn(bar.state !== 'ok' && limitTextTone(bar.state === 'reached' ? 'reached' : 'near'))}>{WORDS.limit.windowLeft(w.short.replace(/^Week/, 'week'), bar.left ?? 0)}</span></Tooltip>
+            <Tooltip label={limitHoverText(w, now)}><span className={cn(bar.state !== 'ok' && limitTextTone(bar.state === 'reached' ? 'reached' : 'near'))}>{WORDS.limit.windowLeft(w.short.replace(/^Week/, 'week'), bar.left ?? 0)}{w.age ? ` \u00b7 ${w.age}` : ''}</span></Tooltip>
           </Fragment>
         );
       })}

@@ -403,7 +403,7 @@ export const WORDS = {
     unknownWork: `${PRODUCT_NAME} cannot tell if chats are still working.`,
     restartNow: 'Restart now',
     reconnecting: (sec: number): string => `Reconnecting to ${PRODUCT_NAME}’s engine · ${sec} s.`,
-    waits: 'Sending, Commit and Undo wait. You can read and type.',
+    waits: 'Sending waits. You can read and type.',
     tryNow: 'Try now',
     showDetails: 'Show the details',
     statesAsOf: (clock: string): string => `States as of ${clock}`,
