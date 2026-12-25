@@ -2875,6 +2875,10 @@ export const TOP_BAR = {
    * with the name and shortcut on hover, one form at every width.
    */
   panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
+  /** ticket 2008: the four icons never fold away, so in a header narrower than this many px the project name steps aside for the chat title. */
+  crumbFrom: 760,
+  /** ticket 2008: with less than this many px for the title and branch, the branch button goes (the ⋯ menu copies it) and the title just shortens. */
+  titleRoom: 160,
   /** IDX-1771: the chat's measured total ("Worked 8h 16m · 1661 steps") is the first thing the right group gives up: it shows while the top bar is at least this wide in px; a narrower bar drops it (the same figure is a row of the ⋯ menu). */
   measuredFrom: 1100,
   /** IDX-1771: the same, for a header that is not in the top bar (a chat column, a pop-out): the row's own width in px. */

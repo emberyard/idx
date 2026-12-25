@@ -85,6 +85,7 @@ export function TopBar() {
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
+  const tight = useNarrowerThan(bar, TOP_BAR.crumbFrom);
   const claimed = useHeaderSlot((s) => s.claimed);
   const windowEntries = useWindowMenuEntries();
   const awake = useKeepAwake();
@@ -126,7 +127,7 @@ export function TopBar() {
           project in front, as one switcher button (⌘1–9 and the project palette switch too). The tabs show only while the sidebar is closed. */}
       {/* ticket 1207: the strip never shrinks below its "N more" button (it overflowed under the chat title when the header was full). */}
       {/* Owner (21 Nov, reference: the sidebar hidden): the header keeps the toggle, Back / Forward and the title; no project tabs squeezed into it. Projects stay one key away (⌘1–9, the palette). */}
-      {!sidebarHere ? null : crumb ? (
+      {!sidebarHere || tight ? null : crumb ? (
         <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
           {/* The project is plain tertiary words, a slash and then the chat title: no icon, no box (it still opens the project switcher). */}
           <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
@@ -136,7 +137,7 @@ export function TopBar() {
         </Tooltip>
       ) : null}
       {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows. */}
-      {sidebarHere && claimed && crumb ? <span aria-hidden className="type-ui shrink-0 text-subtle-foreground">/</span> : null}
+      {sidebarHere && !tight && claimed && crumb ? <span aria-hidden className="type-ui shrink-0 text-subtle-foreground">/</span> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-0 flex-1 items-center overflow-hidden" />

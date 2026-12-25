@@ -315,6 +315,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const barW = useElementWidth(barRef);
   // ticket 1832: the linked and jobs chips keep their word unless the header itself is narrow. In the bar that is the bar's width (the slot row is only the name's room, so it read narrow at any window size).
   const factsCompact = inBar ? barW !== null && barW < LAYOUT.headerPhoneLabelMinWidth : rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth;
+  const noTitleRoom = rowW !== null && rowW < TOP_BAR.titleRoom;
   const branch = useBranchBadge(sessionId || 'none');
   const machine = useHostUi((s) => (s.remote ? s.label : null));
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
@@ -561,7 +562,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ) : (
           // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
           // is cut in the middle, so both its start and its end stay readable (full text on hover).
-          <Tooltip label={CHAT_ID_CARD.tooltip} keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
+          <Tooltip label={CHAT_ID_CARD.tooltip} keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', noTitleRoom ? 'min-w-0 shrink' : shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
             <button type="button" aria-label={`Rename chat: ${shownTitle}`} ref={titleRef} onClick={() => setCardOpen((o) => !o)} onDoubleClick={() => { setCardOpen(false); setEditing(true); }} aria-haspopup="dialog" aria-expanded={cardOpen} data-testid="header-title"
               className={cn('inline-flex h-control-sm w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 transition-quick', multi && !focused ? 'text-muted-foreground' : 'text-foreground', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
@@ -571,7 +572,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         )}
         {sessionId ? <ChatIdCard open={cardOpen && !editing} onOpenChange={setCardOpen} anchorRef={titleRef} sessionId={sessionId} resume={resume}
           onCopyId={() => void copyText(sessionId, 'Chat ID')} onCopyResume={() => { if (resume) void copyText(resume, 'Resume command'); }} onRename={() => setEditing(true)} /> : null}
-        {!editing ? <HeaderBranch sessionId={sessionId} compact={factsCompact} className={noDrag} /> : null}
+        {!editing && !noTitleRoom ? <HeaderBranch sessionId={sessionId} compact={factsCompact} className={noDrag} /> : null}
         {machine ? <span data-testid="header-machine" className="flex min-w-0 shrink-[2] items-center gap-1 text-xs text-muted-foreground"><Server aria-hidden className="size-icon-sm shrink-0" /><Truncate text={machine} /></span> : null}
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
       </div>

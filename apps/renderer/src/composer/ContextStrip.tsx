@@ -115,7 +115,7 @@ export function HeaderBranch({ sessionId, compact, className }: { sessionId: str
   const look = cn('min-w-0 max-w-48 gap-1 text-xs font-normal text-muted-foreground', className);
   if (!ownCopy) {
     return (
-      <Tooltip label={`${COMPOSER.copyBranch}: ${visible}`} className="min-w-0 shrink-[2]">
+      <Tooltip label={`${COMPOSER.copyBranch}: ${visible}`} className={compact ? 'shrink-0' : 'min-w-0 shrink-[2]'}>
         <Button look="text" variant="quiet" size="sm" data-testid="header-branch" aria-label={name} onClick={copy} className={look}>{words}</Button>
       </Tooltip>
     );
