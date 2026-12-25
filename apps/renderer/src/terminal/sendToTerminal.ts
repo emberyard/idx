@@ -59,7 +59,7 @@ export async function sendToTerminal(deps: SendDeps, text: string, run: boolean)
   if (!projectId || !deps.store.getState().projects[projectId]?.path) return { ok: false, message: C.noProject };
   let target = await pickTerminal(deps, projectId);
   if (!target) {
-    const id = await deps.actions.openTerminal();
+    const id = await deps.actions.openTerminal(undefined, { keys: false });
     if (!id) return { ok: false, message: C.noProject };
     target = { id, drawer: false };
     if (!(await deps.registry.whenReady(id, RUN_SHELL.terminalReadyMs))) {

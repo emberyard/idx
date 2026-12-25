@@ -105,7 +105,57 @@ export function useFocusRequest(nonce: number, enabled: boolean, take: () => voi
   }, [nonce, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/**
+ * ticket 2002: a terminal the person opens or clicks takes the keyboard at once, also while its input is not on the page yet. Until it is,
+ * typed keys and pastes go nowhere (never to the message box a menu or the palette handed focus back to). A click, Tab, Esc or another
+ * shortcut is the person going elsewhere: the wait ends and nothing moves. Only for the person's own presses; nothing the app or an agent
+ * opens calls this.
+ */
+export function takeTerminalKeys(selector: string): void {
+  dropTerminalKeys();
+  if (typeof document === 'undefined') return;
+  const find = (): HTMLTextAreaElement | undefined =>
+    Array.from(document.querySelectorAll<HTMLTextAreaElement>(selector)).find((el) => !el.closest('[hidden], [inert]'));
+  const elsewhere = (el: Element | null): el is HTMLElement => isTypingPlace(el) && !el!.closest('.xterm');
+  const park = (): void => { const el = document.activeElement; if (elsewhere(el)) el.blur(); };
+  const onKey = (e: KeyboardEvent): void => {
+    if (BARE.has(e.key)) return;
+    const command = e.metaKey || e.ctrlKey;
+    if (e.key === 'Tab' || e.key === 'Escape' || (command && !EDIT_KEYS.has(e.key.toLowerCase()))) { dropTerminalKeys(); return; }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const onFocus = (e: FocusEvent): void => { if (elsewhere(e.target as Element)) (e.target as HTMLElement).blur(); };
+  const onDown = (): void => dropTerminalKeys();
+  let frame = 0;
+  const until = Date.now() + FOCUS_KEYS.terminalWaitMs;
+  const go = (): void => {
+    const el = find();
+    if (el) { dropTerminalKeys(); el.focus({ preventScroll: true }); return; }
+    if (Date.now() < until) frame = requestAnimationFrame(go); else dropTerminalKeys();
+  };
+  dropWait = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('focusin', onFocus, true);
+  };
+  park();
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('focusin', onFocus, true);
+  // The next frame: the press that asked is still running (a tab is not in front yet, a menu has not closed).
+  frame = requestAnimationFrame(go);
+}
+
+let dropWait: (() => void) | null = null;
+function dropTerminalKeys(): void {
+  dropWait?.();
+  dropWait = null;
+}
+
 export function resetFocusPolicyForTests(): void {
+  dropTerminalKeys();
   presses = 0;
   commandAt = Number.NEGATIVE_INFINITY;
 }
