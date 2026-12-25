@@ -99,6 +99,7 @@ import { UsageMonitor } from './usage/usage-monitor.js';
 import { MessageLedger } from './usage/message-ledger.js';
 import { LiveRecorder } from './usage/live-record.js';
 import { UsageResets } from './usage/usage-resets.js';
+import { TerminalUsage } from './usage/terminal-usage.js';
 import { FileScan } from './usage/file-scan.js';
 import { FileArchive } from './usage/file-archive.js';
 import { LastingUsage } from './usage/lasting-usage.js';
@@ -1029,7 +1030,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   // ticket 1967: built after the session service, like the fresh-start service.
   let prServiceRef: PrService | null = null;
+  // Ticket 1986: a chat in its terminal has its usage read as it is written (the file reader is made further down; nothing calls before then).
+  const terminalUsage = new TerminalUsage((folder, sessionId) => usageScan.readSession(folder, sessionId), log);
   sessions = new SessionService({
+    terminalUsage,
     master,
     turnOver: (id) => { prServiceRef?.turnEnded(id); },
     // IDX-1608: the fresh-start service is built after the session service; these three forward to it (absent until then).
@@ -2076,6 +2080,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         smokeScheduler.stop();
         usageMonitor.stop();
         lastingUsage.stop();
+        terminalUsage.close();
         supervisor.stop();
         runWatch.stop();
         costRepair.stop();

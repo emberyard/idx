@@ -27,7 +27,7 @@ export const RECALL = {
 
   /** Where each CLI keeps its chats, relative to the home folder (or to the CLI's own env override). */
   stores: {
-    claude: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', projects: 'projects', subagents: 'subagents' },
+    claude: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', projects: 'projects', subagents: 'subagents', workflows: 'workflows' },
     codex: { env: 'CODEX_HOME', dir: '.codex', sessions: 'sessions', archived: 'archived_sessions' },
     gemini: { env: 'GEMINI_CLI_HOME', dir: '.gemini', tmp: 'tmp', chats: 'chats', filePrefix: 'session-' },
     grok: { env: 'GROK_HOME', dir: '.grok', sessions: 'sessions', history: 'chat_history.jsonl', summary: 'summary.json' },

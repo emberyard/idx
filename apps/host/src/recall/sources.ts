@@ -161,16 +161,32 @@ async function claudeDirFiles(io: RecallFs, d: string): Promise<ChatFile[]> {
     if (n.endsWith('.jsonl')) {
       const f = await fileOf(io, { cli: 'claude', path: join(d, n), format: 'claude', whole: false, nativeId: stripExt(n), folder: '', agent: false });
       if (f) out.push(f);
-    } else if (!n.includes('.')) {
-      const sub = join(d, n, S.claude.subagents);
-      for (const a of await names(io, sub)) {
-        if (!a.endsWith('.jsonl')) continue;
-        const f = await fileOf(io, { cli: 'claude', path: join(sub, a), format: 'claude', whole: false, nativeId: `${n}/${stripExt(a)}`, folder: '', agent: true });
-        if (f) out.push(f);
-      }
+    } else if (!n.includes('.')) out.push(...await claudeHelperFiles(io, d, n));
+  }
+  return out;
+}
+
+/** The helper files of one conversation: `subagents/agent-*.jsonl`, and a workflow's agents one level further down. */
+async function claudeHelperFiles(io: RecallFs, d: string, sessionId: string): Promise<ChatFile[]> {
+  const out: ChatFile[] = [];
+  const sub = join(d, sessionId, RECALL.stores.claude.subagents);
+  const workflows = join(sub, RECALL.stores.claude.workflows);
+  const dirs = [sub, ...(await names(io, workflows)).map((w) => join(workflows, w))];
+  for (const dir of dirs) {
+    for (const a of await names(io, dir)) {
+      if (!a.startsWith('agent-') || !a.endsWith('.jsonl')) continue;
+      const f = await fileOf(io, { cli: 'claude', path: join(dir, a), format: 'claude', whole: false, nativeId: `${sessionId}/${stripExt(a)}`, folder: '', agent: true });
+      if (f) out.push(f);
     }
   }
   return out;
+}
+
+/** Ticket 1986: the files of ONE Claude conversation in a store folder: its own and its helpers'. */
+export async function listSessionFiles(h: RecallHomes, folder: string, sessionId: string): Promise<ChatFile[]> {
+  const io = fsOf(h);
+  const main = await fileOf(io, { cli: 'claude', path: join(folder, `${sessionId}.jsonl`), format: 'claude', whole: false, nativeId: sessionId, folder: '', agent: false });
+  return [...(main ? [main] : []), ...await claudeHelperFiles(io, folder, sessionId)];
 }
 
 /**

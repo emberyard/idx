@@ -28,7 +28,7 @@ It starts a hidden app on a scratch data folder and HOME with a fake `claude`, s
 | `search` | Command K finds a chat by title and Enter opens it |
 | `new-chat` | nothing is made until the first send, which makes one chat |
 | `drafts` | words and pictures stay in their own chat: switching, history search, New chat, two windows, a failed send, quit |
-| `terminal` | what was said in a chat's terminal is in the chat view afterwards and the next message continues it on the same account: `/clear`, `/resume`, the CLI started by hand, an app restart, no hooks, and a chat already hit |
+| `terminal` | a chat staying in its terminal shows done, its new reply, name and usage (agents too); what was said there is in the chat view afterwards and the next message continues it on the same account: `/clear`, `/resume`, the CLI started by hand, an app restart, no hooks, and a chat already hit |
 | `long-chat` | 3,000 messages: the row being read never jumps, search, Latest, prompts, copy all, 900 and 2560 wide (3 min) |
 | `restart` | quit and reopen keeps the chats, their messages and an unsent draft |
 
