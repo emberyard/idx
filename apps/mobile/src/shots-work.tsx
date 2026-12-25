@@ -41,6 +41,9 @@ const queue = (): Data => ({
     chat('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000, { activity: { step: 'Running pnpm test', since: now - 72_000 }, turnStartedAt: now - 4 * min }),
     chat('r2', 'p3', 'claude', 'Audit the billing export', 'working', min, { activity: { step: 'Reading export.ts', since: now - 41_000 }, turnStartedAt: now - 11 * min }),
     ...['h1', 'h2', 'h3'].map((id, i) => chat(id, 'p3', 'claude', `Check part ${i + 1}`, 'working', min)),
+    // Two chats with one title, in two projects: the Chats list still tells them apart (ticket 2001).
+    chat('t1', 'p', 'claude', 'Update the changelog', 'idle', 20_000),
+    chat('t2', 'p2', 'claude', 'Update the changelog', 'idle', 25_000),
     chat('e1', 'p', 'claude', 'Release notes for this week', 'idle', 26 * hour, { pinned: true }),
     chat('e2', 'p2', 'cursor', 'Fix the flaky sitemap test', 'error', 3 * hour),
     ...Array.from({ length: 12 }, (_, i) => chat(`o${i}`, PROJECTS[i % 4]!.id, 'claude', ['Wire the usage meter into the header', 'Audit phone copy for developer words', 'Fix the sidebar order test', 'Check the build on the small phone'][i % 4]!, 'idle', (4 + i * 7) * hour)),
@@ -48,6 +51,7 @@ const queue = (): Data => ({
   attention: [
     mark('n3', 'p', 'permission', min, 'Reset the branch'), mark('n1', 'p', 'permission', 2 * min, 'Run the tests'), mark('n2', 'p2', 'permission', 4 * min, 'Run the resize script on every image'), mark('n4', 'p4', 'question', 6 * min, 'Asks a question'),
     ...RESULTS.map(([id, p, , , ago]) => mark(id, p, 'done', ago * min, 'Finished')),
+    mark('t2', 'p2', 'done', 25_000, 'Finished'),
   ],
   waiting: {
     n1: asks('n1', 'Run the tests', 'pnpm --dir apps/mobile test', 'safe'),

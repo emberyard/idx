@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { lastActive, browseOf, inProject, needsYou, projectRows, searchLocal, unreadIds, workingChats, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
-import { ATTENTION_STATE, GLOSSARY } from '@idx/protocol/config';
+import { lastActive, browseOf, inProject, needsYou, projectRows, searchLocal, tellApart, unreadIds, workingChats, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
+import { ATTENTION_STATE, CLI_MARK, GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
@@ -10,7 +10,7 @@ import type { Project, Session } from '@idx/protocol/schemas';
 import { useNeedsFacts } from '../attention';
 import { pairAgain } from '../cache';
 import { warmChat } from '../chatLoad';
-import { EmptyState, Icon, MacCard, MetaPath, Row, Section, Skeleton, T } from '../kit';
+import { cliName, EmptyState, Icon, MacCard, MetaPath, Row, Section, Skeleton, T } from '../kit';
 import { loadCards, loadHome } from '../net';
 import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom } from '../NewChatDock';
@@ -58,7 +58,7 @@ function useBroughtBack(): [ReadonlySet<string>, (id: string) => void] {
 }
 
 /** A chat's one mark: it waits for him, it works, or it answered and he has not looked. */
-function useMarks(): (x: Session) => { detail?: string; detailTone?: 'needs' | 'new' } {
+function useMarks(): (x: Session) => { detail?: string; detailTone?: 'needs' | 'running' | 'new' } {
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -71,7 +71,7 @@ function useMarks(): (x: Session) => { detail?: string; detailTone?: 'needs' | '
     const working = new Set(workingChats(state, links).map((r) => r.session.id));
     const unread = unreadIds(state);
     return (x) => (needs.has(x.id) ? { detail: ATTENTION_STATE.states.needs_you.word, detailTone: 'needs' }
-      : working.has(x.id) || x.status === 'working' ? { detail: ATTENTION_STATE.states.running.word }
+      : working.has(x.id) || x.status === 'working' ? { detail: ATTENTION_STATE.states.running.word, detailTone: 'running' }
         : unread.has(x.id) ? { detail: ATTENTION_STATE.states.new_reply.word, detailTone: 'new' } : {});
   }, [sessions, attention, projects, snoozes, links, facts]);
 }
@@ -87,17 +87,39 @@ function useBrowse(): BrowseLists {
   return useMemo(() => browseOf({ sessions, attention, projects, snoozes }, links, facts), [sessions, attention, projects, snoozes, links, facts]);
 }
 
-/** A chat in a browsing list: its name, its project (not on the project's own page), when it last did something and its one mark. */
-function useChatRow(named: boolean): (x: Session, i: number) => React.ReactElement {
-  const projects = useApp((x) => x.projects);
+/** A chat on its project's page: its name, when it last did something and its one mark. */
+function useChatRow(): (x: Session, i: number) => React.ReactElement {
   const mark = useMarks();
   return (x, i) => {
-    const project = named ? projects.find((p) => p.id === x.projectId) : undefined;
     const m = mark(x);
     return (
-      <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} title={x.title || GLOSSARY.newChat} eyebrow={project && !project.quick ? project.name : undefined} age={ago(lastActive(x))}
+      <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} title={x.title || GLOSSARY.newChat} age={ago(lastActive(x))}
         detailFirst {...m} pinned={!m.detail && x.pinned} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} />
     );
+  };
+}
+
+/**
+ * Ticket 2001: chats on the Chats tab, one line each: the title and its one mark. The project (and when, and the agent) is in the long-press
+ * preview and said by VoiceOver; on the row only when two of the listed chats share a title.
+ */
+function useLineRows(): (listed: readonly Session[]) => (x: Session) => React.ReactElement {
+  const projects = useApp((x) => x.projects);
+  const mark = useMarks();
+  return (listed) => {
+    const title = (x: Session) => x.title || GLOSSARY.newChat;
+    const place = (x: Session) => nameOf(projects.find((p) => p.id === x.projectId)) ?? GLOSSARY.chats;
+    const apart = tellApart(listed.map((x) => ({ id: x.id, title: title(x), place: place(x), age: ago(lastActive(x)) })));
+    return (x) => {
+      const m = mark(x);
+      const agent = x.kind === CLI_MARK.fallbackDefault ? null : cliName(x.kind);
+      const open = () => go({ name: 'chat', id: x.id });
+      return (
+        <Row oneLine key={x.id} testID={`chat-${x.id}`} kind={x.kind} title={title(x)} {...m} apart={apart.get(x.id)} onPress={open} onPressIn={() => warmChat(x.id)}
+          menu={[{ id: 'open', title: PHONE_V2.copy.openChat, icon: 'open', onPress: open }]} menuTitle={[place(x), ago(lastActive(x)), agent].filter(Boolean).join(' \u00b7 ')}
+          accessibilityLabel={[title(x), m.detail, place(x), ago(lastActive(x)), agent].filter(Boolean).join(', ')} />
+      );
+    };
   };
 }
 
@@ -139,7 +161,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const { refreshing, refresh } = useRefresh(conn);
   const { chats, later } = useBrowse();
-  const chat = useChatRow(true);
+  const lineRows = useLineRows();
   // The branches: read when the Mac is there, and again each time it comes back.
   useEffect(() => { if (conn && online) void loadCards(conn); }, [conn, online]);
   // The system field is gone with the page, so its words are too.
@@ -174,6 +196,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
     return newest ? { id: newest.projectId, at: lastActive(newest) } : null;
   }, [projects, sessions]);
   const found = useMemo(() => searchLocal(query, { projects, sessions, attention }, {}, Date.now()), [query, projects, sessions, attention]);
+  const chat = lineRows(query ? found.chats : [...pinned, ...recent]);
 
   const project = (r: ProjectRow, i: number) => {
     const branch = cards[r.project.id]?.branch;
@@ -248,7 +271,7 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
   const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const { refreshing, refresh } = useRefresh(conn);
   const { chats, later } = useBrowse();
-  const chat = useChatRow(false);
+  const chat = useChatRow();
   useEffect(() => { if (conn && online) void loadCards(conn); }, [conn, online]);
 
   const here = useMemo(() => { const mine = inProject(projects, projectId); return { chats: chats.filter(mine).map((x) => x.id), later: later.filter((r) => mine(r.session)) }; }, [projects, projectId, chats, later]);

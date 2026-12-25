@@ -33,12 +33,12 @@ import { openReview, reviewed } from '../review';
 import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArmedAllow, sendTidy, UndoToast, useArmedAction } from '../safeAllow';
 import { usePr } from '../ship';
 import { go, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
 import { Button, EmptyState, Loader, MacCard, Press, Row, Skeleton, T, TextButton, Toast, type MenuItem } from '../kit';
 
-/** Every action button on a row has at least this width, so the text beside it does not move when Review becomes Allow. */
+/** Every action button on a card has at least this width. */
 const ACTION_W = HIT * 2;
 const A = PHONE_REMOTE.app;
 const V = PHONE_V2.copy;
@@ -201,8 +201,8 @@ function useGauge(id: string): LimitBar | undefined {
 }
 
 /**
- * A chat that waits on him: its title, what it asks (amber) with the project and the age, the command where there is one, and under them the next steps,
- * on the right where the thumb is: Deny and Allow (only when the whole command fits its line; Low behind Undo), the options of a short question, Send for
+ * A chat that waits on him: its title, what it asks (amber) with the project and the age, the command where there is one, and under them, across the card,
+ * the next steps: Deny and Allow (only when the whole command fits its line; Low behind Undo), the options of a short question, Send for
  * a message that did not go, else Review or Answer. A tap anywhere else opens the whole of it.
  * Swipe left: Deny, behind Undo. Swipe right: Skip, which moves it to the end of the group.
  */
@@ -246,15 +246,17 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     { id: 'last', title: PW.bar.later, icon: 'skip', onPress: () => putLast(id, since) },
     ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id, true); } }] : []),
   ];
-  const line = command ? (
-    <View>
-      <T style={[TYPE.code, { color: c['ink-2'] }]} numberOfLines={ROW_COMMAND_LINES} cutOk testID={`row-command-${id}`}>{command}</T>
+  // The command stands in a box of its own, set apart from the words about it.
+  const box = (inner: React.ReactNode) => <View style={[st.command, { backgroundColor: c.well }]}><View>{inner}</View></View>;
+  const line = command ? box(
+    <>
+      <T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={ROW_COMMAND_LINES} cutOk testID={`row-command-${id}`}>{command}</T>
       {/* The same text with no line limit, only to read how many lines it needs at this width and text size. */}
       <T style={[TYPE.code, st.measure]} cutOk accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`row-measure-${id}`}
         onTextLayout={(e) => { const lines = e.nativeEvent.lines.length; setMeasured((cur) => (cur?.text === command && cur.lines === lines ? cur : { text: command, lines })); }}>{command}</T>
-    </View>
+    </>
   // The line is kept free while the request is read, so the row does not grow under his thumb.
-  ) : reading ? <T style={[TYPE.code, { color: c['ink-3'] }]}>{ND.checking}</T>
+  ) : reading ? box(<T style={[TYPE.code, { color: c['well-muted'] }]}>{ND.checking}</T>)
     : unsent?.text ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={ROW_COMMAND_LINES} cutOk>{unsent.text}</T> : null;
   const act1 = (testID: string, label: string, run: () => void, o: { primary?: boolean; off?: boolean; spoken?: string } = {}) => (
     <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
@@ -278,7 +280,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
       ];
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }} left={deniable ? { word: B.deny, run: () => act.deny(id, deniable) } : undefined}>
-      <Row testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
+      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });
@@ -560,6 +562,7 @@ const st = StyleSheet.create({
   toasts: { position: 'absolute', left: 0, right: 0 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   /** The next steps of a waiting row: on the right, wrapping at large text. */
-  acts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: SPACE.sm },
-  action: { minWidth: ACTION_W, paddingHorizontal: SPACE.lg },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  action: { flexGrow: 1, minWidth: ACTION_W, paddingHorizontal: SPACE.lg },
+  command: { borderRadius: RADIUS.well, padding: SPACE.sm, marginTop: SPACE.xs },
 });
