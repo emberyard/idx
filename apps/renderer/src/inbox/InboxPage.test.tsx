@@ -479,8 +479,8 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(rows[0]!).getByTestId('row-elapsed')).toHaveTextContent(/^2m/);
     // The step is read at the shared one-second tick, not subscribed to: it shows within a second.
     await waitFor(() => expect(within(screen.getAllByTestId('inbox-working-row')[1]!).getByTestId('row-step')).toHaveTextContent(/\S/), { timeout: 3000 });
-    expect(within(rows[0]!).getByTestId('home-open')).toHaveTextContent('Open');
-    expect(release).not.toHaveBeenCalled(); // IDX-1602: Home never stops a chat; Open leads to it
+    expect(within(rows[0]!).getByTestId('home-open')).toHaveTextContent('Build it');
+    expect(release).not.toHaveBeenCalled(); // IDX-1602: Home never stops a chat; the row leads to it
     void user;
   });
 

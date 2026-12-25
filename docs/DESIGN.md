@@ -49,7 +49,7 @@ Button: **secondary by default**, one primary per surface, quiet, danger; sizes 
 
 ## Mac
 
-**Left.** New chat, Search, projects and chats, a quiet foot with the Inbox number. No queues, buttons, progress or tips. The only "needs you" numbers: the Inbox button (and rail) and the Dock badge. The menu bar and Dock menu stay as outside doors. No number in the window title, Projects table, All chats, New chat, Command K, Quick entry, chat header or Details button.
+**Left.** New chat, Search, projects and chats, a quiet foot with the Inbox number. No queues, buttons, progress or tips. A chat row's agent mark is shown only for another agent than the person's usual one. A title takes the whole row; the time takes room only when shown; hover says the whole title. The only "needs you" numbers: the Inbox button (and rail) and the Dock badge. The menu bar and Dock menu stay as outside doors. No number in the window title, Projects table, All chats, New chat, Command K, Quick entry, chat header or Details button.
 
 **Chat, top to bottom**
 
@@ -61,6 +61,10 @@ Button: **secondary by default**, one primary per surface, quiet, danger; sizes 
 6. Message box: plus, model word, mic, send, context ring (the ring also holds plan limits and, on a Claude chat, when older messages are summarised). Near a plan limit the model word turns amber; hover names the window and what is left. A terminal or Antigravity chat shows that word in the header. Plus = Attach, Try several ways. Stash and editing notes stay with the box.
 7. Under the box, drafts only: project · branch.
 
+While the background service does not answer, one line above the message box says so: reading and typing work, sending waits and the words stay. It goes by itself, with no second notice.
+
+**Limits** say what is left ("19% left"), the same way everywhere, and a reset time is never cut off.
+
 No facts card, changed-files chip, Go ahead / Not now, "another chat in this folder" or next-chat row in the thread. Where those facts live: branch in the header; changes, checks and made files in the result block; Commit for older uncommitted changes in Files; goal, time, cost and recap in Details Overview; helpers and their Stop in Details Helpers; context in the ring; "Start fresh with notes" in the menu; a remote machine's name beside the branch.
 
 **New chat:** heading, box, place line. No Recent list, ticket row or dimmed controls; typed-match suggestions stay. The place list has every known project (open, then recent), Add folder, No project; changing the place keeps words and picks. One model list (grouped by agent and account, effort at the foot). Terminal start: the same calm row. A used-up account shows in the slot before send.
@@ -69,7 +73,7 @@ No facts card, changed-files chip, Go ahead / Not now, "another chat in this fol
 
 **Pages** (one header, one width, one search field)
 
-- **Inbox:** Needs you, To review, Working.
+- **Inbox:** Needs you, To review, Working. One column grid for every group: chat name first, what, project, time, actions. A click on a row opens its chat; there is no Open button. A Low or Medium command is answered on its row only when all of it is on the row, with the card's own steps; High opens the card.
 - **All chats:** one newest-first list, chats started outside the app marked. Search reads message text. Filters All, Pinned, Archived. Opening never restores; Restore is a button.
 - **Projects:** a list and a project page (box, chats, one "Memory and rules" link). Archived projects folded at the foot. No Archive tab.
 - **Usage:** Limits first, then use, Time folded below.

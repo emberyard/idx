@@ -246,12 +246,12 @@ describe('ticket 1602: the Usage tab', () => {
 
 describe('ticket 1602: the Limits tab', () => {
   const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=limits-row]')];
-  it('one table: accounts grouped by agent; the bar fills with what is used and the figure says "N% used"; resets in; other windows as small bars; state in words', async () => {
+  it('one table: accounts grouped by agent; the bar fills with what is used and the figure says "N% left"; resets in; other windows as small bars; state in words', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
     expect(screen.getByRole('table', { name: 'Account and plan' })).toBeInTheDocument();
     const max = rows().find((r) => r.dataset.account === 'max')!;
-    expect(within(max).getByTestId('limits-used')).toHaveTextContent('91% used');
+    expect(within(max).getByTestId('limits-used')).toHaveTextContent('9% left');
     expect((within(max).getByTestId('limits-meter').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
     expect(within(max).getByTestId('limits-resets')).toHaveTextContent(/^2d 4h$/);
     expect(within(max).getAllByTestId('limits-other-window').length).toBe(1);
@@ -295,7 +295,7 @@ describe('ticket 1602: the Limits tab', () => {
     expect(paused).toHaveAttribute('data-inferred');
     expect(within(paused).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
   });
-  it('Used before each reset reads the stored history (usage.resets): per account and ended week, "at least N%" from the stored flag, one summary line per account, newest first', async () => {
+  it('Left at each reset reads the stored history (usage.resets): per account and ended week, "N% left or less" from the stored flag, one summary line per account, newest first', async () => {
     const R = (n: number): number => NOW - n * 7 * 24 * HOUR;
     const stored = (accountId: string, n: number, lastPercent: number | null, earlyH: number, atLeast: boolean) => ({ accountId, windowId: 'seven_day', windowStart: R(n) - 7 * 24 * HOUR, resetAt: R(n), lastPercent, lastReadAt: lastPercent === null ? null : R(n) - earlyH * HOUR, readings: 9, atLeast, source: 'live' as const });
     const rows = [stored('max', 1, 95, 0.1, false), stored('max', 2, 62, 5, true), stored('max', 3, 80, 0.5, false), stored('max', 4, null, 0, false)];
@@ -305,10 +305,9 @@ describe('ticket 1602: the Limits tab', () => {
     await waitFor(() => expect(within(section).getAllByTestId('reset-history-row')).toHaveLength(3));
     const rowsOf = within(section).getAllByTestId('reset-history-row');
     expect(rowsOf.map((r) => Number(r.getAttribute('data-reset')))).toEqual([R(1), R(2), R(3)]);
-    expect(within(rowsOf[0]!).getByTestId('reset-history-used')).toHaveTextContent('95%');
-    expect(within(rowsOf[1]!).getByTestId('reset-history-used')).toHaveTextContent('at least 62%');
-    expect(within(rowsOf[1]!).getByTestId('reset-history-unused')).toHaveTextContent('38% or less');
-    expect(within(section).getByTestId('reset-history-summary')).toHaveTextContent('Claude Max: 79% used on average · 1 week at 90% or more · 1 week under 70%');
+    expect(within(rowsOf[0]!).getByTestId('reset-history-left')).toHaveTextContent('5% left');
+    expect(within(rowsOf[1]!).getByTestId('reset-history-left')).toHaveTextContent('38% left or less');
+    expect(within(section).getByTestId('reset-history-summary')).toHaveTextContent('Claude Max: 21% left on average · 1 week with 10% or less left · 1 week with over 30% left');
     expect(within(section).getByTestId('reset-history-since')).toHaveTextContent('No readings before');
     expect(calls.map((c) => (c as { windowId: string }).windowId).sort()).toEqual(['seven_day', 'weekly']);
   });
@@ -347,9 +346,9 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
     useAccountMeta.setState({ usage: { max: usageOf('max', 91, NOW + 2 * 24 * HOUR + 4 * HOUR) } });
     const b = renderWithIdx(<InboxLimitsLine />, { state });
     const line = screen.getByTestId('inbox-limits-line');
-    // IDX-1602: one quiet line, an amber dot, the share USED (never left) and the reset.
-    expect(line).toHaveTextContent('Claude Max 91% used this week · resets');
-    expect(line).not.toHaveTextContent('left');
+    // IDX-1602: one quiet line, an amber dot, what is left and the reset.
+    expect(line).toHaveTextContent('Claude Max 9% left this week · resets');
+    expect(line).not.toHaveTextContent('used');
     expect(screen.getByTestId('home-limit-dot').className).toMatch(/bg-attn/);
     await b.user.click(line);
     expect(b.store.getState().view).toBe('activity');
