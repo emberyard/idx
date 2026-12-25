@@ -116,7 +116,7 @@ describe('ticket 234: the elicitation card', () => {
     const b = renderWithIdx(<PermissionCard permission={small} active />);
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     expect(screen.getByLabelText(/^name/i).closest('[data-elicitation-field]')?.textContent).not.toMatch(/Required/);
-    await b.user.click(screen.getByRole('button', { name: "Don't answer" }));
+    await b.user.click(screen.getByRole('button', { name: "Don’t answer" }));
     expect(answers(b.client.calls).map((x) => [x.decision, x.elicitation])).toEqual([['deny', { action: 'decline' }]]);
     b.unmount();
     const c = renderWithIdx(<PermissionCard permission={small} active />);

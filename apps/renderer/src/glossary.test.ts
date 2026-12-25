@@ -57,7 +57,7 @@ describe('glossary (IDX-457)', () => {
 
   it('keeps the old words for one idea out (ticket 1945)', () => {
     const banned = (t: string) => GLOSSARY.banned.some((re) => re.test(t));
-    for (const old of ["label: 'Home'", "'Ready for review'", '2 sub-agents finished', "'Background job'", "menu: 'Snooze'", 'Revert file', "labelShort: 'Shell'", "label: 'Activity'", 'New sandbox', 'Edits only', '2 more Claude logins']) expect(banned(old), old).toBe(true);
+    for (const old of ["label: 'Home'", "'Ready for review'", '2 sub-agents finished', "'Background job'", "menu: 'Snooze'", 'Revert file', "label: 'Activity'", 'New sandbox', 'Edits only', '2 more Claude logins']) expect(banned(old), old).toBe(true);
     for (const fine of ["keys: ['Home', 'End']", 'your shell start-up file', 'To review', 'Activity comes from']) expect(banned(fine), fine).toBe(false);
   });
 

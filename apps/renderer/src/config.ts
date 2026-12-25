@@ -159,3 +159,5 @@ export { FILES, FILE_ERRORS, FILE_ERROR_KINDS } from '@idx/protocol/config';
 export type { FileErrorKind } from '@idx/protocol/config';
 export { COPY_MESSAGE } from '@idx/protocol/config';
 export { RESYNC } from '@idx/protocol/config';
+/** ticket 2026: the one table of words the Mac and the iPhone share. */
+export { WORDS } from '@idx/protocol/config';

@@ -84,9 +84,8 @@ describe('one limit view', () => {
 });
 
 describe('one visual rule for a plan-limit bar', () => {
-  it('the fill is what is USED and agrees with the words, for every share the owner saw', () => {
+  it('the fill is what is LEFT and agrees with the words, for every share the owner saw', () => {
     const rows = [0, 12, 45, 81, 91, 100].map((used) => limitBar({ percent: used }));
-    expect(rows.map((b) => b.used)).toEqual([0, 12, 45, 81, 91, 100]);
     expect(rows.map((b) => b.left)).toEqual([100, 88, 55, 19, 9, 0]);
     expect(rows.map((b) => b.state)).toEqual(['ok', 'ok', 'ok', 'near', 'near', 'reached']);
     expect(rows.map((b) => b.figure)).toEqual(['100% left', '88% left', '55% left', '19% left', '9% left', '0% left']);

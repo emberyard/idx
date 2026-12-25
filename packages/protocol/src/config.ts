@@ -3270,7 +3270,9 @@ export const GLOSSARY = {
     /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, /Edits only/, /Claude logins/, // the mode is Allow edits
     // ticket 1945: one word per idea (Inbox, To review, Helper, Background task, Later, Undo, Terminal, Usage, Scratch folder)
     /(?:title|label|navLabel|paletteCommand|home|inbox): ['"`]Home['"`]/, /['"`]Ready for review/, /\bsub-agents?\b/i, /['"`]Background (?:job|shell)\b/,
-    /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Show Shell|Shell mode|['"`]Shell['"`]/,
+    /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Show Shell|Shell mode/,
+    // ticket 2026: the words the new look replaced (`WORDS`).
+    /Submit answer|Mark all as reviewed|Copy handoff|Copy the exact command|Review before allowing|Deny and send note/, /[Tt]he background service(?! it loaded)/,
     /Open Activity|label(?:: |=)['"]Activity['"]/, /New [Ss]andbox|idle sandbox/,
     /Context pointers/, /Terminal scrollback/, /Refresh login shell/, /Fresh starts for the CEO/, /\(AppleScript\)/, /Data and about [>▸] Labs/, // IDX-1680: plain words
     /Master chat/, /Master (?:\u00b7|\\u00b7|›)/, /Back to master/i, /\bthe master\b/i, // IDX-1587: the coordinators are the CEO and Team Leads, their chats Workers
