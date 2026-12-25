@@ -267,6 +267,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   turnMarks: state('Per chat marks ("Come back to this", "Handled"), set from the chat.'),
   parked: state('Archived chats, by id. Local only.'),
   sidebarItems: state('Holds the sidebar part rows (sidebarItems.*).'),
+  'sidebarItems.rowAge': set('appearance', 'Chat list', 'Time on chat rows', 'How long ago something was last said in each chat.'),
   'sidebarItems.chatsSection': retired('IDX-1680: removed from Settings. A right-click on the section header hides it. The stored value still applies.'),
   'sidebarItems.projectsSection': retired('IDX-1680: removed from Settings. A right-click on the section header hides it. The stored value still applies.'),
   'sidebarItems.emptyChats': set('appearance', 'Chat list', 'Offer to archive empty chats', 'One line when chats with nothing in them pile up.'),

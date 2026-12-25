@@ -38,7 +38,7 @@ const state = { ...ready, projects, sessions, attention };
 const rowsOf = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row'));
 
 describe('Projects page (ticket 1165)', () => {
-  it('has no tabs and lists every project by recent activity, then the No project row', async () => {
+  it('has no tabs and lists every project by recent activity, with the No project button under the list', async () => {
     renderWithIdx(<ProjectsPage />, { state });
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
@@ -54,9 +54,8 @@ describe('Projects page (ticket 1165)', () => {
     expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/\bmin-w-16\b/);
   });
 
-  it('ticket 1259 round 2: the name floor rises to 10rem on a wide page; what a project is lives in the row hover and on its page, not in a column', () => {
+  it('what a project is lives in the row hover and on its page, not in a column', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/@2xl:min-w-40/);
     expect(screen.queryByRole('columnheader')).toBeNull();
     expect(rowsOf()[0]!.querySelector('[data-project-path]')).not.toBeNull();
   });
@@ -69,7 +68,7 @@ describe('Projects page (ticket 1165)', () => {
     expect(screen.queryByTestId('projects-col-needs')).toBeNull();
   });
 
-  it('a row shows New chat and Pin on hover; ⋯ has the spec menu; Open in new window uses the host', async () => {
+  it('a row shows New chat and the menu; ⋯ has the spec menu; Open in new window uses the host', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const row = rowsOf()[1]!;
     expect(within(row).queryByRole('button', { name: /new window/i })).toBeNull(); // ticket 565: it is in the ⋯ menu
@@ -94,17 +93,17 @@ describe('Projects page (ticket 1165)', () => {
     expect(within(row).queryByTestId('inline-edit')).toBeNull();
   });
 
-  it('Up / Down move the highlighted row (wrapping, the No project row included) and Enter opens it', async () => {
+  it('Up / Down move the highlighted row (wrapping) and Enter opens it', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const search = screen.getByRole('searchbox', { name: 'Search projects' });
     const active = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-active')).map((r) => r.getAttribute('data-projects-row') ?? 'none');
     expect(active()).toEqual(['p1']);
     search.focus();
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
-    expect(active()).toEqual(['none']);
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(active()).toEqual(['p3']);
     await user.keyboard('{ArrowDown}');
     expect(active()).toEqual(['p1']); // wraps
-    await user.keyboard('{ArrowUp}{ArrowUp}');
+    await user.keyboard('{ArrowUp}');
     expect(active()).toEqual(['p3']);
     await user.keyboard('{Enter}');
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
@@ -199,15 +198,13 @@ describe('old routes land on the right place (ticket 1165)', () => {
     expect(await screen.findByTestId('projects-add-dialog')).toBeInTheDocument();
   });
 
-  it('IDX-1183: one centred column; every row action, the menu included, shows on hover or focus', () => {
+  it('one centred column; every row has New chat and the menu at rest', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
+    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`calc(var(--spacing) * 28 + ${LAYOUT.pageColumnBase}px)`);
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
-      // ticket 1259 round 2 (owner sweep): the menu shows on hover / focus like the other row actions, never at rest.
-      expect(menu.closest('[data-reveal]')).not.toBeNull(); // ticket 1339: the kit reveal
-      const open = within(row).getByTestId('projects-new-chat');
-      expect(open.closest('[data-reveal]')).not.toBeNull();
+      expect(menu.closest('[data-reveal]')).toBeNull(); // ticket 2030: both show at rest, as drawn
+      expect(within(row).getByTestId('projects-new-chat').closest('[data-reveal]')).toBeNull();
     }
   });
 });

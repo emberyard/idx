@@ -21,7 +21,7 @@ import { usePrefs } from '../theme/prefs';
 import { ModeBadge, projectMarkKind, RowMark, rowWhenLine, useTitleLines } from './marks';
 import { glyphFor } from './status';
 import { ROW_EMPTY, ROW_NESTED, ROW_SHELF } from './geometry';
-import { ROW_END_WIDTH, RowEnd } from './RowEnd';
+import { RowEnd } from './RowEnd';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
@@ -172,7 +172,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
     // ticket 1746: an open project is a shaded block, so the eye sees where its chats start and end.
-    <li className="mt-2 flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined}>
+    <li className="mt-2 flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined} data-stands={folded && summary.chats > 0 ? '' : undefined}>
       <div className="group/proj relative">
         <Row
           variant="list" size="sm" selected={active && !activeSession} onClick={open} trailingOnHover={false} trailingOverlay titleLines={titleLines}
@@ -192,13 +192,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           {...(latestAt !== null ? { titleFull: [projectLabel(project), SIDEBAR_FIND.projectChats(summary.chats), rowWhenLine(latestAt, now, '')].join(' \u00b7 ') } : {})}
           // A folded project says one thing at its right: how many wait on you, how many work, else how many chats it holds.
           meta={
-            // ticket 2030: an open project keeps room for New chat, the menu and "3 more", so they never lie on its name.
-            expanded ? (
-              <span aria-hidden className="inline-flex items-center">
-                <span className={cn('inline-block', ROW_END_WIDTH)} />
-                {more > 0 ? <span className="ms-1 inline-block w-11" /> : null}
-              </span>
-            ) : (
+            // ticket 2030: an open project keeps only "3 more" free at rest; New chat and the menu lie over the end of its name while pointed at.
+            expanded ? (more > 0 ? <span aria-hidden className="inline-block w-11" /> : null) : (
               <RowEnd r2Replaced r1Replaced
                 r2={mark ? <RowMark kind={mark} label={markWords} />
                   : fresh > 0 ? <span data-project-fresh={fresh} className="inline-flex"><StatusGlyph kind={lookOf({ state: 'new_reply', reason: null }).glyph} label={PROJECT_ROLLUP.copy.newReplies(fresh)} title={PROJECT_ROLLUP.copy.newReplies(fresh)} /></span> : null}

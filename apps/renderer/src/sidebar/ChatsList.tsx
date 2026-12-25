@@ -42,8 +42,10 @@ import { keepIds } from './listKeep';
 import { useIdleSystem } from './useIdleHide';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
+import { itemShown } from './layout';
+import { wholeTitle } from './displayedTitle';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { RowAgentMark, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel, useNeedsWord, useTitleLines } from './marks';
+import { Age, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel, useNeedsWord, useTitleLines } from './marks';
 import { CHAT_ROW, LABEL_PAD_SHELF, SECTION_HEAD } from './geometry';
 import { distinctPreview, standsLine } from './rowDetail';
 import { reasonOfGlyph } from './nextUp';
@@ -65,7 +67,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const title = chatTitle(row);
+  const title = row.session ? wholeTitle(row.session, chatTitle(row)) : chatTitle(row);
+  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, row.project.id, move);
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
@@ -105,6 +108,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           <span className="inline-flex items-center justify-end [&>*:not(:empty)]:ml-2">
             {secondary ? <span data-chat-secondary className="max-w-32 truncate">{secondary}</span> : null}
             {row.session ? <RowAgentMark session={row.session} /> : null}
+            {ageOn ? <Age at={lastAt} now={now} /> : null}
           </span>
         }
         controlProps={{

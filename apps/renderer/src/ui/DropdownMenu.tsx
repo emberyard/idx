@@ -64,6 +64,8 @@ export interface DropdownMenuProps {
   onOpenChange?: (open: boolean) => void;
   side?: 'top' | 'bottom';
   align?: 'start' | 'end';
+  /** ticket 2030: the space between the trigger and the menu (px), when it is not the usual one. */
+  gap?: number;
   /**
    * ticket 632: where the keyboard cursor (and so the scroll) starts. `checked` (default) suits a picker (the current model, mode…);
    * an action menu whose checked rows are settings far down (the chat menu) opens on its first row, so it never opens scrolled.
@@ -104,7 +106,7 @@ function onRowExtraKey(e: KeyboardEvent<HTMLButtonElement>, menuEl: HTMLElement 
   }
 }
 
-export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline', search, shape }: DropdownMenuProps) {
+export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', gap, openOn = 'checked', descriptions = 'inline', search, shape }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback((o: boolean) => {
@@ -124,7 +126,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const menu = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
   // ticket 1339: the menu closes when its trigger scrolls out of sight or is removed (it used to stay, pinned to nothing).
-  const pos = useFloating(anchor, menu, mounted, { side, align, avoid: true, onLost: () => { if (open) setOpen(false); } });
+  const pos = useFloating(anchor, menu, mounted, { side, align, ...(gap === undefined ? {} : { gap }), avoid: true, onLost: () => { if (open) setOpen(false); } });
   // ticket 204: one level of drill-down inside the same popup (no flyout to place), so it anchors and scrolls like the menu itself.
   // ticket 639: a submenu can hold submenus (Project settings ▸ Colour ▸); Back and ← return one level, not to the top.
   const [subs, setSubs] = useState<Array<{ label: string; entries: MenuEntry[] }>>([]);

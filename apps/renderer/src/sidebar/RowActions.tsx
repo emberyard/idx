@@ -5,6 +5,7 @@ import { reorderDrag } from './reorder';
 import { dragSlop } from '../lib/clickSlop';
 import { DropdownMenu, IconButton, type MenuEntry, Reveal, Tooltip } from '../ui';
 import { MoreIcon, NewChatIcon } from '../ui/icons';
+import { ROW_MENU_GAP } from './geometry';
 
 export const OPEN_NEW_COLUMN = 'Open beside';
 
@@ -33,7 +34,7 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
     </Tooltip>
   ) : null;
   const dots = (
-    <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}
+    <DropdownMenu label={label} align={inRow ? 'start' : 'end'} {...(inRow ? { gap: ROW_MENU_GAP } : {})} open={menuOpen} onOpenChange={onMenuOpenChange}
       entries={menuOpen ? entries() : []}
       trigger={(p) => (
         <IconButton {...p} ref={(el: HTMLButtonElement | null) => {

@@ -5238,7 +5238,7 @@ export const RENDERER = {
    * IDX-456 Projects page. `recentChatsMinWidth`: from this pane width (px) a Recent chats column sits beside the table
    * (4K and 5K); `recentChats`: how many it lists. `tableRowPx`: the table row height (virtualised). `inRowMax`: open projects the New chat "In:" row offers.
    */
-  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 56, tableHeadPx: 36, inRowMax: 8 },
+  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 54, /** ticket 2030: list and detail stand side by side from this main-area width. */ sideBySideMinWidth: 800, tableHeadPx: 36, inRowMax: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -5252,7 +5252,7 @@ export const RENDERER = {
 export const PROJECTS_PAGE = {
   title: 'Projects',
   /** ticket 1946: archived projects and sandboxes, folded at the foot of the page. */
-  archivedFold: (n: number): string => `Archived projects \u00b7 ${n.toLocaleString('en-US')}`,
+  archivedFold: (n: number): string => `Archived \u00b7 ${n.toLocaleString('en-US')}`,
   archivedNote: 'Hidden, not deleted. Restore puts one back where it was.',
   restore: 'Restore',
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
@@ -5260,6 +5260,9 @@ export const PROJECTS_PAGE = {
   newSandboxLabel: 'New scratch folder',
   addProject: 'Add project',
   addProjectHint: 'Pick a folder, or choose one found on this Mac',
+  /** ticket 2030: the search box, and the count line under each project's name. */
+  find: 'Find a project',
+  chatsCount: (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'chat' : 'chats'}`,
   noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
   noProjectAbout: 'Chats that belong to no folder',
   allChats: 'All chats\u2026',
@@ -5389,7 +5392,8 @@ export const PROJECTS_PAGE = {
     chats: 'Chats',
     chatsMax: 12,
     noChats: 'No chats here yet. Start one above.',
-    allChats: (n: number): string => `All ${n} chats`,
+    chatsHead: (n: number): string => `Chats \u00b7 ${n.toLocaleString('en-US')}`,
+    all: 'All chats',
     pick: 'Pick a project to see its chats',
     sandboxLine: 'Scratch folder',
   },
@@ -6377,6 +6381,8 @@ export const SIDEBAR_ITEMS = [
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on every chat row', help: 'Off marks only chats on another agent than your usual one.', default: false },
+  // IDX-1496 (H1) / 2030: when something was last said in a chat, at the row's right. Off unless chosen: the time is in the row's hover text.
+  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: false },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
   { id: 'emptyChats', kind: 'section', label: 'Offer to archive empty chats', help: 'One line at the end of the list when chats with nothing in them pile up. Nothing is archived until you click.', default: true },
 ] as const;

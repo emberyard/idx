@@ -27,6 +27,8 @@ export interface VirtualListProps<T> {
   label: string;
   /** Lists at or under this size render every row (plain DOM, cheap); bigger ones are windowed. */
   virtualizeOver?: number;
+  /** ticket 2030: while every row is in the DOM, a row may be taller than `rowPx` (a name that wraps). A windowed list keeps the fixed height. */
+  grow?: boolean;
   handle?: Ref<VirtualListHandle>;
   id?: string;
   activeId?: string | undefined;
@@ -41,7 +43,7 @@ export interface VirtualListProps<T> {
  * DOM, so 500 projects or 300 chats scroll at frame rate; total height is reserved up front so nothing jumps.
  */
 export const VIRTUAL_LIST_VARIANTS = ['list'] as const;
-export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, role = 'list', label, virtualizeOver = LISTS.virtualizeOver, handle, id, activeId, tabIndex, onKeyDown, multiselectable }: VirtualListProps<T>) {
+export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, role = 'list', label, virtualizeOver = LISTS.virtualizeOver, grow = false, handle, id, activeId, tabIndex, onKeyDown, multiselectable }: VirtualListProps<T>) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState<number>(LISTS.fallbackViewportPx);
@@ -72,19 +74,20 @@ export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, rol
     scrollToIndex(index: number) {
       const el = scroller.current;
       if (!el) return;
+      if (grow && !windowed) { el.querySelector(`[data-row-index="${index}"]`)?.scrollIntoView?.({ block: 'nearest' }); return; }
       const top = index * rowPx;
       const view = el.clientHeight || viewport;
       if (top < el.scrollTop) el.scrollTop = top;
       else if (top + rowPx > el.scrollTop + view) el.scrollTop = top + rowPx - view;
       setScrollTop(el.scrollTop);
     },
-  }), [rowPx, viewport]);
+  }), [rowPx, viewport, grow, windowed]);
 
   const { start, end } = windowed ? visibleRange(items.length, rowPx, scrollTop, viewport) : { start: 0, end: items.length };
   const rows: ReactNode[] = [];
   for (let i = start; i < end; i++) {
     const item = items[i] as T;
-    const style: CSSProperties = windowed ? { position: 'absolute', top: i * rowPx, left: 0, right: 0, height: rowPx } : { height: rowPx };
+    const style: CSSProperties = windowed ? { position: 'absolute', top: i * rowPx, left: 0, right: 0, height: rowPx } : grow ? { minHeight: rowPx } : { height: rowPx };
     rows.push(<div key={getKey(item, i)} style={style} data-row-index={i}>{renderRow(item, i)}</div>);
   }
   return (

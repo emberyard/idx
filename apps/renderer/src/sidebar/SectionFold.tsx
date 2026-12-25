@@ -68,7 +68,8 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
             </FoldToggle>
           )}
           {hasActions ? (
-            <span data-row-end-actions className="flex h-control-sm shrink-0 items-center gap-1">
+            // ticket 2030: 14 px icons, centred 32 px apart, the last one on the right edge of the list's words.
+            <span data-row-end-actions className="-mr-0.75 flex h-control-sm shrink-0 items-center gap-1 [&_[data-kit=icon-button]_svg]:size-3.5">
               {more}
               {fold}
               {add}

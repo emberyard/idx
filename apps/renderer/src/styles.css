@@ -535,6 +535,15 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-size: var(--idx-text-meta);
   line-height: var(--idx-leading-caption);
 }
+/* ticket 2030: a sidebar row's buttons lie over the end of its name, on the row's own colour: while they show, the first line of the name (and the
+ * marks beside it) gives up the room they stand in. A mask, so the row's hover or selected fill is what shows under them. */
+[data-sidebar-edge] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])):has([data-row-end-actions]) [data-row-title] {
+  mask-image: linear-gradient(to right, black calc(100% - var(--row-cover, calc(var(--spacing) * 6))), transparent 0), linear-gradient(transparent, black 0);
+  mask-position: 0 0, 0 calc(var(--spacing) * 5);
+  mask-repeat: no-repeat;
+}
+[data-sidebar-edge] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])):has([data-row-end-actions]) [data-row-meta] { mask-image: linear-gradient(transparent, transparent); }
+[data-sidebar-edge] [data-project-row] > div:first-child { --row-cover: calc(var(--spacing) * 14); }
 /* ticket 2030: the working ring's stroke. */
 @utility sidebar-ring {
   border-width: calc(var(--spacing) * 0.375);
@@ -972,7 +981,6 @@ button[data-picker] .lucide-chevron-down {
   outline-offset: var(--idx-size-focus-offset);
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
-nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* ticket 2016: a sliding column never adds a sideways scrollbar; at rest the thread scrolls as it always did. */
 [data-transcript-scroller]:has([data-sliding]), [data-settings-scroller]:has([data-sliding]) { overflow-x: hidden; }
 /* Settings' section list arrives from behind the sidebar's edge, never over it. */

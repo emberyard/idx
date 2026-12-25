@@ -50,3 +50,6 @@ export const ROW_NESTED_PAD = 'ps-[calc(var(--spacing-tree-indent)*2)]';
  * hover button lines up in two columns; hover actions sit over them and reserve nothing.
  */
 export const R_COLUMNS = 'grid-cols-[var(--spacing-sidebar-r2)_var(--spacing-sidebar-r1)] gap-x-(--spacing-sidebar-r-gap)';
+
+/** ticket 2030: a sidebar row's menu opens from its button's left edge, this far under it (px). */
+export const ROW_MENU_GAP = 8;

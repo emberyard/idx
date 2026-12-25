@@ -204,8 +204,8 @@ export function useTitleLines(): 2 | 3 {
 const NEEDS_WORD = 'sidebar-state align-top text-attn-text';
 /**
  * ticket 2030: a waiting row says "Needs you" after its name. The word runs on in the name's last line. When that line has no room for it (it
- * would be cut away, or the row's menu would sit on it on hover) it takes a line of its own under the name, and leaves the name's box altogether,
- * so a name that fits is never cut for it. Measured again when the box's width or the name changes. Hand `titleEnd` and `note` to the kit `Row`.
+ * would be cut away) it takes a line of its own under the name, and leaves the name's box altogether, so a name that fits is never cut for it.
+ * The row's menu may lie over the word while pointed at, as it does over the name: the mark and the rail still say it. Measured again when the box's width or the name changes. Hand `titleEnd` and `note` to the kit `Row`.
  */
 export function useNeedsWord(on: boolean, title: string): { titleEnd?: ReactNode; note?: ReactNode } {
   const [word, setWord] = useState<HTMLSpanElement | null>(null);
@@ -219,10 +219,7 @@ export function useNeedsWord(on: boolean, title: string): { titleEnd?: ReactNode
     const line = word?.parentElement;
     if (!word || !line) return;
     setBox(line);
-    const at = word.getBoundingClientRect();
-    const menu = word.closest('[data-kit="row"]')?.querySelector('[data-slot="more"]')?.getBoundingClientRect();
-    const covered = menu !== undefined && at.right > menu.left && at.left < menu.right && at.top + at.height / 2 < menu.bottom;
-    if (covered || at.bottom > line.getBoundingClientRect().bottom + 1) setNoRoom(key);
+    if (word.getBoundingClientRect().bottom > line.getBoundingClientRect().bottom + 1) setNoRoom(key);
   }, [word, key]);
   useLayoutEffect(() => {
     if (!box || typeof ResizeObserver === 'undefined') return;

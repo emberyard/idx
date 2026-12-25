@@ -18,3 +18,11 @@ export function displayedChatTitle(session: TitleFields, messages: readonly Mess
 export function headerChatTitle(session: TitleFields, messages: readonly Message[] | undefined): string {
   return displayedChatTitle(session, messages);
 }
+
+/**
+ * ticket 2030: a sidebar row never shows the host's short form of a name. When the stored name was cut ("…") and nobody renamed the chat, the row
+ * shows the whole one and lets its own two or three lines say "…" only when even that does not fit.
+ */
+export function wholeTitle(session: Pick<Session, 'titleSource' | 'titleFull'>, shown: string): string {
+  return session.titleSource !== 'user' && session.titleFull && shown.endsWith('\u2026') ? session.titleFull : shown;
+}

@@ -42,7 +42,7 @@ function NavItem({ icon, label, keys, current, onClick, testId, roving, hideKey 
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: '[&_[data-row-title]]:text-sidebar-foreground' }}
       // ticket 1757: the key is the value of R1, the same column as every time and count.
-      {...(shownKeys ? { meta: <RowEnd r1={<span data-nav-key className="type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span>} /> } : {})} />
+      {...(shownKeys ? { meta: <RowEnd r1={<span data-nav-key className="type-caption font-normal text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span>} /> } : {})} />
   );
 }
 
@@ -104,7 +104,7 @@ export function Sidebar() {
       <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'} data-calm
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
-          <div className="flex flex-col px-2 pt-2">
+          <div className="flex flex-col px-2">
             {/* ticket 2003: New chat opens the start screen in the project of the chat in front (No project is in its place list); ⌘N is always no project. */}
             {/* New chat and Search: one look, each with its key; the project in front is where a new chat starts (ticket 886, 1162). */}
             <NavItem roving testId="sidebar-new-chat" icon={<NewChatIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={newKeys} current={onNewChat}
@@ -135,11 +135,10 @@ export function Sidebar() {
             )}
           </div>
         </div>
-        <RowsBelow scroller={scroller} />
+        {/* One line for both: the projects above it and the pinned chats under it. */}
+        <RowsBelow scrollers={pinned ? [scroller, pinnedBox] : [scroller]} />
         {/* ticket 2030: the newest chats with no project stay under the projects, whatever the projects' length. */}
         {pinned ? <div ref={pinnedBox} data-pinned-chats className="max-h-2/5 shrink-0 overflow-y-auto px-2 pt-2 pb-1"><ChatsList section /></div> : null}
-        {/* That box scrolls by itself when many chats work or wait, so it says what it hides too. */}
-        {pinned ? <RowsBelow scroller={pinnedBox} /> : null}
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
         {/* ticket 1113: the update centre's progress line above the footer; the round button is in the footer row. */}
@@ -187,43 +186,59 @@ function ColumnSections({ pinnedChats }: { pinnedChats: boolean }) {
 }
 
 /**
- * ticket 2030: rows that do not fit are said in one line under the list, "4 more below · 1 needs you". A click scrolls a screen further. Counted
- * from the rows themselves, so a folded section or a longer name is counted as drawn.
+ * ticket 2030: rows that do not fit are said in one line, "4 more below · 1 needs you". A click scrolls a screen further. Chats are counted from
+ * the rows themselves, so a longer name is counted as drawn; a project's line counts only when it is folded and stands for its chats.
  */
-function RowsBelow({ scroller }: { scroller: React.RefObject<HTMLDivElement | null> }) {
+function RowsBelow({ scrollers }: { scrollers: React.RefObject<HTMLDivElement | null>[] }) {
   const [below, setBelow] = useState({ n: 0, needs: 0 });
+  const boxes = useRef(scrollers);
+  boxes.current = scrollers;
+  const count = scrollers.length;
   useEffect(() => {
-    const el = scroller.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    const els = boxes.current.flatMap((r) => r.current ?? []);
+    if (els.length === 0 || typeof ResizeObserver === 'undefined') return;
     let frame = 0;
-    const count = () => {
+    const measure = () => {
       frame = 0;
-      const edge = el.getBoundingClientRect().bottom + 1;
-      const hidden = [...el.querySelectorAll<HTMLElement>('[data-chat-row], [data-quick-chat], [data-project-row] > div:first-child')].filter((row) => { const box = row.getBoundingClientRect(); return box.height > 0 && box.bottom > edge; });
+      const hidden = els.flatMap(hiddenRows);
       const n = hidden.length;
       // Waiting chats, not rows: a folded project or a folded lead says how many wait inside it.
       const needs = hidden.reduce((sum, row) => sum + Number(row.getAttribute('data-row-needs') || row.querySelector('[data-needs-count]')?.getAttribute('data-needs-count') || 0), 0);
       setBelow((was) => (was.n === n && was.needs === needs ? was : { n, needs }));
     };
-    const later = () => { if (!frame) frame = requestAnimationFrame(count); };
+    const later = () => { if (!frame) frame = requestAnimationFrame(measure); };
     later();
     const size = new ResizeObserver(later);
-    size.observe(el);
     const rows = new MutationObserver(later);
-    rows.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-row-needs', 'data-needs-count', 'data-open', 'data-expanded'] });
-    el.addEventListener('scroll', later, { passive: true });
-    return () => { size.disconnect(); rows.disconnect(); el.removeEventListener('scroll', later); if (frame) cancelAnimationFrame(frame); };
-  }, [scroller]);
+    for (const el of els) {
+      size.observe(el);
+      rows.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-row-needs', 'data-needs-count', 'data-open', 'data-expanded', 'data-stands'] });
+      el.addEventListener('scroll', later, { passive: true });
+    }
+    return () => { size.disconnect(); rows.disconnect(); for (const el of els) el.removeEventListener('scroll', later); if (frame) cancelAnimationFrame(frame); };
+  }, [count]);
   if (below.n === 0) return null;
   const [rows, needs] = WORDS.mac.below(below.n, below.needs).split(' · ');
+  const onward = () => {
+    const el = boxes.current.flatMap((r) => r.current ?? []).find((box) => hiddenRows(box).length > 0);
+    el?.scrollBy({ top: el.clientHeight, behavior: 'smooth' });
+  };
   return (
     <div className="shrink-0 px-2" data-rows-below={below.n} data-rows-below-needs={below.needs}>
       <Row variant="list" size="sm" title={needs ? `${rows} ·` : rows!} leading={<ArrowDown aria-hidden className="size-icon-status" />}
         {...(needs ? { titleEnd: <span className="sidebar-state ml-1 text-attn-text">{needs}</span> } : {})}
-        onClick={() => scroller.current?.scrollBy({ top: scroller.current.clientHeight, behavior: 'smooth' })}
+        onClick={onward}
         controlProps={{ className: 'pl-6 [&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground' }} />
     </div>
   );
+}
+
+/** The chat rows, and folded project lines, that end under a list's lower edge. */
+function hiddenRows(el: HTMLElement): HTMLElement[] {
+  const edge = el.getBoundingClientRect().bottom + 1;
+  return [...el.querySelectorAll<HTMLElement>('[data-chat-row], [data-quick-chat], [data-project-row][data-stands] > div:first-child')]
+    .map((row) => (row.parentElement?.matches('[data-project-row]') ? row.parentElement : row))
+    .filter((row) => { const box = (row.matches('[data-project-row]') ? row.firstElementChild! : row).getBoundingClientRect(); return box.height > 0 && box.bottom > edge; });
 }
 
 /** ticket 174: archived chats per project, kept fresh for the project menu's "Archived chats (N)". Renders nothing. */
@@ -267,10 +282,10 @@ function InboxButton() {
   const name = shortcutInfo('inbox.go').label;
   return (
     <Tooltip label={name} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="quiet" className="shrink-0 gap-2 font-normal text-sidebar-foreground" data-testid="nav-inbox" aria-pressed={on} aria-label={n > 0 ? `${name}, ${NEEDS_YOU.count(n)}` : name} onClick={() => actions.openHome()}>
+      <Button size="sm" variant="quiet" className="shrink-0 gap-1 font-normal text-sidebar-foreground" data-testid="nav-inbox" aria-pressed={on} aria-label={n > 0 ? `${name}, ${NEEDS_YOU.count(n)}` : name} onClick={() => actions.openHome()}>
         <Inbox aria-hidden className="size-icon" />
         {name}
-        {n > 0 ? <span data-nav-count={n} className="sidebar-state rounded-full bg-overlay-selected px-1.5 tabular-nums">{n}</span> : null}
+        {n > 0 ? <span data-nav-count={n} className="sidebar-state ml-1 rounded-full bg-overlay-selected px-1.5 tabular-nums">{n}</span> : null}
       </Button>
     </Tooltip>
   );

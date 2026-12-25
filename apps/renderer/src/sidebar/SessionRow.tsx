@@ -60,7 +60,8 @@ import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { messageFacts } from '../chat/messageFacts';
 import { CHAT_ROW, ROW_NESTED_PAD, ROW_UNDER } from './geometry';
 import { sectionMenuEntry } from './sections';
-import { displayedChatTitle } from './displayedTitle';
+import { displayedChatTitle, wholeTitle } from './displayedTitle';
+import { itemShown } from './layout';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
 
@@ -189,7 +190,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const needsCount = (attn.state === 'needs_you' ? 1 : 0) + (nestFold.open ? 0 : workers.filter((w) => w.status === 'needs').length);
   const pr = usePr(session.id, { ask: false }).pr;
   // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
-  const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
+  const title = useIdx((s) => wholeTitle(session, displayedChatTitle(session, s.messages[session.id])));
+  // ticket 2030: the time is the row's hover text; Settings ▸ Appearance ▸ Time on chat rows puts it back on the row.
+  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const behind = useHasBehind(session.id);
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
@@ -234,7 +237,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         // ticket 2030: the state mark leads the row, in its own 12 px slot; a quiet chat's slot is empty, so every title starts on one edge.
         leading={<span data-mark-slot className="inline-flex size-icon-status items-center justify-center">{rowMark ? <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span> : null}</span>}
         trailing={
-          <span className="flex items-center rounded-md group-hover/row:bg-sidebar group-focus-within/row:bg-sidebar">
+          <span className="flex items-center">
             <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
               entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
                 extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
@@ -256,6 +259,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             {!slim ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
             {behind && !slim ? <BehindMark sessionId={session.id} /> : null}
             {session.pinned ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : null}
+            {ageOn && !slim ? <Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} /> : null}
           </span>
         }
         controlProps={{
