@@ -1,6 +1,6 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image, Share, StyleSheet, View } from 'react-native';
-import { chatLimitView, commentRef, rpcReason, stepTitleNow, type ChatRow, type OutgoingMessage, type SendDelivery, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { chatLimitView, clockDay, commentRef, rpcReason, stepTitleNow, type ChatRow, type OutgoingMessage, type SendDelivery, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
@@ -150,10 +150,11 @@ function Held({ role, title, sub, children, testID, alert }: { role: RailColor; 
 }
 
 /**
- * ticket 1878, 2038: the messages the Mac kept and never read, in one card with one reason and reset. Each row's "..." has Resume, Edit and Remove;
- * the button under them resumes them all.
+ * ticket 1878, 2038: the messages the Mac kept and never read, in one card. One reason and reset for all stands at the top; where they differ each
+ * message says its own. One held for a day or more says when it was written. Each row's "..." has Resume, Edit and Remove; the button under them
+ * resumes them all.
  */
-export function PausedCard({ sessionId, items, on, off, pictures }: { sessionId: string; items: readonly UserItem[]; on: PausedActions; off: boolean; /** The Mac sends a paused message's pictures itself. */ pictures: boolean }) {
+export function PausedCard({ sessionId, items, messages, on, off, pictures }: { sessionId: string; items: readonly UserItem[]; messages: readonly { id: string; ts: number }[]; on: PausedActions; off: boolean; /** The Mac sends a paused message's pictures itself. */ pictures: boolean }) {
   const { c } = useTheme();
   const session = useApp((x) => x.sessions[sessionId]);
   const usage = useApp((x) => x.accountUsage);
@@ -164,8 +165,16 @@ export function PausedCard({ sessionId, items, on, off, pictures }: { sessionId:
   const resumeAt = first.paused?.resumeAt;
   // The window is named only while the Mac's own reading says one is reached.
   const view = chatLimitView(session, usage, Date.now());
-  const reached = reason === SENDING.returned.limit ? view?.windows.find((w) => w.state === 'reached') : undefined;
-  const title = reached ? WORDS.held.pausedLimit(reached.short.toLowerCase()) : notSentWords(reason) ?? P.label;
+  const alike = items.every((x) => x.paused?.reason === first.paused?.reason && x.paused?.resumeAt === resumeAt);
+  const reached = alike && reason === SENDING.returned.limit ? view?.windows.find((w) => w.state === 'reached') : undefined;
+  const title = reached ? WORDS.held.pausedLimit(reached.short.toLowerCase()) : (alike ? notSentWords(reason) : undefined) ?? P.label;
+  /** This one's own line: its reason where they differ, and its time once it is old. */
+  const about = (x: UserItem): string => {
+    const at = x.paused?.resumeAt;
+    const ts = messages.find((m) => m.id === x.key)?.ts;
+    return [alike ? null : notSentWords(x.paused?.reason ?? '') ?? (at !== undefined ? P.sendsAt(limitWhenLabel(at)) : P.label),
+      ts !== undefined && Date.now() - ts >= P.askMs ? clockDay(ts) : null].filter(Boolean).join(' \u00b7 ');
+  };
   const keys = items.map((x) => x.key);
   const has = (x: UserItem) => (x.pictures?.length ?? 0) + (x.files?.length ?? 0) > 0;
   /** Words only here; this one's pictures stay on the Mac. */
@@ -173,7 +182,7 @@ export function PausedCard({ sessionId, items, on, off, pictures }: { sessionId:
   const resumable = items.some((x) => !stuck(x));
   return (
     <View style={st.turn}>
-      <Held role={CARD_RAIL.waits} testID="paused-card" title={title} sub={resumeAt !== undefined ? WORDS.held.sendsBySelf(limitWhenLabel(resumeAt)) : undefined}>
+      <Held role={CARD_RAIL.waits} testID="paused-card" title={title} sub={alike && resumeAt !== undefined ? WORDS.held.sendsBySelf(limitWhenLabel(resumeAt)) : undefined}>
         {items.map((item) => {
           const menu: MenuItem[] = [
             ...(stuck(item) ? [] : [{ id: `paused-resume-${item.key}`, title: P.resume, disabled: off, onPress: () => on.resume([item.key]) }]),
@@ -184,7 +193,8 @@ export function PausedCard({ sessionId, items, on, off, pictures }: { sessionId:
             <View key={item.key} style={[st.heldRow, { borderTopColor: c.hairline }]} testID={`paused-${item.key}`}>
               <View style={s.shrink}>
                 {has(item) || item.comments || item.agentNote ? <UserRow item={item} />
-                  : <T style={[TYPE.body, { color: c.foreground }]} numberOfLines={3} cutOk>{item.text}</T>}
+                  : <T style={[TYPE.body, { color: c.foreground }]}>{item.text}</T>}
+                {about(item) ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID={`paused-about-${item.key}`}>{about(item)}</T> : null}
                 {stuck(item) ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{P.picturesOnMac}</T> : null}
               </View>
               <PressMenu items={menu} testID={`paused-menu-${item.key}`}>

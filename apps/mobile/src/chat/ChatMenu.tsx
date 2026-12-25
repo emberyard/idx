@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { chatMenuItems, has, lastAnswerText, repairReplays, type Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -110,15 +110,17 @@ export function useChatActions({ id, conn, online, onNote, onStopError, onFind }
   return { actions, renameSheet };
 }
 
-/** The row of actions at the top of "This chat": a symbol and its word, side by side; at the largest text they take a second line. */
+/** The row of actions at the top of "This chat": a symbol and its word, side by side; at larger text they take more lines. */
 export function ChatActionRow({ actions, onPick }: { actions: readonly ChatAction[]; onPick: (run: () => void) => void }) {
   const { c } = useTheme();
+  // Above the normal text size a word is wider than an even share: each takes its own width and the row wraps.
+  const large = useWindowDimensions().fontScale > 1;
   return (
     <View style={st.acts} testID="chat-menu">
       {actions.map((a) => {
         const ink = a.off !== undefined ? c['ink-3'] : a.danger ? c['danger-text'] : c.foreground;
         return (
-          <Press key={a.id} label={a.label} {...(a.off !== undefined ? { hint: a.off } : {})} onPress={() => onPick(a.onPress)} testID={`chat-action-${a.id}`} hitSlop={0} style={st.act}>
+          <Press key={a.id} label={a.label} {...(a.off !== undefined ? { hint: a.off } : {})} onPress={() => onPick(a.onPress)} testID={`chat-action-${a.id}`} hitSlop={0} style={[st.act, large && st.actLarge]}>
             <Icon name={a.icon} color={ink} size={SPACE.lg + SPACE.xs} />
             <T style={[TYPE.caption, { color: ink }]} numberOfLines={1}>{a.word}</T>
           </Press>
@@ -133,4 +135,5 @@ const st = StyleSheet.create({
   grow: { flex: 1 },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
   act: { flexGrow: 1, flexBasis: 0, minWidth: HIT + SPACE.sm, minHeight: HIT + SPACE.md, alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
+  actLarge: { flexBasis: 'auto' },
 });

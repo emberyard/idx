@@ -166,8 +166,10 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   // The newest rows first; the older ones join above them once the chat stands at its end.
   const whole = landed && settled;
   // The last answer is judged at its end, on one card (ticket 2024): the turn's own summary line and files are not said again above it.
-  const askAt = rows.findLastIndex((r) => r.kind === 'user' && !r.item.paused);
-  const askKey = rows[askAt]?.key;
+  // ticket 2038: messages a pause holds are gathered in one card at the end, not drawn where each was written. Every row index below is into `said`.
+  const said = useMemo(() => rows.filter((r) => !(r.kind === 'user' && r.item.paused)), [rows]);
+  const askAt = said.findLastIndex((r) => r.kind === 'user');
+  const askKey = said[askAt]?.key;
   const still = !working && !first && rows.length > 0;
   const verdict = useMemo(() => {
     if (!result) return null;
@@ -176,12 +178,10 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     return messages.some((m, i) => i >= from && (m.id === result.replyId || m.id === result.summaryId)) ? result : null;
   }, [result, messages, askKey]);
   const drawn = useMemo((): readonly Drawn[] => {
-    // ticket 2038: messages a pause holds are gathered in one card at the end, not drawn where each was written.
-    const said = rows.filter((r) => !(r.kind === 'user' && r.item.paused));
     if (!still) return said;
     const end = said.at(-1);
     return [...(end?.kind === 'summary' ? said.slice(0, -1) : said), VERDICT];
-  }, [rows, still]);
+  }, [said, still]);
   const atAsk = asResult && askAt >= 0 && still;
   const data = useMemo(() => (whole ? drawn : atAsk ? drawn.slice(askAt) : drawn.slice(-C.openRows)), [drawn, whole, atAsk, askAt]);
 
@@ -314,6 +314,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
       if (online && !load.loadingEarlier && askedFrom.current !== messages[0]?.id) { askedFrom.current = messages[0]?.id; void load.loadEarlier().catch(() => undefined); }
       return undefined;
     }
+    // A paused message stands in the card under the last row.
+    if (messages[i]?.paused) { seeking.current = false; goToEnd(false); return undefined; }
     // Its own row, else (steps folded into a line, say) the nearest one before it.
     let index = -1;
     for (let k = i; k >= 0 && index < 0; k -= 1) { const key = messages[k]!.id; index = data.findIndex((r) => r.key === key || r.key.startsWith(`${key}:`)); }
@@ -328,7 +330,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
       list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.2 });
     }, FIND_AGAIN_MS);
     return () => clearTimeout(t);
-  }, [target, whole, rows, data, messages, load, online]);
+  }, [target, whole, rows, data, messages, load, online, goToEnd]);
   useEffect(() => {
     if (marked === null) return undefined;
     const t = setTimeout(() => setMarked(null), MARK_MS);
@@ -510,7 +512,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
 
   const footer = (
     <View>
-      <PausedCard sessionId={id} items={held} on={pausedOn} off={off} pictures={pictureResume} />
+      <PausedCard sessionId={id} items={held} messages={messages} on={pausedOn} off={off} pictures={pictureResume} />
       {above.map(bubble)}
       <QueuedRows items={waiting} kind={kind} off={off} onNow={working ? sendNow : undefined} onEdit={boxless ? undefined : edit} onRemove={remove} />
       {below.map(bubble)}
@@ -518,7 +520,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     </View>
   );
 
-  const beforeAsk = rows[askAt - 1]?.key;
+  const beforeAsk = said[askAt - 1]?.key;
   const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} boxless={boxless} />
     : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
     : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>

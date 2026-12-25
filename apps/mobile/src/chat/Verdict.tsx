@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { phoneCard, phoneShip, type Connection } from '@idx/phone-core';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { PHONE_CHAT_V2, WORDS } from '@idx/protocol/config';
+import { WORDS } from '@idx/protocol/config';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { PHONE_GRID } from '@idx/tokens';
@@ -36,8 +36,10 @@ export const Verdict = memo(function Verdict({ id, conn, result, boxless = false
   const noCheck = !!result?.detail && result.files.count > 0 && checks.length === 0 && unproven.length === 0;
   const lines = checks.length > 0 || unproven.length > 0 || noCheck;
   if (!lines && !files && !ship && !reviewing) return null;
-  const firstFailed = checks.find((k) => !k.ok)?.id;
-  const fix = () => { addToDraft(id, PHONE_CHAT_V2.copy.askFixText); focusBox(id); };
+  const failed = checks.filter((k) => !k.ok);
+  const firstFailed = failed[0]?.id;
+  // One button for every failed check, and the words name them.
+  const fix = () => { addToDraft(id, C.fixText(failed.map((k) => k.label).join(', '))); focusBox(id); };
   return (
     <View style={st.block} testID="verdict">
       {lines || files || ship ? (
