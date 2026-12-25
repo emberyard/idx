@@ -1,5 +1,6 @@
 import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
-import { MODELS, PERMISSION_MODES, SCHEDULED_WORK } from '#config';
+import { type AgentChoice, CLI_MARK, MODELS, PERMISSION_MODES, SCHEDULED_WORK } from '#config';
+import { plainNext } from '../lib/format';
 import {
   SCHEDULES, cadenceError, describeCadence, formatOnce, oncePresets, parseOnce, scheduleTitle,
   type ScheduleCadence,
@@ -10,7 +11,7 @@ import { CalendarClock } from 'lucide-react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { jobLine } from '../chat/ScheduledWork';
-import { projectLabel, sessionLabel } from '../store/selectors';
+import { placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePageColumn } from '../shell/pageFrame';
@@ -112,11 +113,11 @@ function stateClass(state: ScheduleRunState): string {
   return 'text-muted-foreground';
 }
 
-/** When it runs next and how the last run ended. */
-function rowLine(item: ScheduleItem, last: ScheduleRunState | undefined): string {
+/** Where and on what it runs, when it runs next and how the last run ended. */
+function rowLine(item: ScheduleItem, project: string, last: ScheduleRunState | undefined): string {
   const when = describeCadence(item.cadence);
-  const next = item.nextAt === null ? C.notScheduled : item.paused || item.waitingChat || item.cadence.kind === 'once' ? null : C.next(formatOnce(item.nextAt));
-  return [when, next, last ? C.last(C.states[last]) : null].filter(Boolean).join(' · ');
+  const next = item.nextAt === null ? C.notScheduled : item.paused || item.waitingChat || item.cadence.kind === 'once' ? null : C.next(plainNext(item.nextAt));
+  return [project, CLI_MARK.names[item.kind as AgentChoice], when, next, last ? C.last(C.states[last]) : null].filter(Boolean).join(' · ');
 }
 
 function CheckLine({ label, checked, onChange, testId }: { label: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
@@ -328,7 +329,7 @@ export function ScheduledPage() {
               variant="selectable"
               size="lg"
               title={scheduleTitle(item.prompt)}
-              description={rowLine(item, snap.runs.find((r) => r.scheduleId === item.id)?.state)}
+              description={rowLine(item, placeOf(projects[item.projectId]), snap.runs.find((r) => r.scheduleId === item.id)?.state)}
               meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : item.waitingRoom ? <span>{WAITING_FOR_ROOM}</span> : item.waitingChat ? <span>{C.waitingChat}</span> : undefined}
               selected={selected === item.id}
               testId={`schedule-row-${item.id}`}

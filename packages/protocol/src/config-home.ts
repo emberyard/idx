@@ -122,8 +122,8 @@ export const HOME_PAGE = {
       /** ticket 1183: what the three columns will hold, under the one next step of a fresh Inbox (a word and a short line each). */
       explain: [
         { id: 'needs', word: 'Needs you', line: 'A request waiting for your OK or an answer' },
+        { id: 'done', word: 'To review', line: 'Finished work, with a way into the changes' },
         { id: 'working', word: 'Working', line: 'Chats that are busy right now' },
-        { id: 'done', word: 'Finished today', line: 'What finished, with a way into the changes' },
       ],
       /** ticket 1259 (large display): the small invented Inbox drawn beside the empty state. */
     },

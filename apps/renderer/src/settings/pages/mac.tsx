@@ -1,10 +1,7 @@
 import { CHAT_PROCESSES, KEEP_AWAKE, UNITS, type KeepAwakeMode } from '#config';
 import { LEAD } from '@idx/protocol/config-lead';
-import { RUN_WATCH } from '@idx/protocol/config-run-watch';
-import { useActions } from '../../store/context';
-import { Button } from '../../ui';
 import { RunningNow } from '../RunningNow';
-import { type Choice, NumberRow, Section, Sections, SettingRow, SelectRow, SwitchRow, useHomeValue } from '../row';
+import { type Choice, NumberRow, Section, Sections, SelectRow, SwitchRow, useHomeValue } from '../row';
 import { numberAsText } from './models';
 
 const AWAKE: readonly Choice<KeepAwakeMode>[] = KEEP_AWAKE.modes.map((m) => ({ value: m, label: KEEP_AWAKE.copy.modeLabels[m] }));
@@ -20,7 +17,6 @@ function IdleStopRow() {
 
 /** This Mac (ticket 1928): how many agents may run, when idle ones stop, staying awake, and what runs now with a Stop on each. */
 export function Mac() {
-  const actions = useActions();
   return (
     <Sections>
       <Section name="Limits">
@@ -30,12 +26,6 @@ export function Mac() {
         <SelectRow<KeepAwakeMode> k="keepAwake" options={AWAKE} more={KEEP_AWAKE.copy.help} />
       </Section>
       <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
-      {/* The programs those chats left running (servers, watchers) have their own page. */}
-      <Section name={RUN_WATCH.view.copy.title} heading={false}>
-        <SettingRow label={RUN_WATCH.view.copy.title} help="The programs chats left running, each with a Stop.">
-          <Button size="sm" variant="secondary" onClick={() => actions.openRunning()}>Open</Button>
-        </SettingRow>
-      </Section>
     </Sections>
   );
 }

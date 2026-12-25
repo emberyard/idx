@@ -34,3 +34,9 @@ export function paintMatches(all: readonly Range[], current: Range | undefined):
   if (current) reg.set(FIND_HIGHLIGHT.current, new H(current));
   else reg.delete(FIND_HIGHLIGHT.current);
 }
+
+/** ticket 2004: the transcript says it has brought a message's rows to the reader; find marks the `nth` match inside them. */
+export const FIND_AT_EVENT = 'idx-find-at';
+export interface FindAt { rows: Node[]; nth: number }
+/** One stored message with matches (`session.find`), oldest first. */
+export interface FindHit { messageId: string; ts: number; n: number }

@@ -8,7 +8,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
+import { ACTION_COPY, COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -60,7 +60,7 @@ import { type FilesViewName, paneOfTab, viewOfTab } from '../panes/filesViews';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { detailsMemory } from '../details/detailsMemory';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
-import { focusAreaItem, focusNewTerminal, frontPanelTab, holdPanelFocus, noteNothing } from './focusAreaUi';
+import { focusAreaItem, frontPanelTab, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
@@ -75,7 +75,9 @@ import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { addOutgoing, adoptFailedOutgoing, dropArrived, holdFailedOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { newClientId } from '@idx/protocol/client-id';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
-import { focusAsk } from '../ui/focusPolicy';
+import { focusAsk, takeTerminalKeys } from '../ui/focusPolicy';
+import { PANEL_TERMINAL_INPUT, terminalInput } from '../terminal/terminalInput';
+import { isOpeningByApp, openedByApp } from '../usage/UsageTimelineRecorder';
 import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
 
 /** ticket 1874: a message's `clientId` is a uuid; anything else is a bubble an older build saved. */
@@ -111,6 +113,8 @@ export interface Actions {
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
   /** ticket 1936: the same for the chat already in front, in this window (⌘F's earlier matches): nothing is moved or selected. */
   revealHere(hit: { sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
+  /** ticket 2004: ⌘F on a long chat: put the row holding this message on screen; `nth` is which of its matches. */
+  findHere(hit: { sessionId: string; messageId: string; ts: number; hits: readonly { messageId: string; n: number }[]; nth: number }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
@@ -443,7 +447,8 @@ export interface Actions {
   addFolders(paths: readonly string[]): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
   /** `remoteControl`: the handoff starts `claude --resume … --remote-control` (phone fallback). */
-  openTerminal(handoffSessionId?: string, opts?: { remoteControl?: boolean }): Promise<string | null>;
+  /** ticket 2002: the new tab takes the keyboard; `keys: false` for a tab the person did not ask to look at. */
+  openTerminal(handoffSessionId?: string, opts?: { remoteControl?: boolean; keys?: boolean }): Promise<string | null>;
   /** ticket 47: runs `<claude> auth login` in a built-in terminal (in a new sandbox when no project is open). */
   signInToClaude(claudePath: string): Promise<string | null>;
   /** Gemini parity: runs `<gemini>` (its own first-run sign-in picker) in a built-in terminal, like signInToClaude. */
@@ -806,9 +811,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * another window or opened a new one for it (with `sessionId` in front).
    */
   /** Loads back to a message and highlights it; says so when it cannot be reached. */
-  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string): Promise<void> => {
+  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string, find?: { hits: readonly { messageId: string; n: number }[]; nth: number }): Promise<void> => {
     if (!(await loadUntilMessage(client, store, sessionId, messageId, ts))) { toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' }); return; }
-    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), ...(find ? { find } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
   };
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
@@ -862,6 +867,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     });
     selectSession(pid, sessionId);
     set({ view: 'chat' });
+    takeChatTerminalKeys(pid, sessionId);
+  };
+
+  /** ticket 2002: the chat the person opened shows its terminal: the keyboard goes there. */
+  const takeChatTerminalKeys = (projectId: string, sessionId: string): void => {
+    const tab = chatTerminalTab(get(), projectId, sessionId);
+    if (tab) takeTerminalKeys(terminalInput(tab.id));
   };
 
   /**
@@ -1038,6 +1050,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const pid = projectId;
     const tab: TerminalTab = { id: uid('term'), launch };
     set((s) => ({ terminals: { ...s.terminals, [pid]: [...(s.terminals[pid] ?? []), tab] }, rightPanel: { open: true, tab: 'terminal' } }));
+    takeTerminalKeys(terminalInput(tab.id));
     return tab.id;
   };
 
@@ -1398,6 +1411,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const gone = Object.values(before).filter((v) => !s.views[v.id] && v.homeWindowId === s.windowId);
     for (const v of gone) pushClosed({ kind: 'view', spec: { kind: v.kind, projectId: v.projectId, ref: v.ref } });
   });
+  /** ticket 2002: the panel's terminal in front takes the keyboard, when the person (not the app) brought it up and there is one. */
+  const takePanelTerminalKeys = (): void => {
+    const pid = get().activeProjectId;
+    if (!pid || isOpeningByApp() || !(get().terminals[pid] ?? []).some((t) => !t.inChat)) return;
+    takeTerminalKeys(PANEL_TERMINAL_INPUT);
+  };
   const pushClosed = (e: ClosedEntry) => set((s) => ({ closedTabs: [...s.closedTabs, e].slice(-LIFECYCLE.closedTabsMax) }));
 
   /**
@@ -1858,10 +1877,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const pid = s.activeProjectId;
       if (target === 'none') noteNothing('open');
       else if (target === 'terminal') {
-        // From the panel's terminals the new tab takes focus (the panel holds it meanwhile); from the drawer focus stays in the drawer.
-        const inPanel = pane === 'panel' && holdPanelFocus();
-        const id = await api.openTerminal();
-        if (inPanel && id) focusNewTerminal(id, asked);
+        // From the panel's terminals the new tab takes focus; from the drawer focus stays in the drawer.
+        await api.openTerminal(undefined, { keys: pane !== 'drawer' });
       } else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
       else await newSession();
     },
@@ -1926,6 +1943,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (sessionId && get().sessions[sessionId] && get().sessionsLoad[projectId]) {
         const opening = openProject(projectId, undefined, sessionId);
         selectSession(projectId, sessionId);
+        takeChatTerminalKeys(projectId, sessionId);
         await opening;
         return;
       }
@@ -1935,6 +1953,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         : Object.values(st.sessions).filter((x) => x.projectId === projectId && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id))
           .sort((a, b) => b.lastEventAt - a.lastEventAt)[0]?.id);
       if (target) selectSession(projectId, target);
+      if (sessionId) takeChatTerminalKeys(projectId, sessionId);
     },
     toggleDrawer() {
       const s = get();
@@ -1946,6 +1965,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         drawer: { ...st.drawer, open: true },
         drawerTerminals: st.drawerTerminals[projectId] ? st.drawerTerminals : { ...st.drawerTerminals, [projectId]: uid('term') },
       }));
+      const id = get().drawerTerminals[projectId];
+      if (id) takeTerminalKeys(terminalInput(id));
     },
     ensureDrawerTerminal(projectId) {
       set((s) => (s.drawerTerminals[projectId] ? {} : { drawerTerminals: { ...s.drawerTerminals, [projectId]: uid('term') } }));
@@ -2059,7 +2080,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         title: sandbox ? `Discarded “${projectLabel(before)}”` : `Archived “${projectLabel(before)}”`,
         description: sandbox ? 'Archived with its chats and files. Delete it for good at the foot of Projects.' : 'Hidden from your lists. The folder is kept.',
         durationMs: tuned('archiveToastMs'),
-        secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchivedProjects() },
+        secondaryAction: { label: ACTION_COPY.seeArchived, onClick: () => api.openArchivedProjects() },
         action: {
           label: 'Undo',
           onClick: () => {
@@ -2137,12 +2158,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const l = usePaneStore.getState().get(key);
         if (!kind || !key) return false;
         // The view may have closed its own group already (a Terminal group goes with its last tab): only the panel's state is left to follow.
-        if (!hasPane(l, k)) { const first = allPanes(l)[0]; if (first) api.openPanel(first); else api.closePanel(); return true; }
+        if (!hasPane(l, k)) { const first = allPanes(l)[0]; if (first) openedByApp(() => api.openPanel(first)); else api.closePanel(); return true; }
         const next = closePane(l, k);
         const first = allPanes(next)[0];
         if (first) holdPanelFocus();
         usePaneStore.getState().set(key, next);
-        if (first) api.openPanel(first); else api.closePanel();
+        if (first) openedByApp(() => api.openPanel(first)); else api.closePanel();
         return true;
       };
       const groupOpen = (k: PanelTab): boolean => hasPane(usePaneStore.getState().get(paneKey(get())), k);
@@ -2376,7 +2397,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         title: `Archived “${sessionLabel(sess)}”`,
         description: 'Hidden, not deleted. It is in All chats \u203a Archived.', // ticket 1183 (UX-22): the real place
         durationMs: tuned('archiveToastMs'),
-        secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
+        secondaryAction: { label: ACTION_COPY.seeArchived, onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
           onClick: () => {
@@ -2541,6 +2562,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await showInTranscript(sessionId, messageId, ts, term);
     },
     revealHere: ({ sessionId, messageId, ts, term }) => showInTranscript(sessionId, messageId, ts, term),
+    findHere: ({ sessionId, messageId, ts, hits, nth }) => showInTranscript(sessionId, messageId, ts, undefined, { hits, nth }),
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
     attachToComposer: (paths, skipped = 0) => {
       const owner = viewOwner(get()); // ticket 1962: the window that holds the chat decides whether it has a box
@@ -2999,12 +3021,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     signInAccount: async (accountId) => {
       for (const [pid, tabs] of Object.entries(get().terminals)) {
         const tab = tabs.find((t) => t.launch?.type === 'account-login' && t.launch.accountId === accountId && t.launch.logout !== true);
-        if (tab && pid === get().activeProjectId) { set({ rightPanel: { open: true, tab: 'terminal' } }); return tab.id; }
+        if (tab && pid === get().activeProjectId) { set({ rightPanel: { open: true, tab: 'terminal' } }); takeTerminalKeys(terminalInput(tab.id)); return tab.id; }
       }
       return openLaunchTab({ type: 'account-login', accountId });
     },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
-    openPanel: (tab, view) => { if (tab === 'browser') void preloadBrowserView(); set({ rightPanel: panelOn(tab, view) }); },
+    openPanel: (tab, view) => { if (tab === 'browser') void preloadBrowserView(); set({ rightPanel: panelOn(tab, view) }); if (tab === 'terminal') takePanelTerminalKeys(); },
     openUrlInPanel(projectId, url, forChat) {
       void preloadBrowserView();
       notePageAsked(projectId);
@@ -3021,9 +3043,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
     // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
-    togglePanel: () => set((s) => (selectPanelOpen(s)
-      ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
-      : { rightPanel: { open: true, tab: openingTab(s) } })),
+    togglePanel: () => {
+      const opens = !selectPanelOpen(get());
+      set((s) => (selectPanelOpen(s)
+        ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
+        : { rightPanel: { open: true, tab: openingTab(s) } }));
+      if (opens && get().rightPanel.tab === 'terminal') takePanelTerminalKeys();
+    },
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
     toggleMaximizePanel: () => set((s) => (selectPanelOpen(s)
       ? { panelMaximized: !s.panelMaximized }
@@ -3129,6 +3155,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         terminals: { ...s.terminals, [projectId]: [...(s.terminals[projectId] ?? []), tab] },
         rightPanel: { open: true, tab: 'terminal' },
       }));
+      if (opts?.keys !== false) takeTerminalKeys(terminalInput(tab.id));
       return tab.id;
     },
     async retrySession() {
@@ -3149,6 +3176,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (s.activeProjectId !== projectId) return;
       if (s.drawerTerminals[projectId] === terminalId) { if (!s.drawer.open) api.toggleDrawer(); return; }
       set((st) => ({ rightPanel: { open: true, tab: 'terminal' }, terminalSelect: { id: terminalId, nonce: (st.terminalSelect?.nonce ?? 0) + 1 } }));
+      takeTerminalKeys(terminalInput(terminalId));
     },
     closeTerminal(projectId, terminalId) {
       set((s) => ({ terminals: { ...s.terminals, [projectId]: (s.terminals[projectId] ?? []).filter((t) => t.id !== terminalId) } }));

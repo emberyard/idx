@@ -524,15 +524,14 @@ describe('polish (IDX-1179)', () => {
 });
 
 describe('shortcut hints', () => {
-  it('Allow is 1 and Deny is 3 on their buttons; Always allow (a permanent grant) shows only on hover or focus, keyed 2 in its hover text', () => {
+  it('Allow is 1 and Deny is 3 on their buttons; Always allow (a permanent grant) shows at rest, away from Allow, keyed 2 in its hover text', () => {
     show(LOW);
     expect(tid('approval-allow').querySelector('kbd')).toHaveTextContent('1');
     // The drawn hints stay in the order of the two answer buttons; the key for Always allow is in its hover text, not drawn.
     expect(tid('approval-always').querySelector('kbd')).toBeNull();
     expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
-    // ticket 1339: the kit hover reveal (shown on hover or focus in the card), never hand-written classes.
-    expect(tid('approval-secondary')).toHaveAttribute('data-reveal');
-    expect(tid('approval-secondary').closest('[data-reveal-group]')).not.toBeNull();
+    // ticket 2004: the chat card shows them at rest; only an Inbox row reveals them on hover.
+    expect(tid('approval-secondary')).not.toHaveAttribute('data-reveal');
     expect(tid('approval-secondary').contains(tid('approval-always'))).toBe(true);
   });
 });
