@@ -1,7 +1,10 @@
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { CHAT_PROCESSES, KEEP_AWAKE, UNITS, type KeepAwakeMode } from '#config';
 import { LEAD } from '@idx/protocol/config-lead';
+import { useActions } from '../../store/context';
+import { Button } from '../../ui';
 import { RunningNow } from '../RunningNow';
-import { type Choice, NumberRow, Section, Sections, SelectRow, SwitchRow, useHomeValue } from '../row';
+import { type Choice, NumberRow, Section, Sections, SettingRow, SelectRow, SwitchRow, useHomeValue } from '../row';
 import { numberAsText } from './models';
 
 const AWAKE: readonly Choice<KeepAwakeMode>[] = KEEP_AWAKE.modes.map((m) => ({ value: m, label: KEEP_AWAKE.copy.modeLabels[m] }));
@@ -17,6 +20,7 @@ function IdleStopRow() {
 
 /** This Mac (ticket 1928): how many agents may run, when idle ones stop, staying awake, and what runs now with a Stop on each. */
 export function Mac() {
+  const actions = useActions();
   return (
     <Sections>
       <Section name="Limits">
@@ -26,6 +30,12 @@ export function Mac() {
         <SelectRow<KeepAwakeMode> k="keepAwake" options={AWAKE} more={KEEP_AWAKE.copy.help} />
       </Section>
       <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
+      {/* ticket 2006: the schedules page has no door of its own besides Command K (it was a button on Usage). */}
+      <Section name={SCHEDULES.copy.title} heading={false}>
+        <SettingRow label={SCHEDULES.copy.title} help={SCHEDULES.copy.subtitle}>
+          <Button size="sm" variant="secondary" aria-label={`Open ${SCHEDULES.copy.title}`} onClick={() => actions.openScheduled()}>Open</Button>
+        </SettingRow>
+      </Section>
     </Sections>
   );
 }

@@ -113,7 +113,8 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       showChat: () => confirmSwitch(sessionId, () => void actions.returnToChat(sessionId)),
       // ticket 1587 (rename): back to the default name of a CEO or Team Lead chat; the host sends the chat's update.
       useDefaultName: () => void client.call('master.rename', { sessionId, name: null }).catch(() => undefined),
-      // A chat already put away comes back (nothing new is put away from a menu).
+      // ticket 2005: Later hides it until it replies or a time; Show now brings it back.
+      later: (preset) => putAway.preset(sessionId, preset),
       bringBack: () => putAway.bringBack(sessionId),
       // ticket 541: ⌥⌘R / the menus: Run the last shell block of the last answer in a project terminal.
       runShell: () => runLastShell(session()?.projectId ?? null, lastAnswerMarkdown(store.getState().messages[sessionId] ?? [])),

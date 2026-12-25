@@ -127,7 +127,7 @@ export const ACTIVITY_TABS = {
     columns: { account: 'Account and plan', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
     used: (pct: number) => `${pct}% used`,
     accounts: (n: number) => (n === 1 ? '1 account' : `${n} accounts`),
-    unusedLine: (n: number) => (n === 1 ? '1 account unused this week' : `${n} accounts unused this week`),
+    unusedLine: (n: number) => (n === 1 ? '1 more account, unused or not reporting' : `${n} more accounts, unused or not reporting`),
     showAll: 'Show all',
     hideUnused: 'Hide them',
     /** State words, in the order of the brief. */

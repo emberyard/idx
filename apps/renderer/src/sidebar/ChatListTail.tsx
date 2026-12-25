@@ -86,6 +86,21 @@ function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
   );
 }
 
+/** ticket 698: the snoozed chats of a list, one quiet "N snoozed" row; open, each with when it comes back and Wake now. Nothing to draw with none. */
+export function SnoozedFold<T>({ listId, items, idOf, nested = false, renderRow }: { listId: string; items: readonly T[]; idOf(x: T): string; nested?: boolean; renderRow(x: T): ReactNode }) {
+  const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD_SHELF;
+  const [open, setOpen] = useState(false);
+  if (items.length === 0) return null;
+  return (
+    <>
+      <Row variant="list" size="sm" title={SNOOZE.copy.row(items.length)} onClick={() => setOpen(!open)}
+        leading={<ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />}
+        controlProps={{ className: nested ? ROW_NESTED : ROW_SHELF, 'data-snoozed-chats': listId, 'aria-expanded': open, 'aria-description': SNOOZE.copy.rowHint }} />
+      {open ? items.map((x) => <Fragment key={idOf(x)}>{renderRow(x)}<SnoozeLine sessionId={idOf(x)} pad={pad} /></Fragment>) : null}
+    </>
+  );
+}
+
 /** ticket 563: what follows a project's listed chats: older parked ones, the snooze fold, then the "N more chats" line. */
 export function ChatListTail<T>({ projectId, listed, older, nested = false, renderRow, snoozed = [], snoozedId = (x) => (x as unknown as Session).id, idle = 0 }: {
   projectId: string | null; /** rows listed above (pinned + recent). */ listed: number; /** ticket 617: the parked chats, newest-created first. */ older: readonly T[];
@@ -95,23 +110,10 @@ export function ChatListTail<T>({ projectId, listed, older, nested = false, rend
   /** ticket 1571: how many idle chats this list leaves out (said in the All chats line's hover text). */
   idle?: number;
 }) {
-  const C = CHAT_LIST.copy;
-  const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD_SHELF;
-  const [snoozedOpen, setSnoozedOpen] = useState(false);
-  // Archive is the one way out of view: no "put away" fold. A chat an older build parked is listed like any other (the one-time move to
-  // Archive takes it out of the list); the only fold left is the snooze fold.
-  const shown = snoozedOpen ? snoozed : [];
   return (
     <>
       {older.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}</Fragment>)}
-      {snoozed.length > 0 ? (
-        <>
-          <Row variant="list" size="sm" title={SNOOZE.copy.row(snoozed.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}
-            leading={<ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', snoozedOpen && 'rotate-90')} />}
-            controlProps={{ className: nested ? ROW_NESTED : ROW_SHELF, 'data-snoozed-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': SNOOZE.copy.rowHint }} />
-          {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<SnoozeLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
-        </>
-      ) : null}
+      <SnoozedFold listId={projectId ?? 'quick'} items={snoozed} idOf={snoozedId} nested={nested} renderRow={renderRow} />
       {/* ticket 1580: the one plain line after a short list; no fold, no "See more". */}
       <AllChatsLine projectId={projectId} nested={nested} idle={idle} noProject={projectId === null} listed={listed + older.length + snoozed.length} />
     </>

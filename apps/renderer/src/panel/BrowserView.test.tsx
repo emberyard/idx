@@ -1,4 +1,4 @@
-import { PANEL_EMPTY } from '#config';
+import { BROWSER_LOAD, PANEL_EMPTY } from '#config';
 import { usePanelPopOut } from './panelPopOut';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
@@ -813,6 +813,22 @@ describe('ticket 524: failed, refused and empty loads', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
     await userEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
     expect(write).toHaveBeenCalledWith('http://localhost:3999/app');
+  });
+
+  it('ticket 2008: a refused page on this Mac offers to ask the agent, only beside a chat; Try again stays first; nothing is sent', async () => {
+    const refused = (url: string) => failed('refused', url, { code: -102, detail: 'ERR_CONNECTION_REFUSED' });
+    const { store } = renderWithIdx(<BrowserView projectId="p1" />, { state: { view: 'chat', activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } as never });
+    act(() => push(state([refused('http://localhost:3999/app')])));
+    const names = within(screen.getByTestId('browser-error')).getAllByRole('button').map((b) => b.textContent);
+    expect(names.slice(0, 2)).toEqual(['Try again', BROWSER_LOAD.ask.button]);
+    await userEvent.click(screen.getByRole('button', { name: BROWSER_LOAD.ask.button }));
+    expect(store.getState().composerInsert?.text).toBe(BROWSER_LOAD.ask.text('http://localhost:3999/app'));
+    act(() => push(state([refused('https://example.com/')])));
+    expect(screen.queryByRole('button', { name: BROWSER_LOAD.ask.button })).toBeNull();
+    act(() => push(state([failed('timeout', 'http://localhost:3999/app')])));
+    expect(screen.queryByRole('button', { name: BROWSER_LOAD.ask.button })).toBeNull();
+    act(() => { push(state([refused('http://localhost:3999/app')])); store.setState({ view: 'projects' }); });
+    expect(screen.queryByRole('button', { name: BROWSER_LOAD.ask.button })).toBeNull();
   });
 
   it('a missing local file: Show the folder reveals the path, no Open in my browser', async () => {

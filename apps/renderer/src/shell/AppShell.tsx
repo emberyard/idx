@@ -2,7 +2,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { focusedProjectId, selectPanelOpen } from '../store/selectors';
 import { LAYOUT, PANES, RENDERER } from '#config';
 import { paneKey, useDetailsWidth, usePaneStore } from '../panes/paneStore';
-import { closePane, hasPane } from '../panes/paneLayout';
+import { closePane, hasPane, openPane } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -48,13 +48,15 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const sidebarWanted = wide && sidebarOpen && sidebar != null;
   const sidebarWidth = sidebarWidthFor(sizes.sidebar, windowWidth);
   const docked = sidebarWanted ? sidebarWidth : 0;
+  // What stands left of the chat: the docked sidebar, or a narrow window's icon rail.
+  const beside = docked || (!wide && sidebar != null ? LAYOUT.sidebar.railWidth : 0);
   const wantsGroups = groupKinds(layoutHere).length > 0 || askedTab !== 'info';
   const wantsDetails = hasPane(layoutHere, 'info') || askedTab === 'info';
   // ticket 1403: Details at the width the person dragged it to, kept inside the room beside the chat.
   const detailsDragged = useDetailsWidth();
-  const detailsMax = Math.max(PANES.detailsMin, Math.min(PANES.detailsMax, detailsRoom(windowWidth, docked, rightOpen && wantsGroups)));
+  const detailsMax = Math.max(PANES.detailsMin, Math.min(PANES.detailsMax, detailsRoom(windowWidth, beside, rightOpen && wantsGroups)));
   const detailsW = detailsFit(detailsDragged, detailsMax);
-  const placement = panePlacement(windowWidth, docked, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups, detailsW);
+  const placement = panePlacement(windowWidth, beside, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups, detailsW);
   const maximizedNow = useIdx((s) => s.panelMaximized);
   const detailsOn = rightOpen && wantsDetails && !!details && placement === 'dock' && !maximizedNow;
   // A narrow window, or a maximized panel, has no column beside the chat: the panel carries Details too, so Details alone still has a place to show.
@@ -92,7 +94,7 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   // The panes' width: what the person dragged for this chat, else a share of the room beside the sidebar. The chat column keeps `PANES.chatMin`.
   const sideOn = !!side && windowWidth >= MASTER_CHAT.master.panel.minWindow && !maximizedNow && overlay == null;
   const detailsPx = (detailsOn ? detailsW : 0) + (sideOn ? MASTER_CHAT.master.panel.width : 0);
-  const pb = paneAreaBounds(windowWidth, docked + detailsPx);
+  const pb = paneAreaBounds(windowWidth, beside + detailsPx);
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));
   // An undragged panel leaves the chat's text column its reading width when the window allows it; Files alone is as wide as its tree needs.
@@ -100,11 +102,15 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const onlyFiles = kinds.length > 0 ? kinds.length === 1 && kinds[0] === 'files' : askedTab === 'files';
   const filesWant = usePaneStore((st) => st.filesWant);
   const viewing = usePaneStore((st) => st.viewers > 0);
-  const panelDefault = undraggedPaneWidth(windowWidth - docked, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
+  const panelDefault = undraggedPaneWidth(windowWidth - beside, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
-  useNewestPaneWins({ open: rightOpen, wantsDetails: wantsDetails && !!details, wantsGroups, windowWidth, docked, detailsW, key: paneLayout });
-  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups, detailsW), panelOpen, `${windowWidth}|${docked}`);
+  useNewestPaneWins({ open: rightOpen, wantsDetails: wantsDetails && !!details, wantsGroups, windowWidth, docked: beside, detailsW, key: paneLayout });
+  useNarrowKeepsChat({
+    placement: panePlacement(windowWidth, beside, wantsDetails && !!details, wantsGroups, detailsW), open: panelOpen || detailsOn, room: `${windowWidth}|${beside}`, key: paneLayout,
+    canShedDetails: wantsDetails && !!details && wantsGroups && panePlacement(windowWidth, beside, false, true, detailsW) === 'dock',
+    detailsFits: panePlacement(windowWidth, beside, true, wantsGroups, detailsW) === 'dock',
+  });
   const panelWidth = clamp(savedWidth ?? sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
@@ -220,11 +226,17 @@ function useNewestPaneWins(a: { open: boolean; wantsDetails: boolean; wantsGroup
  * ticket 1274 (real-app sweep 18): a window too narrow for the chat and a pane side by side shows the chat. A panel that was open when the
  * window got that narrow (or at launch) is put away, not left covering the chat, and comes back when the window is wide again. Asking for a
  * pane while narrow still opens it in the chat's place, with its way back.
+ * ticket 2006: when the panes alone still fit, only Details steps aside, and it comes back when there is room for both.
  */
-function useNarrowKeepsChat(/** Where the panes would go if they were open: it must not depend on whether they are. */ placement: 'dock' | 'replace', open: boolean, /** The room beside the chat: window width and docked sidebar. */ room: string) {
+function useNarrowKeepsChat(a: {
+  /** Where the panes would go if they were open: it must not depend on whether they are. */ placement: 'dock' | 'replace'; open: boolean;
+  /** The room beside the chat: window width and sidebar or rail. */ room: string; key: string | null; canShedDetails: boolean; detailsFits: boolean;
+}) {
   const actions = useActions();
   const seen = useRef<{ placement: 'dock' | 'replace'; room: string } | null>(null);
   const putAway = useRef(false);
+  const shed = useRef<string | null>(null);
+  const { placement, open, room, key, canShedDetails, detailsFits } = a;
   useEffect(() => {
     const was = seen.current;
     seen.current = { placement, room };
@@ -233,9 +245,21 @@ function useNarrowKeepsChat(/** Where the panes would go if they were open: it m
     // never closing every pane while its button lights. ticket 1614 changed what the ask does: while the chat and the newest pane fit side by side,
     // `useNewestPaneWins` closes the older pane so the chat stays; only when even those two do not fit does it open in the chat's place with its way back.
     if (was && was.room === room) return;
-    if (placement === 'replace' && open) { putAway.current = true; actions.closePanel(); }
-    else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) openedByApp(() => actions.togglePanel()); }
-  }, [placement, open, room, actions]);
+    if (placement === 'replace' && open) {
+      if (key && canShedDetails) {
+        shed.current = key;
+        const next = closePane(usePaneStore.getState().get(key), 'info');
+        usePaneStore.getState().set(key, next);
+        const first = groupKinds(next)[0];
+        if (first) openedByApp(() => actions.openPanel(first));
+      } else { putAway.current = true; actions.closePanel(); }
+    } else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) openedByApp(() => actions.togglePanel()); }
+  }, [placement, open, room, key, canShedDetails, actions]);
+  useEffect(() => {
+    if (!key || shed.current !== key || !detailsFits || !open) return;
+    shed.current = null;
+    usePaneStore.getState().set(key, openPane(usePaneStore.getState().get(key), 'info', { cols: 1, rows: 1 }));
+  }, [key, detailsFits, open, room]);
 }
 
 /**

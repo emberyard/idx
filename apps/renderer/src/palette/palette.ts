@@ -267,7 +267,8 @@ export function capWithMore(rows: readonly PaletteItem[], caps: Partial<Record<P
 export function paletteCounts(rows: readonly PaletteItem[], elsewhereOn: boolean): Partial<Record<'chats' | 'messages' | 'projects' | 'commands' | 'settings' | 'elsewhere', number>> {
   const c: Partial<Record<'chats' | 'messages' | 'projects' | 'commands' | 'settings' | 'elsewhere', number>> = {};
   for (const r of rows) {
-    if (r.more) continue;
+    // "Show N more" and the All chats door are not results.
+    if (r.more || (r.group === 'Chats' && r.id === 'cmd:chats.go')) continue;
     const k = r.group === 'Settings' ? 'settings' : r.group === 'Messages' && !r.sessionId && kindOf(r, elsewhereOn) === 'chats' ? 'messages' : kindOf(r, elsewhereOn);
     c[k] = (c[k] ?? 0) + 1;
   }

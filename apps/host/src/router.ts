@@ -741,7 +741,7 @@ export function registerCoreHandlers(
   server.handle('session.create', (p) => s.sessions.create(p));
   server.handle('session.handover', (p) => runHandover({ sessions: s.sessions, ledger: memory() }, p));
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
-  server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle }));
+  server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle, autoCompactWindow: p.autoCompactWindow }));
   server.handle('session.chatOptionsInfo', (p) => s.sessions.chatOptionsInfo(p.id));
   server.handle('session.resume', (p) => s.sessions.resume(p.id, { restart: true })); // IDX-713: the person's Retry
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
