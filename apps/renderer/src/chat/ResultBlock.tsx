@@ -3,7 +3,7 @@ import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { CHANGED_FILES, SNAPSHOTS } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW } from '@idx/protocol/config-review';
-import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, Ellipsis, FileText, Image as ImageIcon, Undo2 } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, Ellipsis, FileText, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import { Fragment, type KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useDetails } from '../details/useDetails';
@@ -192,7 +192,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   };
 
   const undo = (
-    <Button size="sm" variant="quiet" data-testid="turn-end-undo" disabled={working} aria-label={C.undo} aria-expanded={undoOpen} {...(working ? { 'aria-description': SNAPSHOTS.copy.working } : {})} onClick={() => setUndoOpen((v) => !v)}><Undo2 aria-hidden /><span className="@max-xl:sr-only">{C.undo}</span></Button>
+    <Button size="sm" variant="quiet" data-testid="turn-end-undo" disabled={working} aria-label={C.undo} aria-expanded={undoOpen} {...(working ? { 'aria-description': SNAPSHOTS.copy.working } : {})} onClick={() => setUndoOpen((v) => !v)}><RotateCcw aria-hidden className="size-icon-sm!" />{C.undo}</Button>
   );
   const isOutside = (f: CardFile): boolean => root !== '' && !isInsideProject(root, f.path);
   const ordered = [...files.filter((f) => !isOutside(f)), ...files.filter(isOutside)];
@@ -214,7 +214,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   return (
     <div data-testid="result-block" data-files={files.length} data-latest={latest || undefined} data-session={sessionId}
       {...(changes ? { role: 'region', 'aria-label': R.tabLabel, tabIndex: 0, onKeyDown: key } : {})}
-      className={cn('focus-ring @container mt-2 flex min-w-0 flex-col gap-1 rounded-sm', (changes || words.length > 0) && 'border-y border-separator', enter && 'animate-message-in')}>
+      className={cn('focus-ring mt-3 flex min-w-0 flex-col gap-1 rounded-sm', (changes || words.length > 0) && 'border-y border-separator', enter && 'animate-message-in')}>
       {changes || words.length > 0 ? (
       <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 type-meta text-muted-foreground">
         {words.map((w) => {
@@ -227,10 +227,12 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
         })}
         {changes ? (
           files.length > 0 ? (
-            <Button look="text" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="gap-1 px-0 type-ui font-medium text-foreground">
-              <span>{head}</span>
-              <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', list.open && 'rotate-90')} />
-            </Button>
+            <Tooltip label={C.showChanges}>
+              <Button look="text" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="gap-1 px-0 text-foreground">
+                <span className="type-ui font-medium">{head}</span>
+                <ChevronRight aria-hidden className={cn('size-icon-sm! shrink-0 transition-quick', list.open && 'rotate-90')} />
+              </Button>
+            </Tooltip>
           ) : <span data-testid="turn-end-head" className="text-foreground">{head}</span>
         ) : null}
         {files.length > 0 && !undone ? <span className="text-caption font-normal"><DiffCounts add={add} del={del} /></span> : null}
@@ -239,7 +241,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
             <Tooltip label={C.askToFixHelp}><Button size="sm" variant="secondary" data-testid="answer-fix" onClick={() => actions.mentionInComposer(C.fixText(failed.join(', ')))}>{C.askToFix}</Button></Tooltip>
           ) : null}
           {changes && files.length === 0 ? <Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{R.card.showUncommitted}</Button> : null}
-          {files.length > 0 && snaps && !undone && !moved ? <Tooltip label={working ? SNAPSHOTS.copy.working : C.undo}>{undo}</Tooltip> : null}
+          {files.length > 0 && snaps && !undone && !moved ? (working ? <Tooltip label={SNAPSHOTS.copy.working}>{undo}</Tooltip> : undo) : null}
           {moved && !answered ? (
             <DropdownMenu label={R.card.more} align="end" entries={[{ kind: 'item', id: 'undo-files', label: R.card.undoFiles, onSelect: () => setUndoOpen(true) }]}
               trigger={(p) => <IconButton {...p} label={R.card.more} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
@@ -252,7 +254,8 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
       ) : null}
       {files.length > 0 && list.open ? (
         <ul {...list.panelProps}>
-          <li role="presentation"><Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{C.seeChanges}</Button></li>
+          {/* Each file row opens the changes. A turn with no stored changes has no row to press, so it keeps the one button. */}
+          {diffAvailable ? null : <li role="presentation"><Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{C.seeChanges}</Button></li>}
           {shown.map((f, i) => (
             <Fragment key={f.path}>
               {isOutside(f) && (i === 0 || !isOutside(shown[i - 1]!)) ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}

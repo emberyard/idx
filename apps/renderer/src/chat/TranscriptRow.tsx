@@ -166,13 +166,13 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         <SentText text={item.text} muted />
         <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
       </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 type-meta text-muted-foreground">
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 type-meta text-subtle-foreground">
         {title ? <Tooltip label={title}>{word}</Tooltip> : word}
         {behindCard || (waitingStep !== null && words.noNow === undefined) ? (
           <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{behindCard ? (questionCard ? SENDING.blocked.dontAnswer : SENDING.blocked.skipCard) : SENDING.queuedNow.label}</Button></Tooltip>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
-          <Tooltip label={SENDING.withdraw.takeBack}><IconButton label={SENDING.withdraw.takeBack} size="xs" variant="quiet" data-queued-remove="" disabled={busy} onClick={takeBack}><X /></IconButton></Tooltip>
+          <Tooltip label={SENDING.withdraw.takeBack}><IconButton label={SENDING.withdraw.takeBack} size="xs" variant="quiet" data-queued-remove="" disabled={busy} onClick={takeBack}><X className="size-icon-sm!" /></IconButton></Tooltip>
         ) : null}
       </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}

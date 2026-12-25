@@ -1111,9 +1111,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  */
 .prose-idx [data-table] :is(th, td) {
   border-bottom: var(--idx-size-hairline) solid var(--idx-separator);
-  padding: calc(var(--idx-size-spacing) * 1.75) calc(var(--idx-size-spacing) * 3) calc(var(--idx-size-spacing) * 1.75) 0;
+  padding: var(--idx-size-spacing) calc(var(--idx-size-spacing) * 3) var(--idx-size-spacing) 0;
 }
-.prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); padding-block: calc(var(--idx-size-spacing) * 1.5); }
+.prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); line-height: var(--idx-leading-ui); }
 /* The message box: one row of controls inside it. The agent's mark and model read as one chip; the mode and the place are words. */
 [data-composer-row] [data-pickers] { gap: calc(var(--idx-size-spacing) * 1.5); }
 [data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }

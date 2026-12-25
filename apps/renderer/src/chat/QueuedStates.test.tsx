@@ -1,4 +1,4 @@
-import { COMPACT_ROW, SENDING, sendingCopyFor } from '#config';
+import { COMPACT_ROW, QUEUED_WORD, SENDING, WORDS, sendingCopyFor } from '#config';
 import { useToasts } from '../ui/Toast';
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,8 @@ const state = (messages: ReturnType<typeof makeMessage>[], extra = {}, kind: 'cl
 const prompt = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('first')], ts: 1 });
 const queued = (o = {}) => makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('also run the tests')], ts: 2, queued: true, ...o });
 // ticket 1940: the line says Queued; where the message is stands first in its hover.
-const stateLine = () => { const e = document.querySelector('[data-queued-state]'); return e?.getAttribute('aria-description')?.split('\n')[0] ?? e?.textContent; };
+// ticket 2031: the line says its own state; where it says only that it is queued, the finer state is the first line of its hover.
+const stateLine = () => { const e = document.querySelector('[data-queued-state]'); const t = e?.textContent; return t === WORDS.work.queued || t === QUEUED_WORD ? e?.getAttribute('aria-description')?.split('\n')[0] ?? t : t; };
 
 describe('ticket 199: a queued message says where it is', () => {
   it('sent into the running turn: Claude will see it at its next step', () => {

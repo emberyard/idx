@@ -16509,6 +16509,8 @@ export const DETAILS = {
  */
 export const ANSWER_MARKUP = {
   diagramLang: 'mermaid',
+  /** ticket 2031: a code block whose first line is longer than this keeps the language on a row of its own. */
+  codeLabelRoomChars: 56,
   /** Used when a diagram has no view box, so the frame still has a shape. */
   fallbackWidth: 480,
   fallbackHeight: 180,

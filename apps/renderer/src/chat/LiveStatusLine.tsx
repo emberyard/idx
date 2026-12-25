@@ -36,6 +36,7 @@ import { railProps } from '../ui/attentionVisual';
 import { useDetailLevelInForce } from './detailLevel';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TaskPart, TimelineItem } from './timeline';
+import { scrollParent } from './useHistoryPaging';
 
 /**
  * ticket 347: what the chat is doing now. ticket 2031: it is ONE working block in the reply that is working: a head (the state word, the steps and
@@ -93,11 +94,12 @@ function useAlive(sessionId: string) {
   return { helpers: counts.helpers, jobs: counts.jobs, needs: counts.needs, since: starts.length > 0 ? Math.min(...starts) : null };
 }
 
-/** The chat's goal is the live line's hover. */
-function GoalHover({ sessionId, children }: { sessionId: string; children: ReactElement<Record<string, unknown>> }) {
+/** The head word's hover: the step it is on, and the chat's goal. */
+function HeadHover({ sessionId, step = '', children }: { sessionId: string; step?: string; children: ReactElement<Record<string, unknown>> }) {
   const messages = useMessageFacts(sessionId);
   const goal = useMemo(() => activeGoal(messages), [messages]);
-  return goal === null ? children : <Tooltip label={GOAL.copy.card(goal)} className="min-w-0">{children}</Tooltip>;
+  const label = [step, goal === null ? '' : GOAL.copy.card(goal)].filter(Boolean).join('\n');
+  return label ? <Tooltip label={label} className="min-w-0">{children}</Tooltip> : children;
 }
 
 /** The running turn's own "5 steps" toggle, drawn inside the block's head (CalmTurn gives it). */
@@ -145,11 +147,13 @@ function useHelpersInDetails(): boolean {
 
 const MARK = 'inline-flex size-icon-status shrink-0 items-center justify-center';
 const NAME = 'w-54 min-w-0 shrink-0 type-ui text-foreground';
+/** A row is a small button, whose own icon size would blow the 12 px state mark up to 16. */
+const ROW_MARK = '[&_[role=img]_svg]:size-icon-status!';
 
 function HelperMark({ entry }: { entry: RosterEntry }) {
-  if (isActive(entry.state)) return <StatusGlyph kind={entry.state === 'needs' ? 'input' : entry.state === 'queued' ? 'idle' : 'working'} label={entry.word} title={entry.word} />;
+  if (isActive(entry.state)) return <StatusGlyph kind={entry.state === 'needs' ? 'input' : entry.state === 'queued' ? 'idle' : 'running'} label={entry.word} title={entry.word} />;
   const Icon = entry.state === 'failed' ? X : Check;
-  return <span role="img" aria-label={entry.word} className={MARK}><Icon aria-hidden className={cn('size-icon-status', entry.state === 'failed' ? 'text-danger' : 'text-muted-foreground')} /></span>;
+  return <span role="img" aria-label={entry.word} className={MARK}><Icon aria-hidden className={cn('size-icon-status!', entry.state === 'failed' ? 'text-danger' : 'text-muted-foreground')} /></span>;
 }
 
 function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string }) {
@@ -158,12 +162,12 @@ function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string
   const detail = entry.line ?? '';
   return (
     <Button look="text" variant="quiet" size="sm" data-run-row={entry.run?.id ?? entry.key} data-run-state={entry.state} aria-label={AGENT_RUNS.openRun(entry.title)}
-      {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className="w-full min-w-0 justify-start gap-2 px-px font-normal">
+      {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className={cn('w-full min-w-0 justify-start gap-2 px-px font-normal', ROW_MARK)}>
       <HelperMark entry={entry} />
       <Truncate data-run-title className={cn(NAME, 'text-left @max-2xl:w-2/5')} text={entry.title} />
-      <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-muted-foreground" text={detail} />
-      {entry.ranMs !== null ? <span data-run-time className="shrink-0 text-caption/5 font-normal tabular-nums text-muted-foreground">{formatDuration(entry.ranMs)}</span> : null}
-      <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+      <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-subtle-foreground" text={detail} />
+      {entry.ranMs !== null ? <span data-run-time className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{formatDuration(entry.ranMs)}</span> : null}
+      <ChevronRight aria-hidden className="size-icon-sm! shrink-0 text-muted-foreground" />
     </Button>
   );
 }
@@ -181,14 +185,14 @@ function Helpers({ sessionId }: { sessionId: string }) {
   const folded = done.length > AGENT_RUNS.doneShownUpTo && !allDone;
   return (
     <div data-working-helpers={rows.length + extra} className="flex min-w-0 flex-col">
-      <Button look="text" variant="quiet" size="sm" data-live-open aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="h-auto min-h-0 justify-start self-start px-0 py-0.5 text-meta font-normal text-muted-foreground">
+      <Button look="text" variant="quiet" size="sm" data-live-open aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="h-auto min-h-0 justify-start self-start px-0 py-0.5 text-meta font-normal text-subtle-foreground">
         {inDetails ? WORDS.work.inDetails(words) : words}
       </Button>
       {inDetails ? null : (
         <>
           {(folded ? active : rows).map((e) => <HelperRow key={e.key} entry={e} sessionId={sessionId} />)}
           {done.length > AGENT_RUNS.doneShownUpTo ? (
-            <Button look="text" variant="quiet" size="sm" data-agents-done-fold aria-expanded={allDone} aria-label={AGENT_RUNS.doneFoldLabel(done.length, allDone)} onClick={() => setAllDone((v) => !v)} className="self-start px-px font-normal text-muted-foreground">{AGENT_RUNS.doneFold(done.length)}</Button>
+            <Button look="text" variant="quiet" size="sm" data-agents-done-fold aria-expanded={allDone} aria-label={AGENT_RUNS.doneFoldLabel(done.length, allDone)} onClick={() => setAllDone((v) => !v)} className="self-start px-px font-normal text-subtle-foreground">{AGENT_RUNS.doneFold(done.length)}</Button>
           ) : null}
         </>
       )}
@@ -212,12 +216,12 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
   return (
     <li data-bg-job={task.taskId} className="flex min-w-0 flex-col">
       <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-2 pl-px">
-        <Button look="text" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="min-w-0 flex-1 basis-54 justify-start gap-2 px-0 font-normal">
-          <StatusGlyph kind="working" label={BACKGROUND_WORK.running} title={BACKGROUND_WORK.running} />
+        <Button look="text" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className={cn('min-w-0 flex-1 basis-54 justify-start gap-2 px-0 font-normal', ROW_MARK)}>
+          <StatusGlyph kind="running" label={BACKGROUND_WORK.running} title={BACKGROUND_WORK.running} />
           <Truncate data-bg-name className={cn(NAME, 'text-left')} text={name} full={command && command !== name ? BACKGROUND_WORK.commandHover(command) : undefined} />
-          <span className="min-w-0 flex-1 truncate text-left type-meta text-muted-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
+          <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
         </Button>
-        <span data-bg-meta className="shrink-0 text-caption/5 font-normal tabular-nums text-muted-foreground">{elapsed}</span>
+        <span data-bg-meta className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{elapsed}</span>
         {command ? <Button size="sm" variant="quiet" data-bg-command aria-expanded={shown} onClick={() => setShown((v) => !v)}>{shown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button> : null}
         {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" data-bg-stop aria-expanded={stop.asking} onClick={stop.ask}>{stopWords(name)}</Button></Tooltip> : null}
       </div>
@@ -247,12 +251,12 @@ function Tasks({ sessionId }: { sessionId: string }) {
       {tasks.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} name={plainJobName(jobTitle(t, messages))} now={now} />)}
       {bg.ownRunning.map((p) => (
         <li key={`${p.pid}:${p.startedAt}`} data-chat-agent={p.pid} className="flex min-w-0">
-          <Button look="text" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="w-full min-w-0 justify-start gap-2 px-px font-normal">
-            <StatusGlyph kind="working" label={stateWords(p, now)} title={stateWords(p, now)} />
+          <Button look="text" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className={cn('w-full min-w-0 justify-start gap-2 px-px font-normal', ROW_MARK)}>
+            <StatusGlyph kind="running" label={stateWords(p, now)} title={stateWords(p, now)} />
             <Truncate className={cn(NAME, 'text-left')} text={p.name} />
-            <span className="min-w-0 flex-1 truncate text-left type-meta text-muted-foreground">{stateWords(p, now)}</span>
-            <span className="shrink-0 text-caption/5 font-normal tabular-nums text-muted-foreground">{formatDuration(Math.max(0, now - p.startedAt))}</span>
-            <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground">{stateWords(p, now)}</span>
+            <span className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{formatDuration(Math.max(0, now - p.startedAt))}</span>
+            <ChevronRight aria-hidden className="size-icon-sm! shrink-0 text-muted-foreground" />
           </Button>
         </li>
       ))}
@@ -282,6 +286,19 @@ function WorkingBlock({ sessionId, head, words, mark = 'working', since }: { ses
   );
 }
 
+/**
+ * Scrolls the thread, and only the thread, until the block is in view. Never `scrollIntoView`: it also scrolls hidden parents, which moved the
+ * whole chat column and the message box with it.
+ */
+function showBlock(el: HTMLElement): void {
+  const scroller = scrollParent(el);
+  if (!scroller) return;
+  const box = el.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  const top = box.top < view.top || box.height > view.height ? box.top - view.top : Math.max(0, box.bottom - view.bottom);
+  scroller.scrollBy?.({ top, behavior: scrollGlide() });
+}
+
 /** Only while the working block is scrolled away: one line above the message box, with the way back to it. */
 export function LiveAboveBox({ sessionId }: { sessionId: string }) {
   const away = useAway((s) => s.byChat[sessionId]);
@@ -294,15 +311,15 @@ export function LiveAboveBox({ sessionId }: { sessionId: string }) {
         <div data-live-above {...railProps(away.mark === 'working' ? 'working' : undefined)} className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2">
           <StatusGlyph kind={away.mark} label={away.words} title={away.words} />
           <span className="min-w-0 truncate type-ui font-semibold text-foreground">{away.words}</span>
-          {away.since !== null ? <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{formatDuration(Math.max(0, now - away.since))}</span> : null}
-          <Tooltip label={WORDS.work.showHelp}><Button size="sm" variant="quiet" data-live-show className="ml-auto shrink-0" onClick={() => away.el.scrollIntoView({ block: 'nearest', behavior: scrollGlide() })}><ArrowDown />{WORDS.work.show}</Button></Tooltip>
+          {away.since !== null ? <span className="shrink-0 type-meta tabular-nums text-subtle-foreground">{formatDuration(Math.max(0, now - away.since))}</span> : null}
+          <Tooltip label={WORDS.work.showHelp} className="ml-auto shrink-0"><Button size="sm" variant="quiet" data-live-show className="text-meta [&_svg]:size-icon-sm!" onClick={() => showBlock(away.el)}><ArrowDown />{WORDS.work.show}</Button></Tooltip>
         </div>
       </div>
     </SlotItem>
   );
 }
 
-const HEAD = 'flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground';
+const HEAD = 'flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-subtle-foreground';
 const HEAD_WORD = 'shrink-0 font-semibold text-foreground';
 
 /** The steps toggle and the turn's time: "5 steps · 4m 12s". */
@@ -327,9 +344,9 @@ function BehindHead({ sessionId, since }: { sessionId: string; since: number | n
   return (
     <div data-testid="live-status" data-kind="background" className={HEAD}>
       <StatusGlyph kind="working" label={words} title={words} />
-      <GoalHover sessionId={sessionId}>
+      <HeadHover sessionId={sessionId}>
         <span aria-hidden className="min-w-0 overflow-hidden"><Truncate data-live-text className={cn('block', HEAD_WORD, 'shrink')} text={words} /></span>
-      </GoalHover>
+      </HeadHover>
       <HeadMeta since={since} now={now} />
       <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{words}</span>
     </div>
@@ -403,18 +420,20 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
       </div>
     )} />;
   }
-  // The head: the state word, the steps and time, then the step it is on (its own clock when that is not the turn's).
+  // The head: the state word, the steps and time. The step it is on (with its own clock when that is not the turn's) is on the word's hover, as drawn;
+  // the line above the message box still names it. A retry or a lost connection keeps its reason on the line.
   const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
   const turnClock = turnSince !== null ? formatDuration(Math.max(0, now - turnSince)) : null;
   const stepClock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   const detail = step ? (stepClock !== null && stepClock !== turnClock ? `${step} ${stepClock}` : step) : '';
+  const onHover = s.kind === 'tool' || s.kind === 'agents';
   const head = (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className={HEAD}>
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
       {/* One run of words for what it is doing; the steps and time stand between the two parts (`order`). */}
       <span aria-hidden data-live-text className="contents">
-        <GoalHover sessionId={sessionId}><span className={HEAD_WORD}>{s.label}</span></GoalHover>
-        {detail ? <Truncate className="order-2 min-w-0 type-meta" text={` ${detail}`} full={detail} /> : null}
+        <HeadHover sessionId={sessionId} step={onHover ? detail : ''}><span className={HEAD_WORD}>{s.label}</span></HeadHover>
+        {detail && !onHover ? <Truncate className="order-2 min-w-0 type-meta" text={` ${detail}`} full={detail} /> : null}
       </span>
       <span className="order-1 contents [&>*]:order-1"><HeadMeta since={turnSince} now={now} /></span>
       {age ? <span data-live-age aria-hidden className="order-3 type-meta min-w-0 shrink truncate text-subtle-foreground">{age}</span> : null}

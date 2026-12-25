@@ -48,7 +48,7 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
   const about = [cost && !item.running ? cost : '', item.modelNote ?? '', expectedTitle].filter(Boolean).join('\n');
   const line = (
-    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} onClick={(e) => { closedByLine.current = fold.open; fold.toggle(e); }} data-turn-fold={item.running ? 'live' : 'done'} {...(about ? { 'aria-description': about } : {})} className={cn('text-meta -mx-2 min-w-0 max-w-full justify-start gap-1 self-start text-muted-foreground', item.running ? 'h-auto min-h-0 shrink-0 py-0 font-normal' : 'shrink')}>
+    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} onClick={(e) => { closedByLine.current = fold.open; fold.toggle(e); }} data-turn-fold={item.running ? 'live' : 'done'} {...(about ? { 'aria-description': about } : {})} className={cn('text-meta -mx-2 min-w-0 max-w-full justify-start gap-1 self-start text-subtle-foreground', item.running ? 'h-auto min-h-0 shrink-0 py-0 font-normal' : '-my-1.25 shrink')}>
       {item.running ? null : <FoldChevron open={fold.open} className="size-icon-sm!" />}
       <span data-work-label className="min-w-0 truncate">
         {item.running ? (steps || WORK_ROW.thought) : (
