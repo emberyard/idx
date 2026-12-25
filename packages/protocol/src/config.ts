@@ -4837,6 +4837,16 @@ export const RENDERER = {
    * host…" shows only when it is still down after this long.
    */
   reconnect: { baseMs: 500, maxMs: 5000, quietMs: 4000, /** IDX-1834: an action that hit a closed socket waits this long for the reconnect, then retries once. */ retryWaitMs: 15_000 },
+  /**
+   * ticket 2019: the window's own look at the background service: a ping every `pingMs`; nothing answered for `silentMs` = one line above the
+   * message box and sending waits. It goes by itself on the next answer (or the reconnect). A notice that the service failed waits
+   * `noticeWaitMs` and is not shown when that line said it already (a drop within `saidWithinMs`).
+   */
+  engine: {
+    pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 2000, saidWithinMs: 10_000,
+    silent: 'The background service is not answering. You can read and type. Sending waits.',
+    closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
+  },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
   /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */

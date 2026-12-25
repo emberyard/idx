@@ -239,6 +239,8 @@ export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
+  // ticket 2019: while the line above the message box says the connection is down, the thread does not say it a second time.
+  const said = useEngine((e) => e.down !== null);
   // ticket 1803: a failed chat says so in the header pill and in the one failure card; the line under the card ("Failed · waiting for you") is gone.
   if (slot === 'after') return null;
   if (!s || s.kind === 'background' || s.kind === 'waiting-you' || s.kind === 'stopped') return <BehindLine sessionId={sessionId} />;
