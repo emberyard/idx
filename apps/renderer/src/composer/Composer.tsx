@@ -347,7 +347,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const requestStop = useRequestStop();
   const sessionActions = useSessionActions();
   const askStop = useStopNow();
-  const stopping = useIdx((s) => (sessionId ? s.stopping[sessionId] === true : false));
+  const stopping = useIdx((s) => (sessionId ? s.stopping[sessionId] !== undefined : false));
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const hintRow = useRef<HTMLDivElement>(null);
   // v5: the message options are the one row inside the box.
@@ -1422,7 +1422,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               </Tooltip>
             ) : null}
             {working ? (
-              <Tooltip label={STOP_TOOLTIP}>
+              <Tooltip label={stopping ? INTERRUPT.stoppingLabel : STOP_TOOLTIP}>
                 <IconButton label={stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop data-stopping={stopping || undefined} aria-busy={stopping || undefined} onClick={() => { if (sessionId) askStop(sessionId); }}>
                   {/* ticket 2014: pressed = the square turns into the loader. A new shape, so the pointer resting on the button cannot hide it. */}
                   {stopping ? <Loader className="size-icon text-current" />

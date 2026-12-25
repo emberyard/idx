@@ -126,9 +126,10 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
         clearTimeout(timer); off(); stopWaits.delete(sessionId);
         store.setState((s) => { const { [sessionId]: _, ...stopping } = s.stopping; return { stopping }; });
       };
-      store.setState((s) => ({ stopping: { ...s.stopping, [sessionId]: true } }));
+      const show = (v: 'asked' | 'slow'): void => store.setState((s) => ({ stopping: { ...s.stopping, [sessionId]: v } }));
+      show('asked');
       const off = store.subscribe((s) => { if (s.sessions[sessionId]?.status !== 'working') done(); });
-      const timer = setTimeout(done, INTERRUPT.stoppingMaxMs);
+      const timer = setTimeout(() => show('slow'), INTERRUPT.stoppingSlowMs);
       stopWaits.set(sessionId, done);
       await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
         done();
