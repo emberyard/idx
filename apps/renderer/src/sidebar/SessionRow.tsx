@@ -16,7 +16,7 @@ import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
-import { type KeyboardEvent, type MouseEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, type RefObject, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -25,6 +25,10 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
 import { LEAD } from '@idx/protocol/config-lead';
+import { helperLeaves } from './helperLeave';
+import { SidebarHold } from './stableOrder';
+import { buildIdleFacts } from './useIdleHide';
+import { useIdleRuns } from '../store/idleHide';
 import { type ChildStatus, childStatus, nestDot, useNestFold, useNestRev, workersUnder, workerTaskOf } from './nest';
 import { NestFoldLine, NestList } from './NestRows';
 import { useSectionIndex } from './sections';
@@ -177,7 +181,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const ownMark = rowMarkKind(markKind);
   // ticket 1329: a lead chat's workers are listed under its row (tree rows only: a row nested under a project, a section or Settled).
   const tree = nested && !slim && !leaf;
-  const workers = useWorkers(session.id, tree);
+  const workers = useWorkers(session.id, tree, now);
   const nestFold = useNestFold(session.id, workers.map((w) => w.status));
   // Folded, the lead carries the one mark of the workers under it: needs you beats its own mark, a failure shows when it has none.
   const workerDot = workers.length > 0 && !nestFold.open ? nestDot(workers.map((w) => w.status)) : null;
@@ -301,12 +305,27 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   );
 }
 
-/** ticket 1329: the workers listed under a lead, with each one's state. */
-export function useWorkers(leadId: string, on = true): { id: string; status: ChildStatus }[] {
+/** ticket 1329: the workers listed under a lead, with each one's state. Ticket 2022: finished ones leave; not while the pointer is in the sidebar. */
+export function useWorkers(leadId: string, on = true, now = Date.now()): { id: string; status: ChildStatus }[] {
   useNestRev();
   const sectionIndex = useSectionIndex();
-  const key = useIdx((s) => (on ? workersUnder(leadId, s, sectionIndex).map((w) => `${w.id}:${childStatus(w, s)}`).join('|') : ''));
-  return useMemo(() => (key ? key.split('|').map((p) => { const i = p.lastIndexOf(':'); return { id: p.slice(0, i), status: p.slice(i + 1) as ChildStatus }; }) : []), [key]);
+  const hours = usePrefs((p) => p.chatIdleHideHours);
+  const busy = useIdleRuns((s) => s.busy);
+  const holding = useContext(SidebarHold);
+  const gone = useRef(new Set<string>());
+  const key = useIdx((s) => {
+    if (!on) return '';
+    const all = workersUnder(leadId, s, sectionIndex);
+    if (all.length === 0) return '';
+    const facts = buildIdleFacts(s, { now, hours, days: null, busy });
+    return all.map((w) => { const status = childStatus(w, s); return `${w.id}:${status}:${helperLeaves(w, status, facts) ? 1 : 0}`; }).join('|');
+  });
+  return useMemo(() => (key ? key.split('|') : []).flatMap((p) => {
+    const [id, status, leaves] = p.split(':') as [string, ChildStatus, string];
+    if (leaves === '0') gone.current.delete(id);
+    else if (!holding || gone.current.has(id)) { gone.current.add(id); return []; }
+    return [{ id, status }];
+  }), [key, holding]);
 }
 
 /** The "N workers" line under a lead's row and, open, its workers: the same under a project and in the groups above (ticket 1923). */
