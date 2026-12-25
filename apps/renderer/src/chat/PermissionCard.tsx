@@ -17,11 +17,11 @@ import { scrollParent } from './useHistoryPaging';
 import { useStoppedChat } from './stoppedAsk';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { CardFrame, CardKind } from '../approval/CardFrame';
-import { useAgentName, AutoAllowNote, HeldLine, KeyHint, ReasonBox, RiskLine, StoppedNote, useCardKeys, useKeysLive } from '../approval/parts';
+import { useAgentName, AutoAllowNote, HeldLine, KeyHint, ReasonBox, StoppedNote, useCardKeys, useKeysLive } from '../approval/parts';
 import { hasTyped, typedId } from '../store/typedDrafts';
 
 // ticket 1163: the small parts moved to approval/parts.tsx and the danger rules to chat/risk.ts; they stay importable from here.
-export { AutoAllowNote, HeldLine, ReasonBox, RiskLine, StoppedNote };
+export { AutoAllowNote, HeldLine, ReasonBox, StoppedNote };
 export { questionAnswers } from './QuestionCard';
 export { commandIrreversible, isSeriousRequest, permissionDanger } from './risk';
 
@@ -156,6 +156,7 @@ function PlanCard({ permission, active, enter, thread }: { permission: Permissio
   const claudeDefault = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const choices = planChoices(autoModeAvailable(permission.suggestions, claudeDefault));
   const readable = thread?.inView !== false;
+  const { stopped } = useStoppedChat(permission.sessionId);
 
   const armed = useArmed(permission.id);
   const keysLive = useKeysLive(active);
@@ -203,8 +204,7 @@ function PlanCard({ permission, active, enter, thread }: { permission: Permissio
           ))}
         </div>
       )}>
-      {thread ? null : <PlanText permission={permission} />}
-      <StoppedNote sessionId={permission.sessionId} />
+      {thread && !stopped ? null : <>{thread ? null : <PlanText permission={permission} />}<StoppedNote sessionId={permission.sessionId} /></>}
     </CardShell>
   );
 }

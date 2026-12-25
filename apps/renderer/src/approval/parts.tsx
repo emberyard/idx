@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
+import { AGENT_CHOICE_LABEL, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -10,7 +10,6 @@ import { agentOfSession } from '../ui/CliMark';
 import { useIdx } from '../store/context';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { clearTyped, hasTyped, typedId, useTypedText } from '../store/typedDrafts';
-import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
 import { CHANGED_FILES } from '#config';
 import { useContext } from 'react';
@@ -135,18 +134,6 @@ export function AutoAllowNote({ at }: { at: number | undefined }) {
   const left = at === undefined ? 0 : Math.ceil((at - now) / APPROVALS.secondMs);
   if (at === undefined || left <= 0) return null;
   return <p role="timer" data-auto-allow className="type-meta text-muted-foreground">{APPROVALS.copy.countdown(left)}</p>;
-}
-
-/** ticket 585: why the judge graded the request this way, in the level's own colour; nothing without a verdict. */
-export function RiskLine({ permission, plain, className }: { permission: Pick<Permission, 'risk'>; /** The card already has the danger rail, so the line is the consequence only. */ plain?: boolean; className?: string }) {
-  const r = permission.risk;
-  if (!r) return null;
-  const hint = APPROVAL_RISK[r.level].hint;
-  return (
-    <Tooltip label={hint} className="block w-full">
-      <p data-risk-reason={r.level} aria-description={hint} className={cn('mt-1 text-sm', plain ? 'text-foreground' : riskStyle(r.level).reason, className)}>{plain ? r.reason : approvalRiskLine(r.level, r.reason)}</p>
-    </Tooltip>
-  );
 }
 
 /** ticket 739: "Held in Bypass: <reason>" under the headline of a request the Bypass held list stopped. */

@@ -605,12 +605,14 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 }
 /* The answers of a card: one button shape on every step (28 high, 13 px label, 12 px sides), its key number in a hairline box of the label's own ink. */
 [data-request-card] [data-answer-row] [data-kit='button'] { padding-inline: calc(var(--idx-size-spacing) * 3); font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
-[data-request-card] :is([data-answer-row] [data-key-hint], [data-option-number]) kbd {
+[data-request-card] [data-key-hint] kbd, [data-request-card] [data-option-number] kbd {
   height: calc(var(--idx-size-spacing) * 4.5);
   min-width: calc(var(--idx-size-spacing) * 4.5);
   border: var(--idx-size-hairline) solid currentColor;
+  border-radius: var(--idx-size-spacing);
   background: transparent;
   color: inherit;
+  font-weight: 400;
 }
 [data-request-card] [data-option-number] kbd { border-color: var(--idx-border); color: var(--idx-subtle-foreground); font-size: var(--idx-text-caption); line-height: var(--idx-leading-caption); }
 [data-request-card] [data-option-number][data-on] kbd { border-color: var(--idx-primary); background: var(--idx-primary); color: var(--idx-primary-foreground); }

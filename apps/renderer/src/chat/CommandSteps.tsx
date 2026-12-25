@@ -31,7 +31,7 @@ export function RiskMark({ step }: { step: CommandStep }) {
 function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: () => void; className?: string }) {
   return (
     <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} {...(className ? { className } : {})}>
-      <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={onCopy}>
+      <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0 [&_svg]:size-icon-sm" onClick={onCopy}>
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       </IconButton>
     </Tooltip>
@@ -67,7 +67,7 @@ function useCommandCopy(text: string): { copied: boolean; copy: () => Promise<vo
 export function CodeWell({ text, step, calm = false, className }: { text: string; step?: CommandStep | undefined; /** A Low card carries no danger mark. */ calm?: boolean; className?: string }) {
   const { copied, copy } = useCommandCopy(text);
   return (
-    <Well flush data-command data-steps="1" data-code-well className={cn('relative shrink-0 rounded-md', className)}>
+    <Well flush data-command data-steps="1" data-code-well className={cn('relative shrink-0 rounded-md border-separator text-foreground', className)}>
       <div className="code-well flex items-start gap-2 py-1.5 pl-3 pr-9">
         {step && !calm ? <RiskMark step={step} /> : null}
         <code data-testid="approval-command-text" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code">{wrapWords(text)}</code>
@@ -155,7 +155,7 @@ export function WholeCommand({ command, d, held, pinHeld = true, calm = false }:
   const danger = calm ? undefined : d.steps.find((s) => STEP_TAGS[s.tag].danger);
   const pinned = pinHeld && d.steps.length > 1 ? (held ?? []).filter((h, i, all) => all.findIndex((x) => x.text === h.text) === i) : [];
   return (
-    <Well flush data-command data-whole-command data-steps={d.steps.length} className="shrink-0 rounded-md">
+    <Well flush data-command data-whole-command data-steps={d.steps.length} className="shrink-0 rounded-md border-separator text-foreground">
       {pinned.length > 0 ? (
         <ul aria-label={BYPASS_HELD_PINNED} className="flex flex-col gap-1 border-b border-well-border px-3 py-2">
           {pinned.map((h) => (

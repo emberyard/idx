@@ -18,7 +18,7 @@ import { PRESSED_ALLOW } from './pressedCopy';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
 import { RiskLabel } from './CardFrame';
-import { riskReason } from './riskWord';
+import { requestFolder, riskReason } from './riskWord';
 import { type PendingEntry, usePending } from './pending';
 
 /*
@@ -221,7 +221,7 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
     const items: Item[] = safeRequests(st).filter((p) => skip[p.id] === undefined && !isPressed(usePending.getState().entries[p.id])).map((p) => {
       const session = st.sessions[p.sessionId]!;
       return {
-        id: p.id, sessionId: p.sessionId, folder: tildePath(p.judgeCwd ?? st.projects[session.projectId]?.path ?? ''),
+        id: p.id, sessionId: p.sessionId, folder: requestFolder(p) ?? tildePath(st.projects[session.projectId]?.path ?? ''),
         chat: sessionLabel(session), what: oneLine(p.title ?? toolSummary(p.tool, p.input)), command: toolSummary(p.tool, p.input), why: riskReason(p),
       };
     });
@@ -319,18 +319,18 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
           <p className="type-meta text-subtle-foreground">{C.confirmNote}</p>
           {groups(flow.items).map((g) => (
             <section key={g[0]!.id} className="flex min-w-0 flex-col gap-1.5 border-t border-separator pt-2.5">
-              <p className="flex min-w-0 items-baseline gap-1 type-meta text-subtle-foreground"><RiskLabel tier="low" className="type-meta shrink-0 self-center font-semibold" />{g[0]!.why ? <span className="min-w-0">· {g[0]!.why}</span> : null}</p>
+              <p className="flex min-w-0 items-baseline gap-1 type-meta text-subtle-foreground"><RiskLabel tier="low" className="request-kind text-meta shrink-0 self-center" />{g[0]!.why ? <span className="min-w-0">· {g[0]!.why}</span> : null}</p>
               <CodeWell text={g[0]!.command} calm />
               <ul className="flex flex-col">
                 {g.map((i) => (
-                  <li key={i.id} data-testid="allow-all-safe-item" data-permission={i.id} data-session={i.sessionId} className="flex min-w-0 items-center gap-2">
+                  <li key={i.id} data-testid="allow-all-safe-item" data-permission={i.id} data-session={i.sessionId} className="-ml-1.5 flex min-w-0 items-center gap-0.5">
                     <Check
                       data-testid="allow-all-safe-tick"
                       aria-label={C.pick(`${i.chat}: ${i.what}`)}
                       checked={flow.ticked[i.id] === true}
                       onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
                     />
-                    <span className="min-w-0 flex-1 wrap-anywhere type-ui"><b className="font-semibold text-foreground">{i.chat}</b>{i.folder ? <span className="type-meta text-subtle-foreground"> · {i.folder}</span> : null}</span>
+                    <span className="min-w-0 flex-1 wrap-anywhere type-ui"><b className="type-verb text-foreground">{i.chat}</b>{i.folder ? <span className="type-meta text-subtle-foreground"> · {i.folder}</span> : null}</span>
                   </li>
                 ))}
               </ul>

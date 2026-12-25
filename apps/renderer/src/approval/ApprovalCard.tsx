@@ -3,7 +3,7 @@ import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/co
 import { heldShellSteps, isAppDataHold } from '@idx/protocol/bypass-policy';
 import { alwaysLabel, alwaysScope, type AlwaysScope, type CommandDescription, describeCommand } from '@idx/protocol/command-steps';
 import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -13,7 +13,6 @@ import { takeWords, useBoxHasWords } from '../chat/boxWords';
 import { CodeWell, WholeCommand } from '../chat/CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
-import { tildePath } from '../chat/paths';
 import { useOnBox } from '../chat/questionDock';
 import { commandIrreversible } from '../chat/risk';
 import { useStoppedChat } from '../chat/stoppedAsk';
@@ -27,7 +26,7 @@ import { CliMark } from '../ui/CliMark';
 import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys, useKeysLive } from './parts';
 import { hasTyped, typedId } from '../store/typedDrafts';
 import { CardFrame, FrameHead, RiskLabel } from './CardFrame';
-import { judgeContextOf, riskHint, riskReason, riskTier } from './riskWord';
+import { judgeContextOf, requestFolder, riskHint, riskReason, riskTier } from './riskWord';
 import { setCardUndoVisible } from './PendingAllowWatch';
 import { type PressHow, useAnswerFlow } from './useAnswerFlow';
 
@@ -178,7 +177,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const reasonText = riskReason(permission);
   // Said only where it is known: a force push or a hard reset cannot be put back; of another command that changes things the app cannot tell.
   const undoWord = !command ? null : commandIrreversible(command) ? WORDS.request.cannotUndo : tier === 'medium' ? WORDS.request.unknownUndo : null;
-  const send = (d: 'allow' | 'always') => (e: { detail: number }) => guardKeyboard(armed, () => flow.press(d, undefined, e.detail === 0 ? 'key' : 'pointer'))(e);
+  // Review and Always allow swap the button that was pressed for another: the focus it had goes to the card, so Esc and 3 work in the step.
+  const send = (d: 'allow' | 'always') => (e: { detail: number }) => guardKeyboard(armed, () => { flow.press(d, undefined, e.detail === 0 ? 'key' : 'pointer'); if (canAnswer && (d === 'always' || high)) refocusCard(sectionRef.current); })(e);
   const sendDeny = (e: { detail: number }) => guardKeyboard(armed, () => deny(e.detail === 0 ? 'key' : 'pointer'))(e);
   const allowLabel = stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : tier === 'medium' ? WORDS.request.allowStep : WORDS.request.allow;
   const denyLabel = stopped ? (words ? STOPPED_ASK.copy.denyWhy : STOPPED_ASK.copy.deny) : words ? WORDS.box.denyAndSend : WORDS.request.deny;
@@ -239,16 +239,17 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const [beforeRule, afterRule] = rule ? WORDS.always.line(rule).split(rule) : ['', ''];
   // Low risk says what it covers on the line; Medium only that there is such a choice. Both open the step; neither grants.
   const alwaysRow = allowAlways && canAnswer && !reason ? (
-    <div className="flex min-w-0 shrink-0 border-t border-separator pt-1.5" data-answer-row>
-      <Tooltip className="min-w-0 max-w-full" label={WORDS.always.openHelp} keys={KEYS.always}>
-        <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-expanded={false} className="-ml-3 h-auto max-w-full text-left whitespace-normal text-foreground" onClick={send('always')}>
+    <div className="min-w-0 shrink-0 border-t border-separator pt-1.5" data-answer-row>
+      <Tooltip className="-ml-3 max-w-[calc(100%+var(--spacing)*3)]" label={WORDS.always.openHelp} keys={KEYS.always}>
+        <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-expanded={false} className="h-auto min-h-[calc(var(--spacing)*7.75)] max-w-full text-left whitespace-normal text-foreground" onClick={send('always')}>
           <span className="min-w-0 wrap-anywhere">{tier === 'medium' ? WORDS.always.open : rule ? <>{beforeRule}<code className="type-code text-caption">{rule}</code>{afterRule}</> : alwaysLabel(scope)}</span>
           <KeyHint keys={KEYS.always} />
+          {tier === 'medium' ? <ChevronDown aria-hidden className="size-icon-status!" /> : null}
         </Button>
       </Tooltip>
     </div>
   ) : null;
-  const folder = permission.judgeCwd ? tildePath(permission.judgeCwd) : null;
+  const folder = requestFolder(permission);
   const reasonBox = reason ? (
     <ReasonBox draftId={typedId.why(permission.id)} label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
       onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />

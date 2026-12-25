@@ -93,7 +93,7 @@ describe('Run without asking once per project (IDX-1343)', () => {
 
 describe('undo copy (IDX-1185 PH-21)', () => {
   it('says Allowing in N s, with Undo and Allow now', () => {
-    expect(allowingRow(4)).toEqual({ line: 'Allowing in 4 s', undo: 'Undo', runNow: 'Allow now' });
+    expect(allowingRow(4)).toEqual({ line: 'Allowing in 4 s', undo: 'Don’t allow yet', runNow: 'Allow now' });
     expect(allowingRow(4).line).toBe(APPROVAL_FLOW.copy.allowing(4));
     expect(PHONE_V2.copy.undoAllow).toBe(APPROVAL_FLOW.copy.allowing(5));
     expect(PHONE_V2.copy.runNow).toBe(APPROVAL_FLOW.copy.sendNow);

@@ -188,7 +188,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   }, [permission.id, step, picks, total, hiIndex, reason]);
   // The highlighted row stays in view when the list scrolls.
   useEffect(() => {
-    const el = rootRef.current?.querySelector<HTMLElement>('[data-highlighted="true"]');
+    const el = rootRef.current?.querySelector<HTMLElement>('[data-at="true"]');
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
   }, [hiIndex, qi]);
 
@@ -233,25 +233,25 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
           </div>
         ) : q ? (
           <fieldset key={qi} data-question={qi} className="min-w-0">
-            <div className="question-options" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
+            <div className="question-options pt-1" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
               {q.options.map((o, oi) => {
                 const chosen = p.labels.includes(o.label);
                 const rec = o.recommended === true || QUESTION_STEPS.recommendedSuffix.test(o.label);
                 return (
-                  <div key={o.label} data-option={o.label} data-highlighted={oi === hiIndex} data-chosen={chosen || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={chosen} aria-label={shownLabel(o.label)}
+                  <div key={o.label} data-option={o.label} data-at={oi === hiIndex} data-chosen={chosen || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={chosen} aria-label={shownLabel(o.label)}
                     aria-keyshortcuts={String(oi + 1)} tabIndex={0} {...(o.description ? { 'aria-description': o.description } : {})}
                     onClick={() => pick(qi, o.label)} onKeyDown={rowKey(() => pick(qi, o.label))}
                     className={cn(OPTION, oi === hiIndex && !filled(oi) && 'bg-hover')}>
                     <span data-option-number aria-hidden data-on={filled(oi) || undefined}><Kbd keys={String(oi + 1)} /></span>
                     <span className={cn('flex min-w-0 flex-wrap items-center gap-x-2', !o.description && 'col-span-2')}>
                       <span className="min-w-0 break-words font-medium text-foreground">{shownLabel(o.label)}</span>
-                      {rec ? <Badge data-recommended className="border border-border bg-transparent font-semibold text-muted-foreground">{C.recommended}</Badge> : null}
+                      {rec ? <Badge data-recommended className="request-kind border border-border bg-transparent text-muted-foreground">{C.recommended}</Badge> : null}
                     </span>
                     {o.description ? <p data-option-description className="min-w-0 break-words type-meta text-subtle-foreground">{o.description}</p> : null}
                   </div>
                 );
               })}
-              <div data-option="other" data-highlighted={hiIndex === q.options.length} data-chosen={p.other || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={p.other} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)} tabIndex={0}
+              <div data-option="other" data-at={hiIndex === q.options.length} data-chosen={p.other || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={p.other} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)} tabIndex={0}
                 onClick={() => pickOther(qi)} onKeyDown={rowKey(() => pickOther(qi))} className={cn(OPTION, hiIndex === q.options.length && !filled(q.options.length) && 'bg-hover')}>
                 <span data-option-number aria-hidden data-on={filled(q.options.length) || undefined}><Kbd keys={String(q.options.length + 1)} /></span>
                 <span className={cn('min-w-0 font-medium text-foreground', !onBox && 'col-span-2')}>{C.otherRow}</span>

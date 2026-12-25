@@ -55,8 +55,8 @@ export function RiskLabel({ tier, hint, lead, className = 'group-label' }: { tie
   const Icon = RISK_ICON[rule.icon];
   const label = (
     <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} data-risk-label {...(hint ? { 'aria-description': hint } : {})}
-      className={cn('inline-flex items-center gap-1.5', className, rule.className)}>
-      <Icon aria-hidden className="size-icon-sm shrink-0" />{lead ? `${lead} · ` : ''}{APPROVAL_FLOW.copy.risk[tier]}
+      className={cn('inline-flex items-center', className === 'group-label' ? 'gap-1.5' : 'gap-2', className, rule.className)}>
+      <Icon aria-hidden className="size-icon-status shrink-0" />{lead ? `${lead} · ` : ''}{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
   return hint ? <Tooltip label={hint}>{label}</Tooltip> : label;

@@ -8,7 +8,7 @@ import { create } from 'zustand';
  * never lost with a failed one. Typing by itself answers nothing.
  */
 export interface TakenWords { text: string; /** The answer was delivered: the box lets go of exactly these words. */ sent(): void }
-interface Box { take(): TakenWords; focus(): void }
+interface Box { take(): TakenWords; bring(): void }
 
 const boxes = new Map<string, Box>();
 /** What Return in the box does while a question's own answer is being typed there (picked on the card by the person). */
@@ -29,7 +29,7 @@ export function useOfferWords(sessionId: string | null | undefined, has: boolean
   live.current = box;
   useLayoutEffect(() => {
     if (!sessionId) return undefined;
-    const mine: Box = { take: () => live.current.take(), focus: () => live.current.focus() };
+    const mine: Box = { take: () => live.current.take(), bring: () => live.current.bring() };
     boxes.set(sessionId, mine);
     return () => { if (boxes.get(sessionId) === mine) { boxes.delete(sessionId); mark('words', sessionId, false); } };
   }, [sessionId]);
@@ -44,7 +44,7 @@ export function takeWords(sessionId: string): TakenWords | null {
   const taken = boxes.get(sessionId)?.take() ?? null;
   return taken && fitsAnswer(taken.text) ? taken : null;
 }
-export const focusBoxOf = (sessionId: string): void => boxes.get(sessionId)?.focus();
+export const focusBoxOf = (sessionId: string): void => boxes.get(sessionId)?.bring();
 
 /** The question card, while its own-answer row is picked: Return in the box answers it. */
 export function useAnswerInBox(sessionId: string, on: boolean, answer: () => void): void {

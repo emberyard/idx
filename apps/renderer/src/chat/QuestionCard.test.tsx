@@ -41,17 +41,17 @@ describe('question card steps (ticket 1582)', () => {
     const row = (label: string) => document.querySelector<HTMLElement>(`[data-option="${label}"]`)!;
     const described = () => Array.from(document.querySelectorAll('[data-option-description]')).map((d) => d.textContent);
     // The recommended row starts highlighted.
-    expect(row('Own page (Recommended)')).toHaveAttribute('data-highlighted', 'true');
+    expect(row('Own page (Recommended)')).toHaveAttribute('data-at', 'true');
     expect(described()).toEqual(['Compact', 'Roomy']);
     fireEvent.keyDown(window, { key: 'ArrowUp' });
-    expect(row('Sidebar only')).toHaveAttribute('data-highlighted', 'true');
+    expect(row('Sidebar only')).toHaveAttribute('data-at', 'true');
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     fireEvent.keyDown(window, { key: 'ArrowDown' });
-    expect(row('Both')).toHaveAttribute('data-highlighted', 'true');
+    expect(row('Both')).toHaveAttribute('data-at', 'true');
     fireEvent.keyDown(window, { key: 'ArrowDown' });
-    expect(document.querySelector('[data-option="other"]')).toHaveAttribute('data-highlighted', 'true');
+    expect(document.querySelector('[data-option="other"]')).toHaveAttribute('data-at', 'true');
     fireEvent.keyDown(window, { key: 'ArrowDown' }); // wraps to the top
-    expect(row('Sidebar only')).toHaveAttribute('data-highlighted', 'true');
+    expect(row('Sidebar only')).toHaveAttribute('data-at', 'true');
     expect(described()).toEqual(['Compact', 'Roomy']);
     // The number chip sits on the left of every row, before the label.
     expect(row('Sidebar only').firstElementChild).toHaveAttribute('data-option-number');

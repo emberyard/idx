@@ -960,7 +960,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '' }, true);
   };
   // ticket 2032: the card on this box can take these words with its answer, and its button says so (chat/boxWords).
-  useOfferWords(sessionId, offers, { take: () => { const at = draftKey.current; const body = textRef.current.trim(); return { text: body, sent: () => letGo(at, body) }; }, focus: focusBox });
+  useOfferWords(sessionId, offers, { take: () => { const at = draftKey.current; const body = textRef.current.trim(); return { text: body, sent: () => letGo(at, body) }; }, bring: focusBox });
   /** ticket 199: a question with exactly one question can take the typed text as its answer. */
   const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;
   const canAnswer = questions !== null && questions.length === 1 && text.trim() !== '' && att.items.length === 0;

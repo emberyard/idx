@@ -133,8 +133,6 @@ export const APPROVAL_CARD = {
   minPx: 300,
   /** ticket 1949: above the message box, the share of the window a plan card may take before its middle scrolls. */
   dockShare: 0.5,
-  /** ticket 2004: a plan takes the window's height less this (the header, the message box and their margins), so it is read with its buttons in view. */
-  tallAroundPx: 260,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
@@ -249,8 +247,6 @@ export const APPROVAL_CARD = {
     alwaysFolder: (path: string): string => `work in the folder ${path}`,
     alwaysPlain: 'Always allow',
     alwaysHintChat: 'For the rest of this chat',
-    /** ticket 2023: the hover of a button that already says "For this chat": the other half of the fact, not the same words again. */
-    alwaysOthersAsk: 'Other chats still ask',
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintUser: 'Saved to your Claude settings, for every project',
     alwaysHintMixed: 'Some is saved to Claude settings; the rest lasts for this chat',
