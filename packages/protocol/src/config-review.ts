@@ -442,7 +442,7 @@ export const REVIEW = {
     renamedFrom: (oldPath: string, path: string): string => `${oldPath} → ${path}`,
     split: 'Split', unified: 'Unified', wrap: 'Wrap', whitespace: 'Whitespace',
     tooNarrow: 'Too narrow for side by side',
-    foldGenerated: 'Fold generated', collapseAll: 'Collapse all', openInEditor: 'Open in editor',
+    foldGenerated: 'Fold generated', collapseAll: 'Collapse all', openInEditor: 'Open in editor', fileMore: (path: string): string => `More for ${path}`,
     accept: 'Accept', acceptFile: 'Accept file', accepted: 'Accepted', unaccept: 'Unaccept',
     revert: 'Undo', revertFile: 'Undo file', deleteFile: 'Delete file', reverted: 'Undone',
     revertToast: (change: number, file: string): string => `Undid change ${change} in ${file}`,

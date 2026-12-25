@@ -78,9 +78,14 @@ export function groupByAgent(rows: readonly LimitsRow[]): AgentGroup[] {
   return groups.sort((a, b) => a.rows[0]!.planRank - b.rows[0]!.planRank || a.agent.localeCompare(b.agent));
 }
 
-/** The rows on screen: with `showAll` false the unused accounts are left out (they become one line); the count says how many. */
+/** ticket 2006: a row with nothing to say: unused this week, or (beside accounts that do report) no figure at all. */
+export const isQuietRow = (r: LimitsRow, anyFigure: boolean): boolean => r.unused || (anyFigure && r.state === 'notReported');
+export const hasFigure = (rows: readonly LimitsRow[]): boolean => rows.some((r) => r.main !== null || r.kind === 'metered');
+
+/** The rows on screen: with `showAll` false the quiet accounts are left out (they become one line); the count says how many. */
 export function visibleRows(rows: readonly LimitsRow[], showAll: boolean): { rows: LimitsRow[]; folded: number } {
   if (showAll) return { rows: [...rows], folded: 0 };
-  const keep = rows.filter((r) => !r.unused);
+  const any = hasFigure(rows);
+  const keep = rows.filter((r) => !isQuietRow(r, any));
   return { rows: keep, folded: rows.length - keep.length };
 }

@@ -1,3 +1,4 @@
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { CHAT_PROCESSES, KEEP_AWAKE, UNITS, type KeepAwakeMode } from '#config';
 import { LEAD } from '@idx/protocol/config-lead';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
@@ -34,6 +35,10 @@ export function Mac() {
       <Section name={RUN_WATCH.view.copy.title} heading={false}>
         <SettingRow label={RUN_WATCH.view.copy.title} help="The programs chats left running, each with a Stop.">
           <Button size="sm" variant="secondary" onClick={() => actions.openRunning()}>Open</Button>
+        </SettingRow>
+        {/* ticket 2006: the other page with no door of its own (it was a button on Usage and Command K). */}
+        <SettingRow label={SCHEDULES.copy.title} help={SCHEDULES.copy.subtitle}>
+          <Button size="sm" variant="secondary" aria-label={`Open ${SCHEDULES.copy.title}`} onClick={() => actions.openScheduled()}>Open</Button>
         </SettingRow>
       </Section>
     </Sections>

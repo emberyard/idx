@@ -8019,8 +8019,8 @@ export const WHATS_NEW = {
   scrollDelayMs: 120,
   /** The version's changes that are not listed (an update whose notes did not arrive with it). */
   none: 'No notes were published for this version.',
-  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for. */
-  shownFirst: 3,
+  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for (ticket 2006: one, the fold under More settings ran to screens). */
+  shownFirst: 1,
   allNotes: (older: number) => `All release notes · ${older} older`,
 } as const;
 
@@ -8151,7 +8151,6 @@ export const REAL_SMOKE = {
     lastRun: (when: string): string => `Last check ${when}`,
     pass: 'Answered', fail: 'Failed', signedOut: 'Signed out', timeout: 'Timed out', missing: 'Not installed',
     checkHarness: 'Newer than checked: check the agent',
-    handCommand: `Run it by hand with \`pnpm smoke:real\` in the ${PRODUCT_NAME} repo.`,
   },
 } as const;
 export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
@@ -8332,6 +8331,9 @@ export const CLI_PATH = {
   /** IDX-1350: the path check itself failed (the host did not answer); never its raw message. */
   checkFailed: "Couldn't check this path.",
   onTheField: (message: string | undefined, generic: string): string => {
+    // ticket 2006: the host's sentence carries a path and a command; the page says only which program did not work.
+    const broken = /is not a working ([^(]+?) \(/.exec(message ?? '');
+    if (broken) return `The program found here is not a working ${broken[1]}.`;
     const m = (message ?? '').replace(/\.$/, '');
     const g = generic.replace(/\.$/, '');
     return m === '' || m === g ? CLI_PATH.missingHere : message ?? '';
@@ -10270,9 +10272,9 @@ export const SHORTCUTS = [
   // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
-  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal panel', scope: 'app', menu: 'view', menuLabel: 'Terminal Panel', command: 'panel-terminal' },
-  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
+  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Changes', command: 'panel-diff' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
@@ -15625,6 +15627,8 @@ export const APPROVALS = {
     xargsDeletes: 'Deletes the paths it is given',
     registryAccount: (cmd: string) => `Changes your ${cmd} account, its tokens or a package's owners`,
     askedAlready: 'Stop always asking',
+    /** ticket 2006: a request logged under the agent's own tool name, in words. */
+    toolWords: { AskUserQuestion: 'A question', ExitPlanMode: 'A plan' } as Readonly<Record<string, string>>,
     empty: 'Nothing judged yet.',
   },
   /** Tool aliases: Gemini CLI names → the Claude tool they behave like. */

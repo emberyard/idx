@@ -105,6 +105,11 @@ function ContextWindow({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** ticket 2006: nothing for the Context tab to show: no reply has reported a reading yet. */
+export function useContextEmpty(sessionId: string): boolean {
+  return useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES) === undefined && !contextUpdating(s.messages[sessionId] ?? EMPTY_MESSAGES));
+}
+
 /** What fills the window. */
 export function ContextTab({ sessionId }: { sessionId: string }) {
   return <ContextWindow sessionId={sessionId} />;

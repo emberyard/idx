@@ -87,4 +87,7 @@ export function plainStop(text: string | null | undefined): string {
 }
 
 /** ticket 1350: a line from the host or a CLI shown as is, unless it reads raw: then the plain next step. Empty stays empty. */
-export const plainText = (t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string => (!t ? '' : looksRaw(t) ? codeWords(t) ?? fallback : t);
+export const plainText = (t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string => (!t ? '' : looksRaw(t) ? codeWords(t) ?? fallback : forPeople(t));
+
+/** ticket 2006: a sentence on a page for people: no backticks around a command, and no long file path (its last part says which). */
+export const forPeople = (t: string): string => t.replace(/`/g, '').replace(/(?<=^|[\s('"])\/(?:[^\s\/'"()]+\/)+([^\s\/'"()]+)/g, '$1');

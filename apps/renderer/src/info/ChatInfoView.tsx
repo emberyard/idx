@@ -21,13 +21,13 @@ import { menuModel } from '../ui/menuModel';
 import { useChatRoster } from '../agentruns/useRoster';
 import { useBackgroundFailed } from '../chat/BackgroundWork';
 import { usePrefs } from '../theme/prefs';
-import { ContextTab } from './ContextTab';
-import { type InfoTab, hiddenTabs, hideInfoTab, moveInfoTab, shownTabs, showInfoTab, useInfoTab } from './infoTab';
+import { ContextTab, useContextEmpty } from './ContextTab';
+import { EMPTY_TABS_RULE, type InfoTab, hiddenTabs, hideInfoTab, moveInfoTab, shownTabs, showInfoTab, useInfoTab } from './infoTab';
 import { OverviewTab } from './OverviewTab';
 import { limitIsReached } from './shared';
-import { ToolsPart } from './ToolsTab';
-import { UsageTab } from './UsageTab';
-import { WorkTab } from './WorkTab';
+import { ToolsPart, useToolsEmpty } from './ToolsTab';
+import { UsageTab, useUsageEmpty } from './UsageTab';
+import { useWorkEmpty, WorkTab } from './WorkTab';
 
 /**
  * ticket 1265, ticket 1600: the chat's Details column. Above, only what needs the person; below, FIVE FLAT TABS, one open at a time
@@ -135,8 +135,12 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   const masterWork = isMasterShown(session, masterOn);
   const workNeedsYou = counts.needs > 0 || failedJobs > 0;
   const layout = { infoTabOrder: order, infoTabHidden: hiddenIds };
-  const tabs = shownTabs(layout, { masterWork, workNeedsYou });
-  const hidden = hiddenTabs(layout, tabs, masterWork);
+  const allowed = shownTabs(layout, { masterWork, workNeedsYou });
+  const hidden = hiddenTabs(layout, allowed, masterWork);
+  // ticket 2006: a tab with nothing in it is not drawn. One the person opened stays, and Overview always stands.
+  const empty: Partial<Record<InfoTab, boolean>> = { work: useWorkEmpty(sessionId) && !workNeedsYou, context: useContextEmpty(sessionId), usage: useUsageEmpty(sessionId), tools: useToolsEmpty(sessionId) };
+  const filled = allowed.filter((t) => !EMPTY_TABS_RULE.on || t === stored || !empty[t]);
+  const tabs = filled.length > 0 ? filled : allowed.slice(0, 1);
   const tab: InfoTab = stored !== null && tabs.includes(stored) ? stored : tabs[0]!;
   const fit = splitTabs(tabs.map((t) => ({ id: t })), tab, tabsToShow(tabs.length, strip.room, INFO_TABS_LAYOUT.tabMinPx, strip.gap, tabs.length, moreShown.current));
   moreShown.current = fit.overflow.length > 0;

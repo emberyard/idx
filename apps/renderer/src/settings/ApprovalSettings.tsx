@@ -1,3 +1,4 @@
+import { plainMcpStep } from '@idx/protocol/job-failure';
 import { APPROVALS, PHONE_REMOTE, SIDEBAR_COLUMN } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
@@ -45,6 +46,9 @@ const OUTCOME: Record<ApprovalEntry['outcome'], string> = {
   asked: 'Asked you', held: 'Needs you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Run without asking', 'you-allowed': 'You allowed', 'you-denied': 'You denied', 'away-chose': AWAY_ANSWER.copy.diagnostics,
 };
 
+/** ticket 2006: never a tool's internal name: an app or server tool reads in words; a command or a path stays as it is. */
+const summaryWords = (e: ApprovalEntry): string => plainMcpStep(e.tool) ?? (e.summary === e.tool ? C.toolWords[e.tool] ?? e.summary : e.summary);
+
 /** Settings ▸ Diagnostics ▸ Approvals: what the judge decided and why, with a one-click override per kind (press again to take it back). */
 export function ApprovalsLog() {
   const client = useClient();
@@ -58,11 +62,11 @@ export function ApprovalsLog() {
       {entries.slice(0, APPROVALS.logShown).map((e) => (
         <li key={e.id} data-setting-item={e.id} className="flex flex-col gap-1 border-b border-border/70 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
-            <Tooltip bare label={e.summary}><code className="min-w-0 flex-1 truncate text-xs">{e.summary}</code></Tooltip>
-            <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : e.via === 'sidebar' ? ` · ${SIDEBAR_COLUMN.action.copy.fromSidebar}` : ''}</span>
+            <Tooltip bare label={summaryWords(e)}><code className="min-w-0 flex-1 truncate text-xs">{summaryWords(e)}</code></Tooltip>
+            <span className="shrink-0 text-xs text-muted-foreground">{C.levelWords[e.level]} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : e.via === 'sidebar' ? ` · ${SIDEBAR_COLUMN.action.copy.fromSidebar}` : ''}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason} <span className="font-mono">({e.ruleId})</span></span>
+            <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason}</span>
             <Button size="sm" variant="quiet" aria-pressed={asked.has(e.ruleId)} onClick={() => toggle(e.ruleId, !asked.has(e.ruleId))}>
               {asked.has(e.ruleId) ? C.askedAlready : C.alwaysAsk}
             </Button>
@@ -84,7 +88,7 @@ export function AlwaysAskList() {
     <Section name="You said always ask">
       <div data-setting-key="approvalAlwaysAsk">
         {ids.map((ruleId) => (
-          <SettingRow key={ruleId} label={log.data?.entries.find((e) => e.ruleId === ruleId)?.reason ?? ruleId} help={ruleId} attrs={{ 'data-always-ask': ruleId }}>
+          <SettingRow key={ruleId} label={log.data?.entries.find((e) => e.ruleId === ruleId)?.reason ?? BYPASS_HELD.categories[ruleId as HeldCategory]?.label ?? ruleId} attrs={{ 'data-always-ask': ruleId }}>
             <Button size="sm" variant="secondary" onClick={() => { void client.call('approvals.alwaysAsk', { ruleId, on: false }).then(log.retry, () => {}); }}>{BYPASS_HELD.copy.remove}</Button>
           </SettingRow>
         ))}
