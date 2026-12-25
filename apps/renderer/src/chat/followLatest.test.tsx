@@ -128,16 +128,17 @@ describe('follow latest', () => {
     expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
   });
 
+  // Ticket 1975: a saved place is the distance from the top edge of the view to the end.
   it('a rapid switch restores each chat and does not keep the other chat\'s scroll', () => {
     const mem = memory({ a: 500 });
     const metrics = { current: null as Metrics | null };
     const { rerender } = render(<Probe tick={1} session="a" store={mem.store} metrics={metrics} />);
-    expect(metrics.current!.top()).toBe(2000 - 400 - 500);
+    expect(metrics.current!.top()).toBe(2000 - 500);
     rerender(<Probe tick={1} session="b" store={mem.store} metrics={metrics} />);
     expect(metrics.current!.top()).toBe(2000);
     expect(mem.map.has('b')).toBe(false);
     rerender(<Probe tick={1} session="a" store={mem.store} metrics={metrics} />);
-    expect(metrics.current!.top()).toBe(2000 - 400 - 500);
+    expect(metrics.current!.top()).toBe(2000 - 500);
     expect(mem.map.get('a')).toBe(500);
   });
 
@@ -147,7 +148,7 @@ describe('follow latest', () => {
     const { rerender } = render(<Probe tick={1} session="a" store={mem.store} ready={false} metrics={metrics} />);
     expect(metrics.current!.top()).toBe(0);
     rerender(<Probe tick={2} session="a" store={mem.store} ready metrics={metrics} />);
-    expect(metrics.current!.top()).toBe(2000 - 400 - 500);
+    expect(metrics.current!.top()).toBe(2000 - 500);
   });
 
   it('rows leaving above the fold are not read as the reader scrolling up', () => {
