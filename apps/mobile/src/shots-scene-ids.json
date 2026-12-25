@@ -1,4 +1,8 @@
 [
+ "draw-inbox",
+ "draw-inbox-rare",
+ "draw-inbox-empty",
+ "draw-inbox-away",
  "inbox",
  "inbox-many",
  "inbox-empty",

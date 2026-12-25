@@ -146,7 +146,7 @@ export function useClock(ms: number): number {
 }
 
 /** What a finished result says on its row: what the answer says it did, how many files it changed and how many checks failed. Read once per result, only for rows that are drawn. */
-export interface ResultFacts { files: number; failed: number; said: string | null }
+export interface ResultFacts { files: number; failed: number; /** The check's name, when exactly one failed. */ failedName: string | undefined; said: string | null }
 const useResults = create<{ by: Readonly<Record<string, ResultFacts>> }>(() => ({ by: {} }));
 const asking = new Set<string>();
 export function useResultFacts(conn: Connection | undefined, id: string, at: number): ResultFacts | undefined {
@@ -157,7 +157,9 @@ export function useResultFacts(conn: Connection | undefined, id: string, at: num
     if (!conn || !online || asking.has(key) || useResults.getState().by[key]) return;
     asking.add(key);
     void conn.call('session.result', { id, detail: true }).then((r) => {
-      if (r) useResults.setState((x) => ({ by: { ...x.by, [key]: { files: r.files.count, failed: r.detail?.checks.filter((c) => !c.ok).length ?? 0, said: r.spokenSummary ?? null } } }));
+      if (!r) return;
+      const failed = r.detail?.checks.filter((c) => !c.ok) ?? [];
+      useResults.setState((x) => ({ by: { ...x.by, [key]: { files: r.files.count, failed: failed.length, failedName: failed.length === 1 ? failed[0]!.label : undefined, said: r.spokenSummary ?? null } } }));
     }, () => undefined).finally(() => asking.delete(key));
   }, [conn, online, id, key]);
   return facts;

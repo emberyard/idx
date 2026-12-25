@@ -5,6 +5,7 @@ import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, useWindowDime
 import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, rpcReason, stackAnswers, swipeApprovable, unbrokenWords, chatLimitView, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
@@ -349,7 +350,7 @@ const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: 
   const gauge = useGauge(id);
   const { c } = useTheme();
   if (!session) return null;
-  const failed = facts?.failed ? PW.checkFailed(facts.failed) : prFails ? PW.checksFailing : undefined;
+  const failed = facts?.failed ? (facts.failedName ? CALM_SCREEN.copy.checkFailed(facts.failedName) : PW.checkFailed(facts.failed)) : prFails ? PW.checksFailing : undefined;
   const open = () => openReview(id);
   const good = () => act.good([id]);
   const later = () => act.later(id);
