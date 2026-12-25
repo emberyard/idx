@@ -92,7 +92,7 @@ describe('Composer', () => {
   });
   it('redirects with ⌘Enter while working', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
-    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'stop{Meta>}{Enter}{/Meta}');
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'stop{Meta>}{Enter}{Enter}{/Meta}');
     expect(methods(client.calls)).toEqual(['session.send']);
   });
   it('IDX-1183: the Stop button stops at once, with no question', async () => {

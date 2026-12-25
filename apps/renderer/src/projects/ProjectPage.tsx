@@ -1,4 +1,4 @@
-import { keysFor, PROJECTS_PAGE, RENDERER } from '#config';
+import { PROJECTS_PAGE, RENDERER } from '#config';
 import { ArrowLeft, ArrowUp, BookOpen, GitBranch, Paperclip } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { worstRisk, glyphOfRisk } from '../chat/risk';
@@ -12,7 +12,7 @@ import { useActions, useIdx } from '../store/context';
 import { useWaitingChats } from '../store/useWaiting';
 import { useTryHideRev } from '../compare/tryHide';
 import { isRunning, projectChats, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Kbd, MiddleText, Row, Tooltip, Truncate, TruncatePath } from '../ui';
+import { Button, MiddleText, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { shortPath } from '../browse/Browser';
 
@@ -72,7 +72,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
         </Button>
         <span aria-hidden className="flex items-center justify-between px-2 text-muted-foreground">
           <Paperclip className="size-icon" />
-          <span className="flex items-center gap-2"><Kbd keys={keysFor('chat.new')} size="sm" /><span className="grid size-7 place-items-center rounded-full bg-overlay-hover"><ArrowUp className="size-icon-sm" /></span></span>
+          <span className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-overlay-hover"><ArrowUp className="size-icon-sm" /></span></span>
         </span>
       </div>
 

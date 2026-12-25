@@ -1,6 +1,7 @@
 import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, INTERRUPT, openCodeFailureOf, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
+import { redactCliOutput } from '@idx/protocol/observability';
 import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
 import { turnDidWork, turnPrompt } from '@idx/protocol/passing-retry';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
@@ -8,6 +9,7 @@ import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useSignIn } from '../accounts/signin';
 import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
+import { plainSendFailure } from '../lib/plainError';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { startFreshWithNotes } from './RecapCard';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -53,10 +55,16 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
     if (waiting) seenWaiting.current = true;
     else if (seenWaiting.current) { seenWaiting.current = false; dd.mark(sessionId, reason ?? ''); }
   }, [failed, waiting, sessionId, reason]);
+  // ticket 2003: a message that did not go already says why on its own bubble (Retry, Edit). The same words are not said twice; a reason
+  // with its own fix (sign in, a refusal, a lost conversation, a command to copy) keeps its card.
+  const saidByBubble = useIdx((s) => reason !== null && reason !== '' && (s.outgoing[sessionId] ?? []).some((o) => o.state === 'failed' && o.error === redactCliOutput(plainSendFailure(reason))
+    && !(s.messages[sessionId] ?? EMPTY_MESSAGES).some((m) => (m.role === 'user' || m.role === 'assistant') && m.ts > o.at)));
+  const refusal = useIdx((s) => s.sessions[sessionId]?.lastStop?.kind === 'refusal');
   const [reopened, setReopened] = useState(false);
   if (reason === null || !hasMessages || (reason !== '' && hasSetupNotice(reason))) return null;
   // ticket 1328: a usage limit is said once in the transcript (the Stopped line) and acted on in the banner above the message box. No red card, no Retry.
   if (isLimitText(reason)) return null;
+  if (saidByBubble && !refusal && !SIGN_IN_STOP.pattern.test(reason) && !SIGN_IN_SWITCH.refused.test(reason) && !STOP_ERROR.conversationGonePattern.test(reason) && !describeStopError(reason).command) return null;
   if (dismissedFor === reason && !reopened) return <DismissedNote sessionId={sessionId} onShow={() => setReopened(true)} />;
   // ticket 68: a usage limit offers another account, by hand only.
   return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} onDismiss={waiting ? () => void actions.dismissAttention(sessionId) : undefined} />;
