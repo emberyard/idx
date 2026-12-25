@@ -204,18 +204,18 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   const modelPick = modelPickOf(session, profiles, modelRows, compat !== null && has(compat, 'chat.model'));
   /** Ticket 2015: the choice on its way to the Mac. Its row turns at the tap; the check stays on what is in force until the Mac says so. */
   const [picking, setPicking] = useState<string | null>(null);
-  const pickBusy = useRef(false);
+  /** Every pick is sent, in the order made (never dropped: it may be the switch to a stricter mode); the ring stays on the last one until all are answered. */
+  const picks = useRef(0);
+  const picked = () => { if ((picks.current -= 1) === 0) setPicking(null); };
   const setModel = async (model: string) => {
-    if (pickBusy.current) return;
-    pickBusy.current = true;
+    picks.current += 1;
     setPicking(model);
     setSheetError(null);
     try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setSheetError(e instanceof Error && e.message ? e.message : CN.modelPick.failed); }
-    finally { pickBusy.current = false; setPicking(null); }
+    finally { picked(); }
   };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
-    if (pickBusy.current) return;
-    pickBusy.current = true;
+    picks.current += 1;
     setPicking(mode);
     setSheetError(null);
     try {
@@ -225,8 +225,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
       // IDX-1185: the host's refusal (for example "Change to Bypass on the Mac") is the message. A failure with no words stays generic.
       setSheetError(e instanceof Error && e.message ? e.message : C.settingsFailed);
     } finally {
-      pickBusy.current = false;
-      setPicking(null);
+      picked();
     }
   };
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
