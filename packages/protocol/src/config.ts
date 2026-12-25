@@ -3507,6 +3507,8 @@ export const CHAT_ACTIONS = {
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Show now; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
   bringBack: { label: 'Show now', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-2005: hide until it replies or a time (the snooze engine). Its list is `PUT_AWAY.presets`; `bringBack` above returns it. */
+  later: { label: 'Later', on: ['header', 'sidebar', 'palette'] },
   /** IDX-1132: one chat, on demand, even if it has been idle. */
   summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
   /** ticket 1887: ask about this chat without adding to it or stopping the agent (words and how: config-side-question.ts). */
@@ -3515,6 +3517,7 @@ export const CHAT_ACTIONS = {
   markUnread: { label: 'Mark unread', command: 'chat-mark-unread', on: ALL_SURFACES },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
+    laterHint: 'Hidden until it replies or a time',
     alreadyUnread: 'It is already unread',
     markUnreadFailed: "Couldn't mark it unread",
     waitingOnYou: 'It is waiting on you',
@@ -4712,6 +4715,9 @@ export const TAB_MODE_MARK = {
  * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
  */
 export const STRIP_SLOTS = { holdMs: 300, max: 9 } as const;
+
+/** Ticket 2005: presses of the archive key closer together than this are one held key (macOS repeats after 225 ms or later, then faster). */
+export const ARCHIVE_KEY_HOLD_MS = 700;
 
 /** ticket 1926: asked before a sandbox is moved while something runs in it: the move stops every chat of the project. */
 export const PROJECT_MOVE = {
@@ -10561,6 +10567,8 @@ export function shortcutCollisions(id: ShortcutId): readonly string[] {
 
 /** Shortcut learning aids (IDX-167): the quiet once-a-day hint, and the notes Rahul leaves on keys that feel wrong. */
 export const SHORTCUT_LEARNING = {
+  /** IDX-2005: the keys the guide shows first, until it has clicks of your own to go by. */
+  essentials: ['chat.new', 'palette', 'session.new', 'chats.go', 'inbox.go', 'attention.next', 'turn.stop', 'session.archive', 'sidebar.toggle', 'panel.toggle'],
   /** localStorage: `{ [shortcutId]: { note, at } }`. */
   notesKey: 'idx.shortcuts.notes',
   noteMaxChars: 2_000,
@@ -10633,7 +10641,7 @@ export const SHORTCUT_LEARNING = {
     allOffDone: 'Shortcut hints are off. Turn them back on in Settings ▸ Appearance ▸ Keyboard shortcuts.',
     learnNextTitle: 'Learn these next',
     learnNextBlurb: 'The actions you click most that have a key',
-    learnNextEmpty: 'Click around as usual: the actions you use most with the mouse will be listed here.',
+    startTitle: 'Start with these',
     tryIt: 'Try it',
     clickedTimes: (n: number) => `clicked ${n} time${n === 1 ? '' : 's'}`,
     learned: 'Learned',

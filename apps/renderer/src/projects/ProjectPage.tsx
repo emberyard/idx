@@ -1,5 +1,5 @@
 import { PROJECTS_PAGE, RENDERER } from '#config';
-import { ArrowLeft, ArrowUp, BookOpen, GitBranch, Paperclip } from 'lucide-react';
+import { ArrowLeft, BookOpen, GitBranch } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { worstRisk, glyphOfRisk } from '../chat/risk';
 import { formatAge } from '../lib/format';
@@ -19,8 +19,8 @@ import { shortPath } from '../browse/Browser';
 const P = PROJECTS_PAGE.page;
 
 /**
- * ticket 1259 round 2: one project's page. Its name and what it is, a message box that starts a new chat in it (a press opens the new chat with
- * the real box focused, so the draft, attachments and agent choice live in one place), its chats (newest first, with their status marks) and one
+ * ticket 1259 round 2: one project's page. Its name and what it is, one button that starts a new chat in it (the new chat's box holds the
+ * draft, attachments and agent choice), its chats (newest first, with their status marks) and one
  * link to what its agents are told. ticket 1950: scheduled work is on the Usage page and in the command search, finished work on the Inbox.
  */
 export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: string; /** Narrow window: the page replaces the list, with a way back. */ onBack?: (() => void) | undefined; onAllChats(): void }) {
@@ -64,17 +64,10 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
         </p>
       </header>
 
-      {/* The box looks and sits like the New chat page's; pressing it opens the new chat in this project with the real box focused. */}
-      <div className="composer-surface flex flex-col gap-1 border border-border px-2 pt-2 pb-2">
-        <Button variant="quiet" size="md" data-testid="projects-detail-new-chat" aria-label={PROJECTS_PAGE.detailNewChat(name)} onClick={() => void actions.newChatInProject(projectId)}
-          className="w-full justify-start font-normal text-muted-foreground">
-          {PROJECTS_PAGE.detailNewChat(name)}
-        </Button>
-        <span aria-hidden className="flex items-center justify-between px-2 text-muted-foreground">
-          <Paperclip className="size-icon" />
-          <span className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-overlay-hover"><ArrowUp className="size-icon-sm" /></span></span>
-        </span>
-      </div>
+      {/* ticket 2005: one plain button. It was drawn as the message box and could not be typed in. No key: the New chat keys start a chat elsewhere. */}
+      <Button variant="primary" size="md" data-testid="projects-detail-new-chat" onClick={() => void actions.newChatInProject(projectId)} className="max-w-full self-start">
+        <span className="truncate">{PROJECTS_PAGE.detailNewChat(name)}</span>
+      </Button>
 
       <section ref={listRef} aria-label={P.chats} data-project-chats className="flex min-w-0 flex-col gap-2">
         <div className="flex items-center gap-2">
