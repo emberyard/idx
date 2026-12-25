@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet } from 'react-native';
+import { Animated, StyleSheet } from 'react-native';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
-import { CHROME_SCALE, HIT, MOTION, SEMIBOLD, SPACE, TYPE, liftStyle, useReduceMotion, useTheme } from '../theme';
+import { CHROME_SCALE, HIT, EASE, MOTION, SEMIBOLD, SPACE, TYPE, liftStyle, useTheme } from '../theme';
 import { Icon, Press, T, TopLight } from '../kit';
 import { ProbeLayer, useOwnLayer, useProbe } from '../probe';
 import { useKeyboardUp } from '../ui';
@@ -17,7 +17,6 @@ export function JumpNew({ visible: away, fresh, onPress }: { visible: boolean; /
   // While he types it steps aside: the thread is short then.
   const typing = useKeyboardUp();
   const visible = away && !typing;
-  const reduce = useReduceMotion();
   const o = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const [mounted, setMounted] = useState(visible);
   const label = fresh ? C.toNew : C.toEnd;
@@ -25,9 +24,9 @@ export function JumpNew({ visible: away, fresh, onPress }: { visible: boolean; /
   const layer = useOwnLayer('jump-latest-float');
   useEffect(() => {
     if (visible) setMounted(true);
-    Animated.timing(o, { toValue: visible ? 1 : 0, duration: reduce ? 0 : MOTION.fast, easing: Easing.out(Easing.cubic), useNativeDriver: true })
+    Animated.timing(o, { toValue: visible ? 1 : 0, duration: MOTION.quick, easing: visible ? EASE.arrive : EASE.leave, useNativeDriver: true })
       .start(({ finished }) => { if (finished && !visible) setMounted(false); });
-  }, [visible, o, reduce]);
+  }, [visible, o]);
   if (!mounted) return null;
   return (
     <Animated.View ref={probe} pointerEvents="box-none" style={[st.wrap, { opacity: o }]}><ProbeLayer.Provider value={layer}>

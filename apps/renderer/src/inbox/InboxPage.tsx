@@ -509,7 +509,7 @@ export function InboxPage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
+      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-flip-deep="parts" data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
         <Body />
       </section>
     </SidebarHold.Provider>

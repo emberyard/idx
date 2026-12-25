@@ -18,6 +18,7 @@ import { groupKey, usePaneStore } from '../panes/paneStore';
 import { hasPane, type PaneLayout } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
 import { GroupPanes, liveOwners } from '../panel/GroupPanes';
+import { scrollGlide } from '../lib/flip';
 
 /**
  * ticket 217, ticket 1273: the chat area is a row of chat groups. A group is one chat (its own header with its pane buttons and close,
@@ -151,7 +152,7 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
   const multi = count > 1;
   const el = useRef<HTMLElement>(null);
   // A group that takes focus (a click, ⌥⌘← / ⌥⌘→, Open beside) is brought into view when the row scrolls sideways.
-  useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }, [focused, multi]);
+  useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: scrollGlide() }); }, [focused, multi]);
   const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false }), [chat, focused, slot, count]);
   return (
     <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
@@ -193,7 +194,7 @@ function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, children }: 
     const groups = [...el.querySelectorAll<HTMLElement>(':scope > * > [data-chat-column], :scope > [data-chat-column]')];
     const x = el.scrollLeft;
     const next = dir > 0 ? groups.find((g) => g.offsetLeft > x + 1) : [...groups].reverse().find((g) => g.offsetLeft < x - 1);
-    el.scrollTo({ left: next ? next.offsetLeft : dir > 0 ? el.scrollWidth : 0, behavior: 'smooth' });
+    el.scrollTo({ left: next ? next.offsetLeft : dir > 0 ? el.scrollWidth : 0, behavior: scrollGlide() });
   };
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">

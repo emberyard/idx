@@ -51,8 +51,6 @@ const PW = PHONE_WORK.copy;
 const B = PHONE_WORDS.buttons;
 const LATER = PHONE_WORDS.later;
 const STALL = WORK_COLUMN.copy.stall;
-/** List moves (a row leaving, one arriving): between the fast and base motion tokens, about 210 ms. */
-const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
 /** A command on a list row is one short line: anything longer is read whole before it can be allowed (`rowAllow`). */
 const ROW_COMMAND_LINES = PHONE_INBOX.commandLines;
 const ST = PHONE_INBOX.state;
@@ -390,13 +388,13 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     ].filter((x) => x.data.length > 0);
   }, [lists, projects, open]);
 
-  // IDX-1256: a row that leaves (or arrives) moves the list in about 200 ms instead of jumping. Reduce Motion: no animation.
+  // IDX-1256: a row that leaves (or arrives) moves the list instead of jumping. Reduce Motion: no animation.
   const reduce = useReduceMotion();
   const drawn = parts.map((x) => x.shown.join(',')).join('|');
   const was = useRef(drawn);
   if (was.current !== drawn) {
     was.current = drawn;
-    if (!reduce) LayoutAnimation.configureNext(LayoutAnimation.create(LIST_MS, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
+    if (!reduce) LayoutAnimation.configureNext(LayoutAnimation.create(MOTION.base, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
   }
   const [down, setDown] = useState(false);
   const rest = useRef<number | null>(null);

@@ -111,8 +111,8 @@ export function SettingsView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions]);
   return (
-    <div ref={outer} onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className="scrollbar-gutter-stable edge-fade-y @container h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: width >= LAYOUT.settingsLargeFrom ? LAYOUT.settingsColumnWidthLarge : LAYOUT.settingsColumnWidth }}
+    <div ref={outer} data-settings-scroller onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className="scrollbar-gutter-stable edge-fade-y @container h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={page} data-page-column data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: width >= LAYOUT.settingsLargeFrom ? LAYOUT.settingsColumnWidthLarge : LAYOUT.settingsColumnWidth }}
         className="mx-auto flex w-full min-w-0 flex-col gap-6 px-8 pt-7 pb-12">
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
@@ -167,16 +167,18 @@ export function SettingsShell() {
     <div ref={body} tabIndex={-1} role="region" aria-label={SETTINGS_NAV.copy.title} data-settings-page data-settings-pane="content"
       className="absolute inset-0 layer-sticky flex min-h-0 min-w-0 flex-col bg-background text-foreground outline-none">
       <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row' : 'pl-3')} style={besideButtons ? { paddingLeft: 'var(--chrome-w)' } : undefined}>
+        <div data-flip-deep="left" className="flex min-w-0 items-center gap-1">
         <Tooltip label={back} keys="esc" side="bottom">
           <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 shrink" onClick={() => actions.closeSettings()}>
             <ChevronLeft aria-hidden /><Truncate text={back} />
           </Button>
         </Tooltip>
         <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
+        </div>
       </div>
       <div className="flex min-h-0 flex-1">
         {topNav ? null : (
-          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
+          <div data-settings-nav-slot data-flip-deep="left" className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
             <SettingsNav />
           </div>
         )}

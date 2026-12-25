@@ -211,7 +211,7 @@ describe('motion (IDX-61: calm and quick, never bouncy)', () => {
     expect(motion.quick).toBe(motion.fast);
     // design direction v3 §1.9
     expect(motion.base).toBe('160ms');
-    expect(motion.list).toBe('180ms');
+    expect(motion.list).toBe('160ms');
     expect(motion.slow).toBe('220ms');
     expect(motion.panel).toBe('220ms');
     expect(ease.enter).toBe('cubic-bezier(0.2, 0.8, 0.2, 1)');

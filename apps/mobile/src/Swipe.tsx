@@ -3,7 +3,7 @@ import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import { swipeDecision } from '@idx/phone-core';
 import { denyHaptic, holdStartHaptic } from './haptic';
 import { T } from './kit';
-import { SPACE, TYPE, useTheme } from './theme';
+import { reduceMotionNow, SPACE, TYPE, useTheme } from './theme';
 
 const SWIPE_PX = SPACE.xxl * 2;
 /** A released row settles back quickly and without a bounce (the system list feel), not the default springy overshoot. */
@@ -18,7 +18,8 @@ type SwipeAction = { word: string; run: () => void };
  * VoiceOver cannot swipe a row: the row's menu has the same actions, and each entry is a custom action on it.
  */
 export function Swipe({ right, left, children }: { right?: SwipeAction | undefined; left?: SwipeAction | undefined; children: React.ReactNode }) {
-  const settle = (v: Animated.Value) => Animated.spring(v, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: SWIPE_SPEED }).start();
+  // Let go: the row goes back to its place, or is simply there with Reduce Motion.
+  const settle = (v: Animated.Value) => { if (reduceMotionNow()) v.setValue(0); else Animated.spring(v, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: SWIPE_SPEED }).start(); };
   const onRight = useRef(right);
   onRight.current = right;
   const onLeft = useRef(left);

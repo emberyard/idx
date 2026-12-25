@@ -10,9 +10,9 @@ import { useReadingWidth } from '../lib/readingWidth';
 export function NewChatHeading({ as: Tag = 'h2', end }: { as?: ElementType; /** What stands at the right end of its line (ticket 1899: Chat | Terminal). */ end?: ReactNode }) {
   const width = useReadingWidth();
   const title = (
-    <Tag data-testid="new-chat-heading" data-new-chat-heading className={cn('hero-title mx-auto w-full text-balance px-gutter text-center [overflow-wrap:anywhere]', end ? 'min-w-0 flex-1' : width)}>
+    <Tag data-testid="new-chat-heading" data-new-chat-heading data-flip-deep className={cn('hero-title mx-auto w-full text-balance px-gutter text-center [overflow-wrap:anywhere]', end ? 'min-w-0 flex-1' : width)}>
       {PROJECTS_PAGE.newChatHeading}
     </Tag>
   );
-  return end ? <div className={cn('mx-auto flex w-full items-end pe-gutter', width)}>{title}{end}</div> : title;
+  return end ? <div data-flip-deep className={cn('mx-auto flex w-full items-end pe-gutter', width)}>{title}{end}</div> : title;
 }
