@@ -3486,7 +3486,7 @@ export const CHAT_ACTIONS = {
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
-  stop: { label: 'Stop', command: 'chat-stop', on: ['header', 'sidebar', 'palette'] }, // ticket 2002: the menu bar has Stop reply; two Stops there could not be told apart
+  stop: { label: 'Stop', on: ['header', 'sidebar', 'palette'] }, // ticket 2002: the menu bar has Stop reply; two Stops there could not be told apart
   /** IDX-1753: a failed chat clears its red Needs you mark. The chat, its messages and the error text stay; only the attention item goes. */
   dismissError: { label: 'Dismiss error', on: ['header', 'sidebar', 'palette'] },
   archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },
