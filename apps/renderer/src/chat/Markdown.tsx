@@ -33,10 +33,12 @@ const tableText = (table: HTMLTableElement): string => [...table.rows].map((r) =
 function Table({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLTableElement>(null);
   return (
-    <div data-block data-table data-wide-block data-reveal-group="" tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-ring">
-      <table ref={ref}>{children}</table>
-      {/* ticket 2004: under the table, so no cell is ever covered. */}
-      <Reveal as="div" data-find-ignore="" className="flex justify-end">
+    <div data-block data-wide-block data-table-block data-reveal-group="" className="relative">
+      <div data-table tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-ring">
+        <table ref={ref}>{children}</table>
+      </div>
+      {/* ticket 2004: in the gap under the table: no cell is covered, and the table is no taller (a taller one made a long chat jump while scrolling). */}
+      <Reveal as="div" data-find-ignore="" className="absolute top-full right-0">
         <IconButton label={ANSWER_MARKUP.copy.copyTable} size="xs" variant="quiet" data-copy-table onClick={() => { if (ref.current) void copyText(tableText(ref.current), ANSWER_MARKUP.copy.table); }}>
           <Copy />
         </IconButton>
