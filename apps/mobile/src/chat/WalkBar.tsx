@@ -9,7 +9,7 @@ import { Button, Loader, Press, Sheet, StopButton, T } from '../kit';
 import { reviewNext, useReview } from '../review';
 import { useApp } from '../store';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
-import { s, useKeyboardUp } from '../ui';
+import { s } from '../ui';
 import { workingParts } from './ChatRows';
 import { ToolCard } from './ToolCard';
 
@@ -25,18 +25,13 @@ export interface WalkBarProps {
 }
 
 /**
- * ticket 1904: the one line above the message box. None while this chat waits on him; else, first match wins: it works (its step, its time and Stop, also
- * while he types or reads further up); a finished result is being judged ("2 of 7 to review", Later, Good, next). Nothing to say, no line. Other chats
- * that wait are never said here: the Inbox number holds them.
+ * ticket 1904: the one line above the message box, only while it works: its step, its time and Stop, also while he types or reads further up.
+ * A finished result is judged on its own card at the end of the reply (`ReviewActions`, ticket 2024). Other chats that wait are never said here.
  */
 export function WalkBar(p: WalkBarProps) {
   const held = useReview((x) => x.held?.sessionId === p.id);
-  // He is typing: the review line steps aside; Stop stays. Heard here, so the keyboard does not draw the thread.
-  const keyboardUp = useKeyboardUp();
-  if (p.first) return null; // the request itself stands on the message box
-  if (p.working) return <Works {...p} held={held} />;
-  if (keyboardUp) return null;
-  return <Quiet id={p.id} conn={p.conn} held={held} />;
+  if (p.first || !p.working) return null; // the request itself stands on the message box
+  return <Works {...p} held={held} />;
 }
 
 /** It keeps its own clock, so nothing else is drawn each second. A tap opens this turn's steps. */
@@ -79,30 +74,36 @@ export function useReviewRest(id: string): number {
   return useMemo(() => reviewRows({ sessions, attention, projects, snoozes }, null, links).filter((r) => r.session.id !== id).length, [sessions, attention, projects, snoozes, links, id]);
 }
 
-function Quiet({ id, conn, held }: { id: string; conn: Connection; held: boolean }) {
+/** Whether this chat's finished result is being judged now: the card then carries Skip and Done. */
+export function useReviewing(id: string): boolean {
+  const held = useReview((x) => x.held?.sessionId === id);
+  const rest = useReviewRest(id);
+  const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
+  return held && (unread || rest > 0);
+}
+
+/** "2 of 7 to review", Skip, Done: the foot of the result card. A drag left passes it as Done, right as Skip. */
+export function ReviewActions({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
   const rest = useReviewRest(id);
   const pass = useReview((x) => x.pass);
-  const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2,
     onPanResponderRelease: (_e, g) => { if (g.dx < -SWIPE_PT) reviewNext(conn); else if (g.dx > SWIPE_PT) reviewNext(conn, { later: true }); },
   }), [conn]);
-  if (held && (unread || rest > 0)) {
-    const last = rest === 0;
-    return (
-      <View style={[st.bar, st.wraps]} testID="bar-review-walk" accessibilityLabel={W.bar.label} {...pan.panHandlers}>
-        <T style={[TYPE.secondary, TYPE.num, st.at, { color: c['ink-2'] }]} testID="review-at">{last ? W.bar.last : `${W.bar.at(pass + 1, pass + 1 + rest)} ${W.bar.toReview}`}</T>
-        {last ? null : <Button variant="quiet" label={W.bar.later} accessibilityHint={W.bar.laterHelp} onPress={() => reviewNext(conn, { later: true })} testID="review-later" style={st.keep} />}
-        <Button label={last ? W.bar.goodLast : W.bar.good} accessibilityHint={last ? W.bar.goodLastHelp : W.bar.goodHelp} onPress={() => reviewNext(conn)} testID="review-next" style={st.keep} />
-      </View>
-    );
-  }
-  return null;
+  const last = rest === 0;
+  return (
+    <View style={[st.judge, st.wraps]} testID="bar-review-walk" accessibilityLabel={W.bar.label} {...pan.panHandlers}>
+      <T style={[TYPE.secondary, TYPE.num, st.at, { color: c['ink-2'] }]} testID="review-at">{last ? W.bar.last : `${W.bar.at(pass + 1, pass + 1 + rest)} ${W.bar.toReview}`}</T>
+      {last ? null : <Button variant="quiet" label={W.bar.later} accessibilityHint={W.bar.laterHelp} onPress={() => reviewNext(conn, { later: true })} testID="review-later" style={st.keep} />}
+      <Button label={last ? W.bar.goodLast : W.bar.good} accessibilityHint={last ? W.bar.goodLastHelp : W.bar.goodHelp} onPress={() => reviewNext(conn)} testID="review-next" style={st.keep} />
+    </View>
+  );
 }
 
 const st = StyleSheet.create({
   bar: { minHeight: PHONE_WORK.barHeight, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
+  judge: { minHeight: PHONE_WORK.barHeight, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.xs },
   /** At the largest text the count takes a line of its own above the two buttons. */
   wraps: { flexWrap: 'wrap' },
   at: { flexGrow: 1 },

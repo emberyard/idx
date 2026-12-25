@@ -93,6 +93,8 @@ export interface RowProps {
   marked?: boolean;
   /** Chat rows: a card of its own, the `footer` buttons inside it and clear of the area that opens the chat. */
   card?: boolean;
+  /** Cards: `detail` is words of any length (a question, an error): at most this many lines, on their own, the project under them (the age stays beside the title). */
+  detailCap?: number | undefined;
 }
 
 /** One list row. A chat (`kind` given) and everything else are two layouts on one contract. */
@@ -124,7 +126,7 @@ function AgentMark({ kind, always }: { kind: string; always?: boolean | undefine
  * the project or branch and whatever else is quiet; a third line where one is needed. The rail at the left says the state too. Its words start on
  * the screen's text edge. At large text the age goes under the title.
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, marked: always }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, marked: always, detailCap }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const { fontScale } = useWindowDimensions();
@@ -161,10 +163,11 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
       {quiet || state || agent ? (
         <View style={st.chatLine}>
           <AgentMark kind={kind} always={always} />
-          {/* Two lines: what tells two chats of one title apart is never cut away. */}
-          <T style={[TYPE.meta, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={2} cutOk>{state}{dot}{quiet}{!quiet && !state ? cliName(kind) : null}</T>
+          {/* Two lines: what tells two chats of one title apart is never cut away. A card's own words stay whole unless they are capped. */}
+          <T style={[TYPE.meta, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={card ? detailCap : 2} cutOk>{state}{detailCap ? null : <>{dot}{quiet}</>}{!quiet && !state ? cliName(kind) : null}</T>
         </View>
       ) : null}
+      {detailCap && quiet ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} numberOfLines={2} cutOk>{quiet}</T> : null}
       {preview && detail ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
       {line}
       {macLine ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={lines} cutOk testID={`${testID}-mac`}>{macLine}</T> : null}

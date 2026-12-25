@@ -193,7 +193,7 @@ export function titleInPlace(title: string, command: string, place: string | nul
  * The plain title for a shell command. `ctx` lets it name "the whole project folder"; without it the title never guesses a folder.
  * IDX-1404: a pipeline (`sqlite3 … | awk … | head -8`) is ONE step: the later stages only shape the output. "and N more steps" counts only
  * the other separate steps that do something (not set-up lines like `DB=…` or `echo ---`, and not read-only looks). ticket 2023: with exactly
- * two such steps both are named, in the order they run, when the title stays short.
+ * two such steps both are named, in the order they run, when the title stays short. A held or secret step still comes first: it is why the card is here.
  */
 export function commandTitle(command: string, ctx: JudgeContext | null = null, held: readonly string[] = []): string {
   const { pipeToShell } = splitCommand(command);
@@ -260,7 +260,8 @@ export function commandTitle(command: string, ctx: JudgeContext | null = null, h
   if (others.length === 1) {
     const other = others[0]!;
     const named = other.lead.secret ? (other.lead.print ? T.printSecret : T.readSecret) : segmentTitle(other.lead.s, ctx);
-    const [first, second] = steps.indexOf(other) < steps.indexOf(top) ? [named, title] : [title, named];
+    const leads = heldStep !== undefined || top.lead.secret;
+    const [first, second] = !leads && steps.indexOf(other) < steps.indexOf(top) ? [named, title] : [title, named];
     const both = T.pair(first, second);
     if (first !== second && named !== T.command && title !== T.command && both.length <= APPROVAL_CARD.titleMaxChars) return both;
   }

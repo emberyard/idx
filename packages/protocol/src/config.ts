@@ -5086,7 +5086,8 @@ export const TAB_WARM = {
 } as const;
 
 /** ticket 1905: a chat row the pointer rests on this long (ms) is read before the click. */
-export const CHAT_WARM = { restMs: 45 } as const;
+/** `atStart`: how many of the chats used last are read in idle time after the window opens, so their first open is ready. */
+export const CHAT_WARM = { restMs: 45, atStart: 3, startAfterMs: 1_000 } as const;
 
 export const RENDERER = {
   /** ticket 1178 (polish P6/P7): the ⌘K list keeps its scrollbar thumb this long after a scroll, and measures its edges this long after opening. */
@@ -6953,6 +6954,8 @@ export const LONG_CHAT = {
   foldAt: 2,
   /** Rows mounted from the bottom. Older rows stay out of React until you ask. */
   tailRows: 48,
+  /** ticket 2014: a chat being opened paints this many first (about a screenful and more); the rest of `tailRows` follows the paint. */
+  firstRows: 16,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
   /** ticket 1936: this long at the bottom and the older rows a jump or scrolling up mounted are let go, so a chat in front does not stay heavy. */
@@ -12954,6 +12957,10 @@ export const WORKING_WATCHDOG = {
 } as const;
 
 export const INTERRUPT = {
+  /** ticket 2014: a turn that has not ended this long after Stop says so, and offers to stop the chat's program. */
+  stoppingSlowMs: 10_000,
+  stoppingLabel: 'Stopping…',
+  stillStoppingLabel: 'Still stopping…',
   /**
    * IDX-1626: messages sent together by Esc / Ctrl+Enter stay separate messages (own row, own bubble, own pictures). Only an agent that takes one
    * input per turn (Gemini, Cursor over ACP) gets ONE combined input, and then every message is bounded and numbered with its own pictures

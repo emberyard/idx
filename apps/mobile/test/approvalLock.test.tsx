@@ -44,7 +44,7 @@ describe('approval lock (native)', () => {
       await view(level, conn);
       const deny = screen.getByTestId('deny');
       const allow = screen.getByTestId('allow');
-      expect(allow).toHaveTextContent(word);
+      expect(allow).toHaveTextContent(word, { exact: false });
       const kids = deny.parent!.children;
       expect(kids.indexOf(deny)).toBeLessThan(kids.indexOf(allow));
       expect(screen.queryByText(PHONE_V2.copy.later)).toBeNull();
@@ -88,7 +88,7 @@ describe('approval lock (native)', () => {
     await fireEvent.press(screen.getByTestId('allow'));
     expect(answers(calls)).toHaveLength(0);
     const allow = screen.getByTestId(APPROVAL_TEST_IDS.hold);
-    expect(allow).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
+    expect(allow).toHaveTextContent(PHONE_CHAT_V2.copy.allow, { exact: false });
     await act(async () => { await fireEvent.press(allow); });
     expect(answers(calls)).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });

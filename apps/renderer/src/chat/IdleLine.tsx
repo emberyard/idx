@@ -23,11 +23,11 @@ export function IdleLine({ sessionId, away = false }: { sessionId: string; /** T
   const offline = useEngine((s) => s.down !== null);
   const [saves, setSaves] = useState<string | null>(null);
   useEffect(() => {
-    if (!show) return;
+    if (!show || offline) return; // asked again once the service is back
     let live = true;
     client.call('session.recap', { id: sessionId }).then((f) => { if (live && f?.sessionId === sessionId && costHint(f, idleMs, '').freshPrimary) setSaves(sessionId); }, () => undefined);
     return () => { live = false; };
-  }, [show, idleMs, client, sessionId]);
+  }, [show, offline, idleMs, client, sessionId]);
   if (!show || offline || away || saves !== sessionId) return null;
   const idle = RECAP.copy.idleFor(formatAge(idleMs));
   return (

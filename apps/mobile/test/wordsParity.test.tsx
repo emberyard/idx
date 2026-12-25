@@ -63,7 +63,9 @@ describe('native words parity', () => {
       const texts = visibleText();
       expect(dropped(texts)).toEqual([]);
       expect(texts).toContain(PHONE_WORDS.buttons.deny);
-      expect(texts).toContain(level === 'serious' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow);
+      // Allow says the outcome where the request does one known thing (ticket 2024).
+      if (level === 'serious') expect(texts).toContain(PHONE_WORDS.buttons.review);
+      else expect(texts.some((t) => t.startsWith(PHONE_WORDS.buttons.allow))).toBe(true);
     });
   }
 
