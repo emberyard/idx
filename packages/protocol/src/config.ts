@@ -4716,6 +4716,9 @@ export const TAB_MODE_MARK = {
  */
 export const STRIP_SLOTS = { holdMs: 300, max: 9 } as const;
 
+/** Ticket 2005: presses of the archive key closer together than this are one held key (macOS repeats after 225 ms or later, then faster). */
+export const ARCHIVE_KEY_HOLD_MS = 700;
+
 /** ticket 1926: asked before a sandbox is moved while something runs in it: the move stops every chat of the project. */
 export const PROJECT_MOVE = {
   title: (name: string): string => `Move \u201c${name}\u201d now?`,
