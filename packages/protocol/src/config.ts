@@ -8235,6 +8235,8 @@ export const USAGE_READERS = {
     source: 'agy /usage',
     command: 'agy -p "/usage" --output-format json',
     tooOld: 'Antigravity is too old to read usage without spending a prompt. Update agy.',
+    /** Ticket 2021: an added account has its own home folder, where macOS would ask about a keychain at every check. */
+    ownHome: 'Limits of an added Antigravity account are not checked in the background: macOS would keep asking about a keychain.',
   },
   grok: {
     command: 'grok',
