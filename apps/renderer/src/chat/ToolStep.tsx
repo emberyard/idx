@@ -2,7 +2,7 @@ import { FINDINGS } from '@idx/protocol/config-findings';
 import { plainMcpStep } from '@idx/protocol/job-failure';
 import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER, STEP_ROWS } from '#config';
 import { tuned } from '../theme/prefs';
-import { Check, Code, Copy, FilePen, FileText, Globe, ImageOff, type LucideIcon, PanelRight, Search, SquareTerminal, Wrench } from 'lucide-react';
+import { Code, FilePen, FileText, Globe, ImageOff, type LucideIcon, PanelRight, Search, SquareTerminal, Wrench } from 'lucide-react';
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
@@ -21,7 +21,7 @@ import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
 import { diffCounts } from '../panel/diff';
-import { fileParts, projectRelative } from './paths';
+import { projectRelative } from './paths';
 import { STEP_GRID } from './stepGrid';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { IMAGE_LOAD_FAILED } from './ImageChip';
@@ -263,26 +263,6 @@ export function deniedReason(output: string): string | null {
 }
 
 const deniedLine = (reason: string): string => (reason ? `You denied this: ${reason}` : 'You denied this.');
-
-/** ticket 392: a Bash command behind a "Command" fold with Copy; closed until asked for. */
-export function CommandSection({ command }: { command: string }) {
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copy = () => { void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false)); };
-  return (
-    <div data-reveal-group="" data-command-section className="group/cmd min-w-0">
-      <div className="flex items-center gap-1">
-        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className={cn('justify-start font-normal text-muted-foreground min-w-0', STEP_GRID.button)}>
-          <FoldChevron open={open} className={STEP_GRID.chevron} /><span>{QUIET_WORK.commandLabel}</span>
-        </Button>
-        <Button data-reveal="" size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="transition-quick">
-          {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
-        </Button>
-      </div>
-      {open ? <div className={STEP_GRID.body}><OutputBlock text={`$ ${command}`} lines={QUIET_WORK.commandPreviewLines} /></div> : null}
-    </div>
-  );
-}
 
 /** ticket 1599: the one mark of a finished command: calm tick (passed), red cross (failed), hollow ring (result not known). Never a tick for "not known". */
 export function ResultMark({ result, className }: { result: StepResult; className?: string }) {

@@ -4,7 +4,7 @@ import { ChatLinksProvider } from '../chat/ChatLinks';
 import type { BrowserState, BrowserTab } from '../host/preload';
 import { BrowserView } from '../panel/BrowserView';
 import { OutputBlock } from '../chat/ToolStep';
-import { LinkRows } from '../settings/LinkSettings';
+import { LinkModeRow, LinkSitesRow } from '../settings/LinkSettings';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
@@ -42,7 +42,7 @@ const renderChat = (text: string) => renderWithIdx(
 describe('ticket 294 Settings > General > Open links in', () => {
   it('IDX-1331: the built-in browser is the default; each choice is stored', async () => {
     expect(usePrefs.getState().linkMode).toBe('panel');
-    const { user } = renderWithIdx(<LinkRows />);
+    const { user } = renderWithIdx(<><LinkModeRow /><LinkSitesRow /></>);
     const row = document.querySelector('[data-setting-key="linkMode"]') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /Open links in/ }));
     expect((await screen.findAllByRole('menuitemcheckbox')).map((t) => t.textContent)).toEqual(['Built-in browser', 'Default browser', 'Ask each time']);
@@ -55,7 +55,7 @@ describe('ticket 294 Settings > General > Open links in', () => {
   });
   it('the sites the user chose are listed and removable; nothing is permanent silently', async () => {
     usePrefs.getState().update({ linkSites: { 'example.com': 'browser', 'a.dev': 'panel' } });
-    const { user } = renderWithIdx(<LinkRows />);
+    const { user } = renderWithIdx(<><LinkModeRow /><LinkSitesRow /></>);
     const list = screen.getByTestId('link-sites');
     expect(list.textContent).toContain('a.dev: the built-in browser');
     expect(list.textContent).toContain('example.com: your browser');

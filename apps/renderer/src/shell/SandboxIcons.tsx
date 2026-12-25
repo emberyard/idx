@@ -17,12 +17,3 @@ export function FolderFlask(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
-
-export function FolderOpenFlask(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg {...BASE} {...props} className={['lucide lucide-folder-open-flask', props.className].filter(Boolean).join(' ')}>
-      <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
-      <path {...FLASK} d="M11.6 11.5h2.2v3l2.8 3.4a.8.8 0 0 1-.65 1.3H9.45a.8.8 0 0 1-.65-1.3l2.8-3.4Z" />
-    </svg>
-  );
-}

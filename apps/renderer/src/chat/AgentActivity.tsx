@@ -1,23 +1,18 @@
 import { ThreadMarker } from './ThreadMarker';
-import { echoesStopError, SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
-import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
+import { echoesStopError, SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, QUIET_WORK, REWIND, TRANSCRIPT_CHECK } from '#config';
+import { Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, Rewind, Webhook, Copy } from 'lucide-react';
 import { memo, useRef, useState } from 'react';
 import { useDetails } from '../details/useDetails';
 import { useFindHidden } from '../ui/findReveal';
 import { cn } from '../lib/cn';
-import { formatDuration, formatTokens, plural } from '../lib/format';
-import { useNow } from '../lib/useNow';
+import { formatTokens, plural } from '../lib/format';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold, Well } from '../ui';
+import { Button, FoldChevron, type GlyphKind, IconButton, Tooltip, Truncate, useFold, Well } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
-import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
-import { LimitResume, LimitStoppedRow } from '../accounts/LimitStopped';
-import { isLimitText, nameFromText } from '../accounts/limit';
-import { blockOfNotice, isHookBlockNotice, parseHookDenial, type HookBlock } from './hookBlock';
+import { LimitStoppedRow } from '../accounts/LimitStopped';
+import { blockOfNotice, isHookBlockNotice, type HookBlock } from './hookBlock';
 import { usePrefs } from '../theme/prefs';
-import { stripInlineMarkdown } from './inlineMarkdown';
-import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
 import { replySummary } from './replySummary';
 import { groupNames, groupTitle, isReplyText, noteRest, taskEnd } from './taskEnds';
@@ -344,20 +339,3 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   );
 }
 export const NoticeRow = memo(NoticeRowImpl);
-
-
-/** ticket 62: the quiet "Retrying… (2/10)" / "Compacting conversation…" line under a working turn. */
-export function ActivityLine({ sessionId }: { sessionId: string }) {
-  const activity = useIdx((s) => s.activity[sessionId]);
-  if (!activity || activity.kind === 'none') return null;
-  const text = activity.kind === 'retry'
-    ? `Retrying…${activity.maxRetries > 0 ? ` (${activity.attempt}/${activity.maxRetries})` : ''}${activity.error ? ` · ${activity.error.replaceAll('_', ' ')}` : ''}`
-    : activity.kind === 'note' ? activity.text : 'Compacting conversation…';
-  const Icon = activity.kind === 'retry' ? RotateCw : Minimize2;
-  return (
-    <p role="status" data-testid="chat-activity" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <Icon aria-hidden className="size-icon-sm shrink-0" />
-      <span>{text}</span>
-    </p>
-  );
-}

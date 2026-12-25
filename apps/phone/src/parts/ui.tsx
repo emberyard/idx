@@ -14,7 +14,7 @@ import { useV2, type ThemeChoice } from '../v2';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
-import { Badge, Button, Disclosure, IconButton, Loader, Notice, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
+import { Badge, Button, Disclosure, IconButton, Loader, Notice, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { Loader };
@@ -37,18 +37,6 @@ export function Header({ title, subtitle, back, action }: { title: string; subti
 /** One state per chat, in words (shape + text, never colour alone). */
 export function statusWord(s: Session['status']): string | null {
   return s === 'working' ? PHONE_WORDS.state.running : s === 'needs_you' ? PHONE_WORDS.state.needs_you : s === 'error' ? PHONE_WORDS.state.failed : null;
-}
-
-export function StatusTag({ status }: { status: Session['status'] }) {
-  const word = statusWord(status);
-  if (!word) return null;
-  return <Badge status={status as BadgeStatus}>{word}</Badge>;
-}
-
-/** IDX-624 S2: a chat row's mark: its state in words, or "New reply" (dot + word) for a finished reply nobody has read. */
-export function ChatTag({ status, unread }: { status: Session['status']; unread: boolean }) {
-  if (statusWord(status) || !unread) return <StatusTag status={status} />;
-  return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
 /** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
