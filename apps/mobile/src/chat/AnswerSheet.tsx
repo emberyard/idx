@@ -24,7 +24,7 @@ import { isAnswering, onAnswerSettled, pendingAllows, sendAnswer } from '../safe
 import { Prose } from '../screens/ChatParts';
 import { sendMessage } from '../sender';
 import { go, useApp } from '../store';
-import { HIT, SPACE, TYPE, useTheme } from '../theme';
+import { HIT, reduceMotionNow, SPACE, TYPE, useTheme } from '../theme';
 import { failReason } from '../ui';
 import { AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
 import { useStillReading } from './stillReading';
@@ -260,7 +260,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   // Counted only once the buttons have their size, on a view that already fits above them.
   const atEnd = size.page === page && size.foot > 0 && size.view > 0 && size.content > 0 && size.view <= room + 1 && size.at + size.view >= size.content - END_SLACK;
   useEffect(() => { if (atEnd && text && at.whole !== text) set({ whole: text }); }, [atEnd, text, at.whole, set]);
-  useEffect(() => { if (kb > 0) scroller.current?.scrollToEnd({ animated: true }); }, [kb]);
+  useEffect(() => { if (kb > 0) scroller.current?.scrollToEnd({ animated: !reduceMotionNow() }); }, [kb]);
   const unread = plain && tier === 'high' && at.whole !== text;
 
   // ---- What it says --------------------------------------------------------------------------------------------------------------------

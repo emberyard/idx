@@ -9,7 +9,7 @@ import type { ChatLoad } from '../chatLoad';
 import { addToDraft } from '../drafts';
 import { sendMessage, useOutgoing } from '../sender';
 import { useApp } from '../store';
-import { HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
+import { HIT, MAX_SCALE, reduceMotionNow, SPACE, TYPE, useTheme } from '../theme';
 import { reportMeasure } from '../truncation';
 import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
 import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
@@ -184,8 +184,9 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   // scrolls to its real end.
   const toEnd = useCallback((animated: boolean) => {
     const native = list.current?.getNativeScrollRef() as { scrollToEnd?: (o: { animated: boolean }) => void } | null | undefined;
-    if (native?.scrollToEnd) native.scrollToEnd({ animated });
-    else list.current?.scrollToEnd({ animated });
+    const glide = animated && !reduceMotionNow();
+    if (native?.scrollToEnd) native.scrollToEnd({ animated: glide });
+    else list.current?.scrollToEnd({ animated: glide });
   }, []);
   /** With the keyboard up the thread is short: that is no reason to leave its end. */
   const keyboardNow = useRef(keyboardUp);

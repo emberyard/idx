@@ -106,7 +106,7 @@ export const DANGER_RULES = {
  * leads with Deny and says Review; Review opens a hold-to-allow. Same words and 1.2 s hold as the iPhone app (`PHONE_NATIVE`).
  */
 export const SERIOUS_APPROVAL = {
-  /** How long the pointer must stay down on "Hold to allow" (the iPhone's `ios.motion.hold`). */
+  /** How long the pointer must stay down on "Hold to allow" (the same 1200 ms as the Mac tokens attention time). */
   holdMs: 1200,
   copy: {
     review: PHONE_NATIVE.needs.review,
