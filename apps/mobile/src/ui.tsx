@@ -54,10 +54,12 @@ export function useKeyboardRef(): { readonly current: boolean } {
  * system's own duration and its curve. The system avoider's layout animation does not run on this renderer: the message box jumped ahead.
  */
 export function KeyboardRoom({ rest, children }: { rest: number; children: ReactNode }) {
-  const room = useRef(new Animated.Value(rest)).current;
+  // A page opened while the keyboard is already up gets no event: it starts above it.
+  const [first] = useState(() => (Platform.OS === 'ios' ? Keyboard.metrics()?.height ?? 0 : 0));
+  const room = useRef(new Animated.Value(first || rest)).current;
   const still = useRef(rest);
   still.current = rest;
-  const up = useRef(false);
+  const up = useRef(first > 0);
   useEffect(() => { if (!up.current) room.setValue(rest); }, [room, rest]);
   useEffect(() => {
     const move = (to: number, duration: number | undefined) => {
