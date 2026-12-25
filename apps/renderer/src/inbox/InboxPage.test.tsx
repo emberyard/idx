@@ -402,7 +402,7 @@ describe('the Inbox page (IDX-1163)', () => {
     key('1');
     // Low risk: key 1 starts the undo window; nothing is sent yet. Send now sends.
     expect(answered).not.toHaveBeenCalled();
-    act(() => { within(screen.getAllByTestId('inbox-row')[1]!).getByTestId('approval-send-now').click(); });
+    fireEvent.click(within(screen.getAllByTestId('inbox-row')[1]!).getByTestId('approval-send-now'), { detail: 1 });
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'allow' })));
     key('k');
     key('3');

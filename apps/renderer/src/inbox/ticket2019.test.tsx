@@ -1,8 +1,8 @@
-import { RENDERER } from '#config';
+import { APPROVALS, RENDERER } from '#config';
 import { act, fireEvent, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RpcErrorCode } from '@idx/protocol/rpc';
-import { useEngine, useEngineWatch } from '../app/engine';
+import { lineSaidSince, useEngine, useEngineWatch } from '../app/engine';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -42,6 +42,30 @@ describe('ticket 2019: answering on an Inbox line', () => {
       document.body.innerHTML = '';
     }
   });
+  it('a second "a" during the Undo window sends this one, and only after the arming time', async () => {
+    vi.useFakeTimers();
+    const { row, answer } = inbox('pnpm test', 'safe');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    const key = (): void => { act(() => { fireEvent.keyDown(row, { key: 'a' }); }); };
+    act(() => { fireEvent.keyDown(row, { key: 'j' }); });
+    key();
+    expect(within(row).getByTestId('approval-send-now')).toBeInTheDocument();
+    key();
+    expect(answer).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(APPROVALS.armMs); });
+    key();
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('allow-all-confirm')).toBeNull();
+    vi.useRealTimers();
+  });
+  it('the line says there are more lines, and shows the reason before a second Allow', () => {
+    const two = inbox('git status\nrm -rf old', 'caution');
+    expect(within(two.row).getByTestId('row-more-lines')).toHaveTextContent('+1 line');
+    document.body.innerHTML = '';
+    const { row } = inbox('pnpm test', 'caution');
+    fireEvent.click(within(row).getByTestId('approval-allow'), { detail: 1 });
+    expect(within(row).getByTestId('row-answer-reason').textContent).not.toBe('');
+  });
   it('a finished line starts after a bare "Done." and says nothing when that was all', () => {
     expect(finishedLine({ outcome: 'done', spokenSummary: 'Done. The limiter is in.' } as never)).toBe('The limiter is in.');
     expect(finishedLine({ outcome: 'done', spokenSummary: 'Done.' } as never)).toBe('');
@@ -66,5 +90,14 @@ describe('ticket 2019: a silent background service', () => {
     ping.mockImplementation(() => Promise.reject(Object.assign(new Error('no such method'), { code: RpcErrorCode.MethodNotFound })));
     await act(async () => { await vi.advanceTimersByTimeAsync(RENDERER.engine.silentMs * 2); });
     expect(useEngine.getState().down).toBeNull();
+  });
+  it('a failure notice is held back only when the line was on screen', () => {
+    vi.useFakeTimers({ now: Date.now() + RENDERER.engine.saidWithinMs * 10 });
+    const at = Date.now();
+    expect(lineSaidSince(at)).toBe(false);
+    useEngine.setState({ down: 'closed' });
+    useEngine.setState({ down: null });
+    expect(lineSaidSince(at)).toBe(true);
+    expect(lineSaidSince(at + RENDERER.engine.saidWithinMs + 1)).toBe(false);
   });
 });

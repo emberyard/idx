@@ -77,6 +77,8 @@ export const HOME_PAGE = {
       /** ticket 2019: the line's way to the whole request (Always allow, a note to the agent). */
       wholeRequest: 'Show the whole request',
       hideAnswer: 'Hide',
+      /** ticket 2019: said after the first line of a command that has more, so the line never reads as the whole of it. */
+      moreLines: (n: number) => (n === 1 ? '+1 line' : `+${n} lines`),
       /** A work item whose owner chat finished its turn with nothing pending (it does not close the item). */
       ready: 'To review',
       working: 'Working now',

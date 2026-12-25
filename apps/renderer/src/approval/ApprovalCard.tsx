@@ -166,7 +166,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
           <Button size="md" variant="secondary" data-testid="approval-deny" className={slot} onClick={click('deny')}>{denyLabel}</Button>
           <Button size="md" variant="secondary" data-testid="approval-undo" className={slot} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
-          <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={KEYS.allow}><Button size="md" variant="primary" data-testid="approval-send-now" className={slot} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow}</Button></Tooltip>
+          <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={KEYS.allow}><Button size="md" variant="primary" data-testid="approval-send-now" className={slot} onClick={(e) => guardKeyboard(armed, () => flow.sendNow(e.detail === 0 ? 'key' : 'pointer'))(e)}>{APPROVAL_FLOW.copy.sendNow}</Button></Tooltip>
         </div>
       ) : state === 'sent' ? (
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>

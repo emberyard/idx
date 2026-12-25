@@ -106,8 +106,9 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
   // ticket 2019: a Low or Medium command is answered on its row only when ALL of it is on the row: one request, one line, nothing cut.
   const command = request?.tool === 'Bash' ? str(request.input, 'command')?.trim() ?? null : null;
   const commandRef = useRef<HTMLElement>(null);
+  const commandLines = command?.split(/\r\n|[\r\n\u2028\u2029]/) ?? [];
   const cut = useOverflowing([commandRef], [command, request?.id]);
-  const onRow = request !== undefined && kind === 'tool' && tier !== 'high' && entry.waiting.requests.length === 1 && !stopped && !!command && !/[\r\n\u2028\u2029]/.test(command) && !cut;
+  const onRow = request !== undefined && kind === 'tool' && tier !== 'high' && entry.waiting.requests.length === 1 && !stopped && !!command && commandLines.length === 1 && !cut;
   // ticket 1880: a newer request can take this line just before a click lands.
   const swap = useSwapGuard(request?.id);
   const openChat = (): void => void actions.openChat(entry.projectId, entry.sessionId);
@@ -118,8 +119,9 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
       <What>
         {tier ? <span className="shrink-0"><RiskLabel tier={tier} hint={request ? riskHint(request) : undefined} /></span> : null}
         {command !== null
-          ? <code ref={commandRef} data-testid="home-ask" className="min-w-0 overflow-hidden text-ellipsis whitespace-pre type-code text-foreground">{command.split('\n')[0]}</code>
+          ? <code ref={commandRef} data-testid="home-ask" className="min-w-0 overflow-hidden text-ellipsis whitespace-pre type-code text-foreground">{commandLines[0]}</code>
           : <Truncate text={ask} className="min-w-0 text-sm text-foreground" data-testid="home-ask" />}
+        {commandLines.length > 1 ? <span data-testid="row-more-lines" className="shrink-0 type-meta text-muted-foreground">{L.moreLines(commandLines.length - 1)}</span> : null}
       </What>
       <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
       <Cell col="time">
@@ -150,7 +152,7 @@ export function ExtraLine({ kind, sessionId, projectId, title, body, at, now }: 
       <Line testId="home-extra-line" session={sessionId} onOpen={go}>
         <StatusGlyph kind={kind === 'limit' ? 'limit' : 'approval'} label={title} mark="dot" />
         <ChatName name={chat ? sessionLabel(chat) : title} onOpen={go} />
-        <What><Truncate text={chat && body ? `${title} · ${body}` : body} className="min-w-0 text-sm text-foreground" /></What>
+        <What><Truncate text={chat ? [title, body].filter(Boolean).join(' · ') : body} className="min-w-0 text-sm text-foreground" /></What>
         <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
         <Cell col="time"><time dateTime={new Date(at).toISOString()}>{formatAge(Math.max(0, now - at))}</time></Cell>
         <Actions />

@@ -1,6 +1,6 @@
 import { RENDERER } from '#config';
 import { useEffect } from 'react';
-import { droppedSince } from '../app/engine';
+import { lineSaidSince } from '../app/engine';
 import { preload } from '../host/preload';
 import { productName } from '../lib/productName';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -21,7 +21,7 @@ export function useObservability(): void {
     const off = preload().obs.onNotice((n) => {
       if (n.component.split('.')[0] !== 'host') { showFailureNotice(n.where, n.message); return; }
       const at = Date.now();
-      const timer = setTimeout(() => { waiting.delete(timer); if (!droppedSince(at)) showFailureNotice(n.where, n.message); }, RENDERER.engine.noticeWaitMs);
+      const timer = setTimeout(() => { waiting.delete(timer); if (!lineSaidSince(at)) showFailureNotice(n.where, n.message); }, RENDERER.engine.noticeWaitMs);
       waiting.add(timer);
     });
     return () => { off(); for (const t of waiting) clearTimeout(t); };

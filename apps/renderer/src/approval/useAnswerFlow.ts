@@ -28,7 +28,8 @@ export interface AnswerFlow {
   /** The Hold button finished its hold (High risk). Ignored unless Review is open. */
   holdDone(): void;
   undo(): void;
-  sendNow(): void;
+  /** A key sends only `armMs` after the press it follows, so a double tap does not skip the Undo window. */
+  sendNow(how?: PressHow): void;
   /** Close an open confirm or review (Not now, Esc). Never answers. */
   cancel(): void;
   error: string | null;
@@ -136,7 +137,7 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
     press,
     holdDone,
     undo,
-    sendNow: () => sendPendingNow(id),
+    sendNow: (how = 'pointer') => { if (how === 'pointer' || Date.now() - stage.current >= APPROVALS.armMs) sendPendingNow(id); },
     cancel: () => { if (localRef.current !== 'idle') go('idle'); },
     error: entry?.error ?? null,
     note: lateNote ?? pressedNote,

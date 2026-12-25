@@ -418,9 +418,13 @@ function Body() {
         if (e.repeat || (!inside && !focusIsIdle())) return; // ticket 2019: a held key never walks on to a second press
         e.preventDefault();
         const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-allow', keys)) : null;
+        // During the Undo window the next press is Send now, as on the card.
+        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-allow', keys)) ?? document.querySelector<HTMLElement>(rowButton(sid, 'approval-send-now', keys)) : null;
         if (allow) allow.click();
         else if (sid && !e.shiftKey && e.key === 'a') {
+          // A row already answered takes no more: the key must not reach past it to Allow all safe.
+          const row = `[data-session="${CSS.escape(sid)}"]`;
+          if (document.querySelector(`[data-testid="inbox-row-answered"]${row}, ${row} [data-testid="approval-send-now"], ${row} [data-testid="approval-sent"]`)) return;
           // The card is closed: the first press opens it (Answer); the next press allows.
           const answer = document.querySelector<HTMLElement>(`[data-testid="home-needs-row"][data-session="${CSS.escape(sid)}"] [data-testid="home-answer"]`);
           if (answer) answer.click(); else allowAll.open();

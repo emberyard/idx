@@ -4840,10 +4840,10 @@ export const RENDERER = {
   /**
    * ticket 2019: the window's own look at the background service: a ping every `pingMs`; nothing answered for `silentMs` = one line above the
    * message box and sending waits. It goes by itself on the next answer (or the reconnect). A notice that the service failed waits
-   * `noticeWaitMs` and is not shown when that line said it already (a drop within `saidWithinMs`).
+   * `noticeWaitMs` (longer than `reconnect.quietMs`, so a line that is coming is there) and is not shown when that line was on screen (within `saidWithinMs`).
    */
   engine: {
-    pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 2000, saidWithinMs: 10_000,
+    pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 5000, saidWithinMs: 10_000,
     silent: 'The background service is not answering. You can read and type. Sending waits.',
     closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
   },

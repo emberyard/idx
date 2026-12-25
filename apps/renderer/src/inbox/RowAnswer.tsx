@@ -2,6 +2,7 @@ import { APPROVALS } from '#config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { setCardUndoVisible } from '../approval/PendingAllowWatch';
+import { riskReason } from '../approval/riskWord';
 import { useAnswerFlow } from '../approval/useAnswerFlow';
 import { guardKeyboard, useArmed, type useSwapGuard } from '../chat/cardFocus';
 import type { Permission } from '../host/rpc';
@@ -38,7 +39,7 @@ export function RowAnswer({ permission, on, primary, disarmed, swap, more, other
     <>
       {deny}
       <Button size="sm" variant="secondary" data-testid="approval-undo" onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
-      <Button size="sm" variant="primary" data-testid="approval-send-now" onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow}</Button>
+      <Button size="sm" variant="primary" data-testid="approval-send-now" onClick={(e) => guardKeyboard(armed, () => flow.sendNow(e.detail === 0 ? 'key' : 'pointer'))(e)}>{APPROVAL_FLOW.copy.sendNow}</Button>
     </>
   ) : state === 'sent' ? (
     <span data-testid="approval-sent" role="status" className="type-meta text-muted-foreground">{flow.decision === 'deny' ? APPROVAL_FLOW.copy.denied : APPROVAL_FLOW.copy.allowed}</span>
@@ -51,6 +52,8 @@ export function RowAnswer({ permission, on, primary, disarmed, swap, more, other
   const said = !on ? null : state === 'undo' ? APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))
     : state === 'confirm' ? APPROVAL_FLOW.copy.confirmTitle
     : state === 'failed' ? flow.error : flow.note;
+  // The judge's reason is read before the second Allow, as on the card.
+  const why = on && state === 'confirm' ? riskReason(permission) : null;
   return (
     <div ref={root}
       onClickCapture={(e) => {
@@ -64,7 +67,7 @@ export function RowAnswer({ permission, on, primary, disarmed, swap, more, other
       }}
       onPointerDownCapture={swap.block}>
       {/* The words stand with the buttons, never beside the command: they must not squeeze it off the line. */}
-      {render(on ? <>{said ? <span data-testid="row-answer-note" role="status" className="w-full text-right type-meta text-muted-foreground">{said}</span> : null}{answers}</> : otherwise)}
+      {render(on ? <>{why ? <span data-testid="row-answer-reason" className="w-full text-right type-meta text-muted-foreground">{why}</span> : null}{said ? <span data-testid="row-answer-note" role="status" className="w-full text-right type-meta text-muted-foreground">{said}</span> : null}{answers}</> : otherwise)}
     </div>
   );
 }

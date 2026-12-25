@@ -13,15 +13,15 @@ import { useReconnectNotice } from './useReconnectNotice';
 export type EngineDown = 'silent' | 'closed' | null;
 export const useEngine = create<{ down: EngineDown; /** The message boxes on screen, oldest first: the first one says the line. */ boxes: readonly string[] }>(() => ({ down: null, boxes: [] }));
 
-let droppedAt = 0;
-/** Did this window see the service drop just before `at`? Then its line has said what a failure notice would. */
-export const droppedSince = (at: number): boolean => useEngine.getState().down !== null || droppedAt >= at - RENDERER.engine.saidWithinMs;
+let saidAt = 0;
+useEngine.subscribe((s, p) => { if (p.down !== null && s.down !== p.down) saidAt = Date.now(); });
+/** Was the line on screen at `at` or just before? Then it has said what a failure notice would. A drop too short for a line has not. */
+export const lineSaidSince = (at: number): boolean => useEngine.getState().down !== null || saidAt >= at - RENDERER.engine.saidWithinMs;
 
 /** One per window: pings while connected and keeps `useEngine` true to it. */
 export function useEngineWatch(connection: ConnectionStatus, ping: () => Promise<unknown>): void {
   const closed = useReconnectNotice(connection);
   useEffect(() => {
-    if (connection === 'closed') droppedAt = Date.now();
     if (connection !== 'open') return;
     let alive = true;
     let asking = false;
@@ -43,11 +43,11 @@ export function useEngineWatch(connection: ConnectionStatus, ping: () => Promise
         missingSince ??= now;
         void ping().then(answered, (e: unknown) => { if (!isConnectionClosed(e) && !isTimedOut(e)) answered(); }).finally(() => { asking = false; });
       }
-      if (missingSince !== null && now - missingSince >= RENDERER.engine.silentMs && useEngine.getState().down !== 'silent') { droppedAt = now; useEngine.setState({ down: 'silent' }); }
+      if (missingSince !== null && now - missingSince >= RENDERER.engine.silentMs && useEngine.getState().down !== 'silent') useEngine.setState({ down: 'silent' });
     };
     tick();
     const timer = setInterval(tick, RENDERER.engine.tickMs);
-    return () => { alive = false; clearInterval(timer); if (useEngine.getState().down === 'silent') { droppedAt = Date.now(); useEngine.setState({ down: null }); } };
+    return () => { alive = false; clearInterval(timer); if (useEngine.getState().down === 'silent') useEngine.setState({ down: null }); };
   }, [connection, ping]);
   useEffect(() => {
     if (closed) useEngine.setState({ down: 'closed' });
