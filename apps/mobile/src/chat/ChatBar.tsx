@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { Chevron, GlassButton, Press, T } from '../kit';
@@ -15,13 +16,15 @@ export interface MacState { words: string; online: boolean }
  */
 export function ChatBar({ title, project, mac, onBack, onTitle, limit, more }: { title: string; project: string | undefined; mac: MacState | undefined; onBack: () => void; onTitle: () => void; /** This chat's plan limit. Draws nothing when none is reported. */ limit?: ReactNode; /** The "..." button and its menu. */ more: ReactNode }) {
   const { c } = useTheme();
+  // Large text: the title takes a second line beside the limit, and the Mac goes under the project instead of pushing it out.
+  const lines = useWindowDimensions().fontScale > PHONE_CHAT.wrapFromScale ? 2 : 1;
   const probe = useProbe('chrome', 'nav-bar', title, { strict: true });
   const layer = useOwnLayer('nav-bar');
   return (
     <View ref={probe} style={st.bar} testID="nav-bar"><ProbeLayer.Provider value={layer}>
       <GlassButton label={PHONE_REMOTE.app.back} onPress={onBack} testID="bar-back"><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs + SPACE.xs / 2} /></GlassButton>
       <Press label={[title, project, mac?.words].filter(Boolean).join(', ')} hint={PHONE_WORK.copy.chat} onPress={onTitle} disabled={title === ''} testID="chat-title" hitSlop={0} style={st.title}>
-        <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-title-text">{title}</T>
+        <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={lines} cutOk maxFontSizeMultiplier={CHROME_SCALE} testID="chat-title-text">{title}</T>
         {project || mac ? (
           <View style={st.under} testID="chat-under">
             {project ? <T style={[TYPE.meta, st.project, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{mac ? `${project} \u00b7` : project}</T> : null}
@@ -39,9 +42,8 @@ export function ChatBar({ title, project, mac, onBack, onTitle, limit, more }: {
 const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT + SPACE.md, paddingHorizontal: SPACE.lg },
   title: { flex: 1, minWidth: 0, minHeight: HIT, justifyContent: 'center' },
-  under: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
-  /** The project gives way first: the Mac's state stays whole. */
-  project: { flexShrink: 4, minWidth: 0 },
+  under: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xs },
+  project: { flexShrink: 1 },
   mac: { flexShrink: 1 },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
 });

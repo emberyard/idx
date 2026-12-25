@@ -215,7 +215,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   };
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
   const card = result ? phoneCard(result) : null;
-  const changesLine = summaryId && card ? { text: `${card.head} \u00b7 +${card.add} \u2212${card.del}`, onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
+  const changesLine = summaryId && card ? { text: W.changesValue(result!.files.count, card.add, card.del), onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
 
   // ---- Reading ----------------------------------------------------------------------------------------------------------------------
   const pictureCtx = useMemo(() => ({ sessionId: id, call: (p: SessionImageParams) => conn.call('session.image', p) }), [conn, id]);

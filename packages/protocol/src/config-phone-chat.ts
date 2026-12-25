@@ -71,6 +71,8 @@ export const PHONE_CHAT = {
       offline: (name: string): string => `${name} not reachable`,
       unpaired: (name: string): string => `${name} removed this phone`,
     },
+    /** Ticket 2000: the value of the "Changes" row in This chat. */
+    changesValue: (files: number, add: number, del: number): string => `${plural(files, 'file')} · +${add} \u2212${del}`,
     /** Ticket 2000: the value of the "Checks that ran" row when there are several. */
     checkCount: (n: number): string => plural(n, 'check'),
     /** Ticket 2000: what a screen reader says after the limit figure at the top of a chat. */
