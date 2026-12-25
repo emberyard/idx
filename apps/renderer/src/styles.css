@@ -954,7 +954,9 @@ button[data-picker] .lucide-chevron-down {
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* ticket 2016: a sliding column never adds a sideways scrollbar; at rest the thread scrolls as it always did. */
-[data-transcript-scroller]:has([data-sliding]) { overflow-x: hidden; }
+[data-transcript-scroller]:has([data-sliding]), [data-settings-scroller]:has([data-sliding]) { overflow-x: hidden; }
+/* Settings' section list arrives from behind the sidebar's edge, never over it. */
+[data-settings-page]:has([data-sliding]) { overflow: clip; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
    override this block used to hold (the bubble forced to 16) is gone: the user bubble and the answer are both `read` (text-read, prose-idx). */
@@ -1052,7 +1054,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
   margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);
   background: var(--idx-background); box-shadow: none; overflow: hidden;
 }
-[data-desk] > [data-sheet]:first-child { margin-left: var(--sheet-gap); }
+/* ticket 2016: a sidebar that is leaving is already out of the flow, so the sheet takes its gap at once: one step, not a late 8 px nudge. */
+[data-desk] > [data-sheet]:first-child, [data-desk] > [data-testid="sidebar-column"][data-closing] + [data-sheet] { margin-left: var(--sheet-gap); }
 [data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }
 /*
  * v5: ONE work area. The chat, Details and the panes are a single sheet: the radius sits on its four OUTER corners, one rim, and between the regions

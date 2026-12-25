@@ -4,17 +4,26 @@ import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { createPinWriter } from './pinWriter';
-import { slide, slideOffset } from '../lib/flip';
+import { slide, slideOffset, slideY } from '../lib/flip';
 
 /** ticket 1975: the thread shows an old part of a long chat (it says so on its scroller): its end is not the chat's end. */
 const moreBelow = (el: HTMLElement) => el.dataset.moreBelow === '1';
 const nearBottom = (el: HTMLElement) => !moreBelow(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
 const logs = (el: HTMLElement) => el.querySelectorAll<HTMLElement>('[role=log]');
-const wordsHeight = (el: HTMLElement) => Array.from(logs(el), (log) => log.offsetHeight).reduce((a, b) => a + b, 0);
-/** The words start `by` px from where they now sit (plus whatever a running glide still has to go) and travel there. */
+/** ticket 2016: where the last few rows sit on screen (layout only, a running slide taken off), newest first. */
+type Mark = readonly { row: Element; top: number }[];
+const layoutTop = (row: Element) => row.getBoundingClientRect().top - slideY(row.closest('[role=log]'));
+const markRows = (el: HTMLElement): Mark => Array.from(logs(el)[0]?.children ?? []).slice(-6).reverse()
+  .filter((row) => row.getBoundingClientRect().height > 0).map((row) => ({ row, top: layoutTop(row) }));
+/** How far up the words really went since the mark: the newest row that is still there says so (rows may have left with the same change). */
+const movedSince = (mark: Mark): number => {
+  const kept = mark.find((m) => m.row.isConnected && m.row.getBoundingClientRect().height > 0);
+  return kept ? kept.top - layoutTop(kept.row) : 0;
+};
+/** The words start `by` px from where they now sit (plus whatever a running glide still has to go) and travel there; a short way takes less time. */
 const glide = (el: HTMLElement, by: number) => {
-  if (document.documentElement.dataset.resizing) return;
-  for (const log of logs(el)) slide(log, { y: by + slideOffset(log) }, { ms: 'base', curve: 'drawer' });
+  if (document.documentElement.dataset.resizing || Math.abs(by) < 2) return;
+  for (const log of logs(el)) slide(log, { y: by + slideY(log) }, { ms: Math.abs(by) < RENDERER.threadGlideShortPx ? 'fast' : 'base', curve: 'drawer' });
 };
 
 /**
@@ -60,6 +69,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const pinning = useRef(false);
   const writer = useRef<ReturnType<typeof createPinWriter> | null>(null);
   const writerEl = useRef<HTMLElement | null>(null);
+  /** ticket 2016: the rows as last seen, so a glide starts where the words were. Null when that is no longer known. */
+  const mark = useRef<Mark | null>(null);
   /** ticket 2016: a card arrived while the pin was waiting for the reader: the words glide when it is written, not before. */
   const glideOnWrite = useRef(false);
   const pinWriter = useCallback((el: HTMLElement) => {
@@ -128,6 +139,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     if (!el) return;
     const onScroll = () => {
       if (pinning.current) return;
+      // The reader's own scroll moved the rows (a box change still waiting for its glide keeps the old mark).
+      if (Math.abs(el.scrollTop - lastTop.current) > 1 && el.clientHeight === room) mark.current = markRows(el);
       const top = el.scrollTop;
       const height = el.scrollHeight;
       const scrolledUp = top < lastTop.current - 1;
@@ -200,26 +213,26 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     late?.observe(probe);
     if (following.current && workingRef.current) armProbe();
     let width = el.clientWidth;
-    let height = el.clientHeight;
-    let words = wordsHeight(el);
+    let room = el.clientHeight;
+    mark.current = null;
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-      if (document.visibilityState === 'hidden') return;
-      // ticket 2016: a card or bar arrived under the thread (or left): the words glide to their new place instead of jumping.
-      const shift = height - el.clientHeight;
-      height = el.clientHeight;
-      // Words that arrived in the same step (a send shrinks the box and adds the message) just appear: gliding then would bounce.
-      const now = wordsHeight(el);
-      const grew = Math.abs(now - words);
-      words = now;
+      if (document.visibilityState === 'hidden') { mark.current = null; return; }
+      // ticket 2016: a card, a bar or the message box changed the thread's room: the words glide from where they were to where they are.
+      const shift = room - el.clientHeight;
+      room = el.clientHeight;
       if (following.current) {
-        const moved = height > 0 && Math.abs(shift) >= RENDERER.threadGlideMinPx && grew <= Math.abs(shift) / 2 && el.scrollHeight - height > Math.abs(shift);
+        const before = mark.current;
         pin(el);
-        if (moved) {
+        if (before && room > 0 && Math.abs(shift) >= RENDERER.threadGlideMinPx) {
           // Already at the end: the words are in their new place, so glide now. Otherwise the pin is waiting and glides when it writes.
-          if (el.scrollHeight - Math.max(0, ...Array.from(logs(el), slideOffset)) - el.clientHeight - el.scrollTop <= 1) glide(el, shift);
-          else glideOnWrite.current = true;
+          if (el.scrollHeight - Math.max(0, ...Array.from(logs(el), slideOffset)) - el.clientHeight - el.scrollTop <= 1) {
+            // Only the way the room went, and about as far: words that mostly arrived (a send, a long reply) just appear.
+            const by = movedSince(before);
+            if (by * shift > 0 && Math.abs(by) <= 2 * Math.abs(shift)) glide(el, by);
+          } else glideOnWrite.current = true;
         }
+        mark.current = markRows(el);
         return;
       }
       glideOnWrite.current = false;
@@ -290,6 +303,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     if (!el) return;
     // ticket 1975: the newest rows first; the thread ends at the bottom itself once they are in.
     if (moreBelow(el)) el.dispatchEvent(new CustomEvent(RENDERER.showLatestEvent));
+    mark.current = null;
     pinNow(el);
     following.current = true;
     setAtBottom(true);

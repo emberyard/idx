@@ -26,7 +26,7 @@ export interface FlipOptions {
 
 export interface FlipNode { el: HTMLElement; parent: HTMLElement | null; x: number }
 export const FLIP_MIN_PX = 2;
-const DEPTH = 8;
+const DEPTH = 12;
 const CAP = RENDERER.flipMaxElements;
 const running = new WeakMap<HTMLElement, Animation>();
 
@@ -35,21 +35,27 @@ const LEAF = '[role="log"], [role="tree"], [role="grid"], pre, table, textarea, 
 
 /**
  * What a page really shows (the transcript, the message box, a page's column). It sits deeper than the walk reaches, and a centred column's words
- * move with its middle, not its left edge. A full-width page that reads from the left marks itself `data-flip-deep="left"` (ticket 2016).
+ * move with its middle, not its left edge. A full-width thing that reads from the left marks itself `data-flip-deep="left"`; a full-width page
+ * with things at both edges marks itself `data-flip-deep="parts"` (a `data-page-column` is one already), so each part moves by its own way
+ * and what is held to the right edge holds still (ticket 2016).
  */
 export const FLIP_DEEP = '[role="log"], [data-flip-deep], [data-page-column]';
-const spot = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return el.matches(FLIP_DEEP) && el.dataset.flipDeep !== 'left' ? r.x + r.width / 2 : r.x; };
+/** A page's column is measured by its parts too: its side gutters grow with the room, so its middle is a few px off where its words go. */
+const parts = (el: HTMLElement): boolean => el.dataset.flipDeep === 'parts' || el.dataset.pageColumn !== undefined;
+const spot = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return el.matches(FLIP_DEEP) && el.dataset.flipDeep !== 'left' && !parts(el) ? r.x + r.width / 2 : r.x; };
 
 /** The outermost of them under `root`: a column inside a column moves with it, never twice. */
 export const flipDeepRoots = (root: HTMLElement | null | undefined): HTMLElement[] =>
   [...(root?.querySelectorAll<HTMLElement>(FLIP_DEEP) ?? [])].filter((el) => !el.parentElement?.closest(FLIP_DEEP));
 
-/** How far down an element still is from its place while it slides. A scroll box counts that as content, so the bottom pin takes it off. */
-export function slideOffset(el: Element | null): number {
+/** How far an element still is from its place while it slides up or down (positive = below it). */
+export function slideY(el: Element | null): number {
   if (!(el instanceof HTMLElement) || !running.has(el)) return 0;
   const t = getComputedStyle(el).transform;
-  return t && t !== 'none' && typeof DOMMatrixReadOnly !== 'undefined' ? Math.max(0, new DOMMatrixReadOnly(t).m42) : 0;
+  return t && t !== 'none' && typeof DOMMatrixReadOnly !== 'undefined' ? new DOMMatrixReadOnly(t).m42 : 0;
 }
+/** The part of it below its place: a scroll box counts that as content, so the bottom pin takes it off. */
+export const slideOffset = (el: Element | null): number => Math.max(0, slideY(el));
 
 /** A scroll the app starts itself: it glides, or jumps straight there with Reduce Motion (the CSS override does not reach a scroll asked for in code). */
 export const scrollGlide = (): ScrollBehavior => (prefersReducedMotion() ? 'auto' : 'smooth');
@@ -61,7 +67,7 @@ export function snapshot(roots: readonly (HTMLElement | null | undefined)[]): Fl
   const walk = (el: HTMLElement, parent: HTMLElement | null, depth: number): void => {
     if (out.length >= CAP) return;
     out.push({ el, parent, x: spot(el) });
-    if (depth >= DEPTH || el.matches(LEAF) || el.matches(FLIP_DEEP)) return;
+    if (depth >= DEPTH || el.matches(LEAF) || (el.matches(FLIP_DEEP) && !parts(el))) return;
     for (const c of Array.from(el.children)) if (c instanceof HTMLElement && !c.hasAttribute('data-flip-skip')) walk(c, el, depth + 1);
   };
   for (const r of roots) if (r) walk(r, null, 0);

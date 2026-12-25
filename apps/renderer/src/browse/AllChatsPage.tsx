@@ -343,7 +343,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const indexNote = useIndexNote(query.trim().length >= SEARCH.minQueryChars, query);
   const filterWord = C.filters[filter];
   return (
-    <section ref={pageEl} aria-label={C.title} data-all-chats-page data-flip-deep="left" data-testid="all-chats-page" data-wide={wide || undefined}
+    <section ref={pageEl} aria-label={C.title} data-all-chats-page data-flip-deep="parts" data-testid="all-chats-page" data-wide={wide || undefined}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}
       className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-8 pb-5">
       <PageHeader testId="all-chats-header" title={C.title} description={<span data-testid="all-chats-summary">{C.scopeLine(scope, total - counts.archived)}{counts.archived > 0 ? ` \u00b7 ${C.archivedScope(counts.archived)}` : ''}</span>}

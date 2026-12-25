@@ -117,7 +117,8 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
         out();
         return;
       }
-      Animated.spring(drag, { toValue: 0, useNativeDriver: DRIVER, bounciness: 0 }).start();
+      if (reduceMotionNow()) drag.setValue(0);
+      else Animated.spring(drag, { toValue: 0, useNativeDriver: DRIVER, bounciness: 0 }).start();
     },
   })).current;
 

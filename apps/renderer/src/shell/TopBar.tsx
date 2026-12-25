@@ -136,16 +136,16 @@ export function TopBar() {
         <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
           {/* The project is plain tertiary words, a slash and then the chat title: no icon, no box (it still opens the project switcher). */}
           <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
-            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full text-subtle-foreground hover:text-foreground">
+            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full animate-reveal text-subtle-foreground hover:text-foreground">
             <Truncate text={projectLabel(crumb)} />
           </Button>
         </Tooltip>
       ) : null}
       {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows. */}
-      {sidebarHere && !tight && claimed && crumb ? <span aria-hidden className="type-ui shrink-0 text-subtle-foreground">/</span> : null}
+      {sidebarHere && !tight && claimed && crumb ? <span aria-hidden className="type-ui shrink-0 animate-reveal text-subtle-foreground">/</span> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
-      {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
-      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-0 flex-1 items-center overflow-hidden" />
+      {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" data-flip-deep="left" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
+      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" data-flip-deep="left" className="flex min-w-0 flex-1 items-center overflow-hidden" />
       <LockToggle />
       {/* R3-27: search stays on ⌘K and in the page menu. A second icon in the bar pushed the header past 7 items. */}
       {/* Needs you lives on the Inbox button and page only; the Dock badge carries the count. */}
