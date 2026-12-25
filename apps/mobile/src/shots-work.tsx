@@ -82,7 +82,8 @@ const connOf = (data: () => Data): Connection => ({
     if (method === 'session.messages') { const p = data().waiting[params.id ?? '']; return { messages: [], pendingPermissions: p ? [p] : [] }; }
     if (method === 'session.result') {
       const [files, failed] = params.id === 'd1' ? [2, 1] : params.id === 'd2' ? [4, 0] : params.id === 'd6' ? [11, 2] : params.id === 'd5' ? [0, 0] : [3, 0];
-      return { files: { count: files }, detail: { checks: Array.from({ length: failed }, () => ({ ok: false })) } };
+      const said: Record<string, string> = { d1: 'Cropped the hero so faces stay inside the frame on narrow screens.', d2: 'The pricing table now stacks into one column. Totals line up.', d4: 'Added is_sorted and used it in two places.', d5: 'Drafted a short follow-up. It is not sent.', d6: 'Moved the approval rules into one file.' };
+      return { spokenSummary: said[params.id ?? ''] ?? 'Done. See the changes.', files: { count: files }, detail: { checks: Array.from({ length: failed }, () => ({ ok: false })) } };
     }
     if (method === 'orchestration.links') return { rows: ['h1', 'h2', 'h3'].map((id) => ({ sessionId: id, mainId: 'r2' })) };
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
