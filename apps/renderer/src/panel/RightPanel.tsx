@@ -249,7 +249,9 @@ export function PanesFollowChat() {
     if (was !== null && was.startsWith('project:') && key.startsWith('project:')) return;
     const l = usePaneStore.getState().get(key);
     // A layout of an empty Opened view alone is no panes at all: the chat comes back without an empty column.
-    const first = onlyEmptyOpened(l, key) ? undefined : allPanes(l)[0];
+    // ticket 2018: the side asked for last comes back to the front; with one right column only that side is drawn.
+    const last = allPanes(l).find((p) => p === usePaneStore.getState().front[key]);
+    const first = onlyEmptyOpened(l, key) ? undefined : last ?? allPanes(l)[0];
     // ticket 1273: a chat whose panes were put away (⌘J) keeps them away when it comes to the front again.
     if (!first || usePaneStore.getState().hidden[key]) { actions.closePanel(); return; }
     openedByApp(() => actions.openPanel(first));
@@ -265,6 +267,13 @@ export function PanesFollowChat() {
     const l = usePaneStore.getState().get(key);
     if (!hasPane(l, 'info')) usePaneStore.getState().set(key, openPane(l, 'info', ASK_INTO_TABS));
   }, [open, tab, key, groupsOn]);
+  const frontSeen = useRef(key);
+  useEffect(() => {
+    // Not on the switch itself: `tab` is still the other chat's there.
+    const same = frontSeen.current === key;
+    frontSeen.current = key;
+    if (same && open && key) usePaneStore.getState().setFront(key, tab);
+  }, [key, open, tab]);
   // ticket 1273: the chat in front opening or putting away its panes is remembered per chat (a switch of chat is not that).
   const seen = useRef({ key, open });
   useEffect(() => {

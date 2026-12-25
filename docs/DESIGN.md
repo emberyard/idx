@@ -65,7 +65,7 @@ No facts card, changed-files chip, Go ahead / Not now, "another chat in this fol
 
 **New chat:** heading, box, place line. No Recent list, ticket row or dimmed controls; typed-match suggestions stay. The place list has every known project (open, then recent), Add folder, No project; changing the place keeps words and picks. One model list (grouped by agent and account, effort at the foot). Terminal start: the same calm row. A used-up account shows in the slot before send.
 
-**Right.** Closed until the person opens it. Under 1800 px it is one column: Details and the other panels take turns, the hidden one stays open and returns when there is room. Four panels: **Details** (Overview, Helpers, Context, Usage, Tools), **Files** (files, changes, reports, items opened from the chat), **Browser**, **Terminal**. An agent using the browser never opens it; its step has "Open browser".
+**Right.** Closed until the person opens it. Under 1800 px it is one column: Details and the other panels take turns, the hidden one stays open and returns when there is room. Each chat keeps the side asked for last. Four panels: **Details** (Overview, Helpers, Context, Usage, Tools), **Files** (files, changes, reports, items opened from the chat), **Browser**, **Terminal**. An agent using the browser never opens it; its step has "Open browser".
 
 **Pages** (one header, one width, one search field)
 

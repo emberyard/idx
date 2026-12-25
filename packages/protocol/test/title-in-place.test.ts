@@ -16,6 +16,15 @@ describe('ticket 2018: a request title says what runs and where', () => {
       expect(title(c), c).not.toMatch(/harbor-api/);
     expect(title('npm test', null)).toBe('Run tests');
   });
+  it('adds no place to a title it does not know to stay in the folder', () => {
+    for (const c of [
+      'psql postgres://prod-db/x -c "drop table u"', 'redis-cli -h prod flushall', 'mysql -h prod -e "select 1"', 'supabase db reset --linked',
+      'gh pr merge 5 -R other/repo', 'crontab -r', 'defaults write -g KeyRepeat 1', 'launchctl unload x', 'brew install jq',
+      'git config --global user.name x', 'git push origin main', 'npm test && redis-cli -h prod flushall', 'cat list.txt | xargs rm',
+    ])
+      expect(title(c), c).not.toMatch(/harbor-api/);
+    for (const c of ['pnpm test', 'rm -rf dist', 'git status', 'npm test | tail -5']) expect(title(c), c).toMatch(/ in harbor-api/);
+  });
   it('drops a judge sentence that only repeats the command', () => {
     expect(requestReason({ tool: 'Bash', input: { command: 'npm run lint' }, risk: { level: 'safe', reason: 'npm run' } })).toBeNull();
     expect(requestReason({ tool: 'Bash', input: { command: 'rm -rf dist' }, risk: { level: 'caution', reason: 'Deletes files' } })).not.toBeNull();

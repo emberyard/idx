@@ -3083,6 +3083,8 @@ export const PANES = {
   filesViewKey: 'idx.filesView.v1',
   /** The sizes the person dragged, per chat (the panes' width and each group's share), on this Mac. */
   sizesKey: 'idx.paneSizes.v1',
+  /** ticket 2018: where the panel tab asked for last is kept, per chat, on this Mac. */
+  frontStore: 'idx.paneFront.v1',
   /** The chat column never goes under this width (CSS px). */
   chatMin: 480,
   /** A group never goes under this width or height (CSS px). */
