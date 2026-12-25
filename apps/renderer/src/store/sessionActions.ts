@@ -117,7 +117,16 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
     async stopTurn(sessionId) {
       // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn. Always through the host:
       // a message queued a moment ago may not have reached this window yet, and it must not run after a Stop either.
+      // ticket 2014: the CLI may take a while to end the turn, so the press is shown now, until it ends (or long enough to press again).
+      const done = (): void => {
+        clearTimeout(timer); off();
+        store.setState((s) => { const { [sessionId]: _, ...stopping } = s.stopping; return { stopping }; });
+      };
+      store.setState((s) => ({ stopping: { ...s.stopping, [sessionId]: true } }));
+      const off = store.subscribe((s) => { if (s.sessions[sessionId]?.status !== 'working') done(); });
+      const timer = setTimeout(done, INTERRUPT.stoppingMaxMs);
       await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
+        done();
         toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
       });
     },

@@ -12579,6 +12579,9 @@ export const WORKING_WATCHDOG = {
 } as const;
 
 export const INTERRUPT = {
+  /** ticket 2014: how long the Stop button says it is stopping before it can be pressed as new again. */
+  stoppingMaxMs: 10_000,
+  stoppingLabel: 'Stopping…',
   /**
    * IDX-1626: messages sent together by Esc / Ctrl+Enter stay separate messages (own row, own bubble, own pictures). Only an agent that takes one
    * input per turn (Gemini, Cursor over ACP) gets ONE combined input, and then every message is bounded and numbered with its own pictures

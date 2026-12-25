@@ -4,7 +4,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
 import { SlotChat, SlotItem, SlotLines } from '../chat/slot/Slot';
@@ -344,6 +344,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const requestStop = useRequestStop();
   const sessionActions = useSessionActions();
   const askStop = useStopNow();
+  const stopping = useIdx((s) => (sessionId ? s.stopping[sessionId] === true : false));
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const hintRow = useRef<HTMLDivElement>(null);
   // v5: the message options are the one row inside the box.
@@ -1417,9 +1418,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label={COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                <IconButton label={stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop data-stopping={stopping || undefined} className={cn(stopping && 'opacity-50')} onClick={() => { if (sessionId) askStop(sessionId); }}>
                   <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
-                  <span data-stop-word>{COMPOSER.stop}</span>
+                  <span data-stop-word>{stopping ? INTERRUPT.stoppingLabel : COMPOSER.stop}</span>
                 </IconButton>
               </Tooltip>
             ) : shell ? (
