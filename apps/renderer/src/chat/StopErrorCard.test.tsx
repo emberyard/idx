@@ -201,6 +201,17 @@ describe('ticket 1743: a chat that says it is signed out asks the account before
     expect(Object.values(useSignIn.getState().byAccount)).toMatchObject([{ phase: 'running' }]);
   });
 
+  it('ticket 1995: when the sign-in ends, the card looks again by itself', async () => {
+    let now: SignState = 'not-signed-in';
+    const client = createFakeHost({ 'account.status': () => ({ id: 'a1', state: now, checkedAt: 1 }) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount('Not logged in · Please run /login') });
+    await screen.findByRole('button', { name: SIGN_IN_STOP.copy.signIn });
+    now = 'signed-in';
+    act(() => { useSignIn.setState({ byAccount: { a1: { accountId: 'a1', mode: 'login', terminalId: 't1', phase: 'signed-in', startedAt: 1, endedAt: 2, shown: false } } }); });
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: SIGN_IN_STOP.copy.signIn })).toBeNull());
+    act(() => { useSignIn.setState({ byAccount: {} }); });
+  });
+
   it('a check that fails or times out never says signed out', async () => {
     const client = createFakeHost({ 'account.status': () => ({ id: 'a1', state: 'unknown' as const, problem: 'timed-out' as const, checkedAt: 1 }) });
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount('API Error: 401 {"type":"error"}') });
