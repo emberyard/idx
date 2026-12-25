@@ -130,7 +130,7 @@ describe('ScheduleService', () => {
     await h.svc.tick();
     expect(h.svc.list().items[0]).toMatchObject({ paused: true, pausedBy: 'limit', needsYou: true });
     expect(h.svc.list().items[0]!.pauseReason).toContain('Personal');
-    expect(h.svc.list().items[0]!.pauseReason).toContain('90%');
+    expect(h.svc.list().items[0]!.pauseReason).toContain('10%');
     expect(h.created).toHaveLength(0);
     h.accounts[0]!.percent = 10;
     await h.svc.tick();
