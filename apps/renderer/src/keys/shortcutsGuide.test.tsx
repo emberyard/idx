@@ -156,7 +156,7 @@ describe('ShortcutsGuide', () => {
     render(<ShortcutsGuide />);
     act(() => openShortcutsGuide('browser'));
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
-    const groups = within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent ?? '').filter((t) => !t.startsWith('Learn these next'));
+    const groups = within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent ?? '').filter((t) => !t.startsWith(SHORTCUT_LEARNING.copy.startTitle));
     expect(groups[0]).toMatch(/^Browser/);
     expect(dialog.querySelectorAll('li[data-shortcut]').length).toBe(SHORTCUTS.length);
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Search shortcuts' }), 'fork');
