@@ -33,7 +33,7 @@ import { TranscriptRow } from './TranscriptRow';
 import { OutgoingRows, StaleNotSent, useHasOutgoing } from './OutgoingRows';
 import { NoAnswerCard } from './NoAnswerCard';
 import { TranscriptStopError } from './StopErrorCard';
-import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
+import { useDelayedFlag, useHistoryPaging, holdAt } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { FollowContext, followTarget } from './follow';
@@ -359,8 +359,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const held = tailAnchor.current;
     tailAnchor.current = null;
     if (scroller && start !== before && held?.el.isConnected) {
-      const delta = held.el.getBoundingClientRect().top - held.top;
-      if (delta) scroller.scrollTop += delta;
+      holdAt(scroller, held.el, held.top);
     } else if (scroller && start < before && heightBefore.current > 0) {
       scroller.scrollTop += scroller.scrollHeight - heightBefore.current;
     }
