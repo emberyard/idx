@@ -70,7 +70,13 @@ export function ChatMenu({ id, conn, online, onNote, onStopError }: {
           void copyText(answer).then(() => note(W.copied), () => note(W.failed, true));
           return;
         }
-        if (it.id === 'pin') { const pinned = session.pinned !== true; void run(async () => { await conn.call('session.setPinned', { id, pinned }); patch({ pinned }); }); return; }
+        if (it.id === 'pin') {
+          // Pinned in the same frame as the tap; taken back, with the reason, when the Mac says no.
+          const pinned = session.pinned !== true;
+          patch({ pinned });
+          void run(async () => { try { await conn.call('session.setPinned', { id, pinned }); } catch (e) { patch({ pinned: !pinned }); throw e; } });
+          return;
+        }
         if (it.id === 'archive') {
           if (session.archived === true) void run(async () => { await conn.call('session.unarchive', { id }); patch({ archived: false }); });
           else void run(async () => { await conn.call('session.archive', { id }); patch({ archived: true, status: 'idle' }); note(W.archivedNote); });
