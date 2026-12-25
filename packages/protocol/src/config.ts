@@ -11553,14 +11553,9 @@ export const SEARCH = {
   hitsPerChat: 2,
   /** ticket 1933: words a dictated phrase carries that say nothing about what is wanted; a close match leaves them out. */
   fillerWords: ['a', 'an', 'the', 'that', 'this', 'these', 'those', 'you', 'your', 'i', 'me', 'my', 'we', 'our', 'it', 'is', 'was', 'were', 'be', 'been', 'do', 'did', 'does', 'made', 'make', 'for', 'of', 'to', 'in', 'on', 'at', 'with', 'about', 'from', 'and', 'or', 'but', 'so', 'one', 'some', 'thing', 'where', 'what', 'which', 'who', 'when', 'how', 'can', 'could', 'would', 'should', 'had', 'has', 'have', 'there', 'then', 'please'],
-  /** ticket 1936: ⌘F on a long chat: matches in the messages that are not on screen, from the search index. */
+  /** ticket 2004: ⌘F on a chat that is not all on screen counts the stored messages (`session.find`). */
   find: {
     debounceMs: 200,
-    older: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} earlier ${n === 1 && !capped ? 'message matches' : 'messages match'}`,
-    /** ticket 1975: an old part of the chat is on screen, so the matches off screen are before and after it. */
-    offScreen: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} ${n === 1 && !capped ? 'message off screen matches' : 'messages off screen match'}`,
-    open: 'Show',
-    none: 'No whole-word match in earlier messages. Earlier tool steps are not searched.',
     failed: 'Only what is on screen was searched.',
   },
   /**

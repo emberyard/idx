@@ -25,7 +25,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { NoMessagesYet } from './EmptyThreadTitle';
 import { EarlierParts, useHasEarlier } from './EarlierParts';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
-import { findRanges, paintMatches } from './find';
+import { FIND_AT_EVENT, type FindAt, findRanges, paintMatches } from './find';
 import { buildTimeline, type TimelineItem } from './timeline';
 import { useRawTranscript } from './replayRepair';
 import { usePrefs } from '../theme/prefs';
@@ -65,6 +65,25 @@ const sliceMemory = new Map<string, Slice>();
 /** The message row that names an item: the last one, which stays the same when an older page joins the turn above it. */
 const rowKey = (item: CalmItem): string => calmRows(item).at(-1)?.id ?? item.id;
 const rowIndex = (items: readonly CalmItem[], key: string): number => items.findIndex((i) => i.id === key || calmRows(i).some((r) => r.id === key));
+const cssId = (id: string): string => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id);
+/**
+ * ticket 2004: the rows (by index) that hold a message: every row naming it, else the last one that began before it (a tool step
+ * names no row of its own). Empty = not in these rows.
+ */
+function rowHolding(rows: readonly CalmItem[], messages: readonly { id: string }[]): (messageId: string) => number[] {
+  const at = new Map(messages.map((m, i) => [m.id, i]));
+  const named = rows.map((row) => calmRows(row).map((r) => {
+    const id = r.id.replace(/^work-/, '');
+    return at.get(id) ?? at.get(id.replace(/-[^-]*$/, ''));
+  }).filter((n) => n !== undefined));
+  return (messageId) => {
+    const want = at.get(messageId);
+    if (want === undefined) return [];
+    const own = named.flatMap((ns, i) => (ns.includes(want) ? [i] : []));
+    const before = named.findLastIndex((ns) => ns.length > 0 && Math.min(...ns) <= want);
+    return own.length > 0 ? own : before < 0 ? [] : [before];
+  };
+}
 const OutgoingRowsMemo = memo(OutgoingRows);
 const StaleNotSentMemo = memo(StaleNotSent);
 const WorkflowRowsMemo = memo(WorkflowRows);
@@ -383,21 +402,36 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const targetNonce = target?.nonce ?? 0;
   const onRevealed = useCallback(() => setRevealed(targetNonce), [targetNonce]);
   const hit = (i: { id: string; kind: string; messageId?: string }): boolean => !!target && (i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
-  const revealFold = target && !shownTargets.has(target) && revealed !== target.nonce ? shown.find((r) => r.kind === 'turn-fold' && r.rows.some(hit))?.id ?? null : null;
+  const revealFold = target && !target.find && !shownTargets.has(target) && revealed !== target.nonce ? shown.find((r) => r.kind === 'turn-fold' && r.rows.some(hit))?.id ?? null : null;
   useEffect(() => {
     if (!target || shownTargets.has(target)) return;
     const rows = rowsNow.current;
-    const at = rows.findIndex((r) => calmRows(r).some(hit));
+    // ticket 2004: a find step may name a message no row carries (a tool step): it belongs to the last row that began before it.
+    const holder = target.find ? rowHolding(rows, messagesRef.current) : null;
+    const held = holder?.(target.messageId) ?? [];
+    const at = holder ? held[0] ?? -1 : rows.findIndex((r) => calmRows(r).some(hit));
     if (at >= 0 && (at < startRef.current || at >= endRef.current)) {
       const part = sliceFor(rows.length, at, LONG_CHAT.tailPage, LONG_CHAT.tailRows);
       if (part) showPart(part.start, part.end);
       else setTail(tailForIndex(rows.length, at, LONG_CHAT.tailPage));
       return;
     }
+    if (target.find) {
+      const els = held.flatMap((i) => logRef.current?.querySelector<HTMLElement>(`[data-row-id="${cssId(rows[i]!.id)}"]`) ?? []);
+      if (els.length === 0) return;
+      shownTargets.add(target);
+      els[0]!.scrollIntoView({ block: 'center' });
+      let nth = target.find.nth;
+      for (const h of target.find.hits) {
+        if (h.messageId === target.messageId) break;
+        if (holder!(h.messageId)[0] === at) nth += h.n;
+      }
+      logRef.current!.dispatchEvent(new CustomEvent<FindAt>(FIND_AT_EVENT, { bubbles: true, detail: { rows: els, nth } }));
+      return;
+    }
     const found = at >= 0 ? rows[at]! : undefined;
     const rawId = found ? calmRows(found).find(hit)!.id : '';
-    const cssId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(rawId) : rawId;
-    const row = found ? logRef.current?.querySelector<HTMLElement>(found.kind === 'turn-fold' ? `[data-inner-row="${cssId}"]` : `[data-row-id="${cssId}"]`) : undefined;
+    const row = found ? logRef.current?.querySelector<HTMLElement>(found.kind === 'turn-fold' ? `[data-inner-row="${cssId(rawId)}"]` : `[data-row-id="${cssId(rawId)}"]`) : undefined;
     if (!row) return;
     shownTargets.add(target);
     if (target.prompt) {
@@ -532,6 +566,20 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       </ProjectRootContext.Provider>
     </AsyncBoundary>
   );
+}
+
+const CSS_ID = (id: string): string => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id);
+/** ticket 2004: the row (by index) that holds a message: the last one whose first message is not after it. -1 = none. */
+function rowHolding(rows: readonly CalmItem[], messages: readonly { id: string }[]): (messageId: string) => number {
+  const at = new Map(messages.map((m, i) => [m.id, i]));
+  const firstOf = rows.map((row) => Math.min(...calmRows(row).map((r) => {
+    const id = r.id.replace(/^work-/, '');
+    return at.get(id) ?? at.get(id.replace(/-[^-]*$/, '')) ?? Number.MAX_SAFE_INTEGER;
+  })));
+  return (messageId) => {
+    const want = at.get(messageId);
+    return want === undefined ? -1 : firstOf.findLastIndex((first) => first <= want);
+  };
 }
 
 /** The first row the reader can see: the first one of the log that reaches below the scroller's top edge. */
