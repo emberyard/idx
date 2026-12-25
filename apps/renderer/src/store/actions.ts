@@ -113,6 +113,8 @@ export interface Actions {
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
   /** ticket 1936: the same for the chat already in front, in this window (⌘F's earlier matches): nothing is moved or selected. */
   revealHere(hit: { sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
+  /** ticket 2004: ⌘F on a long chat: put the row holding this message on screen; `nth` is which of its matches. */
+  findHere(hit: { sessionId: string; messageId: string; ts: number; hits: readonly { messageId: string; n: number }[]; nth: number }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
@@ -809,9 +811,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * another window or opened a new one for it (with `sessionId` in front).
    */
   /** Loads back to a message and highlights it; says so when it cannot be reached. */
-  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string): Promise<void> => {
+  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string, find?: { hits: readonly { messageId: string; n: number }[]; nth: number }): Promise<void> => {
     if (!(await loadUntilMessage(client, store, sessionId, messageId, ts))) { toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' }); return; }
-    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), ...(find ? { find } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
   };
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
@@ -2560,6 +2562,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await showInTranscript(sessionId, messageId, ts, term);
     },
     revealHere: ({ sessionId, messageId, ts, term }) => showInTranscript(sessionId, messageId, ts, term),
+    findHere: ({ sessionId, messageId, ts, hits, nth }) => showInTranscript(sessionId, messageId, ts, undefined, { hits, nth }),
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
     attachToComposer: (paths, skipped = 0) => {
       const owner = viewOwner(get()); // ticket 1962: the window that holds the chat decides whether it has a box
