@@ -9,7 +9,7 @@ import { useIndexNote } from './indexNote';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
-import { ChatMark, RowAgentMark } from '../sidebar/marks';
+import { ChatMark, ListAgentMark, RowAgentMark } from '../sidebar/marks';
 import { lookOf } from '../ui/attentionVisual';
 import { useElementWidth } from '../lib/useElementWidth';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -117,7 +117,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
         {picked !== null ? <Check aria-label={C.select(c.title)} checked={picked} onChange={() => onPick(c)} /> : outside || c.archived ? null : <ChatMark kind={look.glyph} label={stateWord} />}
       </span>
       <span data-all-chats-agent className="flex w-5 shrink-0 items-center justify-center">
-        {c.session ? <RowAgentMark session={c.session} /> : c.agent ? <CliMark agent={c.agent} always /> : null}
+        {c.session ? <RowAgentMark session={c.session} /> : c.agent ? <ListAgentMark agent={c.agent} /> : null}
       </span>
       <span data-chat-line className="flex min-w-0 flex-1 items-baseline gap-2.5">
         <span className="flex min-w-0 max-w-2/3 shrink-0 items-center gap-1.5">

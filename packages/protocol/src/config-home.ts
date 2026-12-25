@@ -73,8 +73,9 @@ export const HOME_PAGE = {
       emptyWorking: 'Nothing is working',
       emptyDone: 'Nothing finished yet today',
       answer: 'Answer',
-      open: 'Open',
       review: 'Review',
+      /** ticket 2019: the line's way to the whole request (Always allow, a note to the agent). */
+      wholeRequest: 'Show the whole request',
       hideAnswer: 'Hide',
       /** A work item whose owner chat finished its turn with nothing pending (it does not close the item). */
       ready: 'To review',
@@ -96,8 +97,8 @@ export const HOME_PAGE = {
       unsavedLink: (n: number) => (n === 1 ? '1 project has unsaved work' : `${n} projects have unsaved work`),
       ticketsLink: (n: number) => (n === 1 ? '1 ticket in your chats' : `${n} tickets in your chats`),
       listClose: 'Close',
-      /** The limit line under the title: "<account> 82% used this week · resets Fri 03:30". */
-      limitLine: (account: string, used: string, window: string, resets: string) => `${account} ${used} used ${window} · ${resets}`,
+      /** The limit line under the title: "<account> 18% left this week · resets Fri 03:30". `left` is worded by `limitPercentText`. */
+      limitLine: (account: string, left: string, window: string, resets: string) => `${account} ${left} ${window} · ${resets}`,
       limitWindowWeek: 'this week',
       limitWindowOther: (name: string) => `in the ${name} window`,
     },

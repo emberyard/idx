@@ -52,6 +52,9 @@ import { NewChatIcon, WarnIcon } from '../ui/icons';
 
 const C = HOME_PAGE.copy;
 
+/** A waiting chat's answer button, on its opened card or (ticket 2019) on its line. */
+const rowButton = (sid: string, testId: string): string => `:is([data-testid="inbox-row"], [data-testid="home-needs-row"])[data-session="${CSS.escape(sid)}"] [data-testid="${testId}"]`;
+
 /** Rows keep their place while the pointer or focus is on the page (the sidebar's rule); new rows join at the end until it leaves. */
 function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
   const by = useMemo(() => new Map(rows.map((r) => [key(r), r])), [rows, key]);
@@ -182,7 +185,7 @@ function NeedsGroup({ list, extras, fetched, now, activeKey, keysLive, onCopied,
   for (const e of entries) {
     const kind = needsKind(e.waiting, fetched);
     const isOpen = openIds.has(e.sessionId);
-    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} primary={e.sessionId === focusId} onToggle={() => toggle(e.sessionId)} />);
+    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} primary={e.sessionId === focusId} disarmed={disarmed} onToggle={() => toggle(e.sessionId)} />);
     if (isOpen) items.push(
       <ul key={`card:${e.sessionId}`} data-testid="home-answer-card" className="flex flex-col px-2 pb-3">
         <NeedsRow entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
@@ -412,7 +415,7 @@ function Body() {
         if (!inside && !focusIsIdle()) return;
         e.preventDefault();
         const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-allow"]`) : null;
+        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-allow')) : null;
         if (allow) allow.click();
         else if (sid && !e.shiftKey && e.key === 'a') {
           // The card is closed: the first press opens it (Answer); the next press allows.
@@ -424,7 +427,7 @@ function Body() {
       if (e.key === 'd' || e.key === 'D') {
         if (!inside && !focusIsIdle() || e.shiftKey) return;
         const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const deny = sid ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-deny"]`) : null;
+        const deny = sid ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-deny')) : null;
         if (!deny) return;
         e.preventDefault();
         deny.click();

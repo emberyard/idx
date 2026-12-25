@@ -6035,7 +6035,7 @@ export const SIDEBAR_ITEMS = [
   // IDX-1563: the two sections of the one column. Hide is also in the header's right-click menu.
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: true },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on every chat row', help: 'Off marks only chats on another agent than your usual one.', default: false },
   // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
   { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
@@ -14128,7 +14128,7 @@ export const ACCOUNTS = {
     switchAccount: 'Switch account',
     signOut: 'Sign out',
     signIn: 'Sign in',
-    usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
+    usageWarning: (name: string, window: string, percent: number) => `${name} has ${Math.max(0, 100 - percent)}% of its ${window.toLowerCase()} limit left.`,
     /** IDX-754: the one approaching sentence (chat line and anywhere else that says the limit was crossed). */
     approachingLine: (window: string, _percent: number, reset: string | null) =>
       `Approaching your ${window.toLowerCase()} limit${reset ? ` · Resets ${reset}` : ''}`,
@@ -14316,7 +14316,7 @@ export const ACCOUNTS = {
     canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',
     asLastReported: (when: string) => `as last reported ${when}`,
-    /** One window in the account panel: "This week 81% used, resets Fri 03:30" (+ the reading's age when old). */
+    /** One window in the account panel: "This week 19% left, resets Fri 03:30" (+ the reading's age when old). */
     usageLine: (name: string, figure: string, reset: string | null, age: string | null) => `${name} ${figure}${reset ? `, resets ${reset}` : ''}${age ? ` (${age})` : ''}`,
     modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,
     usedByLine: (projects: number, chats: number, last: string | undefined) =>

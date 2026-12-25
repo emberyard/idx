@@ -61,15 +61,15 @@ export function limitLeft(used: number | undefined): number | undefined {
   return used === undefined ? undefined : Math.max(0, ACCOUNTS.usage.percent - used);
 }
 
-/** The figure beside a bar, both shares: "81% used · 19% left" / "Limit reached" / "Not reported"; `short` keeps "19% left" for tight places. */
-export function limitFigureText(w: Pick<LimitWindowView, 'used' | 'reached'>, short = false): string {
+/** The figure beside a bar, what is left: "19% left" / "Limit reached" / "Not reported". */
+export function limitFigureText(w: Pick<LimitWindowView, 'used' | 'reached'>): string {
   if (w.reached) return LIMIT_VIEW.copy.reached;
-  return w.used === undefined ? LIMIT_VIEW.copy.notReported : short ? LIMIT_VIEW.copy.short(w.used) : LIMIT_VIEW.copy.figure(w.used);
+  return w.used === undefined ? LIMIT_VIEW.copy.notReported : LIMIT_VIEW.copy.figure(w.used);
 }
 
 /** A share used, as the tight words every sentence and chip uses ("19% left"; what a person needs to decide); "Not reported" when unknown. The number always carries its word. */
 export function limitPercentText(used: number | undefined): string {
-  return used === undefined ? LIMIT_VIEW.copy.notReported : LIMIT_VIEW.copy.short(used);
+  return used === undefined ? LIMIT_VIEW.copy.notReported : LIMIT_VIEW.copy.figure(used);
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -263,8 +263,7 @@ export function limitView(u: AccountUsage | undefined, now: number, opts: { mode
 
 /**
  * One plan-limit bar, ready to draw: THE visual rule (`LIMIT_VIEW.bar`) for every surface on every platform. `used` is the fill width
- * (a progress bar: what is USED), `state` picks the colour, `figure` is both shares in words ("20% used · 80% left"), `short` the tight
- * form ("80% left") and `word` the one state word (Low only; a Reached row's figure is already "Limit reached"). `used` undefined = Not
+ * (a progress bar: what is USED), `state` picks the colour, `figure` is what is left in words ("80% left") and `word` the one state word (Low only; a Reached row's figure is already "Limit reached"). `used` undefined = Not
  * reported: draw no bar, only the words.
  */
 export interface LimitBar {
@@ -274,8 +273,6 @@ export interface LimitBar {
   /** Share left (100 - used), 0 to 100; undefined = not reported. */
   left: number | undefined;
   figure: string;
-  /** The tight form of `figure` ("80% left"; "Limit reached" / "Not reported" as in `figure`). */
-  short: string;
   word: string | undefined;
   /** Where the fill would end now at an even pace (share used), when the window length is known; with its hover words. */
   pace: { used: number; label: string } | undefined;
@@ -293,14 +290,14 @@ export function limitBar(w: { percent?: number | undefined; reached?: boolean | 
   const pace = w.evenPace === undefined || !Number.isFinite(w.evenPace) ? undefined
     : (() => { const u = Math.round(Math.min(100, Math.max(0, w.evenPace))); return { used: u, label: LIMIT_VIEW.copy.paceMark(u) }; })();
   // The agent's own verdict says "Limit reached". A reading of a full window with no verdict LOOKS reached (nothing is left) but keeps its
-  // figure "100% used · 0% left": a stored 100 can be a rounded 99.6 the agent still serves (IDX-364), so the words never claim a refusal it did not make.
+  // figure "0% left": a stored 100 can be a rounded 99.6 the agent still serves (IDX-364), so the words never claim a refusal it did not make.
   // Nothing is left, so an even-pace mark would only be noise on a full bar: none.
   const all = ACCOUNTS.usage.percent;
-  if (w.reached) return { state: 'reached', used: all, left: 0, figure: LIMIT_VIEW.copy.reached, short: LIMIT_VIEW.copy.reached, word: undefined, pace: undefined };
-  if (full) return { state: 'reached', used: all, left: 0, figure: LIMIT_VIEW.copy.figure(all), short: LIMIT_VIEW.copy.short(all), word: undefined, pace: undefined };
-  if (used === undefined || left === undefined) return { state: 'unknown', used: undefined, left: undefined, figure: LIMIT_VIEW.copy.notReported, short: LIMIT_VIEW.copy.notReported, word: undefined, pace: undefined };
+  if (w.reached) return { state: 'reached', used: all, left: 0, figure: LIMIT_VIEW.copy.reached, word: undefined, pace: undefined };
+  if (full) return { state: 'reached', used: all, left: 0, figure: LIMIT_VIEW.copy.figure(all), word: undefined, pace: undefined };
+  if (used === undefined || left === undefined) return { state: 'unknown', used: undefined, left: undefined, figure: LIMIT_VIEW.copy.notReported, word: undefined, pace: undefined };
   const low = !w.stale && (left <= LIMIT_VIEW.bar.lowLeftPercent || w.warning === true);
-  return { state: low ? 'near' : 'ok', used, left, figure: LIMIT_VIEW.copy.figure(used), short: LIMIT_VIEW.copy.short(used), word: low ? LIMIT_VIEW.copy.low : undefined, pace };
+  return { state: low ? 'near' : 'ok', used, left, figure: LIMIT_VIEW.copy.figure(used), word: low ? LIMIT_VIEW.copy.low : undefined, pace };
 }
 
 /** The bar of a window from the one view (same rule, so Details, Activity and the phone draw the same account the same way). */

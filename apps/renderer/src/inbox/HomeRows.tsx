@@ -1,7 +1,7 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { CLI_MARK } from '#config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
-import { memo, type ReactNode, useEffect, useRef } from 'react';
+import { memo, type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { agentOfSession } from '../ui/CliMark';
 import { modelLabel, isUnresolvedModelId } from '../composer/models';
@@ -11,21 +11,29 @@ import { plainStop } from '../lib/plainError';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import type { NeedsYouEntry } from '../store/attention';
-import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, IconButton, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
+import { useOverflowing } from '../ui/Truncate';
+import { MoreIcon } from '../ui/icons';
+import { RiskLabel } from '../approval/CardFrame';
+import { riskHint } from '../approval/riskWord';
+import { isChatStopped } from '../chat/stoppedAsk';
+import { str } from '../chat/toolSteps';
+import { RowAnswer } from './RowAnswer';
 import { usePr } from '../ship/usePr';
 import { chipWord } from '../ship/model';
 import { liveStepOf } from './liveStep';
 import { StallActions } from '../work/StallActions';
 import type { WorkUpdate } from '@idx/protocol/schemas';
-import { type DoneRow as DoneModel, finishedLine, needsAsk, type NeedsKind, type WorkingRow as WorkingModel } from './inboxModel';
+import { type DoneRow as DoneModel, finishedLine, needsAsk, type NeedsKind, riskTier, type WorkingRow as WorkingModel } from './inboxModel';
 
 const L = HOME_PAGE.copy.list;
 
 /**
- * ticket 1602: ONE line per row, the same six places in every group, so the three groups read as one list:
- * mark · what (one line) · project · chat or agent · time · actions. Below the narrow width the project and chat places drop.
+ * ticket 1602 / 2019: ONE line per row on ONE column grid, the same in every group, so every column starts at one x:
+ * mark · chat name · what · project · time · actions. The actions column has a fixed width (no row's buttons move another row's columns).
+ * Below the narrow width the project drops; on a very narrow page what is asked and its buttons take their own lines.
  */
-export const ROW_GRID = 'grid grid-cols-[1rem_minmax(0,1fr)_minmax(0,12rem)_minmax(0,14rem)_4.5rem_auto] items-center gap-x-4 @max-4xl:grid-cols-[1rem_minmax(0,1fr)_4.5rem_auto] @max-4xl:[&>[data-col=project]]:hidden @max-4xl:[&>[data-col=who]]:hidden';
+export const ROW_GRID = 'grid grid-cols-[1rem_minmax(0,14rem)_minmax(0,1fr)_minmax(0,10rem)_4.5rem_14rem] items-center gap-x-4 @max-4xl:grid-cols-[1rem_minmax(0,10rem)_minmax(0,1fr)_4.5rem_14rem] @max-4xl:[&>[data-col=project]]:hidden @max-2xl:grid-cols-[1rem_minmax(0,1fr)_4.5rem] @max-2xl:[&>[data-col=what]]:col-span-2 @max-2xl:[&>[data-col=what]]:col-start-2 @max-2xl:[&>[data-col=actions]]:col-span-2 @max-2xl:[&>[data-col=actions]]:col-start-2';
 
 /** A group head (Failed and Error rows are red only with the X glyph and the word, from `StatusGlyph` kind `error`): a plain word and its count. Only Needs you carries colour (a small amber dot beside the count). */
 export function GroupHead({ id, label, count, amber = false }: { id: 'needs' | 'working' | 'done' | 'review'; label: string; count: number; amber?: boolean }) {
@@ -43,7 +51,7 @@ export function QuietLine({ id, text }: { id: 'needs' | 'working' | 'done'; text
   return <p data-testid={`inbox-empty-${id}`} className="py-2 type-meta text-muted-foreground">{text}</p>;
 }
 
-const Cell = ({ col, children, className }: { col: 'project' | 'who' | 'time'; children?: ReactNode; className?: string }) => (
+const Cell = ({ col, children, className }: { col: 'project' | 'time'; children?: ReactNode; className?: string }) => (
   <span data-col={col} className={cn('flex min-w-0 items-center gap-2 type-meta text-muted-foreground', col === 'time' && 'justify-end tabular-nums', className)}>{children}</span>
 );
 
@@ -60,35 +68,71 @@ export function useAgentModel(session: Pick<WorkingModel['session'], 'kind' | 'p
   return L.agentModel(CLI_MARK.names[agent], model);
 }
 
-/** One row's shell: it is a listitem; the first mark and the last actions are its edges. */
-function Line({ testId, session, extra, children, className }: { testId: string; session: string; extra?: Record<string, string | boolean | undefined>; children: ReactNode; className?: string }) {
-  return <div data-testid={testId} data-session={session} {...extra} className={cn(ROW_GRID, 'min-h-10 rounded-md px-2 py-1.5 hover:bg-hover', className)}>{children}</div>;
+/** One row's shell: a click anywhere that is not a control opens its chat (ticket 2019: no Open button; the chat's name is the keyboard's way in). */
+export function Line({ testId, session, onOpen, extra, children, className }: { testId: string; session: string; onOpen(): void; extra?: Record<string, string | boolean | undefined>; children: ReactNode; className?: string }) {
+  const click = (e: MouseEvent<HTMLDivElement>): void => { if (!(e.target as Element).closest('button, a, input, textarea, select, [role="menu"]')) onOpen(); };
+  return <div data-testid={testId} data-session={session} {...extra} onClick={click} className={cn(ROW_GRID, 'min-h-10 cursor-pointer rounded-md px-2 py-1.5 hover:bg-hover', className)}>{children}</div>;
 }
+
+/** The first column of every row: the chat's name, which opens it. `more` is said on hover with the whole name. */
+export function ChatName({ name, more, onOpen }: { name: string; more?: string | undefined; onOpen(): void }) {
+  return (
+    <span data-col="chat" className="flex min-w-0">
+      <TextLink tone="inherit" data-testid="home-open" onClick={onOpen} className="flex min-w-0 max-w-full text-sm text-foreground no-underline hover:underline">
+        <Truncate text={name} {...(more ? { full: `${name} \u00b7 ${more}` } : {})} className="min-w-0" data-testid="row-chat" />
+      </TextLink>
+    </span>
+  );
+}
+
+const What = ({ children }: { children?: ReactNode }) => <span data-col="what" className="flex min-w-0 items-center gap-2">{children}</span>;
+const Actions = ({ children }: { children?: ReactNode }) => <span data-col="actions" className="flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</span>;
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
-export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, open, primary = false, onToggle }: { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; open: boolean; /** ticket 1938: the page's one filled button (the keyboard row, else the first). */ primary?: boolean; onToggle(): void }) {
+export interface NeedsLineProps { entry: NeedsYouEntry; kind: NeedsKind; now: number; active: boolean; open: boolean; /** ticket 1938: the page's one filled button (the keyboard row, else the first). */ primary?: boolean; /** The list just changed shape: answer buttons are off for the arming window. */ disarmed?: boolean; onToggle(): void }
+
+export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, open, primary = false, disarmed = false, onToggle }: NeedsLineProps) {
   const actions = useActions();
   const project = useIdx((s) => s.projects[entry.projectId]);
+  const stopped = useIdx((s) => isChatStopped(s, entry.sessionId));
   const root = useRef<HTMLLIElement>(null);
   useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   const ask = needsAsk(entry.waiting, kind, entry.waiting.attention?.summary ?? plainStop(entry.session.lastError));
   const failed = kind === 'error';
+  const request = entry.waiting.requests[0];
+  const tier = request && (kind === 'tool' || kind === 'edit') ? riskTier(request) : null;
+  // ticket 2019: a Low or Medium command is answered on its row only when ALL of it is on the row: one request, one line, nothing cut.
+  const command = request?.tool === 'Bash' ? str(request.input, 'command')?.trim() ?? null : null;
+  const commandRef = useRef<HTMLElement>(null);
+  const cut = useOverflowing([commandRef], [command, request?.id]);
+  const onRow = request !== undefined && kind === 'tool' && tier !== 'high' && entry.waiting.requests.length === 1 && !stopped && !!command && !command.includes('\n') && !cut;
+  const openChat = (): void => void actions.openChat(entry.projectId, entry.sessionId);
+  const line = (answers: ReactNode, note: ReactNode = null) => (
+    <Line testId="home-needs-line" session={entry.sessionId} onOpen={openChat}>
+      <StatusGlyph kind={failed ? 'error' : 'approval'} label={failed ? HOME_PAGE.copy.failedChip : HOME_PAGE.copy.needsChip} mark="dot" />
+      <ChatName name={sessionLabel(entry.session)} onOpen={openChat} />
+      <What>
+        {tier ? <span className="shrink-0"><RiskLabel tier={tier} hint={request ? riskHint(request) : undefined} /></span> : null}
+        {command !== null
+          ? <code ref={commandRef} data-testid="home-ask" className="min-w-0 overflow-hidden text-ellipsis whitespace-pre type-code text-foreground">{command.split('\n')[0]}</code>
+          : <Truncate text={ask} className="min-w-0 text-sm text-foreground" data-testid="home-ask" />}
+        {note}
+      </What>
+      <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
+      <Cell col="time">
+        <Tooltip bare label={new Date(entry.since).toLocaleString()}><time data-testid="row-age" dateTime={new Date(entry.since).toISOString()}>{formatAge(Math.max(0, now - entry.since))}</time></Tooltip>
+      </Cell>
+      <Actions>{answers}</Actions>
+    </Line>
+  );
+  const cardButton = <Button size="sm" variant={primary && !open ? 'primary' : 'secondary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : L.answer}</Button>;
+  const whole = <IconButton size="xs" variant="quiet" label={L.wholeRequest} data-testid="home-answer" aria-expanded={open} onClick={onToggle}><MoreIcon aria-hidden /></IconButton>;
   return (
     <li ref={root} tabIndex={-1} data-testid="home-needs-row" data-session={entry.sessionId} data-kind={kind} data-active={active || undefined} data-open={open || undefined} className={cn('flex flex-col rounded-lg focus-ring', active && 'row-current')}>
-      <Line testId="home-needs-line" session={entry.sessionId}>
-        <StatusGlyph kind={failed ? 'error' : 'approval'} label={failed ? HOME_PAGE.copy.failedChip : HOME_PAGE.copy.needsChip} mark="dot" />
-        <Truncate text={ask} className="min-w-0 text-sm text-foreground" data-testid="home-ask" />
-        <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
-        <Cell col="who"><Truncate text={sessionLabel(entry.session)} /></Cell>
-        <Cell col="time">
-          <Tooltip bare label={new Date(entry.since).toLocaleString()}><time data-testid="row-age" dateTime={new Date(entry.since).toISOString()}>{formatAge(Math.max(0, now - entry.since))}</time></Tooltip>
-        </Cell>
-        <span className="flex items-center justify-end gap-2">
-          {kind === 'quiet' || kind === 'unsent' ? <StallActions entry={entry} /> : <Button size="sm" variant={primary && !open ? 'primary' : 'secondary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : L.answer}</Button>}
-          <Button size="sm" variant="secondary" data-testid="home-open" onClick={() => void actions.openChat(entry.projectId, entry.sessionId)}>{L.open}</Button>
-        </span>
-      </Line>
+      {request && kind === 'tool'
+        ? <RowAnswer key={request.id} permission={request} on={onRow && !open} primary={primary} disarmed={disarmed} more={<Tooltip label={L.wholeRequest}>{whole}</Tooltip>} otherwise={cardButton} render={line} />
+        : line(kind === 'quiet' || kind === 'unsent' ? <StallActions entry={entry} /> : cardButton)}
     </li>
   );
 });
@@ -97,15 +141,17 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
 export function ExtraLine({ kind, sessionId, projectId, title, body, at, now }: { kind: string; sessionId: string; projectId: string; title: string; body: string; at: number; now: number }) {
   const actions = useActions();
   const project = useIdx((s) => s.projects[projectId]);
+  const chat = useIdx((s) => s.sessions[sessionId]);
+  const go = (): void => void actions.openChat(projectId, sessionId);
   return (
     <li data-testid="inbox-extra" data-kind={kind} data-session={sessionId} className="flex flex-col">
-      <Line testId="home-extra-line" session={sessionId}>
+      <Line testId="home-extra-line" session={sessionId} onOpen={go}>
         <StatusGlyph kind={kind === 'limit' ? 'limit' : 'approval'} label={title} mark="dot" />
-        <Truncate text={body ? `${title} · ${body}` : title} className="min-w-0 text-sm text-foreground" />
+        <ChatName name={chat ? sessionLabel(chat) : title} onOpen={go} />
+        <What><Truncate text={chat && body ? `${title} · ${body}` : body} className="min-w-0 text-sm text-foreground" /></What>
         <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
-        <Cell col="who" />
         <Cell col="time"><time dateTime={new Date(at).toISOString()}>{formatAge(Math.max(0, now - at))}</time></Cell>
-        <span className="flex items-center justify-end"><Button size="sm" variant="secondary" data-testid="inbox-extra-open" onClick={() => void actions.openChat(projectId, sessionId)}>{L.open}</Button></span>
+        <Actions />
       </Line>
     </li>
   );
@@ -132,23 +178,21 @@ export const WorkingLine = memo(function WorkingLine({ row, now, active }: { row
   // The chat's name leads the row; what it is doing follows. A chat kept working only by programs it started has no turn: those programs are named (the roster's helpers are counted apart).
   const title = sessionLabel(session);
   const doing = row.agentsOnly ? row.agents.map((a) => a.name).join(' · ') : step ?? '';
+  const go = (): void => void actions.openChat(row.projectId, session.id);
   return (
     <li ref={root} data-testid="inbox-working-row" data-session={session.id} data-active={active || undefined} className={cn(active && 'row-current')}>
-      <Line testId="home-working-line" session={session.id}>
+      <Line testId="home-working-line" session={session.id} onOpen={go}>
         <StatusGlyph kind="running" label={HOME_PAGE.copy.working} />
-        <span className="flex min-w-0 items-center gap-2">
-          <Truncate text={title} className="min-w-0 text-sm text-foreground" data-testid="row-chat" />
+        <ChatName name={title} more={agentModel ?? undefined} onOpen={go} />
+        <What>
           {doing ? <Truncate text={doing} className="min-w-0 type-meta text-muted-foreground" data-testid="row-step" /> : null}
-        </span>
+          {row.agentsOnly ? row.agents.length > 0 ? <span data-testid="row-agents-count" className="shrink-0 type-meta text-muted-foreground">{CHAT_AGENTS.copy.count(row.agents.length)}</span> : null : <HelpersCount sessionId={session.id} />}
+        </What>
         <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
-        <Cell col="who"><Truncate text={agentModel ?? ''} data-testid="row-agent" /></Cell>
         <Cell col="time">
           <Tooltip bare label={row.exact ? '' : 'Since the last activity'}><span data-testid="row-elapsed">{formatElapsed(Math.max(0, now - row.startedAt))}</span></Tooltip>
         </Cell>
-        <span className="flex items-center justify-end gap-3">
-          {row.agentsOnly ? row.agents.length > 0 ? <span data-testid="row-agents-count" className="shrink-0 type-meta text-muted-foreground">{CHAT_AGENTS.copy.count(row.agents.length)}</span> : null : <HelpersCount sessionId={session.id} />}
-          <Button size="sm" variant="secondary" data-testid="home-open" onClick={() => void actions.openChat(row.projectId, session.id)}>{L.open}</Button>
-        </span>
+        <Actions />
       </Line>
     </li>
   );
@@ -164,18 +208,18 @@ export const ReadyLine = memo(function ReadyLine({ update, now }: { update: Work
   const go = (): Promise<void> => (update.projectId && update.sessionId ? actions.openChat(update.projectId, update.sessionId) : Promise.resolve());
   return (
     <li data-testid="home-ready-row" data-item={update.itemId} data-session={update.sessionId ?? undefined}>
-      <Line testId="home-ready-line" session={update.sessionId ?? update.itemId}>
+      <Line testId="home-ready-line" session={update.sessionId ?? update.itemId} onOpen={() => void go()}>
         <StatusGlyph kind="done" label={L.ready} />
-        <span className="flex min-w-0 items-center gap-2">
+        <ChatName name={chat ? sessionLabel(chat) : update.title} onOpen={() => void go()} />
+        <What>
           <span data-testid="row-ready-word" className="shrink-0 text-sm font-medium text-foreground">{L.ready}</span>
-          <Truncate text={update.title} className="min-w-0 text-sm text-foreground" data-testid="row-outcome" />
-        </span>
+          {chat ? <Truncate text={update.title} className="min-w-0 text-sm text-foreground" data-testid="row-outcome" /> : null}
+        </What>
         <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
-        <Cell col="who"><Truncate text={chat ? sessionLabel(chat) : ''} /></Cell>
         <Cell col="time"><time dateTime={new Date(update.at).toISOString()}>{formatAge(Math.max(0, now - update.at))}</time></Cell>
-        <span className="flex items-center justify-end gap-2">
+        <Actions>
           <Button size="sm" variant="secondary" data-testid="row-review" disabled={!update.sessionId} onClick={() => void go()}>{L.review}</Button>
-        </span>
+        </Actions>
       </Line>
     </li>
   );
@@ -200,20 +244,19 @@ export const FinishedLine = memo(function FinishedLine({ row, now, active }: { r
   const line = finishedLine(result);
   return (
     <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined} className={cn(active && 'row-current')}>
-      <Line testId="home-done-line" session={session.id}>
+      <Line testId="home-done-line" session={session.id} onOpen={open}>
         <StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? HOME_PAGE.copy.failed : 'Done'} />
-        <span className="flex min-w-0 items-center gap-2">
+        <ChatName name={sessionLabel(session)} onOpen={open} />
+        <What>
           {failed ? <span data-testid="row-failed" className="shrink-0 text-sm font-medium text-danger-text">{HOME_PAGE.copy.failed}</span> : null}
           {!failed && prWord?.glyph === 'fail' ? <span data-testid="row-checks-failing" className="shrink-0 text-sm font-medium text-error-foreground">{prWord.short}</span> : null}
           <Truncate text={line} full={result.spokenSummary ?? undefined} className="min-w-0 text-sm text-foreground" data-testid="row-outcome" />
-        </span>
+        </What>
         <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
-        <Cell col="who"><Truncate text={sessionLabel(session)} /></Cell>
         <Cell col="time"><Tooltip bare label={plainWhen(result.finishedAt, now)}><time dateTime={new Date(result.finishedAt).toISOString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time></Tooltip></Cell>
-        <span className="flex items-center justify-end gap-2">
+        <Actions>
           {canReview ? <Button size="sm" variant="secondary" data-testid="row-review" onClick={review}>{L.review}</Button> : null}
-          <Button size="sm" variant={canReview ? 'quiet' : 'secondary'} data-testid="home-open" onClick={open}>{L.open}</Button>
-        </span>
+        </Actions>
       </Line>
     </li>
   );

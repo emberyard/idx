@@ -76,7 +76,7 @@ export const ORCHESTRATION = {
     treeTotalNone: 'Tokens not reported',
     capNote: (perMain: number) => `Up to ${perMain} at once for this chat; more wait in the queue.`,
     // The quota gate: asks only when a window is above its threshold.
-    quotaAsk: (account: string, window: string, percent: number) => `${account} is at ${percent}% of its ${window} window.`,
+    quotaAsk: (account: string, window: string, percent: number) => `${account} has ${Math.max(0, 100 - percent)}% of its ${window} window left.`,
     quotaWindow: { five_hour: '5-hour', seven_day: '7-day' } as Record<string, string>,
     quotaUseOther: (account: string) => `Use ${account} instead`,
     quotaUseAnyway: 'Start on this account anyway',

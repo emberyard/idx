@@ -93,11 +93,11 @@ export function SegmentedMeter({ segments, label, className }: { segments: reado
 
 /**
  * THE plan-limit bar of the desktop app (`LIMIT_VIEW.bar`, `limitBar` in @idx/protocol/limit-view): a progress bar whose fill is what is
- * USED (left to right, like the context meter); the words beside it say both shares. OK = ink, Low = amber, Reached = a full red bar,
+ * USED (left to right, like the context meter); the words beside it say what is left. OK = ink, Low = amber, Reached = a full red bar,
  * Not reported = no bar. Every limit bar and every limit colour in the app comes from here; a file
  * that draws its own limit bar or picks its own limit colour fails `usage/limitSites.test.ts`.
  */
-export interface LimitBarLike { state: 'ok' | 'near' | 'reached' | 'unknown'; used: number | undefined; left?: number | undefined; figure: string; short: string; word: string | undefined; pace: { used: number; label: string } | undefined }
+export interface LimitBarLike { state: 'ok' | 'near' | 'reached' | 'unknown'; used: number | undefined; left?: number | undefined; figure: string; word: string | undefined; pace: { used: number; label: string } | undefined }
 const LIMIT_FILL: Record<LimitBarLike['state'], string> = { ok: 'bg-foreground/70', near: 'bg-attn', reached: 'bg-danger', unknown: 'bg-transparent' };
 const LIMIT_STROKE: Record<LimitBarLike['state'], string> = { ok: 'text-foreground/70', near: 'text-attn', reached: 'text-danger', unknown: 'text-transparent' };
 const LIMIT_TEXT: Record<LimitBarLike['state'], string> = { ok: 'text-foreground', near: 'text-attn-text', reached: 'text-danger-text', unknown: 'text-muted-foreground' };
