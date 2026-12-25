@@ -70,6 +70,18 @@ describe('limit reset rows', () => {
     expect(r.list({ windowId: 'seven_day' })).toHaveLength(0);
   });
 
+  it('ticket 1998: the sliced sweep writes the same rows as the one-go sweep, across pages and equal times', async () => {
+    const ins = db.prepare("INSERT INTO usage_samples (account_id, window_id, percent, resets_at, source, basis, measured_at) VALUES (?, ?, ?, ?, 'chat-event', 'measured', ?)");
+    for (let i = 0; i < 1800; i++) ins.run(`a${i % 3}`, 'five_hour', i % 100, T0 + (Math.floor(i / 300) + 1) * H, T0 + Math.floor(i / 6) * 1000);
+    const rows = (): unknown => db.prepare('SELECT account_id, window_id, reset_at, last_percent, last_read_at, readings, at_least FROM usage_resets ORDER BY 1, 2, 3').all();
+    const n = resets().sweep();
+    const whole = rows();
+    resets().reset();
+    expect(await resets().sweepSliced()).toBe(n);
+    expect(rows()).toEqual(whole);
+    expect(n).toBeGreaterThan(0);
+  });
+
   it('a window still running at the time is not a reset yet', () => {
     const s = samples();
     s.record('a1', win(10, now + H), 'sdk-usage', now - H);

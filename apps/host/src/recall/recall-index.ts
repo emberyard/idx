@@ -29,6 +29,8 @@ interface ChatRow {
   started: number; updated: number; n: number; agent: number; group_key: string;
 }
 
+const HOT_SLICE_MS = 20;
+
 export interface PassResult { files: number; read: number; bytes: number; skippedLines: number; unreadable: Array<{ cli: RecallCli; reason: string }> }
 
 /** One matching line, with the lines on either side. `search` still folds to one row per chat; this does not. */
@@ -237,13 +239,17 @@ export class RecallIndex {
       todo.push({ cli: r.cli, path: r.path, format: r.cli === 'antigravity' ? 'claude' : (r.cli as ChatFile['format']), whole: r.cli === 'gemini' && r.path.endsWith('.json'), size: st.size, mtimeMs: st.mtimeMs, ino: st.ino,
         nativeId: r.nativeId, folder: r.folder, agent: r.agent === 1, ...(r.cli === 'grok' ? { sideFile: join(dirname(r.path), RECALL.stores.grok.summary) } : {}) });
     }
+    const known = this.db.prepare('SELECT size, mtime, ino FROM files WHERE path = ?');
+    let sliceAt = performance.now();
     for (const folder of folders) {
       if (this.stopped) return out;
       for (const f of await listFolderFiles(h, folder)) {
+        // Ticket 1998: a folder can hold thousands of chat files: the thread is given back between them.
+        if (performance.now() - sliceAt >= HOT_SLICE_MS) { await new Promise<void>((r) => { setImmediate(r); }); sliceAt = performance.now(); if (this.stopped) return out; }
         if (seen.has(f.path)) continue;
         seen.add(f.path);
         out.files++;
-        const row = this.db.prepare('SELECT size, mtime, ino FROM files WHERE path = ?').get(f.path) as Pick<FileRow, 'size' | 'mtime' | 'ino'> | undefined;
+        const row = known.get(f.path) as Pick<FileRow, 'size' | 'mtime' | 'ino'> | undefined;
         if (!row || row.size !== f.size || row.mtime !== f.mtimeMs || row.ino !== f.ino) todo.push(f);
       }
     }
