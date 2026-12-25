@@ -2874,11 +2874,12 @@ export const CHAT_ID_CARD = {
 
 export const TOP_BAR = {
   /**
-   * ticket 1259: the right side of the header opens the four panels (in this order); an open one is lit. ticket 2008: always icons,
-   * with the name and shortcut on hover, one form at every width.
+   * ticket 1259: the right side of the header opens the panels (in this order); an open one is lit. ticket 2008: always icons,
+   * with the name and shortcut on hover, one form at every width. ticket 2018: the terminal panel is not one of them (the Chat | Terminal
+   * switch beside them already says Terminal); it is a row of the ⋯ menu (`PANEL_MENU.terminalPanel`) and keeps its key.
    */
-  panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
-  /** ticket 2008: the four icons never fold away; with less than this many px left of them for the project name and the chat title, the name steps aside. */
+  panelToggles: ['info', 'files', 'browser'] as const,
+  /** ticket 2008: the panel icons never fold away; with less than this many px left of them for the project name and the chat title, the name steps aside. */
   crumbRoom: 400,
   /** ticket 2008: with less than this many px for the title and branch, the branch button goes (the ⋯ menu copies it; a chat in its own copy keeps it) and the title just shortens. */
   titleRoom: 160,
@@ -3040,6 +3041,8 @@ export const PANEL_MENU = {
   resizeDetails: 'Resize Details',
   /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
   filesViews: 'Views of Files',
+  /** ticket 2018: the terminal panel's row in the chat menu, told apart from the Chat | Terminal switch. */
+  terminalPanel: 'Terminal panel',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Helpers', work: 'Work list' },
   /**
    * ticket 1247 r2: how the tab row decides what fits (px). A tab is about `charPx` per letter plus `tabPadPx`; `chromePx` is the row's padding,
@@ -3080,6 +3083,8 @@ export const PANES = {
   filesViewKey: 'idx.filesView.v1',
   /** The sizes the person dragged, per chat (the panes' width and each group's share), on this Mac. */
   sizesKey: 'idx.paneSizes.v1',
+  /** ticket 2018: where the panel tab asked for last is kept, per chat, on this Mac. */
+  frontStore: 'idx.paneFront.v1',
   /** The chat column never goes under this width (CSS px). */
   chatMin: 480,
   /** A group never goes under this width or height (CSS px). */
@@ -3822,6 +3827,8 @@ export const LAYOUT = {
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
+    /** ticket 2018: under this window width Details and the panes take turns in one right column; the one not shown stays open. */
+    oneColumnBelow: 1800,
     /**
      * IDX-1467 (P2): an undragged panel stops growing where the chat's text column (the message box width) would drop under `chatText`; the
      * text column is the room right of the sidebar, minus the panel, minus `chatTextInset` (the gap beside the panel, the gutters and the box's

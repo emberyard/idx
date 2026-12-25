@@ -237,7 +237,7 @@ it('ticket 1403: Details alone (no chat beside it) fills its place and has no re
 });
 
 it('Details beside the chat: a shell with a Details node draws it as a column between the chat and the panes, not inside the panel', () => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1920 });
   usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['info', 'files'])] }] }) } });
   renderWithIdx(
     <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} details={<DetailsColumn views={views} />} />,

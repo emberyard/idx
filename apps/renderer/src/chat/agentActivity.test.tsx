@@ -131,9 +131,11 @@ const chatState = (messages: Message[], status: 'working' | 'done' = 'done', ext
 });
 
 describe('ticket 62 rendering', () => {
-  it('a live agent is a row of the Work list, not of the thread: state, task, what it does now; a click opens it in place', async () => {
+  it('a live agent is in the thread at once and a row of the Work list: state, task, what it does now; a click opens it in place', async () => {
     const { user } = renderWithIdx(<><Transcript sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { state: chatState(subagentTurn(task()), 'working') });
-    expect(document.querySelector('[data-agents-block]')).toBeNull(); // ticket 1877: running helpers are the live line's and Work's
+    const block = document.querySelector('[data-agents-block]') as HTMLElement; // ticket 2018
+    expect(block).toHaveTextContent('List project files');
+    expect(block).toHaveTextContent('Using Bash');
     const row = document.querySelector('[data-roster-row="toolu_A"]') as HTMLElement;
     const title = row.querySelector('[data-run-row]') as HTMLElement;
     expect(title).toHaveAttribute('data-run-state', 'working');
