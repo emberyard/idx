@@ -140,6 +140,10 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    /** The reader's own hand: a wheel, touch, key or press moments ago, or a press still held. */
+    let lastInput = Number.NEGATIVE_INFINITY;
+    let held = false;
+    const readerMoving = () => held || performance.now() - lastInput < RENDERER.readerInputMs;
     const onScroll = () => {
       if (pinning.current) return;
       // The reader's own scroll moved the rows (a box change still waiting for its glide keeps the old mark).
@@ -167,6 +171,9 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       }
       if (moreBelow(el)) { following.current = false; setAtBottom(false); setUnseen(true); captureSoon(); return; }
       if (pulledByLayout) return;
+      // ticket 2023: rows that leave and come back in one frame (a reply starting) clamp the scroller and then grow it, so neither rule above
+      // fits. This close to the end, with no hand on the wheel, a key or the scroll bar, it was the layout: keep following.
+      if (scrolledUp && heightDrop > 1 && following.current && nearBottom(el) && !readerMoving()) { pin(el); return; }
       if (following.current && !scrolledUp) { pin(el); setAtBottom(true); setUnseen(false); return; }
       if (scrolledUp) { following.current = false; setAtBottom(false); captureSoon(); return; }
       if (nearBottom(el)) {
@@ -200,9 +207,13 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     const captureSoon = () => { if (!anchorFrame) anchorFrame = requestAnimationFrame(capture); };
     el.addEventListener('scroll', onScroll, { passive: true });
     // The reader moving the view (the pin waits for them to stop).
-    const onInput = () => pinWriter(el).input();
+    const onInput = (e: Event) => { lastInput = performance.now(); if (e.type === 'pointerdown') held = true; pinWriter(el).input(); };
     const inputs = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
     for (const t of inputs) el.addEventListener(t, onInput, { passive: true });
+    // A drag of the scroll bar can last; its release is not always sent, so a pointer that moves with no button down ends it too.
+    const onRelease = (e: PointerEvent) => { if (held && (e.type !== 'pointermove' || e.buttons === 0)) { held = false; lastInput = performance.now(); } };
+    const releases = ['pointerup', 'pointercancel', 'pointermove'] as const;
+    for (const t of releases) window.addEventListener(t, onRelease, { passive: true });
     // Off the transcript: flipping its block size must not change the chat's scroll height.
     const probe = document.createElement('div');
     probe.dataset.pinProbe = '';
@@ -255,6 +266,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     return () => {
       el.removeEventListener('scroll', onScroll);
       for (const t of inputs) el.removeEventListener(t, onInput);
+      for (const t of releases) window.removeEventListener(t, onRelease);
       writer.current?.dispose(); writer.current = null; writerEl.current = null;
       if (anchorFrame) cancelAnimationFrame(anchorFrame);
       ro?.disconnect();
