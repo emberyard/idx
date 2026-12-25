@@ -25,7 +25,7 @@ import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sen
 import { allowSentHaptic } from '../haptic';
 import { asked, loadHome } from '../net';
 import { macLineOf } from '../macOnly';
-import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
+import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { openNewChat } from '../newChatOpen';
 import { HeadButton, RootTitle } from '../RootHead';
 import { useProbe } from '../probe';
@@ -455,7 +455,6 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     </>
   );
 
-  const away = useMacAway();
   // The dock is the way to Chats, so it is always there.
   const dock = useDockRoom(true, inset);
   return (
