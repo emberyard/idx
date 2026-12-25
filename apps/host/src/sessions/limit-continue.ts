@@ -91,7 +91,8 @@ export function lineToSend(kind: string, messages: readonly Message[], open: boo
   return text;
 }
 
-function modeOf(settings: LimitContinueDeps['settings'] extends () => infer R ? R : never, projectId: string): 'ask' | 'auto' {
+/** Ask, or wait for the reset by itself: the project's own choice, else the app's. */
+export function limitModeOf(settings: LimitContinueDeps['settings'] extends () => infer R ? R : never, projectId: string): 'ask' | 'auto' {
   const project = settings.limitOnHitByProject?.[projectId];
   if (project === 'ask' || project === 'auto') return project;
   const mode = settings.limitContinueMode;
@@ -182,7 +183,7 @@ export class LimitContinueService {
     const order = modelOnly ? [] : (settings.limitFallbackByProject?.[session.projectId] ?? []).slice(0, LIMIT_CONTINUE.maxSteps);
     const now = this.d.now();
     let decision: LimitDecision = resolveLimitAction({
-      mode: modeOf(settings, session.projectId),
+      mode: limitModeOf(settings, session.projectId),
       unattended: session.permissionMode !== undefined && UNATTENDED.includes(session.permissionMode),
       order, resetsAt: part.resetsAt ?? this.d.resetFor?.(session.profileId), now, currentProfileId: session.profileId, currentAgent: session.kind,
       accounts,

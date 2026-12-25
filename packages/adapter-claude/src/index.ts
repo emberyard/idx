@@ -9,3 +9,4 @@ export { claudeTitleCall, type TitleCallInput } from './title-call.js';
 export { probeClaudeAccount, probeClaudeModels, probeClaudeUsage, toModelOption, type ModelProbeInput } from './model-probe.js';
 export { realSessionFns, scopedSessionFns } from './transport.js';
 export { cancelTranscriptReads, type ReadHints } from './transcript-read.js';
+export type { HelperSeen } from './helper-rows.js';
