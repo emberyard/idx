@@ -1,3 +1,4 @@
+import { LIFECYCLE } from '#config';
 import { create } from 'zustand';
 import type { Session } from '../host/rpc';
 import { nestedUnder } from '../sidebar/nest';
@@ -75,6 +76,13 @@ export function keepWalk(sessionId: string): void {
 export function noteUnsent(sessionId: string, unsent: boolean): void {
   if (useReview.getState().unsent.includes(sessionId) === unsent) return;
   useReview.setState((r) => ({ unsent: unsent ? [...r.unsent.filter((x) => x !== sessionId), sessionId] : r.unsent.filter((x) => x !== sessionId) }));
+}
+
+// ticket 1992: every window shares the saved draft, so another window sending or typing it moves the mark here too.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key?.startsWith(LIFECYCLE.draftKeyPrefix)) noteUnsent(e.key.slice(LIFECYCLE.draftKeyPrefix.length), e.newValue !== null);
+  });
 }
 
 /** The bar asks the chat's message box to send what it holds and move on. */
