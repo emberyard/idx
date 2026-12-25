@@ -41,6 +41,19 @@ const machine = [
   "Command failed: git -C /Users/x/p add\nfatal: could not open '/Users/x/Library/Application Support/IDX/a.db'",
   'error: TypeError: x is not a function', 'error: {"type":"rate_limit_error"}', "error: ENOENT: no such file or directory, open '/Users/x/Library/Application Support/IDX/secret.db'",
   "error: unknown option '--resume'",
+  "fatal: could not create leading directories of '/Users/x/Library/Application Support/IDX/copies/a': Permission denied",
+  "fatal: a branch named 'x' already exists",
+  "Preparing worktree (new branch 'x')\nfatal: '/Users/x/Library/Application Support/IDX/copies/a' already exists",
+  "fatal: 'main' is already used by worktree at '/Users/x/p'",
+  'error: Your local changes to the following files would be overwritten by checkout:\n\tsrc/a.ts\nPlease commit your changes or stash them.\nAborting',
+  "fatal: Unable to create '/Users/x/p/.git/index.lock': File exists.",
+  "To github.com:a/b.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'github.com:a/b.git'",
+  'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.',
+  'Git could not commit:\nfatal: unable to write new index file: No space left on device',
+  'fatal: something nobody has seen in /Users/x/p',
+  'API Error: 401 {"type":"error","error":{"type":"authentication_error"}}',
+  'API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}',
+  'claude: command not found', 'database disk image is malformed',
 ];
 
 /** The app's own sentences and people's titles: the first line is what must still be read, word for word. */
@@ -49,6 +62,7 @@ const keep = [
   'Add a self-signed certificate page', 'Could not push: the hook said no.',
   'The commit hook failed. Nothing was committed.\nFAIL src/db.test.ts\nError: connect ECONNREFUSED 127.0.0.1:5432',
   'Could not push: the hook said no.\nfatal: not a git repository', 'You changed config.ts since this turn, so it was left as it is.',
+  'A git hook stopped the commit. Nothing was committed.\nerror: Unexpected any', 'Explain "fatal: a branch named x already exists"', 'Fix claude: command not found in CI',
 ];
 
 /**

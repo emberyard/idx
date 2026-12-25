@@ -20,7 +20,23 @@ export const PLAIN_FAILURE = {
   inside: 'Something went wrong inside the app. Try again.',
   notGit: 'This folder is not a git project.',
   gitIdentity: 'Git does not know your name and email. Set them, then try again.',
-  gitFailed: 'Git could not finish that. Nothing more was changed.',
+  gitFailed: 'Git could not finish that. Check the folder, then try again.',
+  branchExists: 'There is already a branch with that name. Pick another name.',
+  branchInUse: 'That branch is open in another folder. Pick another branch, or close it there.',
+  inTheWay: 'Unsaved changes in that folder are in the way. Commit them or move them aside, then try again.',
+  gitBusy: 'Git is busy in this folder, or left a lock file behind. Wait a moment, then try again.',
+  denied: 'The app is not allowed to write there. Check the folder’s permissions, then try again.',
+  diskFull: 'The disk is full. Free some space, then try again.',
+  exists: 'Something with that name is already there. Pick another name.',
+  remoteRefused: 'Git could not get into the remote repository. Check its address and your access, then try again.',
+  behind: 'The remote branch has newer commits. Pull them, then push again.',
+  pushRefused: 'The remote refused the push. Check the branch’s rules there.',
+  signedOut: 'The account is not signed in, or its key was refused. Sign in again on the Mac, in Settings > Agents and accounts.',
+  noModel: 'The account is not allowed to use this model. Pick another model.',
+  refused: 'The model service refused the request. Try another model, or start a new chat.',
+  rateLimit: 'Too many requests: the account hit a rate limit. Wait a minute, then try again.',
+  notInstalled: 'A command-line tool is missing on the Mac, or its path is wrong. Check it there, in Settings > Agents and accounts.',
+  damaged: 'A data file is damaged. Restart the app: it checks its own data and offers a backup.',
   /** A failed git command whose reason reads plainly: git's reason, said to be git's. */
   git: (reason: string) => `Git said: ${reason}`,
 } as const;
@@ -41,7 +57,27 @@ const RULES: readonly (readonly [RegExp, Kind])[] = [
   [/^(?:Unknown method|Method not found)\b/i, 'versions'],
   [/^(?:SQLITE_BUSY\b|(?:SqliteError: )?database is locked\b)/i, 'locked'],
   [/^(?:Internal error\.?$|(?:MCP error )?-32603\b)/i, 'inside'],
+  [/^(?:API Error:? )?401\b|^(?:API Error:? [^{]*)?\{.*"type":\s*"authentication_error"|^Request failed with status code 401\b/, 'signedOut'],
+  [/^API Error:? 403\b/, 'noModel'],
+  [/^API Error:? 400\b/, 'refused'],
+  [/^(?:API Error:? )?429\b|^(?:API Error:? [^{]*)?\{.*"type":\s*"rate_limit_error"|^Request failed with status code 429\b/, 'rateLimit'],
+  [/^(?:(?:zsh|bash|sh): )?(?:command not found: [\w.-]+|[\w.-]+: command not found)$|^spawn \S+ ENOENT$/, 'notInstalled'],
+  [/^(?:SqliteError: )?(?:database disk image is malformed|file is not a database)\b/i, 'damaged'],
 ];
+
+/** git's own reasons. Read only after "fatal: " or "error: " (or in a publickey refusal), so an app sentence or a title is never matched. */
+const GIT_RULES: readonly (readonly [RegExp, Kind])[] = [
+  [/^a branch named .+ already exists/i, 'branchExists'],
+  [/^'.+' is already (?:checked out|used by worktree) at /, 'branchInUse'],
+  [/^(?:Your local changes to the following files|The following untracked working tree files) would be (?:overwritten|removed)/, 'inTheWay'],
+  [/^Unable to create '.+\.lock': File exists/i, 'gitBusy'],
+  [/: Permission denied\.?$/, 'denied'],
+  [/: No space left on device/, 'diskFull'],
+  [/^(?:Authentication failed\b|could not read (?:Username|Password)\b|Could not read from remote repository)/, 'remoteRefused'],
+  [/^'.+' already exists\b/, 'exists'],
+];
+/** A first line that only git writes: the reason may then be on any line under it. */
+const GIT_OUTPUT = /^(?:(?:fatal|error|hint|remote): |To \S+$|Preparing worktree \(|Cloning into '|\S+@\S+: Permission denied \(publickey)/;
 
 /** The prefixes a program puts before its own reason: "TypeError: ", "error: ", "fatal: ". */
 const PREFIX = /^(?:(?:[A-Z][A-Za-z]*)?Error: |error: |fatal: )+/;
@@ -53,23 +89,45 @@ function known(line: string): Kind | null {
   return RULES.find(([re]) => re.test(l))?.[1] ?? null;
 }
 
-/** "Command failed: git …": the reason is git's "fatal:" or "error:" line under it. */
-function gitSaid(lines: readonly string[]): string {
+/** git's reason in these lines, when one of them is known. */
+function gitKind(lines: readonly string[]): Kind | null {
+  if (lines.some((l) => /^ ! \[rejected\].*\((?:fetch first|non-fast-forward)\)/.test(l))) return 'behind';
   for (const line of lines) {
-    const kind = known(line);
-    if (kind) return PLAIN_FAILURE[kind];
+    const own = /^(?:fatal|error): (.+)/.exec(line.trim())?.[1];
+    if (own === undefined) continue;
+    const kind = GIT_RULES.find(([re]) => re.test(own))?.[1] ?? (line.trim().startsWith('fatal:') ? known(own) : null); // a hook prints "error:" too
+    if (kind) return kind;
   }
-  const said = lines.map((l) => /^(?:fatal|error): (.+)/.exec(l.trim())?.[1]).find((l) => l !== undefined);
+  return lines.some((l) => /^error: failed to push some refs\b/.test(l)) ? 'pushRefused' : null;
+}
+
+/** "Command failed: git …": the reason is git's "fatal:" or "error:" line under it. What a hook printed is not git's reason. */
+function gitSaid(lines: readonly string[]): string {
+  const kind = gitKind(lines);
+  if (kind) return PLAIN_FAILURE[kind];
+  const said = lines.map((l) => /^fatal: (.+)/.exec(l.trim())?.[1]).find((l) => l !== undefined);
   const reason = said?.replace(/ \([^)]*\)/g, '').replace(/:\s*\.git$/, '').trim() ?? '';
   return reason && reason.length <= 160 && !GIT_RAW.test(reason) ? PLAIN_FAILURE.git(reason) : PLAIN_FAILURE.gitFailed;
 }
 
 /** The plain sentence for a failure text of a known kind, or null: the caller's own words (or its fallback) stand. */
 export function plainFailure(raw: string): string | null {
-  const [first = '', ...rest] = raw.trim().split('\n');
+  const lines = raw.trim().split('\n');
+  const [first = '', ...rest] = lines;
   if (/^(?:Error: )?Command failed: git\b/.test(first)) return gitSaid(rest);
+  if (GIT_OUTPUT.test(first)) {
+    const kind = gitKind(lines) ?? known(first);
+    return kind ? PLAIN_FAILURE[kind] : null;
+  }
   const kind = known(first);
-  return kind ? PLAIN_FAILURE[kind] : null;
+  if (kind) return PLAIN_FAILURE[kind];
+  // The app's own sentence with git's reason behind it ("Could not bring the changes in. … fatal: …", "Git could not commit:\nfatal: …"):
+  // the sentence stays and git's line is put in plain words. A reason nobody knows is left to the caller.
+  const joined = /^(.*?[.!?]) ((?:fatal|error): .*)$/.exec(first);
+  const sentence = joined?.[1] ?? (first.endsWith(':') && /^(?:fatal|error): /.test(rest[0] ?? '') ? `${first.slice(0, -1)}.` : null);
+  if (sentence === null) return null;
+  const why = gitKind(joined ? [joined[2]!, ...rest] : rest);
+  return why ? `${sentence} ${PLAIN_FAILURE[why]}` : null;
 }
 
 /**

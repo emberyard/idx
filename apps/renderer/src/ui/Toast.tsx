@@ -11,6 +11,8 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { needsPlainWords, plainText } from '../lib/plainError';
+import { copyText } from '../lib/clipboard';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
@@ -90,7 +92,8 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     const said = input.description;
     const reword = said !== undefined && needsPlainWords(said);
     if (reword) console.warn('shown in plain words:', said);
-    const t = reword ? { ...input, description: plainText(said) } : input;
+    // The program's own words are never lost: a reworded toast with a button to spare offers to copy them.
+    const t = reword ? { ...input, description: plainText(said), secondaryAction: input.secondaryAction ?? { label: START_FAILURE.copy.copyDetails, onClick: () => void copyText(said, 'Details') } } : input;
     const id = uid('toast');
     const place = t.placement ?? 'top';
     const dropped = new Set<string>();

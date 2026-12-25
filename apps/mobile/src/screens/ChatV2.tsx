@@ -251,7 +251,8 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   const title = session ? session.title || GLOSSARY.newChat : '';
   // Ticket 2000: which Mac this chat runs on, and whether it is there, in words.
   const macName = macNameOf(host) ?? PHONE_NATIVE.mac.fallbackName;
-  const mac = session ? { words: W.mac[link](macName), online } : undefined;
+  // Ticket 2017: while the Mac is not there, the line under the bar says so (and offers Try again); the bar only names it.
+  const mac = session ? { words: link === 'online' ? W.mac.online(macName) : macName, online } : undefined;
   const retryLink = useCallback(() => conn.retryNow(), [conn]);
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>

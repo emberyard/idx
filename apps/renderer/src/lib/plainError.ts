@@ -16,6 +16,7 @@ export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
   /(?:^|\s)-32\d{3}\b/, // a JSON-RPC code
   /^Command failed: |^error: unknown (?:option|command|argument)\b/, // ticket 2017: a command line, not a sentence
   /SQLITE_[A-Z]+/,
+  /^(?:fatal|error): /, // ticket 2017: a program's own line, whatever follows
   /\[object \w+\]/,
   /\bundefined\b/,
   /(?:^|[\s:(=])null(?:$|[\s,.)])/,
@@ -84,6 +85,7 @@ export function plainStop(text: string | null | undefined): string {
   if (!text) return '';
   const named = openCodeFailureOf(text); // ticket 1906: already a plain sentence; the provider's words behind it are for Details
   if (named) return named.reason;
+  if (/^fatal: /.test(text)) return plainFailure(text) ?? STOP_ERROR.fallback; // ticket 2017: git's own line, never a start failure
   if (!looksRaw(text) && !/\bstderr:/.test(text)) return plainFailure(text) ?? text;
   // ticket 1899: the reason the chat's own card gives; "Could not start" is only for a failure that has no name there.
   const { reason } = describeStopError(text);
