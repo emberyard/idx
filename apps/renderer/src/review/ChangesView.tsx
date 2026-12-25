@@ -109,12 +109,12 @@ function Changes({ projectId }: { projectId: string }) {
   const [showResolved, setShowResolved] = useState(false);
 
   // ---- data ----
-  const [git, setGit] = useState<{ sessionId: string; repo: boolean; branch: string; ahead: number } | null>(null);
+  const [git, setGit] = useState<{ sessionId: string; repo: boolean; branch: string; ahead: number; dirty: number } | null>(null);
   const sync = useResync('changes-git');
   useEffect(() => {
     if (!sessionId) return;
     let live = true;
-    void client.call('git.status', { sessionId }).then((g) => { if (live) setGit({ sessionId, repo: g.repo, branch: g.branch, ahead: g.ahead }); }, () => undefined);
+    void client.call('git.status', { sessionId }).then((g) => { if (live) setGit({ sessionId, repo: g.repo, branch: g.branch, ahead: g.ahead, dirty: g.dirty }); }, () => undefined);
     return () => { live = false; };
   }, [client, sessionId, sync]);
   const [unavail, setUnavail] = useState<{ sessionId: string | null; reasons: Partial<Record<ChangesScope, string>> }>({ sessionId, reasons: {} });
@@ -146,6 +146,12 @@ function Changes({ projectId }: { projectId: string }) {
     setScopeState('commit');
     setFellBack(sessionId);
   }, [scope, sessionId, notRepo, noTurns, listedOnCard, reason, changes.data]);
+  // ticket 2002: nothing in this reply while the folder has uncommitted files must not read as nothing to commit: those files are shown.
+  const dirty = git !== null && git.sessionId === sessionId ? git.dirty : 0;
+  const nothingInReply = (noTurns && !listedOnCard) || (changes.status !== 'loading' && reason === undefined && files?.length === 0 && !listedOnCard);
+  useEffect(() => {
+    if (!chose.current && scope === 'turn' && sessionId && dirty > 0 && nothingInReply) setScopeState('commit');
+  }, [scope, sessionId, dirty, nothingInReply]);
 
   // ---- per-view state: folds, reverts, refusals, pins ----
   const [collapsed, setCollapsedState] = useState<ReadonlySet<string>>(() => readFolds(sessionId) ?? EMPTY);
@@ -450,13 +456,14 @@ function Changes({ projectId }: { projectId: string }) {
     if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
     // ticket 1247 r2: every empty view offers one way on: the folder's uncommitted work (when it is a git repository).
     const toCommit = git?.repo && scope !== 'commit' ? { action: <Button size="sm" variant="secondary" data-testid="empty-show-commit" onClick={() => pickScope('commit')}>{C.scope.commit}</Button> } : {};
-    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." {...toCommit} />;
+    const left = dirty > 0 ? C.notCommitted(dirty) : undefined;
+    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description={left ?? 'Files the agent edits show here, turn by turn.'} {...toCommit} />;
     if (scope === 'commit') {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;
       return <EmptyState variant="page" icon={FileDiff} title={C.nothingToCommit} {...(sub ? { description: sub } : {})} />;
     }
     if (scope === 'chat') return <EmptyState variant="page" icon={FileDiff} title={listedOnCard ? CHANGED_FILES.diffGone : C.emptyChat} {...toCommit} />;
-    return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description="The agent read files or ran commands, but did not edit any." {...toCommit} />;
+    return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description={left ?? 'The agent read files or ran commands, but did not edit any.'} {...toCommit} />;
   };
 
   const showFiles = state === 'ready';

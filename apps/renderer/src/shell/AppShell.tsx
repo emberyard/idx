@@ -8,6 +8,7 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
+import { openedByApp } from '../usage/UsageTimelineRecorder';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { motionIsQuiet, usePresence } from '../ui/presence';
 import { useFlipOnChange } from '../lib/flip';
@@ -250,9 +251,9 @@ function useNarrowKeepsChat(a: {
         const next = closePane(usePaneStore.getState().get(key), 'info');
         usePaneStore.getState().set(key, next);
         const first = groupKinds(next)[0];
-        if (first) actions.openPanel(first);
+        if (first) openedByApp(() => actions.openPanel(first));
       } else { putAway.current = true; actions.closePanel(); }
-    } else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) actions.togglePanel(); }
+    } else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) openedByApp(() => actions.togglePanel()); }
   }, [placement, open, room, key, canShedDetails, actions]);
   useEffect(() => {
     if (!key || shed.current !== key || !detailsFits || !open) return;
