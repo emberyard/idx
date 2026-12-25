@@ -1202,9 +1202,11 @@ export const SENDING = {
   /** ticket 1878: how many removed paused messages the host keeps for Undo while it runs. */
   removedKept: 50,
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
+  /** ticket 2003: shown after the first press of Redirect; the second press does it. */
+  redirectAgain: (key: string): string => `${key} again stops the reply and any running tool, then sends.`,
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
-    sendNow: 'Sends this now. A running command or agent moves to the background and keeps running; a reply being written is cut.',
+    sendNow: 'Your words go into this reply now. Running commands keep running.',
     redirect: 'Stops the reply, including a running tool, and sends this.',
   },
   /** The one state line that does not depend on the agent. */
@@ -1251,8 +1253,8 @@ export const SENDING = {
    * approval waiting, Enter keeps Send anyway. The same Skip and Use as the answer sit on a message already queued behind a card.
    */
   blocked: {
-    approvalTitle: 'Needs you: the card above.',
-    questionTitle: 'Needs you: the question above.',
+    approvalTitle: 'Needs you: answer the card first.',
+    questionTitle: 'Needs you: a question is waiting.',
     sendAnyway: 'Send anyway',
     sendAnywayDetail: 'The agent reads it right after you answer. Nothing is approved.',
     answerFirst: 'Answer the card first',
@@ -6203,7 +6205,8 @@ export const COMPOSER = {
   placeholder: 'Ask anything',
   placeholderNew: 'Ask anything',
   /** The hint at the right of the bottom row, before the ring (hidden once text is typed or the row is narrow). */
-  hint: '@ files \u00b7 / commands',
+  hintFiles: '@ files',
+  hintCommands: '/ commands',
   /** IDX-1259: the left of the status row under a started chat's box: the project and the branch it runs on. */
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
   /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
@@ -6286,7 +6289,7 @@ export const COMPOSER = {
   historySearchEmpty: 'No earlier prompt matches',
   historyMoreLines: (n: number) => `+${n} ${n === 1 ? 'line' : 'lines'}`,
   mentionEmpty: 'No matching files',
-  mentionNeedsFolder: 'Open a folder to mention its files',
+  mentionNeedsFolder: 'Pick a project to mention its files',
   commandEmpty: 'No matching commands',
   commandWaiting: 'Commands appear once a chat has started',
   /** `/` menu: how many commands show. */
@@ -10232,7 +10235,7 @@ export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Search', scope: 'app', menu: 'view', menuLabel: 'Search…', command: 'command-palette' },
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
   { id: 'shortcuts.guide', keys: ['mod+/'], label: 'Keyboard shortcuts', scope: 'app', menu: 'help', menuLabel: 'Keyboard Shortcuts', command: 'shortcuts-guide' },
-  { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
+  { id: 'chat.new', keys: ['mod+n'], label: 'New chat with no project', scope: 'app', menu: 'file', menuLabel: 'New Chat With No Project', command: 'new-chat' },
   // IDX-461: ⌘T makes a new item of the kind that has focus: a terminal in the terminal (panel tab or drawer), a tab in the Browser, else a chat in this project (store/newByFocus.ts).
   { id: 'session.new', keys: ['mod+t'], label: 'New chat, terminal or browser tab (follows focus)', scope: 'app', menu: 'file', menuLabel: 'New Chat or Tab', command: 'new-session' },
   // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
@@ -16362,6 +16365,9 @@ export const TERMINAL_DRAFT = {
     /** ticket 476: ⌥⌘T. The CLI chip says which CLI; the title names the surface. */
     title: 'New chat in terminal',
     hint: (cli: string): string => `Opens ${cli} in a terminal here. Press Enter to start.`,
+    /** ticket 2003: the message box is not on this card: say where its words are. */
+    keptWords: (words: string): string => `Your words stay in Chat: “${words}”`,
+    keptFiles: 'Your files stay in Chat.',
     start: 'Start',
     starting: 'Starting…',
   },

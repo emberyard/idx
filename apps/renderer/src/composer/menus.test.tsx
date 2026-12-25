@@ -1,3 +1,4 @@
+import { COMPOSER } from '#config';
 import { MODEL_SWITCHER } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -162,7 +163,7 @@ describe('slash and @ menus (composer input)', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(Object.values(store.getState().terminals).flat()).toHaveLength(1);
   });
-  it('on Home (no project) / still lists the cached commands; @ opens no menu', async () => {
+  it('on Home (no project) / still lists the cached commands; @ says why there are no files (ticket 2003)', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: { ...state(false), activeProjectId: null } });
     const box = screen.getByRole('textbox', { name: 'Message' });
@@ -171,7 +172,7 @@ describe('slash and @ menus (composer input)', () => {
     expect(client.calls.find((c) => c.method === 'session.commands')?.params).toEqual({});
     await user.clear(box);
     await user.type(box, 'hi @');
-    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(await screen.findByText(COMPOSER.mentionNeedsFolder)).toBeInTheDocument();
   });
 });
 

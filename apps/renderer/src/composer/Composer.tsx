@@ -114,6 +114,8 @@ function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
     </span>
   );
 }
+/** ticket 2003: editor drafts left open in chats that are not in front, by draft key. Coming back picks the file up again. */
+const keptEdits = new Map<string, { id: string; path: string; mtime: number }>();
 /** ticket 1887: `/btw` alone opens the side question; with words after it, asks them. */
 const SIDE_COMMAND = new RegExp(`^/${SIDE_QUESTION.command}(?:\\s+([\\s\\S]*))?$`);
 const STOP_TOOLTIP = `${COMPOSER.stop} (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
@@ -325,6 +327,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat || opencodeChat;
   // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);
+  /** ticket 2003: the words Redirect was pressed on once. The box says what it stops; the same key again does it. */
+  const [redirectArmed, setRedirectArmed] = useState<string | null>(null);
+  useEffect(() => { setRedirectArmed(null); }, [sessionId, midTurn]);
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
   useEffect(() => { if (!pending) setChoice(null); }, [pending]);
@@ -571,7 +576,18 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const menuKind = useIdx((s) => (sessionId ? undefined : s.profiles.find((p) => p.id === s.draft.profileId)?.provider));
   const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
   const [activeOpt, setActiveOpt] = useState<string | null>(null);
-  const menuOpen = trigger !== null && (trigger.kind === '/' || projectId !== null);
+  // ticket 2003: @ with no project opens and says why, instead of doing nothing.
+  const menuOpen = trigger !== null;
+  // ticket 2003: the hint on an empty New chat names only what works there.
+  const [hasCommands, setHasCommands] = useState(false);
+  useEffect(() => {
+    setHasCommands(false);
+    if (sessionId) return;
+    let live = true;
+    client.call('session.commands', { ...(projectId ? { projectId } : {}), ...(menuKind && menuKind !== 'claude' ? { kind: menuKind } : {}) }).then((list) => { if (live) setHasCommands((list?.length ?? 0) > 0); }, () => undefined);
+    return () => { live = false; };
+  }, [client, sessionId, projectId, menuKind]);
+  const boxHint = [projectId ? COMPOSER.hintFiles : null, hasCommands ? COMPOSER.hintCommands : null].filter(Boolean).join(' · ');
   // Terminal-only names the host flagged for this session (sending one alone opens a terminal).
   const terminalNames = useRef<ReadonlySet<string>>(new Set());
   const commandNames = useRef<readonly string[]>([]);
@@ -706,9 +722,19 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const t = window.setInterval(() => { void readEdit(); }, DRAFT_EDIT.pollMs);
     return () => window.clearInterval(t);
   }, [editing?.id, readEdit]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Leaving the chat (or the window) ends the edit and removes its file.
-  useEffect(() => () => { const cur = editingRef.current; if (cur) void client.call('draft.editDiscard', { id: cur.id }).catch(() => undefined); }, [client]);
-  useEffect(() => { void endEdit(); }, [key, endEdit]);
+  // ticket 2003: leaving the chat keeps its edit (saves made meanwhile are read on return). The draft that became a chat takes it along.
+  useEffect(() => {
+    const kept = keptEdits.get(key);
+    if (kept) { keptEdits.delete(key); editingRef.current = kept; setEditing(kept); }
+    return () => {
+      const cur = editingRef.current;
+      if (!cur) return;
+      const became = idxStoreForDraft.getState().draftBecame;
+      keptEdits.set(became?.from === key && became.to === draftKey.current ? became.to : key, cur);
+      editingRef.current = null;
+      setEditing(null);
+    };
+  }, [key, idxStoreForDraft]);
 
   const lastEsc = useRef(0);
   // R2-08: an Esc that closes a menu, popover or dialog is never the first of an Esc Esc. The window sees it before the layer closes (count > 0).
@@ -745,7 +771,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const correctOffered = correctLab.allows({ projectId });
   const sendMenuEntries: MenuEntry[] = [
     { kind: 'item', id: 'send-now', label: SENDING.names.sendNow, description: words.noNow ?? SENDING.explain.sendNow, keys: sendNowKey, icon: Zap, disabled: words.noNow !== undefined, onSelect: () => void submit('now') },
-    ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? `${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}` : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
+    ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? (correctPlan.plan.method === 'now' ? CORRECT_COURSE.copy.menuNow : CORRECT_COURSE.copy.menuLater) : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
   ];
   const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
   const sendHoverText = `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
@@ -1056,6 +1082,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         return;
       }
     }
+    // ticket 2003: Esc takes back an armed Redirect; nothing else happens on this press.
+    if (e.key === 'Escape' && redirectArmed !== null && redirectArmed === text && midTurn && !e.nativeEvent.isComposing) { e.preventDefault(); setRedirectArmed(null); return; }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
     // Ticket 1183: a layer that is open keeps this Esc (it only closes). With none open, queued messages go together; with nothing queued,
@@ -1122,6 +1150,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if ((intent === 'send' || intent === 'queue') && suggested && text === suggested.text && !suggested.held) {
       setSuggested({ ...suggested, held: true });
       return;
+    }
+    // ticket 2003: nothing is stopped before the screen says so. A held key never confirms itself.
+    if (intent === 'redirect' && midTurn && !shell && (text.trim() !== '' || att.items.length > 0)) {
+      if (e.repeat) return;
+      if (redirectArmed !== text) { setRedirectArmed(text); return; }
+      setRedirectArmed(null);
     }
     void submit(intent);
   };
@@ -1251,6 +1285,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         ) : null}
         {clearedNote && text === '' ? <p data-draft-cleared role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.draftCleared.text}</p> : null}
         {heldSend.line}
+        {midTurn && !shell && redirectArmed !== null && redirectArmed === text ? <p data-redirect-armed role="status" className="px-4 pt-2 text-xs text-muted-foreground">{SENDING.redirectAgain(formatShortcut(keysFor('composer.redirect')))}</p> : null}
         {shell && shellNote ? (
           <p data-shell-note role="status" className="flex flex-wrap items-center gap-2 px-4 pt-1 text-xs text-muted-foreground">
             <span className="min-w-0">{SHELL_MODE.copy.needsChat}</span>
@@ -1358,7 +1393,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
           <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
-            {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
+            {!shell && !compact && !sessionId && text === '' && !working && boxHint ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{boxHint}</span> : null}
             {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
             <ContextRingMemo sessionId={sessionId} />
             {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} />}
@@ -1427,5 +1462,6 @@ function ModeWhenChanged() {
     return () => window.removeEventListener(RENDERER.showModeChipEvent, on);
   }, [chatId]);
   useEffect(() => { setCalled(false); }, [chatId, mode]);
-  return called || mode === 'bypass' || mode !== usual ? <ModePickerMemo /> : null;
+  // ticket 2003: before the first send the mode is always on screen; a started chat shows it only when it differs.
+  return !chatId || called || mode === 'bypass' || mode !== usual ? <ModePickerMemo /> : null;
 }

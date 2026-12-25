@@ -19,6 +19,9 @@ export const CORRECT_COURSE = {
   labId: 'chats.correct-course',
   copy: {
     label: 'Correct course',
+    /** ticket 2003: the Send menu's line under the name: what differs from Send now, nothing else. */
+    menuNow: 'Reworded as a change of direction, then sent now.',
+    menuLater: 'Reworded as a change of direction. Read after this step.',
     /** The composer button's hover text starts with this; the per-CLI sentence follows. */
     tooltip: 'Turn what you typed into a short correction and send it the strongest safe way for this agent. Nothing is stopped.',
     redirectNote: 'To stop the reply and send, use Redirect (⌘↵).',
