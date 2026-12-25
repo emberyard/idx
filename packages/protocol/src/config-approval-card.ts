@@ -123,6 +123,8 @@ export const SERIOUS_APPROVAL = {
 } as const;
 
 export const APPROVAL_CARD = {
+  /** ticket 2023: the only words a command line may use to name where a deploy goes; any other `deploy:<word>` stays "Deploy". */
+  deployPlaces: ['prod', 'production', 'staging', 'preview', 'dev', 'test', 'qa'],
   /** A request card grows to its content up to this share of the thread's visible height (its padding left out); past it the middle scrolls
    *  inside the card and the answer buttons stay in view (ticket 1738: 0.55 cut a three-option question in half on a wide, short window). */
   maxShare: 1,

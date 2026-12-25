@@ -61,7 +61,7 @@ Button: **secondary by default**, one primary per surface, quiet, danger; sizes 
 6. Message box: plus, model word, mic, send, context ring (the ring also holds plan limits and, on a Claude chat, when older messages are summarised). Near a plan limit the model word turns amber and says what is left; hover names the window. A terminal or Antigravity chat shows that word in the header. Plus = Attach, Try several ways. Stash and editing notes stay with the box.
 7. Under the box, drafts only: project · branch.
 
-While the background service does not answer, one line above the message box says so and offers Restart (on this Mac). A message in an open chat shows as waiting, with Edit, and is handed over once when the service answers; a new chat or a command keeps its words in the box. The line goes by itself, with no second notice.
+While the background service does not answer, one line above the message box says so and offers Restart (on this Mac), which asks first and names what was last seen working or waiting. A message in an open chat shows as waiting, with Edit, and is handed over once when the service answers; a new chat or a command keeps its words in the box. The line goes by itself, with no second notice.
 
 **Limits** say what is left ("19% left"), the same way everywhere, and a reset time is never cut off.
 

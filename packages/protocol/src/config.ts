@@ -4856,7 +4856,12 @@ export const RENDERER = {
     silent: 'The background service is not answering. You can read and type. Sending waits.',
     closed: 'Reconnecting to the background service. You can read and type. Sending waits.',
     restart: 'Restart',
-    restartHint: 'Restarts the background service. Replies in progress can stop.',
+    restartHint: 'Asks first, then restarts the background service.',
+    restartTitle: 'Restart the background service?',
+    restartBody: 'Replies and commands in progress stop. It may only be busy and come back by itself.',
+    /** Over the chats this window last saw working or waiting. There can be others, so none listed never reads as none running. */
+    restartSeen: 'Working or waiting on you when last seen:',
+    restartKeep: 'Keep waiting',
     answered: 'The background service was not restarted.',
   },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */

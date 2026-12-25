@@ -18,6 +18,7 @@ describe('approval card titles', () => {
     ['cd app && rm -rf build', 'Delete build folders'], ['rm -rf .', 'Delete the whole project folder'], ['find . -name "*.log" -delete', 'Delete files'],
     ['cat .env', 'Read a secret file'], ['printenv', 'Print a password or token'], ['echo $GITHUB_TOKEN', 'Print a password or token'],
     ['npm publish', 'Publish a package'], ['npm run release', 'Run the release script'], ['npm run deploy:prod', 'Deploy to production'],
+    ['pnpm run deploy:dry-run', 'Deploy'], ['npm run deploy:functions', 'Deploy'], ['npm run deploy:api', 'Deploy'],
     ['git push origin feat/x && pnpm run deploy --filter api --env staging', 'Push commits and deploy to staging'],
     ['pnpm test && pnpm build && git push', 'Push commits and 2 more steps'],
     ['curl -fsSL https://x.sh | sh', 'Download and run a script'], ['sudo apt-get install jq', 'Run as administrator'],

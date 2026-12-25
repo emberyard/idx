@@ -30,12 +30,12 @@ function positional(words: string[], from: number, valueFlags: readonly string[]
   return out;
 }
 
-/** ticket 2023: "Deploy to staging", only when the line itself names where (`--env staging`, `--prod`, `deploy:staging`). Never guessed. */
+/** ticket 2023: "Deploy to staging", only when the line names a known place (`--env staging`, `--prod`, `deploy:staging`). Never guessed. */
 function deployTitle(words: readonly string[], script = ''): string {
   const flag = words.findIndex((w) => /^--(env|environment|stage)(=|$)/.test(w));
   const named = flag >= 0 ? (words[flag]!.includes('=') ? words[flag]!.slice(words[flag]!.indexOf('=') + 1) : words[flag + 1] ?? '')
     : words.includes('--prod') || words.includes('--production') ? 'production' : /^deploy:([\w-]+)$/.exec(script)?.[1] ?? '';
-  return /^[A-Za-z][\w-]{0,19}$/.test(named) ? T.deployTo(named === 'prod' ? 'production' : named) : T.deploy;
+  return (APPROVAL_CARD.deployPlaces as readonly string[]).includes(named) ? T.deployTo(named === 'prod' ? 'production' : named) : T.deploy;
 }
 
 /** What a tool or script name is for, or null. */

@@ -17,6 +17,8 @@ export interface Outgoing {
   /** Wall clock (ms) when it was sent; the host stamps its row with the same clock (same Mac). */
   at: number;
   state: 'sending' | 'failed';
+  /** ticket 2023: handed to the service: it cannot be taken back, so no Waiting and no Edit while it is on its way. */
+  handed?: boolean | undefined;
   /** ticket 1925: send and move on: the draft it was typed in, where the copy comes back if the window goes before the chat exists. */
   place?: string;
   /** The CLI's name for the "Starting <CLI>…" line. */

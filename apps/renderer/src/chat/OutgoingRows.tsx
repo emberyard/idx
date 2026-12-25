@@ -93,7 +93,7 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
               <Button data-outgoing-discard size="sm" variant="ghost" onClick={() => actions.discardOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.discard}</Button>
             </Tooltip>
           </div>
-        ) : silent ? (
+        ) : silent && !out.handed ? (
           <div role="status" data-outgoing-waiting className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-muted-foreground">
             <span>{SEND_LATENCY.copy.waiting}</span>
             <Tooltip label={SEND_LATENCY.copy.editHint}>

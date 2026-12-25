@@ -1,9 +1,13 @@
 import { RENDERER } from '#config';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import type { HostClient } from '../host/rpc';
 import { untypedClient } from '../host/client';
 import { preload } from '../host/preload';
-import { Button, toast, Tooltip } from '../ui';
+import { useNeedsYouList } from '../store/attention';
+import { useIdx } from '../store/context';
+import { isRunning, sessionLabel } from '../store/selectors';
+import { Button, Dialog, DialogFooter, toast, Tooltip } from '../ui';
 import { useEngine, useEngineWatch } from './engine';
 
 const words = (down: 'silent' | 'closed'): string => (down === 'silent' ? RENDERER.engine.silent : RENDERER.engine.closed);
@@ -11,6 +15,7 @@ const words = (down: 'silent' | 'closed'): string => (down === 'silent' ? RENDER
 /** ticket 2023: offered only for a silent service on this Mac: the app restarts the one it runs, and only if that one is silent for it too. */
 function Restart() {
   const [local, setLocal] = useState(false);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     let live = true;
     const hosts = preload().hosts;
@@ -20,10 +25,42 @@ function Restart() {
   }, []);
   const restart = preload().restartSilentHost;
   if (!local || !restart) return null;
+  const run = () => { setAsking(false); void restart().then((done) => { if (!done) toast({ title: RENDERER.engine.answered }); }); };
   return (
-    <Tooltip label={RENDERER.engine.restartHint}>
-      <Button size="sm" variant="secondary" data-engine-restart onClick={() => void restart().then((done) => { if (!done) toast({ title: RENDERER.engine.answered }); })}>{RENDERER.engine.restart}</Button>
-    </Tooltip>
+    <>
+      <Tooltip label={RENDERER.engine.restartHint}>
+        <Button size="sm" variant="secondary" data-engine-restart onClick={() => setAsking(true)}>{RENDERER.engine.restart}</Button>
+      </Tooltip>
+      {asking ? <ConfirmRestart onCancel={() => setAsking(false)} onConfirm={run} /> : null}
+    </>
+  );
+}
+
+/** Restarting cuts what is running, so it asks and names what this window knows of. Keep waiting is focused; it closes by itself once the service answers. */
+function ConfirmRestart({ onCancel, onConfirm }: { onCancel: () => void; onConfirm: () => void }) {
+  const running = useIdx(useShallow((s) => Object.values(s.sessions).filter((x) => !x.archived && isRunning(s, x)).map((x) => x.id)));
+  const waiting = useNeedsYouList();
+  const sessions = useIdx((s) => s.sessions);
+  const ids = [...new Set([...running, ...waiting.map((w) => w.sessionId)])];
+  const keep = useRef<HTMLButtonElement>(null);
+  const c = RENDERER.engine;
+  return (
+    <Dialog open severity="danger" onOpenChange={(o) => { if (!o) onCancel(); }} title={c.restartTitle} description={c.restartBody} initialFocusRef={keep}>
+      <div data-testid="restart-service-confirm">
+        {ids.length > 0 ? (
+          <div className="flex flex-col gap-1 px-4 pt-4 text-sm text-muted-foreground">
+            <p>{c.restartSeen}</p>
+            <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto text-foreground">
+              {ids.map((id) => sessions[id] ? <Tooltip key={id} bare label={sessionLabel(sessions[id])}><li className="truncate">{sessionLabel(sessions[id])}</li></Tooltip> : null)}
+            </ul>
+          </div>
+        ) : null}
+        <DialogFooter>
+          <Button ref={keep} variant="secondary" onClick={onCancel}>{c.restartKeep}</Button>
+          <Button variant="danger" data-engine-restart-confirm onClick={onConfirm}>{c.restart}</Button>
+        </DialogFooter>
+      </div>
+    </Dialog>
   );
 }
 

@@ -1235,7 +1235,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   /** Ticket 777: send one failed copy again (the person's Retry). */
   const resendOutgoing = async (key: string, out: Outgoing): Promise<SendResult> => {
     const isChat = get().sessions[key] !== undefined;
-    const again: Outgoing = { ...out, state: 'sending', error: undefined, at: Date.now(), starting: !isChat || (get().liveKnown && !get().live[key]) };
+    const again: Outgoing = { ...out, state: 'sending', handed: false, error: undefined, at: Date.now(), starting: !isChat || (get().liveKnown && !get().live[key]) };
     set((s) => ({ outgoing: patchOutgoing(s.outgoing, key, out.id, again) }));
     lastFailure = null;
     return deliver(key, isChat ? key : null, again);
@@ -1259,16 +1259,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     };
   };
 
+  /** ticket 2023: the person took this copy back (Edit). Under any key: a draft's copies move to the chat it creates. */
+  const takenBack = (id: string): boolean => !Object.values(get().outgoing).some((list) => list.some((o) => o.id === id));
+
   /** ticket 663: takes one bubble to the host: creates the chat first for a draft, then sends. A failure keeps the bubble (Retry, Edit). */
   const deliver = async (key: string, sessionIdIn: string | null, out: Outgoing, background = false): Promise<SendResult> => {
-    // ticket 2023: the bubble waits for a service that does not answer and is handed over once, here. Taken back meanwhile = never sent.
-    // Only a chat that exists: a draft is read before the first await (send and move on), and the box keeps a draft's words anyway.
-    if (sessionIdIn !== null && useEngine.getState().down !== null) {
-      await engineBack();
-      if (!get().outgoing[key]?.some((o) => o.id === out.id)) return { sent: false, cliMissing: false, kept: true };
-    }
+    // ticket 2023: the bubble waits for a service that does not answer and is handed over once. Taken back meanwhile = never sent.
+    // Only a chat that exists waits here: a draft is read before the first await (send and move on), and is checked again after it.
+    const kept: SendResult = { sent: false, cliMissing: false, kept: true };
+    if (sessionIdIn !== null && useEngine.getState().down !== null) await engineBack();
     let sessionId = sessionIdIn;
     const failed = (at: string): SendResult => {
+      if (takenBack(out.id)) return kept; // its words are already back in the box: never a second copy
       // ticket 46: a CLI that is missing or signed out is fixed from the notice over the message box, so the text goes back there (no bubble).
       const text = lastFailure instanceof Error ? lastFailure.message : '';
       if (!background && (cliNotFound(lastFailure) || text.includes(GROK_ERRORS.not_signed_in) || text.includes(CURSOR_CLI.signedOutLead))) {
@@ -1309,6 +1311,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 1874: the bubble's id goes with it, so the host's row answers it and a Retry is the same message. A bubble saved by an older
     // build has no uuid: the host makes one.
     const clientId = UUID.test(out.id) ? out.id : undefined;
+    // The last look before it leaves this window; from the next line on it cannot be taken back.
+    if (takenBack(out.id)) return kept;
+    set((s) => ({ outgoing: patchOutgoing(s.outgoing, sessionId!, out.id, { handed: true }) }));
     const sent = await sendTo(sessionId, carried?.text ? `${carried.text}\n${out.text}` : out.text, attachments, out.mode, clientId, background);
     if (!sent.sent) return failed(sessionId);
     if (carried) set((s) => { const { [sessionId!]: _gone, ...rest } = s.carryBySession; return { carryBySession: rest }; });
