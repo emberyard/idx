@@ -1,0 +1,12 @@
+{
+  "headline": "iPhone: never allow a command you cannot see whole",
+  "improved": [
+    "While you type a message, a waiting request takes one line, so the conversation stays readable.",
+    "A reply has one line for its steps.",
+    "While the agent works, a button beside Send offers Send now and Stop and send."
+  ],
+  "fixed": [
+    "Allow is offered only where the whole command, file path or address is on the screen. Otherwise the button says Review.",
+    "A chat no longer shows a bar about other chats that need you."
+  ]
+}

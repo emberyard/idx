@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
-import { allowStep, alwaysAllowOffered, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { allowStep, alwaysAllowOffered, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, commandClippedOnCard, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
 import { combineApproval, judgeContextFromWire, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
@@ -324,17 +324,20 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       setBusy(false);
     }
   };
-  // IDX-1343: the whole command is on the chat card when its well does not fold it. The Inbox card cuts a command to one line, so there it never counts as whole.
-  const whole = variant === 'chat' && command.length <= FOLD_CHARS;
+  // IDX-1343: the whole command is on the chat card when its well does not fold it. A compact Inbox row does not draw the command, the full Inbox card
+  // cuts a long one; there only Low is allowed from the card (with its Undo), as before.
+  const seen = variant === 'chat' ? command.length <= FOLD_CHARS : !primaryOnly && !commandClippedOnCard(command);
+  const whole = seen && (variant === 'chat' || risk === 'low');
   const step = allowStep(risk, whole);
   const request = (decision: PermissionDecision) => {
     setError(null);
     // Always allow is one tap, as on the Mac (never offered for High).
     if (decision === 'always') { if (alwaysAllowOffered(p, risk)) { pendingAllows.undo(p.id); bumpAllows(); void answer('always'); } return; }
-    if (step === 'review') { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
     if (step === 'undo') { pressPendingAllow(p.id, sessionId, title); return; }
     if (step === 'send') { void answer('allow'); return; }
-    setSheet({ kind: 'medium', decision });
+    // Review: the whole request first. A high-risk one, or one this Inbox card does not show whole, is read in its chat.
+    if (variant === 'inbox' && (high || !seen)) onReview?.();
+    else setSheet({ kind: high ? 'high' : 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
   const openNote = () => { if (online) setNote(noteWords.get(noteKey) ?? ''); };
@@ -364,8 +367,8 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
             onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}>{PHONE_WORDS.buttons.deny}</Button>}
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
-            : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
-          {variant === 'chat' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide className="always-allow" data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
+            : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{step === 'review' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow}</Button>}
+          {variant === 'chat' && step !== 'review' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide className="always-allow" data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
           {missed || elsewhere || armed || primaryOnly ? null : <Button variant="quiet" wide data-testid="deny-with-note" disabled={busy || !online} onClick={openNote}>{APPROVAL_FLOW.copy.denyNote}</Button>}
