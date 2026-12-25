@@ -25,6 +25,31 @@ describe('ticket 2009: when older messages are summarised', () => {
     expect(launches()).toEqual([undefined, 200_000, undefined]);
   });
 
+  it('a second send while the old CLI is still closing joins the one restart and stays second', async () => {
+    env = makeSessionEnv({ configure: (d) => {
+      const stop = d.stop.bind(d);
+      d.stop = async () => { await new Promise((r) => setTimeout(r, 20)); await stop(); };
+    } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.setChatOptions(s.id, { autoCompactWindow: 100_000 });
+    const first = env.sessions.send(s.id, { text: 'first', clientId: 'a' });
+    const second = env.sessions.send(s.id, { text: 'second', clientId: 'b' });
+    await Promise.all([first, second]);
+    expect(launches()).toEqual([undefined, 100_000]);
+    expect(env.made.flatMap((d) => d.calls.filter((c) => c.method === 'send').map((c) => (c.args[0] as { text: string }).text))).toEqual(['first', 'second']);
+  });
+
+  it('says why a chosen point is not applied yet', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.setPhoneAccess(s.id, true);
+    expect((await env.sessions.chatOptionsInfo(s.id)).summariseWaits).toBeUndefined();
+    await env.sessions.setChatOptions(s.id, { autoCompactWindow: 100_000 });
+    expect((await env.sessions.chatOptionsInfo(s.id)).summariseWaits).toBe('phone');
+    await env.sessions.setPhoneAccess(s.id, false);
+    expect((await env.sessions.chatOptionsInfo(s.id)).summariseWaits).toBeUndefined();
+  });
+
   it('never restarts under a running turn', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

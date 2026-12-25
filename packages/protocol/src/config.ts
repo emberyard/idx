@@ -11819,6 +11819,12 @@ export const CONTEXT_RING = {
     other: (tokens: number): string => `${Math.round(tokens / 1000)}K`,
     cost: 'Earlier uses less of your limit per message, but may forget detail.',
     when: 'Applies from your next message, when nothing else is running.',
+    /** Said in place of `when` while something the person may not think of as running holds the change back. */
+    waits: {
+      phone: 'Not applied yet: phone access is on for this chat.',
+      task: 'Not applied yet: a background task is running.',
+      scheduled: 'Not applied yet: this chat has a scheduled job.',
+    },
     /** What the CLI itself reported with its last reading; it can sit below the number picked. */
     at: (tokens: string): string => `At the last reply: summarising near ${tokens}.`,
     atUnknown: 'Where it summarises now: not reported yet.',

@@ -23,6 +23,7 @@ import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useClient, useIdx, useActions } from '../store/context';
+import { useResync } from '../store/resync';
 
 /** ticket 1259: what the chat itself shows about its context, from its own messages: images sent, the last compaction. Nothing is estimated. */
 export function contextFacts(messages: readonly Message[], compacting: boolean): string[] {
@@ -143,6 +144,16 @@ function SummarisePoint({ sessionId, compactAt, block }: { sessionId: string; co
   const chosen = useIdx((s) => s.sessions[sessionId]?.chatOptions?.autoCompactWindow);
   const handedOff = useIdx((s) => !!s.sessions[sessionId]?.handoff);
   const actions = useActions();
+  const client = useClient();
+  const status = useIdx((s) => s.sessions[sessionId]?.status);
+  const phone = useIdx((s) => s.phone[sessionId]?.status);
+  const sync = useResync('chat-options');
+  const [waits, setWaits] = useState<'phone' | 'task' | 'scheduled'>();
+  useEffect(() => {
+    let on = true;
+    client.call('session.chatOptionsInfo', { sessionId }).then((r) => { if (on) setWaits(r?.summariseWaits); }, () => undefined);
+    return () => { on = false; };
+  }, [client, sessionId, chosen, status, phone, sync]);
   const S = CONTEXT_RING.summarise;
   if (handedOff) return null;
   const step = S.steps.find((x) => x.tokens === chosen);
@@ -161,7 +172,8 @@ function SummarisePoint({ sessionId, compactAt, block }: { sessionId: string; co
       />
       {block !== undefined ? <p data-testid="context-ring-summarise-block" className="text-xs text-muted-foreground">{S[block]}</p> : (
         <>
-          <p className="text-xs text-muted-foreground">{S.cost} {S.when}</p>
+          <p className="text-xs text-muted-foreground">{S.cost} {waits ? '' : S.when}</p>
+          {waits ? <p data-testid="context-ring-summarise-waits" className="text-xs text-foreground">{S.waits[waits]}</p> : null}
           <p data-testid="context-ring-summarise-at" className="text-xs text-muted-foreground">{compactAt === undefined ? S.atUnknown : S.at(formatTokens(compactAt))}</p>
         </>
       )}
