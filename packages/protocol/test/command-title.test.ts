@@ -13,6 +13,7 @@ describe('approval card titles', () => {
     ['pnpm test 2>&1 | grep -E "FAIL|passed"', 'Run tests'], ['pnpm build && pnpm test', 'Build the project and run tests'],
     ['pnpm install', 'Install packages'], ['npm install -g typescript', 'Install a tool on this Mac'], ['npm uninstall lodash', 'Remove packages'],
     ['git status', 'Look at git changes'], ['git commit -m "x"', 'Commit changes'], ['git push', 'Push commits'], [`git push ${FORCE}`, 'Force-push commits'],
+    [`git push ${FORCE} origin release/2026-12`, 'Force-push release/2026-12'], ['git push origin +HEAD:refs/heads/main', 'Force-push main'], [`git push ${FORCE} origin HEAD`, 'Force-push commits'], [`git push ${FORCE} origin a b`, 'Force-push commits'], [`git push ${FORCE} --prune origin main`, 'Force-push commits'],
     ['git reset --hard', 'Throw away changes'], ['git rebase main', 'Rewrite git history'], ['git clean -fdx', 'Delete untracked files'],
     ['rm src/a.ts', 'Delete a file'], ['rm -rf build dist', 'Delete build folders'], ['rm -r src', 'Delete folders'], ['rm -rf ~/Documents/x', 'Delete folders outside this project'],
     ['cd app && rm -rf build', 'Delete build folders'], ['rm -rf .', 'Delete the whole project folder'], ['find . -name "*.log" -delete', 'Delete files'],
