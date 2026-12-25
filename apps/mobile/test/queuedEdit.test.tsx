@@ -28,20 +28,23 @@ const setup = (cancelled: boolean | 'throw') => {
 };
 const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={conn} /></SafeAreaProvider>);
 
+/** A long-press command of the waiting message (VoiceOver's action on it). */
+const held = (actionName: string) => fireEvent(screen.getByTestId('queued-menu-q'), 'accessibilityAction', { nativeEvent: { actionName } });
+
 describe('queued message Edit and Remove (N12)', () => {
   afterEach(async () => { await cleanup(); setDraft('s', ''); }); // the box keeps its words across screens
 
   it('Remove calls session.cancelQueued with the message id', async () => {
     const { conn, calls } = setup(true);
     await view(conn);
-    await fireEvent.press(screen.getByTestId('queue-remove-q'));
+    await held('remove');
     await waitFor(() => expect(calls).toContainEqual(['session.cancelQueued', { id: 's', messageId: 'q' }]));
   });
 
   it('Edit takes it back and puts its text in the message box', async () => {
     const { conn, calls } = setup(true);
     await view(conn);
-    await fireEvent.press(screen.getByTestId('queue-edit-q'));
+    await held('edit');
     await waitFor(() => expect(calls.map((c) => c[0])).toContain('session.cancelQueued'));
     await waitFor(() => expect(screen.getByDisplayValue('also update the OG image')).toBeTruthy());
   });
@@ -49,7 +52,7 @@ describe('queued message Edit and Remove (N12)', () => {
   it('a message the agent already read stays, with the plain reason, and nothing lands in the box', async () => {
     const { conn } = setup(false);
     await view(conn);
-    await fireEvent.press(screen.getByTestId('queue-edit-q'));
+    await held('edit');
     expect(await screen.findByText(PHONE_WEB.copy.alreadySent)).toBeTruthy();
     expect(screen.queryByDisplayValue('also update the OG image')).toBeNull();
   });
@@ -57,7 +60,7 @@ describe('queued message Edit and Remove (N12)', () => {
   it('a failed call says it is still queued', async () => {
     const { conn } = setup('throw');
     await view(conn);
-    await act(async () => { await fireEvent.press(screen.getByTestId('queue-remove-q')); });
+    await act(async () => { await held('remove'); });
     expect(await screen.findByText(PHONE_WEB.copy.queueChangeFailed)).toBeTruthy();
   });
 });

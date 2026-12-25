@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
-import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, NavigationContainer, StackActions, createNavigationContainerRef, type Theme as NavTheme } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
@@ -98,6 +98,15 @@ export function pushedOptions(title: string): NativeStackNavigationOptions {
   return { headerShown: true, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
 }
 
+/** Ticket 2020: the system's bars in the app's colours and light or dark. Without it search text is unreadable and the keyboard white on a dark page. */
+export function useNavTheme(): NavTheme {
+  const { c, name } = useTheme();
+  return useMemo<NavTheme>(() => {
+    const base = name === 'dark' ? DarkTheme : DefaultTheme;
+    return { ...base, colors: { ...base.colors, primary: c.accent, background: c.background, card: c.background, text: c['foreground-strong'], border: c.separator, notification: c.attn } };
+  }, [c, name]);
+}
+
 const Stack = createNativeStackNavigator<PhoneParams>();
 
 /**
@@ -135,7 +144,8 @@ function SettingsNav() {
  * Pushed screens keep their own bar (a chevron, no long back word) and the system pop gesture.
  */
 export function PhoneNav({ conn }: { conn: Connection }) {
-  const { c, name } = useTheme();
+  const { c } = useTheme();
+  const theme = useNavTheme();
   const screenOptions = useMemo<NativeStackNavigationOptions>(() => ({
     headerShown: false,
     gestureEnabled: true,
@@ -190,6 +200,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
   return (
     <Conn.Provider value={conn}>
       <NavigationContainer
+        theme={theme}
         ref={navigationRef}
         {...(start === 'inbox' ? {} : { initialState: { routes: [{ name: 'root' as const }, { name: start }] } })}
         onStateChange={(state) => {

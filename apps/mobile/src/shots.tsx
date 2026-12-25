@@ -419,6 +419,8 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-keyboard': { data: base, focus: true, screen: chat('d1') },
   /** IDX-1343: the medium decision card (with Always allow) and the keyboard up: the card must stay clear of the message box. */
   'chat-medium-keyboard': { data: base, pending: { n2: [P_MED] }, focus: true, screen: chat('n2') },
+  /** Ticket 2020: a High request and the keyboard up: the command and its Review stay on screen. */
+  'chat-serious-keyboard': { data: base, pending: { n3: [P_SER] }, focus: true, screen: chat('n3') },
   'new-keyboard': { data: base, focus: true, screen: () => <NewChatScreen conn={conn} autoFocus /> },
   /** ticket 2000: Run without asking with the keyboard up: the mode word in the message box is red. */
   'chat-bypass-keyboard': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd1' ? { ...x, permissionMode: 'bypass' as const } : x)) }; }, focus: true, screen: chat('d1') },

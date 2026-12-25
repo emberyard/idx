@@ -78,6 +78,8 @@ export const PHONE_CHAT = {
     /** Ticket 2000: the value of the "Checks that ran" row when there are several. */
     checkCount: (n: number): string => plural(n, 'check'),
     /** Ticket 2000: what a screen reader says after the limit figure at the top of a chat. */
+    /** Ticket 2020: the header chip names its window: "Week 19% left". */
+    limitChip: (window: string, figure: string, reached: boolean): string => (reached ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
     limitHint: 'Shows your limits',
     andMoreSteps: (n: number): string => `and ${plural(n, 'more step', 'more steps')}`,
     failedSteps: (n: number): string => `${n} failed`,

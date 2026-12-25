@@ -195,6 +195,8 @@ export const APPROVAL_CARD = {
       deleteOutside: 'Delete folders outside this project', gitApply: 'Apply a commit', setup: 'Check the setup',
       account: (cli: string) => `Change your ${cli} account`, accountRead: (cli: string) => `Look at your ${cli} account`,
       question: (n: number) => (n > 1 ? `Answer ${n} questions` : 'Answer a question'), plan: 'Review the plan',
+      /** Ticket 2020: what runs and where, on a phone ("Run a script in marketing-site"). */
+      inPlace: (title: string, place: string): string => `${title} in ${place}`,
       andMore: (title: string, n: number) => `${title} and ${n} more ${n === 1 ? 'step' : 'steps'}`,
     },
     /** The small line above the title: who asks, and the risk in words. */

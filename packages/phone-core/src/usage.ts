@@ -39,12 +39,15 @@ const STATE: Record<LimitState, UsageState> = { reached: 'limited', near: 'near'
 
 /** The bar of one window: the desktop's rule, without the even-pace tick (a phone has no room for its hover words). */
 export function phoneBar(w: LimitWindowView): LimitBar {
-  return { ...limitBarOf(w), pace: undefined };
+  return oneFigure(limitBarOf(w));
 }
+
+/** Ticket 2020: the phone says one figure, what is left ("19% left"), never "used" beside it. */
+const oneFigure = (bar: LimitBar): LimitBar => ({ ...bar, figure: bar.short, pace: undefined });
 
 /** The bar of a share used the Mac reported (no verdict, no warning): for callers holding only a percent. */
 export function phoneBarOfPercent(percent: number | undefined): LimitBar {
-  return { ...limitBar({ percent }), pace: undefined };
+  return oneFigure(limitBar({ percent }));
 }
 
 /** One window of the desktop's view, in the phone's shape. */

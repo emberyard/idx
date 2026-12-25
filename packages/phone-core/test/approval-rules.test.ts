@@ -7,6 +7,7 @@ import {
   allowStep,
   fitsInView,
   alwaysAllowOffered,
+  unbrokenWords,
   bypassAskNeeded,
   bypassFlag,
   forgetBypassConfirms,
@@ -220,5 +221,17 @@ describe('Allow only where the whole request is on screen', () => {
     expect(fitsInView(300, 122)).toBe(false);
     expect(fitsInView(122, 122)).toBe(true);
     expect(fitsInView(90, 90.4)).toBe(true);
+  });
+});
+
+describe('ticket 2020: a command breaks only at spaces', () => {
+  it('holds each short word together and leaves the spaces', () => {
+    const drawn = unbrokenWords('rm -rf ./build && ls');
+    expect(drawn.split(' ').map((w) => w.replaceAll('\u2060', ''))).toEqual(['rm', '-rf', './build', '&&', 'ls']);
+    expect(drawn).toContain('.\u2060/\u2060b');
+  });
+  it('leaves a word longer than a line to break where it must', () => {
+    const long = 'x/'.repeat(30);
+    expect(unbrokenWords(long, 36)).toBe(long);
   });
 });
