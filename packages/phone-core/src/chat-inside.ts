@@ -1,4 +1,5 @@
 import { mainRows, taskLabel } from './thread.ts';
+import { BACKGROUND_JOBS } from '@idx/protocol/config';
 import type { Message, TaskStatus } from '@idx/protocol/schemas';
 
 /** Ticket 2013: what is inside one chat, read from the messages the phone already holds. No call to the Mac. */
@@ -31,7 +32,7 @@ export function findInChat(messages: readonly Message[], query: string, max: num
   return out;
 }
 
-export interface ChatTask { id: string; name: string; /** A command left running, not an agent. */ command: boolean; status: TaskStatus; startedAt: number; ms: number | undefined }
+export interface ChatTask { id: string; name: string; /** A command left running, not an agent. */ command: boolean; /** `ended`: a detached command is gone and its exit code is not known. */ status: TaskStatus | 'ended'; startedAt: number; ms: number | undefined }
 
 /** The helpers and background tasks this chat started, running first, then newest first. The newest row of a task wins. */
 export function tasksOf(messages: readonly Message[]): ChatTask[] {
@@ -39,7 +40,7 @@ export function tasksOf(messages: readonly Message[]): ChatTask[] {
   for (const m of messages) {
     for (const p of m.parts) {
       if (p.type !== 'task') continue;
-      out.set(p.taskId, { id: p.taskId, name: taskLabel(p), command: p.taskType === 'local_bash' || p.taskType === 'monitor', status: p.status, startedAt: p.startedAt, ms: p.durationMs ?? (p.endedAt !== undefined ? p.endedAt - p.startedAt : undefined) });
+      out.set(p.taskId, { id: p.taskId, name: taskLabel(p), command: p.taskType === 'local_bash' || p.taskType === 'monitor' || p.taskType === BACKGROUND_JOBS.taskType, status: p.status === 'completed' && p.exitUnknown ? 'ended' : p.status, startedAt: p.startedAt, ms: p.durationMs ?? (p.endedAt !== undefined ? p.endedAt - p.startedAt : undefined) });
     }
   }
   return [...out.values()].sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt);

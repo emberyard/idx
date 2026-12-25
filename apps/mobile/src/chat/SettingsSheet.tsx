@@ -4,6 +4,7 @@ import { bypassAskNeeded, detailsOf, phoneShip, rememberBypass, tasksOf, type Co
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { ChatResult, Message, Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { loadHelperLinks, useReview } from '../review';
@@ -24,6 +25,7 @@ const D = PHONE_WEB.copy.details;
 const H = PHONE_CHAT.copy.helpers;
 const NO_MESSAGES: readonly Message[] = [];
 const NO_SESSIONS: Readonly<Record<string, Session | undefined>> = {};
+const NO_WAITING: Readonly<Record<string, unknown>> = {};
 export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'checks' | 'helpers';
 
 /**
@@ -71,8 +73,19 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   const sessions = useApp((x) => (visible ? x.sessions : NO_SESSIONS));
   const helperChats = links.flatMap((l) => { const s = l.mainId === id ? sessions[l.sessionId] : undefined; return s && !s.archived ? [s] : []; });
   useEffect(() => { if (visible && online) void loadHelperLinks(conn); }, [conn, online, visible]);
-  const running = tasks.filter((t) => t.status === 'running').length + helperChats.filter((s) => s.status === 'working').length;
+  // A helper chat that waits on him or stopped with an error is not finished: the row says so before anything else.
+  const waiting = useApp((x) => (visible ? x.waiting : NO_WAITING));
+  const stateOf = (s: Session): 'needs' | 'failed' | 'working' | 'quiet' => (s.status === 'error' ? 'failed' : s.status === 'needs_you' || waiting[s.id] ? 'needs' : s.status === 'working' ? 'working' : 'quiet');
+  const states = helperChats.map(stateOf);
+  const needing = states.filter((x) => x === 'needs').length;
+  const broken = states.filter((x) => x === 'failed').length;
+  const running = tasks.filter((t) => t.status === 'running').length + states.filter((x) => x === 'working').length;
   const inside = tasks.length + helperChats.length;
+  const insideText = needing > 0 ? H.needsYou(needing) : running > 0 ? (online ? H.running(running) : H.lastSeen) : broken > 0 ? H.failed(broken) : H.finished(inside);
+  const helperText = (s: Session): string => {
+    const state = stateOf(s);
+    return state === 'needs' ? PHONE_WORDS.state.needs_you : state === 'failed' ? H.state.failed : state === 'working' ? (online ? H.state.running : H.lastSeen) : H.chat;
+  };
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
   // The account by its id, never the first account of its CLI (IDX-1529).
@@ -110,7 +123,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
     ) : null,
     checksText ? <Row key="checks" first variant="nav" testID="sheet-checks" onPress={() => setPage('checks')} accessory={<Value text={checksText} danger={failedChecks > 0} />}>{label(D.checks)}</Row> : null,
     facts && facts.pictures.length > 0 ? <Row key="pictures" first variant="nav" testID="sheet-pictures" onPress={() => setPage('pictures')} accessory={<Value text={String(facts.pictures.length)} />}>{label(D.pictures)}</Row> : null,
-    inside > 0 ? <Row key="helpers" first variant="nav" testID="sheet-helpers" onPress={() => setPage('helpers')} accessory={<Value text={online && running > 0 ? H.running(running) : running > 0 ? H.lastSeen : H.finished(inside)} />}>{label(H.row)}</Row> : null,
+    inside > 0 ? <Row key="helpers" first variant="nav" testID="sheet-helpers" onPress={() => setPage('helpers')} accessory={<Value text={insideText} />}>{label(H.row)}</Row> : null,
     <Row key="agent" first variant="setting" testID="sheet-agent">
       {/* The word keeps its width; an agent and account too long for the rest go to their own line. */}
       <View style={st.agentRow}>
@@ -153,7 +166,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
           <Grouped testID="sheet-helper-list">
             {helperChats.map((s, i) => (
               <Row key={s.id} first={i === 0} variant="nav" testID={`sheet-helper-chat-${s.id}`} onPress={() => { close(); go({ name: 'chat', id: s.id }); }}
-                accessory={<Value text={s.status === 'working' ? (online ? H.state.running : H.lastSeen) : H.chat} />}>{label(s.title || GLOSSARY.newChat)}</Row>
+                accessory={<Value text={helperText(s)} />}>{label(s.title || GLOSSARY.newChat)}</Row>
             ))}
             {tasks.map((t, i) => <Line key={t.id} first={i + helperChats.length === 0} bad={t.status === 'failed'} text={t.name}
               tail={t.status === 'running' && !online ? H.lastSeen : H.state[t.status]} under={t.command ? H.command : H.helper} />)}

@@ -100,10 +100,12 @@ export const PHONE_CHAT = {
       row: 'Helpers and tasks',
       running: (n: number): string => `${n} running`,
       finished: (n: number): string => plural(n, 'finished', 'finished'),
+      needsYou: (n: number): string => plural(n, 'needs you', 'need you'),
+      failed: (n: number): string => plural(n, 'failed', 'failed'),
       helper: 'Helper',
       command: 'Background task',
       chat: 'Helper chat',
-      state: { running: 'Running', completed: 'Done', failed: 'Failed', stopped: 'Stopped' },
+      state: { running: 'Running', completed: 'Done', failed: 'Failed', stopped: 'Stopped', ended: 'Ended' },
       lastSeen: 'Running when last seen',
       /** Under the list: it is read from the chat's messages on this phone. */
       from: 'From the messages loaded on this iPhone.',
