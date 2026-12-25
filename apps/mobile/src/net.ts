@@ -459,7 +459,7 @@ export async function loadUsage(c: Connection): Promise<void> {
   // shows its own account's limits with their age. A Mac that refuses it keeps the `phone.usage` figures alone.
   const [usage, accountUsage] = await Promise.all([c.call('phone.usage', {}).catch(() => null), c.call('account.usage', {}).catch(() => null)]);
   if (wave !== phoneLoadWave || seq !== usageSeq) return;
-  useApp.setState({ usage, accountUsage: accountUsage ?? null });
+  useApp.setState({ usage, accountUsage: Array.isArray(accountUsage) ? accountUsage : null });
 }
 
 export async function loadChat(c: Connection, id: string): Promise<void> {
