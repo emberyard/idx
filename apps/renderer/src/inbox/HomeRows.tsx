@@ -1,4 +1,5 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { CLI_MARK } from '#config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { memo, type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
@@ -118,10 +119,13 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
       <ChatName name={sessionLabel(entry.session)} onOpen={openChat} />
       <What>
         {tier ? <span className="shrink-0"><RiskLabel tier={tier} hint={request ? riskHint(request) : undefined} /></span> : null}
-        {command !== null
+        {command !== null && tier === 'high'
+          // ticket 2023: a High command is read whole on its row (very long: it scrolls), never cut at the column's edge.
+          ? <code ref={commandRef} data-testid="home-ask" data-whole className="max-h-40 min-w-0 overflow-y-auto whitespace-pre-wrap wrap-anywhere type-code text-foreground">{command}</code>
+          : command !== null
           ? <code ref={commandRef} data-testid="home-ask" className="min-w-0 overflow-hidden text-ellipsis whitespace-pre type-code text-foreground">{commandLines[0]}</code>
           : <Truncate text={ask} className="min-w-0 text-sm text-foreground" data-testid="home-ask" />}
-        {commandLines.length > 1 ? <span data-testid="row-more-lines" className="shrink-0 type-meta text-muted-foreground">{L.moreLines(commandLines.length - 1)}</span> : null}
+        {commandLines.length > 1 && tier !== 'high' ? <span data-testid="row-more-lines" className="shrink-0 type-meta text-muted-foreground">{L.moreLines(commandLines.length - 1)}</span> : null}
       </What>
       <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
       <Cell col="time">
@@ -130,7 +134,7 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
       <Actions>{answers}</Actions>
     </Line>
   );
-  const cardButton = <Button size="sm" variant={primary && !open ? 'primary' : 'secondary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : L.answer}</Button>;
+  const cardButton = <Button size="sm" variant={primary && !open ? 'primary' : 'secondary'} data-testid="home-answer" aria-expanded={open} onClick={onToggle}>{open ? L.hideAnswer : tier === 'high' ? SERIOUS_APPROVAL.copy.review : L.answer}</Button>;
   const whole = <IconButton size="xs" variant="quiet" label={L.wholeRequest} data-testid="home-answer" aria-expanded={open} onClick={onToggle}><MoreIcon aria-hidden /></IconButton>;
   return (
     <li ref={root} tabIndex={-1} data-testid="home-needs-row" data-session={entry.sessionId} data-kind={kind} data-active={active || undefined} data-open={open || undefined} className={cn('flex flex-col rounded-lg focus-ring', active && 'row-current')}>
