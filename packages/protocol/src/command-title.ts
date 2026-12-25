@@ -147,6 +147,30 @@ function setupOnly(s: Segment): boolean {
   return ['cd', 'echo', 'printf', 'true', ':', 'set', 'export', 'sleep'].includes(base(s.words[0]!));
 }
 
+/** Titles that say nothing about a folder: they act on an account, a server or the whole Mac, or only look at the tools. */
+const PLACELESS = new Set<string>([T.globalInstall, T.fetch, T.send, T.stop, T.containers, T.container, T.setup, T.sudo, T.pipeToShell, T.deleteOutside, T.printSecret, T.readSecret]);
+const MOVES = new Set(['cd', 'pushd', 'ssh']);
+const ELSEWHERE_FLAGS = new Set(['-C', '--dir', '--cwd', '--prefix', '--git-dir', '--work-tree']);
+
+/**
+ * ticket 2018: the title with where it runs ("Run tests in harbor-api"). `place` is the chat's project. It is left off whenever the line may
+ * act somewhere else (it changes folder, or names a path outside the judged folder) or is about no folder at all: a place is never guessed.
+ */
+export function titleInPlace(title: string, command: string, place: string | null | undefined, ctx: JudgeContext | null = null): string {
+  if (!place) return title;
+  const plain = title.replace(/ and \d+ more steps?$/, '');
+  const segments = splitCommand(command).segments;
+  if (PLACELESS.has(plain) || /\baccount\b/i.test(plain) || segments.some((s) => cloudAction(s.words))) return title;
+  const inside = (word: string): boolean => {
+    const w = word.replace(/^[^=]*=/, '').replace(/^\d*>+/, '');
+    if (w === '/dev/null') return true;
+    if (/(^|\/)\.\.(\/|$)/.test(w) || w.startsWith('~') || w.startsWith('$')) return false;
+    return !w.startsWith('/') || (!!ctx && (w === ctx.cwd || w.startsWith(`${ctx.cwd}/`)));
+  };
+  const elsewhere = segments.some((s) => MOVES.has(s.words[0] ?? '') || s.words.some((w) => ELSEWHERE_FLAGS.has(w)) || ![...s.words.slice(1), ...s.redirects].every(inside));
+  return elsewhere ? title : T.inPlace(title, place);
+}
+
 /**
  * The plain title for a shell command. `ctx` lets it name "the whole project folder"; without it the title never guesses a folder.
  * IDX-1404: a pipeline (`sqlite3 … | awk … | head -8`) is ONE step: the later stages only shape the output. "and N more steps" counts only
