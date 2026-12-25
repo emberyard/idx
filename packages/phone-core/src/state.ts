@@ -1,4 +1,3 @@
-import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
 import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { naturalCompare } from '@idx/protocol/chat-facts';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -166,7 +165,7 @@ const liveSession = (s: Pick<CoreState, 'sessions'>, id: string): Session | unde
 
 /**
  * What waits on the person, one row per live chat.
- * The scan walks oldest first, so the row keeps the oldest urgent mark. The rows then stand newest-by-project, the same order as the Mac inbox.
+ * The scan walks oldest first, so the row keeps the oldest urgent mark, and the rows stand oldest first, as the Mac's `needsYou.ts` has them.
  * An approval, a question, or an error. Also failing checks on a finished chat, and a send that did not reach the Mac.
  * An unread reply is not Needs you: its row says New reply. Needs you still wins over a snooze when something more urgent is open.
  */
@@ -208,9 +207,7 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
     if (!mark || mark.seen || (mark.was === 'working' && (mark.held === undefined || mark.held === 'limit')) || seen.has(session.id) || !liveSession(s, session.id)) continue;
     push(session, { sessionId: session.id, projectId: session.projectId, kind: 'done', since: mark.at, summary: PHONE_WEB.copy.needs.restart }, 'restart');
   }
-  return orderByProjectNewest(rows.map((row) => ({
-    row, id: row.session.id, projectId: row.item.projectId || row.session.projectId, at: row.item.since,
-  }))).map((x) => x.row);
+  return rows.sort((a, b) => a.item.since - b.item.since || a.session.id.localeCompare(b.session.id));
 }
 
 /**
@@ -255,7 +252,7 @@ export function badgeCount(s: Pick<CoreState, 'attention' | 'sessions' | 'projec
 const listable = (x: Session): boolean => !x.archived && x.kind !== 'shell';
 
 export interface Inbox {
-  /** The only loud part: approve, answer, error. Newest by project (the same order as the Mac inbox). */
+  /** The only loud part: approve, answer, error. Oldest first, as on the Mac. */
   needsYou: NeedsYouRow[];
   /** Every other live chat, newest activity first (unread replies are marked, not moved: rows never jump). */
   recent: Array<{ session: Session; project: Project | undefined; unread: boolean }>;

@@ -59,9 +59,8 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
         <Icon name="offline" color={c.foreground} size={SPACE.lg + SPACE.xs / 2} />
         <Pressable accessibilityRole="button" accessibilityHint={M.openSettings} onPress={onOpen} style={st.grow}>
           <T style={[TYPE.meta, { color: c.foreground }]} testID="mac-card-state">{WORDS.phone.away(name, saved)}</T>
-          {away ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="mac-asleep">{M.awayUnreachable}</T> : null}
         </Pressable>
-        <Button label={M.retry} onPress={onRetry} testID="mac-card-retry" />
+        <Button label={M.retry} onPress={onRetry} testID="mac-card-retry" labelStyle={st.lineRetry} />
       </View>
     );
   }
@@ -87,7 +86,8 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
 
 const st = StyleSheet.create({
   grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.xs, paddingLeft: SPACE.md, paddingRight: SPACE.xs, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm, borderRadius: RADIUS.button, overflow: 'hidden' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.xs, paddingLeft: SPACE.md, paddingRight: SPACE.xs, marginHorizontal: SPACE.lg, marginBottom: SPACE.xs, borderRadius: RADIUS.button, overflow: 'hidden' },
+  lineRetry: { ...TYPE.section, lineHeight: TYPE.meta.lineHeight },
   action: { alignSelf: 'flex-start', marginTop: SPACE.sm },
   mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   top: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },

@@ -38,6 +38,8 @@ function deployTitle(words: readonly string[], script = ''): string {
   return (APPROVAL_CARD.deployPlaces as readonly string[]).includes(named) ? T.deployTo(named === 'prod' ? 'production' : named) : T.deploy;
 }
 
+const SCRIPT_FILE = /^[^-$`'"][^$`'"]*\.(?:[cm]?[jt]s|py|rb|sh|pl|php)$/;
+
 /** What a tool or script name is for, or null. */
 function purposeOf(name: string): string | null {
   const n = base(name).toLowerCase();
@@ -143,7 +145,10 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
   if (['grep', 'rg', 'ag', 'egrep', 'fgrep', 'fd', 'find', 'ack'].includes(cmd)) return T.search;
   if (['ls', 'tree', 'exa', 'eza', 'du', 'pwd'].includes(cmd)) return T.list;
   if ((APPROVALS.readCommands as readonly string[]).includes(cmd) || ['sed', 'awk', 'cut'].includes(cmd)) return T.read;
-  if (['node', 'python', 'python3', 'ruby', 'deno', 'bash', 'sh', 'zsh', 'perl', 'php', 'tsx'].includes(cmd) || words[0]!.startsWith('./')) return T.program;
+  // A script file right after its interpreter is named ("Run the resize.mjs script"); with a flag in between, which word is the script is not guessed.
+  const runs = ['node', 'python', 'python3', 'ruby', 'deno', 'bash', 'sh', 'zsh', 'perl', 'php', 'tsx'].includes(cmd);
+  if (runs && SCRIPT_FILE.test(words[1] ?? '')) return T.script(base(words[1]!));
+  if (runs || words[0]!.startsWith('./')) return T.program;
   return T.command;
 }
 
