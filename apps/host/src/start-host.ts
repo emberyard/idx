@@ -1427,6 +1427,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // With what is still being written: a step that is running is in there, not yet in the database.
     messages: (id, limit) => sessions.messages(id, { limit, live: true }).messages,
     chatCost: (id) => { try { return usage.chatCost(id); } catch { return undefined; } },
+    chatCostSoon: (id) => usage.chatCostSoon(id),
     settings: () => {
       const st = settings.get();
       const chatUsd = resolveSpendLimits(st.spendAlerts).chatUsd;

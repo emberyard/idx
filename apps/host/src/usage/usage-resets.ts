@@ -24,7 +24,7 @@ interface Cluster { resetAt: number; lastPercent: number | null; lastReadAt: num
 const R = USAGE_LEDGER_STORE.reset;
 const MAX_SAMPLES = 5000;
 /** Ticket 1998: readings read per step of the sliced sweep; a step on a cold file stays well under 50 ms. */
-const SLICE = 250;
+const SLICE = 150;
 
 /** Groups one window's readings (oldest first) into the windows they belong to. Readings with no reset time join the open window that is still running at their time. */
 export function clusterWindows(samples: readonly Sample[]): Cluster[] {
@@ -72,7 +72,8 @@ export class UsageResets {
       // One pair at a time off the (account, window, time) index: a DISTINCT over every reading was one long step of its own.
       const after = this.d.db.prepare('SELECT account_id AS a, window_id AS w FROM usage_samples WHERE (account_id, window_id) > (?, ?) ORDER BY account_id, window_id LIMIT 1');
       const page = this.d.db.prepare('SELECT id, percent, resets_at, measured_at FROM usage_samples WHERE account_id = ? AND window_id = ? AND (measured_at, id) > (?, ?) ORDER BY measured_at, id LIMIT ?');
-      for (let p = { a: '', w: '' } as { a: string; w: string } | undefined; (p = after.get(p.a, p.w) as { a: string; w: string } | undefined) !== undefined;) {
+      type Pair = { a: string; w: string };
+      for (let p = after.get('', '') as Pair | undefined; p !== undefined; p = after.get(p.a, p.w) as Pair | undefined) {
         const samples: Array<Sample & { id: number }> = [];
         let at = Number.MIN_SAFE_INTEGER;
         let id = 0;
@@ -85,6 +86,7 @@ export class UsageResets {
           at = rows.at(-1)!.measured_at;
           id = rows.at(-1)!.id;
         }
+        await pause();
         n += this.#write(p.a, p.w, samples, 'backfill');
       }
     } catch (e) { this.d.log('usage resets: sweep failed', e); } finally { this.#sweeping = false; }

@@ -17,6 +17,8 @@ export interface SupervisorDeps {
   messages: (id: string, limit: number) => Message[];
   /** IDX-1519: the whole chat's corrected cost from the usage ledger (undefined = the ledger has none). */
   chatCost?: (id: string) => number | null | undefined;
+  /** Ticket 1998: the same figure for the timer, without holding the thread (it may be one tick old). */
+  chatCostSoon?: (id: string) => number | null | undefined;
   settings: () => { off: readonly string[]; limits: Readonly<Record<string, number>>; budgetUsd: number | null };
   /** Project and chat names for a chat; null = gone (no flag listed). */
   names: (id: string) => { project: string; chat: string } | null;
@@ -102,7 +104,7 @@ export class SupervisorService {
         const t = raise ? null : this.d.time(c.id);
         const r = superviseChat({
           sessionId: c.id, who: c.who, agent: c.kind, // The ledger is read on the timer only when a budget can be crossed; Diagnostics (`list`) always shows the cost.
-          chatCostUsd: raise && cfg.budgetUsd === null ? null : this.d.chatCost?.(c.id), working: true, exact: c.exact !== false, awakeSince: this.awakeSince, messages: this.d.messages(c.id, SUPERVISOR.scanMessages), lastEventAt: c.lastEventAt,
+          chatCostUsd: raise && cfg.budgetUsd === null ? null : (raise ? this.d.chatCostSoon ?? this.d.chatCost : this.d.chatCost)?.(c.id), working: true, exact: c.exact !== false, awakeSince: this.awakeSince, messages: this.d.messages(c.id, SUPERVISOR.scanMessages), lastEventAt: c.lastEventAt,
           budgetUsd: cfg.budgetUsd, off: cfg.off, limits: cfg.limits, agentMs: t?.agentMs ?? null, waitMs: t?.waitMs ?? null, now,
         });
         if ((this.waitUntil.get(c.id) ?? 0) > now) r.flags = r.flags.filter((f) => f.rule !== 'stuck');
