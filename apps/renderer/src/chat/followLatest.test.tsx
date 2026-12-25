@@ -172,14 +172,11 @@ describe('follow latest', () => {
     expect(metrics.current!.top()).toBe(2800);
   });
 
-  it('older history does not count as unseen; output below does', () => {
+  it('ticket 2023: Latest shows as soon as the reader is away from the end, with nothing running or new', () => {
     const metrics = { current: null as Metrics | null };
-    const { rerender } = render(<Probe tick={1} session="a" metrics={metrics} />);
+    render(<Probe tick={1} session="a" metrics={metrics} />);
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
     act(() => { metrics.current!.userScroll(400); });
-    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
-    rerender(<Probe tick={2} session="a" olderOnly metrics={metrics} />);
-    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
-    rerender(<Probe tick={3} session="a" metrics={metrics} />);
     expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
   });
 });

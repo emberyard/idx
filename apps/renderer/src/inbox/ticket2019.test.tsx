@@ -59,8 +59,14 @@ describe('ticket 2019: answering on an Inbox line', () => {
     vi.useRealTimers();
   });
   it('the line says there are more lines, and shows the reason before a second Allow', () => {
-    const two = inbox('git status\nrm -rf old', 'caution');
+    const two = inbox('git status\ngit log', 'caution');
     expect(within(two.row).getByTestId('row-more-lines')).toHaveTextContent('+1 line');
+    document.body.innerHTML = '';
+    // ticket 2023: a High command is shown whole, and the row says Review.
+    const high = inbox('git status\nrm -rf old', 'serious');
+    expect(within(high.row).getByTestId('home-ask').textContent).toBe('git status\nrm -rf old');
+    expect(within(high.row).getByTestId('home-answer')).toHaveTextContent('Review');
+    expect(within(high.row).queryByTestId('row-more-lines')).toBeNull();
     document.body.innerHTML = '';
     const { row } = inbox('pnpm test', 'caution');
     fireEvent.click(within(row).getByTestId('approval-allow'), { detail: 1 });
