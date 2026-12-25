@@ -553,9 +553,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
       case 'more': return <View style={st.more}><TextButton label={item.label} expanded={item.open} onPress={() => setOpen((o) => ({ ...o, [item.group]: !o[item.group] }))} testID={`work-more-${item.group}`} /></View>;
     }
   }, [online, act]);
-  const first = parts[0]?.id;
   const heading = (part: Part) => (
-    <View style={[st.sectionHead, part.id === first ? null : st.sectionNext]} testID={`work-${part.id}`}>
+    <View style={st.sectionHead} testID={`work-${part.id}`}>
       <T style={[TYPE.metaStrong, st.sectionTitle, { color: c['ink-3'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
         {part.title}<T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ${part.count}`}</T>
       </T>
@@ -655,7 +654,6 @@ const st = StyleSheet.create({
   /** At the largest text the action takes a line of its own; the title is never squeezed. */
   sectionTitle: { flexGrow: 1, flexShrink: 0, lineHeight: PHONE_GRID.text },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', alignContent: 'flex-end', columnGap: SPACE.sm, minHeight: PHONE_GRID.text + SPACE.sm, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge },
-  sectionNext: { marginTop: SPACE.xs },
   more: { paddingHorizontal: PHONE_GRID.text - SPACE.sm },
   toasts: { position: 'absolute', left: 0, right: 0 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },

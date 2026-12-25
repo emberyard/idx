@@ -60,7 +60,7 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
         <Pressable accessibilityRole="button" accessibilityHint={M.openSettings} onPress={onOpen} style={st.grow}>
           <T style={[TYPE.meta, { color: c.foreground }]} testID="mac-card-state">{WORDS.phone.away(name, saved)}</T>
         </Pressable>
-        <Button label={M.retry} onPress={onRetry} testID="mac-card-retry" labelStyle={st.lineRetry} />
+        <Button label={M.retry} onPress={onRetry} testID="mac-card-retry" style={st.lineButton} labelStyle={st.lineRetry} />
       </View>
     );
   }
@@ -87,6 +87,7 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
 const st = StyleSheet.create({
   grow: { flex: 1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.xs, paddingLeft: SPACE.md, paddingRight: SPACE.xs, marginHorizontal: SPACE.lg, marginBottom: SPACE.xs, borderRadius: RADIUS.button, overflow: 'hidden' },
+  lineButton: { paddingHorizontal: SPACE.lg },
   lineRetry: { ...TYPE.section, lineHeight: TYPE.meta.lineHeight },
   action: { alignSelf: 'flex-start', marginTop: SPACE.sm },
   mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },

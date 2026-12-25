@@ -22,7 +22,6 @@ import { hasAwayAddress } from '../hosts';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
-
 const NS = PHONE_NATIVE.settings;
 const SS = PHONE_V2.copy.settingsSections;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
