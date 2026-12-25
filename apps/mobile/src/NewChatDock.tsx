@@ -29,7 +29,7 @@ export function useDockRoom(shown: boolean, inset: number): { height: number; li
   return { height, listEnd: shown ? SPACE.lg : SPACE.lg + inset, onHeight };
 }
 
-/** With the Mac away no chat can start: the field steps aside, and the Mac's one line says when he can answer. */
+/** With the Mac away no chat can start: the screens pass `shown` false, and the Mac's one line says when he can answer. */
 export function useMacAway(): boolean {
   return useApp((x) => x.conn !== 'online' && x.conn !== 'connecting');
 }
@@ -54,7 +54,9 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
   const items: MenuItem[] = recent.slice(0, NEW_IN_MAX).map((p) => ({ id: `new-in-${p.id}`, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, onPress: () => openNewChat({ projectId: p.id }) }));
   const held = !project && items.length > 0 ? items : [];
   const away = useMacAway();
-  if (typing || away) return null;
+  if (typing) return null;
+  // Away: no field, only the room that keeps a row's button off the tab bar.
+  if (away) return <View style={{ height: SPACE.sm }} />;
   return (
       <View ref={probe} onLayout={(e) => onHeight(Math.round(e.nativeEvent.layout.height))}
         style={[st.dock, { paddingBottom: Math.max(inset, SPACE.md), backgroundColor: c.background }]} testID="inbox-dock">

@@ -463,7 +463,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         <Toast variant="error" note={note} testID="inbox-note" />
         <UndoToast note={undoNote} onUndo={() => { cancel(); undoHidden(); }} testID="inbox-undo" />
       </View>
-      {showBar ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
+      {showBar || away ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
       </View>
       <TabBar on="inbox" />
     </Screen>

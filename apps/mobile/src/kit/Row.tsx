@@ -201,7 +201,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
       {quiet || state || marked ? (
         <View style={st.chatLine}>
           <AgentMark kind={kind} />
-          <T style={[TYPE.secondary, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>{detailFirst ? <>{state}{dot}{quiet}</> : <>{quiet}{dot}{state}</>}{!quiet && !state ? cliName(kind) : null}</T>
+          <T style={[TYPE.secondary, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={card ? undefined : lines} cutOk>{detailFirst ? <>{state}{dot}{quiet}</> : <>{quiet}{dot}{state}</>}{!quiet && !state ? cliName(kind) : null}</T>
         </View>
       ) : null}
       {preview && detail ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}

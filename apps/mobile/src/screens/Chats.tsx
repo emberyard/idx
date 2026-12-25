@@ -325,7 +325,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
               )}
         </ScrollView>
         <ListToasts bottom={showBar ? dock.height : 0} tidy={tidy} front={front} />
-        {showBar ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
+        {showBar || away ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
       </View>
       <TabBar on="chats" />
     </Screen>
@@ -387,7 +387,7 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
           ListHeaderComponent={top} ListFooterComponent={loaded && project ? <LaterFold items={folded} onShow={bringBack} conn={conn} online={online} profiles={profiles} projectName={() => undefined} /> : undefined}
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
         <ListToasts bottom={showBar ? dock.height : inset} tidy={tidy} front={front} />
-        {showBar ? <NewChatDock project={project} inset={inset} onHeight={dock.onHeight} /> : null}
+        {showBar || away ? <NewChatDock project={project} inset={inset} onHeight={dock.onHeight} /> : null}
       </View>
     </Screen>
   );
