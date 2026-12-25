@@ -1,7 +1,8 @@
 import { File, Paths } from 'expo-file-system';
 import type { Connection, CoreState } from '@idx/phone-core';
-import { trimForSaving } from '@idx/phone-core';
+import { needsYou, trimForSaving } from '@idx/phone-core';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Message, Session } from '@idx/protocol/schemas';
 import { closeDrafts, flushDrafts, openDrafts } from './drafts';
 import { closeHeld, openHeld } from './chat/attach';
@@ -109,11 +110,37 @@ export function saveChat(id: string, origin: string | null): void {
   const chat = chats[id];
   if (!chat?.loaded || origin === null || openStoreOf() !== origin || conn === 'unpaired') return;
   const S = PHONE_CONNECTION.savedChats;
-  const saved: SavedChat = { v: VERSION, id, messages: trimForSaving(chat.messages, S) };
+  keepRows(id, chat.messages);
+}
+
+function keepRows(id: string, messages: readonly Message[]): void {
+  const S = PHONE_CONNECTION.savedChats;
+  const saved: SavedChat = { v: VERSION, id, messages: trimForSaving(messages, S) };
   try {
     writeKept(chatFile(id), JSON.stringify(saved));
     for (const f of listKept(CHATS).slice(S.max)) dropKept(`${CHATS}/${f.name}`);
   } catch { /* nothing saved this time */ }
+}
+
+/**
+ * Ticket 2013: the chats that wait on him, or finished and are not looked at, are saved although he has not opened them, so they can be read
+ * with the Mac away. The same read as opening one; nothing is marked as seen. Only a chat whose copy is missing or older than its last news.
+ */
+export async function keepWaiting(conn: Pick<Connection, 'call'>, origin: string): Promise<void> {
+  const s = useApp.getState();
+  const done = s.attention.filter((a) => a.kind === 'done').sort((a, b) => b.since - a.since).map((a) => a.sessionId);
+  const ids = [...new Set([...needsYou(s).map((r) => r.session.id), ...done])].filter((id) => s.sessions[id] && !s.chats[id]?.loaded).slice(0, PHONE_CONNECTION.savedChats.ahead);
+  for (const id of ids) {
+    if (useApp.getState().conn !== 'online' || openStoreOf() !== origin) return;
+    const session = s.sessions[id]!;
+    const had = listKept(CHATS).find((f) => f.name === chatFile(id).slice(CHATS.length + 1));
+    if (had && had.at >= (session.lastActivityAt ?? session.lastEventAt)) continue;
+    try {
+      const { messages } = await conn.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
+      if (useApp.getState().conn === 'unpaired' || openStoreOf() !== origin) return;
+      keepRows(id, messages);
+    } catch { return; /* the next news tries again */ }
+  }
 }
 
 /** Puts the saved copy of a chat on the screen, only while the Mac has not sent it. Runs at once, so the first frame has it. */
