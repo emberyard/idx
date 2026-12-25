@@ -31,9 +31,9 @@ const L = HOME_PAGE.copy.list;
 /**
  * ticket 1602 / 2019: ONE line per row on ONE column grid, the same in every group, so every column starts at one x:
  * mark · chat name · what · project · time · actions. The actions column has a fixed width (no row's buttons move another row's columns).
- * Below the narrow width the project drops; on a very narrow page what is asked and its buttons take their own lines.
+ * Below the narrow width (a small window, the largest text) the project drops and what is asked and its buttons take their own lines, so a command stays whole.
  */
-export const ROW_GRID = 'grid grid-cols-[1rem_minmax(0,14rem)_minmax(0,1fr)_minmax(0,10rem)_4.5rem_14rem] items-center gap-x-4 @max-4xl:grid-cols-[1rem_minmax(0,10rem)_minmax(0,1fr)_4.5rem_14rem] @max-4xl:[&>[data-col=project]]:hidden @max-2xl:grid-cols-[1rem_minmax(0,1fr)_4.5rem] @max-2xl:[&>[data-col=what]]:col-span-2 @max-2xl:[&>[data-col=what]]:col-start-2 @max-2xl:[&>[data-col=actions]]:col-span-2 @max-2xl:[&>[data-col=actions]]:col-start-2';
+export const ROW_GRID = 'grid grid-cols-[1rem_minmax(0,13rem)_minmax(0,1fr)_minmax(0,8rem)_4.5rem_13rem] items-center gap-x-4 @max-5xl:grid-cols-[1rem_minmax(0,1fr)_4.5rem] @max-5xl:[&>[data-col=project]]:hidden @max-5xl:[&>[data-col=what]]:col-span-2 @max-5xl:[&>[data-col=what]]:col-start-2 @max-5xl:[&>[data-col=actions]]:col-span-2 @max-5xl:[&>[data-col=actions]]:col-start-2';
 
 /** A group head (Failed and Error rows are red only with the X glyph and the word, from `StatusGlyph` kind `error`): a plain word and its count. Only Needs you carries colour (a small amber dot beside the count). */
 export function GroupHead({ id, label, count, amber = false }: { id: 'needs' | 'working' | 'done' | 'review'; label: string; count: number; amber?: boolean }) {
