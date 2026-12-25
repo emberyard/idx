@@ -19,8 +19,6 @@ export function loadHighlighter(): Promise<Paint> {
 
 /** ticket 2014: the languages agents write most. The first fence of each used to stall a click for about 100 ms. */
 const WARM: ReadonlyArray<readonly [lang: string, sample: string]> = [
-  // two steps for the biggest grammar, so no single idle turn is long
-  ['typescript', 'export const a: number = 1; // c'],
   ['typescript', 'import { b } from "./b";\nexport interface A<T = string> { k?: T[] }\nexport async function f(p: string): Promise<A> { if (!p) throw new Error(`no ${p}`); return { k: [/x+/g, 1.5, null] }; } // c'],
   ['tsx', 'export const a = (x: number) => <p key="k">{`${x}`}</p>; // c'],
   ['bash', 'cd "$HOME" && ls -la | grep foo # c'],
@@ -28,10 +26,38 @@ const WARM: ReadonlyArray<readonly [lang: string, sample: string]> = [
   ['python', 'def f(x: int) -> str:\n    return f"{x}"  # c'],
 ];
 
-/** Loads the highlighter and compiles the common grammars, one per idle turn, so no click pays for it. */
-export function warmHighlighter(idle: (step: () => void) => void, from = 0): void {
-  const next = WARM[from];
-  if (next) idle(() => { void loadHighlighter().then((paint) => paint(next[1], next[0])).then(() => warmHighlighter(idle, from + 1), () => {}); });
+/** Most of a first fence's cost is the engine compiling a grammar's patterns, all in one go. Here: one job per pattern, to spread out. */
+let compileJobs: (lang: string) => Promise<Array<() => void>> = () => Promise.resolve([]);
+
+/** How long one idle turn compiles for: short, so a key or click in between is answered at once. */
+const WARM_SLICE_MS = 8;
+
+/** Loads the highlighter and compiles the common grammars a few patterns per idle turn, so no click pays for it. */
+export async function warmHighlighter(idle: (step: () => void) => void): Promise<void> {
+  const turn = (): Promise<void> => new Promise((resolve) => idle(() => resolve()));
+  await turn();
+  const paint = await loadHighlighter();
+  for (const [lang, sample] of WARM) {
+    const jobs = await compileJobs(lang);
+    for (let i = 0; i < jobs.length;) {
+      await turn();
+      const until = performance.now() + WARM_SLICE_MS;
+      while (i < jobs.length && performance.now() < until) jobs[i++]!();
+    }
+    await turn();
+    await paint(sample, lang);
+  }
+}
+
+/** Every `match` and `begin` pattern written in a grammar. */
+function patternsIn(node: unknown, found: Set<string>): Set<string> {
+  if (node && typeof node === 'object') {
+    for (const [key, value] of Object.entries(node)) {
+      if ((key === 'match' || key === 'begin') && typeof value === 'string') found.add(value);
+      else patternsIn(value, found);
+    }
+  }
+  return found;
 }
 
 async function loadFine(): Promise<Paint> {
@@ -41,10 +67,23 @@ async function loadFine(): Promise<Paint> {
     import('shiki/langs'),
   ]);
   const theme = core.createCssVariablesTheme(THEME);
+  const regexes = new Map<string, RegExp | Error>();
+  const engine = jsEngine.createJavaScriptRegexEngine({ cache: regexes });
+  compileJobs = async (lang) => {
+    const load = langs.bundledLanguages[lang as BundledLanguage];
+    if (!load) return [];
+    return [...patternsIn((await load()).default, new Set())].map((pattern) => () => {
+      try {
+        engine.createScanner([pattern]);
+        const re = regexes.get(pattern);
+        if (re instanceof RegExp) { re.lastIndex = 0; re.exec('const a = 1; // c'); } // the browser compiles on first use
+      } catch { /* a pattern only its grammar can complete: compiled when used */ }
+    });
+  };
   const createHighlighter = core.createBundledHighlighter({
     langs: langs.bundledLanguages,
     themes: {},
-    engine: () => jsEngine.createJavaScriptRegexEngine(),
+    engine: () => engine,
   });
   const { codeToHtml } = core.createSingletonShorthands(createHighlighter, {
     guessEmbeddedLanguages: core.guessEmbeddedLanguages,

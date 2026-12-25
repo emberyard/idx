@@ -303,6 +303,9 @@ export interface ReconnectingHostClient extends HostClient {
 /** ticket 2014: host news that redraws the window. Many chats ending together send a long run of it, one socket message each. */
 const NEWS: ReadonlySet<string> = new Set(['attention.changed', 'context.changed', 'running.changed', 'power.keepAwake', 'chatAgents.changed', 'snooze.changed']);
 
+/** Removes or re-points what held news is about, so the news before it goes first. */
+const AFTER_NEWS: ReadonlySet<string> = new Set(['project.removed', 'window.changed', 'view.changed']);
+
 /**
  * The first piece of news goes through at once; what follows before the next frame is handed over together, so it is one redraw.
  * Chat events keep their order: while anything is held, every `session.event` waits behind it. `flush` before a reply is read.
@@ -321,6 +324,10 @@ function newsGate(): { pass(event: string, payload: unknown, run: () => void): v
   function tick(): void { const q = take(); if (q.length === 0) return; open(); for (const run of q) run(); }
   return {
     pass(event, payload, run) {
+      // a window nobody sees draws no frames: nothing is held for one
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      if (hidden || AFTER_NEWS.has(event)) this.flush();
+      if (hidden) { run(); return; }
       const type = event === 'session.event' ? (payload as { type?: string }).type : undefined;
       const news = NEWS.has(event) || type === 'status' || type === 'session';
       if (held && (news || (held.length > 0 && event === 'session.event'))) { held.push(run); return; }

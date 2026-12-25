@@ -290,7 +290,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     // ~25 ms). A preloaded page then opens without suspending (lazySurfaces `preloadable`).
     // Tests skip the two pages (the real modules are heavy and no test opens them through this path).
     const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload().then(() => preloadRest(ric)); })); };
-    ric(() => { void preloadMarkdown().then(() => { ric(pages); if (import.meta.env.MODE !== 'test') warmHighlighter(ric); }); });
+    ric(() => { void preloadMarkdown().then(() => { ric(pages); if (import.meta.env.MODE !== 'test') void warmHighlighter(ric).catch(() => undefined); }); });
   }, [boot.status]);
   // The browser chunk starts in the same turn the panel is told to open, before this render mounts the lazy view.
   const store = useIdxStore();

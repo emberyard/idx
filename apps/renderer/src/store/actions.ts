@@ -40,6 +40,7 @@ import { archiveNeighbour } from '../sidebar/chatOrder';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
 import { isSummaryHit } from '../browse/allChats';
+import { warmChat } from './chatWarm';
 import { loadMessages, loadSessions, loadUntilMessage, profilesPatch } from './hydrate';
 import { agentOf, bypassConfirmed, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryChips, chipsOf, type DraftChips } from './draftCarry';
@@ -676,8 +677,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const popped = poppedSession(get(), projectId, sessionId);
     if (popped) { void preload().views.focus(popped.id); return; }
     if (sessionId && get().activeSessionByProject[projectId] !== sessionId) markChatSwitch(sessionId);
-    set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [projectId]: sessionId }, view: 'chat' }));
+    // ticket 2014: asked for before the switch is drawn, so the answer is in by the time the drawing is done.
     if (sessionId && !get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
+    set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [projectId]: sessionId }, view: 'chat' }));
   };
 
   /** ticket 104: resolves true once this window has booted (false after RENDERER.newChatInBootWaitMs or a boot error). */
@@ -1955,6 +1957,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 1572: a chat of a project this window already holds is selected AT ONCE (its messages are asked for now), while the host
       // records the open; before, the click waited for the project.open round trip (240 ms on a busy window) before asking for the chat.
       if (sessionId && get().sessions[sessionId] && get().sessionsLoad[projectId]) {
+        warmChat(client, store, sessionId); // ticket 2014: the request goes before anything is drawn
         const opening = openProject(projectId, undefined, sessionId);
         selectSession(projectId, sessionId);
         takeChatTerminalKeys(projectId, sessionId);
