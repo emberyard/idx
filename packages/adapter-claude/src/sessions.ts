@@ -2,6 +2,7 @@ import { open } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { classifyUserText } from '@idx/protocol/cli-markup';
+import type { HelperSeen } from './helper-rows.js';
 import { AGENT_ACTIVITY, INTERRUPT } from '@idx/protocol/config';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, Part, ToolImage } from '@idx/protocol/driver';
@@ -146,6 +147,8 @@ export interface ClaudeHistory {
    * under (`parentToolUseId`). Kept apart from `messages` so "what is new since the chat last looked" stays about the main chain.
    */
   subagentMessages: DriverMessage[];
+  /** Ticket 1998: with `helperSeen`, call once `subagentMessages` are stored: they are not read again. */
+  helpersStored?: (() => void) | undefined;
 }
 
 /** The time a transcript row says it was written (the SDK passes the CLI's `timestamp` through), else `fallback`. */
@@ -269,7 +272,7 @@ export type SaveImage = (bytes: Buffer, mediaType: string) => Promise<string | n
 export async function loadClaudeHistory(
   providerSessionId: string,
   sessionId: string,
-  opts: { now?: () => number; fns?: SessionStoreFns; dir?: string | undefined; saveImage?: SaveImage | undefined } = {},
+  opts: { now?: () => number; fns?: SessionStoreFns; dir?: string | undefined; saveImage?: SaveImage | undefined; helperSeen?: HelperSeen | undefined } = {},
 ): Promise<ClaudeHistory> {
   const fns = opts.fns ?? realSessionFns;
   const now = opts.now ?? Date.now;
@@ -354,20 +357,26 @@ export async function loadClaudeHistory(
       checkpoints.push({ messageId: row.uuid, checkpointId: row.uuid });
     }
   }
-  return { messages, checkpoints, compacted, compactSummary, subagentMessages: await readSubagents(providerSessionId, sessionId, agents, inline, { fns, now, dir: opts.dir }) };
+  const helpers = await readSubagents(providerSessionId, sessionId, agents, inline, { fns, now, dir: opts.dir, seen: opts.helperSeen });
+  return { messages, checkpoints, compacted, compactSummary, subagentMessages: helpers.messages, helpersStored: helpers.stored };
 }
 
 /** IDX-270: the sub-agent runs of a conversation: the CLI's `subagents/agent-<id>.jsonl` files (when the chat ran any), plus any inline rows. Never throws: a missing file loses only that run's steps. */
 async function readSubagents(
   providerSessionId: string, sessionId: string, agents: boolean, inline: readonly SessionMessage[],
-  o: { fns: SessionStoreFns; now: () => number; dir: string | undefined },
-): Promise<DriverMessage[]> {
+  o: { fns: SessionStoreFns; now: () => number; dir: string | undefined; seen: HelperSeen | undefined },
+): Promise<{ messages: DriverMessage[]; stored?: (() => void) | undefined }> {
   const rows: SessionMessage[] = [...inline];
-  const { listSubagents, getSubagentMessages } = o.fns;
-  if (listSubagents && getSubagentMessages && agents) {
-    const where = o.dir === undefined ? undefined : { dir: o.dir };
+  let stored: (() => void) | undefined;
+  const { listSubagents, getSubagentMessages, helperRows } = o.fns;
+  const where = o.dir === undefined ? undefined : { dir: o.dir };
+  if (helperRows && agents) {
+    const read = await helperRows(providerSessionId, { ...where, seen: o.seen, max: AGENT_ACTIVITY.historyMaxSubagents }).catch(() => undefined);
+    for (const row of read?.rows ?? []) rows.push(row);
+    stored = read?.stored;
+  } else if (listSubagents && getSubagentMessages && agents) {
     const ids = (await listSubagents(providerSessionId, where).catch(() => [] as string[])).slice(-AGENT_ACTIVITY.historyMaxSubagents);
     for (const id of ids) rows.push(...await getSubagentMessages(providerSessionId, id, where).catch(() => [] as SessionMessage[]));
   }
-  return subagentRowsToMessages(rows, sessionId, o.now);
+  return { messages: subagentRowsToMessages(rows, sessionId, o.now), stored };
 }

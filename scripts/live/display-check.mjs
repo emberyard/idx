@@ -1060,7 +1060,6 @@ try {
     await reset();
   }
 
-  await host.call('labs.set', { id: 'ui.calm-screen', state: 'on' });
   step('display size behaviour');
   // Display size behaviour (ticket 211): Auto by width, keys, the setting, per window.
   const zoomNow = () => M.eval('outerWidth / innerWidth');

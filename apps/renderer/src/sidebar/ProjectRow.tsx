@@ -4,7 +4,7 @@ import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, use
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
-import { PlaceIcon, ProjectColourDot } from '../shell/PlaceIcon';
+import { ProjectColourDot } from '../shell/PlaceIcon';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -12,7 +12,7 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { activityAt, projectLabel, projectChats, isRunning, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { TryRows } from '../compare/TryRows';
 import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
-import { Row, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Row, StatusGlyph, Tooltip } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { VirtualList } from '../ui/VirtualList';
 import { modeForProject } from '../store/modes';
@@ -20,7 +20,7 @@ import { usePrefs } from '../theme/prefs';
 import { ModeBadge, projectMarkKind, RestAge, RowMark, rowWhenLine } from './marks';
 import { itemShown } from './layout';
 import { glyphFor } from './status';
-import { ICON_SLOT, ROW_EMPTY, ROW_NESTED, ROW_SHELF } from './geometry';
+import { ROW_EMPTY, ROW_NESTED, ROW_SHELF } from './geometry';
 import { RowEnd } from './RowEnd';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
@@ -50,7 +50,7 @@ import { hoverText, useProjectCard } from '../projects/cards';
  * project's icon in its own accent (the only place the accent shows), the name in semibold, the mode badge only when the project
  * starts chats in a mode other than New chat does. The icon never changes on hover: the whole row drags, so there is no grip; keyboard reorder is the Move entries in the project menu.
  */
-/** The marks that follow a project's name: pinned, and a mode other than New chat's (a row's meta, or after the name in ProjectName). */
+/** The marks that follow a project's name: pinned, and a mode other than New chat's (a row's meta). */
 export function ProjectMarks({ project }: { project: Project }) {
   // Select the two primitive mode ids, never the badge object: a selector that returns a new object each call loops forever as soon as a badge exists.
   const projectMode = usePrefs(() => modeForProject(project.id));
@@ -61,15 +61,6 @@ export function ProjectMarks({ project }: { project: Project }) {
     <>
       {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
       {mode ? <ModeBadge info={mode} /> : null}
-    </>
-  );
-}
-export function ProjectName({ project, icon = true }: { project: Project; /** ticket 1176: false when the row puts the icon in its own 24 px slot. */ icon?: boolean }) {
-  return (
-    <>
-      {icon ? <span className={ICON_SLOT}><PlaceIcon project={project} className="size-icon" /></span> : null}
-      <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-normal text-foreground-strong" />
-      <ProjectMarks project={project} />
     </>
   );
 }
@@ -94,7 +85,6 @@ export function IndentGuide({ shelf = false }: { /** ticket 1757: under a shelf 
  */
 /** ticket 1877: a project heading with no folder icon. Ticket 1899: a quiet label (13 px, medium, second ink), so it never shouts over the chats under it, which are what a person clicks. */
 const PROJECT_HEADING = '[&_[data-row-title]]:type-meta [&_[data-row-title]]:font-medium [&_[data-row-title]]:text-sidebar-muted-foreground';
-export const PROJECT_HEADER = '[&_[data-row-title]]:sidebar-head [&_[data-row-title]]:text-sidebar-header-foreground hover:[&_[data-row-title]]:text-sidebar-foreground';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to

@@ -1,17 +1,17 @@
 /**
- * Ticket 1986: the usage of a chat in its terminal, within a minute. The chat's folder is watched (no polling: nothing written, nothing
+ * Ticket 1986: the usage and the agents of a chat in its terminal, within a minute. The chat's folder is watched (no polling: nothing written, nothing
  * done) and, a few seconds after its conversation or a helper of it is written, those files are read from where they were left.
  */
 import { watch, type FSWatcher } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 
-interface Watched { watcher: FSWatcher; folder: string; sessionId: () => string | undefined; timer?: ReturnType<typeof setTimeout> | undefined; reading?: boolean; again?: boolean }
+interface Watched { chatId: string; watcher: FSWatcher; folder: string; sessionId: () => string | undefined; timer?: ReturnType<typeof setTimeout> | undefined; reading?: boolean; again?: boolean }
 
 export class TerminalUsage {
   private readonly chats = new Map<string, Watched | null>();
 
-  constructor(private readonly read: (folder: string, sessionId: string) => Promise<void>, private readonly log: (msg: string, err?: unknown) => void, private readonly afterMs: number = USAGE_LEDGER_STORE.work.terminalAfterMs) {}
+  constructor(private readonly read: (folder: string, sessionId: string, chatId: string) => Promise<void>, private readonly log: (msg: string, err?: unknown) => void, private readonly afterMs: number = USAGE_LEDGER_STORE.work.terminalAfterMs) {}
 
   watched(chatId: string): boolean { return this.chats.has(chatId); }
 
@@ -22,7 +22,7 @@ export class TerminalUsage {
     try {
       const real = await realpath(await folder());
       if (this.chats.get(chatId) !== null) return; // unwatched meanwhile
-      const chat: Watched = { folder: real, sessionId, watcher: watch(real, { recursive: true, persistent: false }, (_event, name) => {
+      const chat: Watched = { chatId, folder: real, sessionId, watcher: watch(real, { recursive: true, persistent: false }, (_event, name) => {
         const id = chat.sessionId();
         if (id && (name === null || name.startsWith(id))) this.later(chat);
       }) };
@@ -58,7 +58,7 @@ export class TerminalUsage {
     if (!id) return;
     if (chat.reading) { chat.again = true; return; } // one read of a chat at a time; what was written meanwhile is read after it
     chat.reading = true;
-    void this.read(chat.folder, id)
+    void this.read(chat.folder, id, chat.chatId)
       .catch((err: unknown) => this.log('usage of a terminal chat could not be read', err))
       .finally(() => { chat.reading = false; if (chat.again) { chat.again = false; this.now(chat); } });
   }

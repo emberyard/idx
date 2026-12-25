@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS, CAPABILITY_COPY, LIMIT_REACHED } from '#config';
-import { ProfilePicker } from '../composer/Pickers';
+import { CliPicker } from '../composer/Pickers';
 import { LimitBanner } from '../chat/ChatStatus';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -32,7 +32,7 @@ describe('ticket 68: a metered account is never picked on its own', () => {
 
   it('picking a metered account asks once for this project (account.consent), then selects it; Cancel changes nothing', async () => {
     const client = createFakeHost({ 'account.consent': (p) => ({ ...bedrock, consentedProjects: [p.projectId] }) });
-    const { user, store } = renderWithIdx(<ProfilePicker />, {
+    const { user, store } = renderWithIdx(<CliPicker />, {
       client, state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, work, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } },
     });
     await user.click(screen.getByRole('button', { name: 'Agent: Claude · Personal' }));
@@ -51,7 +51,7 @@ describe('ticket 68: a metered account is never picked on its own', () => {
   });
 
   it('on Home (no project) the confirm rides on the quick chat (meteredConsent) instead of a stored consent', async () => {
-    const { user, store } = renderWithIdx(<ProfilePicker />, { state: { activeProjectId: null, profiles: [personal, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } } });
+    const { user, store } = renderWithIdx(<CliPicker />, { state: { activeProjectId: null, profiles: [personal, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } } });
     await user.click(screen.getByRole('button', { name: 'Agent: Claude · Personal' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /AWS/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: ACCOUNTS.copy.meteredConfirm }));

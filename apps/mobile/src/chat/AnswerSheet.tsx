@@ -27,6 +27,7 @@ import { go, useApp } from '../store';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { failReason } from '../ui';
 import { AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
+import { useStillReading } from './stillReading';
 import { loadSpeech, useMacVoice, useVoiceNote, useWriting } from './voice';
 import { draftOf, setDraft, useDraft } from '../drafts';
 import { VoiceMic, VoiceNotice, VoiceRow } from './VoiceNote';
@@ -196,6 +197,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     set({ given: 'allow' });
     pendingAllows.pressAllow(p.id, chatId);
   };
+  useStillReading(conn, chatId, online && !!p?.isQuestion && !at.given);
   const question = useQuestion(p && !at.given ? p : undefined, { off, whole: true, onSend: (answers) => say('answer', { decision: 'allow', answers }), onSkip: () => say('skip', { decision: 'deny', message: denyNoteMessage('') }) });
   const noteKey = p ? `${chatId} ${p.id} ${asked(p)}` : '';
   const [note] = useDraft(`note:${noteKey}`);

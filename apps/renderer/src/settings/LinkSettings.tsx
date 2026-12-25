@@ -9,11 +9,6 @@ import { type Choice, type HomeValue, SegmentedRow, SelectRow, SettingRow, useHo
 
 const LINK_MODES: readonly Choice<(typeof OPEN_LINKS.modes)[number]>[] = OPEN_LINKS.modes.map((m) => ({ value: m, label: OPEN_LINKS.labels[m] }));
 
-/** ticket 294: Open links in (a Select: the words are longer than a segment), and the sites the person chose a side for: each listed and removable, shown only while there are any. */
-export function LinkRows() {
-  return <><LinkModeRow /><LinkSitesRow /></>;
-}
-
 /** The Open links in choice. */
 export function LinkModeRow() {
   return <SelectRow k="linkMode" options={LINK_MODES} more={OPEN_LINKS.copy.settingHelp} />;
@@ -41,11 +36,6 @@ export function LinkSitesRow() {
       ) : null}
     </>
   );
-}
-
-/** ticket 365 / 523: what a click on a file does, and the one place a file may be pinned elsewhere. */
-export function FileRows() {
-  return <><FileOpenRow /><FilePinRow /></>;
 }
 
 /** What a click on a file does. */

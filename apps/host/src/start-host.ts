@@ -1031,7 +1031,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // ticket 1967: built after the session service, like the fresh-start service.
   let prServiceRef: PrService | null = null;
   // Ticket 1986: a chat in its terminal has its usage read as it is written (the file reader is made further down; nothing calls before then).
-  const terminalUsage = new TerminalUsage((folder, sessionId) => usageScan.readSession(folder, sessionId), log);
+  const terminalUsage = new TerminalUsage(async (folder, sessionId, chatId) => { await Promise.all([sessions.readTerminalAgents(chatId, folder, sessionId), usageScan.readSession(folder, sessionId)]); }, log);
   sessions = new SessionService({
     terminalUsage,
     master,
@@ -1307,7 +1307,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     held: (sessionId) => { const x = sessions.heldBy([sessionId]); return x ? { sessionId: x.id, projectId: x.projectId, profileId: x.profileId } : undefined; },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
     accountOfFile: accountOfFileLookup(claudeAccountFolders, now), // IDX-1681: one folder list per 10 s, not a realpath per file
-    afterPass: () => { usageResets.sweep(); },
+    afterPass: () => { void usageResets.sweepSliced(); },
   });
   const usageArchive = new FileArchive({
     db, dataDir: paths.root, now, log, homes: usageHomes, skip: usageAgentsOff,
@@ -1427,6 +1427,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // With what is still being written: a step that is running is in there, not yet in the database.
     messages: (id, limit) => sessions.messages(id, { limit, live: true }).messages,
     chatCost: (id) => { try { return usage.chatCost(id); } catch { return undefined; } },
+    chatCostSoon: (id) => usage.chatCostSoon(id),
     settings: () => {
       const st = settings.get();
       const chatUsd = resolveSpendLimits(st.spendAlerts).chatUsd;
