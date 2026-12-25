@@ -44,11 +44,11 @@ export function WorkLine({ label, meta, running, children, testID, defaultOpen, 
 }
 
 /** Code or a command: the well surface, monospaced, wrapping; a copy icon in the top-right corner when `onCopy` is given. */
-export function CodeWell({ text, onCopy, copyLabel, lines, testID = 'code-well', footer }: { text: string; onCopy?: () => void; copyLabel?: string; lines?: number | undefined; testID?: string; footer?: ReactNode }) {
+export function CodeWell({ text, spoken, onCopy, copyLabel, lines, testID = 'code-well', footer }: { text: string; /** Set when `text` is only how it is drawn: what is read out, and then the text cannot be selected (Copy gives the real one). */ spoken?: string | undefined; onCopy?: () => void; copyLabel?: string; lines?: number | undefined; testID?: string; footer?: ReactNode }) {
   const { c } = useTheme();
   return (
     <View style={[st.well, { backgroundColor: c.well }]} testID={testID}>
-      <T style={[TYPE.code, onCopy ? st.wellText : null, { color: c['well-foreground'] }]} selectable numberOfLines={lines} cutOk={lines !== undefined} testID={`${testID}-text`}>{text}</T>
+      <T style={[TYPE.code, onCopy ? st.wellText : null, { color: c['well-foreground'] }]} selectable={spoken === undefined} {...(spoken === undefined ? {} : { accessibilityLabel: spoken })} numberOfLines={lines} cutOk={lines !== undefined} testID={`${testID}-text`}>{text}</T>
       {onCopy ? (
         <Press onPress={onCopy} label={copyLabel} testID={`${testID}-copy`} hitSlop={SPACE.xs} style={st.copy}>
           <Icon name="copy" color={c['ink-3']} size={SPACE.lg} />

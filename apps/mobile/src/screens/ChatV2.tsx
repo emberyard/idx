@@ -251,7 +251,8 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   const title = session ? session.title || GLOSSARY.newChat : '';
   // Ticket 2000: which Mac this chat runs on, and whether it is there, in words.
   const macName = macNameOf(host) ?? PHONE_NATIVE.mac.fallbackName;
-  const mac = session ? { words: W.mac[link](macName), online } : undefined;
+  // Ticket 2020: an unreachable or removed Mac is said once, by the line under this row; here it keeps its name and a grey dot.
+  const mac = session ? { words: link === 'offline' || link === 'unpaired' ? macName : W.mac[link](macName), online } : undefined;
   const retryLink = useCallback(() => conn.retryNow(), [conn]);
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
@@ -267,7 +268,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
           <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError}
-                mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
+                mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} asked={first !== undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
           </View>
         </KeyboardAvoidingView>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>

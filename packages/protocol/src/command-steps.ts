@@ -431,35 +431,62 @@ export function commandAllowedBy(remembered: ReadonlySet<string>, cmd: string): 
   return ps.length > 0 && !ps.includes('?') && ps.every((p) => remembered.has(p));
 }
 
+/**
+ * What Claude is sent on "Always allow": its own "saved to this project" suggestions when it has any, else all of them with the
+ * rules saved to the project. The Claude driver sends this list and the button below words this list, so the two cannot differ.
+ */
+export function claudeAlwaysUpdates<T extends { type: string; destination?: string }>(suggestions: readonly T[]): T[] {
+  const local = suggestions.filter((s) => s.destination === 'localSettings');
+  if (local.length > 0) return local;
+  return suggestions.map((s) => (s.type === 'addRules' ? { ...s, destination: 'localSettings' } : s));
+}
+
 /** What "Always allow" covers, as the button says it. `cli`: the chat's CLI; `suggestions`: Claude's own rule offers. */
 export type AlwaysScope =
   | { kind: 'patterns'; patterns: string[]; hint: string }
   | { kind: 'rules'; patterns: string[]; hint: string }
-  | { kind: 'exact'; hint: string }
+  /** Claude: more than rules (a mode, a folder). `patterns` is everything it grants; `rules` of them are command rules. */
+  | { kind: 'grants'; patterns: string[]; rules: number; chatOnly: boolean; hint: string }
+  | { kind: 'exact'; command: boolean; hint: string }
   | { kind: 'tool'; tool: string; hint: string };
+
+type Suggestion = { type: string; destination?: string; behavior?: unknown; rules?: unknown; mode?: unknown; directories?: unknown };
+
+function claudeScope(suggestions: readonly unknown[], command: boolean): AlwaysScope {
+  const c = APPROVAL_CARD.copy;
+  const rules: string[] = [];
+  const grants: string[] = [];
+  const kept = new Set<'chat' | 'project' | 'user'>();
+  const keeps = (s: Suggestion): void => { kept.add(s.destination === 'userSettings' ? 'user' : s.destination === 'localSettings' || s.destination === 'projectSettings' ? 'project' : 'chat'); };
+  for (const s of claudeAlwaysUpdates(suggestions.filter((x): x is Suggestion => typeof (x as { type?: unknown } | null)?.type === 'string'))) {
+    if ((s.type === 'addRules' || s.type === 'replaceRules') && (s.behavior ?? 'allow') === 'allow' && Array.isArray(s.rules)) {
+      for (const x of s.rules) {
+        const { ruleContent, toolName } = x as { ruleContent?: unknown; toolName?: unknown };
+        const rule = typeof ruleContent === 'string' && ruleContent !== '' ? ruleContent.replace(/:\*$/, ' *') : typeof toolName === 'string' ? toolName : '';
+        if (rule !== '') { rules.push(rule); keeps(s); }
+      }
+    } else if (s.type === 'setMode' && typeof s.mode === 'string') {
+      const words = (c.alwaysModes as Readonly<Record<string, string>>)[s.mode];
+      if (words !== undefined) { grants.push(words); keeps(s); }
+    } else if (s.type === 'addDirectories' && Array.isArray(s.directories)) {
+      for (const d of s.directories) if (typeof d === 'string' && d !== '') { grants.push(c.alwaysFolder(d)); keeps(s); }
+    }
+  }
+  const hint = kept.size > 1 ? c.alwaysHintMixed : kept.has('user') ? c.alwaysHintUser : kept.has('project') ? c.alwaysHintProject : c.alwaysHintChat;
+  if (grants.length > 0) return { kind: 'grants', patterns: [...rules, ...grants], rules: rules.length, chatOnly: kept.size === 1 && kept.has('chat'), hint };
+  return rules.length > 0 ? { kind: 'rules', patterns: rules, hint } : { kind: 'exact', command, hint: c.alwaysHintChat };
+}
 
 export function alwaysScope(cli: string, p: { tool: string; displayName?: string | undefined; input: unknown; suggestions?: readonly unknown[] | undefined }): AlwaysScope {
   const c = APPROVAL_CARD.copy;
   const command = typeof (p.input as { command?: unknown } | null)?.command === 'string' ? (p.input as { command: string }).command : null;
-  if (cli === 'claude') {
-    const rules: string[] = [];
-    for (const s of p.suggestions ?? []) {
-      const r = (s as { type?: unknown; rules?: unknown }).type === 'addRules' ? (s as { rules?: unknown }).rules : undefined;
-      if (Array.isArray(r)) for (const x of r) {
-        const content = (x as { ruleContent?: unknown }).ruleContent;
-        const name = (x as { toolName?: unknown }).toolName;
-        rules.push(typeof content === 'string' && content !== '' ? content.replace(/:\*$/, ' *') : typeof name === 'string' ? name : '');
-      }
-    }
-    const shown = rules.filter(Boolean);
-    return shown.length > 0 ? { kind: 'rules', patterns: shown, hint: c.alwaysHintProject } : { kind: 'exact', hint: c.alwaysHintChat };
-  }
-  if (cli === 'cursor') return { kind: 'exact', hint: c.alwaysHintChat };
+  if (cli === 'claude') return claudeScope(p.suggestions ?? [], command !== null);
+  if (cli === 'cursor') return { kind: 'exact', command: command !== null, hint: c.alwaysHintChat };
   // Grok and Gemini (ACP): a shell command is remembered by its patterns; any other tool by its name, for this chat.
   if (p.tool === 'Bash' && command !== null) {
     const ps = alwaysPatterns(command);
     if (ps.length > 0 && !ps.includes('?')) return { kind: 'patterns', patterns: ps, hint: cli === 'grok' ? c.alwaysHintGrok : c.alwaysHintChat };
-    return { kind: 'exact', hint: c.alwaysHintChat };
+    return { kind: 'exact', command: true, hint: c.alwaysHintChat };
   }
   return { kind: 'tool', tool: p.displayName ?? p.tool, hint: c.alwaysHintChat };
 }
@@ -467,12 +494,17 @@ export function alwaysScope(cli: string, p: { tool: string; displayName?: string
 /** The button text for a scope. */
 export function alwaysLabel(s: AlwaysScope): string {
   const c = APPROVAL_CARD.copy;
-  if (s.kind === 'exact') return c.alwaysExact;
+  if (s.kind === 'exact') return s.command ? c.alwaysExact : c.alwaysExactRequest;
   if (s.kind === 'tool') return c.alwaysTool(s.tool);
   const cut = (x: string): string => (x.length > APPROVAL_CARD.alwaysPatternChars ? `${x.slice(0, APPROVAL_CARD.alwaysPatternChars - 1)}…` : x);
-  const shown = s.patterns.slice(0, APPROVAL_CARD.alwaysShown).map(cut).join(' · ');
-  const more = Math.max(0, s.patterns.length - APPROVAL_CARD.alwaysShown);
-  return s.kind === 'patterns' ? c.chatPatterns(shown, more) : c.alwaysPatterns(shown, more);
+  const list = s.kind === 'grants' ? s.patterns.slice(0, s.rules) : s.patterns;
+  const shown = list.slice(0, APPROVAL_CARD.alwaysShown).map(cut).join(' · ');
+  const more = Math.max(0, list.length - APPROVAL_CARD.alwaysShown);
+  if (s.kind === 'patterns') return c.chatPatterns(shown, more);
+  if (s.kind === 'rules') return c.alwaysPatterns(shown, more);
+  // A mode or a folder is never cut or counted away: it is the widest part of what is granted.
+  const all = [...(s.rules > 0 ? [`${shown}${more > 0 ? ` +${more} more` : ''}`] : []), ...s.patterns.slice(s.rules)].join(' · ');
+  return s.chatOnly ? c.chatPatterns(all, 0) : c.alwaysPatterns(all, 0);
 }
 
 /**

@@ -4,7 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { Attention, Permission, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
-import { largeOptions, chatsOptions, workOptions } from './nav';
+import { largeOptions, chatsOptions, useNavTheme, workOptions } from './nav';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { WorkScreen } from './screens/Work';
 import { useTheme } from './theme';
@@ -97,9 +97,10 @@ const Stack = createNativeStackNavigator<{ root: undefined; page: undefined }>()
 /** The system header as `PhoneNav` sets it, with one screen (or that screen on top of another, for its Back). */
 export function Under({ options, pushed, children }: { options: ReturnType<typeof largeOptions>; pushed?: boolean; children: ReactNode }) {
   const { c } = useTheme();
+  const theme = useNavTheme();
   const page = () => <>{children}</>;
   return (
-    <NavigationContainer {...(pushed ? { initialState: { routes: [{ name: 'root' }, { name: 'page' }] } } : {})}>
+    <NavigationContainer theme={theme} {...(pushed ? { initialState: { routes: [{ name: 'root' }, { name: 'page' }] } } : {})}>
       <Stack.Navigator screenOptions={{ headerTintColor: c.foreground, headerStyle: { backgroundColor: c.background }, headerTitleStyle: { color: c['foreground-strong'] }, contentStyle: { backgroundColor: c.background } }}>
         <Stack.Screen name="root" options={pushed ? {} : options}>{pushed ? () => <View /> : page}</Stack.Screen>
         <Stack.Screen name="page" options={options}>{page}</Stack.Screen>
