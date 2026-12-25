@@ -80,7 +80,7 @@ export function groupByAgent(rows: readonly LimitsRow[]): AgentGroup[] {
 
 /** ticket 2006: a row with nothing to say: unused this week, or (beside accounts that do report) no figure at all. */
 export const isQuietRow = (r: LimitsRow, anyFigure: boolean): boolean => r.unused || (anyFigure && r.state === 'notReported');
-export const hasFigure = (rows: readonly LimitsRow[]): boolean => rows.some((r) => r.main !== null || r.kind === 'metered');
+export const hasFigure = (rows: readonly LimitsRow[]): boolean => rows.some((r) => r.state !== 'notReported');
 
 /** The rows on screen: with `showAll` false the quiet accounts are left out (they become one line); the count says how many. */
 export function visibleRows(rows: readonly LimitsRow[], showAll: boolean): { rows: LimitsRow[]; folded: number } {
