@@ -3,7 +3,7 @@ import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { setCardUndoVisible } from '../approval/PendingAllowWatch';
 import { useAnswerFlow } from '../approval/useAnswerFlow';
-import { guardKeyboard, useArmed, useSwapGuard } from '../chat/cardFocus';
+import { guardKeyboard, useArmed, type useSwapGuard } from '../chat/cardFocus';
 import type { Permission } from '../host/rpc';
 import { useNow } from '../lib/useNow';
 import { Button } from '../ui';
@@ -15,14 +15,13 @@ import { decisionOfTarget, useAnswered } from './answered';
  * (the flow cannot allow one by a press either). The card's guards hold too: keys count only once armed, a request that just took
  * another's place takes no press, and a list that just moved takes none.
  */
-export function RowAnswer({ permission, on, primary, disarmed, more, otherwise, render }: {
-  permission: Permission; /** The line may answer (the whole command is on it and its card is closed); else `otherwise` stands there. */ on: boolean; primary: boolean; disarmed: boolean; otherwise: ReactNode; /** Opens the whole request card (Always allow, a note). */ more: ReactNode;
-  render(answers: ReactNode, note: ReactNode): ReactNode;
+export function RowAnswer({ permission, on, primary, disarmed, swap, more, otherwise, render }: {
+  permission: Permission; /** The line may answer (the whole command is on it and its card is closed); else `otherwise` stands there. */ on: boolean; primary: boolean; disarmed: boolean; otherwise: ReactNode; /** The line's own swap guard: it outlives the request, so a press aimed at the one before answers nothing. */ swap: ReturnType<typeof useSwapGuard>; /** Opens the whole request card (Always allow, a note). */ more: ReactNode;
+  render(answers: ReactNode): ReactNode;
 }) {
   const flow = useAnswerFlow(permission);
   const { state } = flow;
   const armed = useArmed(permission.id);
-  const swap = useSwapGuard(permission.id);
   const note = useAnswered((s) => s.note);
   const clear = useAnswered((s) => s.clear);
   const root = useRef<HTMLDivElement>(null);
@@ -64,7 +63,8 @@ export function RowAnswer({ permission, on, primary, disarmed, more, otherwise, 
         else if ((e.target as Element).closest('[data-testid="approval-undo"]')) clear(permission.sessionId);
       }}
       onPointerDownCapture={swap.block}>
-      {render(on ? answers : otherwise, said ? <span data-testid="row-answer-note" role="status" className="shrink-0 type-meta text-muted-foreground">{said}</span> : null)}
+      {/* The words stand with the buttons, never beside the command: they must not squeeze it off the line. */}
+      {render(on ? <>{said ? <span data-testid="row-answer-note" role="status" className="w-full text-right type-meta text-muted-foreground">{said}</span> : null}{answers}</> : otherwise)}
     </div>
   );
 }

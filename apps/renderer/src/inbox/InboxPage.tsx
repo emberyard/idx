@@ -52,8 +52,11 @@ import { NewChatIcon, WarnIcon } from '../ui/icons';
 
 const C = HOME_PAGE.copy;
 
-/** A waiting chat's answer button, on its opened card or (ticket 2019) on its line. */
-const rowButton = (sid: string, testId: string): string => `:is([data-testid="inbox-row"], [data-testid="home-needs-row"])[data-session="${CSS.escape(sid)}"] [data-testid="${testId}"]`;
+/**
+ * A waiting chat's answer button, on its opened card or (ticket 2019) on its line. A selection that landed there by itself (`keys` false)
+ * never answers from the line: a key aimed at the card before must not start on this one.
+ */
+const rowButton = (sid: string, testId: string, keys: boolean): string => `:is([data-testid="inbox-row"]${keys ? ', [data-testid="home-needs-row"]' : ''})[data-session="${CSS.escape(sid)}"] [data-testid="${testId}"]`;
 
 /** Rows keep their place while the pointer or focus is on the page (the sidebar's rule); new rows join at the end until it leaves. */
 function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
@@ -385,11 +388,11 @@ function Body() {
     const id = window.setTimeout(() => setCopied(null), HOME_PAGE.copiedMs);
     return () => window.clearTimeout(id);
   }, [copied]);
-  const liveRef = useRef({ live, order, sessions, projects });
-  liveRef.current = { live, order, sessions, projects };
+  const liveRef = useRef({ live, order, sessions, projects, keysLive });
+  liveRef.current = { live, order, sessions, projects, keysLive };
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      const { live: cur, order: o, sessions: ss, projects: ps } = liveRef.current;
+      const { live: cur, order: o, sessions: ss, projects: ps, keysLive: keys } = liveRef.current;
       const inside = e.target instanceof Element && e.target.closest('[data-home-page]') !== null;
       if (isEditableTarget(e.target) || (!focusIsIdle() && !inside) || store.getState().paletteOpen) return;
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
@@ -412,10 +415,10 @@ function Body() {
       if (e.key === 'j' || e.key === 'ArrowDown') { move(1); return; }
       if (e.key === 'k' || e.key === 'ArrowUp') { move(-1); return; }
       if (e.key === 'a' || e.key === 'A') {
-        if (!inside && !focusIsIdle()) return;
+        if (e.repeat || (!inside && !focusIsIdle())) return; // ticket 2019: a held key never walks on to a second press
         e.preventDefault();
         const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-allow')) : null;
+        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-allow', keys)) : null;
         if (allow) allow.click();
         else if (sid && !e.shiftKey && e.key === 'a') {
           // The card is closed: the first press opens it (Answer); the next press allows.
@@ -425,9 +428,9 @@ function Body() {
         return;
       }
       if (e.key === 'd' || e.key === 'D') {
-        if (!inside && !focusIsIdle() || e.shiftKey) return;
+        if (e.repeat || (!inside && !focusIsIdle()) || e.shiftKey) return;
         const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const deny = sid ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-deny')) : null;
+        const deny = sid ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-deny', keys)) : null;
         if (!deny) return;
         e.preventDefault();
         deny.click();

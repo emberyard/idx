@@ -17,6 +17,7 @@ import { MoreIcon } from '../ui/icons';
 import { RiskLabel } from '../approval/CardFrame';
 import { riskHint } from '../approval/riskWord';
 import { isChatStopped } from '../chat/stoppedAsk';
+import { useSwapGuard } from '../chat/cardFocus';
 import { str } from '../chat/toolSteps';
 import { RowAnswer } from './RowAnswer';
 import { usePr } from '../ship/usePr';
@@ -106,9 +107,11 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
   const command = request?.tool === 'Bash' ? str(request.input, 'command')?.trim() ?? null : null;
   const commandRef = useRef<HTMLElement>(null);
   const cut = useOverflowing([commandRef], [command, request?.id]);
-  const onRow = request !== undefined && kind === 'tool' && tier !== 'high' && entry.waiting.requests.length === 1 && !stopped && !!command && !command.includes('\n') && !cut;
+  const onRow = request !== undefined && kind === 'tool' && tier !== 'high' && entry.waiting.requests.length === 1 && !stopped && !!command && !/[\r\n\u2028\u2029]/.test(command) && !cut;
+  // ticket 1880: a newer request can take this line just before a click lands.
+  const swap = useSwapGuard(request?.id);
   const openChat = (): void => void actions.openChat(entry.projectId, entry.sessionId);
-  const line = (answers: ReactNode, note: ReactNode = null) => (
+  const line = (answers: ReactNode) => (
     <Line testId="home-needs-line" session={entry.sessionId} onOpen={openChat}>
       <StatusGlyph kind={failed ? 'error' : 'approval'} label={failed ? HOME_PAGE.copy.failedChip : HOME_PAGE.copy.needsChip} mark="dot" />
       <ChatName name={sessionLabel(entry.session)} onOpen={openChat} />
@@ -117,7 +120,6 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
         {command !== null
           ? <code ref={commandRef} data-testid="home-ask" className="min-w-0 overflow-hidden text-ellipsis whitespace-pre type-code text-foreground">{command.split('\n')[0]}</code>
           : <Truncate text={ask} className="min-w-0 text-sm text-foreground" data-testid="home-ask" />}
-        {note}
       </What>
       <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
       <Cell col="time">
@@ -131,7 +133,7 @@ export const NeedsLine = memo(function NeedsLine({ entry, kind, now, active, ope
   return (
     <li ref={root} tabIndex={-1} data-testid="home-needs-row" data-session={entry.sessionId} data-kind={kind} data-active={active || undefined} data-open={open || undefined} className={cn('flex flex-col rounded-lg focus-ring', active && 'row-current')}>
       {request && kind === 'tool'
-        ? <RowAnswer key={request.id} permission={request} on={onRow && !open} primary={primary} disarmed={disarmed} more={<Tooltip label={L.wholeRequest}>{whole}</Tooltip>} otherwise={cardButton} render={line} />
+        ? <RowAnswer key={request.id} permission={request} on={onRow && !open} primary={primary} disarmed={disarmed} swap={swap} more={<Tooltip label={L.wholeRequest}>{whole}</Tooltip>} otherwise={cardButton} render={line} />
         : line(kind === 'quiet' || kind === 'unsent' ? <StallActions entry={entry} /> : cardButton)}
     </li>
   );
