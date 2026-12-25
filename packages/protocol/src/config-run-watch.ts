@@ -104,7 +104,7 @@ export const RUN_WATCH = {
       command: 'Running on this Mac',
       intro: 'Programs your chats left running. They stay until you stop them.',
       sum: (n: number, memory: string | null): string => [`${n} ${n === 1 ? 'program' : 'programs'} your chats left running`, ...(memory ? [`${memory} of memory`] : [])].join(' · '),
-      empty: 'Nothing is running that your chats started.',
+      empty: 'Your chats left no programs running. Agents are in Settings, This Mac.',
       off: 'Run watch is off, so this list is empty.',
       startedBy: 'Started by',
       noChat: 'A chat that is gone',

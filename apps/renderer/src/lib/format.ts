@@ -111,6 +111,17 @@ export function plainWhen(ts: number, now: number = Date.now()): string {
   return `${c} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** ticket 2002: a moment still to come, in the same plain words: "Today 09:00", "Tomorrow 09:00", "Tue 09:00", "4 Nov 09:00". */
+export function plainNext(ts: number, now: number = Date.now()): string {
+  const d = new Date(ts);
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const days = Math.round((startOfDay(ts) - startOfDay(now)) / DAY_MS);
+  if (days <= 0) return `${COMPACT_TIME.today} ${hm}`;
+  if (days === 1) return `${COMPACT_TIME.tomorrow} ${hm}`;
+  if (days < LIST_CAPS.weekdayWithinDays) return `${COMPACT_TIME.weekdays[d.getDay()]} ${hm}`;
+  return `${d.getDate()} ${COMPACT_TIME.months[d.getMonth()]}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`} ${hm}`;
+}
+
 const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫', space: 'Space' };
 /** Off macOS the chord is spelled in words (`Ctrl+Shift+U`). Glyphs are a Mac habit. */
 const WORD: Record<string, string> = { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl', enter: 'Enter', up: 'Up', down: 'Down', left: 'Left', right: 'Right', esc: 'Esc', tab: 'Tab', plus: '+', backspace: 'Backspace', space: 'Space' };
