@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
-import { Keyboard, Platform, StyleSheet, View } from 'react-native';
+import { Keyboard, LayoutAnimation, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { PHONE_REMOTE, describeStopError } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -47,6 +47,25 @@ export function useKeyboardRef(): { readonly current: boolean } {
     return () => { show.remove(); hide.remove(); };
   }, []);
   return up;
+}
+
+/**
+ * Room for the keyboard under a full-height page. Ticket 2015: the room is asked for in the same pass as the keyboard event, with the system's own
+ * duration and curve, so the message box rides up with the keyboard. (The system avoider asked a turn later, and the box jumped ahead.)
+ */
+export function KeyboardRoom({ children }: { children: ReactNode }) {
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    const move = (height: number, duration: number | undefined) => {
+      if (duration) LayoutAnimation.configureNext({ duration, update: { duration, type: 'keyboard' } });
+      setRoom(height);
+    };
+    const show = Keyboard.addListener('keyboardWillShow', (e) => move(e.endCoordinates.height, e.duration));
+    const hide = Keyboard.addListener('keyboardWillHide', (e) => move(0, e?.duration));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return <View style={[s.fill, { paddingBottom: room }]}>{children}</View>;
 }
 
 /** The keyboard's height while it is up, else 0. For a sheet, whose foot is the screen's foot (the system avoider mismeasures there). */

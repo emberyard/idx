@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { agentLineFor, bypassFlag, has, imagePreviewParams, lastSentByPerson, macNameOf, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
@@ -34,7 +34,7 @@ import { useShotMenu } from '../shotFixture';
 import { useSlidIn } from '../slidIn';
 import { back, go, upsertSession, useApp } from '../store';
 import { SPACE } from '../theme';
-import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
+import { ConnectionLine, KeyboardRoom, Screen, s, useKeyboardUp } from '../ui';
 import { copyText, ReadingCtx, type ReadingActions } from './ChatParts';
 
 export { elapsed, workingLine, workingParts } from '../chat/ChatRows';
@@ -271,7 +271,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
         <ConnectionLine onRetry={retryLink} />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
-        <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardRoom>
           <ChatThread id={id} at={at} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
             first={first} more={pending.length - 1} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} boxless={!!agentLine}
             over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
@@ -280,7 +280,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError}
                 mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
           </BoxFoot>
-        </KeyboardAvoidingView>
+        </KeyboardRoom>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
       <FindSheet id={id} visible={finding} onClose={() => setFinding(false)} load={load} online={online} />
       <SettingsSheet conn={conn} online={online} visible={settings !== null} page={settings ?? 'root'} onClose={closeSettings} session={session} safety={safety} changes={changesLine}
