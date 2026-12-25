@@ -50,7 +50,7 @@ export function useKeyboardRef(): { readonly current: boolean } {
 }
 
 /**
- * Room for the keyboard under a full-height page; `rest` is what stays under it with no keyboard. Ticket 2015: it moves with the keyboard, with the
+ * Room for the keyboard under a full-height page (Android resizes the window itself); `rest` is what stays under it with no keyboard. Ticket 2015: it moves with the keyboard, with the
  * system's own duration and its curve. The system avoider's layout animation does not run on this renderer: the message box jumped ahead.
  */
 export function KeyboardRoom({ rest, children }: { rest: number; children: ReactNode }) {
@@ -64,12 +64,11 @@ export function KeyboardRoom({ rest, children }: { rest: number; children: React
       if (duration) Animated.timing(room, { toValue: to, duration, easing: KEYBOARD_CURVE, useNativeDriver: false }).start();
       else room.setValue(to);
     };
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { up.current = true; move(e.endCoordinates.height, e.duration); });
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => { up.current = true; move(Platform.OS === 'ios' ? e.endCoordinates.height : 0, e.duration); });
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', (e) => { up.current = false; move(still.current, e?.duration); });
     return () => { show.remove(); hide.remove(); };
   }, [room]);
-  // Android resizes the window itself.
-  return <Animated.View style={[s.fill, { paddingBottom: Platform.OS === 'ios' ? room : rest }]}>{children}</Animated.View>;
+  return <Animated.View style={[s.fill, { paddingBottom: room }]}>{children}</Animated.View>;
 }
 const KEYBOARD_CURVE = Easing.bezier(0.38, 0.7, 0.125, 1);
 
