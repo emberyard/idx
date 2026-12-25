@@ -1886,7 +1886,7 @@ export const PHONE_REMOTE = {
       summaryMissing: 'Open the chat to read the answer.',
       lastSeen: (when: string): string => `Mac unreachable since ${when}`,
       /** IDX-743: the pairing screen's one-line why and its three steps (the Mac's buttons are "Show QR code (…)"). */
-      pairWhy: 'Answer approvals and follow your chats from this iPhone.',
+      pairWhy: 'Answer approvals and follow your chats. Away from home, set up Tailscale.',
       pairSteps: ['On your Mac: Settings ▸ Phone.', 'Click Show QR code.', 'Scan it with this iPhone.'] as readonly string[],
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
       /** IDX-1373: the small line under a pairing error that names the failed step (one screenshot tells the cause). */

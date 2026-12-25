@@ -65,10 +65,27 @@ const queue = createAnswerQueue({
     let gone = false;
     for (const id of [...written.keys()]) if (!queue.has(id)) { written.delete(id); gone = true; }
     if (gone) writeAnswers();
+    let done = false;
+    for (const key of [...tidies.keys()]) if (!queue.has(key)) { tidies.delete(key); done = true; }
+    if (done) writeTidies();
     emit();
     for (const l of settled) l();
   },
 });
+
+/** Ticket 2010: Later and Archive are written down the same way, so a restart does not lose what the app said it would send. */
+export interface KeptTidy { chatId: string; say: 'later' | 'archive'; /** What the chat said when it was pressed. */ mark: string; at: number }
+const TIDIES = 'tidies';
+const tidies = new Map<string, KeptTidy>();
+function writeTidies(): void {
+  try {
+    if (tidies.size === 0) keptStorage.removeItem(TIDIES);
+    else keptStorage.setItem(TIDIES, JSON.stringify([...tidies.values()]));
+  } catch { /* no room: it still goes while the app is open */ }
+}
+export function keptTidies(): KeptTidy[] {
+  try { return (JSON.parse(keptStorage.getItem(TIDIES) ?? '[]') as KeptTidy[]).filter((t) => t?.chatId && (t.say === 'later' || t.say === 'archive')); } catch { return []; }
+}
 
 /** What the request said when Allow was pressed, by request id. */
 const pressed = new Map<string, string>();
@@ -129,10 +146,25 @@ export function restoreAnswers(conn: Connection): void {
   }
 }
 
-/** An action on a chat itself (Archive, Put away), kept the same way. `run` does one try. */
-export function sendTidy(chatId: string, say: string, run: (wanted: () => boolean, again: boolean) => Promise<AnswerOutcome>, failedText: string): void {
+/**
+ * An action on a chat itself (Archive, Later), kept the same way. `run` does one try. One that waited too long is not sent: by then the
+ * chat may be doing something else.
+ */
+export function sendTidy(t: KeptTidy, run: (wanted: () => boolean, again: boolean) => Promise<AnswerOutcome>, failedText: string): void {
   useApp.setState({ inboxNote: null });
-  queue.send({ key: `chat:${chatId}`, chatId, say, run, failed: () => useApp.setState({ inboxNote: failedText }) });
+  const key = `chat:${t.chatId}`;
+  let why = failedText;
+  tidies.set(key, t);
+  writeTidies();
+  queue.send({
+    key, chatId: t.chatId, say: t.say,
+    run: async (wanted, again) => {
+      if (Date.now() - t.at >= SEND_LATENCY.resendAheadMs) { why = PHONE_CONNECTION.sending.copy.tidyTooOld; return 'refused'; }
+      return run(wanted, again);
+    },
+    failed: () => useApp.setState({ inboxNote: why }),
+  });
+  emit();
 }
 
 /** An Allow whose Undo time is over. Only a plain tool request that is still low risk and still asks for the same thing is allowed. */
@@ -162,6 +194,7 @@ export const isAnswering = (chatId: string): boolean => queue.answering(chatId);
 /** This Mac is no longer the one in use: nothing meant for it is sent. */
 export function dropHeldAnswers(): void {
   written.clear(); // first: what is written stays in that Mac's own folder
+  tidies.clear();
   store.dropAll();
   cancelArmed();
   queue.dropAll();
@@ -227,6 +260,8 @@ export function bindAllowSender(fn: (item: AllowSend) => void): void {
 export function resetPendingAllows(): void {
   written.clear();
   writeAnswers();
+  tidies.clear();
+  writeTidies();
   store.dropAll();
   queue.dropAll();
   lingering.clear();

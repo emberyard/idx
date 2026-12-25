@@ -123,18 +123,20 @@ describe('v2 Inbox', () => {
       created.mockRestore();
     });
   }
-  it('a swipe left denies after the Undo time, and Undo keeps it waiting', async () => {
+  it('a swipe left never denies: Deny is a button, sent after the Undo time, and Undo keeps it waiting', async () => {
     jest.useFakeTimers();
     const created = jest.spyOn(PanResponder, 'create');
     const asked = only();
     const { conn, calls } = answerFake(asked);
     await render(wrap(<InboxV2 conn={conn} />));
     await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: -240 }); });
-    expect(screen.getByTestId('inbox-undo')).toHaveTextContent(PHONE_V2.copy.undoDeny, { exact: false });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs * 2); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    await act(async () => { fireEvent.press(screen.getByTestId('row-deny-a')); });
     await act(async () => { fireEvent.press(screen.getByTestId('inbox-undo-undo')); });
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: -240 }); });
+    await act(async () => { fireEvent.press(screen.getByTestId('row-deny-a')); });
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs - 1000); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
     await act(async () => { jest.advanceTimersByTime(1500); });
