@@ -4366,7 +4366,7 @@ export class SessionService {
       const session = this.get(id);
       const stay = this.terminalStay(id);
       if (!stay?.entered || stay.open || await this.hasSavedConversation(session)) return;
-      const others = (await folderConversations(await this.claudeConfigDirs(session), this.cwdFor(session), since, await this.conversationsOfOthers(id))).list;
+      const others = (await folderConversations(await this.claudeConfigDirs(session), this.cwdFor(session), since - TERMINAL_CONVERSATION.slackMs, await this.conversationsOfOthers(id))).list;
       if (others.length === 0) return;
       this.store.ledgerSet(`${TERMINAL_ASK_KEY}${id}`, '1');
       this.terminalNote(id, `other-${others[0]!.id}`, TERMINAL_CONVERSATION.copy.otherTitle, TERMINAL_CONVERSATION.copy.otherDetail);

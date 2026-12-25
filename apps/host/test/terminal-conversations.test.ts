@@ -178,3 +178,10 @@ it('does not nag a healthy chat held in a terminal across the update', async () 
   await sessions.returnToChat(id, { noResume: true });
   expect(notices(id)).toEqual([]);
 });
+
+it('points to what was written when a tab is closed and its CLI was never seen', async () => {
+  setup(); const id = await chat(); await sessions.pauseForHandoff(id, 't1'); sessions.terminalPerson('t1'); write(u(7), Date.now());
+  await sessions.returnToChat(id, { terminalClosed: true });
+  expect(notices(id)).toContain('The terminal also used another conversation');
+  expect(await offer(id)).toMatchObject({ offer: true, items: [{ id: u(7) }] });
+});

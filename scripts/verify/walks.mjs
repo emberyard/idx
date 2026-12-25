@@ -275,7 +275,10 @@ export const WALKS = {
       await sleep(500); await key('claude\r');
       await until('the hand-started CLI', () => app.fakeLog().filter((e) => e.event === 'ready').length > ready, 15000, 100);
       await turn('mu by hand'); await sleep(500);
-      await app.host.call('terminal.close', { terminalId: (await session()).handoff.terminalId });
+      // As the tab's close button does it: the window drops the tab, the host ends its shell.
+      const { projectId, handoff } = await session();
+      await actions(`a.closeTerminal(${JSON.stringify(projectId)}, ${JSON.stringify(handoff.terminalId)})`);
+      await app.host.call('terminal.close', { terminalId: handoff.terminalId });
       await until('the chat to be back', async () => !(await session()).handoff, 8000, 100);
       await app.inChat('reply to: mu by hand'); await goOn('continue mu');
     });
