@@ -37,6 +37,9 @@ export function openMade(panes: { open(tab: 'info'): void }, chat: string): void
   panes.open('info');
 }
 
+/** ticket 2006: a tab with nothing in it is not drawn. The tests of the tabs themselves turn this off. */
+export const EMPTY_TABS_RULE = { on: true };
+
 /** Test hook: forget the window's tab. */
 export const resetInfoTab = (): void => { try { sessionStorage.removeItem(CHAT_INFO.tabs.memoryKey); } catch { /* none */ } useInfoTab.setState({ tab: null }); };
 

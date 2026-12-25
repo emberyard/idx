@@ -210,10 +210,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('sidebar.moveDown'),
         sc('tab.moveLeft'),
         sc('tab.moveRight'),
-        sep,
-        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: slotMenuLabel('project.switch', n), accelerator: shortcutAccelerator(projectSlotKeys(n), platform), click: () => d.send(`select-project-${n}`) })),
-        sep,
-        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: slotMenuLabel('session.switch', n), accelerator: shortcutAccelerator(sessionSlotKeys(n), platform), click: () => d.send(`select-session-${n}`) })),
+        // ticket 2005: the numbered jumps keep their keys without eighteen rows.
+        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: slotMenuLabel('project.switch', n), accelerator: shortcutAccelerator(projectSlotKeys(n), platform), visible: false, click: () => d.send(`select-project-${n}`) })),
+        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: slotMenuLabel('session.switch', n), accelerator: shortcutAccelerator(sessionSlotKeys(n), platform), visible: false, click: () => d.send(`select-session-${n}`) })),
       ],
     },
     {
@@ -225,14 +224,11 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         { label: 'Reopen Closed Window', click: () => d.reopenClosedWindow() },
         { label: menuBarLabel(WINDOW_PLACE.reattach), click: () => d.reattach() },
-        { label: menuBarLabel(TILES.copy.moveScreen), click: () => d.send(TILES.commands.moveScreen) },
-        { label: menuBarLabel(TILES.copy.swapNext), click: () => d.send(TILES.commands.swapNext) },
-        { label: menuBarLabel(TILES.copy.maximise), click: () => d.send(TILES.commands.maximise) },
-        { label: menuBarLabel(TILES.copy.restore), click: () => d.send(TILES.commands.restore) },
-        { label: menuBarLabel(TILES.copy.wider), click: () => d.send(TILES.commands.wider) },
-        { label: menuBarLabel(TILES.copy.narrower), click: () => d.send(TILES.commands.narrower) },
-        { label: menuBarLabel(TILES.copy.taller), click: () => d.send(TILES.commands.taller) },
-        { label: menuBarLabel(TILES.copy.shorter), click: () => d.send(TILES.commands.shorter) },
+        {
+          label: menuBarLabel(TILES.copy.title),
+          submenu: (['moveScreen', 'swapNext', 'maximise', 'restore', 'wider', 'narrower', 'taller', 'shorter'] as const)
+            .map((k): MenuItemConstructorOptions => ({ label: menuBarLabel(TILES.copy[k]), click: () => d.send(TILES.commands[k]) })),
+        },
         { label: 'Lock Window to Its Project', click: () => d.toggleWindowLock() },
         sep,
         { role: 'front' },

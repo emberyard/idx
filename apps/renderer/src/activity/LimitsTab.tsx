@@ -194,9 +194,9 @@ export function LimitsTab({ nonce, title }: { nonce: number; title: string }) {
             ))}
           </div>
         )}
-        {view.folded > 0 || showAll && rows.some((r) => r.unused) ? (
+        {view.folded > 0 || showAll && visibleRows(rows, false).folded > 0 ? (
           <p data-testid="limits-unused" className="flex flex-wrap items-center gap-2 type-meta text-muted-foreground">
-            <span>{L.unusedLine(rows.filter((r) => r.unused).length)}</span><span aria-hidden>·</span>
+            <span>{L.unusedLine(visibleRows(rows, false).folded)}</span><span aria-hidden>·</span>
             <Button size="sm" variant="ghost" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? L.hideUnused : L.showAll}</Button>
           </p>
         ) : null}

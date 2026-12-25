@@ -245,7 +245,7 @@ function RealCliCheck() {
     <>
       {last ? (
         <>
-          <Row label={C.lastRun(new Date(last.at).toLocaleString())} description={C.handCommand} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>
+          <Row label={C.lastRun(new Date(last.at).toLocaleString())} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>
           {last.results.map((r) => (
             <Row key={r.cli} label={r.cli} description={r.detail} compact>
               <span className="flex items-center gap-2" data-testid={`smoke-${r.cli}`}>
@@ -256,7 +256,7 @@ function RealCliCheck() {
             </Row>
           ))}
         </>
-      ) : status.status === 'ready' ? <Row label={C.none} description={C.handCommand} compact><span /></Row> : null}
+      ) : status.status === 'ready' ? <Row label={C.none} compact><span /></Row> : null}
     </>
   );
 }

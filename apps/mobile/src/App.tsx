@@ -22,6 +22,7 @@ import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
 import { applyLink, subscribeLinks, updateKind } from './links';
+import { restoreTidies } from './chatTidy';
 import { answersLinkBack, dropHeldAnswers, restoreAnswers, sendHeldAnswers } from './safeAllow';
 import { useNightlyUpdates } from './nightly/updates';
 import { useRefind } from './find/refind';
@@ -139,6 +140,7 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
     setLiveConnection(conn);
     conn.start();
     restoreAnswers(conn);
+    restoreTidies(conn);
     return () => {
       for (const off of offs) off();
       sub.remove();

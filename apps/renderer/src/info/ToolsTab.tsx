@@ -72,6 +72,15 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
   );
 }
 
+/** ticket 2006: nothing for the Tools tab to show: no step used a tool and no tool server is listed. */
+export function useToolsEmpty(sessionId: string): boolean {
+  const { key } = useChatCli(sessionId);
+  const { servers, error } = useMcpServers(sessionId, key === 'claude');
+  const items = useChatFacts(sessionId);
+  const used = useMemo(() => usedInChat(allCalls(items).map((c) => c.call)), [items]);
+  return used.tools.length === 0 && used.servers.length === 0 && !error && (servers?.length ?? 0) === 0;
+}
+
 /** The Tools tab: the chat's tool servers and how many steps used a tool. */
 export function ToolsPart({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);

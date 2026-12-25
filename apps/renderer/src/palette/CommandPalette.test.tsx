@@ -24,9 +24,11 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   // an empty box starts with recent chats (each naming its project), then projects, then the top commands.
   const recent = screen.getByRole('group', { name: 'Recent chats' });
   expect(within(recent).getByRole('img', { name: 'Working' })).toBeInTheDocument();
-  expect(within(recent).getByRole('option')).toHaveTextContent('Write launch post');
+  const [newest, door] = within(recent).getAllByRole('option');
+  expect(newest).toHaveTextContent('Write launch post');
+  expect(door).toHaveTextContent('All chats');
   // the fixture's projects are chats with no project (no folder of yours), so the column says so
-  expect(within(recent).getByRole('option').querySelector('[data-palette-project]')).toHaveTextContent('No project');
+  expect(newest!.querySelector('[data-palette-project]')).toHaveTextContent('No project');
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Write launch post');
   expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Recent chats', 'Projects', 'Commands']);
   await user.type(input, 'launch post');
@@ -193,8 +195,9 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   // one Recent chats group, capped, ending in Show N more (it opens the Chats filter).
   const chats = screen.getByRole('group', { name: 'Recent chats' });
   const chatRows = within(chats).getAllByRole('option');
-  expect(chatRows).toHaveLength(7);
+  expect(chatRows).toHaveLength(8);
   expect(chatRows[6]).toHaveTextContent('Show 294 more');
+  expect(chatRows[7]).toHaveTextContent('All chats');
   // same-titled chats carry a time: each row's age, in the sidebar's form (no second, absolute time beside it)
   expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(6);
   expect(chats).not.toHaveTextContent('Today');
@@ -326,7 +329,7 @@ it('is a fixed comfortable width from the token, with the project as a suffix in
   expect(dialog.className).toContain('max-w-palette');
   const tokens = await import('@idx/tokens');
   expect(tokens.size.palette).toBe('min(680px, calc(100vw - 48px))');
-  const row = within(screen.getByRole('group', { name: 'Recent chats' })).getByRole('option');
+  const row = within(screen.getByRole('group', { name: 'Recent chats' })).getAllByRole('option')[0]!;
   const title = row.querySelector('[data-option-title]')!;
   const project = row.querySelector('[data-palette-project]')!;
   expect(title.className).not.toContain('flex-1'); // the title does not push the project to a far column

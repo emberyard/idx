@@ -5,6 +5,8 @@ import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { ChatInfo } from './ChatInfoView';
 import { resetInfoTab } from './infoTab';
+import { EMPTY_TABS_RULE } from './infoTab';
+EMPTY_TABS_RULE.on = false; // ticket 2006: these tests are about the tabs themselves
 
 /** ticket 1805: the Details tabs never end in a cut word; the ones that do not fit fold into More. */
 let ro: ReturnType<typeof installResizeObserver>;

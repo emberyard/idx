@@ -1,10 +1,11 @@
 import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Check, ChevronDown, ChevronRight, Code, MessageSquare } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { Check, ChevronDown, ChevronRight, Code, Ellipsis, MessageSquare, Trash2 } from 'lucide-react';
+import { type ReactElement, useRef, useState } from 'react';
 import { tildePath } from '../chat/paths';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Tooltip, Truncate } from '../ui';
+import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { useBody } from './ctx';
 import { VIEW } from './config';
 import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
@@ -74,6 +75,14 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const slot = slotFor(compact);
   const lbl = (t: string): string | null => (compact ? null : t);
   const deleteOnly = b.scope === 'commit' && fm.status === 'added';
+  const [more, setMore] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  // ticket 2006: deleting a file that is the person's own never sits one button from Accept: it is a red row in the file's menu.
+  const canDelete = canAct && deleteOnly && !fm.file.found && !b.noRevert && !rev;
+  const entries: MenuEntry[] = [
+    { kind: 'item', id: 'editor', label: REVIEW.copy.openInEditor, icon: Code, onSelect: () => b.act.openEditor(fm.path) },
+    ...(canDelete ? [{ kind: 'item', id: 'delete', label: C.deleteFile, icon: Trash2, destructive: true, onSelect: () => b.act.revertFile(fm) } satisfies MenuEntry] : []),
+  ];
   return (
     <div data-testid="file-header" data-path-id={fm.path} data-cursor={cursor || undefined} data-accepted={accepted || undefined} data-pinned={pinned || undefined} data-target={b.targetPath === fm.path || undefined}
       data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
@@ -98,10 +107,10 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
       ) : canAct ? (
         <>
           {refused ? <RefusedNote /> : null}
-          {fm.file.found || b.noRevert ? null : rev ? (
+          {fm.file.found || b.noRevert || canDelete ? null : rev ? (
             rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><UndoIcon />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
+            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(C.revertFile)}</Button>
           )}
           <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
             <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
@@ -111,9 +120,8 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
       <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
         <MessageSquare />{lbl(PANES_ASK.label)}
       </Button>
-      <Tooltip label={REVIEW.copy.openInEditor}>
-        <IconButton label={`Open ${fm.path} in editor`} size="xs" variant="quiet" onClick={() => b.act.openEditor(fm.path)}><Code /></IconButton>
-      </Tooltip>
+      <IconButton ref={moreRef} label={C.fileMore(fm.path)} size="xs" variant="quiet" data-testid="file-more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((o) => !o)}><Ellipsis /></IconButton>
+      {more ? <DropdownMenu label={C.fileMore(fm.path)} entries={entries} anchorRef={moreRef} open onOpenChange={setMore} /> : null}
     </div>
   );
 }

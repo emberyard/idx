@@ -149,7 +149,7 @@ describe('ticket 633 ⌘W through the real key path: the focused area only', () 
 /** Like the Terminal pane: only the terminal in front has its input on the page (the others are taken off it). */
 function FrontTerminal() {
   const front = useIdx((s) => s.terminals.p1?.at(-1)?.id ?? null);
-  return front ? <div role="tabpanel" id={`terminal-panel-${front}`}><textarea key={front} aria-label={`shell ${front}`} /></div> : null;
+  return front ? <div role="tabpanel" id={`terminal-panel-${front}`}><div className="xterm" data-terminal-id={front}><textarea key={front} className="xterm-helper-textarea" aria-label={`shell ${front}`} /></div></div> : null;
 }
 
 /** Pane groups: the panel holds a Terminal and a Browser group at once; `rightPanel.tab` stays on the last pane asked for. */

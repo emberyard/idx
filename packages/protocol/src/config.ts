@@ -1886,7 +1886,7 @@ export const PHONE_REMOTE = {
       summaryMissing: 'Open the chat to read the answer.',
       lastSeen: (when: string): string => `Mac unreachable since ${when}`,
       /** IDX-743: the pairing screen's one-line why and its three steps (the Mac's buttons are "Show QR code (…)"). */
-      pairWhy: 'Answer approvals and follow your chats from this iPhone.',
+      pairWhy: 'Answer approvals and follow your chats. Away from home, set up Tailscale.',
       pairSteps: ['On your Mac: Settings ▸ Phone.', 'Click Show QR code.', 'Scan it with this iPhone.'] as readonly string[],
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
       /** IDX-1373: the small line under a pairing error that names the failed step (one screenshot tells the cause). */
@@ -2874,16 +2874,15 @@ export const CHAT_ID_CARD = {
 
 export const TOP_BAR = {
   /**
-   * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
-   * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
-   * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
+   * ticket 1259: the right side of the header opens the four panels (in this order); an open one is lit. ticket 2008: always icons,
+   * with the name and shortcut on hover, one form at every width.
    */
   panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
-  panelLabelsFrom: 900,
-  /** IDX-1655: a header narrower than this many px groups the four panel buttons into ONE Panels menu, so the title keeps its room (a 720 px window left "St… running chat"). */
-  panelGroupBelow: 760,
-  panelsMenu: 'Panels',
-  /** IDX-1771: the chat's measured total ("Worked 8h 16m · 1661 steps") is the first thing the right group gives up: it shows while the top bar is at least this wide in px (more than `panelLabelsFrom`, so the panel names go to icons only after it is gone); a narrower bar drops it (the same figure is a row of the ⋯ menu). */
+  /** ticket 2008: the four icons never fold away; with less than this many px left of them for the project name and the chat title, the name steps aside. */
+  crumbRoom: 400,
+  /** ticket 2008: with less than this many px for the title and branch, the branch button goes (the ⋯ menu copies it; a chat in its own copy keeps it) and the title just shortens. */
+  titleRoom: 160,
+  /** IDX-1771: the chat's measured total ("Worked 8h 16m · 1661 steps") is the first thing the right group gives up: it shows while the top bar is at least this wide in px; a narrower bar drops it (the same figure is a row of the ⋯ menu). */
   measuredFrom: 1100,
   /** IDX-1771: the same, for a header that is not in the top bar (a chat column, a pop-out): the row's own width in px. */
   measuredFromRow: 560,
@@ -3048,7 +3047,7 @@ export const PANEL_MENU = {
    */
   fit: { charPx: 8, chromePx: 176 },
   close: 'Close panel',
-  /** R2-64: the way back to the chat when the panel took its place (a window under `LAYOUT.rightPanel.splitMinWindow`). */
+  /** R2-64: the way back to the chat when the panel took its place (a window with no room for both). */
   backToChat: 'Chat',
   /**
    * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
@@ -3507,6 +3506,8 @@ export const CHAT_ACTIONS = {
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Show now; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
   bringBack: { label: 'Show now', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-2005: hide until it replies or a time (the snooze engine). Its list is `PUT_AWAY.presets`; `bringBack` above returns it. */
+  later: { label: 'Later', on: ['header', 'sidebar', 'palette'] },
   /** IDX-1132: one chat, on demand, even if it has been idle. */
   summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
   /** ticket 1887: ask about this chat without adding to it or stopping the agent (words and how: config-side-question.ts). */
@@ -3515,6 +3516,7 @@ export const CHAT_ACTIONS = {
   markUnread: { label: 'Mark unread', command: 'chat-mark-unread', on: ALL_SURFACES },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
+    laterHint: 'Hidden until it replies or a time',
     alreadyUnread: 'It is already unread',
     markUnreadFailed: "Couldn't mark it unread",
     waitingOnYou: 'It is waiting on you',
@@ -3820,11 +3822,6 @@ export const LAYOUT = {
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
-    /**
-     * IDX-1183 (R2-63, R2-64): from this window width (px) the panel sits beside the chat and pushes it; under it the panel replaces the chat
-     * (with a back control) and never overlays it. It was a floating sheet over the transcript and the message box at 1440.
-     */
-    splitMinWindow: 1200,
     /**
      * IDX-1467 (P2): an undragged panel stops growing where the chat's text column (the message box width) would drop under `chatText`; the
      * text column is the room right of the sidebar, minus the panel, minus `chatTextInset` (the gap beside the panel, the gutters and the box's
@@ -4712,6 +4709,9 @@ export const TAB_MODE_MARK = {
  * on any other key except a digit, or when the window loses focus. Clicking a tab then no longer pops the ⌘-number tip (the numbers teach it).
  */
 export const STRIP_SLOTS = { holdMs: 300, max: 9 } as const;
+
+/** Ticket 2005: presses of the archive key closer together than this are one held key (macOS repeats after 225 ms or later, then faster). */
+export const ARCHIVE_KEY_HOLD_MS = 700;
 
 /** ticket 1926: asked before a sandbox is moved while something runs in it: the move stops every chat of the project. */
 export const PROJECT_MOVE = {
@@ -8034,8 +8034,8 @@ export const WHATS_NEW = {
   scrollDelayMs: 120,
   /** The version's changes that are not listed (an update whose notes did not arrive with it). */
   none: 'No notes were published for this version.',
-  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for. */
-  shownFirst: 3,
+  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for (ticket 2006: one, the fold under More settings ran to screens). */
+  shownFirst: 1,
   allNotes: (older: number) => `All release notes · ${older} older`,
 } as const;
 
@@ -8166,7 +8166,6 @@ export const REAL_SMOKE = {
     lastRun: (when: string): string => `Last check ${when}`,
     pass: 'Answered', fail: 'Failed', signedOut: 'Signed out', timeout: 'Timed out', missing: 'Not installed',
     checkHarness: 'Newer than checked: check the agent',
-    handCommand: `Run it by hand with \`pnpm smoke:real\` in the ${PRODUCT_NAME} repo.`,
   },
 } as const;
 export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
@@ -8347,6 +8346,9 @@ export const CLI_PATH = {
   /** IDX-1350: the path check itself failed (the host did not answer); never its raw message. */
   checkFailed: "Couldn't check this path.",
   onTheField: (message: string | undefined, generic: string): string => {
+    // ticket 2006: the host's sentence carries a path and a command; the page says only which program did not work.
+    const broken = /is not a working ([^(]+?) \(/.exec(message ?? '');
+    if (broken) return `The program found here is not a working ${broken[1]}.`;
     const m = (message ?? '').replace(/\.$/, '');
     const g = generic.replace(/\.$/, '');
     return m === '' || m === g ? CLI_PATH.missingHere : message ?? '';
@@ -10168,6 +10170,8 @@ export const BROWSER_LOAD = {
     copyFailed: "Couldn't copy the address",
     technical: 'Details',
   },
+  /** ticket 2008: a page on this Mac that refuses the connection. The button puts `text` in the chat's message box; nothing is sent. */
+  ask: { button: 'Ask the agent to start it', text: (url: string): string => `Nothing is answering at ${url}. Please start its server, then tell me.` },
   /** IDX-527: the one-row toolbar (menus, tooltips), the start page and the console's empty/first lines. Wording only; sizes are tokens. */
   bar: {
     back: 'Back', forward: 'Forward', reload: 'Reload', reloadHint: 'Reload (⇧-click: hard reload)', stop: 'Stop loading', address: 'Address', addressPlaceholder: 'Search or enter address',
@@ -10285,9 +10289,9 @@ export const SHORTCUTS = [
   // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
-  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal panel', scope: 'app', menu: 'view', menuLabel: 'Terminal Panel', command: 'panel-terminal' },
-  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
+  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Changes', command: 'panel-diff' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
@@ -10561,6 +10565,8 @@ export function shortcutCollisions(id: ShortcutId): readonly string[] {
 
 /** Shortcut learning aids (IDX-167): the quiet once-a-day hint, and the notes Rahul leaves on keys that feel wrong. */
 export const SHORTCUT_LEARNING = {
+  /** IDX-2005: the keys the guide shows first, until it has clicks of your own to go by. */
+  essentials: ['chat.new', 'palette', 'session.new', 'chats.go', 'inbox.go', 'attention.next', 'turn.stop', 'session.archive', 'sidebar.toggle', 'panel.toggle'],
   /** localStorage: `{ [shortcutId]: { note, at } }`. */
   notesKey: 'idx.shortcuts.notes',
   noteMaxChars: 2_000,
@@ -10633,7 +10639,7 @@ export const SHORTCUT_LEARNING = {
     allOffDone: 'Shortcut hints are off. Turn them back on in Settings ▸ Appearance ▸ Keyboard shortcuts.',
     learnNextTitle: 'Learn these next',
     learnNextBlurb: 'The actions you click most that have a key',
-    learnNextEmpty: 'Click around as usual: the actions you use most with the mouse will be listed here.',
+    startTitle: 'Start with these',
     tryIt: 'Try it',
     clickedTimes: (n: number) => `clicked ${n} time${n === 1 ? '' : 's'}`,
     learned: 'Learned',
@@ -15666,6 +15672,8 @@ export const APPROVALS = {
     xargsDeletes: 'Deletes the paths it is given',
     registryAccount: (cmd: string) => `Changes your ${cmd} account, its tokens or a package's owners`,
     askedAlready: 'Stop always asking',
+    /** ticket 2006: a request logged under the agent's own tool name, in words. */
+    toolWords: { AskUserQuestion: 'A question', ExitPlanMode: 'A plan' } as Readonly<Record<string, string>>,
     empty: 'Nothing judged yet.',
   },
   /** Tool aliases: Gemini CLI names → the Claude tool they behave like. */

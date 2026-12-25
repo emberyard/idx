@@ -1,0 +1,10 @@
+{
+  "headline": "Getting around without hunting",
+  "fixed": [
+    "Later is in every chat menu: hide a chat until it replies or a time.",
+    "Archiving the chat on screen goes to the next chat in its list.",
+    "A first folder can be added from the sidebar, and the narrow sidebar has Search.",
+    "All chats is one click from Search, and the project page has one plain button to start a chat.",
+    "The menu bar is shorter, and the shortcuts guide starts with the keys that matter."
+  ]
+}

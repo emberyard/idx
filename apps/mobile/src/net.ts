@@ -459,7 +459,7 @@ export async function loadUsage(c: Connection): Promise<void> {
   // shows its own account's limits with their age. A Mac that refuses it keeps the `phone.usage` figures alone.
   const [usage, accountUsage] = await Promise.all([c.call('phone.usage', {}).catch(() => null), c.call('account.usage', {}).catch(() => null)]);
   if (wave !== phoneLoadWave || seq !== usageSeq) return;
-  useApp.setState({ usage, accountUsage: accountUsage ?? null });
+  useApp.setState({ usage, accountUsage: Array.isArray(accountUsage) ? accountUsage : null });
 }
 
 export async function loadChat(c: Connection, id: string): Promise<void> {
@@ -508,17 +508,15 @@ function missed(e: unknown, sent: boolean): AnswerOutcome {
 }
 
 /**
- * Ticket 1899: one try at Archive or Put away, for the answer queue. Another try after a cut one first asks whether the chat has something
+ * Ticket 1899: one try at Archive or Put away, for the answer queue. Every try first asks whether the chat has something
  * new to say since it was pressed (`mark`): then it stays where it is, so a new reply or request is never hidden by an old press.
  */
-export async function tidyFromInbox(c: Connection, sessionId: string, mark: string, act: () => Promise<unknown>, wanted: () => boolean, again: boolean): Promise<AnswerOutcome> {
-  if (again) {
-    try {
-      const now = attentionMark(await c.call('attention.list', {}), sessionId);
-      if (now !== '' && now !== mark) return 'done';
-    } catch (e) { return missed(e, false); }
-    if (!wanted()) return 'away';
-  }
+export async function tidyFromInbox(c: Connection, sessionId: string, mark: string, act: () => Promise<unknown>, wanted: () => boolean): Promise<AnswerOutcome> {
+  try {
+    const now = attentionMark(await c.call('attention.list', {}), sessionId);
+    if (now !== '' && now !== mark) return 'done';
+  } catch (e) { return missed(e, false); }
+  if (!wanted()) return 'away';
   try { await act(); return 'done'; } catch (e) { return missed(e, true); }
 }
 /** What a chat wants from the person right now, as one comparable text ('' = nothing). */

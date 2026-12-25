@@ -20,8 +20,9 @@ export function Rules() {
   const [scope, setScope] = useState('user');
   return (
     <Sections>
-      <WorkingRules scope={scope} onScope={setScope} />
+      {/* ticket 2006: the door to the Memory page stands first, not under a long list of rules. */}
       <MemoryRow />
+      <WorkingRules scope={scope} onScope={setScope} />
       <AdvancedFold sections={ADVANCED}>
         <SharedInstructions />
         <IntelSettings />

@@ -1,4 +1,5 @@
-import { PANEL_MENU, TOP_BAR } from '#config';
+import { keysFor, PANEL_MENU, TOP_BAR } from '#config';
+import { formatShortcut } from '../lib/format';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { makeProject, makeSession } from '../test/fixtures';
 import { usePaneStore } from '../panes/paneStore';
@@ -11,16 +12,8 @@ import { PanelToggles } from './PanelToggles';
 const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
 afterEach(() => setWidth(1024));
 const base = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } } as const;
-const narrowHeader = <T,>(run: () => T): T => {
-  const proto = HTMLElement.prototype.getBoundingClientRect;
-  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    return { width: this.tagName === 'HEADER' ? TOP_BAR.panelLabelsFrom - 40 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-  };
-  try { return run(); } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
-};
-
 describe('IDX-1570 header panel group', () => {
-  it('four named buttons in this order (the panels\' own names), every open one lit; a click opens it or closes it', () => {
+  it('four buttons in this order (the panels\' own names), every open one lit; a click opens it or closes it', () => {
     setWidth(1440);
     usePaneStore.setState({ byChat: {} });
     const { store } = renderWithIdx(<PanelToggles />, { state: { ...base, rightPanel: { open: true, tab: 'files' } } });
@@ -39,36 +32,15 @@ describe('IDX-1570 header panel group', () => {
     fireEvent.click(files);
     expect(store.getState().rightPanel.open).toBe(false);
   });
-  it('a wide header shows a word beside each icon; a narrow one shows icons with the name on hover', () => {
-    setWidth(2560);
-    renderWithIdx(<PanelToggles />, { state: base });
-    expect(screen.getByTestId('panel-toggles')).toHaveAttribute('data-labelled');
-    expect(screen.getByRole('button', { name: 'Details' }).textContent).toBe('Details');
-    expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe(''); // ticket 2004: the word is the Chat | Terminal switch's
-    expect(screen.queryByTestId('panel-more')).toBeNull(); // ticket 1600: no More button
-  });
-  it('a narrow chat header (the toolbar-fit width) gets icons, so the title keeps its room', () => {
-    setWidth(2560);
-    narrowHeader(() => {
-      renderWithIdx(<header><PanelToggles /></header>, { state: base });
-      expect(screen.getByTestId('panel-toggles')).not.toHaveAttribute('data-labelled');
-      expect(screen.getByRole('button', { name: 'Details' }).textContent).toBe('');
-      expect(screen.queryByTestId('panel-more')).toBeNull();
-    });
-  });
-  it('IDX-1655: a header under panelGroupBelow groups the four panels into ONE Panels menu', () => {
-    setWidth(720);
-    const proto = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      return { width: this.tagName === 'HEADER' ? TOP_BAR.panelGroupBelow - 60 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-    };
-    try {
-      renderWithIdx(<header><PanelToggles /></header>, { state: base });
+  it('ticket 2008: icons at every width, four buttons and never one Panels menu; the name and key on hover and to VoiceOver', () => {
+    for (const w of [720, 2560]) {
+      setWidth(w);
+      const { unmount } = renderWithIdx(<header><PanelToggles /></header>, { state: base });
       const group = screen.getByTestId('panel-toggles');
-      expect(group).toHaveAttribute('data-grouped');
-      expect(group.querySelectorAll('button')).toHaveLength(1);
-      expect(screen.getByRole('button', { name: TOP_BAR.panelsMenu })).toHaveAttribute('aria-haspopup', 'menu');
-    } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
+      expect([...group.querySelectorAll('button')].map((b) => [b.getAttribute('aria-label'), b.textContent])).toEqual([['Details', ''], ['Files', ''], ['Browser', ''], ['Terminal', '']]);
+      expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-description', formatShortcut(keysFor('panel.files')));
+      unmount();
+    }
   });
   const withChat = { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'x', providerSessionId: 'prov' }) } };
   it('ticket 1600: the machine row is the chat menu\'s Panels group (no More button); Changes is a view of Files, not a row (ticket 1930)', async () => {
@@ -84,7 +56,7 @@ describe('IDX-1570 header panel group', () => {
     const perm = { id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 };
     renderWithIdx(<PanelToggles />, { state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: waiting }, permissions: { s1: [perm] } } });
     const details = screen.getByRole('button', { name: 'Details' });
-    expect(details.textContent).toBe('Details');
+    expect(details.textContent).toBe('');
     expect(details.querySelector('[data-needs-dot], [data-needs-count]')).toBeNull();
   });
 });
