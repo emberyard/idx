@@ -98,7 +98,7 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
   });
   it('⌘↵ redirects: one send with delivery "redirect"', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
-    await user.type(box(), 'stop that{Meta>}{Enter}{/Meta}');
+    await user.type(box(), 'stop that{Meta>}{Enter}{Enter}{/Meta}');
     expect(calls(client.calls).map((c) => c.method)).toEqual(['session.send']);
     expect(calls(client.calls)[0]).toMatchObject({ params: { sessionId: 's1', delivery: 'redirect' } });
   });
@@ -256,8 +256,15 @@ describe('ticket 199: a message typed while a question waits', () => {
     expect(sends).toHaveLength(1);
     expect(JSON.stringify(sends[0])).not.toContain('"delivery":"now"');
   });
-  it('IDX-1407: with a question waiting, Send anyway is still there by mouse and only queues', async () => {
-    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+  it('ticket 2003: one question and typed words leave two choices; with several questions Send anyway is there by mouse and only queues', async () => {
+    const one = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+    await one.user.type(box(), 'later{Enter}');
+    const words = within(screen.getByTestId('send-choice')).getAllByRole('button').map((b) => b.getAttribute('data-choice'));
+    expect(words).toEqual(['use-as-answer', 'skip-card', 'answer-first']);
+    one.unmount();
+    const two = { permissions: { s1: [makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'A?', options: [] }, { question: 'B?', options: [] }] } })] } };
+    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', two) });
+    await user.clear(box());
     await user.type(box(), 'later{Enter}');
     await user.click(screen.getByRole('button', { name: new RegExp(SENDING.blocked.sendAnyway) }));
     expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'later', attachments: [], clientId: expect.any(String) } }]);
