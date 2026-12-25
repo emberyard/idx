@@ -55,6 +55,8 @@ const STALL = WORK_COLUMN.copy.stall;
 const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
 /** A command on a list row is one short line: anything longer is read whole before it can be allowed (`rowAllow`). */
 const ROW_COMMAND_LINES = PHONE_INBOX.commandLines;
+/** The most lines of a question or an error on its Inbox card; the whole of it is one tap away. */
+const ROW_WORDS_LINES = 4;
 const ST = PHONE_INBOX.state;
 /** Scrolled this far down, rows that arrive above do not push what he reads. */
 const DOWN_PT = SPACE.xxl;
@@ -182,6 +184,8 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : checks ? ND.extra.checks : terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
       : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
+  // A question's or an error's words can run to pages and would push the other requests away; a request's own title stays whole.
+  const words = error || !!question || (!p && !stalled && !checks && !terminal && !restart);
   // Nothing to answer on a sheet: the chat itself is where it is read.
   const answers = !stalled && !terminal && !checks;
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
@@ -232,7 +236,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
       ];
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }}>
-      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
+      <Row card testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailCap={words ? ROW_WORDS_LINES : undefined} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={under} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, asks ? kindWord(asks) : null, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });

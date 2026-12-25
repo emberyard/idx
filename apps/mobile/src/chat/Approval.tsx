@@ -476,7 +476,10 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       <StripeCard stripe={stripe} testID="permission">
         <View style={st.foldLine} testID="request-line">
           {head}
-          <T style={[TYPE.secondary, SEMIBOLD, { color: c['foreground-strong'] }]} testID="request-title">{what}</T>
+          {/* The agent writes these words at any length: they are never cut, and past the card's room they scroll, so the buttons and the box stay on screen. */}
+          <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" testID="request-words">
+            <T style={[TYPE.secondary, SEMIBOLD, { color: c['foreground-strong'] }]} testID="request-title">{what}</T>
+          </ScrollView>
           {command ? <View style={[st.foldCommand, { backgroundColor: c.well }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={1} cutOk testID="request-command">{command}</T></View> : null}
           {formOnMac ? null : (
             <AnswerRow labels={plain ? [PHONE_WORDS.buttons.deny, openWord] : [openWord]}>

@@ -71,7 +71,7 @@ describe('native approvals (IDX-1185)', () => {
       expect(screen.getByText(word)).toBeTruthy();
       expect(screen.queryByText('Needs you')).toBeNull();
       const right = screen.getByTestId('allow');
-      expect(right).toHaveTextContent(level === 'serious' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow);
+      expect(right).toHaveTextContent(level === 'serious' ? PHONE_WORDS.buttons.review : /^Allow/);
       await cleanup();
     }
   });

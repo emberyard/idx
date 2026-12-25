@@ -22,7 +22,7 @@ export const PHONE_NATIVE = {
     noLists: 'Nothing saved on this phone yet',
     retry: 'Try again',
     /** ticket 2024: the one line while the Mac is away. */
-    answerWhenBack: 'Your Mac is not reachable. Answer when it is back.',
+    answerWhenBack: (name: string): string => `${name} is not reachable. Answer when it is back.`,
     pairAgain: 'Pair again',
     openSettings: 'Mac and phone settings',
   },
