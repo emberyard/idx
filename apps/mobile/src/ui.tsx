@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
@@ -33,6 +33,17 @@ export function useKeyboardUp(): boolean {
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setUp(true));
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setUp(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return up;
+}
+
+/** The same, read when needed: it draws nothing again. */
+export function useKeyboardRef(): { readonly current: boolean } {
+  const up = useRef(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => { up.current = true; });
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => { up.current = false; });
     return () => { show.remove(); hide.remove(); };
   }, []);
   return up;

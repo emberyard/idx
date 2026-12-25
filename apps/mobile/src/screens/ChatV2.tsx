@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
@@ -60,8 +60,6 @@ export function ChatV2({ id, at, conn }: { id: string; /** A search hit: the mes
  */
 function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: number } | undefined; conn: Connection }) {
   if (PERF_ON) perfCount.screen += 1;
-  const insets = useSafeAreaInsets();
-  const keyboardUp = useKeyboardUp();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId)?.name : undefined));
   const pending = useApp((x) => x.chats[id]?.pending ?? NO_PENDING);
@@ -203,11 +201,21 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   };
   // IDX-1689: change the model of a started chat. The Mac judges the pick (this chat's own list, never billed); its refusal is shown as written.
   const modelPick = modelPickOf(session, profiles, modelRows, compat !== null && has(compat, 'chat.model'));
+  /** Ticket 2015: the choice on its way to the Mac. Its row turns at the tap; the check stays on what is in force until the Mac says so. */
+  const [picking, setPicking] = useState<string | null>(null);
+  const pickBusy = useRef(false);
   const setModel = async (model: string) => {
+    if (pickBusy.current) return;
+    pickBusy.current = true;
+    setPicking(model);
     setSheetError(null);
     try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setSheetError(e instanceof Error && e.message ? e.message : CN.modelPick.failed); }
+    finally { pickBusy.current = false; setPicking(null); }
   };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
+    if (pickBusy.current) return;
+    pickBusy.current = true;
+    setPicking(mode);
     setSheetError(null);
     try {
       upsertSession(await conn.call('session.setMode', { id, mode, ...(confirmBypass ? bypassFlag(mode) : {}) }));
@@ -215,6 +223,9 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
     } catch (e) {
       // IDX-1185: the host's refusal (for example "Change to Bypass on the Mac") is the message. A failure with no words stays generic.
       setSheetError(e instanceof Error && e.message ? e.message : C.settingsFailed);
+    } finally {
+      pickBusy.current = false;
+      setPicking(null);
     }
   };
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
@@ -262,13 +273,13 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
         <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ChatThread id={id} at={at} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
-            first={first} more={pending.length - 1} keyboardUp={keyboardUp} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} boxless={!!agentLine}
+            first={first} more={pending.length - 1} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} boxless={!!agentLine}
             over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
-          <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
+          <BoxFoot>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError}
                 mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
-          </View>
+          </BoxFoot>
         </KeyboardAvoidingView>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
       <FindSheet id={id} visible={finding} onClose={() => setFinding(false)} load={load} online={online} />
@@ -276,9 +287,16 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
         modelName={modelName} models={modelPick.kind === 'menu' ? modelPick.rows.map((r) => ({ id: r.id, label: r.label })) : []}
         /* IDX-1689: a picker only where the Mac would accept the pick (its own list, not billed, not a terminal or Antigravity chat, a Mac that has the call); otherwise the model is text. */
         {...(modelPick.kind === 'menu' ? { onModel: (m: string) => void setModel(m) } : {})}
-        onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
+        onMode={(m, ok) => void setMode(m, ok)} picking={picking} error={sheetError} />
     </Screen>
   );
+}
+
+/** The room under the message box. Ticket 2015: only this listens to the keyboard, so the keyboard coming up does not draw the whole screen again. */
+function BoxFoot({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const keyboardUp = useKeyboardUp();
+  return <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>{children}</View>;
 }
 
 /** The last turn changed this file. The agent writes a path whole, from the project, or with a line number behind it. */

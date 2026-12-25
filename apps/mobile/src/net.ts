@@ -18,7 +18,7 @@ import { firstPending, isReachabilityError, withNews, type AnswerOutcome, type H
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Permission, SessionSearchHit } from '@idx/protocol/schemas';
 import { phoneLabFromSnapshot, PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { addEarlier, holdsText, noteNews, noteOpened, onSnoozes, setChat, useApp } from './store';
+import { addEarlier, holdsText, noteNews, noteOpened, onSnoozes, setChat, upsertSession, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
 
@@ -524,6 +524,29 @@ export const attentionMark = (items: readonly { sessionId: string; kind: string;
   const a = items.find((x) => x.sessionId === sessionId);
   return a ? `${a.kind}:${a.since}` : '';
 };
+
+/** Pins asked for and not yet answered: what the Mac last confirmed, and which ask is the newest. */
+const pins = new Map<string, { confirmed: boolean; asked: number }>();
+/**
+ * Ticket 2015: pinned in the same frame as the tap. When the Mac says no, the chat shows what the Mac last confirmed, also after several quick taps.
+ * The caller says why it did not work.
+ */
+export async function pinChat(c: Connection, id: string, pinned: boolean): Promise<void> {
+  const show = (v: boolean): void => { const x = useApp.getState().sessions[id]; if (x) upsertSession({ ...x, pinned: v }); };
+  const was = pins.get(id) ?? { confirmed: useApp.getState().sessions[id]?.pinned === true, asked: 0 };
+  was.asked += 1;
+  const mine = was.asked;
+  pins.set(id, was);
+  show(pinned);
+  try {
+    await c.call('session.setPinned', { id, pinned });
+    was.confirmed = pinned;
+    if (mine === was.asked) pins.delete(id);
+  } catch (e) {
+    if (mine === was.asked) { pins.delete(id); show(was.confirmed); }
+    throw e;
+  }
+}
 
 /** IDX-746: Put away on a row. Same host snooze as the Mac, until the chat replies (`wakeAt: null`). */
 export async function laterFromInbox(c: Connection, sessionId: string): Promise<void> {

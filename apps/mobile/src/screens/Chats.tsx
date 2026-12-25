@@ -15,13 +15,13 @@ import { menuErrorWords } from '../chat/ChatMenu';
 import { useNoteFades, useTidy } from '../chatTidy';
 import { warmChat } from '../chatLoad';
 import { cliName, EmptyState, Icon, MacCard, MetaPath, Row, Section, Skeleton, T, Toast, type MenuItem } from '../kit';
-import { attentionMark, loadCards, loadHome } from '../net';
+import { attentionMark, loadCards, loadHome, pinChat } from '../net';
 import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { useProbe } from '../probe';
 import { useReview } from '../review';
 import { PendingAllowToast, UndoToast } from '../safeAllow';
-import { go, upsertSession, useApp } from '../store';
+import { go, useApp } from '../store';
 import { Swipe } from '../Swipe';
 import { TabBar } from '../TabBar';
 import { SPACE, TYPE, useTheme } from '../theme';
@@ -118,10 +118,8 @@ function useRowActions(conn: Connection | undefined, online: boolean, tidy: Retu
     later, archive,
     // The row moves in the same frame as the tap; it goes back, with the reason, when the Mac says no.
     pin: (x, pinned) => {
-      const set = (v: boolean): void => upsertSession({ ...(useApp.getState().sessions[x.id] ?? x), pinned: v });
-      set(pinned);
+      void pinChat(conn, x.id, pinned).catch((e: unknown) => useApp.setState({ inboxNote: menuErrorWords(e) }));
       onPinned(x.id);
-      void conn.call('session.setPinned', { id: x.id, pinned }).catch((e: unknown) => { set(!pinned); useApp.setState({ inboxNote: menuErrorWords(e) }); });
     },
   } : undefined), [conn, later, archive, onPinned]);
   const old = has(compat, 'chat.menu') ? undefined : PHONE_WEB.copy.chatMenu.macOld;
