@@ -32,7 +32,8 @@ import { type PressHow, useAnswerFlow } from './useAnswerFlow';
 
 /**
  * ticket 1163, 2032: THE request card (a tool request). One component, two forms: `full` on the message box, `row` in the Inbox.
- * Fixed places on every step: the way back on the left; Deny, then Allow (or Review, or Hold to allow) rightmost; Always allow under a rule.
+ * One order on every step: the way back on the left; Deny, then Allow (or Review, or Hold to allow) rightmost. The card's foot stands on the message
+ * box: where the Always allow row is gone (the second step, the Low countdown), the answers stand on its line, as drawn.
  * Friction scales with risk (`useAnswerFlow`): Low = Allow, then a short way back; Medium = Allow, then a second press that names what it lets
  * through; High = Review, then hold. Always allow says what it covers first and is granted only by its own button. A key press meant for the
  * message box never answers: keys run only when nothing else has focus (ticket 384), and neither they nor a Space / Enter press count for

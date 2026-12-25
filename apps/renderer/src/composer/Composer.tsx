@@ -194,8 +194,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
   const pending = waitingCard !== undefined;
   const stoppedCard = useStoppedChat(sessionId ?? '').stopped;
-  /** ticket 2032: the box is the open question's answer field (the person picked "Other" on its card): Return sends the answer. */
-  const answering = useBoxAnswers(sessionId);
+  /** ticket 2032: the words in the box are the open question's answer: Return gives it. `own` = the person picked "Other" on the card, so a leading / or ! is only text. */
+  const boxAnswer = useBoxAnswers(sessionId);
+  const answering = boxAnswer !== undefined;
+  const ownAnswer = boxAnswer?.own === true;
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   // ticket 1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
   const canSkip = SENDING.blocked.skipClis.includes(kind ?? '');
@@ -588,7 +590,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
   const [activeOpt, setActiveOpt] = useState<string | null>(null);
   // ticket 2003: @ with no project opens and says why, instead of doing nothing.
-  const menuOpen = trigger !== null;
+  const menuOpen = trigger !== null && !(ownAnswer && trigger.kind === '/');
   // ticket 2003: the hint on an empty New chat names only what works there.
   const [hasCommands, setHasCommands] = useState(false);
   useEffect(() => {
@@ -785,12 +787,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? (correctPlan.plan.method === 'now' ? CORRECT_COURSE.copy.menuNow : correctPlan.plan.nextStep ? CORRECT_COURSE.copy.menuStep : CORRECT_COURSE.copy.menuLater) : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
   ];
   const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
-  /** ticket 2032: plain words a waiting card can carry with its answer. Files, a shell command, a history search and a slash command stay the box's own. */
-  const offers = pending && !shell && !search && !handedOff && att.items.length === 0 && att.texts.length === 0 && !text.trim().startsWith('/') && fitsAnswer(text);
+  /** ticket 2032: plain words a waiting card can carry with its answer. Files, a shell command, a history search and a slash command stay the box's own; with "Other" picked every typed word is the answer, and files stay in the box. */
+  const offers = pending && !shell && !search && !handedOff && (ownAnswer ? text.trim() !== '' : att.items.length === 0 && att.texts.length === 0 && !text.trim().startsWith('/') && fitsAnswer(text));
   /** A tool request waits and the line under the words says what Return and Deny do with them. */
   const saysAfter = offers && waitingCard !== undefined && waitingCard.elicitation === undefined && !stoppedCard && waitingCard.tool !== 'ExitPlanMode' && waitingCard.isQuestion !== true && waitingCard.tool !== 'AskUserQuestion';
   /** What the send button does with a card waiting, by name. */
-  const sendLabel = answering && offers ? WORDS.box.sendAnswer : saysAfter ? WORDS.box.sendAfter : words.sendLabel;
+  const sendLabel = boxAnswer && offers ? boxAnswer.label : saysAfter ? WORDS.box.sendAfter : words.sendLabel;
   const sendHoverText = `${sendLabel} (${SEND_KEY})${answering && offers ? '' : ` · ${words.sendExplain}`}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
   const sendMenuProps = {
     onContextMenu: (e: { preventDefault(): void }) => { if (!sendMenuOn) return; e.preventDefault(); setSendMenuOpen(true); },
@@ -820,7 +822,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
-    if (sessionId && answering && offers && (mode === 'send' || mode === 'queue')) { answerFromBox(sessionId); return; }
+    // Send now, Correct course, Send and start the next chat, and the bar's own choices stay messages.
+    if (sessionId && answering && offers && !confirmed && !correction && !moveOn && choice === null && (mode === 'send' || mode === 'queue')) { answerFromBox(sessionId); return; }
     // ticket 1887: /btw is the app's own: a side question, never a message. The text stays when it cannot be asked here.
     const btw = SIDE_COMMAND.exec(body);
     if (btw) {
@@ -1197,7 +1200,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const again = () => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); };
   const clearedAgain = () => { idxStore.setState({ claudeNotice: null }); again(); };
   const setup = (node: ReactNode) => ({ order: 1, line: S.setup, node });
-  const waitingHint = answering ? QUESTION_STEPS.copy.otherPlaceholder : stoppedCard || waitingCard?.elicitation !== undefined || waitingCard?.isQuestion === true || waitingCard?.tool === 'AskUserQuestion' ? WORDS.box.message
+  const waitingHint = ownAnswer ? QUESTION_STEPS.copy.otherPlaceholder : stoppedCard || waitingCard?.elicitation !== undefined || waitingCard?.isQuestion === true || waitingCard?.tool === 'AskUserQuestion' ? WORDS.box.message
     : waitingCard?.tool === 'ExitPlanMode' ? WORDS.box.plan : WORDS.box.request;
   const blocker: { order: number; line: string; node: ReactNode } | null = (() => {
     if (sessionId && agentGone) return { order: 1, line: S.agentOff, node: <AgentStateLine profileId={accountId} /> };
@@ -1352,7 +1355,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             if (files.length > 0 && (onDisk || !pasted)) { e.preventDefault(); void att.addFiles(files, 'paste'); return; }
             if (!pasted) return;
             const kind = classifyPaste(pasted);
-            if (kind.kind === 'inline') return; // the textarea keeps it as typed text, whitespace and all
+            if (kind.kind === 'inline' || ownAnswer) return; // the textarea keeps it as typed text, whitespace and all
             e.preventDefault();
             const el = e.currentTarget;
             const sel = { start: el.selectionStart, end: el.selectionEnd };
@@ -1388,7 +1391,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
             // R3-08: a new chat (no session yet) keeps a leading "!" as text. Shell mode is for a chat that already exists.
             const bang = shortcutInfo('composer.shellMode').keys[0] ?? '';
-            if (!shell && !search && shellOn && sessionId && text === '' && bang !== '' && v.startsWith(bang) && typed && hist.index === null) { enterShell(v.slice(bang.length)); return; }
+            if (!shell && !search && shellOn && sessionId && !ownAnswer && text === '' && bang !== '' && v.startsWith(bang) && typed && hist.index === null) { enterShell(v.slice(bang.length)); return; }
             if (shellNote) setShellNote(false);
             if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });

@@ -11,16 +11,18 @@ export interface TakenWords { text: string; /** The answer was delivered: the bo
 interface Box { take(): TakenWords; bring(): void }
 
 const boxes = new Map<string, Box>();
-/** What Return in the box does while a question's own answer is being typed there (picked on the card by the person). */
+/** What Return in the box does while the words in it are the open question's answer. */
 const returns = new Map<string, () => void>();
-interface BoxState { /** Chats whose box holds words an answer can carry. */ words: Readonly<Record<string, true>>; /** Chats whose box is the open question's answer field. */ answers: Readonly<Record<string, true>> }
+/** The open question's answer field is the box: what its button is called, and whether the person picked "Other" for it (then anything typed is the answer, a path too). */
+export interface BoxAnswer { label: string; own: boolean }
+interface BoxState { /** Chats whose box holds words an answer can carry. */ words: Readonly<Record<string, true>>; answers: Readonly<Record<string, BoxAnswer>> }
 const useBox = create<BoxState>(() => ({ words: {}, answers: {} }));
-const mark = (key: keyof BoxState, id: string, on: boolean): void => {
-  if ((useBox.getState()[key][id] === true) === on) return;
-  useBox.setState((s) => { const { [id]: _was, ...rest } = s[key]; return { [key]: on ? { ...rest, [id]: true as const } : rest } as Partial<BoxState>; });
+const mark = <K extends keyof BoxState>(key: K, id: string, value: BoxState[K][string] | null): void => {
+  if (value === null && useBox.getState()[key][id] === undefined) return;
+  useBox.setState((s) => { const { [id]: _was, ...rest } = s[key]; return { [key]: value === null ? rest : { ...rest, [id]: value } } as Partial<BoxState>; });
 };
 
-/** Words an answer can carry: something typed, and no longer than an answer may be. */
+/** Words a refusal can carry: something typed, and no longer than its note may be. (An answer to a question has no such limit.) */
 export const fitsAnswer = (text: string): boolean => { const n = text.trim().length; return n > 0 && n <= PERMISSION_ANSWER.messageMaxChars; };
 
 /** The message box offers its words. `has` = plain words only (no files, no shell command, no history search). */
@@ -31,9 +33,9 @@ export function useOfferWords(sessionId: string | null | undefined, has: boolean
     if (!sessionId) return undefined;
     const mine: Box = { take: () => live.current.take(), bring: () => live.current.bring() };
     boxes.set(sessionId, mine);
-    return () => { if (boxes.get(sessionId) === mine) { boxes.delete(sessionId); mark('words', sessionId, false); } };
+    return () => { if (boxes.get(sessionId) === mine) { boxes.delete(sessionId); mark('words', sessionId, null); } };
   }, [sessionId]);
-  useLayoutEffect(() => { if (sessionId) mark('words', sessionId, has); }, [sessionId, has]);
+  useLayoutEffect(() => { if (sessionId) mark('words', sessionId, has ? true : null); }, [sessionId, has]);
 }
 
 /** Does the box under this card hold words the answer can carry? */
@@ -42,23 +44,23 @@ export const useBoxHasWords = (sessionId: string, on: boolean): boolean => useBo
 export function takeWords(sessionId: string): TakenWords | null {
   if (useBox.getState().words[sessionId] !== true) return null;
   const taken = boxes.get(sessionId)?.take() ?? null;
-  return taken && fitsAnswer(taken.text) ? taken : null;
+  return taken && taken.text !== '' ? taken : null;
 }
 export const focusBoxOf = (sessionId: string): void => boxes.get(sessionId)?.bring();
 
-/** The question card, while its own-answer row is picked: Return in the box answers it. */
-export function useAnswerInBox(sessionId: string, on: boolean, answer: () => void): void {
+/** The question card, while the words in the box are its answer ("Other" is picked, or words are typed and nothing is picked): Return in the box gives it. */
+export function useAnswerInBox(sessionId: string, on: boolean, { label, own }: BoxAnswer, answer: () => void): void {
   const live = useRef(answer);
   live.current = answer;
   useLayoutEffect(() => {
     if (!on) return undefined;
     const run = (): void => live.current();
     returns.set(sessionId, run);
-    mark('answers', sessionId, true);
-    return () => { if (returns.get(sessionId) === run) { returns.delete(sessionId); mark('answers', sessionId, false); } };
-  }, [sessionId, on]);
+    mark('answers', sessionId, { label, own });
+    return () => { if (returns.get(sessionId) === run) { returns.delete(sessionId); mark('answers', sessionId, null); } };
+  }, [sessionId, on, label, own]);
 }
-export const useBoxAnswers = (sessionId: string | null | undefined): boolean => useBox((s) => !!sessionId && s.answers[sessionId] === true);
+export const useBoxAnswers = (sessionId: string | null | undefined): BoxAnswer | undefined => useBox((s) => (sessionId ? s.answers[sessionId] : undefined));
 /** True when the question took it. */
 export function answerFromBox(sessionId: string): boolean {
   const run = returns.get(sessionId);

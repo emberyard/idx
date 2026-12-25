@@ -19,8 +19,8 @@ import { useAgentName, ReasonBox, denyMessage, StoppedNote, useCardKeys } from '
 /*
  * ticket 1582, 2032: the agent's question, on the same card as a request. It asks ONE question at a time ("Question 2 of 4" with progress dots, Back and
  * Next), then a review step that lists every answer with an Edit link; the answers are sent only from there. A request with one question has no steps.
- * One row per answer: its number, its label, what it means. The filled number is the answer the button would send. "Other" is typed in the message box:
- * words typed there with nothing picked are the answer too, and once Other is picked Return in the box answers. Only a card with no box under it has a
+ * One row per answer: its number, its label, what it means. A filled number is an answer the person gave, never one the card chose. "Other" is typed in the
+ * message box: words typed there with nothing picked are the answer too, and Return in the box gives it. Only a card with no box under it has a
  * field of its own. Keys follow the standing rule (ticket 384): number keys and Enter act only when nothing else has focus and not in the first
  * APPROVALS.armMs; the card never moves focus off the message box.
  */
@@ -105,9 +105,11 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   const rows = q ? q.options.length + 1 : 0;
   const hiIndex = !q ? 0 : Math.min(hi[qi] ?? (p.labels[0] !== undefined ? Math.max(0, q.options.findIndex((o) => o.label === p.labels[0])) : p.other ? q.options.length : Math.max(0, recommendedIndex(q))), rows - 1);
 
-  // The one the button would send with nothing picked: where the arrows went, else the agent's recommendation. Never just the first row.
-  const preset = q ? hi[qi] ?? recommendedIndex(q) : -1;
-  const filled = (i: number): boolean => (!q ? false : i === q.options.length ? p.other || fromBox : p.labels.length > 0 ? p.labels.includes(q.options[i]!.label) : !p.other && !fromBox && preset === i);
+  const filled = (i: number): boolean => (!q ? false : i === q.options.length ? p.other || fromBox : p.labels.includes(q.options[i]!.label));
+  // The row Enter would take; with the words in the box as the answer there is none.
+  const atRow = (i: number): boolean => i === hiIndex && !filled(i) && !fromBox;
+  // Questions whose last tick the person took away: nothing stands in for it, Enter asks for an answer too.
+  const unticked = useRef(new Set<number>());
 
   const update = (i: number, f: (x: Picked) => Picked) => { setMissing(false); setPicks((ps) => ps.map((x, k) => (k === i ? f(x) : x))); };
   const go = (n: number) => { setMissing(false); setStep(Math.max(0, Math.min(n, total > 1 ? total : 0))); };
@@ -122,6 +124,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     const question = qs[i];
     if (!question) return;
     setHi((h) => ({ ...h, [i]: Math.max(0, question.options.findIndex((o) => o.label === label)) }));
+    if ((picks[i] ?? EMPTY_PICK).labels.includes(label)) unticked.current.add(i); else unticked.current.delete(i);
     if (question.multiSelect) update(i, (x) => ({ ...x, labels: x.labels.includes(label) ? x.labels.filter((l) => l !== label) : [...x.labels, label] }));
     else update(i, (x) => ({ ...x, labels: [label], other: false }));
   };
@@ -152,8 +155,8 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       now = picks.map((x, k) => (k === qi ? { labels: q.multiSelect ? x.labels : [], other: true, otherText: w.text } : x));
       setPicks([...now]);
     } else if (!answered(p)) {
-      // The highlighted row is the answer; the "Other" row asks for its text instead.
-      const r = p.other ? q.options.length : byKey ? hiIndex : preset;
+      // Enter answers with the highlighted row; the button never chooses for the person. The "Other" row asks for its text instead.
+      const r = p.other ? q.options.length : byKey && !(q.multiSelect && unticked.current.has(qi)) ? hiIndex : -1;
       if (r < 0) { setMissing(true); return; }
       if (r >= q.options.length) { if (!p.other) pickOther(qi); else if (onBox) focusBoxOf(permission.sessionId); setMissing(true); return; }
       now = picks.map((x, k) => (k === qi ? { ...x, labels: [q.options[r]!.label], other: false } : x));
@@ -164,11 +167,9 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     w?.sent();
     go(step + 1);
   };
-  const skip = () => { if (onBox) answer('deny'); else setReason(true); };
 
   const armed = useArmed(permission.id);
   useEffect(() => { if (active) focusCardIfIdle(rootRef.current); }, [active, permission.id]);
-  useAnswerInBox(permission.sessionId, onBox && active && !review && p.other, () => { if (armed()) advance(false); });
   const move = (d: 1 | -1) => { if (!q) return; setHi((h) => ({ ...h, [qi]: (hiIndex + d + rows) % rows })); };
   useCardKeys(active, permission.id, (e) => {
     if (e.key === 'Enter') {
@@ -177,7 +178,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       advance(true);
       return true;
     }
-    if (e.key === 'Escape') { if (reason || onBox) return false; setReason(true); return true; }
+    if (e.key === 'Escape') { if (reason) return false; setReason(true); return true; }
     if (review || !q) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { move(e.key === 'ArrowDown' ? 1 : -1); return true; }
     if (e.key === ' ' && q.multiSelect && !(e.target instanceof HTMLButtonElement)) { if (hiIndex >= q.options.length) pickOther(qi); else pick(qi, q.options[hiIndex]!.label); return true; }
@@ -197,6 +198,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     : total > 1 ? WORDS.box.sendAnswers : WORDS.box.sendAnswer;
   const showsSubmit = review || lastStep;
   const C = QUESTION_STEPS.copy;
+  useAnswerInBox(permission.sessionId, onBox && active && !review && (p.other || fromBox), { label: showsSubmit ? submitLabel : C.next, own: p.other }, () => { if (armed()) advance(false); });
   // ticket 1899: the keys are the hover text of Next / Submit, not a line of the card.
   const keysHint = [q?.multiSelect ? C.hintKeysMulti : C.hintKeys, onBox ? C.hintType : ''].filter(Boolean).join(' · ');
   const dots = total > 1 ? (
@@ -241,7 +243,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
                   <div key={o.label} data-option={o.label} data-at={oi === hiIndex} data-chosen={chosen || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={chosen} aria-label={shownLabel(o.label)}
                     aria-keyshortcuts={String(oi + 1)} tabIndex={0} {...(o.description ? { 'aria-description': o.description } : {})}
                     onClick={() => pick(qi, o.label)} onKeyDown={rowKey(() => pick(qi, o.label))}
-                    className={cn(OPTION, oi === hiIndex && !filled(oi) && 'bg-hover')}>
+                    className={cn(OPTION, atRow(oi) && 'bg-hover')}>
                     <span data-option-number aria-hidden data-on={filled(oi) || undefined}><Kbd keys={String(oi + 1)} /></span>
                     <span className={cn('flex min-w-0 flex-wrap items-center gap-x-2', !o.description && 'col-span-2')}>
                       <span className="min-w-0 break-words font-medium text-foreground">{shownLabel(o.label)}</span>
@@ -252,7 +254,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
                 );
               })}
               <div data-option="other" data-at={hiIndex === q.options.length} data-chosen={p.other || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={p.other} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)} tabIndex={0}
-                onClick={() => pickOther(qi)} onKeyDown={rowKey(() => pickOther(qi))} className={cn(OPTION, hiIndex === q.options.length && !filled(q.options.length) && 'bg-hover')}>
+                onClick={() => pickOther(qi)} onKeyDown={rowKey(() => pickOther(qi))} className={cn(OPTION, atRow(q.options.length) && 'bg-hover')}>
                 <span data-option-number aria-hidden data-on={filled(q.options.length) || undefined}><Kbd keys={String(q.options.length + 1)} /></span>
                 <span className={cn('min-w-0 font-medium text-foreground', !onBox && 'col-span-2')}>{C.otherRow}</span>
                 {onBox ? <p data-other-words className={cn('min-w-0 break-words type-meta', p.other && !boxWords && p.otherText ? 'text-foreground' : 'text-subtle-foreground')}>{p.other && !boxWords && p.otherText ? p.otherText : WORDS.question.otherHint}</p> : null}
@@ -281,16 +283,17 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       </div>
       {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="type-meta text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
       {reason ? (
-        <ReasonBox draftId={typedId.why(permission.id)} label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}
-          onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
+        <ReasonBox draftId={typedId.why(permission.id)} label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip} allowEmpty
+          onSubmit={(t) => answer('deny', t.trim() ? { message: denyMessage(t) } : undefined)} onClose={() => setReason(false)} />
       ) : null}
       <div data-question-footer data-answer-row className="flex min-h-control flex-wrap items-center gap-2">
-        {!reason ? <Button size="sm" variant="quiet" className="-ml-3" data-testid="question-skip" disabled={resuming} onClick={guardKeyboard(armed, skip)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
+        {/* The way back is the first button, as on a request. Don't answer never goes at once: it opens a note, which may stay empty. */}
+        {total > 1 && step > 0 ? <Button size="sm" variant="secondary" data-testid="question-back" onClick={() => go(step - 1)}>{C.back}</Button> : null}
+        {!reason ? <Button size="sm" variant="quiet" className={total > 1 && step > 0 ? '' : '-ml-3'} data-testid="question-skip" disabled={resuming} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          {total > 1 && step > 0 ? <Button size="sm" variant="secondary" data-testid="question-back" onClick={() => go(step - 1)}>{C.back}</Button> : null}
           <Tooltip label={keysHint}>
             {showsSubmit
-              ? <Button key="submit" size="sm" variant="primary" data-testid="question-submit" disabled={resuming} aria-disabled={(!complete && preset < 0) || undefined} onClick={guardKeyboard(armed, () => (review ? submit() : advance(false)))}>{submitLabel}</Button>
+              ? <Button key="submit" size="sm" variant="primary" data-testid="question-submit" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, () => (review ? submit() : advance(false)))}>{submitLabel}</Button>
               : <Button key="next" size="sm" variant="primary" data-testid="question-next" onClick={guardKeyboard(armed, () => advance(false))}>{C.next}</Button>}
           </Tooltip>
         </span>

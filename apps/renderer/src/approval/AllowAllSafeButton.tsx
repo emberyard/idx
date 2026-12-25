@@ -2,8 +2,9 @@ import { errorMessage } from '../lib/useAsync';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { toolTitle } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
-import type { HostClient } from '../host/rpc';
+import type { HostClient, Permission } from '../host/rpc';
 import { clearAnswerDraft } from '../store/answerDrafts';
 import { markAnsweredHere, unmarkAnsweredHere } from '../store/answeredHere';
 import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
@@ -18,6 +19,7 @@ import { PRESSED_ALLOW } from './pressedCopy';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
 import { RiskLabel } from './CardFrame';
+import { PermissionBody } from './parts';
 import { requestFolder, riskReason } from './riskWord';
 import { type PendingEntry, usePending } from './pending';
 
@@ -35,7 +37,7 @@ import { type PendingEntry, usePending } from './pending';
  *  - a failed answer leaves that request waiting and says why; the rest still go through.
  */
 
-interface Item { id: string; sessionId: string; /** Where it runs. */ folder: string; chat: string; what: string; /** Exactly what would run, whole: the list shows this, never the agent's own title. */ command: string; why: string | null }
+interface Item { id: string; sessionId: string; /** Where it runs. */ folder: string; chat: string; what: string; /** The request itself: the list shows what would run, whole. */ ask: Permission; /** The same words in two chats are one group; other words are another request. */ key: string; why: string | null }
 interface Outcome { allowed: number; skipped: number; failed: number; undone: boolean; why?: string }
 type Phase = 'idle' | 'confirm' | 'undo' | 'result';
 
@@ -105,6 +107,10 @@ export function useAllowFailure(permissionId: string): string | null {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/** What would run: a command by itself, anything else by its tool, its title and every argument. */
+const askKey = (p: Permission): string => (p.tool === 'Bash' ? toolSummary(p.tool, p.input) : JSON.stringify([p.tool, askName(p), p.input]));
+/** The line over a request that is not a command: its own title, else the tool in plain words. */
+const askName = (p: Permission): string => p.title ?? p.displayName ?? toolTitle(p.tool, p.input);
 const messageOf = (e: unknown): string => (errorMessage(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
 
 /** Send every ticked, still-safe request, in parallel. Runs once per batch (the phase leaves 'undo' before the first call). */
@@ -176,7 +182,7 @@ function itemWhy(st: IdxState, item: Item): string | null {
   const current = list.find((p) => p.id === item.id);
   if (!current) return PRESSED_ALLOW.gone;
   const what = oneLine(current.title ?? toolSummary(current.tool, current.input));
-  if (what !== item.what || toolSummary(current.tool, current.input) !== item.command) return PRESSED_ALLOW.replaced;
+  if (what !== item.what || askKey(current) !== item.key) return PRESSED_ALLOW.replaced;
   return null;
 }
 
@@ -222,7 +228,7 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
       const session = st.sessions[p.sessionId]!;
       return {
         id: p.id, sessionId: p.sessionId, folder: requestFolder(p) ?? tildePath(st.projects[session.projectId]?.path ?? ''),
-        chat: sessionLabel(session), what: oneLine(p.title ?? toolSummary(p.tool, p.input)), command: toolSummary(p.tool, p.input), why: riskReason(p),
+        chat: sessionLabel(session), what: oneLine(p.title ?? toolSummary(p.tool, p.input)), ask: p, key: askKey(p), why: riskReason(p),
       };
     });
     if (items.length === 0) return;
@@ -320,7 +326,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
           {groups(flow.items).map((g) => (
             <section key={g[0]!.id} className="flex min-w-0 flex-col gap-1.5 border-t border-separator pt-2.5">
               <p className="flex min-w-0 items-baseline gap-1 type-meta text-subtle-foreground"><RiskLabel tier="low" className="request-kind text-meta shrink-0 self-center" />{g[0]!.why ? <span className="min-w-0">· {g[0]!.why}</span> : null}</p>
-              <CodeWell text={g[0]!.command} calm />
+              {g[0]!.ask.tool === 'Bash' ? <CodeWell text={g[0]!.key} calm /> : <><p className="type-verb min-w-0 wrap-anywhere text-foreground">{askName(g[0]!.ask)}</p><PermissionBody permission={g[0]!.ask} /></>}
               <ul className="flex flex-col">
                 {g.map((i) => (
                   <li key={i.id} data-testid="allow-all-safe-item" data-permission={i.id} data-session={i.sessionId} className="-ml-1.5 flex min-w-0 items-center gap-0.5">
@@ -357,7 +363,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
 /** The requests by what they run and why it is safe, in the order they came. */
 function groups(items: readonly Item[]): Item[][] {
   const by = new Map<string, Item[]>();
-  for (const i of items) { const k = JSON.stringify([i.command, i.why]); by.set(k, [...(by.get(k) ?? []), i]); }
+  for (const i of items) { const k = JSON.stringify([i.key, i.why]); by.set(k, [...(by.get(k) ?? []), i]); }
   return [...by.values()];
 }
 
