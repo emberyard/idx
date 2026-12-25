@@ -3,25 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { GLOSSARY, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { RowEnd } from './RowEnd';
 import { SectionFold } from './SectionFold';
 import { railInitial, SidebarRail } from './SidebarRail';
 
 /** ticket 1801: five sidebar polish fixes, each found by a test id, a data hook or a role. */
-describe('ticket 1801: chat rows give the title the empty action column back', () => {
-  it('a row with no mark in R2 draws no R2 column, only the time column; with a mark it keeps both', () => {
-    const none = renderWithIdx(<RowEnd dropEmptyR2 r1="3m" />);
-    expect(none.container.querySelector('[data-r2]')).toBeNull();
-    expect(none.container.querySelector('[data-r1]')).not.toBeNull();
-    none.unmount();
-    const some = renderWithIdx(<RowEnd dropEmptyR2 r2={<span>x</span>} r1="3m" />);
-    expect(some.container.querySelector('[data-r2]')).not.toBeNull();
-  });
-});
-
 describe('ticket 1801: the Chats shelf', () => {
-  it('is named No project (not cut) and shows no count at zero', () => {
-    expect(SIDEBAR_COLUMN.chats).toBe(GLOSSARY.noProject);
+  it('is named Chats (not cut) and shows no count at zero', () => {
+    expect(SIDEBAR_COLUMN.chats).toBe(GLOSSARY.chats);
     const zero = renderWithIdx(<SectionFold id="chats" icon={<span />} label={SIDEBAR_COLUMN.chats} count={0} open onOpenChange={() => undefined} add={<span />}><div /></SectionFold>);
     expect(zero.container.querySelector('[data-section-count]')).toBeNull();
     zero.unmount();

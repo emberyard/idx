@@ -73,7 +73,7 @@ describe('ticket 1563 (2): the Chats section', () => {
   it('header = chevron, name, how many more and a small All action that opens the All chats page for chats with no project', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: seed(60, 5) });
     const head = screen.getByTestId('recents-head');
-    expect(head).toHaveTextContent(GLOSSARY.noProject);
+    expect(head).toHaveTextContent(GLOSSARY.chats);
     expect(head.querySelector('[data-fold-chevron]')).not.toBeNull();
     expect(Number(within(head).getByTestId('sidebar-view-all-chats').getAttribute('data-hidden-count'))).toBeGreaterThan(50); // the chats with no project only
     await user.click(screen.getByTestId('chats-head-menu'));

@@ -278,7 +278,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     const icons = [...footer.querySelectorAll('button')];
     expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'settings-button']);
     // Every icon is the same kit size, has a name, and is a normal Tab stop.
-    for (const b of icons.filter((x) => x.getAttribute('data-testid') !== 'nav-inbox')) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'md'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
+    for (const b of icons.filter((x) => x.getAttribute('data-testid') !== 'nav-inbox')) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'xs'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
     expect(screen.queryByTestId('activity-button')).toBeNull();
     expect(screen.queryByTestId('scheduled-button')).toBeNull();
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
