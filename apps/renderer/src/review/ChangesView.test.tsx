@@ -98,7 +98,7 @@ describe('changes-view', () => {
   it('IDX-1183 UX-45: Revert file exists once per file (its header), not again on the list row', async () => {
     view();
     await ready();
-    expect(screen.getAllByRole('button', { name: /^Revert file src\/sort\.py/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Undo file src\/sort\.py/ })).toHaveLength(1);
     expect(screen.queryByTestId('file-list')).toBeNull();
   });
   it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change of it has no Revert', async () => {

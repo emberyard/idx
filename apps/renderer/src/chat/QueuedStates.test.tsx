@@ -36,11 +36,11 @@ describe('ticket 199: a queued message says where it is', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })], { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     expect(stateLine()).toBe(SENDING.state.waitingCard);
   });
-  it('IDX-1407 behind a question: names the question, and offers Skip the card and send now', async () => {
+  it('IDX-1407 behind a question: names the question, and offers Don\'t answer and send now', async () => {
     const card = makePermission({ id: 'qc', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which images?', options: [{ label: 'PDFs' }] }] } });
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })], { permissions: { s1: [card] } }) });
     expect(stateLine()).toBe(SENDING.state.waitingQuestion);
-    const skip = screen.getByRole('button', { name: SENDING.blocked.skipCard });
+    const skip = screen.getByRole('button', { name: SENDING.blocked.dontAnswer }); // ticket 1953: the same words as the card's own button
     expect(skip).toBeVisible();
     await user.click(skip);
     expect(client.calls.filter((c) => c.method === 'session.promoteQueued')).toEqual([{ method: 'session.promoteQueued', params: { sessionId: 's1', messageId: 'q1' } }]);

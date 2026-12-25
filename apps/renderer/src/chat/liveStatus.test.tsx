@@ -88,7 +88,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
   it('ticket 394: the line says how many jobs run in the background behind the step', () => {
     const job = (id: string): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', parts: [task({ taskId: id, description: id })], ts: T });
     const s = liveStatus(input([prompt, job('j1'), job('j2'), use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000)]))!;
-    expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 running in Background work');
+    expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 running in Background tasks');
   });
   it('a queued follow-up does not hide that the reply is still being written', () => {
     const reply = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Here is')], ts: T + 1 });
@@ -262,10 +262,10 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     const step = use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000);
     const msgs = [prompt, job, step];
     const view = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
-    expect(screen.getByTestId('live-status').textContent).toMatch(/Background work/);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/Background task/);
     const doneJob = makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ taskId: 'j1', status: 'completed' })], ts: T });
     act(() => { view.store.setState((s) => ({ messages: { ...s.messages, s1: [prompt, doneJob, step] } })); });
-    expect(screen.getByTestId('live-status').textContent ?? '').not.toMatch(/Background work/);
+    expect(screen.getByTestId('live-status').textContent ?? '').not.toMatch(/Background task/);
   });
   it('ticket 839 a note does not restart the quiet clock, and the next output clears it', () => {
     noteSignals([{ sessionId: 's9', type: 'status', status: 'working' }], T);
@@ -330,6 +330,8 @@ describe('the running step shows once', () => {
     run();
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
+    const inner = document.querySelector<HTMLElement>('[data-work-head] button[aria-expanded="false"]');
+    if (inner) act(() => { inner.click(); }); // ticket 1895: a run still going keeps its own fold
     expect(count()).toBe(1);
     expect(document.querySelector('[data-live-step]')).toBeNull();
     expect(screen.getByTestId('live-status').textContent).toContain(SENTENCE);

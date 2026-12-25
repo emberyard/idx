@@ -77,8 +77,8 @@ describe('IDX-1605 (b) one helper, one row; a run cut by a restart is never Done
 describe('IDX-1605 (d) a job is never named by a trailing echo or a redirect fragment', () => {
   const task = (description: string) => ({ type: 'task', taskId: 't', taskType: 'local_bash', description, status: 'running', background: true, startedAt: 1 }) as never;
   it('echo GATE_EXIT=$? and cat > file read as the plain job name', () => {
-    expect(jobTitle(task('echo GATE_EXIT=$?'), [])).toBe('Background job');
-    expect(jobTitle(task('cat > refetch.py'), [])).toBe('Background job');
+    expect(jobTitle(task('echo GATE_EXIT=$?'), [])).toBe('Background task');
+    expect(jobTitle(task('cat > refetch.py'), [])).toBe('Background task');
     expect(jobTitle(task('python3 pull2.py --all'), [])).toBe('pull2 · all');
   });
 });

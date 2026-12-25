@@ -38,7 +38,7 @@ describe('IDX-1599 a job end reads its true result', () => {
 describe('IDX-1599 a command is never drawn as Markdown, and shows once', () => {
   it('the row is a plain name; opened it holds What ran / Result / Last lines, the script once in a pre, "#" stays a comment', async () => {
     const { container, user } = render(ended(`${BACKGROUND_JOBS.copy.endedDetail} ${BACKGROUND_JOBS.survive.copy.lastOutput(['ok'])}`));
-    expect(container.querySelector('[data-step-label]')).toHaveTextContent('Ran a background job');
+    expect(container.querySelector('[data-step-label]')).toHaveTextContent('Ran a background task');
     expect(container.textContent).not.toContain('delegation after questions block');
     await user.click(screen.getByRole('button'));
     expect(container.querySelector('[data-part="what-ran"] pre')?.textContent).toBe(SCRIPT);

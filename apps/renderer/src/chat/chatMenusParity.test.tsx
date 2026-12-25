@@ -125,6 +125,7 @@ describe('chat menus agree (ticket 529)', () => {
       if (id === 'forkTo') continue; // ticket 460 A3: only while Labs ▸ Chat memory record allows the project (forkTo.test.tsx)
       if (id === 'dismissError') continue; // ticket 1753: only for a chat that failed and waits on you (StopErrorCard.test.tsx)
       if (id === 'stop' || id === 'runShell') continue; // ticket 632: left out unless it can work (Stop while live, Run last shell command with one to run)
+      if (id === 'sideQuestion') continue; // ticket 1887: left out of the palette while it cannot be asked (no CLI conversation here)
       if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'bringBack') continue; // the other state of pin / pop out / show terminal / put away
       await user.clear(input);
       await user.type(input, ROW[id]!.label);

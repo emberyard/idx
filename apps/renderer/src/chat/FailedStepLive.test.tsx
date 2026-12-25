@@ -30,13 +30,14 @@ describe('a failed step opens itself, live (IDX-283)', () => {
 });
 
 describe('an open failed step shows its error once (IDX-1499)', () => {
-  it('a long script fills the well\'s first lines, so the reason line stays under the open header', () => {
+  it('a long script: the error is in the last lines of what it printed, on screen once', () => {
     const script = 'set -e\ncd ~/Movies/shoot\nls -la\nfor f in *.mov; do\n  echo "== $f"\n  ffprobe -v error "$f"\ndone';
     const out = ['Exit code 1', ...Array.from({ length: 12 }, (_, i) => (i === 8 ? 'ffprobe: clip_8.mov: Invalid data found when processing input' : `codec_name=h264 clip_${i}.mov`))].join('\n');
     const { container } = render(<ToolStep call={call({ input: { command: script, description: 'List videos and probe their specs' }, output: out, isError: true })} live now={0} />);
     expect(screen.getByRole('button', { name: /List videos/ })).toHaveAttribute('aria-expanded', 'true');
-    // IDX-1599: the Result part says why it failed; the reason sits there once, not in a second line above.
-    expect(container.querySelector('[data-step-result="failed"]')).toHaveTextContent('Invalid data found');
+    // ticket 1899: the row says it failed; the reason is in the printed lines, not repeated in a line of its own.
+    expect(container.querySelector('[data-part="last-lines"] [data-output][data-error]')).toHaveTextContent('Invalid data found');
+    expect(container.querySelector('[data-failure-reason]')).toBeNull();
   });
   it('a short failure is in the well itself, so there is no second reason line', () => {
     const { container } = render(<ToolStep call={call({ output: 'Exit code 1\nboom: file not found', isError: true })} live now={0} />);

@@ -19,7 +19,7 @@ describe('calmJobName: a plain name from the command, by rules', () => {
     expect(calmJobName('node --no-warnings /a/b/browser-overlay-probe.mjs overlay-probe')).toBe('browser-overlay-probe.mjs');
     expect(calmJobName('pnpm --dir n30 typecheck')).toBe('pnpm typecheck');
     expect(calmJobName('O=/tmp/x timeout 20 sleep 5')).toBe('sleep');
-    expect(calmJobName('')).toBe('Background job');
+    expect(calmJobName('')).toBe('Background task');
   });
 });
 

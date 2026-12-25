@@ -19,9 +19,9 @@ describe('IDX-1574 the count (pure)', () => {
   const e = (state: RosterEntry['state'], flag: RosterEntry['flag'] = null) => ({ state, flag });
   it('running = working + needs you + queued; Stuck and Failing are marks on working ones; finished are apart', () => {
     const c = rosterCounts([e('working'), e('working', 'stuck'), e('working', 'failing'), e('needs'), e('queued'), e('done'), e('failed'), e('stopped')]);
-    expect(c).toEqual({ total: 8, running: 5, working: 1, needs: 1, queued: 1, stuck: 1, failing: 1, finished: 3, helpers: 5, jobs: 0 });
+    expect(c).toEqual({ total: 8, running: 5, working: 1, needs: 1, queued: 1, stuck: 1, failing: 1, finished: 3, helpers: 5, jobs: 0, failed: 1 });
     // IDX-1599: one line: helpers working, what needs you, background jobs. A zero part is left out.
-    expect(rosterLine(c)).toBe('5 helpers working · 1 needs you');
+    expect(rosterLine(c)).toBe('5 helpers working · 1 needs you · 1 failed');
     expect(rosterLine(rosterCounts([e('done'), e('done')]))).toBe('No agents running · 2 finished');
     expect(rosterLine(rosterCounts([e('working')]))).toBe('1 helper working');
     expect(rosterLine(rosterCounts([e('working'), e('working'), e('needs')], 6))).toBe('3 helpers working · 1 needs you · 6 background jobs');

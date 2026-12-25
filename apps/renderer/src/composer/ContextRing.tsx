@@ -11,6 +11,7 @@ import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { LimitRow, Meter, Tooltip, Truncate } from '../ui';
+import { limitTextTone } from '../ui/Meter';
 import { contextLevel, limitBar, limitHoverText, limitView } from '@idx/protocol/limit-view';
 import { limitTimeLeft } from '@idx/protocol/limit-table';
 import { capabilitiesOf } from '../accounts/capabilities';
@@ -144,7 +145,7 @@ function PlanLimits({ sessionId }: { sessionId: string | null }) {
   const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
   if (!profile || capabilitiesOf(profile).usageStyle !== 'plan-windows') return null;
   const refused = accountRefusal(usage);
-  if (refused !== undefined) return <p data-ring-limits className="border-t border-border pt-2 text-sm text-danger-text">{ACCOUNT_REFUSED.hover(profile.label, refused)}</p>;
+  if (refused !== undefined) return <p data-ring-limits className={cn('border-t border-border pt-2 text-sm', limitTextTone('reached'))}>{ACCOUNT_REFUSED.hover(profile.label, refused)}</p>;
   const windows = limitView(usage, now, { model }).windows.filter((w) => w.used !== undefined);
   if (windows.length === 0) return null;
   return (

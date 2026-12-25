@@ -46,7 +46,7 @@ describe('ticket 396 / ticket 632: the header chip says what it counts, in the s
     expect(chip).toHaveTextContent('2 running');
     expect(chip).toHaveAttribute('aria-label', expect.stringMatching(/2 running, 1 finished\. Click for the list/));
     await user.click(chip);
-    const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
+    const tray = screen.getByRole('dialog', { name: 'Helpers and background tasks of this chat' });
     expect(tray).toHaveTextContent(TASKS_CHIP.inTurn);
   });
 });

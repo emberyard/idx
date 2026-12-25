@@ -6,6 +6,7 @@ import { AGENT_ACTIVITY, INTERRUPT } from '@idx/protocol/config';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, Part, ToolImage } from '@idx/protocol/driver';
 import { blockToPart, isObj, toolResultBlocks, userText } from './mapper.js';
+import type { Rows } from './transcript-read.js';
 import { realSessionFns, type SessionStoreFns } from './transport.js';
 
 export interface ClaudeSessionSummary {
@@ -40,8 +41,15 @@ export async function transcriptMark(
   const fileSize = info.fileSize ?? 0;
   // Unchanged file: no need to read the transcript again.
   if (opts.known && opts.known.lastModified === info.lastModified && opts.known.fileSize === fileSize) return opts.known;
-  const rows = await fns.getSessionMessages(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir });
-  return { lastModified: info.lastModified, fileSize, leaf: rows.at(-1)?.uuid ?? null, rows: rows.length, ids: rows.slice(-TRANSCRIPT_MARK_IDS).map((r) => r.uuid) };
+  // Ticket 1983: ids and order only, and only the end of a large file when it simply carries on from `known`.
+  const since = opts.known?.rows === undefined ? undefined : { fileSize: opts.known.fileSize, leaf: opts.known.leaf };
+  const rows = await fns.getSessionMessages(providerSessionId, { ...(opts.dir === undefined ? {} : { dir: opts.dir }), ...{ bare: true, since } }) as Rows;
+  const at = { lastModified: info.lastModified, fileSize, leaf: rows.at(-1)?.uuid ?? null };
+  if (rows.tail) {
+    const added = rows.slice(rows.length - rows.tail.added).map((r) => r.uuid);
+    return { ...at, rows: opts.known!.rows! + added.length, ids: [...(opts.known!.ids ?? []), ...added].slice(-TRANSCRIPT_MARK_IDS) };
+  }
+  return { ...at, rows: rows.length, ids: rows.slice(-TRANSCRIPT_MARK_IDS).map((r) => r.uuid) };
 }
 
 /** A prompt a transcript shows the agent took: the sender's uuid, its words, and when the CLI wrote it (0 = the row does not say). */
@@ -265,7 +273,11 @@ export async function loadClaudeHistory(
 ): Promise<ClaudeHistory> {
   const fns = opts.fns ?? realSessionFns;
   const now = opts.now ?? Date.now;
-  const rows = await fns.getSessionMessages(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir });
+  const read = await fns.getSessionMessages(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir }) as Rows;
+  // Ticket 1983: rows before `wholeFrom` carry ids only (the chat already holds them): they are not turned into messages.
+  const rows = read.wholeFrom ? read.slice(read.wholeFrom) : read;
+  // A read of the end alone cannot say whether an earlier turn started a sub-agent: their files are looked for either way.
+  const agents = read.tail !== undefined || read.some(startsAgent);
   const messages: DriverMessage[] = [];
   const checkpoints: ClaudeHistory['checkpoints'] = [];
   const assistantAt = new Map<string, number>();
@@ -273,12 +285,14 @@ export async function loadClaudeHistory(
   let compactSummary: string | null = null;
   // IDX-270: an older CLI wrote sub-agent steps into the main record (tagged with their Agent call): they are restored, not dropped.
   const inline = rows.filter((r) => r.parent_tool_use_id !== null);
+  // Asked of every row read, not only the ones turned into messages.
+  for (const row of read) {
+    if (row.parent_tool_use_id !== null || (row as { isCompactSummary?: unknown }).isCompactSummary !== true) continue;
+    compacted = true;
+    compactSummary = compactSummaryText(row) ?? compactSummary;
+  }
   for (const row of rows) {
     if (row.parent_tool_use_id !== null) continue;
-    if ((row as { isCompactSummary?: unknown }).isCompactSummary === true) {
-      compacted = true;
-      compactSummary = compactSummaryText(row) ?? compactSummary;
-    }
     if (isCliInternalRow(row)) continue;
     const msg = isObj(row.message) ? row.message : {};
     if (row.type === 'assistant') {
@@ -340,17 +354,17 @@ export async function loadClaudeHistory(
       checkpoints.push({ messageId: row.uuid, checkpointId: row.uuid });
     }
   }
-  return { messages, checkpoints, compacted, compactSummary, subagentMessages: await readSubagents(providerSessionId, sessionId, rows, inline, { fns, now, dir: opts.dir }) };
+  return { messages, checkpoints, compacted, compactSummary, subagentMessages: await readSubagents(providerSessionId, sessionId, agents, inline, { fns, now, dir: opts.dir }) };
 }
 
 /** IDX-270: the sub-agent runs of a conversation: the CLI's `subagents/agent-<id>.jsonl` files (when the chat ran any), plus any inline rows. Never throws: a missing file loses only that run's steps. */
 async function readSubagents(
-  providerSessionId: string, sessionId: string, main: readonly SessionMessage[], inline: readonly SessionMessage[],
+  providerSessionId: string, sessionId: string, agents: boolean, inline: readonly SessionMessage[],
   o: { fns: SessionStoreFns; now: () => number; dir: string | undefined },
 ): Promise<DriverMessage[]> {
   const rows: SessionMessage[] = [...inline];
   const { listSubagents, getSubagentMessages } = o.fns;
-  if (listSubagents && getSubagentMessages && main.some(startsAgent)) {
+  if (listSubagents && getSubagentMessages && agents) {
     const where = o.dir === undefined ? undefined : { dir: o.dir };
     const ids = (await listSubagents(providerSessionId, where).catch(() => [] as string[])).slice(-AGENT_ACTIVITY.historyMaxSubagents);
     for (const id of ids) rows.push(...await getSubagentMessages(providerSessionId, id, where).catch(() => [] as SessionMessage[]));

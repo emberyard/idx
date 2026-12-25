@@ -8,7 +8,7 @@ import { SessionHeader } from './SessionHeader';
 const measured = (calls: { method: string }[]): number => calls.filter((c) => c.method === 'session.measured').length;
 
 describe('session.measured', () => {
-  it('does not refetch when the last message grows, and does when a message is added', async () => {
+  it('does not refetch while the turn streams or adds messages, and does when a turn finishes', async () => {
     const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Add farewell', providerSessionId: 'prov-1', status: 'working' });
     const state = {
       activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
@@ -29,6 +29,14 @@ describe('session.measured', () => {
       store.setState(applySessionEvent(store.getState(), {
         sessionId: 's1', type: 'message',
         message: makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('next')], ts: 3 }),
+      }));
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(measured(client.calls)).toBe(before); // ticket 1900: once per finished turn, not once per row
+    act(() => {
+      store.setState(applySessionEvent(store.getState(), {
+        sessionId: 's1', type: 'message',
+        message: makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 1000, toolCount: 0 }] as never, ts: 4 }),
       }));
     });
     await waitFor(() => expect(measured(client.calls)).toBe(before + 1));

@@ -131,7 +131,7 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     s3: makeSession({ id: 's3', lastEventAt: Date.now(), projectId: 'b', title: 'x' }), s4: makeSession({ id: 's4', lastEventAt: Date.now(), projectId: 'b', title: 'y' }),
     s5: makeSession({ id: 's5', lastEventAt: Date.now(), projectId: 'c', title: 'z' }), s6: makeSession({ id: 's6', lastEventAt: Date.now(), projectId: 'c', title: 'w' }),
   };
-  it('migrated sandboxes (blank or generated names) read "Untitled sandbox"; each add-row names its sandbox', () => {
+  it('migrated sandboxes (blank or generated names) read "Untitled scratch folder"; each add-row names its folder', () => {
     const { container } = renderWithIdx(<Sidebar />, { state: {
       recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: ['a', 'b', 'c'], nav: { ...DEFAULT_NAV, expanded: ['a', 'b', 'c'] },
     } });
@@ -139,10 +139,10 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     expect(rows).toHaveLength(3);
     for (const li of rows) {
       const label = li.querySelector('[data-project-open]')?.textContent ?? '';
-      expect(label).toMatch(/proejct 1|Untitled sandbox/);
+      expect(label).toMatch(/proejct 1|Untitled scratch folder/);
       // Ticket 1264: an open group's header has + again (on hover); it names its sandbox like the empty-project text row.
       const plus = li.querySelector('[data-row-new-chat]');
-      if (plus) expect(plus.getAttribute('aria-label')).toMatch(/New chat in (proejct 1|Untitled sandbox)/);
+      if (plus) expect(plus.getAttribute('aria-label')).toMatch(/New chat in (proejct 1|Untitled scratch folder)/);
     }
   });
   it('one row menu at a time: opening a second closes the first', () => {

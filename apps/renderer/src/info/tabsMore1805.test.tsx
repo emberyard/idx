@@ -16,13 +16,14 @@ const state = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', n
 describe('ticket 1805: Details tabs fold into More', () => {
   it('a narrow panel shows fewer tabs and a More menu that holds the rest', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { state });
-    ro.resizeAll(240, (el) => el.hasAttribute('data-info-strip'));
+    ro.resizeAll(180, (el) => el.hasAttribute('data-info-strip'));
     const strip = document.querySelector('[data-info-strip]') as HTMLElement;
     const shown = within(strip).getAllByRole('tab').length;
     expect(shown).toBeLessThan(5);
     const more = within(strip).getByRole('button', { name: 'More tabs' });
     await user.click(more);
-    expect(screen.getAllByRole('menuitem').length + shown).toBeGreaterThanOrEqual(5);
+    // the strip settles to its final count once the More button is measured, so count the tabs again
+    expect(screen.getAllByRole('menuitem').length + strip.querySelectorAll('[role="tab"]').length).toBe(5);
   });
   it('a wide panel shows every tab and no More', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { state });

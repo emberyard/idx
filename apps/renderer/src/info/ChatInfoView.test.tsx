@@ -38,8 +38,8 @@ describe('Details column (v5)', () => {
   const limit = (limitStatus: string, tone: string, title: string) => makeMessage({ id: 'lim', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'notice', kind: 'limit', title, limitStatus, tone, resetsAt: Date.now() + 3_600_000 }] as never });
   it('"Limit reached" is said only when the limit IS reached; a limit that is near is a sentence in the Limits block, in amber', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit · 77% used')] } }) });
-    expect(within(section('Status')).queryByText('Limit reached')).toBeNull();
-    expect(within(section('Status')).getByText('Ready')).toBeInTheDocument();
+    expect(screen.queryByText('Limit reached')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Status' })).toBeNull(); // ticket 1899: a warning is not a top line
     await openTab(user, 'Usage');
     const near = document.querySelector('[data-limit-near]')!;
     // A notice with no reading behind it says the words only; the figure it froze when it was written is never shown.
@@ -166,7 +166,7 @@ describe('Details column (v5)', () => {
     expect(block.querySelector('[data-bucket-row]')).toBeNull();
   });
 
-  it('ticket 1600: one compact line first (state, model, branch as chips; no Runs on, no phone switch), then six flat tabs; Overview opens first', () => {
+  it('ticket 1899: the top line says only what needs the person (no model, branch or phone switch), then five flat tabs; Overview opens first', () => {
     resetInfoTab();
     const permission = makePermission({ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { permissions: { s1: [permission] } }) });
@@ -174,9 +174,9 @@ describe('Details column (v5)', () => {
     expect(within(status).getByText('Needs you')).toBeInTheDocument();
     expect(within(status).getByText('You: 1 question or approval.')).toBeInTheDocument();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).slice(0, 1)).toEqual(['Status']);
-    expect(status.querySelector('[data-info-model]')).not.toBeNull();
+    expect(status.querySelector('[data-info-model]')).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Phone access' })).toBeNull(); // the phone is the chat menu's Phone entry
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -189,12 +189,11 @@ describe('Details column (v5)', () => {
     expect(within(ctx).getByText('61.2k / 272k')).toBeInTheDocument();
   });
 
-  it('nothing waiting: the state chip says Ready and no sentence repeats it', () => {
+  it('nothing waiting: there is no top line and no sentence about it', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude') });
-    const status = section('Status');
-    expect(within(status).getByText('Ready')).toBeInTheDocument();
-    expect(status).not.toHaveTextContent('Nothing needs you in this chat.');
-    expect(status.querySelector('[data-info-status-text]')).toBeNull(); // a sentence only for a state that needs you, a limit or a failure
+    expect(screen.queryByRole('region', { name: 'Status' })).toBeNull();
+    expect(document.querySelector('[data-info-status-text]')).toBeNull(); // a sentence only for a state that needs you, a limit or a failure
+    expect(screen.getByTestId('chat-info')).not.toHaveTextContent('Nothing needs you in this chat.');
   });
 
   // ticket 1274 (real-app sweep 17): "Used in this chat > Tool servers 2" sat above "Start the chat to see its tool servers".

@@ -1,5 +1,7 @@
 import { SENDING, sendingCopyFor } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { draftMemory } from '../store/restoreMemory';
+import { createFakeHost } from '../test/fakeHost';
+import { act, screen, within, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -40,9 +42,10 @@ describe('ticket 63: queued bubbles', () => {
     expect(live.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it('the × takes it back: the text returns to the composer draft for that chat', async () => {
-    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued]) });
+    const client = createFakeHost({ 'session.cancelQueued': () => ({ cancelled: true }) } as never);
+    const { user } = renderWithIdx(<Transcript sessionId="s1" />, { client, state: state([prompt, queued]) });
     await user.click(screen.getByRole('button', { name: SENDING.withdraw.takeBack }));
-    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'also run the tests' });
+    await waitFor(() => expect(draftMemory.get('s1')?.text).toBe('also run the tests')); // the box's own draft (no box mounted here)
     expect(screen.queryByText('also run the tests')).toBeNull();
   });
   it("delivered (same id without queued) replaces it in place, once", () => {

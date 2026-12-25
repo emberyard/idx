@@ -27,7 +27,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { appendedRows, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { appendedRows, cancelTranscriptReads, type ReadHints, cliHasAccountSwitch, listClaudeSessions, latestCompactSummary, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isIncludedModel, isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -4866,6 +4866,7 @@ export class SessionService {
     this.terminalTimers.clear();
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     this.stopWakePoll();
+    cancelTranscriptReads(); // ticket 1983
     await this.shellRuns.stopSession(); // IDX-357
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
     await this.snapshots.settled(); // IDX-690: no turn-start `git status` still writing into a project's .git after a stop
@@ -6915,7 +6916,9 @@ export class SessionService {
       if (known && !unstarted && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, scoped)) return false;
       // ticket 1972: the transcript is read at most once a sync: the mark, the history and the branch check share the rows.
       let read: ReturnType<SessionStoreFns['getSessionMessages']> | undefined;
-      const fns: SessionStoreFns = { ...scoped, getSessionMessages: (sid, opts) => (read ??= scoped.getSessionMessages(sid, opts)) };
+      // Ticket 1983: a long conversation is read from its end when it can be, else off the host's thread; rows before the known leaf are only counted.
+      const hints: ReadHints = { bare: false, from: known?.leaf ?? undefined, since: known?.rows === undefined ? undefined : { fileSize: known.fileSize, leaf: known.leaf }, onSlow: (slow) => this.readingSlow(id, slow) };
+      const fns: SessionStoreFns = { ...scoped, getSessionMessages: (sid, opts) => (read ??= scoped.getSessionMessages(sid, { ...opts, ...hints })) };
       const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
       if (!mark) return false;
       if (!known || mark === known || mark.leaf === known.leaf) {
@@ -6976,6 +6979,13 @@ export class SessionService {
       this.deps.log(`transcript check for ${id} failed`, err);
       return false;
     }
+  }
+
+  /** Ticket 1983: one plain line while a long conversation is being read back. Shown only, never stored. */
+  private readingSlow(id: string, slow: boolean): void {
+    const messageId = `notice:reading:${id}`;
+    if (!slow) return this.emit(id, { type: 'message_removed', messageId });
+    this.emit(id, { type: 'message', message: { id: messageId, sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: TRANSCRIPT_CHECK.readingTitle }] } });
   }
 
   /**

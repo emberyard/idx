@@ -3,17 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import type { LabRow } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
+import { getPreloadMock } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { LinkChips, useChatLinks } from './LinkChips';
 import { setPanelOpener } from '../links/openLink';
 
-const open = vi.fn();
-vi.mock('../host/preload', () => ({ preload: () => ({ openExternal: open }) }));
+// the shared preload mock: a module mock here does not reach the copy the test setup already loaded
+const open = () => vi.mocked(getPreloadMock().openExternal);
 
 const labRow = (state: LabRow['state']): LabRow => ({ id: JIRA_LINKS.labId, name: 'Jira and PR beside the chat', what: 'w', writes: 'Reads only.', since: '0.1.60', ships: 'limited', limited: { kind: 'projects' }, state, projects: [], cap: null });
-afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); open.mockClear(); });
+afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); open().mockClear(); });
 
 function Probe() {
   const { ticket, pr, checks } = useChatLinks('s1');
@@ -35,11 +37,12 @@ describe('Ticket chip and PR beside the chat (IDX-726 / IDX-627)', () => {
     expect(p).toHaveAttribute('data-glyph', 'fail');
     expect(p).toHaveAttribute('data-pr-checks', 'failing');
     await user.click(t);
-    expect(open.mock.calls).toEqual([[ticket.url]]);
+    expect(open().mock.calls).toEqual([[ticket.url]]);
     // ticket 1166: the PR chip opens Changes with the checks unfolded (the Changes view's ship bar shows them), it no longer leaves for the browser.
     await user.click(p);
-    expect(open.mock.calls).toEqual([[ticket.url]]);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    expect(open().mock.calls).toEqual([[ticket.url]]);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Changes is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('changes');
   });
 
   it('ticket 1569: a plain click on the ticket chip opens the built-in browser, not the system', async () => {
@@ -50,7 +53,7 @@ describe('Ticket chip and PR beside the chat (IDX-726 / IDX-627)', () => {
       const { user } = renderWithIdx(<Probe />, { client: createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr }), state });
       await user.click(await screen.findByRole('button', { name: /IDX-123/ }));
       expect(panel.mock.calls).toEqual([[ticket.url]]);
-      expect(open).not.toHaveBeenCalled();
+      expect(open()).not.toHaveBeenCalled();
     } finally { setPanelOpener(null); }
   });
 

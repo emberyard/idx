@@ -35,12 +35,9 @@ describe('ticket 187: a footer on every reply', () => {
     prompt(3), ...reply(3, [{ type: 'tool_use', id: 't3', name: 'Bash', input: { command: 'ls' } }], usage({ model: 'vendor-small-1' })), // tool-only turn: no prose
     prompt(4), ...reply(4, [textPart('four')], usage({ model: 'vendor-small-1' })),
   ];
-  it('does not render a token line under any reply; the work row title keeps the usage', () => {
+  it('does not render a token line under any reply', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
     expect(screen.queryByTestId('answer-usage')).toBeNull();
-    const worked = screen.getAllByRole('button', { name: /Worked|Thought/ });
-    expect(worked.some((b) => (b.getAttribute('aria-description') ?? '').includes('Vendor'))).toBe(true);
-    expect(worked.every((b) => !b.hasAttribute('title'))).toBe(true);
   });
   it('the timeline marks a tool-only turn\'s work row for a footer, and an answer with its usage even after a Thought', () => {
     const items = buildTimeline(msgs, false);
