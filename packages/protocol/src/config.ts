@@ -1113,6 +1113,8 @@ export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): 
 export const TRANSCRIPT_READ = {
   inlineMaxBytes: 4 * 1024 * 1024,
   tailMaxBytes: 4 * 1024 * 1024,
+  /** Ticket 1998: a turn that runs for hours has its last prompt far back; the tail then starts at a user line this far before the last read. */
+  tailKeepBytes: 256 * 1024,
   slowMs: 2_000,
   tmpPrefix: 'idx-transcript-',
   workerYoungMb: 32,

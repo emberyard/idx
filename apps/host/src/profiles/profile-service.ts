@@ -93,6 +93,8 @@ export interface ProfileServiceOptions {
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
 
+function usedAt(t: number | undefined): { lastUsedAt?: number } { return t === undefined ? {} : { lastUsedAt: t }; }
+
 /**
  * Accounts (IDX-68; "profiles" in the DB and on the wire). Each has a kind (ACCOUNT_KIND_INFO), plain + sealed config
  * and the user's extra env. The two defaults (`personal`, `gemini`) are the user's existing setup and change nothing.
@@ -800,7 +802,7 @@ export class ProfileService {
       ...(folder ? { folder } : {}),
       ...(folder && r.folder_origin ? { folderOrigin: r.folder_origin as 'idx-made' | 'adopted' } : {}),
       ...(folder && r.folder_created_at !== null ? { folderCreatedAt: r.folder_created_at } : {}),
-      ...(folder && this.lastUsed(r.id) !== undefined ? { lastUsedAt: this.lastUsed(r.id) as number } : {}),
+      ...(folder ? usedAt(this.lastUsed(r.id)) : {}),
       ...(folder && r.last_checked_at !== null ? { lastCheckedAt: r.last_checked_at } : {}),
       ...(this.shareable(kind, config) ? { sharingMode: this.sharing(r.id)?.mode as ShareMode } : {}),
     };

@@ -77,6 +77,7 @@ describe('IDX-1247 iPhone: voice notes', () => {
     expect(screen.getByTestId('voice-mic')).toHaveProp('accessibilityLabel', V.record);
     await tap();
     expect(speech().started).toMatchObject({ requiresOnDeviceRecognition: true, continuous: true, interimResults: true, recordingOptions: { persist: true, outputEncoding: 'pcmFormatInt16', outputSampleRate: 16000 } });
+    expect(speech().started?.contextualStrings).toEqual(expect.arrayContaining(['Claude', 'IDX']));
     expect(screen.getByTestId('voice-lane')).toBeTruthy();
     await act(async () => { speech().emit('volumechange', { value: 6 }); speech().emit('result', { results: [{ transcript: 'Run the tests again' }], isFinal: false }); });
     // 28 thin bars and one sliding in (the meter scrolls left on the native driver).
