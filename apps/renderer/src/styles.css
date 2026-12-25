@@ -861,12 +861,6 @@ button[data-picker]:hover, button[data-picker][aria-expanded='true'] {
 button[data-picker].text-danger-text {
   color: var(--idx-danger-text);
 }
-button[data-picker] .lucide-chevron-down {
-  width: calc(var(--idx-size-icon) * 10 / 16);
-  height: calc(var(--idx-size-icon) * 10 / 16);
-  opacity: 0.6;
-  color: currentColor;
-}
 /* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
 .composer-surface [data-send], .composer-surface [data-stop] {
   /* A true circle, never stretched by the row: 36 everywhere (fixed width and height, flex none). */
@@ -884,6 +878,8 @@ button[data-picker] .lucide-chevron-down {
 .composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
+/* The engine is silent: the press is kept (the message waits and is sent once), drawn as off. */
+.composer-surface [data-send][data-ready][data-waits], .composer-surface [data-send][data-ready][data-waits]:hover { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-open-terminal] { width: auto; min-width: 0; padding-inline: calc(var(--idx-size-spacing) * 4); background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-open-terminal]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
 .composer-surface [data-send] svg {
@@ -1122,13 +1118,16 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* The message box: one row of controls inside it. The agent's mark and model read as one chip; the mode and the place are words. */
 [data-composer-row] [data-pickers] { gap: var(--idx-size-spacing); }
 [data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
-[data-composer-row] button[data-picker]:hover, [data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-hover); }
+[data-composer-row] button[data-picker]:hover { background: var(--idx-overlay-hover); }
+[data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-selected); }
 /* The message box's own chips: the agent (a new chat) has a hairline; the mode reads in the text ink, the model in the quieter one. */
 [data-composer-row] button[data-picker="agent"] { border: var(--idx-size-hairline) solid var(--idx-border); padding-inline: calc(var(--idx-size-spacing) * 2); color: var(--idx-foreground); }
 [data-composer-row] button[data-picker="mode"] { color: var(--idx-foreground); }
 [data-composer-row] button[data-picker="profile"] { padding-inline-end: calc(var(--idx-size-spacing) * 0.5); }
 /* ticket 1830: the model word has the same padding as every other word (it kept a 2 px start for the old chip with a mark, which made the dot before it hug it). */
 button[data-picker] .lucide-chevron-down { display: none; }
+/* On the message box each chip that opens a list says so with a 12 px arrow. */
+[data-composer-row] button[data-picker] .lucide-chevron-down { display: block; width: var(--idx-size-icon-status); height: var(--idx-size-icon-status); color: currentColor; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
 
 /* ticket 1740: a pinned chat row (not the selected one) carries a faint tint of the hover token, so pinned rows read as a group at rest. */

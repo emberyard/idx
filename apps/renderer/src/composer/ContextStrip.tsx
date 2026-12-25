@@ -15,11 +15,12 @@ import { homeTargetProject, isListedProject, isQuickChat, projectLabel } from '.
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { SurfaceSwitch } from './SurfaceSwitch';
 import { Button, DropdownMenu, Tooltip, Truncate, toast } from '../ui';
+import { CARD_BUTTON } from '../ui/cardButton';
 import type { MenuEntry } from '../ui/DropdownMenu';
 import { setPendingCopyChoice } from './copyChoiceMemory';
 
 /** One item of the strip: a quiet button (it opens its chooser), the icon and the words. */
-const item = 'type-meta font-normal min-w-0 max-w-full gap-1.5 px-2 text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
+const item = 'text-meta font-normal min-w-0 max-w-full gap-1.5 px-2 [&_svg]:size-icon-sm [&_.lucide-chevron-down]:size-icon-status text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
 
 /**
  * Under a draft's box: the project and the branch in plain words, each opening its chooser; the machine is named only when it is not this Mac.
@@ -88,7 +89,7 @@ function PlaceLine({ view }: { view: boolean }) {
       {view ? <SurfaceSwitch /> : null}
       <span className="ml-auto flex min-w-0 items-center gap-2">
         <ChatSuggestions />
-        {noProjectYet ? <Button size="sm" variant="secondary" data-add-project onClick={() => { void actions.addFolder(); }}>{WORDS.newChat.addProject}</Button> : null}
+        {noProjectYet ? <Button size="sm" variant="secondary" className={CARD_BUTTON} data-add-project onClick={() => { void actions.addFolder(); }}>{WORDS.newChat.addProject}</Button> : null}
       </span>
     </div>
   );

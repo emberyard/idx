@@ -44,14 +44,14 @@ export function RoomNow() {
   if (rows.length === 0) return null;
   return (
     <div data-room className={cn('mx-auto w-full px-gutter', width)}>
-      <ul aria-label={WORDS.limit.roomNow} className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-separator px-[calc(var(--spacing)*4.25)] pt-3 type-meta text-muted-foreground">
+      <ul aria-label={WORDS.limit.roomNow} className="mt-[calc(var(--spacing)*0.75)] flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-separator px-[calc(var(--spacing)*4.25)] pt-3 type-meta text-muted-foreground">
         <li aria-hidden className="text-subtle-foreground">{WORDS.limit.roomNow}</li>
         {rows.map((r) => {
           const tone = r.refused !== undefined || r.state === 'reached' ? 'reached' : r.state === 'near' ? 'near' : undefined;
           const window = r.tight?.name.replace(/^This /, 'this ');
           return (
             <li key={r.p.id} data-room-row={r.p.id} data-low={tone !== undefined || undefined} className={cn('inline-flex min-h-6 min-w-0 items-center gap-1.5', tone && limitTextTone(tone))}>
-              <AccountMark profile={r.p} />
+              <AccountMark profile={r.p} className="size-icon-status [&_svg]:size-icon-status" />
               {r.out ? <Tooltip label={r.detail ?? WORDS.limit.afterSignIn} className="min-w-0"><span className="truncate">{WORDS.limit.notSignedIn(r.name)}</span></Tooltip>
                 : r.refused !== undefined ? <Tooltip label={ACCOUNT_REFUSED.hover(r.name, r.refused)} className="min-w-0"><span className="truncate">{`${r.name} \u00b7 ${ACCOUNT_REFUSED.short}`}</span></Tooltip>
                 : r.left === undefined || !r.tight ? <span className="truncate">{`${r.name} \u00b7 ${WORDS.limit.notReported}`}</span>

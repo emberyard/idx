@@ -34,7 +34,7 @@ export const AgentWord = memo(function AgentWord({ scope }: { scope: string }) {
   return (
     <Tooltip label={`${WORDS.newChat.agent}: ${name} (${formatShortcut(keysFor('composer.model'))})`} className="min-w-0 shrink">
       <Button look="text" variant="ghost" size="sm" data-picker="agent" data-cli={cli} aria-label={`${WORDS.newChat.agent}: ${name}`} aria-haspopup="dialog" onClick={() => toggleList(scope)} className="min-w-0 shrink gap-1.5">
-        {profile ? <AccountMark profile={profile} /> : null}
+        {profile ? <AccountMark profile={profile} className="size-icon-status [&_svg]:size-icon-status" /> : null}
         <span className="min-w-0 truncate">{name}</span>
         <ChevronDown aria-hidden className="size-icon-sm shrink-0" />
       </Button>

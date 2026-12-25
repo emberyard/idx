@@ -17513,13 +17513,13 @@ export const MODEL_SWITCHER = {
   recentAcross: 3,
   /** Ticket 1379 (owner: "too big… looking odd"): the picker is a menu, not a panel. One column; its width follows its longest row between
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
-  menuMinPx: 400,
+  menuMinPx: 344,
   menuMaxPx: 640,
   /** The height when the room beside the chip is unknown; otherwise the menu takes that room (the search and the effort line stay, the list scrolls), at most `menuMaxVh` of the window, never under the floor of the chrome plus a few rows. */
   menuMaxHeightPx: 440,
   menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
-  menuWidthPx: 400,
+  menuWidthPx: 344,
   /** Space the search, the agent chips and the padding take above the list. */
   menuChromePx: 84,
   /** The effort row under the list: always there, always this tall (ticket 1388). */
@@ -17618,6 +17618,8 @@ export const MODEL_SWITCHER = {
     accountName: (name: string, limit: string, inUse: boolean): string => [name, limit || null, inUse ? 'in use' : null].filter(Boolean).join(', '),
     /** Ticket 1573: the account control (its own chip left of the model chip) and its menu. */
     account: {
+      /** Under another account, in a started chat: pressing it moves the chat there. */
+      movesChat: 'Moves this chat',
       /** The chip's and the menu's name. */
       label: 'Account',
       menuLabel: 'Choose account',

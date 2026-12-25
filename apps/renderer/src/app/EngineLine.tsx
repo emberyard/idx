@@ -8,6 +8,7 @@ import { preload } from '../host/preload';
 import { useNeedsYouList } from '../store/attention';
 import { useClient, useIdx } from '../store/context';
 import { isRunning, sessionLabel } from '../store/selectors';
+import { CARD_BUTTON } from '../ui/cardButton';
 import { Button, Dialog, DialogFooter, toast, Tooltip } from '../ui';
 import { railProps } from '../ui/attentionVisual';
 import { useEngine, useEngineWatch } from './engine';
@@ -39,7 +40,7 @@ function Restart() {
   return (
     <>
       <Tooltip label={RENDERER.engine.restartHint}>
-        <Button size="sm" variant="secondary" data-engine-restart onClick={() => setAsking(true)}>{E.restartNow}</Button>
+        <Button size="sm" variant="secondary" className={CARD_BUTTON} data-engine-restart onClick={() => setAsking(true)}>{E.restartNow}</Button>
       </Tooltip>
       {asking ? <ConfirmRestart onCancel={() => setAsking(false)} onConfirm={run} /> : null}
     </>
@@ -100,7 +101,7 @@ function EngineSlot({ down }: { down: 'silent' | 'closed' }) {
       {/* Said once: the counting seconds are not read out again and again. */}
       <span role="status" className="sr-only">{words(down)}</span>
       <p data-engine-detail className="min-w-0 flex-1 basis-56 type-meta text-subtle-foreground">{detail}</p>
-      {down === 'silent' ? <Restart /> : <Button size="sm" variant="secondary" data-engine-retry onClick={() => (client as Partial<ReconnectingHostClient>).retryNow?.()}>{E.tryNow}</Button>}
+      {down === 'silent' ? <Restart /> : <Button size="sm" variant="secondary" className={CARD_BUTTON} data-engine-retry onClick={() => (client as Partial<ReconnectingHostClient>).retryNow?.()}>{E.tryNow}</Button>}
     </div>
   );
 }

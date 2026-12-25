@@ -10,10 +10,11 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useResync } from '../store/resync';
 import { kindInfo } from '../store/profiles';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
+import { CARD_BUTTON } from '../ui/cardButton';
 
 type Agent = keyof typeof ACCOUNTS.defaultIds;
-/** Always listed, so a first run can say how to get one. The rest show only once they report an account state. */
+/** Always listed, so a first run can say how to get one. The rest show only once they report they are signed in. */
 const ALWAYS: readonly Agent[] = ['claude', 'codex', 'gemini'];
 const INSTALL: Record<Agent, string> = {
   claude: CLAUDE_CLI.installDocsUrl, codex: CODEX_CLI.installDocsUrl, gemini: GEMINI_CLI.installDocsUrl, grok: GROK_CLI.installUrl,
@@ -34,12 +35,12 @@ export function AgentReadiness() {
   const rows = (Object.keys(ACCOUNTS.defaultIds) as Agent[]).flatMap((agent) => {
     const profile = profiles.find((p) => p.id === ACCOUNTS.defaultIds[agent]);
     if (!profile || profile.off) return [];
-    const known = profile.available !== false && status[profile.id] !== undefined && status[profile.id]!.state !== 'unknown';
-    if (!ALWAYS.includes(agent) && !known) return [];
+    const state = status[profile.id]?.state;
+    if (!ALWAYS.includes(agent) && (profile.available === false || (state !== 'signed-in' && state !== 'configured'))) return [];
     return [{ agent, profile }];
   }).sort((a, b) => Number(ALWAYS.includes(b.agent)) - Number(ALWAYS.includes(a.agent)));
   const sync = useResync('agent-readiness');
-  // Every agent that is here is asked, listed or not: one that answers with a state joins the list.
+  // Every agent that is here is asked, listed or not: one that answers that it is signed in joins the list.
   const ids = loaded ? profiles.filter((p) => !p.off && p.available !== false && Object.values<string>(ACCOUNTS.defaultIds).includes(p.id)).map((p) => p.id).join(',') : '';
   useEffect(() => {
     // A known answer is used as it is; after a reconnect every one is asked again.
@@ -52,7 +53,7 @@ export function AgentReadiness() {
   const signIn = (p: Profile) => { actions.openSettings('profiles'); startSignIn(client, p); };
   return (
     <div data-agent-readiness className={cn('mx-auto w-full px-gutter', width)}>
-      <ul className="mt-2 flex flex-col divide-y divide-separator rounded-xl border border-border bg-card px-4">
+      <ul className="mt-[calc(var(--spacing)*0.75)] flex flex-col divide-y divide-separator rounded-lg border border-border bg-card px-4">
         {rows.map(({ agent, profile }) => {
           const missing = profile.available === false;
           const state = missing ? 'notInstalled' as const : (() => {
@@ -63,9 +64,10 @@ export function AgentReadiness() {
             <li key={agent} data-ready-agent={agent} data-state={state} className="flex min-h-11 items-center gap-2">
               <AccountMark profile={profile} />
               <b className="shrink-0 text-sm font-semibold text-foreground">{AGENT_CHOICE_LABEL[kindInfo(profile).agent]}</b>
-              <span className="min-w-0 flex-1 truncate type-meta text-subtle-foreground">{WORDS.agent[state]}</span>
-              {state === 'notSignedIn' && kindInfo(profile).signIn ? <Button size="sm" variant="secondary" onClick={() => signIn(profile)}>{WORDS.agent.signIn}</Button> : null}
-              {missing ? <Button size="sm" variant="secondary" onClick={() => void preload().openExternal(INSTALL[agent])}>{WORDS.agent.howToInstall}</Button> : null}
+              {/* An agent with no sign-in in the app says on hover how to sign in from a terminal. */}
+              <span className="min-w-0 flex-1 truncate type-meta text-subtle-foreground">{state === 'notSignedIn' && !kindInfo(profile).signIn ? <Tooltip label={kindInfo(profile).description}><span>{WORDS.agent[state]}</span></Tooltip> : WORDS.agent[state]}</span>
+              {state === 'notSignedIn' && kindInfo(profile).signIn ? <Button size="sm" variant="secondary" className={CARD_BUTTON} onClick={() => signIn(profile)}>{WORDS.agent.signIn}</Button> : null}
+              {missing ? <Button size="sm" variant="secondary" className={CARD_BUTTON} onClick={() => void preload().openExternal(INSTALL[agent])}>{WORDS.agent.howToInstall}</Button> : null}
             </li>
           );
         })}

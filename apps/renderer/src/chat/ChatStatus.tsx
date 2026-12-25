@@ -29,7 +29,7 @@ export const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center ga
 let closeOpenPopover: (() => void) | null = null;
 
 /** A small anchored panel (outside click and Escape close it; opening another popover closes it too). */
-export function Popover({ anchor, open, onClose, label, children, side = 'bottom', align = 'end', className }: { anchor: React.RefObject<HTMLElement | null>; open: boolean; onClose: () => void; label: string; children: ReactNode; side?: 'bottom' | 'top'; align?: 'start' | 'end'; className?: string }) {
+export function Popover({ anchor, open, onClose, label, children, side = 'bottom', align = 'end', className, fromAnchor = false }: { anchor: React.RefObject<HTMLElement | null>; open: boolean; onClose: () => void; label: string; children: ReactNode; side?: 'bottom' | 'top'; align?: 'start' | 'end'; className?: string; fromAnchor?: boolean }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -40,7 +40,7 @@ export function Popover({ anchor, open, onClose, label, children, side = 'bottom
     return () => { if (closeOpenPopover === mine) closeOpenPopover = null; };
   }, [open]);
   // ticket 1164: the panel itself is the kit's Popover (focus stays where it was; a press outside and Esc close it).
-  return <KitPopover open={open} onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchor} label={label} side={side} align={align} focus="stay" className={cn('max-h-[calc(100dvh-var(--idx-size-topbar)-var(--idx-size-spacing)*4)] w-tray overflow-y-auto p-1 text-sm', className)}>{children}</KitPopover>;
+  return <KitPopover open={open} onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchor} label={label} side={side} align={align} fromAnchor={fromAnchor} focus="stay" className={cn('max-h-[calc(100dvh-var(--idx-size-topbar)-var(--idx-size-spacing)*4)] w-tray overflow-y-auto p-1 text-sm', className)}>{children}</KitPopover>;
 }
 
 const taskIcon = (t: TaskPart): LucideIcon =>

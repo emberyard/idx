@@ -9,7 +9,7 @@ import { cn } from '../lib/cn';
 import { contextTextTone, Meter, Select, Tooltip } from '../ui';
 import { contextLevel } from '@idx/protocol/limit-view';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
-import { formatTokens } from '../lib/format';
+import { formatTokens, joinSentences } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useClient, useIdx, useActions } from '../store/context';
 import { useResync } from '../store/resync';
@@ -77,7 +77,7 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
         aria-label={tip}
         onClick={() => setOpen(!open)}
         className={cn(
-          'inline-flex h-control min-w-control shrink-0 items-center justify-center gap-1 rounded-full px-1.5 hover:bg-overlay-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-field-border',
+          'inline-flex h-control-sm min-w-control shrink-0 items-center justify-center gap-1 rounded-md px-1 hover:bg-overlay-hover aria-expanded:bg-overlay-selected focus:outline-none focus-visible:ring-1 focus-visible:ring-field-border',
           full || near ? contextTextTone(step.level) : 'text-muted-foreground hover:text-foreground',
         )}
       >
@@ -96,7 +96,7 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
           : known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : null}
       </button>
       </Tooltip>
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start" className="w-80">
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start" className="w-80" fromAnchor>
         <div data-testid="context-ring-panel" className="flex max-w-full flex-col gap-2 px-2 pb-1">
           <p data-context-title className="pt-1.5 type-caption font-semibold text-muted-foreground">{known ? CONTEXT_RING.heading(Math.round(pct)) + (level ? ` · ${level}` : '') : title}</p>
           {known ? <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} tone={full ? 'reached' : near ? 'near' : 'ok'} /> : updating ? (
@@ -145,21 +145,25 @@ function SummarisePoint({ sessionId, compactAt, block }: { sessionId: string; co
     ...S.steps.map((x) => ({ id: x.id as string, label: x.label as string })),
     ...(chosen !== undefined && !step ? [{ id: 'other', label: S.other(chosen) }] : []),
   ];
+  const at = compactAt === undefined ? S.atUnknown : S.at(formatTokens(compactAt));
   return (
-    <section data-ring-summarise className="flex w-56 max-w-full flex-col gap-1 border-t border-border pt-2">
-      <p className="text-xs font-medium text-muted-foreground">{S.label}</p>
-      <Select
-        size="sm" label={S.label} testId="context-ring-summarise" emptyText={S.agentDefault} options={options} disabled={block !== undefined}
-        value={chosen === undefined ? 'default' : step?.id ?? 'other'}
-        onValueChange={(id) => { if (id !== 'other') void actions.setSummarisePoint(sessionId, S.steps.find((x) => x.id === id)?.tokens ?? null); }}
-      />
-      {block !== undefined ? <p data-testid="context-ring-summarise-block" className="text-xs text-muted-foreground">{S[block]}</p> : (
-        <>
-          <p className="text-xs text-muted-foreground">{S.cost} {waits ? '' : S.when}</p>
-          {waits ? <p data-testid="context-ring-summarise-waits" className="text-xs text-foreground">{S.waits[waits]}</p> : null}
-          <p data-testid="context-ring-summarise-at" className="text-xs text-muted-foreground">{compactAt === undefined ? S.atUnknown : S.at(formatTokens(compactAt))}</p>
-        </>
-      )}
-    </section>
+    // One row: the words and the choice. What it costs, when it applies and what the agent last reported are on its hover.
+    <Tooltip describe={false} label={joinSentences(block !== undefined ? [S[block]] : [S.cost, waits ? S.waits[waits] : S.when, at])}>
+      <section data-ring-summarise className="flex min-w-0 items-center gap-2 border-t border-border pt-2">
+        <p className="min-w-0 flex-1 type-meta text-muted-foreground">{S.label}</p>
+        <Select
+          size="sm" label={S.label} testId="context-ring-summarise" emptyText={S.agentDefault} options={options} disabled={block !== undefined}
+          value={chosen === undefined ? 'default' : step?.id ?? 'other'}
+          onValueChange={(id) => { if (id !== 'other') void actions.setSummarisePoint(sessionId, S.steps.find((x) => x.id === id)?.tokens ?? null); }}
+        />
+        {block !== undefined ? <span data-testid="context-ring-summarise-block" className="sr-only">{S[block]}</span> : (
+          <span className="sr-only">
+            <span>{S.cost} {waits ? '' : S.when}</span>
+            {waits ? <span data-testid="context-ring-summarise-waits">{S.waits[waits]}</span> : null}
+            <span data-testid="context-ring-summarise-at">{at}</span>
+          </span>
+        )}
+      </section>
+    </Tooltip>
   );
 }
