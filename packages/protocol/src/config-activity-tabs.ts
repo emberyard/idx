@@ -125,7 +125,6 @@ export const ACTIVITY_TABS = {
     recheckAll: 'Re-check all',
     rechecking: 'Checking…',
     columns: { account: 'Account and plan', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
-    used: (pct: number) => `${pct}% used`,
     accounts: (n: number) => (n === 1 ? '1 account' : `${n} accounts`),
     unusedLine: (n: number) => (n === 1 ? '1 more account, unused or not reporting' : `${n} more accounts, unused or not reporting`),
     showAll: 'Show all',
@@ -142,17 +141,19 @@ export const ACTIVITY_TABS = {
     metered: (spent: string) => `${spent} this month`,
   },
 
-  /** Used before each reset: from the stored readings, read-only. */
+  /** ticket 2019: what was still left at each reset, from the stored readings, read-only. Said as "left", like every limit. */
   history: {
-    title: 'Used before each reset',
+    title: 'Left at each reset',
     weeks: 8,
     /** A reading taken more than this long before the reset reads "at least N%". */
     earlyMs: 60 * 60 * 1000,
-    columns: { reset: 'Reset', used: 'Used', reading: 'Last reading', unused: 'Unused' },
-    atLeast: (pct: number) => `at least ${pct}%`,
+    columns: { reset: 'Reset', left: 'Left', reading: 'Last reading' },
+    left: (pct: number) => `${pct}% left`,
+    /** The last reading was early, so this is the most that can have been left. */
+    atMost: (pct: number) => `${pct}% left or less`,
     before: (when: string) => `${when} before the reset`,
     atReset: 'at the reset',
-    summary: (name: string, avg: number, high: number, low: number) => `${name}: ${avg}% used on average · ${high} ${high === 1 ? 'week' : 'weeks'} at 90% or more · ${low} ${low === 1 ? 'week' : 'weeks'} under 70%`,
+    summary: (name: string, avg: number, high: number, low: number) => `${name}: ${100 - avg}% left on average · ${high} ${high === 1 ? 'week' : 'weeks'} with 10% or less left · ${low} ${low === 1 ? 'week' : 'weeks'} with over 30% left`,
     highAt: 90,
     lowUnder: 70,
     none: (since: string | null) => (since === null ? 'No readings yet' : `No readings before ${since}`),

@@ -178,7 +178,7 @@ import { MasterWorkPanel } from '../master/MasterWorkPanel';
 import { AppMasterWorkPanel } from '../master/AppMasterWorkPanel';
 import { useMasterHere } from '../master/useMaster';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
-import { useReconnectNotice } from './useReconnectNotice';
+import { EngineWatch } from './EngineLine';
 import { productName } from '../lib/productName';
 
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
@@ -309,7 +309,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   }, [boot.status, queued]);
   const remoteHost = useHostUi((s) => s.remote);
   const connection = useIdx((s) => s.connection);
-  const reconnecting = useReconnectNotice(connection);
+  const hostClient = useClient();
   const view = useIdx((s) => s.view);
   const projectId = useIdx((s) => s.activeProjectId);
   const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
@@ -353,11 +353,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         ) : null}
       />
       </PaneViewsContext.Provider>
-      {reconnecting ? (
-        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 layer-toast -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
-          Reconnecting to the host…
-        </div>
-      ) : null}
+      <EngineWatch client={hostClient} connection={connection} />
       <CommandPalette />
       <RestartSheet />
       <RememberDialog />

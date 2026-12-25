@@ -58,7 +58,10 @@ export function requestTier(p: JudgedRequest, ctx?: JudgeContext | null, irrever
 /** The sentence under the risk words. The host's sentence stays when the command did not raise the level. */
 export function requestReason(p: JudgedRequest, ctx?: JudgeContext | null): string | null {
   if (p.held) return null;
-  return combineApproval(shellCommandOf(p), p.risk ? { level: p.risk.level, reason: p.risk.reason } : null, false, judgeContextOf(p, ctx)).reason;
+  const command = shellCommandOf(p);
+  const reason = combineApproval(command, p.risk ? { level: p.risk.level, reason: p.risk.reason } : null, false, judgeContextOf(p, ctx)).reason;
+  // ticket 2018: a sentence that is only the command's own first words ("npm run") repeats the line under it.
+  return reason && command && `${command.trim()} `.startsWith(`${reason.trim()} `) ? null : reason;
 }
 
 /** "Low risk" / "Medium risk" / "High risk". */

@@ -18,7 +18,7 @@ describe('phone menus', () => {
     const item = { kind: 'user', key: 'm1', text: 'also the footer', queued: true } as unknown as Extract<ThreadItem, { kind: 'user' }>;
     await render(wrap(<QueuedRows items={[item]} off={false} onNow={onNow} onEdit={() => undefined} onRemove={() => undefined} />));
     await fireEvent.press(screen.getByTestId('queue-now-m1'));
-    await fireEvent.press(screen.getByTestId('queue-stop-m1'));
+    await fireEvent(screen.getByTestId('queued-menu-m1'), 'accessibilityAction', { nativeEvent: { actionName: 'stop' } });
     expect(onNow.mock.calls.map((c) => c[1])).toEqual(['now', 'redirect']);
   });
 

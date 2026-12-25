@@ -125,8 +125,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const lastGroup = useRef<{ from: readonly TimelineItem[]; rows: QuietItem[] } | null>(null);
   const grouped = useMemo(() => {
     const was = lastGroup.current;
-    const rows = (was ? rowsWithWords(was.from, was.rows, items) : null)
-      ?? groupAgents(items).filter((r) => !(r.kind === 'agents-block' && r.items.every((x) => x.live)));
+    // ticket 2018: a running helper is in the thread from its first moment, with its name and step.
+    const rows = (was ? rowsWithWords(was.from, was.rows, items) : null) ?? groupAgents(items);
     lastGroup.current = { from: items, rows };
     return rows;
   }, [items]);

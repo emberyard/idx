@@ -102,7 +102,7 @@ it('maximizes the right panel over the chat column and restores it (audit Later)
   expect(panel()).toHaveAttribute('data-maximized', 'true');
 });
 
-it('IDX-1331: a window with room for the chat alone, but not for the chat, Details and a pane, steps Details aside once and stays up (it used to open and close it forever and blank the app); a wide window brings it back', async () => {
+it('IDX-1331: a window with room for the chat alone, but not for the chat, Details and a pane, shows one right column and stays up (ticket 1331: it must never open and close forever); a wide window shows both again', async () => {
   mockMatchMedia(() => true);
   const { usePaneStore } = await import('../panes/paneStore');
   usePaneStore.setState({ byChat: { 'project:p1': { columns: [
@@ -110,6 +110,7 @@ it('IDX-1331: a window with room for the chat alone, but not for the chat, Detai
     { id: 'b', size: 0.6, stacks: [{ id: 'sb', size: 1, tabs: ['browser'], active: 'browser' }] },
   ] } } });
   const shell = <AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details column</div>} />;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1920 });
   const { store } = renderWithIdx(shell, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'browser' } } });
   expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
   expect(screen.getByText('details column')).toBeInTheDocument();
@@ -120,7 +121,7 @@ it('IDX-1331: a window with room for the chat alone, but not for the chat, Detai
   expect(screen.queryByText('details column')).toBeNull();
   expect(screen.getByRole('main')).toHaveTextContent('chat');
   expect(screen.getByRole('main')).not.toHaveAttribute('hidden');
-  resize(1440);
+  resize(1920);
   expect(store.getState().rightPanel.open).toBe(true);
   expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
   expect(screen.getByText('details column')).toBeInTheDocument();

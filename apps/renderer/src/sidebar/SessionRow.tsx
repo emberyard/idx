@@ -193,7 +193,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
   // ticket 1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
-  const cliOn = usePrefs((p) => itemShown(p, 'cliMark'));
   const behind = useHasBehind(session.id);
   // ticket 1757: R1 holds the time (the work behind the chat takes its place); a waiting chat counts from when it began to wait.
   const ageAt = attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session);
@@ -222,8 +221,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const baseFull = (leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull;
   const yieldedTip = yieldLevel >= 2 && chipText ? chipText : '';
   const rowFull = slim ? (yieldedTip ? `${baseFull ?? withoutInnerCutMark(title)} \u00b7 ${yieldedTip}` : baseFull)
-        // ticket 1830: the title (the tooltip shows it only when the row cuts it), then where and when; never an excerpt of the last message.
-    : [baseFull && baseFull !== withoutInnerCutMark(title) ? baseFull : '', yieldedTip, place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
+        // ticket 2019: the whole title first, always (a cut row's tooltip showed only "Last activity"), then where and when; never an excerpt of the last message (ticket 1830).
+    : [baseFull ?? withoutInnerCutMark(title), yieldedTip, place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
@@ -239,9 +238,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         ) : undefined}
         rootRef={rowBtn} trailingOverlay
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
-        // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
         // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.
-        leading={<AgentSlot session={session} on={cliOn} />}
+        leading={<AgentSlot session={session} />}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
@@ -263,7 +261,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             </span>
             <span data-one-slot className="inline-flex shrink-0 items-center gap-1">
               {/* A failed chat keeps its age: when it failed is the next thing asked. Its mark stands before the time, so every time ends on one edge. */}
-              <RowEnd r1Replaced dropEmptyR2 {...(rowMark === 'failed' && !slim ? {
+              <RowEnd fit r1Replaced dropEmptyR2 {...(rowMark === 'failed' && !slim ? {
                 r2: <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>, r1: <span data-failed-age><RestAge at={ageAt} now={now} /></span>,
               } : { r1: rowMark ? (
                 <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
