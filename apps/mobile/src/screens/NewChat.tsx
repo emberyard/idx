@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Image, Keyboard, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { accountFor, accountsFor, bypassAskNeeded, bypassFlag, chatLimitView, firstSend, firstSendKey, has, phoneBar, phoneTooLong, rememberBypass, rpcReason, voiceStatusWords, type Connection, type FirstSendMade } from '@idx/phone-core';
@@ -27,7 +27,7 @@ import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { setDraft, useDraft, useHasDraft } from '../drafts';
 import { sendHaptic } from '../haptic';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { Bubble, Chevron, Icon, MenuSheet, Press, SearchField, Sheet, T, WorkLine, type IconName, type MenuItem } from '../kit';
+import { Bubble, Chevron, Icon, limitTone, MenuSheet, Press, SearchField, Sheet, T, WorkLine, type IconName, type MenuItem } from '../kit';
 import { loadCards, loadUsage } from '../net';
 import { takeRecord } from '../newChatOpen';
 import { newChatPrefs, rememberNewChat, type NewChatPrefs } from '../newChatPrefs';
@@ -131,6 +131,11 @@ async function startChat(conn: Connection, o: Order, words: Going, taken: () => 
  */
 export function NewChatScreen({ conn, projectId: initialProject, autoFocus = true }: { conn: Connection; projectId?: string | null | undefined; /** Opens with the keyboard up. */ autoFocus?: boolean }) {
   const viewport = useProbe('viewport', 'new-chat-page', 'new chat');
+  // The rows stand on the box: when they are taller than the room (large text, a small phone with the keyboard up), the page stays at its foot, so the
+  // mode (a red "Run without asking" among them) is never behind the box. The title and first rows are a scroll up.
+  const page = useRef<ScrollViewInstance | null>(null);
+  const pageRef = useCallback((el: ScrollViewInstance | null) => { page.current = el; viewport?.(el); }, [viewport]);
+  const toFoot = (): void => page.current?.scrollToEnd({ animated: false });
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const large = useWindowDimensions().fontScale > WRAP_SCALE;
@@ -219,17 +224,22 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const bar = binding ? phoneBar(binding) : null;
   const limit = binding && bar && bar.state !== 'unknown'
     ? [PHONE_CHAT.copy.limitChip(binding.short, bar.figure, bar.state === 'reached'), binding.age].filter(Boolean).join(' \u00b7 ') : WORDS.limit.notReported;
+  // A low or reached limit wears the same amber or red as on Settings and in a chat; anything else stays quiet.
+  const limitInk = bar && (bar.state === 'near' || bar.state === 'reached') ? limitTone(c, bar.state).text : undefined;
   const pick = (what: Picker) => { setQuery(''); setOpen(what); };
   const agentName = agent ? AGENT_CHOICE_LABEL[agent] : '';
   const rows: Row[] = [
     { id: 'project', icon: 'folder', name: WORDS.newChat.project, value: projectLabel, sub: card?.branch ?? undefined },
     ...(agent ? [{ id: 'agent' as const, mark: agent, name: WORDS.newChat.agent, value: agentName, fixed: agents.length < 2 }] : []),
-    ...(account && accounts.length > 1 ? [{ id: 'account' as const, icon: 'user' as const, name: WORDS.newChat.account, value: account.label, sub: limit }] : []),
+    ...(account && accounts.length > 1 ? [{ id: 'account' as const, icon: 'user' as const, name: WORDS.newChat.account, value: account.label, sub: limit, subColor: limitInk }] : []),
     ...(agent ? [{ id: 'model' as const, icon: 'model' as const, name: WORDS.newChat.model, value: modelName ?? WORDS.newChat.agentDefault(agentName), fixed: !model && (models?.length ?? 0) === 0 }] : []),
     { id: 'mode', icon: 'shield', name: WORDS.newChat.mode, value: modeLabel, red: bypass },
   ];
-  // The folded line: every value, in the rows' order. Run without asking stays red.
-  const folded = [projectLabel, agentName, ...(account && accounts.length > 1 ? [account.label, limit] : []), agent ? modelName ?? V.modelDefault : ''].filter(Boolean).join(' \u00b7 ');
+  // The folded line: every value, in the rows' order. Run without asking stays red, and a low or reached limit keeps its colour.
+  const several = account !== undefined && accounts.length > 1;
+  const beforeLimit = [projectLabel, agentName, several ? account.label : ''].filter(Boolean).join(' \u00b7 ');
+  const modelWord = agent ? modelName ?? V.modelDefault : '';
+  const folded = [beforeLimit, several ? limit : '', modelWord].filter(Boolean).join(' \u00b7 ');
   const unsaved = card && (card.dirty || card.unpushed) ? WORDS.newChat.unsaved(projectLabel, PHONE_V2.copy.projects.unsaved(card.dirty ?? null, card.unpushed ?? null)) : null;
   // The rows of a picker are made only while it is open.
   const searching = open === 'project' && choices.length > SEARCH_ABOVE;
@@ -266,7 +276,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
           <WorkLine testID="starting-line" running label={W.on(mac)} />
         </ScrollView>
       ) : (
-        <ScrollView ref={viewport} style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" testID="new-chat-page">
+        <ScrollView ref={pageRef} onLayout={toFoot} onContentSizeChange={toFoot} style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" testID="new-chat-page">
           <PageTitle title={GLOSSARY.newChat} />
           {/* Said before anything is typed, and here only: why it cannot start yet. */}
           {online ? null : <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]} testID="start-why">{PHONE_INBOX.newChat.offline}</T>}
@@ -274,7 +284,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
           <View testID="new-chat-line">
             {written && !unfolded ? (
               <Press onPress={() => setUnfolded(true)} testID="new-chat-folded" label={`${folded}, ${modeLabel}`} state={{ expanded: false }} hitSlop={0} style={[st.group, st.summary, { backgroundColor: c.fill }]}>
-                <T style={[TYPE.meta, st.grow, { color: c['ink-2'] }]}>{`${folded} \u00b7 `}<T style={[TYPE.meta, { color: bypass ? c['danger-text'] : c['ink-2'] }]}>{modeLabel}</T></T>
+                <T style={[TYPE.meta, st.grow, { color: c['ink-2'] }]}>{`${beforeLimit} \u00b7 `}{several ? <><T style={[TYPE.meta, { color: limitInk ?? c['ink-2'] }]} testID="folded-limit">{limit}</T>{' \u00b7 '}</> : null}{modelWord ? `${modelWord} \u00b7 ` : ''}<T style={[TYPE.meta, { color: bypass ? c['danger-text'] : c['ink-2'] }]}>{modeLabel}</T></T>
                 <Chevron dir="down" color={c['ink-2']} size={ROW_CHEVRON} />
               </Press>
             ) : (
@@ -287,7 +297,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
                       <T style={[TYPE.rowTitle, large ? null : st.grow, { color: c['foreground-strong'] }]}>{x.name}</T>
                       <View style={[st.values, large ? st.valuesStacked : null]}>
                         <T style={[TYPE.secondary, st.value, { color: x.red ? c['danger-text'] : c['ink-2'] }]} numberOfLines={2} cutOk>{x.value}</T>
-                        {x.sub ? <T style={[TYPE.caption, { color: c['ink-3'] }]} numberOfLines={2} cutOk>{x.sub}</T> : null}
+                        {x.sub ? <T style={[TYPE.caption, { color: x.subColor ?? c['ink-3'] }]} numberOfLines={2} cutOk>{x.sub}</T> : null}
                       </View>
                     </View>
                     {/* A row that opens a list says so (ticket 2010). */}
@@ -316,7 +326,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
 }
 
 type Picker = 'project' | 'agent' | 'account' | 'model' | 'mode';
-interface Row { id: Picker; name: string; value: string; /** The quiet second line under the value. */ sub?: string | undefined; icon?: IconName; /** An agent's own mark, in place of an icon. */ mark?: string; fixed?: boolean; red?: boolean }
+interface Row { id: Picker; name: string; value: string; /** The quiet second line under the value. */ sub?: string | undefined; /** Set when that line is a warning. */ subColor?: string | undefined; icon?: IconName; /** An agent's own mark, in place of an icon. */ mark?: string; fixed?: boolean; red?: boolean }
 /** The drawing's row icon and chevron. */
 const ROW_ICON = SPACE.lg + SPACE.xs / 2;
 const ROW_CHEVRON = SPACE.md + SPACE.xs / 2;
