@@ -61,6 +61,7 @@ describe('Transcript', () => {
     // The finished turn's work row is no longer a fold button (one-line step rows); its steps are tested in their own files.
     expect(screen.getByText('Added it.')).toBeInTheDocument();
     // IDX-1150: the button that opens the changes is a 24px target (the result block's "See changes" since ticket 1877).
+    await user.click(screen.getByTestId('turn-end-head')); // ticket 2031: "See changes" closes the list of files.
     expect(screen.getByTestId('result-changes')).toHaveClass('min-h-control-sm');
     // ticket 1798: the changed files are a chip on the answer's action row, not a card.
     expect(screen.queryByTestId('turn-end-card')).toBeNull();

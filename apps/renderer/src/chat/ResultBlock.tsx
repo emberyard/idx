@@ -3,7 +3,7 @@ import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { CHANGED_FILES, SNAPSHOTS } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Ellipsis, FileText, Image as ImageIcon } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, Ellipsis, FileText, Image as ImageIcon, Undo2 } from 'lucide-react';
 import { Fragment, type KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useDetails } from '../details/useDetails';
@@ -192,7 +192,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   };
 
   const undo = (
-    <Button size="sm" variant="quiet" data-testid="turn-end-undo" disabled={working} aria-expanded={undoOpen} {...(working ? { 'aria-description': SNAPSHOTS.copy.working } : {})} onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
+    <Button size="sm" variant="quiet" data-testid="turn-end-undo" disabled={working} aria-label={C.undo} aria-expanded={undoOpen} {...(working ? { 'aria-description': SNAPSHOTS.copy.working } : {})} onClick={() => setUndoOpen((v) => !v)}><Undo2 aria-hidden /><span className="@max-xl:sr-only">{C.undo}</span></Button>
   );
   const isOutside = (f: CardFile): boolean => root !== '' && !isInsideProject(root, f.path);
   const ordered = [...files.filter((f) => !isOutside(f)), ...files.filter(isOutside)];
@@ -214,36 +214,38 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   return (
     <div data-testid="result-block" data-files={files.length} data-latest={latest || undefined} data-session={sessionId}
       {...(changes ? { role: 'region', 'aria-label': R.tabLabel, tabIndex: 0, onKeyDown: key } : {})}
-      className={cn('focus-ring mt-2 flex min-w-0 flex-col gap-1 rounded-sm', enter && 'animate-message-in')}>
+      className={cn('focus-ring @container mt-2 flex min-w-0 flex-col gap-1 rounded-sm', (changes || words.length > 0) && 'border-y border-separator', enter && 'animate-message-in')}>
       {changes || words.length > 0 ? (
-      <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-x-2 gap-y-1 type-meta text-muted-foreground">
+      <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 type-meta text-muted-foreground">
+        {words.map((w) => {
+          const Icon = w.ok === true ? CircleCheck : w.ok === false ? CircleAlert : w.key === 'accepted' || w.key === 'pr' ? null : CircleDashed;
+          return (
+            <span key={w.key} data-check={w.key} className={cn('inline-flex items-center gap-1 text-foreground', w.ok === false && 'text-danger-text')}>
+              {Icon ? <Icon aria-hidden className={cn('size-icon-sm shrink-0', w.ok === true ? 'text-ok' : w.ok === false ? 'text-danger' : 'text-muted-foreground')} /> : null}{w.text}
+            </span>
+          );
+        })}
         {changes ? (
           files.length > 0 ? (
-            <Button look="text" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="-ml-2 gap-2 type-meta text-foreground">
-              <FoldChevron open={list.open} />
+            <Button look="text" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="gap-1 px-0 type-ui font-medium text-foreground">
               <span>{head}</span>
-              {undone ? null : <DiffCounts add={add} del={del} />}
+              <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', list.open && 'rotate-90')} />
             </Button>
           ) : <span data-testid="turn-end-head" className="text-foreground">{head}</span>
         ) : null}
-        {words.map((w, i) => (
-          <Fragment key={w.key}>
-            {i > 0 || changes ? <span aria-hidden>{'\u00b7'}</span> : null}
-            <span data-check={w.key} className={cn(w.ok === false && 'text-danger-text')}>{w.text}</span>
-          </Fragment>
-        ))}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          {olderCommit ? <Button size="sm" variant="secondary" data-testid="result-commit" onClick={commitOlder}>{R.card.commit}</Button> : null}
+        {files.length > 0 && !undone ? <span className="text-caption font-normal"><DiffCounts add={add} del={del} /></span> : null}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
           {failed.length > 0 && newestAnswer ? (
             <Tooltip label={C.askToFixHelp}><Button size="sm" variant="secondary" data-testid="answer-fix" onClick={() => actions.mentionInComposer(C.fixText(failed.join(', ')))}>{C.askToFix}</Button></Tooltip>
           ) : null}
-          {changes ? <Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{unknownEdits ? R.card.showUncommitted : C.seeChanges}</Button> : null}
+          {changes && files.length === 0 ? <Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{R.card.showUncommitted}</Button> : null}
           {files.length > 0 && snaps && !undone && !moved ? (working ? <Tooltip label={SNAPSHOTS.copy.working}>{undo}</Tooltip> : undo) : null}
           {moved && !answered ? (
             <DropdownMenu label={R.card.more} align="end" entries={[{ kind: 'item', id: 'undo-files', label: R.card.undoFiles, onSelect: () => setUndoOpen(true) }]}
               trigger={(p) => <IconButton {...p} label={R.card.more} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
           ) : null}
           {undone ? <Button size="sm" variant="quiet" data-testid="result-undo-the-undo" onClick={undoTheUndo}>{R.card.undoTheUndo}</Button> : null}
+          {olderCommit ? <Button size="sm" variant="secondary" data-testid="result-commit" onClick={commitOlder}>{R.card.commit}</Button> : null}
           {shipState?.kind === 'changed' && left.length === 0 ? <ShipAction sessionId={sessionId} state={shipState} fixSends={ship.review?.fixSends ?? 0} /> : null}
         </span>
       </div>
@@ -264,6 +266,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
               </Button>
             </li>
           ) : null}
+          <li role="presentation"><Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{C.seeChanges}</Button></li>
         </ul>
       ) : null}
       {extra.length > 0 ? <MadeRow sessionId={sessionId} made={extra} root={root} /> : null}

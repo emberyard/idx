@@ -45,10 +45,10 @@ describe('transcript folds (ticket 246)', () => {
     expect(row.querySelector('[data-failed-count]')).toHaveTextContent('1 failed');
     expect(screen.queryByRole('button', { name: /Listed files/ })).toBeNull(); // closed content is not in the page (or the tab order)
   });
-  it('every header is one button named by its label: chevron last (right), aria-expanded, aria-controls when open, no Collapse/Expand wording', async () => {
+  it('every header is one button named by its label: chevron first (left), aria-expanded, aria-controls when open, no Collapse/Expand wording', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', turn('s1')) });
     const row = workLine();
-    expect(row.lastElementChild).toHaveAttribute('data-fold-chevron');
+    expect(row.firstElementChild).toHaveAttribute('data-fold-chevron');
     await user.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
     const steps = document.querySelector('[data-turn-steps]') as HTMLElement;

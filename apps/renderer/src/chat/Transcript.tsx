@@ -12,7 +12,7 @@ import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { tailNotes } from './backgroundCount';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
-import { itemsSig, LiveStatusLine } from './LiveStatusLine';
+import { itemsSig, LiveStatusLine, ReplyAgents } from './LiveStatusLine';
 import { ModelSubstitutedNote } from './ModelSubstitutedNote';
 import { LiveItemsContext } from './liveItems';
 import { RequestCards } from './RequestCards';
@@ -38,7 +38,6 @@ import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
-import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { groupAgents, itemOwnsMessage, leaveMemory, type QuietItem } from './longChat';
 import { rowsWithWords } from './streamedRows';
 import { heldStart, sliceFor, tailForIndex, tailStart, type Slice } from './transcriptWindow';
@@ -53,6 +52,12 @@ function hasAnswerActions(it: { kind: string }): boolean {
   return it.kind === 'text' && (it as { answer?: unknown }).answer !== undefined;
 }
 const INSIDE_TURN = new Set<string>(['turn-fold', 'work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice', 'shown']);
+
+/** ticket 2031: the log's gap is 24. A reply sits 12 under its message and its rows 12 apart; the next message stands 20 under the reply. */
+function rowPull(before: { kind: string }, item: { kind: string }): string {
+  if (item.kind === 'user') return before.kind === 'user' ? '' : '-mt-1';
+  return INSIDE_TURN.has(item.kind) && (before.kind === 'user' || (INSIDE_TURN.has(before.kind) && !hasAnswerActions(before))) ? '-mt-3' : '';
+}
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -482,7 +487,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   }, [target?.nonce, target?.messageId, tail, slice, revealed]);
 
   // The same elements from one streamed word to the next, so a turn line that did not change is not drawn again.
-  const innerRow = useCallback((r: QuietItem) => (r.kind === 'agents-block' ? <AgentsBlock items={r.items} sessionId={sessionId ?? ''} /> : <TranscriptRow item={r} sessionId={sessionId ?? ''} latest={false} />), [sessionId]);
+  const innerRow = useCallback((r: QuietItem) => (r.kind === 'agents-block' ? <ReplyAgents items={r.items} sessionId={sessionId ?? ''} /> : <TranscriptRow item={r} sessionId={sessionId ?? ''} latest={false} />), [sessionId]);
   const liveLine = useMemo(() => <LiveStatusLineMemo sessionId={sessionId ?? ''} items={stableItems} slot="turn" />, [sessionId, stableItems]);
 
   if (!sessionId) {
@@ -537,13 +542,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             // Ticket 1659: one divider per chat view, at the first row that owns the message (a compaction row splits one message into two).
             const dividerItemId = mark?.dividerId ? windowed.find((it) => calmRows(it).some((r) => itemOwnsMessage(r.id, mark.dividerId!)))?.id ?? null : null;
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
-              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
+              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && rowPull(windowed[i - 1]!, item))}>
                 {item.id === lastUserId && !moreBelow ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
                 {item.id === dividerItemId ? <NewSinceDivider /> : null}
                 {item.kind === 'turn-fold'
                   ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? liveLine : undefined} reveal={item.id === revealFold} onRevealed={onRevealed} row={innerRow} />
                   : item.kind === 'agents-block'
-                  ? <AgentsBlock items={item.items} sessionId={sessionId} />
+                  ? <ReplyAgents items={item.items} sessionId={sessionId} />
                   : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={windowed[i + 1] !== undefined && windowed[i + 1]!.kind !== 'user'} enter={seen !== null && !seen.has(item.id)} />}
               </div>
             );

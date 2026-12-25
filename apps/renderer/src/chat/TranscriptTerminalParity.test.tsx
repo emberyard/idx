@@ -1,4 +1,4 @@
-import { SENDING, sendingCopyFor } from '#config';
+import { SENDING, sendingCopyFor, WORDS } from '#config';
 import { draftMemory } from '../store/restoreMemory';
 import { createFakeHost } from '../test/fakeHost';
 import { act, screen, within, waitFor } from '@testing-library/react';
@@ -27,7 +27,7 @@ describe('ticket 63: queued bubbles', () => {
     const running = screen.getByText('still going');
     expect(running.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(last).toHaveTextContent('also run the tests');
-    expect(within(last).getByText('Queued')).toBeInTheDocument();
+    expect(within(last).getByText(WORDS.work.queued)).toBeInTheDocument();
     expect(within(last).getByRole('button', { name: SENDING.withdraw.takeBack })).toBeInTheDocument();
   });
   it('reads steps, then the live status line, then the queued message', () => {

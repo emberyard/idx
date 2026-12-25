@@ -24,6 +24,8 @@ export const CALM_SCREEN = {
   maxNotDone: 2,
   /** px: the least room beside the message box for a toast to stand there. */
   toastBesideMinPx: 280,
+  /** ticket 2031: a background task's Stop button carries its name up to this many characters ("Stop tests"), else it says "Stop". */
+  stopNameMax: 20,
   made: {
     /** ticket 1899: reports and pictures the chat made, listed in the result block before "N more". */
     max: 3,
