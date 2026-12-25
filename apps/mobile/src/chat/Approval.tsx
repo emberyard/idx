@@ -421,7 +421,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         onPress={deny} testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
     );
     const allowWord = step === 'review' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow;
-    const allowButton = <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={allowWord} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} accessibilityLabel={step === 'review' ? `${allowWord}: ${title}` : undefined} />;
+    const allowButton = <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={allowWord} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} {...(step === 'review' ? { accessibilityLabel: `${allowWord}: ${title}` } : {})} />;
     footer = (
       <>
         <AnswerRow labels={[PHONE_WORDS.buttons.deny, allowWord]} onLayout={(e) => { answersBox.current = e.nativeEvent.layout; reportAlways(); }}>
