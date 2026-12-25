@@ -2,7 +2,7 @@ import { APPROVALS, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { heldShellSteps, isAppDataHold } from '@idx/protocol/bypass-policy';
 import { alwaysLabel, alwaysScope, describeCommand, type CommandStep } from '@idx/protocol/command-steps';
-import { commandTitle } from '@idx/protocol/command-title';
+import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -14,12 +14,12 @@ import { HoldAllow } from '../chat/HoldAllow';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { mcpName, str, toolTitle } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
-import { sessionLabel } from '../store/selectors';
+import { isQuickChat, sessionLabel } from '../store/selectors';
 import { useIdx } from '../store/context';
 import { Button, Tooltip } from '../ui';
 import { Truncate, useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
-import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
+import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys, useKeysLive } from './parts';
 import { hasTyped, typedId } from '../store/typedDrafts';
 import { CardFrame, FrameHead, RiskChipView, RiskLabel } from './CardFrame';
 import { judgeContextOf, riskHint, riskReason, riskTier } from './riskWord';
@@ -73,11 +73,14 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const [showAll, setShowAll] = useState(false);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const armed = useArmed(permission.id);
+  const keysLive = useKeysLive(active);
 
   const cli = useIdx((s) => s.sessions[permission.sessionId]?.kind ?? 'claude');
   const bypass = useIdx((s) => s.sessions[permission.sessionId]?.permissionMode === 'bypass');
   const hasDraft = useIdx((s) => (s.composerDrafts[permission.sessionId] ?? '').trim() !== '');
   const agent = useAgentName(permission.sessionId);
+  // ticket 2018: where it runs, for the title. A chat with no project has no name to say.
+  const place = useIdx((s) => { const p = s.projects[s.sessions[permission.sessionId]?.projectId ?? '']; return p && !isQuickChat(p) ? p.name : null; });
 
   const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
   const steps = command ? describeCommand(command) : null;
@@ -133,7 +136,9 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const isCommand = (t: string): boolean => bare(t) === toolSummary(permission.tool, permission.input).trim() || (command !== null && bare(t) === command.trim());
   const ownTitle = permission.title && !isCommand(permission.title) ? permission.title : null;
   // ticket 1259: one plain line that says the thing ("Run tests"); the agent is named in the small line above it.
-  const title = steps && command ? commandTitle(command, judgeContextOf(permission), heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
+  const what = steps && command ? commandTitle(command, judgeContextOf(permission), heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
+  // An Inbox row names the project on its own small line.
+  const title = steps && command && variant === 'full' ? titleInPlace(what, command, place, judgeContextOf(permission)) : what;
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
   const scope = alwaysScope(cli, permission);
@@ -215,7 +220,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   return (
     <CardFrame ref={sectionRef} tier={tier} variant={variant} enter={enter} aria-label="Permission request" data-testid="approval-card" data-state={state}
       {...(variant === 'full' ? { className: 'flex min-h-0 flex-col' } : {})}
-      data-layout={compact ? 'two-line' : undefined} data-permission-card={permission.sessionId} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
+      data-layout={compact ? 'two-line' : undefined} data-permission-card={permission.sessionId} {...keysLive} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
       {compact ? (
         <div data-testid="inbox-two-line" className="flex flex-col gap-1">
           {rowLine}

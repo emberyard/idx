@@ -3,9 +3,8 @@ import { HOLD_ALLOW } from '@idx/tokens';
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Tooltip } from '../ui/Tooltip';
-import { Kbd } from '../ui/Kbd';
 import { guardKeyboard } from './cardFocus';
-import { KEYS } from '../approval/parts';
+import { KeyHint, KEYS } from '../approval/parts';
 import { Button } from '../ui';
 
 /**
@@ -35,7 +34,7 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
         {/* The fill is a transform (scaleX from the left), never a width. The hold length is the attention token (the same 1200 ms as holdMs); letting go uses the exit token. */}
         <span aria-hidden className={cn('pointer-events-none absolute inset-0 origin-left', HOLD_ALLOW.fillClass, holding ? 'hold-fill' : 'hold-release')}
           style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)' }} />
-        <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold} <Kbd keys={KEYS.allow} size="sm" tone="on-primary" /></span>
+        <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold} <KeyHint keys={KEYS.allow} tone="on-primary" /></span>
       </Button>
     </Tooltip>
   );

@@ -23,6 +23,8 @@ export const VIEW = {
   pinSlot: 20,
   /** Below this panel width the per-piece buttons show their icon only (the name stays whole). */
   compactBelow: 520,
+  /** ticket 2018: below this width a file header's buttons are icons, so the file name keeps the room. */
+  fileLabelsFrom: 760,
   /** The body width assumed before the first measurement (the docked panel). */
   assumedWidth: 760,
   /** Rows drawn above and below the viewport (px). */
