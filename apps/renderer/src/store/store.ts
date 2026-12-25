@@ -242,7 +242,7 @@ export interface IdxState {
   /** `skipped`: dropped items with no file on disk (reported in the same toast as other refusals). */
   composerAttach: { paths: string[]; skipped?: number; nonce: number } | null;
   /** A message to bring into view and highlight (⌘K message hit); `nonce` makes a repeat count. */
-  transcriptTarget: { sessionId: string; messageId: string; nonce: number; term?: string; /** ticket 1975: a prompt mark's jump: to the top edge, nothing marked. */ prompt?: true } | null;
+  transcriptTarget: { sessionId: string; messageId: string; nonce: number; term?: string; /** ticket 1975: a prompt mark's jump: to the top edge, nothing marked. */ prompt?: true; /** ticket 2004: a ⌘F step: bring the row, find marks the match itself. */ find?: { hits: readonly { messageId: string; n: number }[]; nth: number } } | null;
   /** ticket 1933: the chat the person was in when a search result took them to another one. */
   revealedFrom: { from: string; to: string } | null;
   /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */

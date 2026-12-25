@@ -552,6 +552,33 @@ export class SessionStore {
   }
 
   /**
+   * ticket 2004: occurrences of `query` in each message of one chat, oldest first: what was said, what a step was asked and what it
+   * printed. A helper's own rows are not the thread. Reads stored rows only, never the search index (which holds no tool output).
+   */
+  findInSession(sessionId: string, query: string): Array<{ messageId: string; ts: number; n: number }> {
+    const needle = query.toLowerCase();
+    // The stored JSON is narrowed first; SQLite folds only ASCII case, so other words read every row of the chat.
+    const ascii = /^[\x20-\x7e]*$/.test(query);
+    const pattern = `%${JSON.stringify(query).slice(1, -1).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = this.stmt(`SELECT id, parts, ts FROM messages WHERE session_id = @sid AND parent_tool_use_id IS NULL
+      ${ascii ? "AND parts LIKE @pattern ESCAPE '\\'" : ''} ORDER BY ts ASC, rowid ASC`).all(ascii ? { sid: sessionId, pattern } : { sid: sessionId }) as Array<{ id: string; parts: string; ts: number }>;
+    const count = (text: unknown): number => {
+      if (typeof text === 'string') {
+        const hay = text.toLowerCase();
+        let n = 0;
+        for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + needle.length)) n += 1;
+        return n;
+      }
+      return text && typeof text === 'object' ? Object.values(text).reduce<number>((sum, v) => sum + count(v), 0) : 0;
+    };
+    return rows.flatMap((r) => {
+      const n = validParts(r.parts).reduce((sum, p) => sum + (p.type === 'text' ? count(p.text) : p.type === 'tool_use' ? count(p.input)
+        : p.type === 'tool_result' ? count(p.output) : p.type === 'notice' ? count(p.title) + count(p.detail) : 0), 0);
+      return n > 0 ? [{ messageId: r.id, ts: r.ts, n }] : [];
+    });
+  }
+
+  /**
    * IDX-350: the project's earlier prompts, newest first and distinct, across all its chats (archived ones too: a prompt
    * you typed is yours). Text parts only; the CLI's own wrappers (`<command-name>`, `<local-command-stdout>`, system
    * reminders) and empty rows are not prompts. `scanRows` bounds the work on a huge project.

@@ -36,6 +36,7 @@ import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { markAnsweredHere, unmarkAnsweredHere } from './answeredHere';
 import { clearTyped, typedId } from './typedDrafts';
+import { archiveNeighbour } from '../sidebar/chatOrder';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
 import { isSummaryHit } from '../browse/allChats';
@@ -66,7 +67,7 @@ import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sideb
 import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { landOn, nextReview, reviewRows, useReview } from '../work/review';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, projectOfChatInFront, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -113,6 +114,8 @@ export interface Actions {
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
   /** ticket 1936: the same for the chat already in front, in this window (⌘F's earlier matches): nothing is moved or selected. */
   revealHere(hit: { sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
+  /** ticket 2004: ⌘F on a long chat: put the row holding this message on screen; `nth` is which of its matches. */
+  findHere(hit: { sessionId: string; messageId: string; ts: number; hits: readonly { messageId: string; n: number }[]; nth: number }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
@@ -139,6 +142,8 @@ export interface Actions {
    * prompt is sent, so an abandoned ⌘N leaves no empty chat or folder behind. With `firstPrompt` it starts the chat now.
    */
   newChat(firstPrompt?: string): Promise<Session | null>;
+  /** ticket 2003: the New chat button: in the project of the chat in front, else with no project (⌘N is always no project). */
+  newChatHere(): Promise<void>;
   /**
    * ticket 76 the one open rule, for every place (folder, sandbox, quick chat): open in another window → that window comes
    * forward; else here (a main window) or in a new window (a project's own window). Selects `sessionId`, else its newest.
@@ -572,12 +577,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * A missing Claude Code is shown inline above the composer of the place it happened (with the fix), and Home's
    * pre-flight re-checks. Any other failure is a toast.
    */
-  const failSend = (title: string) => (e: unknown) => {
+  const failSend = (title: string, bubbleAt?: string) => (e: unknown) => {
     lastFailure = e;
     const cli = cliNotFound(e);
     // ticket 475: a signed-out Grok / Cursor is said once, by the inline notice on the composer: no toast on top of it.
     const text = e instanceof Error ? e.message : '';
     if (!cli && (text.includes(GROK_ERRORS.not_signed_in) || text.includes(CURSOR_CLI.signedOutLead))) return;
+    // ticket 2003: one failed send is one report. With its bubble on screen (marked Not sent, with Retry) there is no toast on top.
+    const here = get();
+    if (!cli && bubbleAt !== undefined && here.view === 'chat' && (selectActiveSessionId(here) ?? here.activeProjectId ?? '') === bubbleAt && here.outgoing[bubbleAt]?.length) return;
     if (!cli) { fail(title)(e); return; }
     const detail = claudeNotFoundDetail(e);
     set((s) => ({
@@ -809,9 +817,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * another window or opened a new one for it (with `sessionId` in front).
    */
   /** Loads back to a message and highlights it; says so when it cannot be reached. */
-  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string): Promise<void> => {
+  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string, find?: { hits: readonly { messageId: string; n: number }[]; nth: number }): Promise<void> => {
     if (!(await loadUntilMessage(client, store, sessionId, messageId, ts))) { toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' }); return; }
-    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), ...(find ? { find } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
   };
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
@@ -1019,7 +1027,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return session;
     } catch (e) {
       if (opts.background) { lastFailure = e; return null; }
-      failSend("Couldn't start the chat")(e);
+      failSend("Couldn't start the chat", opts.adopt)(e);
       // ticket 531: a Start card (terminal, Antigravity) has no composer to show the reason in: it shows the failure screen.
       if (opts.as === 'terminal' || agy) setDraftStartFailure(e instanceof Error ? e.message : String(e));
       return null;
@@ -1102,7 +1110,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       return session;
     } catch (e) {
-      if (background) lastFailure = e; else failSend("Couldn't start a chat")(e);
+      if (background) lastFailure = e; else failSend("Couldn't start a chat", adopt)(e);
       return null;
     } finally {
       if (!background) set({ startingChat: false });
@@ -1124,7 +1132,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
-      if (quiet) lastFailure = e; else failSend("Message wasn't sent")(e);
+      if (quiet) lastFailure = e; else failSend("Message wasn't sent", sessionId)(e);
       return false;
     } finally {
       bumpSending(sessionId, -1);
@@ -1477,7 +1485,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set({ homeIn: projectId });
   };
 
-  // A project's own window stays on its project. In a main window New chat is always the start screen (with Recent), with the project in front kept
+  const newChatHere = async (): Promise<void> => {
+    const at = projectOfChatInFront(get());
+    if (at) await beginInProject(at); else openNewChat();
+  };
+
+  // A project's own window stays on its project. In a main window ⌘N is always the start screen (with Recent), with the project in front kept
   // selected in its In row; a project's own "New chat" row starts there too (ticket 1388).
   const openNewChat = () => set((s) => {
     const own = focusedProjectId(s);
@@ -1902,6 +1915,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     openChatTerminal,
     newChat,
+    newChatHere,
     async bringProjectHere(projectId) {
       if (get().windowProjectIds.includes(projectId)) { await openProject(projectId); return; }
       const r = await preload().openPlace(projectId, { mode: 'bringHere' });
@@ -2386,9 +2400,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sess = get().sessions[sessionId];
       if (!sess || pendingArchives.has(sessionId)) return;
       const wasActive = get().activeSessionByProject[sess.projectId] === sessionId;
+      const inFront = wasActive && get().view === 'chat' && get().activeProjectId === sess.projectId;
+      // ticket 2005: asked before the chat leaves the list.
+      const next = inFront ? archiveNeighbour(get(), sessionId, Date.now()) : null;
       set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
       // ticket 217: an archived chat in a column closes that column (the neighbour takes focus) instead of leaving a blank one.
-      if (wasActive && !closeColumnOf(sess.projectId, sessionId)) selectSession(sess.projectId, null);
+      if (wasActive && !closeColumnOf(sess.projectId, sessionId)) {
+        if (!inFront) set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [sess.projectId]: null } }));
+        else if (next && next.projectId !== sess.projectId) { selectSession(sess.projectId, null); void api.openChat(next.projectId, next.sessionId); }
+        else selectSession(sess.projectId, next?.sessionId ?? null);
+      }
       const timer = setTimeout(() => void commitArchive(sessionId), tuned('archiveToastMs'));
       pendingArchives.set(sessionId, timer);
       toast({
@@ -2404,7 +2425,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
             clearTimeout(t);
             pendingArchives.delete(sessionId);
             unhide(sessionId);
-            if (wasActive) selectSession(sess.projectId, sessionId);
+            if (!wasActive) return;
+            // ticket 2005: Undo comes back to the chat, also from a neighbour in another place.
+            if (inFront && get().activeProjectId !== sess.projectId) void api.openChat(sess.projectId, sessionId);
+            else selectSession(sess.projectId, sessionId);
           },
         },
       });
@@ -2560,6 +2584,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await showInTranscript(sessionId, messageId, ts, term);
     },
     revealHere: ({ sessionId, messageId, ts, term }) => showInTranscript(sessionId, messageId, ts, term),
+    findHere: ({ sessionId, messageId, ts, hits, nth }) => showInTranscript(sessionId, messageId, ts, undefined, { hits, nth }),
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
     attachToComposer: (paths, skipped = 0) => {
       const owner = viewOwner(get()); // ticket 1962: the window that holds the chat decides whether it has a box

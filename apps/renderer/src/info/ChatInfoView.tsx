@@ -58,13 +58,12 @@ const legAgent = (name: string): AgentChoice | null => (Object.entries(AGENT_CHO
   ?? Object.entries(CLI_MARK.names).find(([, n]) => n === name)?.[0] ?? null) as AgentChoice | null;
 
 /**
- * ticket 1600, ticket 1899: above the tabs stands only what is said nowhere else: a state that needs you, a limit or a failure, with its sentence. The
+ * ticket 1600, ticket 1899: above the tabs stands only what is said nowhere else: a limit or a failure, with its sentence. The
  * model is in the message box and the branch in the summary card, so neither is repeated here. An earlier agent of a chat that went on in other
  * agents (ticket 1266) is listed too, each openable. With none of these there is no top line.
  */
 function TopLine({ sessionId }: { sessionId: string }) {
   const actions = useActions();
-  const asks = useIdx((s) => s.permissions[sessionId]?.length ?? 0);
   const status = useIdx((s) => s.sessions[sessionId]?.status);
   const lastError = useIdx((s) => s.sessions[sessionId]?.lastError);
   const limit = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
@@ -78,8 +77,8 @@ function TopLine({ sessionId }: { sessionId: string }) {
   const limitTitle = limit !== null && limitIsReached(limit) ? limit.title : LIMIT_REACHED.copy.title(reach?.name ?? '', null);
   const limitResets = reach?.resetsAt ?? limit?.resetsAt;
   const c = CHAT_INFO.status;
-  const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'text-attn-text' }
-    : reach !== null ? { word: c.limit, text: limitResets ? `${limitTitle} \u00b7 ${CHAT_INFO.limits.resets(resetText(limitResets, now) ?? '')}` : limitTitle, tone: 'text-attn-text' }
+  // ticket 2004: a waiting request is its card in the chat; it is not said again here (one home per fact).
+  const view = reach !== null ? { word: c.limit, text: limitResets ? `${limitTitle} \u00b7 ${CHAT_INFO.limits.resets(resetText(limitResets, now) ?? '')}` : limitTitle, tone: 'text-attn-text' }
     : status === 'error' ? { word: c.failed, text: plainStop(lastError) || CHAT_INFO.waiting.error, tone: 'text-danger-text' }
     : null;
   if (view === null && legs.length === 0) return null;

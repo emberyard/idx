@@ -1,7 +1,8 @@
 import { useStableOrder } from './stableOrder';
 import { ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, RENDERER } from '#config';
 import { ShowAllChats } from './ProjectRow';
-import { useChatListLimits } from './ChatListTail';
+import { SnoozedFold, useChatListLimits } from './ChatListTail';
+import { useWaitingChats } from '../store/useWaiting';
 import { ListFilter, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { hintSwitch } from '../keys/hints';
@@ -112,9 +113,19 @@ function UserSection({ id }: { id: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const ids = useMemo(() => (section?.chatIds ?? []).filter((c) => { const x = sessions[c]; return !!x && !x.archived && !pendingArchive[c] && !!projects[x.projectId]; })
     .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [section, sessions, projects, pendingArchive]);
-  const order = useStableOrder(ids);
+  // ticket 2005: a chat set to Later folds here too, unless it waits on the person (the same rule as every other list).
+  const snoozes = useIdx((s) => s.snoozes);
+  const waiting = useWaitingChats();
+  const later = ids.filter((c) => snoozes[c] !== undefined && !waiting.some((w) => w.sessionId === c));
+  const order = useStableOrder(ids.filter((c) => !later.includes(c)));
   if (!section) return null;
   const C = CHAT_SECTIONS.copy;
+  const row = (c: string) => {
+    const x = sessions[c]!;
+    const p = projects[x.projectId];
+    return <SessionRow key={c} session={x} now={now} nested active={openId === c} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
+      onSelect={() => { if (openId !== c) hintSwitch('chat'); void actions.openChat(x.projectId, c); }} />;
+  };
   return (
     <section aria-label={section.name} data-sidebar-section="user-section" data-section-id={id} data-count={ids.length} className="mb-2 flex flex-col">
       {renaming ? (
@@ -132,12 +143,12 @@ function UserSection({ id }: { id: string }) {
       )}
       {section.open ? (ids.length === 0 ? (
         <Tooltip bare label={C.emptyHint}><p data-section-empty aria-description={C.emptyHint} className="py-1 pr-2 pl-8 type-meta text-sidebar-subtle-foreground">{C.empty}</p></Tooltip>
-      ) : order.map((c) => {
-        const x = sessions[c]!;
-        const p = projects[x.projectId];
-        return <SessionRow key={c} session={x} now={now} nested active={openId === c} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
-          onSelect={() => { if (openId !== c) hintSwitch('chat'); void actions.openChat(x.projectId, c); }} />;
-      })) : null}
+      ) : (
+        <>
+          {order.map(row)}
+          <SnoozedFold listId={id} items={later} idOf={(c) => c} nested renderRow={row} />
+        </>
+      )) : null}
     </section>
   );
 }

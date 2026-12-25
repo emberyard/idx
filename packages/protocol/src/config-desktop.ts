@@ -151,7 +151,7 @@ export const DOCK_MENU = {
     allWaiting: NEEDS_YOU.dockAll,
     pinned: 'Pinned',
     recent: 'Recent',
-    newChat: 'New Chat',
+    newChat: 'New Chat With No Project',
     newSandbox: 'New Scratch Folder',
     search: 'Search…',
     newWindow: 'New Window',

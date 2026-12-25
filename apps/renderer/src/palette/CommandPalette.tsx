@@ -49,7 +49,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useStat
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { useTryHideRev } from '../compare/tryHide';
-import { activityAt, focusedProjectId, isListedSession, isProjectBusy, isQuickChat, isRunning, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { activityAt, focusedProjectId, isListedSession, isProjectBusy, isQuickChat, isRunning, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, projectOfChatInFront, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
@@ -75,6 +75,8 @@ const LIST_ID = 'palette-list';
 /** A closed palette builds no rows. */
 const NO_ITEMS: PaletteItem[] = [];
 const ALL_RESULTS = 'all-results';
+/** The `chats.go` command row. */
+const ALL_CHATS_ROW = 'cmd:chats.go';
 /** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
 const inAllChats = (r: PaletteItem): boolean => !r.more && (
   r.group === 'Chats' || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
@@ -200,7 +202,8 @@ export function CommandPalette() {
     })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => ([{ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
       ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) }])) : [];
     const commands = [
-      sc('chat.new', 'New chat', () => void actions.newChat()),
+      // ticket 2003: the same New chat as the sidebar button, and the key that does it from where you are.
+      cmd('chat.new', 'New chat', () => void actions.newChatHere(), shortcutInfo(projectOfChatInFront(st) ? 'session.new' : 'chat.new').keys[0]),
       // Home is where a window lands. An empty box lists no waiting chats, so this is its door to them ("needs you" finds it too).
       { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 1166: ship from the chat in front. Both only open the sheet (the Changes view's ship bar, or under the latest card); nothing is committed or sent from here.
@@ -515,7 +518,12 @@ export function CommandPalette() {
       const all = rankPalette(ranked.filter(inKind), '', Date.now(), Number.POSITIVE_INFINITY);
       if (kind !== 'all') return inDrawnOrder(all).slice(0, limit);
       const pick = (g: PaletteItem['group']) => all.filter((r) => r.group === g);
-      return capWithMore([...pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats })), ...pick('Projects'), ...pick('Commands')], PALETTE_VIEW.emptyCaps, elsewhereOn);
+      const recent = pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats }));
+      const start = capWithMore([...recent, ...pick('Projects'), ...pick('Commands').filter((r) => r.id !== ALL_CHATS_ROW)], PALETTE_VIEW.emptyCaps, elsewhereOn);
+      // ticket 2005: the recent chats end in the door to every chat (archived ones too), there without typing.
+      const door = all.find((r) => r.id === ALL_CHATS_ROW);
+      if (door && recent.length > 0) start.splice(start.findLastIndex((r) => r.group === 'Chats') + 1, 0, { ...door, group: 'Chats', heading: PALETTE_VIEW.copy.recentChats });
+      return start;
     }
     const top = rankPalette(ranked.filter(inKind), rankQuery, Date.now(), limit);
     // ticket 1327: a chat is one row. A chat already listed carries its first matching line (and the count of the rest); hits in other chats are rows of their own.

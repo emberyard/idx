@@ -32,6 +32,8 @@ export const undoHidden = (): void => without((_id, sent) => !sent);
 export const showRows = (ids: readonly string[]): void => without((id) => ids.includes(id));
 /** Its Undo is over: the answer queue has it now. */
 export const markSent = (id: string): void => useAside.setState((s) => (s.gone[id] ? { gone: { ...s.gone, [id]: { ...s.gone[id], sent: true } } } : {}));
+// Ticket 2010: whichever list he swiped on, a row comes out of hiding once its action has settled.
+onAnswerSettled(() => without((id, sent) => sent && !isAnswering(id)));
 export const putLast = (id: string, since: number): void => useAside.setState((s) => ({ last: { ...s.last, [id]: since } }));
 
 /** The Inbox's groups, and the touch handlers that hold them still. */
@@ -116,7 +118,7 @@ export function useWorkReads(conn: Connection | undefined): void {
         if (back || s.attention !== was.attention) asks();
         if (back || (s.sessions !== was.sessions && chats(s) !== chats(was))) helpers();
       }),
-      onAnswerSettled(() => { asks(); without((id, sent) => sent && !isAnswering(id)); }),
+      onAnswerSettled(asks),
       conn.on?.('session.event', (e) => { if (e.event.type === 'permission') asks(); }),
     ];
     return () => { for (const off of offs) off?.(); };
@@ -141,8 +143,8 @@ export function useClock(ms: number): number {
   return now;
 }
 
-/** What a finished result says on its row: how many files it changed and how many checks failed. Read once per result, only for rows that are drawn. */
-export interface ResultFacts { files: number; failed: number }
+/** What a finished result says on its row: what the answer says it did, how many files it changed and how many checks failed. Read once per result, only for rows that are drawn. */
+export interface ResultFacts { files: number; failed: number; said: string | null }
 const useResults = create<{ by: Readonly<Record<string, ResultFacts>> }>(() => ({ by: {} }));
 const asking = new Set<string>();
 export function useResultFacts(conn: Connection | undefined, id: string, at: number): ResultFacts | undefined {
@@ -153,7 +155,7 @@ export function useResultFacts(conn: Connection | undefined, id: string, at: num
     if (!conn || !online || asking.has(key) || useResults.getState().by[key]) return;
     asking.add(key);
     void conn.call('session.result', { id, detail: true }).then((r) => {
-      if (r) useResults.setState((x) => ({ by: { ...x.by, [key]: { files: r.files.count, failed: r.detail?.checks.filter((c) => !c.ok).length ?? 0 } } }));
+      if (r) useResults.setState((x) => ({ by: { ...x.by, [key]: { files: r.files.count, failed: r.detail?.checks.filter((c) => !c.ok).length ?? 0, said: r.spokenSummary ?? null } } }));
     }, () => undefined).finally(() => asking.delete(key));
   }, [conn, online, id, key]);
   return facts;

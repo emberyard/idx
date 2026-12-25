@@ -10,7 +10,7 @@ export const CHAT_SURFACE = {
   /** A chat the person starts works in the project folder until they tick the branch menu. */
   defaultOwnCopy: false,
   workers: {
-    open: 'Open agents',
+    open: 'Open helpers',
   },
   copy: {
     tick: 'Work in a copy',

@@ -81,7 +81,7 @@ export function plainStop(text: string | null | undefined): string {
   if (!looksRaw(text) && !/\bstderr:/.test(text)) return text;
   // ticket 1899: the reason the chat's own card gives; "Could not start" is only for a failure that has no name there.
   const { reason } = describeStopError(text);
-  if (reason !== STOP_ERROR.fallback && !looksRaw(reason)) return reason;
+  if (reason !== STOP_ERROR.fallback && !looksRaw(reason) && !/\bstderr:/.test(reason)) return reason; // ticket 2003: a reason that is the launch output again is not plain
   const k = START_FAILURE.kinds[classifyStartFailure(text)];
   return `${k.title}. ${k.reason}`;
 }

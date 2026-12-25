@@ -429,7 +429,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   const serious = APPROVALS.seriousCommands[cmd];
   if (serious !== undefined) return worst(out, j('serious', serious, `${cmd}: ${serious === 'sudo' ? 'runs with admin rights' : serious === 'ssh' ? 'uses remote access and your keys' : serious === 'keychain' ? 'touches the keychain' : serious === 'publish' ? 'publishes' : serious === 'send' ? 'sends a message' : 'changes system settings'}`));
-  if (APPROVALS.publishPairs.some((pp) => `${cmd} ${words.slice(1).join(' ')}`.startsWith(pp))) return worst(out, j('serious', 'publish', `${cmd} ${sub} publishes or posts`));
+  if (APPROVALS.publishPairs.some((pp) => `${cmd} ${words.slice(1).join(' ')}`.startsWith(pp))) return worst(out, j('serious', 'publish', `Others can see what ${cmd} ${sub} puts out`));
   if (cmd === 'docker' || cmd === 'podman') {
     const pos = positionals(words, APPROVALS.dockerValueFlags);
     const grouped = (APPROVALS.dockerGroups as readonly string[]).includes(pos[0] ?? '');

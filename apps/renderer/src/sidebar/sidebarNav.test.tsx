@@ -1,4 +1,3 @@
-import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY, NEEDS_YOU, SIDEBAR_COLUMN, SIDEBAR_NAV, ACTION_COPY } from '#config';
@@ -115,16 +114,16 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().nav.expanded).not.toContain('p2');
   });
 
-  it('ticket 1388: New chat is always the start screen (no project, the page the app opens on), also with a project in front', async () => {
+  it('ticket 2003: New chat from a project chat starts in that project, and with no project when none is in front', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
     expect(store.getState().activeProjectId).toBe('p1');
     const nav = screen.getAllByRole('button', { name: /^New chat/ })[0]!;
     await user.click(nav);
-    await waitFor(() => expect(store.getState().activeProjectId).toBeNull());
-    expect(store.getState().view).toBe('chat');
-    // ticket 1734: a normal chat, no project selected, whatever project is in front.
-    expect(store.getState().homeIn).toBeNull();
-    expect(homeTargetProject(store.getState())).toBeNull();
+    await waitFor(() => expect(store.getState().activeSessionByProject.p1 ?? null).toBeNull());
+    expect(store.getState().activeProjectId).toBe('p1');
+    store.setState({ activeProjectId: null });
+    await user.click(nav);
+    expect(store.getState().activeProjectId).toBeNull();
   });
 
   it('ticket 1734: every project header has its own New chat pen (on hover) that opens a draft in that project', async () => {

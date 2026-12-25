@@ -8,12 +8,12 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /**
  * The iPhone message box: ONE floating pill (see `Pill`) in a lifted sheet, with one notice line (offline, a failed send, the voice state) and the picture
- * thumbnails above it. The model and mode live in "This chat". Stop is not here: it is above the box, so typing never hides it (ticket 1904).
+ * thumbnails above it. While the text is being typed a second row holds `typing` (mode and model). Stop is not here: it is above the box, so typing never hides it (ticket 1904).
  *
  * `voice` is drawn over the text while a note is recorded or written down. `micSlot` stays mounted in every phase (a held press must not lose its button),
  * so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, ways, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, ways, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments, typing }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string; /** Ticket 1899: what Send does now, read after its name (offline: the message waits here). */ sendHint?: string | undefined;
   /** ticket 1904: holding Send offers other ways to send (while the agent works). */ ways?: readonly MenuItem[] | undefined;
@@ -29,7 +29,10 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   autoFocus?: boolean | undefined;
   /** The picture thumbnails, above the text. */
   attachments?: ReactNode;
+  /** Ticket 2000: the second row, drawn only while the text field has the keyboard. */
+  typing?: ReactNode;
 }) {
+  const [typingNow, setTypingNow] = useState(!!autoFocus);
   const hasText = value.trim() !== '';
   const probe = useProbe('chrome', 'composer', 'message box', { strict: true });
   const layer = layerIn(useContext(ProbeLayer), 'composer');
@@ -38,11 +41,12 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
       <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {attachments}
-        <Pill value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} inputRef={inputRef} voice={voice} micSlot={micSlot}
+        <Pill onTyping={setTypingNow} value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} inputRef={inputRef} voice={voice} micSlot={micSlot}
           left={<RoundButton icon="attach" label={optionsLabel} menu={options} testID="composer-options" />}
           // Ticket 1899: Send appears with something to send. With nothing typed the mic has the right edge (Send, dimmed, only where there is no mic).
           right={hasText || sendEnabled || !micSlot ? <RoundButton icon="arrow-up" label={sendLabel} hint={sendHint ?? (ways ? PHONE_WORK.copy.send.hold : undefined)} onPress={onSend} testID="send" tone={hasText || sendEnabled ? 'accent' : 'quiet'} disabled={!sendEnabled}
             holdMenu={ways} menuTitle={PHONE_WORK.copy.send.hold} delayLongPress={PHONE_CHAT.holdMs} /> : null} />
+        {typingNow && typing ? <View style={st.typing} testID="composer-typing">{typing}</View> : null}
       </Lift>
     </ProbeLayer.Provider></View>
   );
@@ -53,8 +57,8 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
  * takes the whole width above them. The text field and the mic keep their place in the tree in every state: the keyboard must not drop and a held mic must
  * not lose its press, so a voice note is drawn over the text, not in its place.
  */
-function Pill({ value, onChangeText, placeholder, autoFocus, inputRef, voice, micSlot, left, right }: {
-  value: string; onChangeText: (t: string) => void; placeholder: string; autoFocus: boolean; inputRef?: RefObject<ComponentRef<typeof TextInput> | null> | undefined;
+function Pill({ onTyping, value, onChangeText, placeholder, autoFocus, inputRef, voice, micSlot, left, right }: {
+  onTyping: (on: boolean) => void; value: string; onChangeText: (t: string) => void; placeholder: string; autoFocus: boolean; inputRef?: RefObject<ComponentRef<typeof TextInput> | null> | undefined;
   voice?: ReactNode; micSlot?: ReactNode; left: ReactNode; right: ReactNode;
 }) {
   const { c } = useTheme();
@@ -73,6 +77,7 @@ function Pill({ value, onChangeText, placeholder, autoFocus, inputRef, voice, mi
     <View style={speaking ? st.speaking : null}>
       <View style={[tall ? { paddingBottom: HIT } : { marginLeft: HIT + SPACE.xs, marginRight: side + SPACE.xs }, speaking ? st.unseen : null]} pointerEvents={speaking ? 'none' : 'auto'} accessibilityElementsHidden={speaking}>
         <Textarea ref={inputRef} value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+          onFocus={() => onTyping(true)} onBlur={() => onTyping(false)}
           // The height reported holds the text's padding.
           onContentSizeChange={(e) => { const h = e.nativeEvent.contentSize.height; if (now.current === '') setWrappedAt(null); else if (h > line * 1.5 + pad * 2) setWrappedAt((cur) => (cur === null ? now.current.length : Math.min(cur, now.current.length))); }}
           style={[st.pillText, { paddingTop: pad, paddingBottom: pad, minHeight: line + pad * 2, maxHeight, color: c['foreground-strong'] }]} />
@@ -93,6 +98,7 @@ const st = StyleSheet.create({
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
   pillBox: { padding: SPACE.xs + SPACE.xs / 2 },
   pillText: { paddingHorizontal: SPACE.sm, backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 },
+  typing: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.lg, paddingHorizontal: SPACE.md },
   speaking: { minHeight: SPACE.xxl + SPACE.xl, justifyContent: 'center' },
   unseen: { opacity: 0 },
   edge: { position: 'absolute', bottom: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },

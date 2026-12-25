@@ -30,7 +30,8 @@ import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { sessionRowEntries } from './SessionRow';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
-import { applyManualOrder, type MoveTo } from './manualOrder';
+import { type MoveTo } from './manualOrder';
+import { orderQuickRows } from './chatOrder';
 import { useRowFlip } from './rowFlip';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { RollupDot } from './RollupMark';
@@ -199,16 +200,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   // ticket 1571: an idle chat (nothing exempting it) is left out of the short lists; the scrolling Chats column (`fill`) lists them all, that is where you browse.
   const idleSystem = useIdleSystem(now);
   const rows = useMemo(() => {
-    const byActivity = sidebarChats({ projects, sessions, pendingArchive: hidden });
-    const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
-    const by = new Map(all.map((r) => [r.project.id, r]));
-    const pinnedIds = new Set(all.filter((r) => r.project.pinned).map((r) => r.project.id));
-    const ordered = applyManualOrder(all.map((r) => r.project.id), manual?.filter((id) => pinnedIds.has(id))).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
-    // ticket 1728: a pinned chat with no project is first in Chats (its pin mark shows on the row); the rest keep the sort.
-    const pin = (r: ChatRow) => r.project.pinned || r.session?.pinned === true;
-    // ticket 1923: a chat moved into your own section is listed there only.
-    const elsewhere = (r: ChatRow) => r.session !== undefined && sectioned.has(r.session.id);
-    return [...ordered.filter(pin), ...ordered.filter((r) => !pin(r))].filter((r) => !elsewhere(r));
+    return orderQuickRows(sidebarChats({ projects, sessions, pendingArchive: hidden }), sort, manual, sectioned);
   }, [projects, sessions, hidden, manualKey, sort, hideRev, sectioned]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
@@ -278,7 +270,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
             {moreRows ? <li ref={endRef} aria-hidden data-chats-more-sentinel className="h-px" /> : null}
           </ul>
           {/* ticket 1757: the line after the list only when chats are hidden ("N more chats"). */}
-          <AllChatsLine projectId={null} noProject idle={idleCount} listed={shown.length + older.length + snoozedRows.length} />
+          <AllChatsLine projectId={null} noProject idle={idleCount} listed={shown.length + older.length} />
         </div>
       </SectionFold>
     );
@@ -301,7 +293,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
           {moreRows ? <li ref={endRef} aria-hidden data-chats-more-sentinel className="h-px" /> : null}
         </ul>
         {/* ticket 1580: the one plain line after the newest few: every chat, the ones started outside the app included when known. */}
-        <AllChatsLine projectId={null} noProject idle={idleCount} listed={shown.length + older.length + snoozedRows.length} />
+        <AllChatsLine projectId={null} noProject idle={idleCount} listed={shown.length + older.length} />
       </section>
     );
   }

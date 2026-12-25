@@ -74,7 +74,7 @@ describe('IDX-1515 a worker\'s final report', () => {
 describe('IDX-1259 the agents block', () => {
   it('counts by state in its header, lists every agent that is not done, and shows a few done ones open with their result line', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
-    expect(container.querySelector('[data-agents-header]')!.textContent).toBe('5 agents · 1 working · 1 needs you · 1 stopped · 1 paused');
+    expect(container.querySelector('[data-agents-header]')!.textContent).toBe('5 helpers · 1 working · 1 needs you · 1 stopped · 1 paused');
     expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'paused', 'stopped', 'done']);
     expect(container.querySelector('[data-agents-done-fold]')).toHaveTextContent('1 done');
     // A finished helper says what it came back with, without a click (up to AGENT_RUNS.doneShownUpTo); the fold still hides it.
@@ -105,7 +105,7 @@ describe('IDX-1259 the agents block', () => {
   it('one agent still uses the same block', () => {
     const one = reply().filter((m) => !['task:n', 'task:s', 'task:f', 'task:d', 'sub-n'].includes(m.id) && !['tool:s', 'tool:d'].includes(m.id)).map((m) => (m.id === 'a1' ? { ...m, parts: [use('w', 'Unanswered replies')] } : m));
     const { container } = renderWithIdx(<AgentsBlock items={agentItemsOf(buildTimeline(one, true))} sessionId="s1" />, { state: stateWith(one) });
-    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 working');
+    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 helper · 1 working');
     expect(container.querySelector('[data-agents-done-fold]')).toBeNull();
   });
   it('ticket 1495: the done count is said once; with every agent done the header is the fold', () => {
@@ -113,7 +113,7 @@ describe('IDX-1259 the agents block', () => {
     const { container } = renderWithIdx(<AgentsBlock items={agentItemsOf(buildTimeline(one, false))} sessionId="s1" />, { state: stateWith(one) });
     expect(container.textContent).not.toMatch(/1 done.*1 done/);
     const head = container.querySelector('[data-agents-header]')!;
-    expect(head.textContent).toBe('1 agent · 1 done');
+    expect(head.textContent).toBe('1 helper · 1 done');
     expect(container.querySelectorAll('[data-agents-done-fold]')).toHaveLength(1);
     expect(container.querySelector('[data-run-row="d"]')).not.toBeNull();
     fireEvent.click(head);
@@ -177,7 +177,7 @@ describe('IDX-1600 the Work list (the one list of agents)', () => {
     await user.click(screen.getByRole('button', { name: 'Helper options' }));
     await user.click(screen.getByRole('menuitem', { name: 'Stop all helpers' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
-    expect(screen.getByText('Stop the 2 running agents? Work so far is kept.')).toBeInTheDocument();
+    expect(screen.getByText('Stop the 2 running helpers? Work so far is kept.')).toBeInTheDocument();
     await user.click(within(screen.getByRole('group', { name: /Stop the 2/ })).getByRole('button', { name: 'Stop' }));
     expect(client.calls.filter((c) => c.method === 'session.stopTask').map((c) => (c.params as { taskId: string }).taskId).sort()).toEqual(['k-n', 'k-w']);
   });
