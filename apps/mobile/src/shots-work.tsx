@@ -4,7 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { Attention, Permission, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
-import { largeOptions, chatsOptions, useNavTheme, workOptions } from './nav';
+import { bareOptions, chatsOptions, useNavTheme, workOptions } from './nav';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { WorkScreen } from './screens/Work';
 import { useTheme } from './theme';
@@ -95,7 +95,7 @@ const connOf = (data: () => Data): Connection => ({
 
 const Stack = createNativeStackNavigator<{ root: undefined; page: undefined }>();
 /** The system header as `PhoneNav` sets it, with one screen (or that screen on top of another, for its Back). */
-export function Under({ options, pushed, children }: { options: ReturnType<typeof largeOptions>; pushed?: boolean; children: ReactNode }) {
+export function Under({ options, pushed, children }: { options: ReturnType<typeof bareOptions>; pushed?: boolean; children: ReactNode }) {
   const { c } = useTheme();
   const theme = useNavTheme();
   const page = () => <>{children}</>;
@@ -121,7 +121,7 @@ export const WORK_SCENES: Record<string, Scene> = {
   'inbox-offline': { data: EMPTY, net: 'offline', loaded: false, screen: work(EMPTY) },
   'inbox-cached': { data: queue, net: 'offline', screen: work(queue) },
   'inbox-unpaired': { data: queue, net: 'unpaired', screen: work(queue) },
-  project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><ProjectScreen conn={conn} projectId="p" /></Under> },
+  project: { data: queue, screen: () => <Under options={bareOptions()} pushed><ProjectScreen conn={conn} projectId="p" /></Under> },
   /** Few chats, so the Later fold at the foot is on the first screen. */
   'chats-later': { data: few, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },
   chats: { data: queue, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },

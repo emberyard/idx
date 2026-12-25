@@ -1,6 +1,8 @@
-import { forwardRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch as NativeSwitch, TextInput, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
+import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Switch as NativeSwitch, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
+import { PHONE_GRID } from '@idx/tokens';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Button } from './Button';
 import { Icon, IconTile, T, type IconName } from './base';
@@ -62,24 +64,31 @@ export function Field({ label, hint, error, children, testID }: { label: string;
 }
 
 /** One search box: 44 pt, a lens, a clear button, and Cancel while it is focused. */
-export function SearchField({ value, onChange, placeholder, testID, onCancel }: { value: string; onChange: (v: string) => void; placeholder: string; testID: string; onCancel?: () => void }) {
-  const { c } = useTheme();
+export function SearchField({ value, onChange, placeholder, label, testID, onCancel, open, onOpen }: {
+  value: string; onChange: (v: string) => void; placeholder: string; /** What VoiceOver calls it, where the placeholder is one short word. */ label?: string; testID: string; onCancel?: () => void;
+  /** The page holds the search open (Cancel stays with the keyboard down, and it can be opened from elsewhere). */ open?: boolean; onOpen?: () => void;
+}) {
+  const { c, name } = useTheme();
   const [focused, setFocused] = useState(false);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
+  useEffect(() => { if (open) field.current?.focus(); }, [open]);
+  const cancel = () => { field.current?.blur(); onCancel?.(); };
   return (
     <View style={st.searchRow}>
-      <View style={[st.searchBox, { backgroundColor: c.muted }]}>
-        <Icon name="search" color={c['muted-foreground']} size={SPACE.lg + SPACE.xs / 2} />
-        <TextInput style={[TYPE.body, st.grow, { color: c.foreground, padding: 0 }]} value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false}
-          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={placeholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={placeholder}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} testID={testID} />
+      <View style={[st.searchBox, large ? st.searchLarge : null, { backgroundColor: c.fill }]}>
+        <Icon name="search" color={c['ink-2']} size={large ? SPACE.xl + SPACE.xs + SPACE.xs / 2 : SPACE.lg + SPACE.xs / 2} />
+        <TextInput ref={field} style={[TYPE.body, st.grow, st.searchInput, { color: c['foreground-strong'] }]} value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false} keyboardAppearance={name}
+          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={placeholder} placeholderTextColor={c['ink-2']} accessibilityLabel={label ?? placeholder}
+          onFocus={() => { setFocused(true); onOpen?.(); }} onBlur={() => setFocused(false)} testID={testID} />
         {value.length > 0 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.cancel} onPress={() => onChange('')} testID={`${testID}-clear`} hitSlop={SPACE.md}
-            style={({ pressed }) => [st.clear, { backgroundColor: c['subtle-foreground'] }, pressed ? { opacity: 0.6 } : null]}>
-            <Icon name="close" color={c.background} size={SPACE.md} />
+          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.clearText} onPress={() => onChange('')} testID={`${testID}-clear`}
+            style={({ pressed }) => [st.clear, pressed ? { opacity: 0.6 } : null]}>
+            <Icon name="x" color={c['ink-2']} size={SPACE.lg} />
           </Pressable>
         ) : null}
       </View>
-      {focused && onCancel ? <Button variant="ghost" label={PHONE_V2.copy.search.cancel} onPress={onCancel} testID={`${testID}-cancel`} /> : null}
+      {(open ?? focused) && onCancel ? <Button variant="ghost" label={PHONE_V2.copy.search.cancel} onPress={cancel} testID={`${testID}-cancel`} /> : null}
     </View>
   );
 }
@@ -128,8 +137,10 @@ const st = StyleSheet.create({
   off: { opacity: 0.38 },
   fieldWrap: { gap: SPACE.xs },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: SEARCH_SIZES.regular, borderRadius: RADIUS.control + SPACE.xs / 2, paddingHorizontal: SPACE.md },
-  clear: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.md, alignItems: 'center', justifyContent: 'center' },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: PHONE_GRID.gap, minHeight: HIT, borderRadius: HIT, paddingHorizontal: SPACE.md },
+  searchLarge: { paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
+  searchInput: { padding: 0, minHeight: HIT, lineHeight: undefined },
+  clear: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center', marginRight: -SPACE.md },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
   segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
   segmentPart: { flex: 1, minHeight: SEGMENTED_SIZES.regular, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },

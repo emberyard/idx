@@ -9,7 +9,6 @@ import { APP_VERSION } from '../appInfo';
 import { useApp } from '../store';
 import { loadUsage } from '../net';
 import { LimitSections } from './Usage';
-import { TabBar } from '../TabBar';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
@@ -32,7 +31,6 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const viewport = useProbe('viewport', 'settings-list', 'settings');
   const { c } = useTheme();
   const state = useApp((x) => x.conn);
-  const tab = useApp((x) => (x.history?.length ?? 0) <= 1);
   const host = useApp((x) => x.hosts?.[0] ?? null);
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
@@ -125,7 +123,6 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact icon="info" label={S.appVersion} value={APP_VERSION} testID="app-version" first />
         </Section>
       </ScrollView>
-      {tab ? <TabBar on="settings" /> : null}
     </Screen>
   );
 }

@@ -3,7 +3,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 
 export type TabId = (typeof PHONE_V2.tabs)[number]['id'];
 
-/** Ticket 1942: the app opens on the tab used last (never on a chat). Kept in the app's documents; nothing saved yet = the first tab. */
+/** Ticket 1942: the app opens on the root page used last (never on a chat). Kept in the app's documents; nothing saved yet, or Settings from an older build = Chats. */
 const file = (): File => new File(Paths.document, 'idx-last-tab');
 
 export function lastTab(): TabId {
@@ -17,5 +17,5 @@ export function lastTab(): TabId {
 }
 
 export function keepTab(tab: TabId): void {
-  try { void Promise.resolve(file().write(tab)).catch(() => undefined); } catch { /* no disk: the next start opens the first tab */ }
+  try { void Promise.resolve(file().write(tab)).catch(() => undefined); } catch { /* no disk: the next start opens the first page */ }
 }

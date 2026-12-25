@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { DarkTheme, DefaultTheme, NavigationContainer, StackActions, createNavigationContainerRef, type Theme as NavTheme } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { keepTab, lastTab } from './lastTab';
@@ -16,7 +16,7 @@ import { SettingsScreen } from './screens/Settings';
 import { WorkScreen } from './screens/Work';
 import { HIT, useReduceMotion, useTheme } from './theme';
 
-/** Stack param list. `root` is the Inbox; the other two tabs and every page stand on it. */
+/** Stack param list. `root` is the Inbox; Chats and every page stand on it. */
 export type PhoneParams = {
   root: undefined;
   chats: undefined;
@@ -59,38 +59,25 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
   }
 }
 
-/** A tab changes at once, has no back button and no back swipe: the tab bar is the way. */
+/** Chats is the other root page, not a pushed one: it changes at once and has no back swipe; the dock is the way. */
 const TAB: NativeStackNavigationOptions = { animation: 'none', headerBackVisible: false, gestureEnabled: false };
-/** From this iOS version the system draws its own edge effect under a see-through bar. */
+/** From this iOS version the system swipes back from anywhere on a page. */
 const GLASS_IOS = 26;
 /** How far from the left edge a back swipe may start. */
 const BACK_SWIPE_PT = HIT * 2;
 const glass = (): boolean => Number.parseInt(String(Platform.Version), 10) >= GLASS_IOS;
 
-/** The system header of the Inbox, of Chats and of a project: a large title that shrinks on scroll. */
-export function largeOptions(title: string): NativeStackNavigationOptions {
-  return {
-    headerShown: true, headerLargeTitleEnabled: true, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false,
-    // The large title only draws over a see-through bar (measured on the iOS 26 simulator); older systems need their own blur behind it.
-    headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, ...(glass() ? null : { headerBlurEffect: 'systemChromeMaterial' as const }),
-  };
+/** Ticket 2037: the Inbox, Chats and a project draw their own head (title, round buttons), so the system's bar is off. */
+export function bareOptions(): NativeStackNavigationOptions {
+  return { headerShown: false };
 }
 
-/** ticket 1904: the Inbox's header: its title only (ticket 1943: the agent filter went). */
-export function workOptions(): NativeStackNavigationOptions {
-  return largeOptions(PHONE_WORK.copy.title);
-}
+/** ticket 1904: the Inbox. */
+export const workOptions = bareOptions;
 
-/** Ticket 1942: Chats, with the system search field always in view. */
+/** Ticket 1942: Chats. */
 export function chatsOptions(): NativeStackNavigationOptions {
-  return {
-    ...largeOptions(GLOSSARY.chats), ...TAB,
-    headerSearchBarOptions: {
-      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', hideWhenScrolling: false, autoCapitalize: 'none',
-      onChangeText: (e) => useApp.setState({ chatsQuery: e.nativeEvent.text }),
-      onCancelButtonPress: () => useApp.setState({ chatsQuery: '' }),
-    },
-  };
+  return { ...bareOptions(), ...TAB };
 }
 
 /** A pushed page with the system's own back button and title. */
@@ -123,9 +110,7 @@ function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
   return <ChatV2 id={route.params.id} at={route.params.at} conn={useConn()} />;
 }
 /** A project's page: its chats. */
-function ProjectScreenNav({ route, navigation }: { route: { params: PhoneParams['project'] }; navigation: { setOptions: (o: NativeStackNavigationOptions) => void } }) {
-  const name = useApp((s) => { const p = s.projects.find((x) => x.id === route.params.id); return p ? (p.quick ? GLOSSARY.chats : p.name) : ''; });
-  useEffect(() => { navigation.setOptions({ title: name }); }, [navigation, name]);
+function ProjectScreenNav({ route }: { route: { params: PhoneParams['project'] } }) {
   return <ProjectScreen conn={useConn()} projectId={route.params.id} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
@@ -140,7 +125,7 @@ function SettingsNav() {
 }
 
 /**
- * IDX-1185 PH-27: the system stack. Interactive back swipe, a large title on the lists, and the search bar.
+ * IDX-1185 PH-27: the system stack. Interactive back swipe, Back swipe on every page.
  * Pushed screens keep their own bar (a chevron, no long back word) and the system pop gesture.
  */
 export function PhoneNav({ conn }: { conn: Connection }) {
@@ -162,7 +147,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
     contentStyle: { backgroundColor: c.background },
   }), [c, reduce]);
 
-  // Ticket 1942: the app opens on the tab used last, over the Inbox. The stack is told at mount, the store right after.
+  // Ticket 1942: the app opens on the root page used last (Chats at first), over the Inbox. The stack is told at mount, the store right after.
   const [start] = useState(lastTab);
   useEffect(() => {
     if (start !== 'inbox') useApp.setState({ route: { name: start }, history: [{ route: { name: 'inbox' }, tab: 'inbox' }] });
@@ -212,9 +197,9 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           if (!current) return;
           const route = routeOf(current.name, current.params as never);
           const history = state.routes.slice(0, state.index).map((r) => ({ route: routeOf(r.name, r.params as never), tab: useApp.getState().tab }));
-          // A tab is the Inbox itself, or Chats or Settings standing on it (Settings opened from anywhere else is a page).
+          // A root page is the Inbox itself, or Chats standing on it.
           if (state.index === 0 && route.name === 'inbox') keepTab('inbox');
-          else if (state.index === 1 && (route.name === 'chats' || route.name === 'settings')) keepTab(route.name);
+          else if (state.index === 1 && route.name === 'chats') keepTab('chats');
           useApp.setState({ route, history });
         }}
       >
@@ -222,15 +207,11 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="root" component={RootScreen} options={workOptions()} />
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal', title: PHONE_WORK.copy.chat }} />
           <Stack.Screen name="chats" component={ChatsNav} options={chatsOptions()} />
-          <Stack.Screen name="project" component={ProjectScreenNav} options={largeOptions('')} />
+          <Stack.Screen name="project" component={ProjectScreenNav} options={bareOptions()} />
           {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
-          <Stack.Screen name="settings" component={SettingsNav} options={({ navigation }) => {
-            // A tab only when it stands on the Inbox; opened from a project (its Mac card) it is a page, with its Back.
-            const { routes, index } = navigation.getState();
-            return { ...pushedOptions(PHONE_REMOTE.v2.settings.title), ...(routes[index - 1]?.name === 'root' ? TAB : null) };
-          }} />
+          <Stack.Screen name="settings" component={SettingsNav} options={pushedOptions(PHONE_REMOTE.v2.settings.title)} />
         </Stack.Navigator>
       </NavigationContainer>
     </Conn.Provider>

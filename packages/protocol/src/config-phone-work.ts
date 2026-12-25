@@ -32,6 +32,8 @@ export const PHONE_WORK = {
     /** Ticket 1943: on the phone a result is Done or Skip, and a waiting chat passed over is Skip. "Later" is only the hide-until-it-replies act. */
     bar: { ...W.bar, good: 'Done', goodLast: 'Done', later: 'Skip' },
     pinned: 'Pinned',
+    /** A project page's row: how long the chat has waited for him. */
+    waitingFor: (age: string): string => `Waiting ${age}`,
     files: (n: number): string => (n === 1 ? '1 file' : `${n} files`),
     checksFailing: 'checks failing',
     changed: (n: number): string => `${n} changed`, notPushed: (n: number): string => `${n} not pushed`,

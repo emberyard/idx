@@ -61,6 +61,14 @@ export function markText(text: string, mark: string | undefined, color: string):
     : part);
 }
 
+/** A search's words marked where they stand (the fill behind them; the letters stay as they are). */
+export function hitText(text: string, mark: string | undefined, fill: string): ReactNode {
+  const q = mark?.trim();
+  if (!q) return text;
+  return text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'))
+    .map((part, i) => (part.toLowerCase() === q.toLowerCase() ? <T key={i} style={{ backgroundColor: fill }}>{part}</T> : part));
+}
+
 export interface RowProps {
   title?: string; eyebrow?: string | undefined; kind?: string | undefined; age?: string | undefined; detail?: string | undefined;
   detailTone?: 'needs' | 'error' | 'new' | 'running' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean;
@@ -85,6 +93,8 @@ export interface RowProps {
   trailing?: ReactNode;
   /** Chat rows: he pinned it. */
   pinned?: boolean;
+  /** Chat rows: the searched words, marked in the title. */
+  titleMark?: string | undefined;
   /** IDX-1592: a third quiet line for a chat that needs the Mac ("Needs the Mac · terminal chat"). */
   macLine?: string | undefined;
   /** Chat rows: the rail's colour when it is not the state's (a request card's risk). */
@@ -126,7 +136,7 @@ function AgentMark({ kind, always }: { kind: string; always?: boolean | undefine
  * the project or branch and whatever else is quiet; a third line where one is needed. The rail at the left says the state too. Its words start on
  * the screen's text edge. At large text the age goes under the title.
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, marked: always, detailCap }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, titleMark, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, marked: always, detailCap }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const { fontScale } = useWindowDimensions();
@@ -157,7 +167,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   const text = (
     <View style={st.chatMain}>
       <View style={large ? st.titleStack : st.titleLine}>
-        <T style={[TYPE.rowTitle, large ? null : st.grow, { color: c['foreground-strong'] }]} numberOfLines={2} cutOk>{title}</T>
+        <T style={[TYPE.rowTitle, large ? null : st.grow, { color: c['foreground-strong'] }]} numberOfLines={2} cutOk>{hitText(title, titleMark, c['attn-surface'])}</T>
         {large ? <View style={st.titleEnd}>{when}{extras}</View> : <>{extras}{when}</>}
       </View>
       {quiet || state || agent ? (
