@@ -1,29 +1,33 @@
 import { limitBar } from '@idx/protocol/limit-view';
 import { describe, expect, it } from '@jest/globals';
 import { render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { QUIET_RAIL, STATE_MARK } from '@idx/tokens';
 import { Row } from '../src/kit';
+import { PALETTES } from '../src/theme';
 
 const hidden = { includeHiddenElements: true } as const;
 
-// IDX-1113 look pass: chat list rows have no side rail (the dot, the ring, the glyph and the words carry the state). Rails stay on the other row kinds.
+// Ticket 2028: every row of a list on the page has the rail; its colour is the chat's state (`STATE_MARK`), quiet when there is nothing to say.
+const rail = () => StyleSheet.flatten(screen.getByTestId('state-rail', hidden).props.style).backgroundColor;
 describe('Row state at a glance', () => {
-  it('needs you: no rail on a list row; the dot and the words carry it', async () => {
+  it('needs you: the amber rail and the words', async () => {
     await render(<Row testID="r" title="Fix it" detail="Needs you" detailTone="needs" onPress={() => undefined} />);
-    expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
+    expect(rail()).toBe(PALETTES.light[STATE_MARK.needs.rail]);
   });
-  it('failed: no rail, an exclamation glyph, not a dot; a near-limit chat shows a gauge with its figure (share left)', async () => {
+  it('failed: a red rail, an exclamation glyph, not a dot; a near-limit chat shows a gauge with its figure (share left)', async () => {
     await render(<Row testID="r" title="Fix it" detail="Failed" detailTone="error" gauge={limitBar({ percent: 85 })} onPress={() => undefined} />);
-    expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
+    expect(rail()).toBe(PALETTES.light[STATE_MARK.failed.rail]);
     expect(screen.getByTestId('icon-failed', hidden)).toBeTruthy();
     expect(screen.getByTestId('r-gauge')).toHaveTextContent('15% left');
   });
-  it('idle and done draw no rail and no gauge', async () => {
+  it('idle and done draw the quiet rail and no gauge', async () => {
     await render(<Row testID="r" title="Done thing" detail="Done" onPress={() => undefined} />);
-    expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
+    expect(rail()).toBe(PALETTES.light[QUIET_RAIL]);
     expect(screen.queryByTestId('r-gauge')).toBeNull();
   });
-  it('working: no rail on a list row (the spinner and the word stay)', async () => {
-    await render(<Row testID="r" title="Fix it" detail="Working" detailTone="running" onPress={() => undefined} />);
+  it('a grouped settings row has no rail', async () => {
+    await render(<Row testID="r" variant="setting" title="Look" />);
     expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
   });
 });

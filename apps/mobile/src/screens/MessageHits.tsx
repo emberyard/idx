@@ -9,6 +9,7 @@ import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { ago } from '../ui';
 import { Row, T } from '../kit';
+import { useMarks } from './chatMarks';
 
 const W = PHONE_V2.copy.search;
 /** Fewest typed letters before the Mac is asked (the same line the hint says). */
@@ -32,6 +33,7 @@ export function MessageHits({ conn, query, named = false }: { conn?: Connection 
   const online = useApp((x) => x.conn === 'online');
   const sessions = useApp((x) => x.sessions);
   const q = query.trim();
+  const mark = useMarks();
   const [res, setRes] = useState<{ q: string; r: MessageSearch } | null>(null);
   useEffect(() => {
     if (!conn || !online || q.length < MIN_CHARS) { setRes(null); return; }
@@ -63,7 +65,7 @@ export function MessageHits({ conn, query, named = false }: { conn?: Connection 
         // Only a line of a chat has a place to open at.
         // A hit on the chat's summary row is no message, so it has no place either.
         const at = (h.source && h.source !== 'chat') || h.messageId.startsWith('smart:') ? {} : { at: { id: h.messageId, ts: h.ts } };
-        return <Row key={`${h.sessionId}:${h.messageId}`} {...(h.past ? {} : { onPress: () => go({ name: 'chat', id: h.sessionId, ...at }) })} testID={`hit-${h.sessionId}`} {...(chat ? { kind: chat.kind } : {})} title={chat?.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={`${prefix}${h.snippet}`} detailMark={q} detailLines={SNIPPET_LINES} />;
+        return <Row key={`${h.sessionId}:${h.messageId}`} {...(h.past ? {} : { onPress: () => go({ name: 'chat', id: h.sessionId, ...at }) })} testID={`hit-${h.sessionId}`} {...(chat ? { kind: chat.kind, detailTone: mark(chat).detailTone } : {})} title={chat?.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={`${prefix}${h.snippet}`} detailMark={q} detailLines={SNIPPET_LINES} />;
       })}
       {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
       {done?.ok && shownRows.length === 0 && !named && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
