@@ -1,4 +1,6 @@
 import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
+import { flipDeepRoots, useFlipOnChange, windowResizing } from '../lib/flip';
+import { motionIsQuiet } from '../ui/presence';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { usePaneStore } from '../panes/paneStore';
 import { cn } from '../lib/cn';
@@ -92,6 +94,8 @@ export function TopBar() {
   const rightW = useElementWidth(right);
   const tight = barW !== null && barW - (rightW ?? 0) < TOP_BAR.crumbRoom;
   const claimed = useHeaderSlot((s) => s.claimed);
+  // ticket 2016: the project name steps aside a frame after the header narrows (it is measured): the title slides into its room, it does not hop.
+  useFlipOnChange(tight, () => flipDeepRoots(bar.current), { ms: 'base', curve: 'standard' }, windowResizing() || motionIsQuiet());
   const windowEntries = useWindowMenuEntries();
   const awake = useKeepAwake();
   const [menuOpen, setMenuOpen] = useState(false);

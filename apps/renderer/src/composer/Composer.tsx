@@ -1393,7 +1393,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
-          <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
+          <div data-trail data-flip-own className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working && boxHint ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{boxHint}</span> : null}
             {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
             <ContextRingMemo sessionId={sessionId} />

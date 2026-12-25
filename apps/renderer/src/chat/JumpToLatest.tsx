@@ -4,7 +4,7 @@ import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { createPinWriter } from './pinWriter';
-import { slide, slideOffset, slideY } from '../lib/flip';
+import { slide, slideOffset, slideY, windowResizing } from '../lib/flip';
 
 /** ticket 1975: the thread shows an old part of a long chat (it says so on its scroller): its end is not the chat's end. */
 const moreBelow = (el: HTMLElement) => el.dataset.moreBelow === '1';
@@ -22,7 +22,7 @@ const movedSince = (mark: Mark): number => {
 };
 /** The words start `by` px from where they now sit (plus whatever a running glide still has to go) and travel there; a short way takes less time. */
 const glide = (el: HTMLElement, by: number) => {
-  if (document.documentElement.dataset.resizing || Math.abs(by) < 2) return;
+  if (document.documentElement.dataset.resizing || windowResizing() || Math.abs(by) < 2) return;
   for (const log of logs(el)) slide(log, { y: by + slideY(log) }, { ms: Math.abs(by) < RENDERER.threadGlideShortPx ? 'fast' : 'base', curve: 'drawer' });
 };
 
