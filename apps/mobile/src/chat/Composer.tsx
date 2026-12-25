@@ -13,7 +13,8 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
  * `voice` is drawn over the text while a note is recorded or written down. `micSlot` stays mounted in every phase (a held press must not lose its button),
  * so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, ways, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, ways, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments, onTyping }: {
+  /** The text field got or lost the keyboard. */ onTyping?: ((on: boolean) => void) | undefined;
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string; /** Ticket 1899: what Send does now, read after its name (offline: the message waits here). */ sendHint?: string | undefined;
   /** ticket 1904: holding Send offers other ways to send (while the agent works). */ ways?: readonly MenuItem[] | undefined;
@@ -38,9 +39,11 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
       <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {attachments}
-        <Pill value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} inputRef={inputRef} voice={voice} micSlot={micSlot}
+        <Pill onTyping={onTyping} value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} inputRef={inputRef} voice={voice} micSlot={micSlot}
           left={<RoundButton icon="attach" label={optionsLabel} menu={options} testID="composer-options" />}
           // Ticket 1899: Send appears with something to send. With nothing typed the mic has the right edge (Send, dimmed, only where there is no mic).
+          // The other ways to send have a mark of their own beside Send, so nobody has to know to hold it.
+          more={ways && hasText ? <RoundButton icon="more" label={PHONE_WORK.copy.send.hold} menu={ways} menuTitle={PHONE_WORK.copy.send.hold} testID="send-ways" /> : null}
           right={hasText || sendEnabled || !micSlot ? <RoundButton icon="arrow-up" label={sendLabel} hint={sendHint ?? (ways ? PHONE_WORK.copy.send.hold : undefined)} onPress={onSend} testID="send" tone={hasText || sendEnabled ? 'accent' : 'quiet'} disabled={!sendEnabled}
             holdMenu={ways} menuTitle={PHONE_WORK.copy.send.hold} delayLongPress={PHONE_CHAT.holdMs} /> : null} />
       </Lift>
@@ -53,7 +56,8 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
  * takes the whole width above them. The text field and the mic keep their place in the tree in every state: the keyboard must not drop and a held mic must
  * not lose its press, so a voice note is drawn over the text, not in its place.
  */
-function Pill({ value, onChangeText, placeholder, autoFocus, inputRef, voice, micSlot, left, right }: {
+function Pill({ value, onChangeText, placeholder, autoFocus, inputRef, voice, micSlot, left, right, more, onTyping }: {
+  more: ReactNode; onTyping?: ((on: boolean) => void) | undefined;
   value: string; onChangeText: (t: string) => void; placeholder: string; autoFocus: boolean; inputRef?: RefObject<ComponentRef<typeof TextInput> | null> | undefined;
   voice?: ReactNode; micSlot?: ReactNode; left: ReactNode; right: ReactNode;
 }) {
@@ -73,6 +77,7 @@ function Pill({ value, onChangeText, placeholder, autoFocus, inputRef, voice, mi
     <View style={speaking ? st.speaking : null}>
       <View style={[tall ? { paddingBottom: HIT } : { marginLeft: HIT + SPACE.xs, marginRight: side + SPACE.xs }, speaking ? st.unseen : null]} pointerEvents={speaking ? 'none' : 'auto'} accessibilityElementsHidden={speaking}>
         <Textarea ref={inputRef} value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+          onFocus={() => onTyping?.(true)} onBlur={() => onTyping?.(false)}
           // The height reported holds the text's padding.
           onContentSizeChange={(e) => { const h = e.nativeEvent.contentSize.height; if (now.current === '') setWrappedAt(null); else if (h > line * 1.5 + pad * 2) setWrappedAt((cur) => (cur === null ? now.current.length : Math.min(cur, now.current.length))); }}
           style={[st.pillText, { paddingTop: pad, paddingBottom: pad, minHeight: line + pad * 2, maxHeight, color: c['foreground-strong'] }]} />
@@ -81,6 +86,7 @@ function Pill({ value, onChangeText, placeholder, autoFocus, inputRef, voice, mi
       {speaking ? <View style={[st.voice, { right: side }]}>{voice}</View> : null}
       <View style={[st.edge, tall && !speaking ? st.low : st.middle, st.atRight]} onLayout={(e) => { const w = Math.ceil(e.nativeEvent.layout.width); setSide((cur) => (cur === w ? cur : w)); }}>
         {micSlot ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
+        {more && !speaking ? <View key="more">{more}</View> : null}
         {right ? <View key="go" style={speaking ? st.unseen : null} pointerEvents={speaking ? 'none' : 'auto'} accessibilityElementsHidden={speaking}>{right}</View> : null}
       </View>
     </View>
