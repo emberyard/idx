@@ -83,7 +83,7 @@ describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () 
   });
 
   it('the row gauge is the chat\'s own account, only near or at its limit', () => {
-    expect(chatLimitGauge({ profileId: 'p1' }, usage, NOW)).toMatchObject({ state: 'near', used: 95, left: 5, figure: '5% left', short: '5% left', word: 'Running low', pace: undefined });
+    expect(chatLimitGauge({ profileId: 'p1' }, usage, NOW)).toMatchObject({ state: 'near', used: 95, left: 5, figure: '5% left', word: 'Running low', pace: undefined });
     expect(chatLimitGauge({ profileId: 'p2', model: 'claude-sonnet-5' }, usage, NOW)).toBeUndefined();
     expect(chatLimitGauge({ profileId: 'nope' }, usage, NOW)).toBeUndefined();
     expect(chatLimitGauge({ profileId: 'p1' }, null, NOW)).toBeUndefined();
@@ -98,7 +98,7 @@ describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () 
 describe('the bar of every window (IDX-1534)', () => {
   const bars = (percent: number | undefined) => usageView({ enabled: true, accounts: [acct('A', [{ id: 'seven_day', ...(percent === undefined ? {} : { percent }) }], NOW)] }, NOW)[0]!.windows[0]?.bar;
   it('91% used: amber, fill 91, "Running low", figure "9% left"; no pace tick on a phone', () => {
-    expect(bars(91)).toEqual({ state: 'near', used: 91, left: 9, figure: '9% left', short: '9% left', word: 'Running low', pace: undefined });
+    expect(bars(91)).toEqual({ state: 'near', used: 91, left: 9, figure: '9% left', word: 'Running low', pace: undefined });
   });
   it('55% left is calm: ink, no word; 100% left is a full bar', () => {
     expect(bars(45)).toMatchObject({ state: 'ok', used: 45, left: 55, word: undefined });

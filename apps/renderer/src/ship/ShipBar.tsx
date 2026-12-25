@@ -39,13 +39,18 @@ export function ShipBar({ sessionId, end }: { sessionId: string; end?: ReactNode
   const runIds = failingRunIds(checks);
   return (
     <div data-testid="ship-bar-wrap" className="flex min-w-0 flex-col @container">
-      <div data-testid="ship-bar" data-state={state?.kind ?? 'none'} className="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-border px-3">
+      {/* ticket 2018: in a narrow panel the action goes to a second line; Commit is never cut off. */}
+      <div data-testid="ship-bar" data-state={state?.kind ?? 'none'} className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1">
         {git ? <BranchChip branch={git.branch} /> : null}
         {git && git.ahead > 0 ? <span data-testid="ship-ahead" className="shrink-0 type-meta tabular-nums text-muted-foreground">{SHIP_UI.ahead(git.ahead)}</span> : null}
         {pr ? <PrChip sessionId={sessionId} pr={pr} checks={checks} onPress={() => setChecksOpen(sessionId, !ui.checksOpen)} expanded={ui.checksOpen} /> : null}
-        {end ? <><span className="flex-1" />{end}</> : null}
         {/* Every ship action: a chat whose replies changed no file has no result block to carry it. */}
-        {state?.action ? <>{end ? null : <span className="flex-1" />}<ShipAction sessionId={sessionId} state={state} fixSends={fixSends} /></> : null}
+        {end || state?.action ? (
+          <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {end}
+            {state?.action ? <ShipAction sessionId={sessionId} state={state} fixSends={fixSends} /> : null}
+          </span>
+        ) : null}
       </div>
       {ui.checksOpen && pr ? <div data-testid="ship-checks" className="px-3 pb-2"><ChecksList checks={checks} /></div> : null}
       <FixStatus sessionId={sessionId} sentAt={ui.fixSentAt} held={review?.shipHold === true} tries={fixSends} />

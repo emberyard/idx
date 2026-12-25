@@ -289,8 +289,12 @@ export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention'
   return stated && stated.trim() !== '' ? stated : L.askTerminal;
 }
 
-/** The finished line: the first sentence of the written answer, else the plain "no written answer". */
+/** ticket 2019: an answer that opens with a bare "Done." says nothing a finished row does not: the row starts at what follows it. */
+const BARE_DONE = /^\s*(?:all )?done\s*(?:[.!]+(?=\s|$)|$)\s*/i;
+
+/** The finished line: the first sentence of the written answer, else the plain "no written answer"; nothing when all it said was "Done.". */
 export function finishedLine(r: Pick<ChatResult, 'spokenSummary' | 'outcome'>): string {
-  const said = firstSentence(r.spokenSummary);
-  return said ?? (r.outcome === 'failed' ? HOME_PAGE.copy.failedLine : HOME_PAGE.copy.list.noSummary);
+  const said = firstSentence(r.spokenSummary?.replace(BARE_DONE, ''));
+  if (said) return said;
+  return r.outcome === 'failed' ? HOME_PAGE.copy.failedLine : r.spokenSummary?.trim() ? '' : HOME_PAGE.copy.list.noSummary;
 }

@@ -10,13 +10,12 @@ import { Button, StatusGlyph, toast, Tooltip, Truncate } from '../ui';
 import { markGood, type ReviewRow, useReview } from '../work/review';
 import { Peek, usePeek } from '../work/Peek';
 import { useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
-import { GroupHead, ROW_GRID } from './HomeRows';
+import { ChatName, GroupHead, Line } from './HomeRows';
 import { type DoneRow, finishedLine } from './inboxModel';
 import { useBackgroundCount } from '../chat/backgroundCount';
 import type { Verdict } from '../work/verdicts';
 
 const C = WORK_COLUMN.copy;
-const L = HOME_PAGE.copy.list;
 
 /** ticket 1960: the row's one line: what is wrong or asked (else what the answer said), and what still runs behind the chat. */
 function Outcome({ sessionId, verdict, said }: { sessionId: string; verdict: Verdict | undefined; said: string | null }) {
@@ -66,22 +65,18 @@ export function ReviewGroup({ rows, verdicts, done, now, activeKey }: { rows: re
           const line = done.find((d) => d.session.id === id);
           return (
             <li key={id} data-testid="inbox-review-row" data-session={id} className={cn('relative', activeKey === `d:${id}` && 'row-current')} {...peek.row({ sessionId: id, projectId: r.projectId, kind: 'review', startedAt: r.at })}>
-              {/* ticket 1954: under the row and short of its buttons, so a look never covers Done or Open. */}
+              {/* ticket 1954: under the row and short of its button, so a look never covers Done. */}
               <span aria-hidden data-peek-anchor className="absolute bottom-0 right-40 h-px w-px" />
-              <div className={cn(ROW_GRID, 'min-h-10 rounded-md px-2 py-1.5 hover:bg-hover')}>
+              <Line testId="inbox-review-line" session={id} onOpen={() => actions.reviewOpen(r.projectId, id)}>
                 <StatusGlyph kind="unread" label={C.review} />
-                <span className="flex min-w-0 items-center gap-2">
-                  <Truncate text={name} className="min-w-0 text-sm text-foreground" data-testid="row-chat" />
-                  <Outcome sessionId={id} verdict={verdicts.get(id)} said={line ? finishedLine(line.result) : null} />
-                </span>
+                <ChatName name={name} onOpen={() => actions.reviewOpen(r.projectId, id)} />
+                <span data-col="what" className="flex min-w-0"><Outcome sessionId={id} verdict={verdicts.get(id)} said={line ? finishedLine(line.result) : null} /></span>
                 <span data-col="project" className="flex min-w-0 type-meta text-muted-foreground"><Truncate text={placeOf(projects[r.projectId]) || HOME_PAGE.copy.noProject} /></span>
-                <span data-col="who" />
                 <span data-col="time" className="flex justify-end type-meta tabular-nums text-muted-foreground"><time dateTime={new Date(r.at).toISOString()}>{formatAge(Math.max(0, now - r.at))}</time></span>
-                <span className="flex items-center justify-end gap-2">
+                <span data-col="actions" className="flex items-center justify-end gap-2">
                   <Tooltip label={C.peek.goodHelp}><Button size="sm" variant="secondary" data-testid="work-good" onClick={() => { markGood(actions, id); cleared([id]); }}>{C.peek.good}</Button></Tooltip>
-                  <Button size="sm" variant="quiet" data-testid="home-open" onClick={() => actions.reviewOpen(r.projectId, id)}>{L.open}</Button>
                 </span>
-              </div>
+              </Line>
             </li>
           );
         })}

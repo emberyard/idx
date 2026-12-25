@@ -14,7 +14,6 @@ import {
   questionsOf,
   requestDetail,
   stackAnswers,
-  titleInPlace,
   unbrokenWords,
   wrappedCommandLines,
   type Connection,
@@ -25,7 +24,7 @@ import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { alwaysLabel, alwaysScope } from '@idx/protocol/command-steps';
 import { judgeContextOf, requestTier, shellCommandOf, type RequestTier } from '@idx/protocol/approval-tier';
-import { commandTitle } from '@idx/protocol/command-title';
+import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
 import { heldShellSteps } from '@idx/protocol/bypass-policy';
 import { RISK_RULE, RISK_STRIPE } from '@idx/tokens';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
@@ -120,7 +119,7 @@ export function cardTitle(p: Permission, place?: string | undefined): string {
   const command = shellCommandOf(p);
   const held = command && p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
   const what = command ? commandTitle(command, judgeContextOf(p), held) : p.title ?? p.displayName ?? p.tool;
-  return titleInPlace(what, command, place);
+  return command ? titleInPlace(what, command, place, judgeContextOf(p)) : what;
 }
 
 /** The project a chat's request runs in; undefined for a chat with none, or one the phone does not know. */

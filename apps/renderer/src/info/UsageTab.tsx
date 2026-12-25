@@ -87,7 +87,7 @@ function Limits({ sessionId }: { sessionId: string }) {
   const useFirst = useMemo(() => limitsUseFirst(groups), [groups]);
   const ownProfile = profiles.find((p) => p.id === profileId);
   const ownAccount = groups.flatMap((g) => g.accounts).find((a) => a.own);
-  const noticeLine = nearNotice && (ownAccount?.windows.length ?? 0) === 0 ? nearNotice.replace(/ · \d+% used\.?$/, '').replace(/[.!?]?$/, '.') : null;
+  const noticeLine = nearNotice && (ownAccount?.windows.length ?? 0) === 0 ? nearNotice.replace(/ · \d+% (used|left)\.?$/, '').replace(/[.!?]?$/, '.') : null;
   const otherCount = groups.reduce((n, g) => n + g.accounts.filter((a) => !a.own).length, 0);
   const U = CHAT_INFO.usageTab;
   const T = LIMITS_TABLE.copy;

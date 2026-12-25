@@ -7,7 +7,6 @@ import {
   APPROVAL_TEST_IDS,
   allowStep,
   fitsInView,
-  titleInPlace,
   alwaysAllowOffered,
   unbrokenWords,
   bypassAskNeeded,
@@ -239,10 +238,6 @@ describe('ticket 2020: a command breaks only at spaces', () => {
 });
 
 describe('ticket 2020: the project is named only where the command stays in it', () => {
-  it('names it for a command run in the project', () => {
-    expect(titleInPlace('Run a script', 'node scripts/resize.mjs --out public/img 2>/dev/null', 'web')).toBe('Run a script in web');
-    expect(titleInPlace('Run the codegen script', 'npm run codegen', 'web')).toBe('Run the codegen script in web');
-  });
   it('leaves it off for the Mac, the cloud, an account, an outside path, a variable or no command', () => {
     for (const [title, command] of [
       ['Delete folders outside this project', 'rm -rf ~/old'], ['Install a tool on this Mac', 'npm i -g tsx'], ['Change AWS resources', 'aws s3 cp a s3://b'],

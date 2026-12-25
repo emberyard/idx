@@ -147,6 +147,38 @@ function setupOnly(s: Segment): boolean {
   return ['cd', 'echo', 'printf', 'true', ':', 'set', 'export', 'sleep'].includes(base(s.words[0]!));
 }
 
+/** Titles known to act only in the folder they run in. Any other may reach a server, another repo or the whole Mac. */
+const FOLDER_LOCAL = new Set<string>([
+  T.tests, T.lint, T.types, T.build, T.dev,
+  T.read, T.search, T.list, T.write, T.copy, T.move, T.createFolder,
+  T.deleteBuild, T.deleteFolders, T.deleteFile, T.deleteFiles,
+  T.gitLook, T.gitStage, T.gitCommit, T.gitSwitch, T.gitApply, T.gitClean, T.discard, T.deleteBranch, T.gitRewrite,
+]);
+/** Words that turn a folder command into a whole-Mac one, or take its targets from somewhere not on the line. */
+const BEYOND = new Set(['--global', '--system', 'xargs']);
+const MOVES = new Set(['cd', 'pushd', 'ssh']);
+const ELSEWHERE_FLAGS = new Set(['-C', '--dir', '--cwd', '--prefix', '--git-dir', '--work-tree']);
+
+/**
+ * ticket 2018: the title with where it runs ("Run tests in harbor-api"). `place` is the chat's project. It is added only when the title and
+ * every step of the line are known to stay in the folder, and no step changes folder or names a path outside it: a place is never guessed.
+ */
+export function titleInPlace(title: string, command: string, place: string | null | undefined, ctx: JudgeContext | null = null): string {
+  if (!place) return title;
+  const plain = title.replace(/ and \d+ more steps?$/, '');
+  const segments = splitCommand(command).segments;
+  const local = (s: Segment): boolean => setupOnly(s) || (FOLDER_LOCAL.has(segmentTitle(s, ctx)) && !s.words.some((w) => BEYOND.has(w)));
+  if (!FOLDER_LOCAL.has(plain) || !segments.every(local)) return title;
+  const inside = (word: string): boolean => {
+    const w = word.replace(/^[^=]*=/, '').replace(/^\d*>+/, '');
+    if (w === '/dev/null') return true;
+    if (/(^|\/)\.\.(\/|$)/.test(w) || w.startsWith('~') || w.startsWith('$')) return false;
+    return !w.startsWith('/') || (!!ctx && (w === ctx.cwd || w.startsWith(`${ctx.cwd}/`)));
+  };
+  const elsewhere = segments.some((s) => MOVES.has(s.words[0] ?? '') || s.words.some((w) => ELSEWHERE_FLAGS.has(w)) || ![...s.words.slice(1), ...s.redirects].every(inside));
+  return elsewhere ? title : T.inPlace(title, place);
+}
+
 /**
  * The plain title for a shell command. `ctx` lets it name "the whole project folder"; without it the title never guesses a folder.
  * IDX-1404: a pipeline (`sqlite3 … | awk … | head -8`) is ONE step: the later stages only shape the output. "and N more steps" counts only

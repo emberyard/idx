@@ -4,6 +4,7 @@ import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN } from '#config';
 import type { Session } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { agentOfSession, CliMark } from '../ui/CliMark';
+import { usePrefs } from '../theme/prefs';
 import { STATUS_RULE } from '@idx/tokens';
 import { cn } from '../lib/cn';
 import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
@@ -179,22 +180,30 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
 export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
 
 /**
- * The agent the chat runs on now: 14 px, always shown (the default agent too, ticket 1746: it tells chats apart); ticket 1756: in a chat row it is the FIRST thing, in its own fixed slot at the left, in company colours (Settings can make it monochrome). A terminal-only chat has no agent and
- * shows the terminal icon in the same slot. Quiet at rest, full strength on a hovered or selected row.
+ * The agent the chat runs on, 14 px, in company colours (Settings can make it monochrome). ticket 2019: in a list the person's usual agent is
+ * unmarked, so a mark means "another one". The stored choice stays: on = every row, off by hand = none, never chosen = only other agents.
+ * A terminal-only chat has no agent and shows the terminal icon. Quiet at rest, full strength on a hovered or selected row.
  */
 export function RowAgentMark({ session }: { session: Session }) {
   const cls = 'size-3.5 opacity-80 transition-quick group-hover/row:opacity-100 in-data-[selected]:opacity-100';
+  const profiles = useIdx((st) => st.profiles);
+  const every = usePrefs((p) => p.sidebarItems.cliMark);
+  if (every === false) return null;
   // Decorative to a screen reader: the row's own description already names the agent, and the mark must not prefix the chat's name.
   if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
-  const profiles = useIdx((st) => st.profiles);
   // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
   const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
-  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always={every === true} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
 }
 
 
-/** ticket 1756: the agent slot at the left of a chat row: one fixed 16 px box, so every title starts on one edge (empty when the agent mark is off or the chat has none). */
-export function AgentSlot({ session, on = true }: { session: Session | undefined; on?: boolean }) {
-  return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center">{session && on ? <RowAgentMark session={session} /> : null}</span>;
+/** The same rule for a list row that has no chat behind it (a chat started outside the app). */
+export function ListAgentMark({ agent }: { agent: AgentChoice }) {
+  const every = usePrefs((p) => p.sidebarItems.cliMark);
+  return every === false ? null : <CliMark agent={agent} always={every === true} />;
 }
 
+/** ticket 1756: the agent slot at the left of a chat row: one fixed 16 px box, so every title starts on one edge (empty for an unmarked chat). */
+export function AgentSlot({ session }: { session: Session | undefined }) {
+  return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center">{session ? <RowAgentMark session={session} /> : null}</span>;
+}

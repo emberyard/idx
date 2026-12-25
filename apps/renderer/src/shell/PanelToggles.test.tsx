@@ -13,13 +13,13 @@ const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { co
 afterEach(() => setWidth(1024));
 const base = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } } as const;
 describe('IDX-1570 header panel group', () => {
-  it('four buttons in this order (the panels\' own names), every open one lit; a click opens it or closes it', () => {
+  it('three buttons in this order (the panels\' own names), every open one lit; a click opens it or closes it', () => {
     setWidth(1440);
     usePaneStore.setState({ byChat: {} });
     const { store } = renderWithIdx(<PanelToggles />, { state: { ...base, rightPanel: { open: true, tab: 'files' } } });
     act(() => usePaneStore.getState().set('project:p1', openPane(EMPTY_LAYOUT, 'files', { cols: 3, rows: 2 })));
     const names = TOP_BAR.panelToggles.map((t) => PANEL_MENU.tabLabel[t]);
-    expect(names).toEqual(['Details', 'Files', 'Browser', 'Terminal']);
+    expect(names).toEqual(['Details', 'Files', 'Browser']);
     expect([...screen.getByTestId('panel-toggles').querySelectorAll('button[data-panel-toggle]')].map((b) => b.getAttribute('aria-label'))).toEqual(names);
     const files = screen.getByRole('button', { name: 'Files' });
     expect(files).toHaveAttribute('aria-pressed', 'true');
@@ -32,12 +32,12 @@ describe('IDX-1570 header panel group', () => {
     fireEvent.click(files);
     expect(store.getState().rightPanel.open).toBe(false);
   });
-  it('ticket 2008: icons at every width, four buttons and never one Panels menu; the name and key on hover and to VoiceOver', () => {
+  it('ticket 2008: icons at every width, one button a panel and never one Panels menu; the name and key on hover and to VoiceOver', () => {
     for (const w of [720, 2560]) {
       setWidth(w);
       const { unmount } = renderWithIdx(<header><PanelToggles /></header>, { state: base });
       const group = screen.getByTestId('panel-toggles');
-      expect([...group.querySelectorAll('button')].map((b) => [b.getAttribute('aria-label'), b.textContent])).toEqual([['Details', ''], ['Files', ''], ['Browser', ''], ['Terminal', '']]);
+      expect([...group.querySelectorAll('button')].map((b) => [b.getAttribute('aria-label'), b.textContent])).toEqual([['Details', ''], ['Files', ''], ['Browser', '']]);
       expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-description', formatShortcut(keysFor('panel.files')));
       unmount();
     }
@@ -49,6 +49,8 @@ describe('IDX-1570 header panel group', () => {
     const menu = screen.getByRole('menu', { name: 'Chat' });
     expect(within(menu).queryByRole('menuitemcheckbox', { name: /Changes/ })).toBeNull();
     expect(within(menu).getByRole('menuitem', { name: /This Mac|Where this chat runs/ })).toBeInTheDocument();
+    // ticket 2018: the terminal panel is a row here, not a second "Terminal" in the header.
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /Terminal panel/ })).toBeInTheDocument();
   });
   it('ticket 1948: a waiting chat adds no count and no dot to the Details button', () => {
     setWidth(2560);
