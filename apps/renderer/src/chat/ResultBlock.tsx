@@ -23,6 +23,7 @@ import { lastSummaryId } from './MeasuredChip';
 import { isInsideProject, projectRelative } from './paths';
 import type { Answer, TurnChecks } from './timeline';
 import { useAnswerResult } from './VerdictRows';
+import { scrollGlide } from '../lib/flip';
 
 const C = CALM_SCREEN.copy;
 const R = REVIEW.copy;
@@ -158,7 +159,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   // A sheet opened from the menu, the palette or the header is not left below the fold.
   const sheetHere = changes && !barOnScreen && ship.ui.sheet !== null && (ship.ui.sheetAt === null ? latest : ship.ui.sheetAt === messageId);
   const sheetRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (ship.ui.sheet !== null) sheetRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [ship.ui.sheet]);
+  useEffect(() => { if (ship.ui.sheet !== null) sheetRef.current?.scrollIntoView?.({ block: 'center', behavior: scrollGlide() }); }, [ship.ui.sheet]);
 
   const checks = ran?.checks ?? [];
   const unproven = ran?.unproven ?? [];

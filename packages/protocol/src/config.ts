@@ -4802,6 +4802,8 @@ export const RENDERER = {
   motionQuietMs: 50,
   /** IDX-1181: most elements a layout slide (lib/flip.ts) measures at once; and how long element transitions stay off after a theme change begins its cross-fade, past its duration. */
   flipMaxElements: 320,
+  /** ticket 2016: the thread glides when its window changes height by at least this (a card or bar arriving), not for one typed line. */
+  threadGlideMinPx: 40,
   themeSwapHoldMs: 40,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */

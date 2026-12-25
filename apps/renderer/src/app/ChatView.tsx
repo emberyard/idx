@@ -266,7 +266,7 @@ export function ChatView() {
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} sessionId={sessionId} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}
         <div ref={scroller} data-transcript-scroller
-          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
+          className={cn('min-h-0 overflow-x-hidden overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
             (centred || hug) && 'flex flex-col justify-end-safe')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
           {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-6 equals it, so the last line is never under it. */}
@@ -297,7 +297,7 @@ export function ChatView() {
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+      <div ref={composerSlot} data-testid="composer-slot" data-flip-deep className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {asideOpen && sessionId ? <SlotItem rank="opened" line={CALM_SCREEN.slot.side}><Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense></SlotItem> : null}
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}

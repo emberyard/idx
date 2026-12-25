@@ -33,6 +33,12 @@ const running = new WeakMap<HTMLElement, Animation>();
 /** Subtrees whose rows move rigidly with their container; never walked (a 2,000-message transcript must not be measured row by row). */
 const LEAF = '[role="log"], [role="tree"], [role="grid"], pre, table, textarea, svg, canvas, [data-flip-leaf]';
 
+/** The centred columns (the transcript and the message box). They sit deeper than the walk reaches, and their words move with their middle, not their left edge. */
+export const FLIP_DEEP = '[role="log"], [data-flip-deep]';
+const spot = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return el.matches(FLIP_DEEP) ? r.x + r.width / 2 : r.x; };
+
+/** A scroll the app starts itself: it glides, or jumps straight there with Reduce Motion (the CSS override does not reach a scroll asked for in code). */
+export const scrollGlide = (): ScrollBehavior => (prefersReducedMotion() ? 'auto' : 'smooth');
 export const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Where each element under `roots` is now (viewport x, including any transform still running). Pre-order, so a parent comes before its children. */
@@ -40,11 +46,21 @@ export function snapshot(roots: readonly (HTMLElement | null | undefined)[]): Fl
   const out: FlipNode[] = [];
   const walk = (el: HTMLElement, parent: HTMLElement | null, depth: number): void => {
     if (out.length >= CAP) return;
-    out.push({ el, parent, x: el.getBoundingClientRect().x });
-    if (depth >= DEPTH || el.matches(LEAF)) return;
+    out.push({ el, parent, x: spot(el) });
+    if (depth >= DEPTH || el.matches(LEAF) || el.matches(FLIP_DEEP)) return;
     for (const c of Array.from(el.children)) if (c instanceof HTMLElement && !c.hasAttribute('data-flip-skip')) walk(c, el, depth + 1);
   };
   for (const r of roots) if (r) walk(r, null, 0);
+  const seen = new Set(out.map((n) => n.el));
+  for (const r of roots) {
+    for (const el of r ? r.querySelectorAll<HTMLElement>(FLIP_DEEP) : []) {
+      if (seen.has(el)) continue;
+      let parent = el.parentElement;
+      while (parent && !seen.has(parent)) parent = parent.parentElement;
+      seen.add(el);
+      out.push({ el, parent, x: spot(el) });
+    }
+  }
   return out;
 }
 
@@ -77,7 +93,7 @@ export function play(before: readonly FlipNode[], opts: FlipOptions = {}): numbe
   const index = new Map(before.map((n, i) => [n.el, i]));
   const live = before.filter((n) => n.el.isConnected);
   const moves = planFlip(live.map((n) => ({
-    id: index.get(n.el)!, parent: n.parent ? (index.get(n.parent) ?? null) : null, before: n.x, after: n.el.getBoundingClientRect().x,
+    id: index.get(n.el)!, parent: n.parent ? (index.get(n.parent) ?? null) : null, before: n.x, after: spot(n.el),
   })));
   let n = 0;
   for (const m of moves) if (slide(before[m.id]!.el, { x: m.dx }, opts)) n++;

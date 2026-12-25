@@ -1086,7 +1086,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 .prose-idx [data-table] :is(tr, th, td) { border-color: var(--idx-separator); }
 .prose-idx [data-table] th { color: var(--idx-muted-foreground); font-weight: 500; }
 
-/* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel (breathing). Glyph and word stay. */
+/* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel. It holds still (ticket 2016): glyph and word say it too. */
 [data-chat-row] > button { position: relative; }
 [data-chat-row]:has([data-kit="status-glyph"]:is([data-variant="attn"], [data-variant="danger"], [aria-label="Working"])) > button::before {
   content: ''; position: absolute; left: var(--idx-size-hairline); top: calc(var(--idx-size-spacing) * 1.75); bottom: calc(var(--idx-size-spacing) * 1.75);
@@ -1094,10 +1094,6 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
 [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
-@media (prefers-reduced-motion: no-preference) {
-  [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { animation: rail-breathe var(--idx-motion-loader-list) steps(6) infinite; }
-}
-@keyframes rail-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 [data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="attn"]) [data-row-title] { font-weight: 600; }
 

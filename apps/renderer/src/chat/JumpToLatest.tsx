@@ -4,6 +4,7 @@ import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { createPinWriter } from './pinWriter';
+import { slide } from '../lib/flip';
 
 /** ticket 1975: the thread shows an old part of a long chat (it says so on its scroller): its end is not the chat's end. */
 const moreBelow = (el: HTMLElement) => el.dataset.moreBelow === '1';
@@ -186,10 +187,20 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     late?.observe(probe);
     if (following.current && workingRef.current) armProbe();
     let width = el.clientWidth;
+    let height = el.clientHeight;
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
       if (document.visibilityState === 'hidden') return;
-      if (following.current) { pin(el); return; }
+      // ticket 2016: a card or bar arrived under the thread (or left): the words glide to their new place instead of jumping.
+      const shift = height - el.clientHeight;
+      height = el.clientHeight;
+      if (following.current) {
+        pin(el);
+        if (height > 0 && Math.abs(shift) >= RENDERER.threadGlideMinPx && el.scrollHeight - height > Math.abs(shift) && !document.documentElement.dataset.resizing) {
+          for (const log of el.querySelectorAll<HTMLElement>('[role=log]')) slide(log, { y: shift }, { ms: 'base', curve: 'drawer' });
+        }
+        return;
+      }
       const w = el.clientWidth;
       if (w === width) return;
       width = w;
