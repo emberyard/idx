@@ -10,8 +10,22 @@ import type { OutboxStorage } from '@idx/phone-core';
 const ROOT = 'idx-phone';
 const TMP = '.tmp';
 
-/** Names are case-insensitive on iOS, and `-` would otherwise collide with `.`. Every other character is hex. */
-export const fileSafe = (text: string): string => [...text].map((ch) => (/[a-z0-9]/.test(ch) ? ch : `_${ch.charCodeAt(0).toString(16)}`)).join('');
+/** iOS refuses a name over 255 bytes; this leaves room for the endings. */
+const NAME_MAX = 200;
+const hashOf = (text: string, seed: number): string => {
+  let h = seed;
+  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16);
+};
+
+/**
+ * Names are case-insensitive on iOS, and `-` would otherwise collide with `.`. Every other character is hex. A name too long for the disk is cut
+ * and ends in a mark of the whole text (`~` is in no short name, so the two never meet).
+ */
+export const fileSafe = (text: string): string => {
+  const safe = [...text].map((ch) => (/[a-z0-9]/.test(ch) ? ch : `_${ch.charCodeAt(0).toString(16)}`)).join('');
+  return safe.length <= NAME_MAX ? safe : `${safe.slice(0, NAME_MAX / 2)}~${hashOf(text, 0x811c9dc5)}${hashOf(text, 0x01000193)}`;
+};
 
 const folderOf = (origin: string): Directory => new Directory(Paths.document, ROOT, fileSafe(origin));
 
