@@ -73,6 +73,7 @@ import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepT
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { ArchivedRead, BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
+import { engineBack, useEngine } from '../app/engine';
 import { addOutgoing, adoptFailedOutgoing, dropArrived, holdFailedOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { newClientId } from '@idx/protocol/client-id';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
@@ -1260,6 +1261,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** ticket 663: takes one bubble to the host: creates the chat first for a draft, then sends. A failure keeps the bubble (Retry, Edit). */
   const deliver = async (key: string, sessionIdIn: string | null, out: Outgoing, background = false): Promise<SendResult> => {
+    // ticket 2023: the bubble waits for a service that does not answer and is handed over once, here. Taken back meanwhile = never sent.
+    // Only a chat that exists: a draft is read before the first await (send and move on), and the box keeps a draft's words anyway.
+    if (sessionIdIn !== null && useEngine.getState().down !== null) {
+      await engineBack();
+      if (!get().outgoing[key]?.some((o) => o.id === out.id)) return { sent: false, cliMissing: false, kept: true };
+    }
     let sessionId = sessionIdIn;
     const failed = (at: string): SendResult => {
       // ticket 46: a CLI that is missing or signed out is fixed from the notice over the message box, so the text goes back there (no bubble).

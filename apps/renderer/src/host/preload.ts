@@ -135,6 +135,8 @@ export interface IdxPreload {
   openRuntimeLicences(): Promise<boolean>;
   /** ticket 549: the Recovery screen (the host refused a database that needs the person). `current` at load; `onChange` follows (null = over). */
   recovery: { current: RecoveryReport | null; onChange(cb: (r: RecoveryReport | null) => void): () => void; run(action: RecoveryRun, name?: string): Promise<RecoveryResult> };
+  /** ticket 2023: restart a background service that does not answer. False = it answered, or this build or window cannot. */
+  restartSilentHost?(): Promise<boolean>;
   /** ticket 549: Settings ▸ Data ▸ Restore…: main asks first when chats are working, then restarts the app onto the backup. */
   restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
   /** Settings ▸ Reset saved keys… (through main, which alone may reset the host's secret store). */
@@ -371,6 +373,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     recovery: b.recovery
       ? { current: b.recovery.current, onChange: (cb) => b.recovery.onChange(cb), run: (a, n) => b.recovery.run(a, n) }
       : { current: null, onChange: () => () => {}, run: async () => ({ ok: false, message: 'Not available in this build.' }) },
+    ...(b.restartSilentHost ? { restartSilentHost: () => b.restartSilentHost!() } : {}),
     restoreBackup: (name) => b.data.restoreBackup(name),
     resetSavedKeys: () => b.secrets.reset(),
     permissions: { list: () => b.permissions.list(), grant: (id) => b.permissions.grant(id), openPane: (id) => b.permissions.openPane(id) },

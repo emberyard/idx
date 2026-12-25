@@ -465,6 +465,8 @@ export interface IdxBridge {
      */
     previewUrl(absPath: string): string;
   };
+  /** ticket 2023: restart a background service that does not answer. False = it answered and was left alone. */
+  restartSilentHost?(): Promise<boolean>;
   readonly secrets: {
     /** Settings ▸ Reset saved keys…: main wipes every saved key on the host and deletes the wrapped key file. */
     reset(): Promise<{ ok: true } | { ok: false; message: string }>;

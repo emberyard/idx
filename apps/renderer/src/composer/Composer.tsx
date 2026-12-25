@@ -201,6 +201,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const leaveTerminal = useOpenInTerminalConfirm();
   const blocked = handedOff;
   const engineDown = useEngine((s) => s.down !== null);
+  const cannotWait = engineDown && (!sessionId || !!shell || !!coordinator);
   // Length and history signature stay put while a reply streams, so the box does not re-render on every token.
   const messageCount = useIdx((s) => (sessionId ? s.messages[sessionId]?.length ?? 0 : 0));
   const promptSig = useIdx((s) => historySig(sessionId ? s.messages[sessionId] : undefined));
@@ -795,7 +796,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const submit = async (mode: SendMode, confirmed = false, correction = false, moveOn = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
-    if (useEngine.getState().down) return; // ticket 2019: sending waits while the background service is silent; the words stay, the line above says why
+    // ticket 2019, 2023: while the background service is silent a message in an open chat is shown as waiting and goes once it answers. Everything
+    // else (a new chat, a command, shell mode, the coordinator) keeps its words in the box; the line above says why.
+    if (useEngine.getState().down && (!sessionId || shell || coordinator || textRef.current.trim().startsWith('/'))) return;
     if (searchRef.current) { endSearch(); return; } // the box holds a history query: put the draft back, send nothing
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
@@ -1415,7 +1418,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={sendHoverText}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || engineDown} {...sendMenuProps}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1435,7 +1438,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
               <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || engineDown || !hasContent} {...(midTurn ? sendMenuProps : {})}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>

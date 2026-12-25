@@ -569,11 +569,25 @@ export class HostSupervisor {
     let note = '';
     try { note = this.deps.stallNote?.() ?? ''; } catch { /* a note never stops the restart */ }
     this.deps.log('error', `host unresponsive after ${this.misses} pings; kill -9 and restart${note ? ` (${note})` : ''}`);
+    this.killHung();
+  }
+
+  private killHung(): void {
     this.stopPing();
     this.misses = 0;
     if (this.child) { this.child.kill('SIGKILL'); return; } // onExit → scheduleRestart
     if (this.adoptedPid !== null) this.deps.killPid(this.adoptedPid, 'SIGKILL');
     this.replaceDead('unresponsive adopted host');
+  }
+
+  /** ticket 2023: the person asked, from a window that gets no answer. Only a host that also fails a ping from here is killed; the usual restart follows. */
+  async restartSilent(): Promise<boolean> {
+    const endpoint = this.endpoint;
+    if (endpoint === undefined || this.stopping || this.asleep) return false;
+    if ((await this.pingCurrent(endpoint)) !== false) return false;
+    this.deps.log('warn', 'host unresponsive; restart asked for by the person');
+    this.killHung();
+    return true;
   }
 
   /** True only when the pid is known to be dead; a probe that fails says nothing. */

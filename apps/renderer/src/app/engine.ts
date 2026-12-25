@@ -18,6 +18,11 @@ useEngine.subscribe((s, p) => { if (p.down !== null && s.down !== p.down) saidAt
 /** Was the line on screen at `at` or just before? Then it has said what a failure notice would. A drop too short for a line has not. */
 export const lineSaidSince = (at: number): boolean => useEngine.getState().down !== null || saidAt >= at - RENDERER.engine.saidWithinMs;
 
+/** ticket 2023: resolves when the service can be talked to (at once when it can). */
+export const engineBack = (): Promise<void> => useEngine.getState().down === null ? Promise.resolve() : new Promise((done) => {
+  const off = useEngine.subscribe((s) => { if (s.down === null) { off(); done(); } });
+});
+
 /** One per window: pings while connected and keeps `useEngine` true to it. */
 export function useEngineWatch(connection: ConnectionStatus, ping: () => Promise<unknown>): void {
   const closed = useReconnectNotice(connection);
@@ -47,7 +52,8 @@ export function useEngineWatch(connection: ConnectionStatus, ping: () => Promise
     };
     tick();
     const timer = setInterval(tick, RENDERER.engine.tickMs);
-    return () => { alive = false; clearInterval(timer); if (useEngine.getState().down === 'silent') useEngine.setState({ down: null }); };
+    // ticket 2023: a silent service stays silent until it answers; a socket that drops meanwhile (a restart) must not release what waits.
+    return () => { alive = false; clearInterval(timer); };
   }, [connection, ping]);
   useEffect(() => {
     if (closed) useEngine.setState({ down: 'closed' });
