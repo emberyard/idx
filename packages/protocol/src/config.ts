@@ -5591,10 +5591,10 @@ export const CHAT_LIST = {
   pageSize: 10,
   /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMargin` early). Not the per-project number. */
   chatsSide: { firstPage: 40, pageSize: 40, rootMargin: '320px 0px' },
-  /** IDX-1563: with both sections of the one sidebar column open, Chats lists the newest `shown` chats (plus any that work, wait on you, are pinned or in front). Settings: "Chats shown under Chats". */
-  chatsSection: { shown: 5 },
+  /** IDX-1563: with both sections of the one sidebar column open, Chats lists the newest `shown` chats (ticket 2030: two, pinned under the projects) (plus any that work, wait on you, are pinned or in front). Settings: "Chats shown under Chats". */
+  chatsSection: { shown: 2 },
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
-  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 3, max: 100 }, idleHideHours: { min: 1, max: 2160 }, projectQuietDays: { min: 1, max: 365 } },
+  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 2, max: 100 }, idleHideHours: { min: 1, max: 2160 }, projectQuietDays: { min: 1, max: 365 } },
   /**
    * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
    * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
@@ -6379,8 +6379,6 @@ export const SIDEBAR_ITEMS = [
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on every chat row', help: 'Off marks only chats on another agent than your usual one.', default: false },
-  // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
-  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
   { id: 'emptyChats', kind: 'section', label: 'Offer to archive empty chats', help: 'One line at the end of the list when chats with nothing in them pile up. Nothing is archived until you click.', default: true },
 ] as const;

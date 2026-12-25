@@ -41,20 +41,20 @@ describe('ticket 1746: labelled shelves', () => {
     expect(projects).toHaveTextContent(SIDEBAR_COLUMN.projects);
     expect(chats).toHaveTextContent(SIDEBAR_COLUMN.chats);
     expect(projects.compareDocumentPosition(chats) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // a hairline above each shelf heading
-    expect(projects.className).toContain('border-t');
+    // ticket 2030: air above a heading, no rule
+    expect(projects.className).not.toContain('border-t');
   });
 });
 
 describe('ticket 1746: project lines and the open block', () => {
-  it('a folded project says one thing at its right: how many chats work, else its age; an open one says nothing', () => {
+  it('a folded project says one thing at its right: how many chats work, else how many it holds; an open one says nothing', () => {
     renderWithIdx(<Sidebar />, { state: seed() as never });
     const working = document.querySelector('[data-project-row="b"]')!;
     expect(working.querySelector('[data-project-summary="working"]')).toHaveTextContent('1');
-    expect(working.querySelector('[data-project-age]')).toBeNull();
+    expect(working.querySelector('[data-project-count]')).toBeNull();
     const idle = document.querySelector('[data-project-row="c"]')!;
     expect(idle.querySelector('[data-project-summary]')).toBeNull();
-    expect(idle.querySelector('[data-project-age]')).not.toBeNull();
+    expect(idle.querySelector('[data-project-count]')).not.toBeNull();
     const open = document.querySelector('[data-project-row="a"]')!;
     expect(open.querySelector('[data-project-summary]')).toBeNull();
   });
@@ -66,15 +66,14 @@ describe('ticket 1746: project lines and the open block', () => {
 });
 
 describe('ticket 1746: quieter chat rows', () => {
-  it('ticket 1756: the agent mark first at the left in company colours, the state mark and the time in their slots at the right, the pin keeps its mark with no fill', () => {
+  it('ticket 1756: ticket 2030: another agent\'s mark is at the right in company colours, and the pin keeps its mark with no fill', () => {
     // ticket 2019: the person's usual agent has no mark, so the row is another agent's.
     const st = seed({ workingIn: null }) as unknown as { sessions: Record<string, { kind: string }> };
     st.sessions.sp = { ...st.sessions.sp!, kind: 'gemini' };
     renderWithIdx(<Sidebar />, { state: st as never });
     const pinned = document.querySelector<HTMLElement>('[data-chat-row="sp"]')!;
     expect(pinned.querySelector(`[aria-label="${PINNED_MARK.label}"]`)).not.toBeNull();
-    expect(pinned.querySelector('[data-row-leading] [data-agent-slot] [data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');
-    expect(pinned.querySelector('[data-r1]')).not.toBeNull(); // one slot: a pinned chat's pin stands where the time does
+    expect(pinned.querySelector('[data-row-meta] [data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');
     expect(pinned.querySelector('[data-row-mark-kind]')).toBeNull(); // an idle chat has no state mark
   });
 });

@@ -20,24 +20,18 @@ const chats = (n: number, loose = 0) => {
 };
 
 describe('ticket 1757: one indent ladder and two fixed right columns', () => {
-  it('a project line sits one level in; a chat under an open project two levels in (24 px steps from the same token)', () => {
+  it('ticket 2030: a project line keeps the tree step; a chat row starts its mark 24 px in', () => {
     renderWithIdx(<Sidebar />, { state: chats(2) });
     const project = document.querySelector('[data-project-row="p1"] [data-kit="row"] > button')!;
     const chat = document.querySelector('[data-chat-row="c0"] > button')!;
     expect(project.className).toContain('ms-(--spacing-tree-indent)');
-    expect(chat.className).toContain('ms-[calc(var(--spacing-tree-indent)*2)]');
+    expect(chat.className).toContain('pl-6');
   });
 
-  it('every kind of row ends in the same fixed columns: R2 (mark) then R1 (time or count)', () => {
+  it('ticket 2030: a quiet chat row keeps nothing at its right, so the title takes it', () => {
     renderWithIdx(<Sidebar />, { state: chats(2) });
-    const cols = (row: Element) => {
-      const end = row.querySelector('[data-row-meta] [data-row-end]')!;
-      expect(end).not.toBeNull();
-      return [...end.children].map((c) => c.getAttribute('data-r2') !== null ? 'r2' : c.getAttribute('data-r1') !== null ? 'r1' : '?');
-    };
-    expect(cols(document.querySelector('[data-project-row="p1"] [data-kit="row"]')!)).toEqual(['r2', 'r1']);
-    // ticket 1801: a quiet chat has no mark, so its empty R2 column goes to the title; the time column (R1) stays on the same right edge.
-    expect(cols(document.querySelector('[data-chat-row="c0"]')!)).toEqual(['r1']);
+    expect(document.querySelector('[data-chat-row="c0"] [data-row-meta]')?.textContent).toBe('');
+    expect(document.querySelector('[data-chat-row="c0"] [data-row-end]')).toBeNull();
   });
 
   it('the hover actions are an overlay: the row body never narrows for them (titles are not starved)', () => {
@@ -57,26 +51,21 @@ describe('ticket 1757: "N more chats" only when chats are hidden', () => {
     renderWithIdx(<Sidebar />, { state: chats(9) });
     const line = screen.getByTestId('all-chats-line-p1');
     expect(line).toHaveAttribute('data-hidden-count', '4');
-    expect(line).toHaveTextContent('4 more chats');
+    expect(line).toHaveTextContent('4 more');
   });
-  it('ticket 1767: the line starts at the chat icon column: its empty leading slot keeps its text on the one text edge (ticket 1903), same indent as the chat rows', () => {
+  it('ticket 2030: the count is on the project line itself, not a row under its chats', () => {
     renderWithIdx(<Sidebar />, { state: chats(9) });
-    const line = screen.getByTestId('all-chats-line-p1');
-    expect(line.querySelector('[data-row-leading]')?.textContent).toBe('');
-    const chat = document.querySelector('[data-chat-row="c0"] > button')!;
-    expect(line.className).toContain('ms-[calc(var(--spacing-tree-indent)*2)]');
-    expect(chat.className).toContain('ms-[calc(var(--spacing-tree-indent)*2)]');
+    expect(screen.getByTestId('all-chats-line-p1').closest('[data-kit="row"]')).toBe(document.querySelector('[data-project-row="p1"] [data-kit="row"]'));
   });
 });
 
 describe('ticket 1757: the shelf headers keep + and one ⋯ menu', () => {
-  it('Projects: + adds a folder, the menu holds the Projects page, New sandbox and the sorts', async () => {
+  it('ticket 2030: Projects: add a folder, the Projects page and the menu (new scratch folder, the sorts)', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: chats(1) });
     const head = screen.getByTestId('projects-head');
     expect(within(head).getByTestId('projects-add')).toBeInTheDocument();
-    expect(within(head).queryByTestId('projects-page')).toBeNull();
-    expect(within(head).queryByTestId('sidebar-new-sandbox')).toBeNull();
+    expect(within(head).getByTestId('projects-page')).toBeInTheDocument();
     await user.click(within(head).getByTestId('projects-head-menu'));
-    for (const name of [/Projects/, new RegExp(ACTION_COPY.newSandbox)]) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: new RegExp(ACTION_COPY.newSandbox) })).toBeInTheDocument();
   });
 });

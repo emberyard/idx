@@ -35,6 +35,8 @@ export interface RowProps {
   titleLines?: 1 | 2 | 3;
   /** ticket 2027: the bar at the row's left edge that says its state. A sidebar chat row draws its own from its mark (styles.css). */
   rail?: RailTone | undefined;
+  /** ticket 2030: words that run on after the title, inside its lines. */
+  titleEnd?: ReactNode;
   /** `data-*` hooks for the title element (a test or a script reads them there). */
   titleData?: Record<`data-${string}`, string | undefined>;
   description?: string;
@@ -72,7 +74,7 @@ export interface RowProps {
   /** ticket 1799: an inline rename field in place of the title: the row keeps its indent, leading mark, meta and height, stops being a control and hides its hover actions. */
   editor?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleLines = 1, rail, titleData, description, descriptionLines = 1, leading, meta, trailing, trailingOnHover = true, trailingOverlay = false, oneBox = false, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, editor, 'aria-describedby': ariaDescribedBy }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleLines = 1, titleEnd, rail, titleData, description, descriptionLines = 1, leading, meta, trailing, trailingOnHover = true, trailingOverlay = false, oneBox = false, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, editor, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const editing = editor !== undefined && editor !== null;
   const interactive = !editing && (onClick !== undefined || href !== undefined);
   if (editing) trailing = undefined;
@@ -86,7 +88,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleLine
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
       {/* ticket 1345: the title keeps a floor (6rem, or half a narrow row) before `meta` may take room; meta then shrinks and cuts with "…". */}
       {editing ? <span data-row-editor className="flex min-w-0 flex-1 items-center">{editor}</span> : <span className={cn('flex min-w-0 flex-1 flex-col', meta ? 'min-w-[min(6rem,50%)]' : undefined)}>
-        <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} lines={titleLines} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
+        <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} lines={titleLines} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} {...(titleEnd ? { end: titleEnd } : {})} />
         {description ? <Truncate text={description} lines={descriptionLines} className="type-meta text-muted-foreground" data-row-description="" /> : null}
         {note}
       </span>}

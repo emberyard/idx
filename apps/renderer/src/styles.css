@@ -520,8 +520,31 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 @utility sidebar-head {
   font-size: var(--idx-text-caption);
   line-height: var(--idx-leading-caption);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0;
+}
+/* ticket 2030: the words a sidebar row says about its state ("Needs you", "1 need you"), and the Inbox's number. */
+@utility sidebar-state {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* ticket 2030: a chat's name in the sidebar: 13 on a 16 px line, so two lines stay one row. */
+@utility sidebar-chat {
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-caption);
+}
+/* ticket 2030: the working ring's stroke. */
+@utility sidebar-ring {
+  border-width: calc(var(--spacing) * 0.375);
+}
+/* ticket 2030: "3 more" on a heading: quiet caption words, flush with the row's right edge. */
+@utility sidebar-more {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 400;
+  padding-inline: 0;
 }
 /* ticket 1746: a project's name in the sidebar reads as a folder line, not as a chat: the semibold weight, named here so no component spells it. */
 @utility project-title {
@@ -1157,9 +1180,8 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 
 /* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
 [data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */
-[data-calm] [data-section-toggle] > :first-child { display: none; }
-/* ticket 1903: one text edge: New chat, work rows, chats and their "more" lines all start 24 px in (a 16 px mark and an 8 px gap). */
-[data-calm] [data-row-leading] { width: var(--idx-size-icon); padding-inline-end: 0; }
+/* ticket 1903 / 2030: one text edge: New chat, the headings, projects and chats without a project start their words 20 px in (a 12 px mark slot and an 8 px gap). */
+[data-calm] [data-row-leading] { width: var(--idx-size-icon-status); padding-inline-end: 0; justify-content: center; }
 [data-calm] [data-action-block] { --ps: calc(var(--spacing) * 8); }
 [data-calm] [data-nest-item] [data-action-block] { --ps: calc(var(--spacing) * 12); }
 /* ticket 1894: sidebar rows are controls, not text: a drag over them never highlights titles and times. */

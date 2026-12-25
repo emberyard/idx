@@ -1,6 +1,4 @@
-import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PROJECT_ACCENT } from '#config';
 import { setProjectAccent } from '../lib/projectAccent';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -13,17 +11,16 @@ const heading = () => {
   return document.querySelector<HTMLElement>('[data-project-row="p1"]')!;
 };
 
-describe('project colour dot on the heading', () => {
-  it('with a chosen colour: a dot that says what it is', () => {
+describe('project colour on the heading (ticket 2030: the folder icon wears it)', () => {
+  it('with a chosen colour: the folder takes it and says what it is', () => {
     setProjectAccent('p1', 5);
     heading();
-    const dot = screen.getByTestId('project-colour-dot');
-    expect(dot.getAttribute('data-project-colour')).toBe('5');
-    expect(dot.getAttribute('aria-label')).toBe(PROJECT_ACCENT.copy.iconTitle(PROJECT_ACCENT.names[4]!));
+    const icon = document.querySelector('[data-row-leading] [data-project-icon]')!;
+    expect(icon.getAttribute('data-project-colour')).toBe('5');
     setProjectAccent('p1', null);
   });
   it('with the default colour: nothing', () => {
     heading();
-    expect(screen.queryByTestId('project-colour-dot')).toBeNull();
+    expect(document.querySelector('[data-project-colour]')).toBeNull();
   });
 });

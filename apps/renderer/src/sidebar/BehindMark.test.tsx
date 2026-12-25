@@ -43,11 +43,11 @@ describe('the work behind a chat is one count on its sidebar row', () => {
     renderWithIdx(<BehindMark sessionId="s1" />, { state: { ...state, messages: { s1: [user] } } as never });
     expect(document.querySelector('[data-behind-mark]')).toBeNull();
   });
-  it('fits the 28 px time column: no left padding, tight gap (owner 17 Dec: the count was clipped to two dots)', () => {
+  it('sits at the right of the row, outside the hover actions; tight gap (owner 17 Dec: the count was clipped to two dots) · no left padding, tight gap (owner 17 Dec: the count was clipped to two dots)', () => {
     renderWithIdx(<SessionRow session={session} active={false} now={NOW} onSelect={() => undefined} />, { state: state as never });
     const mark = document.querySelector('[data-behind-mark]')!;
     expect(mark.className).not.toMatch(/\bpl-\d/);
     expect(mark.className).toMatch(/\bgap-0\.5\b/);
-    expect(mark.closest('[data-r1]')).not.toBeNull();
+    expect(mark.closest('[data-row-meta]')).not.toBeNull();
   });
 });

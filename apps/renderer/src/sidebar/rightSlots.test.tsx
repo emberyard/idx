@@ -44,9 +44,8 @@ describe('ticket 1744: fixed right-hand slots', () => {
       expect([...r.querySelectorAll('[data-row-trailing] [data-slot]')].map((s) => s.getAttribute('data-slot'))).toEqual(['more']);
       expect(r.querySelector('[data-slot="more"] button[aria-label="Chat actions"]')).not.toBeNull();
     }
-    expect(pinned.querySelector(`[data-row-meta] [data-r1] [aria-label="${PINNED_MARK.label}"]`)).not.toBeNull();
+    expect(pinned.querySelector(`[data-row-meta] [aria-label="${PINNED_MARK.label}"]`)).not.toBeNull();
     expect(plain.querySelector(`[aria-label="${PINNED_MARK.label}"]`)).toBeNull();
-    expect(pinned.querySelector('[data-row-meta] [data-row-end]')).not.toBeNull();
   });
   it('hover changes no layout: the row and its slots keep their classes, the age stays, no reveal hides it', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state });

@@ -80,7 +80,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(within(recents).getByTestId('chats-head-menu')).toBeInTheDocument(); // ticket 1757: + and a ⋯ menu (the All chats page is an entry in it)
     expect(within(recents).queryByTestId('chats-head-all-chats')).toBeNull();
     expect(within(recents).getByTestId('recents-head')).toHaveTextContent(SIDEBAR_COLUMN.chats);
-    expect(within(recents).getByTestId('recents-head').querySelector('[data-section-count]')).toHaveTextContent('1'); // only the chats with no project
+    expect(within(recents).getByTestId('chats-head-new')).toBeInTheDocument();
     for (const gone of ['Show more', 'View all chats']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(document.querySelector('[data-sandbox-badge]')).toBeNull();
   });
@@ -290,8 +290,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
   });
   it('the Projects list button and the Activity icon open their pages and the Activity icon marks itself current there', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
-    await user.click(screen.getByTestId('projects-head-menu'));
-    await user.click(await screen.findByRole('menuitem', { name: /Projects/ }));
+    await user.click(screen.getByTestId('projects-page'));
     expect(store.getState().view).toBe('projects');
     await user.click(screen.getByTestId('nav-activity'));
     expect(store.getState().view).toBe('activity');
