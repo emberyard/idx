@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
-import { nextWaiting, reviewRows, type Connection, type ToolCardData } from '@idx/phone-core';
+import { reviewRows, type Connection, type ToolCardData } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
-import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Message, Permission } from '@idx/protocol/schemas';
 import { Button, Loader, Press, Sheet, StopButton, T } from '../kit';
 import { reviewNext, useReview } from '../review';
-import { swap, useApp } from '../store';
-import { HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
+import { useApp } from '../store';
+import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { workingParts } from './ChatRows';
 import { ToolCard } from './ToolCard';
@@ -26,7 +26,8 @@ export interface WalkBarProps {
 
 /**
  * ticket 1904: the one line above the message box. None while this chat waits on him; else, first match wins: it works (its step, its time and Stop, also
- * while he types or reads further up); a finished result is being judged ("2 of 7 to review", Later, Good, next); another chat waits. Nothing to say, no line.
+ * while he types or reads further up); a finished result is being judged ("2 of 7 to review", Later, Good, next). Nothing to say, no line. Other chats
+ * that wait are never said here: the Inbox number holds them.
  */
 export function WalkBar(p: WalkBarProps) {
   const held = useReview((x) => x.held?.sessionId === p.id);
@@ -80,11 +81,6 @@ function Quiet({ id, conn, held }: { id: string; conn: Connection; held: boolean
   const rest = useReviewRest(id);
   const pass = useReview((x) => x.pass);
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
-  const sessions = useApp((x) => x.sessions);
-  const attention = useApp((x) => x.attention);
-  const projects = useApp((x) => x.projects);
-  const snoozes = useApp((x) => x.snoozes);
-  const other = useMemo(() => nextWaiting({ sessions, attention, projects, snoozes }, id), [sessions, attention, projects, snoozes, id]);
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2,
     onPanResponderRelease: (_e, g) => { if (g.dx < -SWIPE_PT) reviewNext(conn); else if (g.dx > SWIPE_PT) reviewNext(conn, { later: true }); },
@@ -99,14 +95,7 @@ function Quiet({ id, conn, held }: { id: string; conn: Connection; held: boolean
       </View>
     );
   }
-  if (!other) return null;
-  // It opens the next one only on his tap (ticket 916: an answer in a hurry must not land in another chat), in place of this chat, so Back still returns to the list.
-  return (
-    <View style={st.bar} testID="bar-others">
-      <T style={[TYPE.secondary, MEDIUM, s.grow, { color: c['attn-text'] }]} numberOfLines={2} testID="bar-others-text">{W.moreNeedYou(other.others + 1)}</T>
-      <Button label={W.bar.next} accessibilityLabel={`${W.bar.next}: ${other.row.session.title || GLOSSARY.newChat}`} onPress={() => swap({ name: 'chat', id: other.row.session.id })} testID="bar-others-next" style={st.keep} />
-    </View>
-  );
+  return null;
 }
 
 const st = StyleSheet.create({

@@ -147,7 +147,7 @@ describe('v2 Inbox', () => {
     jest.useFakeTimers();
     const created = jest.spyOn(PanResponder, 'create');
     useApp.setState({ sessions: { r: session('r', { status: 'working' }) }, attention: [], waiting: {} });
-    const { conn, calls } = fakeConn({ 'snooze.set': () => [] });
+    const { conn, calls } = fakeConn({ 'snooze.set': () => [], 'attention.list': () => [] });
     Object.assign(conn, { state: 'online' });
     setLiveConnection(conn as never);
     await render(wrap(<InboxV2 conn={conn} />));

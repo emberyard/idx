@@ -56,7 +56,9 @@ export const PHONE_CONNECTION = {
   },
   savedChats: {
     /** The chats opened last, and how many of their newest rows. */
-    max: 20,
+    max: 40,
+    /** Ticket 2013: waiting and unread chats saved ahead of being opened, at most. */
+    ahead: 10,
     rows: 80,
     /** The copy is written this long after the rows arrived. */
     saveAfterMs: 500,

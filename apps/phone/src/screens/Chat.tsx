@@ -257,7 +257,7 @@ export function ChatScreen({ id }: { id: string }) {
   useStillReading(conn, id, pending.some((p) => p.isQuestion));
   // IDX-1256: an answered request fades out of the thread instead of vanishing.
   const leavingPending = useLeaving(pending, (p) => p.id, 220);
-  // IDX-1592: replying in free text with the keyboard up: the request's words (and Deny / Allow) move above the message box.
+  // IDX-1592: replying in free text with the keyboard up: the request's words (and Deny / Review) move above the message box.
   const pinned = keyboardHeight !== null && replyOpen && pending.length > 0;
 
   useLayoutEffect(() => {
@@ -570,7 +570,7 @@ export function ChatScreen({ id }: { id: string }) {
         </div>
       </div>
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
-      {pinned && pending[0] ? <ReplyPin p={pending[0]} sessionId={id} /> : null}
+      {pinned && pending[0] ? <ReplyPin p={pending[0]} sessionId={id} onReview={() => { (document.activeElement as HTMLElement | null)?.blur(); setReplyOpen(false); }} /> : null}
       {pending.length > 0 && !replyOpen ? <BareButton className="reply-instead" data-testid="reply-instead" onClick={() => setReplyOpen(true)}>{W.composer.replyInstead}</BareButton> : null}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
       {agentLine ? <p className="agent-line" role="status" data-agent-line={agentLine.state}>{agentLine.line}</p> : null}

@@ -141,6 +141,8 @@ describe('Run without asking, once per project (item 2)', () => {
       chats: { s: { messages: [] as Message[], pending: [], streaming: {}, loaded: true } }, safety: facts });
     return render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={conn} /></SafeAreaProvider>);
   };
+  /** Ticket 2000: the choices are one step in, behind the Mode row. */
+  const modes = async () => { const row = screen.queryByTestId('sheet-mode'); if (row) await fireEvent.press(row); };
   const setModes = (calls: Array<[string, Record<string, unknown>]>) => calls.filter(([k]) => k === 'session.setMode').map(([, p]) => p);
 
   it('the confirm is a plain one-tap sheet (no Face ID, no typed word)', async () => {
@@ -155,10 +157,13 @@ describe('Run without asking, once per project (item 2)', () => {
     const { conn, calls } = fake();
     await chat(conn);
     await fireEvent.press(screen.getByTestId('chat-title'));
+    await modes();
     await fireEvent.press(screen.getByTestId('mode-bypass'));
     expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
     await act(async () => { await fireEvent.press(screen.getByTestId('bypass-ok')); });
+    await modes();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-ask')); });
+    await modes();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-bypass')); });
     expect(screen.queryByTestId('bypass-confirm')).toBeNull();
     expect(setModes(calls)).toEqual([{ id: 's', mode: 'bypass', confirmBypass: true }, { id: 's', mode: 'ask' }, { id: 's', mode: 'bypass', confirmBypass: true }]);
@@ -168,6 +173,7 @@ describe('Run without asking, once per project (item 2)', () => {
     const { conn, calls } = fake();
     await chat(conn, { ...NO_FACTS, bypassConfirmed: { p: true } });
     await fireEvent.press(screen.getByTestId('chat-title'));
+    await modes();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-bypass')); });
     expect(screen.queryByTestId('bypass-confirm')).toBeNull();
     expect(setModes(calls)).toEqual([{ id: 's', mode: 'bypass', confirmBypass: true }]);
@@ -205,8 +211,8 @@ describe('Inbox: answer from the waiting row (item 5)', () => {
     expect(rowAllow(pm('caution'), 1)).toBe('send');
     expect(rowAllow(pm('serious'), 1)).toBe('review');
     expect(rowAllow(pm('caution', { held: { reason: 'x' } } as never), 1)).toBe('review');
-    expect(rowAllow(pm('caution'), 9)).toBe('confirm');
-    expect(rowAllow(pm('safe'), null)).toBe('confirm');
+    expect(rowAllow(pm('caution'), 9)).toBe('review');
+    expect(rowAllow(pm('safe'), null)).toBe('review');
     expect(rowAllow(pm('safe', { isQuestion: true } as never), 1)).toBeNull();
   });
 

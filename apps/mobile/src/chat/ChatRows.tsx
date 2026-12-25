@@ -10,8 +10,8 @@ import { canTakeBackQueued, notSentWords, PHONE_CHAT_V2, PHONE_REMOTE, SENDING, 
 import { PERF_ON, perfCount } from '../perfCount';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Bubble, Button, EnterFade, Press, T, TextButton, WorkLine } from '../kit';
-import { Prose, copyText } from '../screens/ChatParts';
+import { Bubble, Button, Chevron, EnterFade, Press, T, TextButton, WorkLine } from '../kit';
+import { Prose, ReadingCtx, copyText } from '../screens/ChatParts';
 import { ThreadPicture } from './ThreadPicture';
 import { standsIn } from './attach';
 import { ToolCard } from './ToolCard';
@@ -81,9 +81,18 @@ function AgentRow({ row }: { row: Exclude<ChatRow, { kind: 'user' }> }) {
   if (row.kind === 'steps') return <WorkLine testID="tool-fold" label={row.label}>{row.cards.map((card) => <ToolCard key={card.id} card={card} />)}</WorkLine>;
   if (row.kind === 'failed') return <ToolCard card={row.card} />;
   if (row.kind === 'picture') return <ThreadPicture messageId={row.messageId} index={row.index} name={row.name} />;
-  if (row.kind === 'summary') return <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="turn-summary">{row.text}</T>;
+  if (row.kind === 'summary') return <TurnSummary text={row.text} diffOf={row.diffOf} />;
   if (row.tone === 'muted') return <QuietNote text={row.text} />;
   return <T style={[TYPE.secondary, { color: row.tone === 'error' ? c['danger-text'] : c['attn-text'] }]}>{row.text}</T>;
+}
+
+/** How long a turn took and what it changed. A tap opens those changes, for any turn the Mac kept them for. */
+function TurnSummary({ text, diffOf }: { text: string; diffOf: string | undefined }) {
+  const { c } = useTheme();
+  const open = useContext(ReadingCtx)?.turnChanges;
+  const line = <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="turn-summary">{text}</T>;
+  if (!diffOf || !open) return line;
+  return <Press label={text} hint={PHONE_CHAT.copy.seeChange} onPress={() => open(diffOf)} testID="turn-changes" style={st.summary}>{line}<Chevron color={c['ink-3']} dir="right" size={SPACE.md} /></Press>;
 }
 
 /** What the app noted (an answer he gave, a restart). It may hold a whole command that stands above it already: two lines, a tap shows the rest. */
@@ -275,6 +284,7 @@ function ReviewBubble({ comments, text }: { comments: NonNullable<UserItem['comm
 }
 
 const st = StyleSheet.create({
+  summary: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: SPACE.xs, minHeight: HIT },
   turn: { marginTop: SPACE.xl + SPACE.xs },
   lead: { marginTop: SPACE.xl },
   text: { marginTop: SPACE.lg },
