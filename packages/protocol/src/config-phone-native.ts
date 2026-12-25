@@ -44,7 +44,7 @@ export const PHONE_NATIVE = {
     newChatHint: 'Opens a new chat with the keyboard up. Hold to pick a project.',
     newChatIn: 'New chat in…',
     welcomeTitle: 'Start your first chat',
-    welcomeHint: 'Chats you start here or on your Mac show up on this page: what needs you first, then what is running and what finished.',
+    welcomeHint: 'The Inbox shows Needs you first, then To review, then Working.',
     /** Chats exist, but none moved in the last day (the Recent window). */
     nothingRecent: 'Nothing new in the last day. Older chats are in Projects.',
   },
