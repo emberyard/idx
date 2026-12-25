@@ -49,6 +49,7 @@ const VIA_ASYNC = 'The read runs inside a useAsync in another function, which re
 export const RESYNC_EXCEPTIONS: Readonly<Record<string, string>> = {
   'accounts/SwitchAccount.tsx': CLICK,
   'browse/RowMenus.tsx': CLICK,
+  'chat/IdleLine.tsx': 'asked once per idle chat, and asked again when the service is back (its `offline` dependency)',
   'chat/ChatRefLink.tsx': SELF,
   'shell/UpdateProgress.tsx': SELF,
   'chat/ForkToCli.tsx': CLICK,
