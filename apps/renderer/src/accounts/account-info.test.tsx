@@ -44,7 +44,7 @@ describe('ticket 282 information model (pure)', () => {
     expect(v('models')).toBe(I.notReported);
     expect(v('usedBy')).toBe(I.notReported);
     expect(v('billing')).toBe('Flat plan');
-    expect(v('signIn')).toBe('Subscription login');
+    expect(v('signIn')).toBe('Subscription sign-in');
     expect(v('shares')).toBe('Share my setup');
     expect(rows.map((r) => r.value).join(' ')).not.toMatch(/20x|tier/i);
   });

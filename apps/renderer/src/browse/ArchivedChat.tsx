@@ -1,15 +1,16 @@
 import { ALL_CHATS, HISTORY, LAYOUT, SEARCH } from '#config';
+import { MessagesSquare } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sessionEntry } from '../archive/entries';
 import { useArchiveOps } from '../archive/useArchive';
-import { Markdown } from '../chat/Markdown';
+import { LazyMarkdown } from '../chat/LazyMarkdown';
 import { buildTimeline } from '../chat/timeline';
 import type { Message, Project, Session } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import type { ArchivedRead } from '../store/store';
 import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Dialog } from '../ui';
+import { Button, Dialog, EmptyState } from '../ui';
 
 const R = ALL_CHATS.copy.reader;
 
@@ -91,13 +92,13 @@ function Reader({ target }: { target: ArchivedRead }) {
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-border px-4 py-3" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
           {failed ? <p role="status" className="py-2 type-ui text-error-foreground">{data ? `${R.failed} ` : null}<Button size="sm" variant="quiet" onClick={() => setTries((n) => n + 1)}>{R.retry}</Button></p> : null}
           {!data && !failed ? <p role="status" className="py-6 type-ui text-muted-foreground">{R.loading}</p> : null}
-          {data && items.length === 0 ? <p className="py-6 type-ui text-muted-foreground">{R.empty}</p> : null}
+          {data && items.length === 0 ? <EmptyState compact icon={MessagesSquare} title={R.empty} /> : null}
           {data?.more ? <div className="pb-2 text-center"><Button size="sm" variant="quiet" onClick={earlier}>{R.earlier}</Button></div> : null}
           <ol className="flex flex-col gap-3">
             {items.map((i) => (
               <li key={i.id} ref={i.id === hit ? hitRef : undefined} data-hit={i.id === hit || undefined} className={cn('min-w-0 rounded-md px-3 py-2', i.kind !== 'text' && 'bg-overlay-hover', i.id === hit && 'bg-overlay-selected')}>
                 <span className="mb-0.5 block type-caption text-muted-foreground">{i.kind === 'user' ? R.you : i.kind === 'shell' ? R.ran : R.reply}</span>
-                {i.kind === 'text' ? <Markdown text={i.text} />
+                {i.kind === 'text' ? <LazyMarkdown text={i.text} />
                   : <p className={cn('whitespace-pre-wrap break-words type-read', i.kind === 'shell' && 'font-mono')}>{i.kind === 'user' ? i.text : i.part.command}</p>}
               </li>
             ))}

@@ -219,8 +219,8 @@ describe('IDX-1587 slice 2: the chat header', () => {
 });
 
 describe('IDX-1587 rename: the role names', () => {
-  it('the roles are Owner, CEO, Team Lead and Workers, in one place', () => {
-    expect(GLOSSARY.roles).toEqual({ owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'Worker', workers: 'Workers' });
+  it('the roles are Owner, CEO, Team Lead and helpers, in one place', () => {
+    expect(GLOSSARY.roles).toEqual({ owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'helper', workers: 'helpers' }); // ticket 1945: one word, helper
   });
   it('each place that names a coordinator reads the table', () => {
     const C = MASTER_CHAT.master.copy;

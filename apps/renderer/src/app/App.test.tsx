@@ -107,7 +107,7 @@ describe('App', () => {
     render(<App client={populated()} store={store} />);
     await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }); });
-    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Search' })).toBeInTheDocument();
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
     await act(async () => { fireEvent.keyDown(window, { key: '2', metaKey: true }); });
     expect(store.getState().activeProjectId).toBe('p2');

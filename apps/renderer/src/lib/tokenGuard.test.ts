@@ -50,7 +50,7 @@ describe('token guard', () => {
   });
   it('catches per-theme overrides, including stacked variants (scratch copy of a component)', () => {
     const rule = RULES.find(([n]) => n.startsWith('per-theme'))![1];
-    const src = files['../chat/RecapCard.tsx'] ?? '';
+    const src = files['../chat/NoAnswerCard.tsx'] ?? '';
     expect(rule.test(src)).toBe(false);
     for (const cls of ['dark:bg-card', 'dark:hover:bg-card', 'dark:placeholder:text-subtle-foreground', 'dark:shadow-menu', 'dark:group-hover:focus-visible:ring-ring']) {
       expect(rule.test(src.replace('transcript-card', `transcript-card ${cls}`)), cls).toBe(true);
@@ -158,6 +158,8 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^shell\/PanelToggles\.tsx$/,
     // ticket 1587: the master's digest card: its border is amber only while it holds a Needs you update (the row says "Needs you").
     /^master\/MasterDigest\.tsx$/,
+    // ticket 1969: "this agent is not installed": it blocks the chat until the person acts, like the other setup notices.
+    /^composer\/OtherSetupNotice\.tsx$/,
     // The usage icon's dot: an account near its plan limit (it will soon wait on you).
     /^usage\/lowLimit\.tsx$/,
     // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
@@ -197,10 +199,11 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const ATTN = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-attn(?:-text|-surface|-border)?(?![\\w-])|var\\(--(?:idx|color)-attn(?:-text|-surface|-border)?\\)`);
   const DANGER = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-danger(?:-text|-surface|-solid)?(?![\\w-])|var\\(--(?:idx|color)-danger(?:-text|-surface|-solid)?\\)`);
   /** A file that paints red must say why: a stop or failure glyph, or a word of the danger meaning. */
-  const DANGER_CUE = /\b(?:ShieldAlert|OctagonAlert|CircleAlert|XCircle|TriangleAlert|Trash2?|X)\b|\b(?:Bypass|High risk|Failed|Error|Delete|Remove|Discard|Stop|Archive|Destructive|Limit reached)\b/;
+  const DANGER_CUE = /\b(?:ErrorIcon|RiskIcon|ShieldAlert|OctagonAlert|CircleAlert|XCircle|TriangleAlert|Trash2?|X)\b|\b(?:Bypass|High risk|Failed|Error|Delete|Remove|Discard|Stop|Archive|Destructive|Limit reached)\b/;
   /** Exceptions (path -> reason). Empty on purpose; a file added here needs a one-line reason. */
   const DANGER_EXCEPTIONS: Record<string, string> = {
     'accounts/ExistingFolder.tsx': 'each check line starts with its own mark character (check, !, cross) and the check text names the problem',
+    'inbox/ReviewGroup.tsx': 'the red line is a failed check in words ("<name> failed", from the verdict)',
     'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
     'composer/switcher/ModelSwitcher.tsx': 'the red dot of a limited account always sits beside its words "Limited until <time>"',
     'ui/CliMark.tsx': 'the error surface is a CLI mark inside an error card; the card carries the glyph and the word',

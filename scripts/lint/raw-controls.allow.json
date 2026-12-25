@@ -54,12 +54,6 @@
     "reason": "The step header uses the kit fold button props so the chevron, time and actions stay one row."
   },
   {
-    "path": "apps/renderer/src/chat/TranscriptRow.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The queue handle is a drag grip, not a command."
-  },
-  {
     "path": "apps/renderer/src/composer/AttachmentStrip.tsx",
     "what": "button",
     "count": 2,
@@ -78,6 +72,12 @@
     "reason": "Wraps a chip that must stay a chip when it is dimmed. The element is the chip root."
   },
   {
+    "path": "apps/renderer/src/details/viewer/FilmStrip.tsx",
+    "what": "button",
+    "count": 1,
+    "reason": "A picture thumbnail: the whole button is the image. A kit Button would restyle the box."
+  },
+  {
     "path": "apps/renderer/src/details/FilePreviews.tsx",
     "what": "button",
     "count": 3,
@@ -88,12 +88,6 @@
     "what": "button",
     "count": 1,
     "reason": "Suggestion rows fill the width of the new-chat list."
-  },
-  {
-    "path": "apps/renderer/src/newchat/InRow.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Project target rows are radio choices with a folder mark. The kit Radio disc would replace that mark."
   },
   {
     "path": "apps/renderer/src/panel/BrowserViewConsole.tsx",
@@ -172,12 +166,6 @@
     "what": "button",
     "count": 1,
     "reason": "A comment reference inside a sentence. TextLink underlines it; this one is a chip."
-  },
-  {
-    "path": "apps/renderer/src/settings/parts.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The advanced section toggle sits in a settings row beside its value."
   },
   {
     "path": "apps/renderer/src/terminal/TerminalView.tsx",

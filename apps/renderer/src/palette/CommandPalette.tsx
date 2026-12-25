@@ -27,7 +27,7 @@ import type { RecallHit, SessionSearchHit, TerminalChat } from '../host/rpc';
 import { PALETTE_VIEW, type PaletteKind, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#config';
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
 import { formatAge, uiPlatform } from '../lib/format';
-import { Age } from '../sidebar/marks';
+import { Age, listGlyph } from '../sidebar/marks';
 import { iconNameOf } from '../settings/settingsIndex';
 import { navIcon } from '../settings/navIcons';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
@@ -635,7 +635,7 @@ export function CommandPalette() {
             const SettingIcon = r.settingIcon;
             const icon: ReactNode = r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" />
               : SettingIcon ? <SettingIcon aria-hidden className="size-icon-sm" />
-              : dot ? <StatusGlyph kind={dot.kind} {...(dot.hollow ? { hollow: true } : {})} label={dot.label} />
+              : dot ? <StatusGlyph kind={listGlyph(dot.kind)} {...(dot.hollow ? { hollow: true } : {})} label={dot.label} />
               // A chat not held by this app (started in a terminal) is not running here: the quiet dot, so it lines up with the rest.
               : r.group === 'From terminal' ? <StatusGlyph kind="idle" label={glyphFor('idle', false, null).label} /> : null;
             // ticket 1770: the agent mark sits first (a fixed cell, so titles line up; lists leave the default agent unmarked); the project is a quiet suffix right after the title.

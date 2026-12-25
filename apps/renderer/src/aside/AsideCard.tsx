@@ -67,7 +67,7 @@ export default function AsideCard({ sessionId }: { sessionId: string }) {
         </div>
         {item ? (
           <>
-            <p className="type-ui line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground" title={item.question}>{item.question}</p>
+            <Tooltip label={item.question}><p className="type-ui line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground">{item.question}</p></Tooltip>
             <div className="max-h-64 overflow-y-auto" aria-live="polite" data-testid="side-question-answer">
               {item.answer !== undefined ? <LazyMarkdown text={item.answer} /> : <p className="type-ui text-muted-foreground">{item.note ?? C.answering}</p>}
             </div>

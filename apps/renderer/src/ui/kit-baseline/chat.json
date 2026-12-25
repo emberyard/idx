@@ -1,7 +1,4 @@
 {
-  "chat/ChatStatusPill.tsx": {
-    "hand-chip": 1
-  },
   "chat/CodeBlock.tsx": {
     "kit-override": 2,
     "raw-button": 1

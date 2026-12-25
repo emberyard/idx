@@ -195,11 +195,13 @@ describe('IDX-1172 / design v5: a waiting chat wears ONE colour on its sidebar r
   it('the same hue in both places, for every reason (approval of each risk, question, failure): amber for waiting, red for failed', () => {
     renderWithIdx(ui, { state: world });
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
-    const palette = screen.getByRole('group', { name: 'Needs you' });
+    // ticket 1941: the palette pushes no Needs you group; a waiting chat is an ordinary chat row wearing its mark.
+    expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
+    const palette = screen.getByRole('dialog', { name: 'Search' });
     for (const [id, want] of Object.entries(WAITING)) {
       const row = screen.getByRole('navigation', { name: 'Sidebar' }).querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-kind]'), `sidebar row: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
-      const paletteRow = palette.querySelector(`[data-testid="palette-needs-you"][data-session="${id}"]`)!.closest('[role=option]')!;
+      const paletteRow = within(palette).getByRole('option', { name: new RegExp(sessions[id as keyof typeof sessions].title) });
       expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(want); // IDX-1183 (R2A2): the palette reads the same list mark, so low risk is the filled triangle there too
     }
   });

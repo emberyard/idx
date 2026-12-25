@@ -24,6 +24,8 @@ const NOT_A_COUNT: Record<string, string> = {
   'store/actions.ts': 'a mid-turn guard for one chat (midTurn)',
   'compare/TryPage.tsx': 'ticket 1330: the status word and tab dot of one try lane, not a count',
   'compare/tryHide.ts': 'ticket 1330: whether one try has a lane that waits; lanes are hidden from the chat list, and this module must not import the store (import cycle), so it reads the lane status it is given',
+  'chat/turnOpen.ts': 'ticket 1959: whether one chat\'s turn is still open, not a count',
+  'chat/switchGuard.ts': 'ticket 1954: what one chat has open before it is moved; it reads waitingChats and narrows to that chat, not a count',
   'sidebar/rowDot.ts': 'ticket 885: picks the dot style for one chat row; it does not count chats',
 };
 

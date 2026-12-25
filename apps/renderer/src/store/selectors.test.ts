@@ -130,10 +130,10 @@ describe('windowTitle (IDX-41, IDX-159)', () => {
     expect(windowTitle({ ...base, activeProjectId: 'p2', activeSessionByProject: { p2: 's2' } }, 'IDX')).toBe('Explain DMG layouts');
     expect(windowTitle({ ...base, activeProjectId: 'p2' }, 'IDX')).toBe('IDX');
   });
-  it('is "Sandbox · <name>" for a sandbox project, never "Untitled"', () => {
-    expect(windowTitle({ ...base, activeProjectId: 'p3' }, 'IDX')).toBe('Sandbox · dmg-notes');
-    expect(windowTitle({ ...base, activeProjectId: 'p4', activeSessionByProject: { p4: 's4' } }, 'IDX')).toBe('Sandbox · Try a layout');
-    expect(windowTitle({ ...base, activeProjectId: 'p4' }, 'IDX')).toBe('Sandbox');
+  it('is "Scratch · <name>" for a sandbox project, never "Untitled"', () => {
+    expect(windowTitle({ ...base, activeProjectId: 'p3' }, 'IDX')).toBe('Scratch · dmg-notes');
+    expect(windowTitle({ ...base, activeProjectId: 'p4', activeSessionByProject: { p4: 's4' } }, 'IDX')).toBe('Scratch · Try a layout');
+    expect(windowTitle({ ...base, activeProjectId: 'p4' }, 'IDX')).toBe('Scratch folder');
   });
 });
 

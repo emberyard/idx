@@ -26,7 +26,7 @@ export function ResetHistory({ nonce, accounts, now }: { nonce: number; accounts
   if (res.data && res.data.length === 0 && !res.failed) return null;
   return (
     <section aria-label={H.title} data-testid="reset-history" className="flex min-w-0 flex-col gap-3">
-      <div className="flex items-center gap-3"><h2 className="section-title">{H.title}</h2><RefreshLine testId="reset-history-status" updating={res.updating && res.data === null} failed={res.failed} onRetry={res.retry} /></div>
+      <div className="flex items-center gap-3"><h2 className="card-title">{H.title}</h2><RefreshLine testId="reset-history-status" updating={res.updating && res.data === null} failed={res.failed} onRetry={res.retry} /></div>
       {res.data && list.length === 0 ? <p data-testid="reset-history-none" className="type-meta text-muted-foreground">{H.noWeeks}</p> : null}
       {list.map((a) => {
         const note = coverageNote(a);

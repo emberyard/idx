@@ -35,7 +35,7 @@ export interface ToolCall {
   images?: Array<{ path: string; mime: string }> | undefined;
   /** ticket 357: the output so far of a call that has not finished (a `!` command running); `output` stays null until it ends. */
   partial?: string | undefined;
-  /** IDX-1886: the result's kept fields (see `KEPT_RESULTS` in the Claude adapter). */
+  /** ticket 1886: the result's kept fields (see `KEPT_RESULTS` in the Claude adapter). */
   data?: unknown;
 }
 /** The SendUserFile calls of a work row that finished (a failed or still running call sent nothing yet). */
@@ -60,7 +60,7 @@ export type TimelineItem =
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1940: the answer's result block shows these files, so the row draws nothing. */ inAnswer?: true; /** ticket 1953: a turn that ended with no answer: its steps, so the block still lists what it made. `messageId` is '' when it changed nothing. */ steps?: readonly TimelineItem[] }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
-  /** IDX-1888: a code review's findings, outside the steps fold. */
+  /** ticket 1888: a code review's findings, outside the steps fold. */
   | { kind: 'findings'; id: string; findings: Finding[] }
   /** ticket 1948: a file or page the agent wants seen, with its Open button; outside the steps fold. */
   | { kind: 'shown'; id: string; shown: Shown }
@@ -118,7 +118,7 @@ const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus ==
   && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed)
   // ticket 1328: after a limit the host adds "Waiting for you." under the Stopped line. The header pill and the banner already say it, so it is not a row.
   && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou)
-  // IDX-1888: only a goal met or dropped is a row.
+  // ticket 1888: only a goal met or dropped is a row.
   && !quietGoal(p);
 
 /**
@@ -201,7 +201,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   if (lastWork >= 0 || live) {
     const workParts = parts.slice(0, lastWork + 1);
     const listed = (id: string) => { const t = side.tasks.get(id); return t !== undefined && isRunningWork(t, working); };
-    // IDX-1888: a review's findings are read, not folded away with the steps. A later report with outcomes replaces the turn's earlier ones.
+    // ticket 1888: a review's findings are read, not folded away with the steps. A later report with outcomes replaces the turn's earlier ones.
     const refused = new Set(workParts.flatMap(({ part: p }) => (p.type === 'tool_result' && p.isError ? [p.id] : [])));
     const reports = workParts.flatMap(({ part: p }) => {
       const findings = p.type === 'tool_use' && p.name === FINDINGS.tool && !refused.has(p.id) ? readFindings(p.input) : null;

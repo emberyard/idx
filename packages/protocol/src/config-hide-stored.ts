@@ -14,7 +14,7 @@ export const HIDE_STORED = {
   copy: {
     section: 'Passwords in chats',
     label: 'Hide passwords in stored chats',
-    help: 'New chats already hide them. This finds and hides older ones, only when you press it.',
+    help: 'New chats already hide them. Press to find and hide older ones.',
     more: 'Looks for passwords, keys and tokens in the messages, commands, results, approvals and chat names saved on this Mac, and puts •••• in their place. The rest of each text stays as it is.',
     check: 'Check',
     stop: 'Stop',

@@ -96,6 +96,10 @@ describe('Activity page: Scheduled opens from its header (the sidebar footer has
 
 const T = ACTIVITY_TABS;
 const last7 = (): HTMLElement => screen.getByTestId('activity-range');
+const openReads = async (): Promise<void> => {
+  fireEvent.click(screen.getByTestId('activity-menu'));
+  fireEvent.click(await screen.findByRole('menuitem', { name: C.menu.reads }));
+};
 
 describe('ticket 1950: one Usage page', () => {
   it('limits first, then use, and Time folded below; no tabs', async () => {
@@ -205,6 +209,7 @@ describe('ticket 1602: the Usage tab', () => {
   it('a small Usage record line says how many replies are recorded, when the last live reply and the last file scan were, and how many files are archived (usage.ledgerHealth)', async () => {
     const health = { enabled: true, rows: 12480, bySource: [], byAgent: [], firstRowAt: NOW - 90 * 24 * HOUR, lastLiveRowAt: NOW - 5 * 60_000, lastFileScanAt: NOW - 2 * HOUR, fileScanRunning: false, backfillDone: true, filesRead: 900, linesTooLong: 0, resetRows: 4, archive: { on: true, files: 1204, bytes: 1, capBytes: 2, capReached: false, line: null, lastRunAt: null } };
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
+    await openReads();
     const line = await screen.findByTestId('ledger-health');
     expect(line).toHaveTextContent('12,480 replies recorded in all');
     expect(line).toHaveTextContent('last live reply');
@@ -214,10 +219,12 @@ describe('ticket 1602: the Usage tab', () => {
   it('no Usage record line when the host cannot answer; and one that never scanned says so', async () => {
     const { unmount } = renderWithIdx(<ActivityPage />, { client: host(), state });
     await screen.findByTestId('activity-breakdown-table');
+    await openReads();
     expect(screen.queryByTestId('ledger-health')).toBeNull();
     unmount();
     const health = { enabled: true, rows: 3, bySource: [], byAgent: [], firstRowAt: null, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: false, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 1, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } };
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
+    await openReads();
     expect(await screen.findByTestId('ledger-health')).toHaveTextContent('3 replies recorded in all · no live reply yet · no file scan yet · 1 file archived');
   });
   it('a failed refresh keeps the last figures and says so in one line with Try again; the frame is never empty', async () => {
@@ -313,16 +320,16 @@ describe('ticket 1602: the Limits tab', () => {
   });
 });
 
-describe('ticket 1602: the Time tab', () => {
+describe('ticket 1602: the Time section', () => {
   it('shows the time numbers of the range, never a made-up zero', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
+    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, activityRegion: 'time' } });
     expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull());
     expect(screen.getByTestId('activity-time-status')).toBeInTheDocument();
   });
   it('a failed refresh keeps the figures with one line', async () => {
     let fail = false;
-    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'time.summary': (p) => { if (fail) throw new Error('x'); return summary(p.from, p.to); } }), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'time.summary': (p) => { if (fail) throw new Error('x'); return summary(p.from, p.to); } }), state: { ...state, activityRegion: 'time' } });
     await waitFor(() => expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull());
     fail = true;
     await user.click(within(last7()).getByRole('radio', { name: '30 days' }));
@@ -350,7 +357,7 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
 });
 
 
-describe('ticket 1595: the Usage tab reads the per-reply record, with Lifetime and honest coverage', () => {
+describe('ticket 1595: the Usage tab reads the per-reply record, with All time and honest coverage', () => {
   const health = (firstRowAt: number | null) => ({ enabled: true, rows: 5, bySource: [], byAgent: [], firstRowAt, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: true, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 0, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } });
 
   it('every Usage question goes to usage.messages.activity (never the older usage.activity), one call per grouping', async () => {
@@ -362,21 +369,21 @@ describe('ticket 1595: the Usage tab reads the per-reply record, with Lifetime a
     expect(asked.every((g) => ['account', 'cli', 'model', 'project', 'work', 'chat'].includes(g))).toBe(true);
   });
 
-  it('Lifetime sits beside the presets, starts at the first reply of the record, and says since when', async () => {
+  it('All time sits beside the presets, starts at the first reply of the record, and says since when', async () => {
     const queries: ActivityQuery[] = [];
     const first = new Date(2026, 10, 4, 15).getTime();
     const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health(first) as never }, queries), state });
-    expect(within(last7()).getByRole('radio', { name: 'Lifetime' })).toBeInTheDocument();
-    await waitFor(() => expect(within(last7()).getByRole('radio', { name: 'Lifetime' })).toBeEnabled());
-    await user.click(within(last7()).getByRole('radio', { name: 'Lifetime' }));
+    expect(within(last7()).getByRole('radio', { name: 'All time' })).toBeInTheDocument();
+    await waitFor(() => expect(within(last7()).getByRole('radio', { name: 'All time' })).toBeEnabled());
+    await user.click(within(last7()).getByRole('radio', { name: 'All time' }));
     expect(await screen.findByTestId('activity-since')).toHaveTextContent('since 4 Nov 2026');
     await waitFor(() => expect(queries.some((q) => q.sinceMs === new Date(2026, 10, 4).getTime() && q.untilMs !== undefined)).toBe(true));
   });
 
-  it('Lifetime with nothing recorded says so, in words', async () => {
+  it('All time with nothing recorded says so, in words', async () => {
     const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health(null) as never }), state });
-    await user.click(within(last7()).getByRole('radio', { name: 'Lifetime' }));
-    expect(await screen.findByTestId('activity-since')).toHaveTextContent('no reply recorded yet');
+    await user.click(within(last7()).getByRole('radio', { name: 'All time' }));
+    expect(await screen.findByTestId('activity-since')).toHaveTextContent('no record yet');
   });
 
   it('under the table: the first and last day with a reply, where the record begins, agents that report no tokens; never a 0', async () => {
@@ -423,7 +430,7 @@ describe('IDX-1629: All time counts every record the app knows, and the Whole Ma
     const queries: ActivityQuery[] = [];
     const jun = new Date(2026, 5, 23, 10).getTime();
     const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.status': () => ({ enabled: true, rows: 30, since: '2026-10-11' }), 'usage.ledgerHealth': () => health(jun) as never }, queries), state });
-    await waitFor(() => expect(within(last7()).getByRole('radio', { name: 'Lifetime' })).toBeEnabled());
+    await waitFor(() => expect(within(last7()).getByRole('radio', { name: 'All time' })).toBeEnabled());
     await user.click(within(last7()).getByRole('radio', { name: 'All time' }));
     expect(await screen.findByTestId('activity-since')).toHaveTextContent('since 23 Jun 2026');
     await waitFor(() => expect(queries.some((q) => q.sinceMs === new Date(2026, 5, 23).getTime())).toBe(true));

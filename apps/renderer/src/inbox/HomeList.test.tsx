@@ -51,7 +51,7 @@ describe('IDX-1602 Home: title and the three groups', () => {
     const order = [...document.querySelectorAll('[data-testid^="home-head-"]')].map((h) => h.getAttribute('data-testid'));
     expect(order).toEqual(['home-head-needs', 'home-head-working', 'home-head-done']);
     expect(screen.getByTestId('home-head-needs')).toHaveTextContent('Needs you');
-    expect(screen.getByTestId('home-head-done')).toHaveTextContent('Finished today');
+    expect(screen.getByTestId('home-head-done')).toHaveTextContent(HOME_PAGE.copy.columns.done);
     expect(screen.getByTestId('home-count-needs')).toHaveTextContent('1');
     expect(screen.getByTestId('home-count-working')).toHaveTextContent('1');
   });
@@ -97,13 +97,12 @@ describe('IDX-1602 Home: title and the three groups', () => {
     expect(screen.queryByTestId('inbox-extra')).toBeNull();
   });
 
-  it('2 an empty group is one quiet line with no icon over it', () => {
+  it('2 an empty Needs you is one quiet line with no icon over it; an empty Done today is left out (ticket 1899)', () => {
     page({ sessions: [makeSession({ id: 'w1', projectId: 'p1', status: 'working' })] });
-    for (const [id, text] of [['needs', L.emptyNeeds], ['done', L.emptyDone]] as const) {
-      const line = screen.getByTestId(`inbox-empty-${id}`);
-      expect(line).toHaveTextContent(text);
-      expect(line.querySelector('svg')).toBeNull();
-    }
+    const line = screen.getByTestId('inbox-empty-needs');
+    expect(line).toHaveTextContent(L.emptyNeeds);
+    expect(line.querySelector('svg')).toBeNull();
+    expect(screen.queryByTestId('inbox-col-done')).toBeNull();
   });
 });
 
@@ -150,7 +149,7 @@ describe('ticket 1602: Ready for review (a work item whose owner chat finished i
     const { store } = renderWithIdx(<InboxPage />, { client: host([update('i1', 'o1'), update('i2', null, 'done')]), state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: { o1: owner }, view: 'home' } });
     const row = await screen.findByTestId('home-ready-row');
     expect(row).toHaveAttribute('data-item', 'i1');
-    expect(within(row).getByTestId('row-ready-word')).toHaveTextContent('Ready for review');
+    expect(within(row).getByTestId('row-ready-word')).toHaveTextContent('To review');
     expect(within(row).getByTestId('row-outcome')).toHaveTextContent('Item i1');
     expect(screen.getAllByTestId('home-ready-row')).toHaveLength(1); // only a review update, never done or needs-you ones
     expect(screen.getByTestId('home-count-done')).toHaveTextContent('1');

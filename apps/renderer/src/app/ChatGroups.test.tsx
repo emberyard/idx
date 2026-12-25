@@ -2,6 +2,7 @@ import { GROUPS, PANES } from '#config';
 import { APPROVALS } from '#config';
 import { act, fireEvent, within } from '@testing-library/react';
 import { createActions } from '../store/actions';
+import { createFakeHost } from '../test/fakeHost';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetPending } from '../approval/pending';
 import { usePaneStore } from '../panes/paneStore';
@@ -33,17 +34,26 @@ const decisions = (calls: { method: string; params: unknown }[]) =>
   calls.filter((c) => c.method === 'session.answerPermission').map((c) => (c.params as { sessionId?: string; id?: string }));
 
 describe('chat groups', () => {
-  it('an approval key answers the focused group only, never the other group by accident', () => {
+  it('an approval key answers the focused group only, never the other group by accident', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const pa = makePermission({ id: 'pa', sessionId: 'a', tool: 'Bash', input: { command: 'pnpm build' } });
     const pb = makePermission({ id: 'pb', sessionId: 'b', tool: 'Bash', input: { command: 'pnpm build' } });
-    const { client, store } = renderWithIdx(<ChatColumns />, { state: two({ permissions: { a: [pa], b: [pb] } }) });
+    // The host still holds both requests when a chat's messages are read, as the real one does.
+    const host = createFakeHost({ 'session.messages': (p) => ({ messages: [], pendingPermissions: [p.sessionId === 'a' ? pa : pb] }) });
+    const { client, store } = renderWithIdx(<ChatColumns />, { client: host, state: two({ permissions: { a: [pa], b: [pb] } }) });
     ro.resizeAll(2000);
     vi.setSystemTime(Date.now() + APPROVALS.armMs + 1);
     expect(document.querySelectorAll('[data-chat-column]')).toHaveLength(2);
     // Both cards are on screen, each in its own group.
     expect(within(document.querySelector('[data-chat-column="1"]') as HTMLElement).getAllByRole('group', { name: 'Permission request' }).length).toBeGreaterThan(0);
     (document.activeElement as HTMLElement | null)?.blur();
+    // ticket 1949: a card that has just taken its place above the message box answers no key for APPROVALS.armMs (a real timer).
+    fireEvent.keyDown(window, { key: '3' });
+    expect(decisions(client.calls)).toHaveLength(0);
+    await act(async () => {});
+    await act(async () => { await new Promise((r) => setTimeout(r, APPROVALS.armMs + 50)); });
+    vi.setSystemTime(Date.now() + APPROVALS.armMs + 1);
+    (document.activeElement as HTMLElement | null)?.blur(); // the message box took the keyboard while it loaded
     fireEvent.keyDown(window, { key: '3' });
     const answered = decisions(client.calls);
     expect(answered).toHaveLength(1);

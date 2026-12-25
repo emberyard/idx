@@ -225,10 +225,10 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(exits()[0]).toBe('retry');
   });
 
-  it('resume failed (spawn EBADF): says the earlier work is still in the agent, Retry resumes', () => {
+  it('resume failed (spawn EBADF): says the earlier work is safe, Retry resumes', () => {
     const { onRetry } = mount('spawn EBADF');
     expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'resume-failed');
-    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('still in the agent');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('Your earlier work is safe');
     fireEvent.click(screen.getByRole('button', { name: C.retry }));
     expect(onRetry).toHaveBeenCalled();
   });

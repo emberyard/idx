@@ -217,11 +217,14 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     ];
     const s = { ...state({ ...sessions(), m1: makeSession({ id: 'm1', projectId: P, role: 'master', title: 'Team Lead · site', providerSessionId: 'pm' }) }), activeSessionByProject: { [P]: 'm1' }, messages: { m1: messages }, messagesLoad: { m1: { status: 'ready' as const, error: null } }, live: { w1: true as const } };
     const first = renderWithIdx(<MasterChatContext.Provider value><Transcript sessionId="m1" /></MasterChatContext.Provider>, { client: createFakeHost({ ...listed }), state: s });
+    // ticket 1940: a finished reply's steps sit behind its one work line; the rows are under the step inside it.
+    fireEvent.click(document.querySelector('[data-turn-fold]')!);
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
     openMore();
     first.unmount();
     renderWithIdx(<MasterChatContext.Provider value={false}><Transcript sessionId="m1" /></MasterChatContext.Provider>, { client: createFakeHost({ ...listed }), state: s });
     await screen.findByText('Landing page counters is working.');
+    fireEvent.click(document.querySelector('[data-turn-fold]')!);
     expect(document.querySelector('[data-result-row]')).toBeNull();
   });
 });
@@ -387,7 +390,7 @@ describe('IDX-1587 finish: the Work column is not opt-in', () => {
     expect(client.calls.find((c) => c.method === 'work.counts')?.params).toMatchObject({ projectId: P, withChats: true });
     expect(document.querySelector('[data-work-head]')?.textContent).toBe('3 open');
     const chatRow = document.querySelector('[data-work-item="chat:c1"]')!;
-    expect(chatRow.textContent).toContain('3 helpers \u00b7 1 job');
+    expect(chatRow.textContent).toContain('3 helpers \u00b7 1 background task');
     expect(chatRow.querySelector('[data-work-priority]')).toBeNull();
     expect(document.querySelector('[data-work-item="i1"]')!.querySelector('[data-work-priority]')).not.toBeNull();
     const reply = document.querySelector('[data-work-item="chat:c2"]')!;

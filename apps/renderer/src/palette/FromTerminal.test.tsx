@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { PALETTE_VIEW } from '@idx/protocol/config-settings-search';
 import { describe, expect, it } from 'vitest';
 import type { TerminalChat } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
@@ -16,16 +17,17 @@ const chats: TerminalChat[] = [
   { providerSessionId: 'prov-b', title: 'Open already', lastModified: Date.now() - 60_000, projectId: 'p1', sessionId: 's1' },
 ];
 
-describe('ticket 63: ⌘K chats started elsewhere (ticket 1327: headed with the Settings words, not "From terminal")', () => {
+describe('ticket 63: ⌘K chats started elsewhere (ticket 1327: headed "Outside", not "From terminal")', () => {
   it('lists recent terminal chats (title, project, age) and filters them by the query', async () => {
     const client = createFakeHost({ 'session.terminalChats': () => chats });
     const { user } = renderWithIdx(<CommandPalette />, { client, state });
     expect(client.calls).toContainEqual({ method: 'session.terminalChats', params: { recentOnly: true, limit: 8 } });
     // an empty box is a short start; they are under the Chats filter (Started elsewhere has its own filter only with its Labs switch on).
-    expect(screen.queryByRole('group', { name: 'Chats started elsewhere' })).toBeNull();
+    expect(screen.queryByRole('group', { name: PALETTE_VIEW.copy.kinds.elsewhere })).toBeNull();
+    await user.keyboard('{Tab}'); // shows the filters and picks Chats
     await user.click(screen.getByTestId('palette-kind-chats'));
     expect(screen.getByRole('textbox')).toHaveFocus();
-    const group = await screen.findByRole('group', { name: 'Chats started elsewhere' });
+    const group = await screen.findByRole('group', { name: PALETTE_VIEW.copy.kinds.elsewhere });
     // ticket 935: the age in the sidebar's form, in its own column.
     const row = within(group).getByRole('option', { name: /Refactor auth/ });
     expect(row.querySelector('[data-palette-project]')).toHaveTextContent('site');
@@ -40,7 +42,7 @@ describe('ticket 63: ⌘K chats started elsewhere (ticket 1327: headed with the 
     });
     const { user, store } = renderWithIdx(<CommandPalette />, { client, state });
     await user.type(screen.getByRole('textbox'), 'Refactor');
-    await screen.findByRole('group', { name: 'Chats started elsewhere' });
+    await screen.findByRole('group', { name: PALETTE_VIEW.copy.kinds.elsewhere });
     await user.keyboard('{Enter}');
     expect(client.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'prov-a', permissionMode: expect.any(String) } });
     await waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('imp'));
@@ -49,7 +51,7 @@ describe('ticket 63: ⌘K chats started elsewhere (ticket 1327: headed with the 
     const client = createFakeHost({ 'session.terminalChats': () => chats });
     const { user, store } = renderWithIdx(<CommandPalette />, { client, state });
     await user.type(screen.getByRole('textbox'), 'open already');
-    const group = await screen.findByRole('group', { name: 'Chats started elsewhere' });
+    const group = await screen.findByRole('group', { name: PALETTE_VIEW.copy.kinds.elsewhere });
     await user.click(within(group).getByRole('option', { name: /Open already/ }));
     expect(client.calls.some((c) => c.method === 'session.importTerminal')).toBe(false);
     expect(store.getState().activeSessionByProject.p1).toBe('s1');

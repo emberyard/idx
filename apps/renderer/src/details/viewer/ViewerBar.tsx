@@ -43,7 +43,7 @@ export function ViewerBar({ set, onStep, facts, tip, zoom, source, versions, poi
         <div className="flex shrink-0 items-center">
           <Tooltip label={C.zoomOut} keys="-"><IconButton label={C.zoomOut} size="sm" variant="quiet" onClick={() => zoom.onStep(-1)}><Minus /></IconButton></Tooltip>
           <Tooltip label={zoom.fitted ? C.toActual : C.toFit} keys={zoom.fitted ? '1' : '0'}>
-            <Button size="sm" variant="quiet" look="text" data-testid="zoom-level" aria-label={`${Math.round(zoom.percent)}%. ${zoom.fitted ? C.toActual : C.toFit}`} className="min-w-12 px-1 tabular-nums" onClick={zoom.onToggle}>{Math.round(zoom.percent)}%</Button>
+            <Button size="sm" variant="quiet" look="text" data-testid="zoom-level" aria-label={`${Math.round(zoom.percent)}%. ${zoom.fitted ? C.toActual : C.toFit}`} className="min-w-12 tabular-nums" onClick={zoom.onToggle}>{Math.round(zoom.percent)}%</Button>
           </Tooltip>
           <Tooltip label={C.zoomIn} keys="="><IconButton label={C.zoomIn} size="sm" variant="quiet" onClick={() => zoom.onStep(1)}><Plus /></IconButton></Tooltip>
         </div>

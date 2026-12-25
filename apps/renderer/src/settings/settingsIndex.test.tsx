@@ -51,7 +51,7 @@ describe('ticket 935 / IDX-1165: the settings index is built from the homes', ()
   it('places that left Settings are results that open them', () => {
     const top = (q: string) => searchSettings(settingEntries(), q, 3).map((r) => r.entry);
     expect(top('usage')[0]!.place?.route).toMatchObject({ view: 'activity' });
-    expect(top('archive')[0]!.place?.route).toMatchObject({ view: 'projects', tab: 'archived' });
+    expect(top('archive')[0]!.place?.route).toMatchObject({ view: 'chats', filter: 'archived' }); // ticket 1946: archived chats live in All chats
     expect(top('scheduled')[0]!.place?.route).toMatchObject({ view: 'activity' });
   });
 });

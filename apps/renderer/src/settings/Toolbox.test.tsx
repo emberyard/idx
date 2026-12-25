@@ -13,6 +13,11 @@ const row = {
   health: 'Connected · 1 tool', healthState: 'connected' as const, tools: 1, notPortable: [], chatOff: false, keysNote: null,
 };
 
+/** ticket 1928: skills, commands and plugins sit behind one fold under the tool servers. */
+const openSkills = async (user: { click(el: Element): Promise<void> }): Promise<void> => {
+  await user.click(await screen.findByRole('button', { name: /^Skills/ }));
+};
+
 describe('Toolbox on Connections', () => {
   it('shows a tool server with its source, scope and health, and a switch per agent', async () => {
     const client = createFakeHost({
@@ -20,6 +25,7 @@ describe('Toolbox on Connections', () => {
     });
     const { user } = renderWithIdx(<ToolboxCard />, { client, state: { activeProjectId: 'p1' } });
     expect(await screen.findByRole('heading', { name: TOOLBOX.copy.servers })).toBeInTheDocument();
+    await openSkills(user);
     expect(screen.getByRole('heading', { name: TOOLBOX.copy.skills })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: TOOLBOX.copy.commands })).toBeInTheDocument();
     expect(screen.getByText('Ping')).toBeInTheDocument();
@@ -114,6 +120,7 @@ describe('Toolbox on Connections', () => {
     const skills = Array.from({ length: 9 }, (_, i) => ({ ...row, id: `s${i}`, kind: 'skill' as const, name: `skill-${i}` }));
     const client = createFakeHost({ 'toolbox.status': () => ({ ...empty, skills }) });
     const { user } = renderWithIdx(<ToolboxCard />, { client });
+    await openSkills(user);
     await screen.findByText('skill-0');
     expect(document.querySelectorAll('[data-toolbox-item]')).toHaveLength(6);
     const more = document.querySelector('[data-toolbox-show-all]') as HTMLElement;

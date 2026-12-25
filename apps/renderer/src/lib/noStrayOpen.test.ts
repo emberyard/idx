@@ -37,6 +37,7 @@ describe('ticket 1569: nothing leaves the app on a plain click', () => {
       'apps/renderer/src/details/CliLoadedView.tsx', // only the words of a button labelled "Open in <editor>"
       'apps/renderer/src/details/FilePreviews.tsx', // the no-preview card's "Open with default app" button
       'apps/renderer/src/details/FileView.tsx', // the file's Open in menu
+      'apps/renderer/src/details/viewer/PageStage.tsx', // the button on the page error view
       'apps/renderer/src/files/openFile.ts', // THE file opener: the editor way is ⌘-click, a menu row or the person's setting
       'apps/renderer/src/host/preload.ts',
       'apps/renderer/src/lib/editor.ts', // the Open in menu and useEditor

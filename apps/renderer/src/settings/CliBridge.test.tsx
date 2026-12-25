@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CLI_BRIDGE, SETTING_HOMES } from '#config';
 import { useLabsStore } from '../store/labs';
@@ -42,7 +42,8 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
   it('when on: one switch per group as the host reports it, the command; tools per group fold under Advanced; no Reset at defaults', async () => {
     setLabState('on');
     const { user } = renderWithIdx(<CliBridge />, { client: createFakeHost({ 'mcp.state': () => bridge() as never }) });
-    expect(await screen.findByText('claude mcp add x -- y')).toBeInTheDocument();
+    // ticket 1899: the command is copied, not printed.
+    await waitFor(() => expect(document.querySelector('[data-cli-bridge-command]')).toHaveAttribute('data-cli-bridge-command', 'claude mcp add x -- y'));
     // ticket 1327: closed, the row says how many kinds are on and shows no switch; a dangerous kind that is on is named in red.
     const access = document.querySelector('[data-cli-access-toggle]') as HTMLElement;
     expect(access).toHaveAttribute('aria-expanded', 'false');

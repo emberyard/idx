@@ -127,7 +127,7 @@ function Row({ item: i, res, now, onOpen, onStop }: { item: RunItem; res: RunRes
       <span className="ml-auto flex items-center gap-3 type-meta tabular-nums text-muted-foreground">
         {(res?.open?.length ?? 0) > 0 ? <Tooltip label={C.networkHelp}><span data-testid="running-network" className="text-foreground">{C.network}</span></Tooltip> : null}
         {port !== undefined
-          ? <Button look="text" variant="quiet" size="sm" data-testid="running-open" title={res!.ports.map((p) => C.address(p)).join('\n')} aria-label={C.openHelp(port)} onClick={() => onOpen(`http://localhost:${port}/`)}>{C.address(port)}{more > 0 ? ` ${C.morePorts(more)}` : ''}</Button>
+          ? <Tooltip label={res!.ports.map((p) => C.address(p)).join('\n')}><Button look="text" variant="quiet" size="sm" data-testid="running-open" aria-label={C.openHelp(port)} onClick={() => onOpen(`http://localhost:${port}/`)}>{C.address(port)}{more > 0 ? ` ${C.morePorts(more)}` : ''}</Button></Tooltip>
           : null}
         <span data-testid="running-facts">{rowFacts(i, res, now).join(' · ')}</span>
         {i.canStop ? <Button size="sm" variant="ghost" data-testid="running-stop" aria-label={`${C.stop} ${i.name}`} onClick={onStop}>{C.stop}</Button> : null}
@@ -163,7 +163,7 @@ function OldPreviews({ items, now, onClose, onDone }: { items: RunItem[]; now: n
           <li key={i.id}>
             <label className="flex min-h-control cursor-pointer items-center gap-2 type-ui">
               <Check checked={!keep.has(i.id)} disabled={busy} aria-label={i.name} onChange={() => setKeep((k) => { const n = new Set(k); if (!n.delete(i.id)) n.add(i.id); return n; })} />
-              <span className="min-w-0 flex-1 truncate text-foreground" title={hoverOf(i)}>{i.name}</span>
+              <Tooltip label={hoverOf(i)}><span className="min-w-0 flex-1 truncate text-foreground">{i.name}</span></Tooltip>
               <span className="shrink-0 truncate type-meta tabular-nums text-muted-foreground">{[i.project, i.startedAt === null ? null : formatAge(now - i.startedAt)].filter(Boolean).join(' · ')}</span>
             </label>
           </li>

@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TIME_LEDGER, USAGE_BAR, USAGE_PAGE } from '#config';
+import { TIME_LEDGER, USAGE_BAR } from '#config';
+import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import type { LabRow } from '@idx/protocol/schemas';
 import { useAccountMeta } from '../accounts/meta';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -33,17 +34,12 @@ beforeEach(() => {
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); setUsagePanelOpen(false); });
 
 describe('old routes land on Activity (ticket 1165)', () => {
-  it('⌘K "Activity" opens Activity', async () => {
+  // ticket 1899 (one Usage command) and ticket 1945 (Activity is called Usage): the two old commands are this one row.
+  it('⌘K "Usage" opens Activity', async () => {
     const { user, store } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true } });
-    await user.type(box(), 'activity');
-    await user.click((await screen.findAllByRole('option', { name: /^Activity/ }))[0]!);
-    expect(store.getState()).toMatchObject({ view: 'activity', paletteOpen: false });
-  });
-  it('⌘K "Usage" (the old Settings > Usage command) opens Activity', async () => {
-    const { user, store } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true } });
-    await user.type(box(), USAGE_PAGE.copy.paletteCommand);
-    await user.click(await screen.findByRole('option', { name: new RegExp(USAGE_PAGE.copy.paletteCommand) }));
-    expect(store.getState()).toMatchObject({ view: 'activity', activityRegion: null });
+    await user.type(box(), 'usage');
+    await user.click((await screen.findAllByRole('option', { name: /^Usage/ }))[0]!);
+    expect(store.getState()).toMatchObject({ view: 'activity', activityRegion: null, paletteOpen: false });
   });
   it('⌘K "Time ledger" opens Activity with the Time region asked for', async () => {
     const { user, store } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true } });
@@ -59,9 +55,9 @@ describe('old routes land on Activity (ticket 1165)', () => {
     await user.click(await screen.findByTestId('usage-bar-open-activity'));
     expect(store.getState().view).toBe('activity');
   });
-  it('Activity opened for the Time region opens the Time tab', async () => {
+  it('Activity opened for the Time region opens the Time section', async () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({ 'usage.status': () => ({ enabled: true, rows: 0, since: null }), 'usage.activity': () => { throw new Error('none'); } }), state: { view: 'activity', activityRegion: 'time' } });
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Time' })).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() => expect(screen.getByRole('button', { name: ACTIVITY_TABS.sections.time })).toHaveAttribute('aria-expanded', 'true'));
     expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
   });
 });
@@ -70,7 +66,7 @@ describe('old routes land on Activity (ticket 1165)', () => {
 describe('old Settings links land on the right part of Activity (IDX-1183)', () => {
   const quiet = () => createFakeHost({ 'usage.status': () => ({ enabled: true, rows: 0, since: null }), 'usage.activity': () => { throw new Error('none'); } });
   for (const from of ['general', 'diagnostics'] as const) {
-    it(`from Settings > ${from}: "usage" opens Activity on its Usage tab, "time" on its Time tab`, async () => {
+    it(`from Settings > ${from}: "usage" opens Activity, "time" opens it at the Time section`, async () => {
       for (const [id, region] of [['usage', null], ['time', 'time']] as const) {
         const store = createIdxStore('w1', { view: 'settings', settingsSection: from, boot: { status: 'ready', error: null } });
         const actions = createActions(quiet(), store);
@@ -78,8 +74,8 @@ describe('old Settings links land on the right part of Activity (IDX-1183)', () 
         expect(store.getState(), id).toMatchObject({ view: 'activity', activityRegion: region });
         window.localStorage.clear();
         const { unmount } = renderWithIdx(<ActivityPage />, { client: quiet(), state: { view: 'activity', activityRegion: region } });
-        // ticket 1602: "usage" opens the Usage tab (the default), "time" the Time tab.
-        await waitFor(() => expect(screen.getByRole('tab', { name: region === 'time' ? 'Time' : 'Usage' })).toHaveAttribute('aria-selected', 'true'));
+        // ticket 1950: one page, no tabs: "usage" leaves Time folded, "time" opens it.
+        await waitFor(() => expect(screen.getByRole('button', { name: ACTIVITY_TABS.sections.time })).toHaveAttribute('aria-expanded', String(region === 'time')));
         if (region === 'time') expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
         unmount();
       }

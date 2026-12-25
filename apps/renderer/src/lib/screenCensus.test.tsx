@@ -42,7 +42,8 @@ function census(root: HTMLElement): Counts {
   for (const el of root.querySelectorAll<HTMLElement>('*')) {
     const cls = el.className?.toString?.() ?? '';
     for (const m of cls.match(new RegExp(HUE, 'g')) ?? []) hues.add(m.replace(/^(text|bg|border|fill|stroke)-/, ''));
-    for (const m of cls.match(new RegExp(SIZE, 'g')) ?? []) sizes.add(m);
+    // `text-sm` is the same token as `type-ui` (packages/tokens: sm -> ui): one size, counted once.
+    for (const m of cls.match(new RegExp(SIZE, 'g')) ?? []) sizes.add(m === 'text-sm' ? 'type-ui' : m);
     for (const m of cls.match(new RegExp(WEIGHT, 'g')) ?? []) weights.add(m);
     for (const m of cls.match(new RegExp(RADIUS, 'g')) ?? []) radii.add(m);
     if (el.getAttribute('data-variant') === 'primary' && el.getAttribute('data-kit') === 'button') filled += 1;
