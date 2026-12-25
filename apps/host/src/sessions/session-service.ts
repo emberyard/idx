@@ -497,6 +497,8 @@ interface LiveDriver {
   cliPath?: string | undefined;
   /** Ticket 1647: the account this driver's CLI was LAUNCHED with (its sign-in and config folder). Its usage, plan and answer signals belong to it, whatever the chat's account is by the time they arrive. */
   launchedAs?: string | undefined;
+  /** ticket 2009: the summarise point this process was started with (Claude reads it at launch only). */
+  compactWindow?: number | undefined;
 }
 
 /** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
@@ -628,6 +630,12 @@ const chatOptionsFor = (kind: string, o: ChatOptions | undefined, effortOnly = f
   const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' ? grok : effortOnly || EFFORT_ONLY_KINDS.includes(kind) ? effort : {};
   return Object.keys(kept).length > 0 ? kept : undefined;
 };
+
+/** A turn is running or waits on the person. */
+const busy = (status: Session['status']): boolean => status === 'working' || status === 'needs_you';
+
+/** ticket 2009: a chat made from another starts on the agent's default summarise point. */
+const ownOptions = ({ autoCompactWindow: _own, ...rest }: ChatOptions): ChatOptions | undefined => (Object.keys(rest).length > 0 ? rest : undefined);
 
 /** Only Claude drivers expose the SDK's command/model catalogues. */
 const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -1862,6 +1870,8 @@ export class SessionService {
     // not an answer here: the checks below decide again.
     const starting = this.launching.get(id) ?? this.resuming.get(id);
     if (starting) await starting.then(() => undefined, () => undefined);
+    // ticket 2009: the CLI reads the summarise point when it starts, so an idle one started with another value is restarted before this message.
+    if (this.summarisePointDue(id) && !busy(this.get(id).status) && !this.handing.has(id) && !this.dispatching.has(id) && !this.busyReason(id)) await this.restartForSummarisePoint(id);
     if (this.needsLaunch(id)) {
       // IDX-713: the start inside `create` just failed and nothing has started since: that failure is the answer (one wait, not two).
       if (this.takeCreateFailure(id)) {
@@ -1902,20 +1912,20 @@ export class SessionService {
     // IDX-199: an agent that cannot take a message mid-turn (Gemini ACP: a second prompt aborts the running one) gets the message
     // held by IDX, in order, and sent when its turn ends. Never pushed in (that would stop the turn), never shown as "sent now".
     const delivery = input.delivery ?? 'queue';
-    const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
+    const midTurn = busy(this.get(id).status);
     // IDX-505: Grok queues a second prompt itself (and does not abort the running one), so it gets the message at once; it cannot steer, so Send now is refused.
     const queuesItself = driver.queuesMidTurn === true;
-    const waiting = busy || this.handing.has(id) || this.dispatching.has(id) || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
+    const waiting = midTurn || this.handing.has(id) || this.dispatching.has(id) || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
     if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
     // ticket 1915: the person took a cut-off chat over, so it is not carried on after their queued message.
     if (driver.midTurnInput !== true && waiting && cutNote !== undefined) this.restart.clear(id);
     if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) {
       const held = this.holdMessage(id, extra ? { ...input, text: `${input.text}\n\n${extra}` } : input);
       // Held behind rows kept for a carry-on while nothing runs: no turn will end to send them, so send now, oldest first.
-      if (!busy && !this.handing.has(id)) { this.passing.cancel(id); void this.dispatchHeld(id); }
+      if (!midTurn && !this.handing.has(id)) { this.passing.cancel(id); void this.dispatchHeld(id); }
       return held;
     }
-    const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
+    const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && midTurn;
     if (redirecting) this.holdDispatch.add(id);
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
@@ -3305,13 +3315,15 @@ export class SessionService {
    * ticket 202: effort / fast mode / output style of a Claude chat. Kept on the chat (so a resume starts with them) and applied
    * to the running CLI when there is one; `null` clears one back to the CLI's default. A chat with no CLI yet just records them.
    */
-  async setChatOptions(id: string, o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<Session> {
+  async setChatOptions(id: string, o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined; autoCompactWindow?: number | null | undefined }): Promise<Session> {
     const session = this.get(id);
     // Ticket 499: Grok chats have the effort option only (fast mode and output style are Claude's).
     const agyEffort = this.agyAgent(session) || EFFORT_ONLY_KINDS.includes(session.kind);
     if (session.kind !== 'claude' && session.kind !== 'grok' && !agyEffort) throw conflict('This chat has no thinking effort setting');
     if ((session.kind === 'grok' || agyEffort) && (o.fastMode !== undefined || o.outputStyle !== undefined)) throw conflict('This chat has a thinking effort only');
+    if (session.kind !== 'claude' && o.autoCompactWindow !== undefined) throw conflict('Only Claude chats choose when older messages are summarised');
     const next: ChatOptions = { ...(session.chatOptions ?? {}) };
+    if (o.autoCompactWindow !== undefined) { if (o.autoCompactWindow === null) delete next.autoCompactWindow; else next.autoCompactWindow = o.autoCompactWindow; }
     if (o.effort !== undefined) { if (o.effort === null) delete next.effort; else next.effort = o.effort; }
     if (o.fastMode !== undefined) { if (o.fastMode === null || o.fastMode === false) delete next.fastMode; else next.fastMode = true; }
     if (o.outputStyle !== undefined) { if (o.outputStyle === null) delete next.outputStyle; else next.outputStyle = o.outputStyle; }
@@ -3322,12 +3334,15 @@ export class SessionService {
   }
 
   /** ticket 202: what the chat's CLI reports about styles and fast mode ({} until it has started). */
-  async chatOptionsInfo(id: string): Promise<{ outputStyle?: string | undefined; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on' | undefined; fastModeDisabledReason?: string | undefined }> {
+  async chatOptionsInfo(id: string): Promise<{ outputStyle?: string | undefined; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on' | undefined; fastModeDisabledReason?: string | undefined; summariseWaits?: 'phone' | 'task' | 'scheduled' | undefined }> {
     this.get(id);
     const driver = this.usableDriver(id);
     if (!driver || !isClaude(driver)) return { availableOutputStyles: [] };
     const i = await driver.chatOptionsInfo();
-    return { availableOutputStyles: i.availableOutputStyles, ...(i.outputStyle ? { outputStyle: i.outputStyle } : {}), ...(i.fastModeState ? { fastModeState: i.fastModeState } : {}), ...(i.fastModeDisabledReason ? { fastModeDisabledReason: i.fastModeDisabledReason } : {}) };
+    // ticket 2009: what keeps the chosen summarise point from applying with the next message, when it is not plain to see.
+    const held = this.summarisePointDue(id) ? this.busyReason(id) : undefined;
+    const summariseWaits = held === 'phone access on' ? 'phone' as const : held === 'background task running' ? 'task' as const : held === SCHEDULED_WORK.copy.busy ? 'scheduled' as const : undefined;
+    return { ...(summariseWaits ? { summariseWaits } : {}), availableOutputStyles: i.availableOutputStyles, ...(i.outputStyle ? { outputStyle: i.outputStyle } : {}), ...(i.fastModeState ? { fastModeState: i.fastModeState } : {}), ...(i.fastModeDisabledReason ? { fastModeDisabledReason: i.fastModeDisabledReason } : {}) };
   }
 
   async setModel(id: string, model: string): Promise<Session> {
@@ -3981,6 +3996,25 @@ export class SessionService {
     const inFlight = this.resuming.get(id);
     if (inFlight && !restart) return inFlight;
     const p = (restart ? this.endRunningAttempt(id, inFlight).then(() => this.resumeOnce(id, opts)) : this.resumeOnce(id, opts))
+      .finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
+    this.resuming.set(id, p);
+    return p;
+  }
+
+  /** ticket 2009: the chat's running Claude CLI was started with another summarise point than the one chosen now. */
+  private summarisePointDue(id: string): boolean {
+    const s = this.get(id);
+    const entry = this.live.get(id);
+    return s.kind === 'claude' && !!entry && !this.needsLaunch(id) && entry.compactWindow !== s.chatOptions?.autoCompactWindow;
+  }
+
+  /**
+   * ticket 2009: stop and resume as ONE resume in flight, set before the old CLI is waited for. A second send in that wait joins it (and goes
+   * after the first), instead of finding nothing live and starting, or writing to, a CLI of its own.
+   */
+  private restartForSummarisePoint(id: string): Promise<Session> {
+    // A chat that must first ask which conversation to go on with is left stopped: the send below asks.
+    const p: Promise<Session> = this.quietStop(id, 'summarise point changed').then(async () => (await this.asksFirst(this.get(id)) ? this.get(id) : this.resumeOnce(id, {})))
       .finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
     this.resuming.set(id, p);
     return p;
@@ -5006,7 +5040,7 @@ export class SessionService {
       title: o.title, status: 'idle',
       ...(source.model === undefined ? {} : { model: source.model }),
       ...(source.permissionMode === undefined ? {} : { permissionMode: source.permissionMode }),
-      ...(source.chatOptions === undefined ? {} : { chatOptions: source.chatOptions }),
+      ...(source.chatOptions && ownOptions(source.chatOptions) ? { chatOptions: ownOptions(source.chatOptions) } : {}),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -5889,6 +5923,7 @@ export class SessionService {
       }
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
+      entry.compactWindow = opts.chatOptions?.autoCompactWindow;
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);
       if (mem?.channel === 'system-prompt') this.rememberGiven(session.id, session.kind, mem);
       this.touch(session.id);

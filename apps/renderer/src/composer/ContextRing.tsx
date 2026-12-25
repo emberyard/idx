@@ -10,7 +10,7 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
-import { LimitRow, Meter, Tooltip, Truncate } from '../ui';
+import { LimitRow, Meter, Select, Tooltip, Truncate } from '../ui';
 import { limitTextTone } from '../ui/Meter';
 import { contextLevel, limitBar, limitHoverText, limitView } from '@idx/protocol/limit-view';
 import { limitTimeLeft } from '@idx/protocol/limit-table';
@@ -22,7 +22,8 @@ import { chatCli as accountOf } from '../store/profiles';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
-import { useClient, useIdx } from '../store/context';
+import { useClient, useIdx, useActions } from '../store/context';
+import { useResync } from '../store/resync';
 
 /** ticket 1259: what the chat itself shows about its context, from its own messages: images sent, the last compaction. Nothing is estimated. */
 export function contextFacts(messages: readonly Message[], compacting: boolean): string[] {
@@ -119,6 +120,7 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
             </p>
           )}
           {known ? (cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>) : null}
+          {cli === 'claude' && given ? <SummarisePoint sessionId={given} compactAt={ctx?.compactAt} block={ctx?.compactBlock} /> : null}
           <PlanLimits sessionId={given} />
           {/* Owner 21 Nov: how long a resend stays fast is a context fact, so it lives here, not beside the attach button. */}
           <div data-ring-cache className="empty:hidden"><CacheWarmChip sessionId={sessionId} /></div>
@@ -131,6 +133,51 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
         </div>
       </Popover>
     </>
+  );
+}
+
+/**
+ * ticket 2009: a Claude chat's own summarise point. The agent's default unless the person picks a step; the line under it is what the
+ * CLI itself last reported, so a model's smaller window or the person's own settings are never talked over.
+ */
+function SummarisePoint({ sessionId, compactAt, block }: { sessionId: string; compactAt: number | undefined; block: 'env' | 'off' | undefined }) {
+  const chosen = useIdx((s) => s.sessions[sessionId]?.chatOptions?.autoCompactWindow);
+  const handedOff = useIdx((s) => !!s.sessions[sessionId]?.handoff);
+  const actions = useActions();
+  const client = useClient();
+  const status = useIdx((s) => s.sessions[sessionId]?.status);
+  const phone = useIdx((s) => s.phone[sessionId]?.status);
+  const sync = useResync('chat-options');
+  const [waits, setWaits] = useState<'phone' | 'task' | 'scheduled'>();
+  useEffect(() => {
+    let on = true;
+    client.call('session.chatOptionsInfo', { sessionId }).then((r) => { if (on) setWaits(r?.summariseWaits); }, () => undefined);
+    return () => { on = false; };
+  }, [client, sessionId, chosen, status, phone, sync]);
+  const S = CONTEXT_RING.summarise;
+  if (handedOff) return null;
+  const step = S.steps.find((x) => x.tokens === chosen);
+  const options = [
+    { id: 'default', label: S.agentDefault },
+    ...S.steps.map((x) => ({ id: x.id as string, label: x.label as string })),
+    ...(chosen !== undefined && !step ? [{ id: 'other', label: S.other(chosen) }] : []),
+  ];
+  return (
+    <section data-ring-summarise className="flex w-56 max-w-full flex-col gap-1 border-t border-border pt-2">
+      <p className="text-xs font-medium text-muted-foreground">{S.label}</p>
+      <Select
+        size="sm" label={S.label} testId="context-ring-summarise" emptyText={S.agentDefault} options={options} disabled={block !== undefined}
+        value={chosen === undefined ? 'default' : step?.id ?? 'other'}
+        onValueChange={(id) => { if (id !== 'other') void actions.setSummarisePoint(sessionId, S.steps.find((x) => x.id === id)?.tokens ?? null); }}
+      />
+      {block !== undefined ? <p data-testid="context-ring-summarise-block" className="text-xs text-muted-foreground">{S[block]}</p> : (
+        <>
+          <p className="text-xs text-muted-foreground">{S.cost} {waits ? '' : S.when}</p>
+          {waits ? <p data-testid="context-ring-summarise-waits" className="text-xs text-foreground">{S.waits[waits]}</p> : null}
+          <p data-testid="context-ring-summarise-at" className="text-xs text-muted-foreground">{compactAt === undefined ? S.atUnknown : S.at(formatTokens(compactAt))}</p>
+        </>
+      )}
+    </section>
   );
 }
 

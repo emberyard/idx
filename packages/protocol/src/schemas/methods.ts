@@ -972,13 +972,13 @@ export const methods = {
   },
   /** ticket 202: change a chat's effort / fast mode / output style; `null` goes back to the CLI default. Applied to the running CLI, kept on the chat. */
   'session.setChatOptions': {
-    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional() }),
+    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional(), autoCompactWindow: ChatOptions.shape.autoCompactWindow.unwrap().nullable().optional() }),
     result: Session,
   },
   /** ticket 202: what the chat's CLI reports: styles, fast-mode state and why not. Empty until the CLI has started. */
   'session.chatOptionsInfo': {
     params: ById,
-    result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional() }),
+    result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional(), summariseWaits: z.enum(['phone', 'task', 'scheduled']).optional() }),
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
   /** IDX-1113: `phoneName` is set by the phone gateway when a phone turns Run without asking on (the chat gets one line saying so). */
