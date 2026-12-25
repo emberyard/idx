@@ -11800,6 +11800,31 @@ export const CONTEXT_RING = {
   updatingTip: 'Context: updating after the compaction',
   updatingNote: 'The chat was just shortened. The new figure arrives with the next reading.',
   neverCompacted: 'Not compacted yet',
+  /**
+   * ticket 2009: where a Claude chat has its older messages summarised: Claude Code's `autoCompactWindow`
+   * (https://code.claude.com/docs/en/settings-reference#autocompactwindow and /model-config#set-the-auto-compact-window, read 25 Dec
+   * 2026: tokens, at least 100000, capped at the model's window). The app gives it to that chat's CLI as a flag setting at launch and
+   * writes no file. Measured on 2.1.357: applyFlagSettings does not move a running CLI, so the host restarts an idle one first.
+   */
+  summarise: {
+    label: 'Summarise older messages at',
+    agentDefault: 'Agent\u2019s default',
+    steps: [
+      { id: '100k', label: '100K', tokens: 100_000 },
+      { id: '200k', label: '200K', tokens: 200_000 },
+      { id: '300k', label: '300K', tokens: 300_000 },
+      { id: '500k', label: '500K', tokens: 500_000 },
+    ],
+    /** A value outside the steps (nothing in the app offers one) is still shown as itself. */
+    other: (tokens: number): string => `${Math.round(tokens / 1000)}K`,
+    cost: 'Earlier uses less of your limit per message, but may forget detail.',
+    when: 'Applies from your next message, when nothing else is running.',
+    /** What the CLI itself reported with its last reading; it can sit below the number picked. */
+    at: (tokens: string): string => `At the last reply: summarising near ${tokens}.`,
+    atUnknown: 'Where it summarises now: not reported yet.',
+    env: 'An environment setting of yours decides this, so no choice applies.',
+    off: 'Automatic summarising is switched off in your Claude setup.',
+  },
 } as const;
 
 /**

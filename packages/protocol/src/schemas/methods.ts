@@ -972,7 +972,7 @@ export const methods = {
   },
   /** ticket 202: change a chat's effort / fast mode / output style; `null` goes back to the CLI default. Applied to the running CLI, kept on the chat. */
   'session.setChatOptions': {
-    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional() }),
+    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional(), autoCompactWindow: ChatOptions.shape.autoCompactWindow.unwrap().nullable().optional() }),
     result: Session,
   },
   /** ticket 202: what the chat's CLI reports: styles, fast-mode state and why not. Empty until the CLI has started. */

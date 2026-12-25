@@ -9,7 +9,7 @@ import { CONTROL_LIMITS as L, PROJECT_MEMORY as M, type ControlGroup } from './c
 import { LEAD } from './config-lead.js';
 import { PROJECT_CONTEXT } from './config-project-context.js';
 import { RUN_WATCH } from './config-run-watch.js';
-import { CLI_BRIDGE, FILES, RESTART_RESUME, SEND_LATENCY } from './config.js';
+import { CLI_BRIDGE, CONTEXT_RING, FILES, RESTART_RESUME, SEND_LATENCY } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
 import { CHAT_LINK } from './config-chat-links.js';
 import { MASTER_CHAT as W, MASTER_HANDOFF as H, WORK_PRIORITIES } from './config-master.js';
@@ -315,8 +315,9 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     open: z.boolean().describe('true = expand the rows, false = collapse them.'),
     projectIds: z.array(projectId).max(L.listMax).optional().describe('Project ids from idx_projects_list. Leave out for every project row.'),
   }),
-  t('idx_chat_set', 'chats', 'undoable', true, 'Change a chat\'s model or mode', 'Change the model and/or permission mode of a chat. Takes effect at its next turn.', {
+  t('idx_chat_set', 'chats', 'undoable', true, 'Change a chat\'s model or mode', 'Change the model, permission mode and/or summarise point of a chat. Takes effect at its next turn.', {
     chatId, model: z.string().min(1).max(200).optional(), mode: mode.optional(),
+    summariseAt: z.enum(['default', ...CONTEXT_RING.summarise.steps.map((x) => x.id)]).optional().describe('Claude chats only: how full the chat gets before older messages are summarised. Earlier uses less of the limit per message but may forget detail. default = the agent\'s own.'),
   }),
   t('idx_job_stop', 'chats', 'change', true, 'Stop a background job', 'Stop a chat\'s CLI program (the chat stays and starts again on the next message), or a Claude background agent.', {
     chatId: chatId.optional().describe('Stop this chat\'s CLI program.'), agentId: z.string().min(1).max(128).optional().describe('A background agent id from idx_jobs_list.'),

@@ -371,6 +371,8 @@ export interface Actions {
   setMode(mode: PermissionMode): Promise<void>;
   /** ticket 202: effort / fast mode / output style of the open chat (or the draft); `null` = the CLI default. Remembered per project. */
   setChatOptions(change: { effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }): Promise<void>;
+  /** ticket 2009: one Claude chat's summarise point; `null` = the agent's default. Never a draft's and never remembered for new chats. */
+  setSummarisePoint(sessionId: string, tokens: number | null): Promise<void>;
   setDraftProfile(profileId: string, opts?: { remember?: boolean }): void;
   /** ticket 68: reload accounts after Settings ▸ Accounts changed one. */
   refreshProfiles(): Promise<void>;
@@ -2912,6 +2914,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!session) return;
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
       rememberChatOptions(projectId, session.chatOptions ?? {}, provider);
+    },
+    async setSummarisePoint(sessionId, tokens) {
+      const session = await client.call('session.setChatOptions', { sessionId, autoCompactWindow: tokens }).catch((e: unknown) => { fail("Couldn't change that setting")(e); return null; });
+      if (session) set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
     },
     async setMode(mode) {
       // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.
