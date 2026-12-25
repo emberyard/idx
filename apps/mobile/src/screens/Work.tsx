@@ -256,8 +256,14 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     </>
   // The line is kept free while the request is read, so the card does not grow under his thumb.
   ) : reading ? well(<T style={[TYPE.code, { color: c['well-muted'] }]}>{ND.checking}</T>) : null;
+  const labels = stalled && unsent ? [STALL.discard, STALL.edit, STALL.send] : restart ? [PHONE_WEB.copy.needs.restartContinue] : choices && p ? choices.labels
+    : [deniable ? B.deny : null, allow && p ? allowWordFor(what) : reading ? null : word].filter((x): x is string => x !== null);
+  // One under the other: a question's options, and words that would not fit side by side at this width and text size.
+  // Side by side each takes the same share, so each share must hold the longest word.
+  const longest = labels.reduce((x, y) => (y.length > x.length ? y : x), '');
+  const stacked = !!choices || stackAnswers({ width, labels: labels.map(() => longest), fontScale, gap: SPACE.md, pad: SPACE.md });
   const act1 = (testID: string, label: string, run: () => void, o: { primary?: boolean; off?: boolean; spoken?: string } = {}) => (
-    <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
+    <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} {...(stacked ? {} : { style: st.action })} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
   );
   const steps = stalled && unsent ? [
     act1(`row-discard-${id}`, comesBack(unsent) ? PHONE_CONNECTION.sending.copy.toBox : STALL.discard, () => {
@@ -277,7 +283,6 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
           : reading ? null : act1(`row-open-${id}`, word, open, { off: !online && answers && !error }),
       ];
   const shown = steps.filter((x) => x !== null);
-  const stacked = !!choices || stackAnswers({ width, labels: shown.map((x) => x.props.label), fontScale, gap: SPACE.md, pad: SPACE.md });
   const large = fontScale >= PHONE_INBOX.stackScale;
   const age = rowAge(since);
   return (
@@ -395,7 +400,7 @@ function AllowAll({ ids, online }: { ids: readonly string[]; online: boolean }) 
   const oneTap = useOneTap((x) => x.ids);
   const batch = safeBatchOf(ids, waiting).filter((x) => oneTap[x.requestId]);
   if (batch.length < 2) return null;
-  return <TextButton align="flex-end" label={ALLOW_ALL_SAFE.copy.button(batch.length)} disabled={!online} onPress={() => { pendingAllows.pressAllowAll(batch); }} testID={APPROVAL_TEST_IDS.allowAll} />;
+  return <View style={st.headLinkTop}><TextButton align="flex-end" label={ALLOW_ALL_SAFE.copy.button(batch.length)} disabled={!online} onPress={() => { pendingAllows.pressAllowAll(batch); }} testID={APPROVAL_TEST_IDS.allowAll} /></View>;
 }
 
 type Group = 'needs' | 'review' | 'working';
@@ -524,7 +529,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         {part.title}<T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ${part.count}`}</T>
       </T>
       {part.id === 'needs' ? <AllowAll ids={part.shown} online={online} /> : null}
-      {part.id === 'review' && part.count > 1 ? <TextButton align="flex-end" label={PW.clearAll} onPress={() => act.good(lists.review.map((r) => r.session.id))} testID="work-review-clear" /> : null}
+      {part.id === 'review' && part.count > 1 ? <View style={st.headLink}><TextButton align="flex-end" label={PW.clearAll} onPress={() => act.good(lists.review.map((r) => r.session.id))} testID="work-review-clear" /></View> : null}
     </View>
   );
 
@@ -633,7 +638,11 @@ const st = StyleSheet.create({
   /** The next steps, 8 pt clear of the area that opens the chat: side by side, or one under the other when a word would not fit. */
   acts: { flexDirection: 'row', gap: SPACE.md, paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },
   actsStack: { gap: SPACE.sm, paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },
-  action: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  /** Side by side the two share the width evenly. */
+  action: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  /** A heading's link stands a little into the gap under it, as tall as a finger needs without pushing the list down. */
+  headLink: { marginBottom: -SPACE.sm },
+  headLinkTop: { marginTop: SPACE.xs, marginBottom: -SPACE.sm },
   confirmActs: { flexDirection: 'row', gap: SPACE.md },
   confirmAction: { flex: 1, minHeight: PHONE_GRID.buttonTall },
   gauge: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
