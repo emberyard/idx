@@ -185,21 +185,22 @@ describe('price', () => {
     expect(b.micros).toBe(200_000);
   });
 
-  it('an unknown model or no model gets no estimate and a flag, never a family guess', () => {
+  it('an unknown family or no model gets no estimate; a model of a known family is priced like its newest one and says so (ticket 1985)', () => {
     const base = { day: '2026-11-20', in: 10, out: 10, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0 };
     expect(estimateMicros({ ...base, model: 'claude-future-9' })).toMatchObject({ micros: null, flag: 'unknown_model' });
     expect(estimateMicros({ ...base, model: null })).toMatchObject({ micros: null, flag: 'unknown_model' });
-    expect(estimateMicros({ ...base, model: 'claude-3-opus-20240229' })).toMatchObject({ micros: null, flag: 'unknown_model' });
+    expect(estimateMicros({ ...base, model: 'claude-3-opus-20240229' })).toMatchObject({ micros: 240, flag: 'family_estimate' });
+    expect(estimateMicros({ ...base, model: 'claude-opus-9' })).toMatchObject({ micros: 240, flag: 'family_estimate' });
   });
 
   it('a reply older than every dated row of its model gets no estimate', () => {
     expect(estimateMicros({ model: 'claude-opus-5-5', day: '2024-01-01', in: 10, out: 10, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0 })).toMatchObject({ micros: null, flag: 'before_price_date' });
   });
 
-  it('1-hour cache written is priced at the 5-minute rate and flagged a floor', () => {
+  it('1-hour cache written is priced at its own rate, with no floor flag (ticket 1985)', () => {
     const p = estimateMicros({ model: 'claude-sonnet-5-5', day: '2026-11-20', in: 0, out: 0, cacheWrite: 1_000_000, cacheWrite1h: 400_000, cacheRead: 0 });
-    expect(p.micros).toBe(2_500_000);
-    expect(p.flag).toBe('floor');
+    expect(p.micros).toBe(3_100_000); // 600k at 2.5 + 400k at 4
+    expect(p.flag).toBeNull();
   });
 
   it('the stored estimate follows the merged tokens, and totals sum it with unpriced and floor counts', async () => {
