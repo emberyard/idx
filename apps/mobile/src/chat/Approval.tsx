@@ -22,6 +22,7 @@ import {
 import { create } from 'zustand';
 import { useShotSheet } from '../shotFixture';
 import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { alwaysLabel, alwaysScope } from '@idx/protocol/command-steps';
 import { judgeContextOf, requestTier, shellCommandOf, type RequestTier } from '@idx/protocol/approval-tier';
 import { commandTitle } from '@idx/protocol/command-title';
@@ -317,6 +318,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   };
   const scope = useAlways(sessionId, p)!;
   const risk = tierOf(p);
+  const { fontScale } = useWindowDimensions();
+  const oneLine = folded || (alwaysAllowOffered(p, risk) && fontScale >= PHONE_CHAT.foldAlwaysFromScale);
   const serious = risk === 'high' || !!p.held;
   const place = usePlace(sessionId);
   const title = cardTitle(p, place);
@@ -460,7 +463,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const showField = () => { if (qs.length > 0 && Keyboard.isVisible?.()) scroller.current?.scrollToEnd({ animated: false }); };
   const sheetUp = confirm !== null || holdPreview !== undefined;
-  if (folded && !sheetUp && !shot) {
+  if (oneLine && !sheetUp && !shot) {
     const what = qs[0]?.question ?? (formOnMac ? P.formOnMac : title);
     const openWord = qs.length > 0 ? PHONE_WORDS.buttons.answer : PHONE_WORDS.buttons.review;
     return (

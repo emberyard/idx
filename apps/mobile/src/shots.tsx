@@ -107,7 +107,7 @@ const P_LOW = perm('pl', 'n1', { title: 'Run the tests', input: { command: 'pnpm
 const P_MED = perm('pm', 'n2', { title: 'Run the resize script on every image', input: { command: 'node scripts/resize.mjs --all --out public/img --quality 82' }, risk: { level: 'caution', reason: 'Writes new files into public/img.' } as never, allowAlways: true });
 const P_SER = perm('ps', 'n3', { title: 'Reset the branch and delete build folders', input: { command: SERIOUS_CMD }, risk: { level: 'serious', reason: 'Deletes ./build, ./dist and untracked files, and throws away local changes.' } as never });
 const P_Q = perm('pq', 'n4', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box', description: 'Same as the phone' }, { label: 'Keep the old centre crop' }] }] } });
-const P_EDIT = perm('pe', 'n2', { tool: 'Edit', displayName: 'Edit', input: { file_path: 'src/images/crop.ts' }, risk: { level: 'caution', reason: 'Changes a file.' } as never, allowAlways: true, suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] as never });
+const P_EDIT = perm('pe', 'n1', { tool: 'Edit', displayName: 'Edit', input: { file_path: 'src/images/crop.ts' }, risk: { level: 'caution', reason: 'Changes a file.' } as never, allowAlways: true, suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] as never });
 const P_PLAN = perm('pp', 'n5', { tool: 'ExitPlanMode', title: 'Plan', input: { plan: '1. Move the crop into one helper.\n2. Use it for the hero and the OG image.\n3. Add a picture test at 375, 402 and 440 points.\n4. Update the changelog.' } });
 
 type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[]; snoozes?: Snooze[] };
@@ -404,7 +404,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
   /** Ticket 2020: Always allow on an edit says that it lets every file change through, deletes too. */
-  'chat-edit': { data: base, pending: { n2: [P_EDIT] }, screen: chat('n2') },
+  'chat-edit': { data: base, pending: { n1: [P_EDIT] }, screen: chat('n1') },
   'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
   'chat-details-sheet': { data: base, page: 'root', screen: chat('d1') },
   'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },

@@ -43,6 +43,8 @@ export const PHONE_CHAT = {
   wrapFromScale: 1.3,
   /** Ticket 2020: from this text size (the three largest accessibility sizes) a waiting request is its one line: its buttons would push the rest off the screen. */
   foldRequestFromScale: 2.3,
+  /** Ticket 2020: from this text size (the second accessibility size up) a request that offers Always allow is its one line too: the words of what it grants would push it under the message box. They are in the Answer sheet. */
+  foldAlwaysFromScale: 2.1,
   copy: {
     newBelow: 'New',
     toEnd: 'Go to the latest message',
