@@ -1,0 +1,6 @@
+{
+  "headline": "No more \"Keychain Not Found\" window for Antigravity",
+  "fixed": [
+    "With a second Antigravity account, macOS kept showing \"Keychain Not Found\" while IDX checked its limits in the background. IDX no longer starts that check; the account says so instead."
+  ]
+}

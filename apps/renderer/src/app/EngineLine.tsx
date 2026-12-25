@@ -14,7 +14,7 @@ export function EngineLine() {
     return () => useEngine.setState((s) => ({ boxes: s.boxes.filter((b) => b !== id) }));
   }, [id]);
   const down = useEngine((s) => (s.boxes[0] === id ? s.down : null));
-  return down ? <p role="status" data-testid="engine-line" data-engine={down} className="mb-2 px-1 type-meta text-attn-text">{words(down)}</p> : null;
+  return down ? <p role="status" data-testid="engine-line" data-engine={down} className="mb-2 px-1 type-meta text-foreground">{words(down)}</p> : null;
 }
 
 /** Mounted once per window: watches the service, and says the same line on a page that has no message box. */
