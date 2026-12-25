@@ -1,0 +1,5 @@
+{
+  "headline": "iPhone: an alert you switch off stays off",
+  "improved": ["When your iPhone writes a voice note down itself, it is now given your project and agent names as hints."],
+  "fixed": ["Phone alerts: switching off \"Something risky ran\" now stays off."]
+}

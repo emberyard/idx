@@ -4,13 +4,13 @@
  * socket to the Mac, which writes it down there and forgets the audio. The text lands in the message box for review;
  * nothing is sent on its own unless the person turned on "Send voice notes straight away" on that phone.
  *
- * The Mac's engines: AssemblyAI (the key is sealed in the Mac's secret store, read for one request, never logged, never sent
- * to a phone) or whisper.cpp on this Mac (`whisper-cli` and a model file the person already has). One file (not config.ts)
+ * The Mac's engine is AssemblyAI (the key is sealed in the Mac's secret store, read for one request, never logged, never sent
+ * to a phone). The whisper.cpp code and its settings below are switched off (IDX-1285): no key means no voice on the Mac. One file (not config.ts)
  * so parallel work does not collide. Browser-safe: imports nothing.
  */
 
 export const VOICE_NOTES = {
-  /** Settings ▸ Chats ▸ Beta features switch: it starts a process (whisper.cpp) and talks to a new host (AssemblyAI). Ships On; Off stops both at once. */
+  /** Settings ▸ Chats ▸ Beta features switch: it talks to a new host (AssemblyAI). Ships On; Off stops both at once. */
   labId: 'phone.voice-notes',
   /** The phone compat feature id (PHONE_COMPAT.features). */
   featureId: 'voice.notes',
@@ -47,7 +47,7 @@ export const VOICE_NOTES = {
   mimes: ['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/webm', 'audio/ogg'] as const,
   /** Longest text returned (a 5-minute note is far below this). */
   maxTextChars: 20_000,
-  /** The Mac's engine choice. `auto` = AssemblyAI when a key is saved, else whisper.cpp when it is on this Mac. */
+  /** The stored engine choice. Not offered any more: only a saved AssemblyAI key turns voice on (IDX-1285). */
   engines: ['auto', 'assemblyai', 'local'] as const,
   assemblyai: {
     /**
@@ -70,6 +70,8 @@ export const VOICE_NOTES = {
     requestTimeoutMs: 30_000,
     maxKeyChars: 200,
   },
+  /** Names handed to the iPhone's own recognizer as hints (`voiceHints`). Apple asks for no more than 100 short phrases. */
+  hints: { max: 100, maxWords: 4, agents: ['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor', 'Antigravity', 'Kimi', 'OpenCode', 'DeepSeek'] as readonly string[] },
   local: {
     /** whisper.cpp's command (Homebrew `whisper-cpp`). Looked up on these folders and PATH. */
     binary: 'whisper-cli',
@@ -133,8 +135,6 @@ export const VOICE_NOTES = {
     settings: {
       title: 'Voice notes',
       intro: 'Turn a voice note recorded on your phone into text. The audio is deleted as soon as the text is ready; nothing is kept.',
-      engine: 'Turn speech into text with',
-      engineHint: 'Automatic uses AssemblyAI when a key is saved, else whisper.cpp on this Mac.',
       engines: { auto: 'Automatic', assemblyai: 'AssemblyAI', local: 'This Mac (whisper.cpp)' } as Readonly<Record<'auto' | 'assemblyai' | 'local', string>>,
       key: 'Speech key',
       keyHint: 'Used to write down voice notes and dictation on the Mac. The provider (AssemblyAI) bills per minute. Without it the iPhone writes notes down itself. Kept in this Mac\'s secret store, never sent to the phone.',
@@ -147,9 +147,6 @@ export const VOICE_NOTES = {
       testOk: (text: string, secs: string): string => `Heard: "${text}" (${secs} s)`,
       testNoKey: 'No speech key is saved. Paste one above, save it, then test.',
       testNoClip: 'Could not make a short test recording on this Mac.',
-      model: 'whisper.cpp model',
-      modelHint: 'A ggml-*.bin file on this Mac. Empty: look in the usual folders.',
-      modelUsing: (file: string): string => `Using ${file}. Empty: look in the usual folders.`,
       ready: (engine: string): string => `Ready: ${engine}`,
       notReady: 'Voice is off. It turns on when a speech key is added.',
       labOff: 'Off.',
