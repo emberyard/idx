@@ -1,0 +1,6 @@
+{
+  "headline": "IDX no longer stands still while many agents work",
+  "fixed": [
+    "Counting usage no longer stops the app for seconds when a chat has many agents writing at once."
+  ]
+}
