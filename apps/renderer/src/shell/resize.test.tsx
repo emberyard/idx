@@ -65,8 +65,7 @@ describe('resizable shell', () => {
     drag(h, 'x', 1000, 900);
     const side = sidebarWidthFor(DEFAULT_SIZES.sidebar, 1600);
     const bounds = paneAreaBounds(1600, side);
-    // undragged: a share of the room beside the sidebar, never so wide the chat's text column drops under its width
-    const start = clamp(Math.min((1600 - side) * PANES.areaShare, 1600 - side - LAYOUT.rightPanel.chatText - LAYOUT.rightPanel.chatTextInset), bounds);
+    const start = clamp(LAYOUT.rightPanel.drawn.files, bounds); // undragged, one tool: the drawn width
     expect(store.getState().sizes.panel).toBe(start + 100);
     // Remembered for this chat too (its draft key here), so another chat keeps its own width.
     expect(usePaneStore.getState().sizes['project:p1']?.panel).toBe(start + 100);

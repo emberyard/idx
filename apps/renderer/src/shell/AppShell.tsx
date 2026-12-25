@@ -110,7 +110,10 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const onlyFiles = kinds.length > 0 ? kinds.length === 1 && kinds[0] === 'files' : askedTab === 'files';
   const filesWant = usePaneStore((st) => st.filesWant);
   const viewing = usePaneStore((st) => st.viewers > 0);
-  const panelDefault = undraggedPaneWidth(windowWidth - beside, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
+  // ticket 2029: one tool alone, no file on screen, stands at the width it was drawn at; else it takes its share of the room.
+  const drawn = !viewing && kinds.length <= 1 ? (LAYOUT.rightPanel.drawn as Readonly<Record<string, number>>)[askedTab] : undefined;
+  // A file tree narrower than that takes only what it needs.
+  const panelDefault = drawn !== undefined ? clamp(Math.min(drawn, (onlyFiles && askedTab === 'files' ? filesWant : null) ?? drawn), pb) : undraggedPaneWidth(windowWidth - beside, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
   useNarrowKeepsChat({

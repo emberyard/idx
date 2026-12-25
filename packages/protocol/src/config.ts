@@ -4132,6 +4132,8 @@ export const LAYOUT = {
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
+    /** ticket 2029: an undragged panel holding one tool and no open file is this wide (px), by the tab asked for; the chat keeps `PANES.chatMin`. */
+    drawn: { files: 400, diff: 480, terminal: 460, browser: 480 },
     /** ticket 2018: under this window width Details and the panes take turns in one right column; the one not shown stays open. */
     oneColumnBelow: 1800,
     /**
