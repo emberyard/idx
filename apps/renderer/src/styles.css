@@ -1095,16 +1095,15 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 .prose-idx [data-table] :is(tr, th, td) { border-color: var(--idx-separator); }
 .prose-idx [data-table] th { color: var(--idx-muted-foreground); font-weight: 500; }
 
-/* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel. It holds still (ticket 2016): glyph and word say it too. */
+/* State rail (ticket 2027): the bar at the left edge of a row or a card. `railProps` (ui/attentionVisual.ts) says the colour from the tokens; it holds still,
+   and the glyph and word say the same. */
+[data-rail] { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail); }
+/* A sidebar chat row draws its rail from its own mark: a chat that waits on you in amber, a failed one in red; every other row has none. */
 [data-chat-row] > button { position: relative; }
-[data-chat-row]:has([data-kit="status-glyph"]:is([data-variant="attn"], [data-variant="danger"], [aria-label="Working"])) > button::before {
-  content: ''; position: absolute; left: var(--idx-size-hairline); top: calc(var(--idx-size-spacing) * 1.75); bottom: calc(var(--idx-size-spacing) * 1.75);
-  width: calc(var(--idx-size-hairline) * 3); border-radius: var(--idx-radius-full); background: var(--idx-attn); pointer-events: none;
+[data-chat-row]:has([data-row-mark-kind='needs'], [data-row-mark-kind='failed']) > button::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--idx-attn); pointer-events: none;
 }
-[data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
-[data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
-[data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
-[data-chat-row]:has([data-kit="status-glyph"][data-variant="attn"]) [data-row-title] { font-weight: 600; }
+[data-chat-row]:has([data-row-mark-kind='failed']) > button::before { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--idx-danger); }
 
 /* Figures line up (ages, limits, counts in rows and in Details). They are interface text: mono is for code, paths and ids (ticket 1899). */
 :is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) { font-variant-numeric: tabular-nums; }
