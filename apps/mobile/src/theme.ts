@@ -38,8 +38,7 @@ export const toRgbaString = (c: Rgba): string => {
  * the readable text step of the steel blue, not the ring token `focus`.
  */
 export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
-  // The main action is ink in both themes, never blue (the owner's rule, ticket 1259; light followed with ticket 2051): dark ink with light text in light,
-  // the warm light pill with dark text in dark. Blue is only for links.
+  // Ticket 2047: a main button is ink in both themes, as on the Mac (blue is never a button fill); blue is only links.
   light: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
   dark: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
 };

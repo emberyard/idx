@@ -39,7 +39,7 @@ import { usePr } from '../ship';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useShotSheet } from '../shotFixture';
 import { go, useApp, useMacAway } from '../store';
-import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { CHROME_SCALE, HIT, MAX_SCALE, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, clock, failReason, s, useLate } from '../ui';
 import { drawnCommand, hideRows, putLast, rowAge, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
 import { Button, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
@@ -287,11 +287,13 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     { id: 'last', title: PW.bar.later, icon: 'skip', onPress: () => putLast(id, since) },
     ...(deniable && online ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id, true); } }] : []),
   ];
-  // The command stands in a box of its own, set apart from the words about it.
+  // The command stands in a box of its own, set apart from the words about it. A high risk is allowed only from Review, which shows all of it: at large
+  // text its row is, as its card in the chat, the title, what it loses, Deny and Review, so both answers are on the screen.
   const well = (inner: React.ReactNode) => <View style={[st.command, { backgroundColor: c.background }]}><View>{inner}</View></View>;
-  const box = command !== null && drawn !== null ? well(
+  const reviewed = asks === 'high' && fontScale > PHONE_CHAT.wrapFromScale;
+  const box = reviewed ? null : command !== null && drawn !== null ? well(
     <>
-      <Command text={command} drawn={drawn} lines={asks === 'high' && fontScale > PHONE_CHAT.wrapFromScale ? PHONE_INBOX.commandLinesLarge : ROW_COMMAND_LINES} testID={`row-command-${id}`} />
+      <Command text={command} drawn={drawn} lines={ROW_COMMAND_LINES} testID={`row-command-${id}`} />
       {/* The same text with no line limit, only to read how many lines it needs at this width and text size. */}
       <T style={[TYPE.code, st.measure]} cutOk accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`row-measure-${id}`}
         onTextLayout={(e) => { const lines = e.nativeEvent.lines.length; setMeasured((cur) => (cur?.text === drawn && cur.lines === lines ? cur : { text: drawn, lines })); }}>{unbrokenWords(drawn)}</T>
@@ -322,7 +324,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   // One under the other: a question's options, and words that would not fit side by side at this width and text size.
   // Side by side each takes the same share, so each share must hold the longest word.
   const longest = steps.reduce((x, y) => (y.label.length > x.length ? y.label : x), '');
-  const stacked = !!choices || stackAnswers({ width, labels: steps.map(() => longest), fontScale, gap, pad: tight ? SPACE.sm : SPACE.md });
+  const stacked = !!choices || stackAnswers({ width, labels: steps.map(() => longest), fontScale: Math.min(fontScale, MAX_SCALE), gap, pad: tight ? SPACE.sm : SPACE.md });
   const shown = steps.map((o) => (
     <Button key={o.testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={o.label} disabled={o.off ?? false} onPress={o.run} testID={o.testID} {...(stacked ? {} : { style: tight ? st.actionTight : st.action })} accessibilityLabel={o.spoken ?? `${o.label}: ${title}`} />
   ));

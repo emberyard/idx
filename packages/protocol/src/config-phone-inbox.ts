@@ -7,8 +7,6 @@ export const PHONE_INBOX = {
   stackScale: 1.2,
   /** The most lines of a command an Inbox card draws; a longer one is read whole (Review) before it can be allowed. */
   commandLines: 6,
-  /** At large text a high risk shows this many: Review has all of it, and the card with its answers fits the screen. */
-  commandLinesLarge: 2,
   /** A card is taken as read (for "Allow all safe" and "still reading") only after it has been wholly on the screen this long. */
   seenAfterMs: 500,
   /** Lines of what the agent says it did, on a To review row. */
