@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WORDS } from '#config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import type { IdxState } from '../store/store';
 import { makePermission, makeSession } from '../test/fixtures';
@@ -39,7 +40,7 @@ describe('IDX-1163 Allow all safe: the button', () => {
   it('shows the count of Low risk requests only, not Medium, High or unrated', () => {
     renderWithIdx(<AllowAllSafeButton />, { state: board() });
     // The label shows the count as a quiet number beside the words; the spoken name says it in full.
-    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', ALLOW_ALL_SAFE.copy.button(3));
+    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', WORDS.inbox.allowAllSafe(3));
     expect(screen.getByTestId('allow-all-safe-count')).toHaveTextContent('3');
   });
 
@@ -150,7 +151,7 @@ describe('IDX-1163 Allow all safe: undo and sending', () => {
     expect(answers(client)).toEqual([]);
     // The three are still waiting and still offered.
     // The label shows the count as a quiet number beside the words; the spoken name says it in full.
-    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', ALLOW_ALL_SAFE.copy.button(3));
+    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', WORDS.inbox.allowAllSafe(3));
     expect(screen.getByTestId('allow-all-safe-count')).toHaveTextContent('3');
   });
 

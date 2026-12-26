@@ -21,6 +21,8 @@ export interface ChatScope {
   rail: boolean;
   /** ticket 1602: the draft box on Home. Its first send goes to the all-projects coordinator (the CEO chat), never to a chat or project in front. */
   coordinator?: boolean;
+  /** ticket 2035: the chat is read beside the Inbox list, which draws its header (Open chat, Mark reviewed). */
+  reader?: boolean;
 }
 
 const ChatScopeContext = createContext<ChatScope | null>(null);

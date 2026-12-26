@@ -14,6 +14,8 @@ import { CodeWell, WholeCommand } from '../chat/CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { useOnBox } from '../chat/questionDock';
+import { useChatScope } from '../store/chatScope';
+import { HOME_PAGE } from '@idx/protocol/config-home';
 import { commandIrreversible } from '../chat/risk';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { EDIT_TOOLS, mcpName, str, toolTitle } from '../chat/toolSteps';
@@ -61,7 +63,7 @@ function sentWord(decision: 'allow' | 'deny' | 'always' | null, resuming: boolea
 }
 
 /** The second press of a medium request names what it lets through; a line that does more than one kind of thing is only "run it". */
-function confirmWord(permission: Permission, steps: CommandDescription | null): string {
+export function confirmWord(permission: Permission, steps: CommandDescription | null): string {
   const W = WORDS.request.confirmAllow;
   if (!steps) return EDIT_TOOLS.includes(permission.tool) ? W.files : permission.tool === 'WebFetch' || permission.tool === 'WebSearch' ? W.network : W.other;
   const kinds = [...new Set(steps.counted.map((s) => s.tag).filter((tag) => tag !== 'read'))];
@@ -105,6 +107,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const armed = useArmed(permission.id);
   const keysLive = useKeysLive(active);
   const words = useBoxHasWords(permission.sessionId, onBox);
+  // ticket 2035: beside the Inbox list the page's own keys answer the picked request, so the card shows those.
+  const shown = useChatScope()?.reader === true ? HOME_PAGE.cardKeys : KEYS;
 
   const cli = useIdx((s) => s.sessions[permission.sessionId]?.kind ?? 'claude');
   const bypass = useIdx((s) => s.sessions[permission.sessionId]?.permissionMode === 'bypass');
@@ -199,20 +203,20 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 
   const size = compact ? 'md' : 'sm';
   const slot = compact ? SLOT_ROW : '';
-  const denyButton = <Tooltip label={denyLabel} keys={KEYS.deny}><Button size={size} variant="secondary" data-testid="approval-deny" className={slot} disabled={resuming} onClick={sendDeny}>{denyLabel} <KeyHint keys={KEYS.deny} /></Button></Tooltip>;
-  const allowKey = <KeyHint keys={KEYS.allow} tone={primary ? 'on-primary' : 'default'} />;
+  const denyButton = <Tooltip label={denyLabel} keys={shown.deny}><Button size={size} variant="secondary" data-testid="approval-deny" className={slot} disabled={resuming} onClick={sendDeny}>{denyLabel} <KeyHint keys={shown.deny} /></Button></Tooltip>;
+  const allowKey = <KeyHint keys={shown.allow} tone={primary ? 'on-primary' : 'default'} />;
   const answers = state === 'confirm' ? (
-    <Tooltip label={confirmWord(permission, steps)} keys={KEYS.allow}><Button size={size} variant="primary" data-testid="approval-allow" data-arming={flow.arming || undefined} disabled={resuming} onClick={send('allow')}>{confirmWord(permission, steps)} <KeyHint keys={KEYS.allow} tone="on-primary" /></Button></Tooltip>
+    <Tooltip label={confirmWord(permission, steps)} keys={shown.allow}><Button size={size} variant="primary" data-testid="approval-allow" data-arming={flow.arming || undefined} disabled={resuming} onClick={send('allow')}>{confirmWord(permission, steps)} <KeyHint keys={shown.allow} tone="on-primary" /></Button></Tooltip>
   ) : state === 'review' ? (
     <HoldAllow armed={armed} disabled={resuming} size={size} onDone={flow.holdDone} />
   ) : state === 'always' ? (
     <Button size={size} variant="primary" data-testid="approval-always-grant" data-arming={flow.arming || undefined} onClick={guardKeyboard(armed, flow.grantAlways)}>{WORDS.always.grant}</Button>
   ) : state === 'undo' ? (
-    <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={KEYS.allow}><Button size={size} variant="primary" data-testid="approval-send-now" className={slot} onClick={(e) => guardKeyboard(armed, () => flow.sendNow(e.detail === 0 ? 'key' : 'pointer'))(e)}>{APPROVAL_FLOW.copy.sendNow} <KeyHint keys={KEYS.allow} tone="on-primary" /></Button></Tooltip>
+    <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={shown.allow}><Button size={size} variant="primary" data-testid="approval-send-now" className={slot} onClick={(e) => guardKeyboard(armed, () => flow.sendNow(e.detail === 0 ? 'key' : 'pointer'))(e)}>{APPROVAL_FLOW.copy.sendNow} <KeyHint keys={shown.allow} tone="on-primary" /></Button></Tooltip>
   ) : high ? (
-    <Tooltip label={WORDS.request.reviewHelp} keys={KEYS.allow}><Button size={size} variant="danger" data-testid="approval-review" data-review disabled={resuming} className={slot} onClick={send('allow')}>{WORDS.request.review} <KeyHint keys={KEYS.allow} /></Button></Tooltip>
+    <Tooltip label={WORDS.request.reviewHelp} keys={shown.allow}><Button size={size} variant="danger" data-testid="approval-review" data-review disabled={resuming} className={slot} onClick={send('allow')}>{WORDS.request.review} <KeyHint keys={shown.allow} /></Button></Tooltip>
   ) : (
-    <Tooltip label={allowLabel} keys={KEYS.allow}><Button size={size} variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={slot} disabled={resuming} onClick={send('allow')}>{allowLabel} {allowKey}</Button></Tooltip>
+    <Tooltip label={allowLabel} keys={shown.allow}><Button size={size} variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={slot} disabled={resuming} onClick={send('allow')}>{allowLabel} {allowKey}</Button></Tooltip>
   );
   const undoLine = state === 'undo' ? (
     <>

@@ -14,9 +14,10 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { openLink } from '../links/openLink';
 import { forkTargets } from '../chat/ForkToCli';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
-import { accountReaches, chatsForReach, roomyAccount, suggestedLabel, switchAccount } from '../composer/switcher/switcherModel';
+import { accountReaches, chatsForReach, roomyAccount, type SwitchAccount, suggestedLabel, switchAccount } from '../composer/switcher/switcherModel';
 import { topWindow, useAccountMeta } from './meta';
 import { useSwitchFlow } from './SwitchAccount';
+import type { Profile } from '../host/rpc';
 import { kindInfo } from '../store/profiles';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
@@ -51,6 +52,26 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   return reach && known ? <LimitReachedCard sessionId={sessionId} dismissed={dismissed} setDismissed={setDismissed} /> : null;
 }
 
+/**
+ * Another account of the same agent that has room, and what is left on it in its tightest window (an account that reported nothing says nothing).
+ * It reads every chat's limit messages, so it is mounted only while a limit is reached (the card in the chat, the chat's row in the Inbox).
+ */
+export function useRoomyAccount(sessionId: string, account: Profile | null | undefined, now: number): { roomy: SwitchAccount | null; left: string | undefined } {
+  const profiles = useIdx((s) => s.profiles);
+  const usageAll = useAccountMeta((s) => s.usage);
+  const statusAll = useAccountMeta((s) => s.status);
+  const sessionsAll = useIdx((s) => s.sessions);
+  const messagesAll = useIdx((s) => limitMessages(s.messages));
+  const sameAgent = account ? profiles.filter((p) => kindInfo(p).agent === kindInfo(account).agent) : [];
+  const reaches = accountReaches(sameAgent, usageAll, chatsForReach(sessionsAll, messagesAll), now, sessionId);
+  const sameAccounts = sameAgent.map((p) => switchAccount(p, usageAll[p.id], now, (at) => whenText(at, now), reaches[p.id], statusAll[p.id]));
+  const roomy = roomyAccount(sameAccounts, account ? sameAccounts.find((a) => a.id === account.id) : null);
+  const usage = roomy ? usageAll[roomy.id] : undefined;
+  const tightest = topWindow(usage && { ...usage, windows: usage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
+  const left = tightest?.percent !== undefined ? W.leftIn(limitPercentText(limitUsed(tightest.percent)), limitWindowName(tightest.id, tightest.resetsAt)) : undefined;
+  return { roomy: roomy ?? null, left };
+}
+
 function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: string; dismissed: string | null; setDismissed: (key: string | null) => void }) {
   const { reach, account, now } = useChatLimit(sessionId);
   const session = useIdx((s) => s.sessions[sessionId]);
@@ -61,9 +82,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   // ticket 1340: when another account of the same agent has room, the picker opens on it, first and selected.
   const openFork = (id: string, suggest: string | null) => useSwitcher.getState().open(switcherScope(id, null), 'rail', suggest);
   const usageAll = useAccountMeta((s) => s.usage);
-  const statusAll = useAccountMeta((s) => s.status);
-  const sessionsAll = useIdx((s) => s.sessions);
-  const messagesAll = useIdx((s) => limitMessages(s.messages));
+  const { roomy, left } = useRoomyAccount(sessionId, account, now);
   const width = useReadingWidth();
   const rkey = reminderKey(session?.profileId ?? sessionId);
   const reminded = useLimitReminders((s) => s.at[rkey]);
@@ -85,10 +104,6 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   const cli = CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? C.fallbackAccount;
   const canHandOff = card && forkTargets(profiles).some((p) => p.provider !== session.kind);
   const canSwitch = switchTargets(profiles, account ?? undefined, true).length > 0;
-  const sameAgent = account ? profiles.filter((p) => kindInfo(p).agent === kindInfo(account).agent) : [];
-  const reaches = accountReaches(sameAgent, usageAll, chatsForReach(sessionsAll, messagesAll), now, sessionId);
-  const sameAccounts = sameAgent.map((p) => switchAccount(p, usageAll[p.id], now, (at) => whenText(at, now), reaches[p.id], statusAll[p.id]));
-  const roomy = roomyAccount(sameAccounts, account ? sameAccounts.find((a) => a.id === account.id) : null);
   const waiting = reach.resetsAt !== undefined && reminded === reach.resetsAt;
   const wait = (): void => {
     const at = reach.resetsAt;
@@ -139,10 +154,6 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   };
   const continueButton = (t: ContinueTarget) => <Button size="sm" variant="primary" disabled={busy} data-testid="limit-continue-on" data-model={t.value} onClick={() => void continueOn(t)}>{C.continueOn(t.label)}</Button>;
   const others = switchTargets(profiles, account ?? undefined, true);
-  // What is left on the account it offers, in its tightest window; an account that reported nothing says nothing.
-  const roomyUsage = roomy ? usageAll[roomy.id] : undefined;
-  const tightest = topWindow(roomyUsage && { ...roomyUsage, windows: roomyUsage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
-  const left = tightest?.percent !== undefined ? W.leftIn(limitPercentText(limitUsed(tightest.percent)), limitWindowName(tightest.id, tightest.resetsAt)) : undefined;
   // ticket 2032: one way on at the right, one way to wait beside it; every other way is in the menu at the left, so nothing the card could do is gone.
   const canPick = canHandOff || roomy !== null;
   const picksAgent = targets.length === 0 && !roomy && canHandOff;

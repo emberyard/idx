@@ -1,8 +1,6 @@
 import { formatAge } from '../lib/format';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { ChatResult } from '@idx/protocol/schemas';
 import type { AttentionItem, ChatAgentProc, Permission, Project, ProjectCard, Session } from '../host/rpc';
 import { runningChatAgents } from '../chat/chatAgents';
@@ -33,11 +31,6 @@ export function startOfLocalDay(now: number): number {
   return d.getTime();
 }
 
-/** How many columns a main area of `width` CSS px holds; unknown (not measured yet) is treated as roomy. */
-export function columnsFor(_width: number | null): 1 {
-  return 1; // ticket 1183: one 960 px column at every width (Needs you, then Working, then Done today); three unequal columns left most of the page empty.
-}
-
 /* ── risk ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export type RiskTier = 'low' | 'medium' | 'high';
@@ -49,14 +42,6 @@ export type RiskTier = 'low' | 'medium' | 'high';
 export function riskTier(p: Pick<Permission, 'risk' | 'held' | 'tool' | 'input' | 'judgeCwd' | 'judgeHome'>): RiskTier {
   return commandTier(p);
 }
-export const riskWord = (tier: RiskTier): string => PHONE_V2.copy.risk[tier];
-
-/** The consequence in plain words: the judge's reason, or the Bypass held line (which counts as High). */
-export function consequence(p: Pick<Permission, 'risk' | 'held'>): string | null {
-  if (p.held) return BYPASS_HELD.copy.heldLine(p.held.reason);
-  return p.risk?.reason ?? null;
-}
-
 /* ── what a waiting chat asks ───────────────────────────────────────────────────────────────────────────────── */
 
 /**
@@ -251,21 +236,6 @@ export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<
 /** Rows in reading order, top to bottom across the columns: Needs you, Working, Done today. J / K walk this list. */
 export function walkOrder(needs: readonly string[], review: readonly string[], working: readonly string[], done: readonly string[]): string[] {
   return [...needs.map((id) => `n:${id}`), ...review.map((id) => `d:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
-}
-
-/**
- * ticket 1259: the one order of Needs you, used by the Inbox and the sidebar's Needs you group alike. By urgency (a dangerous request first, then one
- * that needs care, then questions, plans and forms, then low-risk requests that "Allow all safe" can clear at once, then failed chats), then by age (the one
- * that has waited longest first). `fetched` is the Inbox's set of chats whose request was asked for; the sidebar passes none.
- */
-export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; since: number; sessionId: string }>(list: readonly T[], fetched: ReadonlySet<string> = new Set()): T[] {
-  const rank = (e: T): number => {
-    const k = needsKind(e.waiting, fetched);
-    const r = e.waiting.requests[0];
-    if (r && (k === 'tool' || k === 'edit')) { const t = riskTier(r); return t === 'high' ? 0 : t === 'medium' ? 1 : 3; }
-    return k === 'error' ? 4 : 2;
-  };
-  return list.map((e) => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r || a.e.since - b.e.since || a.e.sessionId.localeCompare(b.e.sessionId)).map((x) => x.e);
 }
 
 /* ── ticket 1602: the one-line words of the Home list ───────────────────────────────────────────────────────────── */

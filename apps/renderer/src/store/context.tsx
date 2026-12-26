@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { HostClient } from '../host/rpc';
 import { useToastSession } from '../ui/toastSession';
 import { type Actions, createActions } from './actions';
+import { readingStore } from './reading';
 import { selectActiveSessionId } from './selectors';
 import type { IdxState, IdxStore } from './store';
 
@@ -18,6 +19,12 @@ export function IdxProvider({ store, client, children }: { store: IdxStore; clie
   }, [activeId]);
   useEffect(() => () => actions.dispose(), [actions]);
   const value = useMemo(() => ({ store, client, actions }), [store, client, actions]);
+  return <IdxContext.Provider value={value}>{children}</IdxContext.Provider>;
+}
+/** ticket 2035: a chat read beside the Inbox list (store/reading.ts): everything under it takes that chat for the one in front. */
+export function ReadingProvider({ projectId, sessionId, children }: { projectId: string; sessionId: string; children: ReactNode }) {
+  const { store, client, actions } = useCtx();
+  const value = useMemo(() => { const r = { projectId, sessionId }; return { store: readingStore(store, r), client, actions: actions.reading(r) }; }, [store, client, actions, projectId, sessionId]);
   return <IdxContext.Provider value={value}>{children}</IdxContext.Provider>;
 }
 function useCtx(): Ctx {

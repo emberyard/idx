@@ -28,7 +28,6 @@
   "composer/switcher/ModelSwitcher.tsx": 11,
   "details/MemoryView.tsx": 1,
   "details/useDetails.ts": 1,
-  "inbox/NeedsRow.tsx": 1,
   "keys/ShortcutsGuide.tsx": 2,
   "lessons/Lessons.tsx": 2,
   "links/LinkParts.tsx": 4,

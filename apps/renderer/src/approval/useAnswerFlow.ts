@@ -46,6 +46,10 @@ export interface AnswerFlow {
   secondsLeft(now: number): number;
 }
 
+let reviewAsked: string | null = null;
+/** ticket 2035: Review pressed on an Inbox row: the card that opens for this request starts on its Review step. Nothing is sent; Allow is still the hold. */
+export const openOnReview = (id: string): void => { reviewAsked = id; };
+
 export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFlow {
   const actions = useActions();
   const store = useIdxStore();
@@ -53,7 +57,8 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
   const entry = usePending((s) => s.entries[id]);
   const { stopped } = useStoppedChat(sessionId);
   const tier = riskTier(permission);
-  const [local, setLocal] = useState<LocalState>('idle');
+  const [local, setLocal] = useState<LocalState>(() => (tier === 'high' && reviewAsked === id ? 'review' : 'idle'));
+  useEffect(() => { if (reviewAsked === id) reviewAsked = null; }, [id]);
   const [arming, setArming] = useState(false);
   const [lateNote, setLateNote] = useState<string | null>(null);
   const pressedNote = usePressedNotes((s) => s.notes[id] ?? null);

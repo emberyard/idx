@@ -108,9 +108,7 @@ describe('IDX-1328: the sidebar row of a chat stopped at a limit', () => {
 
 describe('IDX-1328 item 5: the inbox card', () => {
   installResizeObserver();
-  // ticket 1602: a waiting chat is one line on Home; Answer opens its card, which is what these tests read.
-  const openCards = (): void => { for (const b of screen.queryAllByTestId('home-answer')) fireEvent.click(b); };
-  const seed = (lastError: string, profiles = [personal]) => { const v = renderWithIdx(<InboxPage />, {
+  const seed = (lastError: string, profiles = [personal]) => renderWithIdx(<InboxPage />, {
     client: createFakeHost({ 'session.results': () => [] }),
     state: {
       connection: 'open', view: 'home', windowProjectIds: ['p1'], profiles,
@@ -119,35 +117,35 @@ describe('IDX-1328 item 5: the inbox card', () => {
       attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW - 60_000 })],
       messages: { s1: [notice(at)] },
     },
-  }); openCards(); return v; };
+  });
   it('says Limit reached in the amber tone with the reset time, not Failed with the raw sentence, and is not counted as a failure', () => {
     seed(SAID);
-    const row = screen.getByTestId('inbox-row');
-    const chip = within(row).getByTestId('risk-chip');
+    const row = screen.getByTestId('home-needs-row');
+    const chip = within(row).getByTestId('row-kind');
     expect(chip).toHaveTextContent('Limit reached');
     expect(chip.className).toMatch(/text-attn-text/);
     expect(chip.className).not.toMatch(/danger/);
-    expect(within(row).getByTestId('row-ask').textContent).toBe(`Resets ${whenText(at)}`);
+    expect(within(row).getByTestId('home-ask')).toHaveTextContent(`resets ${whenText(at)}`);
     expect(row).not.toHaveTextContent(/Failed|Asia\/Calcutta|You've hit/);
     expect(document.body).not.toHaveTextContent(/1 failed/);
   });
   it('offers Switch agent on the card when another agent has an account, and it opens the chat with the agent picker', async () => {
     const gem = makeProfile({ id: 'gem', label: 'Gem', provider: 'gemini', kind: 'gemini-google' });
     const view = seed(SAID, [personal, gem]);
-    const btn = within(screen.getByTestId('inbox-row')).getByTestId('inbox-limit-switch');
+    const btn = within(screen.getByTestId('home-needs-row')).getByTestId('inbox-limit-switch');
     expect(btn).toHaveTextContent('Switch agent');
     await view.user.click(btn);
     await vi.waitFor(() => expect(useSwitcher.getState().scope).toBe(switcherScope('s1', null)));
     expect(view.store.getState().activeSessionByProject.p1).toBe('s1');
     act(() => useSwitcher.getState().close());
   });
-  it('with no other agent to take the chat the card has no Switch agent, only Open chat', () => {
+  it('with no other agent to take the chat the row has no Switch agent, only Look', () => {
     seed(SAID);
-    const row = screen.getByTestId('inbox-row');
+    const row = screen.getByTestId('home-needs-row');
     expect(within(row).queryByTestId('inbox-limit-switch')).toBeNull();
-    expect(within(row).getByTestId('inbox-open')).toBeInTheDocument();
+    expect(within(row).getByTestId('home-answer')).toBeInTheDocument();
   });
-  it('the card title is the full first message when the short name was cut, and wraps to two lines before it is cut', () => {
+  it('the row title is the full first message when the short name was cut, and it is never cut', () => {
     const view = seed(SAID);
     view.unmount();
     renderWithIdx(<InboxPage />, {
@@ -159,15 +157,12 @@ describe('IDX-1328 item 5: the inbox card', () => {
         attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW - 60_000 })],
       },
     });
-    openCards();
-    const title = within(screen.getByTestId('inbox-row')).getByTestId('row-title');
+    const title = within(screen.getByTestId('home-needs-row')).getByTestId('row-title');
     expect(title).toHaveTextContent('Move the sync queue into its own module and keep the tests green.');
-    expect(title.querySelector('span')!.className).toMatch(/line-clamp-2/);
-    expect(title.querySelector('span')!.className).not.toMatch(/\btruncate\b/);
-    expect(title.className).toMatch(/flex-1/);
+    expect(title.outerHTML).not.toMatch(/line-clamp|\btruncate\b/);
   });
-  it('any other error is still a Failed card', () => {
+  it('any other error is still a Failed row', () => {
     seed('The CLI exited with code 1');
-    expect(within(screen.getByTestId('inbox-row')).getByTestId('risk-chip')).toHaveTextContent('Failed');
+    expect(within(screen.getByTestId('home-needs-row')).getByTestId('row-kind')).toHaveTextContent('Failed');
   });
 });

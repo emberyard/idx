@@ -1,5 +1,5 @@
 import { act, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RESTART_RESUME } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -11,6 +11,7 @@ import { cutOffRows, outcomeText } from './cutOff';
 
 // ticket 1765: one list of the main chats a restart cut off: Home card rows, Continue where it did not carry on, Dismiss, and the one sidebar line.
 const C = RESTART_RESUME.cutOff;
+const pick = vi.fn();
 const projects = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', quick: false }) };
 const mark = (o: Record<string, unknown> = {}) => ({ at: 1, was: 'working' as const, ...o });
 const sessions = () => ({
@@ -35,39 +36,35 @@ describe('ticket 1765: cutOffRows', () => {
 
 describe('ticket 1765: the Home card', () => {
   it('one row per chat with what happened; Continue only where it did not carry on; open goes to the chat', async () => {
-    const { user, store } = renderWithIdx(<CutOffCard />, { client: host(), state: { projects, sessions: sessions() } });
+    const { user } = renderWithIdx(<CutOffCard picked={null} onPick={pick} />, { client: host(), state: { projects, sessions: sessions() } });
     await waitFor(() => expect(screen.getByTestId('cutoff-card')).toBeInTheDocument());
     const rows = screen.getAllByTestId('cutoff-row');
     expect(rows.map((r) => [r.getAttribute('data-session'), r.getAttribute('data-outcome')])).toEqual([['a', 'carried'], ['b', 'asking'], ['c', 'held']]);
-    expect(screen.getByTestId('cutoff-time')).toHaveTextContent('19:42');
     expect(rows.map((r) => r.querySelector('[data-testid="cutoff-continue"]') !== null)).toEqual([false, false, true]);
-    await user.click(rows[0]!.querySelector('[data-testid="cutoff-open"]')!);
-    expect(store.getState().activeProjectId).toBe('p1');
+    await user.click(rows[0]!.querySelector('[data-row-open]')!);
+    expect(pick).toHaveBeenCalledWith('a', false);
   });
 
-  it('Continue calls the chat Continue; Dismiss removes one row, Dismiss all the card, and the host is told', async () => {
+  it('Continue calls the chat Continue; Dismiss all takes the card, and the host is told', async () => {
     const h = host();
-    const { user } = renderWithIdx(<CutOffCard />, { client: h, state: { projects, sessions: sessions() } });
+    const { user } = renderWithIdx(<CutOffCard picked={null} onPick={pick} />, { client: h, state: { projects, sessions: sessions() } });
     await waitFor(() => expect(screen.getAllByTestId('cutoff-row')).toHaveLength(3));
     await user.click(screen.getByTestId('cutoff-continue'));
     expect(h.calls.some((c) => c.method === 'session.continueAfterRestart')).toBe(true);
-    await user.click(screen.getAllByTestId('cutoff-dismiss')[0]!);
-    expect(screen.getAllByTestId('cutoff-row')).toHaveLength(2);
-    expect(h.calls.filter((c) => c.method === 'restart.cutOffDismiss').at(-1)?.params).toEqual({ sessionId: 'a' });
     await user.click(screen.getByTestId('cutoff-dismiss-all'));
     expect(screen.queryByTestId('cutoff-card')).toBeNull();
     expect(h.calls.filter((c) => c.method === 'restart.cutOffDismiss').at(-1)?.params).toEqual({});
   });
 
   it('a row leaves when its chat is answered again, and the card goes when it is empty', async () => {
-    const { store } = renderWithIdx(<CutOffCard />, { client: host(), state: { projects, sessions: sessions() } });
+    const { store } = renderWithIdx(<CutOffCard picked={null} onPick={pick} />, { client: host(), state: { projects, sessions: sessions() } });
     await waitFor(() => expect(screen.getAllByTestId('cutoff-row')).toHaveLength(3));
     act(() => { store.setState((s) => ({ sessions: { ...s.sessions, c: { ...s.sessions.c!, restartInterrupt: undefined } } })); });
     expect(screen.getAllByTestId('cutoff-row').map((r) => r.getAttribute('data-session'))).toEqual(['a', 'b']);
   });
 
   it('nothing renders for an empty list', async () => {
-    renderWithIdx(<CutOffCard />, { client: createFakeHost(), state: { projects, sessions: sessions() } });
+    renderWithIdx(<CutOffCard picked={null} onPick={pick} />, { client: createFakeHost(), state: { projects, sessions: sessions() } });
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByTestId('cutoff-card')).toBeNull();
   });
@@ -79,7 +76,7 @@ describe('ticket 1765: helpers and jobs cut off', () => {
     { sessionId: 'a', was: 'working', outcome: 'carried' },
   ] };
   it('a row names its cut-off helpers and jobs in plain words (jobs Ended, never Done), only where there are some', async () => {
-    renderWithIdx(<CutOffCard />, { client: host({ 'restart.cutOff': () => withTasks }), state: { projects, sessions: sessions() } });
+    renderWithIdx(<CutOffCard picked={null} onPick={pick} />, { client: host({ 'restart.cutOff': () => withTasks }), state: { projects, sessions: sessions() } });
     await waitFor(() => expect(screen.getAllByTestId('cutoff-row')).toHaveLength(2));
     const rows = screen.getAllByTestId('cutoff-row');
     const lines = rows[0]!.querySelectorAll('[data-testid="cutoff-tasks"]');

@@ -90,8 +90,10 @@ export function ChatView() {
   const sessionId = useChatSessionId();
   // ticket 217: in a chat column only the focused one owns the window keys (else Fork would run once per column).
   const focused = useChatFocused();
-  const multi = (useChatScope()?.columns ?? 1) > 1;
-  const inViewWindow = useIdx((s) => s.windowKind === 'view');
+  const scope = useChatScope();
+  const multi = (scope?.columns ?? 1) > 1;
+  // A chat shown by a place with a header of its own (a popped-out window, the Inbox reader) draws none.
+  const headed = useIdx((s) => s.windowKind === 'view') || scope?.reader === true;
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
   const masterHere = useMasterHere(); // ticket 1587: this chat (or its draft) is the project's master chat
@@ -223,7 +225,7 @@ export function ChatView() {
     return (
       <SlotChat.Provider value={slot}>
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-          {inViewWindow ? null : <SessionHeader />}
+          {headed ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
           <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><AntigravityChat projectId={projectId} sessionId={sessionId} /></div>
         </div>
@@ -234,7 +236,7 @@ export function ChatView() {
     return (
       <SlotChat.Provider value={slot}>
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-          {inViewWindow ? null : <SessionHeader />}
+          {headed ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
           <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><ChatTerminal projectId={projectId} tab={chatTerm} /></div>
           <SlotLines chat={slot} />
@@ -261,7 +263,7 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {/* ticket 2029: in columns every column has its header, a new chat too. */}
-      {inViewWindow || (centred && !sessionId && !multi) ? null : <SessionHeader />}
+      {headed || (centred && !sessionId && !multi) ? null : <SessionHeader />}
       <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} sessionId={sessionId} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}

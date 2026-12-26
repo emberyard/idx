@@ -74,7 +74,7 @@ describe('ticket 2019: answering on an Inbox line', () => {
     document.body.innerHTML = '';
     const { row } = inbox('pnpm test', 'caution');
     fireEvent.click(within(row).getByTestId('approval-allow'), { detail: 1 });
-    expect(within(row).getByTestId('row-answer-reason').textContent).not.toBe('');
+    expect(within(row).getByTestId('row-answer-note').textContent).not.toBe('');
   });
   it('a finished line starts after a bare "Done." and says nothing when that was all', () => {
     expect(finishedLine({ outcome: 'done', spokenSummary: 'Done. The limiter is in.' } as never)).toBe('The limiter is in.');
