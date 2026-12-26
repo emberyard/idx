@@ -318,6 +318,8 @@ export const WORDS = {
       other: 'Allow, run it',
     },
     hold: 'Hold to allow',
+    /** In Review, over the whole command, under what each of its steps loses. */
+    whole: 'The one command:',
     /** Under Hold to allow: "Hold 1 second. Letting go early sends nothing." */
     holdNote: (ms: number): string => `Hold ${wordSeconds(ms)} ${ms === 1000 ? 'second' : 'seconds'}. Letting go early sends nothing.`,
     copy: 'Copy the command',
@@ -366,6 +368,8 @@ export const WORDS = {
     question: 'Or type another answer',
     plan: 'Or say what to change',
     sendsNext: 'Message, sends next',
+    /** Beside the other ways to send while the agent works: what the arrow does. */
+    arrowNext: 'Arrow: sends next',
     limitReached: 'Message · limit reached',
     denyAndSend: 'Deny and send',
     sendAnswer: 'Send answer',

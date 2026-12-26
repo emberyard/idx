@@ -12,3 +12,21 @@ export function stackAnswers(f: AnswerFit): boolean {
   const total = need.reduce((a, b) => a + b, 0) + f.gap * (f.labels.length - 1);
   return total > f.width;
 }
+
+/**
+ * Ticket 2039: the message box's one row while a request waits: +, "Send after answer", the mic, and Send in words ("Deny and send"). Where they do
+ * not all fit, Send gets narrower, then the + steps aside (an answer carries no picture), and where that is not enough the other way to send stands
+ * over the text. Widths are an estimate of 15 pt labels, a little wide on purpose.
+ */
+const WAY_PT = 7.4;
+const SEND_PT = 8.3;
+export interface BoxRow { attach: boolean; tight: boolean; afterAbove: boolean }
+export function boxRow(o: { width: number; after: string; send: string; fontScale: number; target: number; gap: number; pad: number; padTight: number }): BoxRow {
+  const after = o.after.length * WAY_PT * o.fontScale + o.gap;
+  const send = o.send.length * SEND_PT * o.fontScale;
+  const rest = after + o.gap + o.target + o.gap + send;
+  if (rest + o.target + o.pad * 2 <= o.width) return { attach: true, tight: false, afterAbove: false };
+  if (rest + o.pad * 2 <= o.width) return { attach: false, tight: false, afterAbove: false };
+  if (rest + o.padTight * 2 <= o.width) return { attach: false, tight: true, afterAbove: false };
+  return { attach: true, tight: true, afterAbove: true };
+}

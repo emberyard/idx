@@ -133,7 +133,7 @@ const drawnRest = () => ({
 const DRAWN_NEEDS: Array<[string, string, string, number]> = [
   ['h', 'p', 'Clean the release branch', 6], ['l', 'p', 'Run the mobile tests after the tab bar fix', 4], ['m', 'p2', 'Resize the hero images for the new landing page', 2], ['q', 'p', 'Crop the OG image to match', 1],
 ];
-const drawnInbox = (): Data => ({
+export const drawnInbox = (): Data => ({
   projects: PROJECTS,
   sessions: [...DRAWN_NEEDS.map(([id, p, title, m]) => drawnChat(id, p, title, 'needs_you', m)), ...drawnRest().sessions],
   attention: [...DRAWN_NEEDS.map(([id, p, , m]) => mark(id, p, id === 'q' ? 'question' : 'permission', ago2(m), 'Run it')), ...drawnRest().attention],
@@ -153,15 +153,15 @@ const drawnRare = (): Data => ({
   waiting: { l: asks('l', 'Run tests', 'pnpm --dir apps/mobile test', 'safe'), l2: asks('l2', 'Run the typecheck', 'pnpm typecheck', 'safe') },
 });
 const DRAWN_RESULTS: Record<string, [number, string[], string]> = { v1: [2, ['Typecheck'], 'The OG image still uses the old crop.'], v2: [2, [], 'Added the helper and two cases for empty lists.'], v3: [5, [], 'The rules now live in one table.'] };
-const drawnWork = (data: () => Data) => {
+export const drawnConn = (data: () => Data): Connection => {
   const base = connOf(data);
-  const c = { ...base, call: async (method: string, params: { id?: string } = {}) => {
+  return { ...base, call: async (method: string, params: { id?: string } = {}) => {
     if (method !== 'session.result') return base.call(method as 'project.cards', params as never);
     const [files, failed, said] = DRAWN_RESULTS[params.id ?? ''] ?? [0, [], ''];
     return { spokenSummary: said, files: { count: files }, detail: { checks: failed.map((label) => ({ label, ok: false })) } };
   } } as unknown as Connection;
-  return () => <Under options={workOptions()}><WorkScreen conn={c} /></Under>;
 };
+export const drawnWork = (data: () => Data) => { const c = drawnConn(data); return () => <Under options={workOptions()}><WorkScreen conn={c} /></Under>; };
 /** Ticket 2037: the drawing's own data (same rows, same lengths of names), so the screens can be laid over it. */
 const DRAWN: Array<[string, string, string, string, string, number]> = [
   ['a1', 'p', 'claude', 'Update the changelog', 'idle', 20_000], ['a2', 'p3', 'claude', 'Audit the billing export', 'working', min],

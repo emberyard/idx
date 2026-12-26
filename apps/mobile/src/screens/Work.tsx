@@ -20,7 +20,7 @@ import { CARD_RAIL, PHONE_GRID } from '@idx/tokens';
 import { openAnswer, useAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { pairAgain } from '../cache';
-import { cardTitle, kindInk, kindWord, tierOf, type CardKind } from '../chat/Approval';
+import { cardTitle, kindInk, kindWord, Place, tierOf, type CardKind } from '../chat/Approval';
 import { useStillReading } from '../chat/stillReading';
 import { comesBack, keepRemoved, noRoomFor } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
@@ -37,11 +37,12 @@ import { useNoteFades, useTidy } from '../chatTidy';
 import { Swipe } from '../Swipe';
 import { usePr } from '../ship';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useShotSheet } from '../shotFixture';
 import { go, useApp } from '../store';
 import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, clock, failReason, s, useLate } from '../ui';
 import { drawnCommand, hideRows, putLast, rowAge, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, CliMark, cliName, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
+import { Button, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
 import { heldOnly } from '../kit/ContextMenu';
 
 const A = PHONE_REMOTE.app;
@@ -217,18 +218,6 @@ function Command({ text, drawn, lines, testID }: { text: string; drawn: string; 
   return <T style={[TYPE.code, { color: c.foreground }]} numberOfLines={lines} cutOk={lines !== undefined} accessibilityLabel={text} testID={testID}>{unbrokenWords(drawn)}</T>;
 }
 
-/** The mark of the agent and "chat · project · agent": which chat asks. */
-function Place({ id, title, place }: { id: string; title: string; place: string | undefined }) {
-  const { c } = useTheme();
-  const kind = useApp((x) => x.sessions[id]?.kind) ?? 'claude';
-  return (
-    <View style={st.place}>
-      <CliMark kind={kind} />
-      <T style={[TYPE.meta, st.shrink, { color: c['ink-3'] }]} testID={`row-place-${id}`}>{WORDS.request.place([title, place, cliName(kind)])}</T>
-    </View>
-  );
-}
-
 /**
  * A chat that waits on him, as a card: the risk (or what it is) in words and since when, what it asks, which chat, what it loses, the whole command,
  * and under them the next steps: Deny and Allow (only when the whole command is on the card; Low behind Undo, Medium after a second step), the options
@@ -271,7 +260,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const checks = why === 'checks';
   const what = stalled ? (unsent?.text ? `\u201c${unsent.text}\u201d` : STALL.unsent)
     : checks ? (pr ? WORDS.inbox.checksFail(pr.number) : ND.extra.checks) : terminal ? WORDS.inbox.terminal : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : WORDS.inbox.cutOffBy)
-      : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p, place) : summary ?? A.waiting);
+      : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
   // Ticket 2020: the risk (or Question, Plan) in words on every card that holds a request. Not read yet = no word, never "Low".
   const asks: CardKind | null = error || stalled || !p ? null : risk === 'question' || risk === 'plan' ? risk : p.held ? 'high' : tierOf(p);
@@ -323,7 +312,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : choices && p ? choices.labels.map((label, i): Step => ({ testID: `row-choice-${i}-${id}`, label, run: () => act.choose(id, p, choices.question, label), spoken: PW.answerAsk(label), off: !online }))
       : [
         ...(deniable ? [{ testID: `row-deny-${id}`, label: B.deny, run: () => act.deny(id, deniable), spoken: `${B.deny}: ${what}`, off: !online }] : []),
-        ...(allow && p ? [{ testID: `row-allow-${id}`, label: allowWordFor(what, place), run: () => act.allow(id, p, step), primary: true, off: !online, spoken: `${allowWordFor(what, place)}: ${what}` }]
+        ...(allow && p ? [{ testID: `row-allow-${id}`, label: allowWordFor(what), run: () => act.allow(id, p, step), primary: true, off: !online, spoken: `${allowWordFor(what)}: ${what}` }]
           : reading ? [] : [{ testID: `row-open-${id}`, label: word, run: open, off: !online && answers && !error }]),
       ];
   // Three side by side stand closer and narrower, so each word keeps one line.
@@ -374,7 +363,7 @@ function ConfirmSheet({ id, p, online, onClose, onAllow, onDeny }: { id: string;
   useEffect(() => { if (stale) onClose(); }, [stale, onClose]);
   if (!session) return null;
   const place = placeOf(projects, session.projectId);
-  const what = cardTitle(p, place);
+  const what = cardTitle(p);
   const reason = requestReason(p);
   const command = requestDetail(p.input) ?? p.description ?? what;
   return (
@@ -382,7 +371,7 @@ function ConfirmSheet({ id, p, online, onClose, onAllow, onDeny }: { id: string;
       footer={
         <View style={st.confirmActs}>
           <Button label={B.deny} disabled={!online} onPress={onDeny} testID="inbox-confirm-deny" style={st.confirmAction} />
-          <Button variant="primary" label={allowWordFor(what, place)} disabled={!online || stale} onPress={onAllow} testID="inbox-confirm-allow" style={st.confirmAction} />
+          <Button variant="primary" label={allowWordFor(what)} disabled={!online || stale} onPress={onAllow} testID="inbox-confirm-allow" style={st.confirmAction} />
         </View>
       }>
       <View style={st.confirmWords}>
@@ -497,7 +486,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   const front = useApp((x) => x.route.name === 'inbox');
   const hasChats = useApp((x) => Object.values(x.sessions).some((y) => !y.archived && y.kind !== 'shell'));
   const [open, setOpen] = useState(NONE_OPEN);
-  const [confirm, setConfirm] = useState<{ id: string; p: Permission } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; p: Permission } | null>(() => { const id = useShotSheet.getState().confirm; const p = id ? useApp.getState().waiting[id] : undefined; return id && p ? { id, p } : null; });
   const closeConfirm = useCallback(() => setConfirm(null), []);
   const [refreshing, setRefreshing] = useState(false);
   const { note: undoNote, cancel, arm, later, archive } = useTidy(conn);
@@ -713,7 +702,6 @@ const st = StyleSheet.create({
   cardOpen: { paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, gap: SPACE.sm - SPACE.xs / 2 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: SPACE.sm, marginBottom: -SPACE.xs },
   cardTopStack: { gap: SPACE.xs / 2 },
-  place: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm - SPACE.xs / 2 },
   command: { borderRadius: RADIUS.well, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md },
   /** The next steps, 8 pt clear of the area that opens the chat: side by side, or one under the other when a word would not fit. */
   acts: { flexDirection: 'row', paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },

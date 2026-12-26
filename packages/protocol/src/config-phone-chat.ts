@@ -27,24 +27,24 @@ export const PHONE_CHAT = {
   earlierAgainMs: 3000,
   /** "Stopping…" gives way to the real state after this long, when the agent did not stop (ms). */
   stoppingMaxMs: 10_000,
-  /** Holding Send this long opens the other ways to send (ms). */
-  holdMs: 400,
   /** A short note over the message box goes away by itself (ms). */
   noteMs: 3000,
   /** A picture in the thread keeps its shape inside this box (points); never lower than `minHeight`. */
   picture: { width: 280, maxHeight: 320, minHeight: 44 },
-  /** The message box grows to this many lines, and to this share of the screen's height. */
-  composer: { maxLines: 6, maxShare: 0.3 },
+  /** The message box grows to this many lines (`choosingLines`: at large text while the other ways to send stand over them), and to this share of the screen's height.
+   * On a screen lower than `waysFromHeight` points for each step of text size (an ordinary iPhone at the largest text) those ways are in a menu beside Send. */
+  composer: { maxLines: 6, choosingLines: 2, maxShare: 0.3, waysFromHeight: 380 },
   /** Kinds of step named on one steps line before "and N more steps". */
   stepKinds: 3,
   /** The open chat asks the Mac for its held limit figures this often (ms). */
   limitReadMs: 60_000,
   /** A quiet line stays on one line of text up to this text size; larger text may wrap. */
   wrapFromScale: 1.3,
-  /** Ticket 2020: from this text size (the three largest accessibility sizes) a waiting request is its one line: its buttons would push the rest off the screen. */
-  foldRequestFromScale: 2.3,
-  /** Ticket 2020: from this text size (the second accessibility size up) a request that offers Always allow is its one line too: the words of what it grants would push it under the message box. They are in the Answer sheet. */
-  foldAlwaysFromScale: 2.1,
+  /**
+   * Ticket 2039: how much of the room between the header and the message box a waiting request may take before it gets smaller, and the points of
+   * conversation it always leaves (at large text, past `wrapFromScale`, the command and its answer need more of it); the share a question takes before its options scroll; and the lines of a plan drawn when all of it does not fit.
+   */
+  request: { share: 0.6, leave: 200, largeShare: 0.9, largeLeave: 80, questionShare: 0.8, planLines: 4 },
   copy: {
     newBelow: 'New',
     toEnd: 'Go to the latest message',

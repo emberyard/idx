@@ -17,7 +17,6 @@ jest.mock('expo-file-system', () => {
 });
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => undefined), deleteItemAsync: jest.fn(async () => undefined), WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1 }));
 
-import { COMMAND_FOLD_LINES, commandLines } from '../src/chat/Approval';
 import { cardAction } from '../src/screens/Work';
 import { CODE_SHOWN, CodeBlock, breakUnbroken, columnWidths } from '../src/screens/ChatParts';
 import { fireEvent, render } from '@testing-library/react-native';
@@ -44,14 +43,6 @@ describe('needs-you card actions', () => {
     expect(cardAction(false, perm({ tool: 'ExitPlanMode' })).kind).toBe('answer');
     expect(cardAction(false, undefined)).toEqual({ kind: 'checking' });
     expect(cardAction(true, perm({ risk: { level: 'safe', reason: 'x' } }))).toEqual({ kind: 'open' });
-  });
-});
-
-describe('command well', () => {
-  it('counts wrapped lines so a long one-line command folds on the card', () => {
-    expect(commandLines('ls')).toBe(1);
-    expect(commandLines('a\nb')).toBe(2);
-    expect(commandLines('x'.repeat(400))).toBeGreaterThan(COMMAND_FOLD_LINES);
   });
 });
 

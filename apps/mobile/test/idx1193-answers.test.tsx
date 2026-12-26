@@ -109,7 +109,7 @@ describe('approval answers', () => {
     useApp.setState({ conn: 'online', hosts: null, offlineSince: null, homeAt: null });
   });
 
-  it('skip denies with the default sentence, an empty answer is not sent, and Other alone is the answer', async () => {
+  it('skip denies with the default sentence, an empty answer is not sent, and a picked one is', async () => {
     useApp.setState({ conn: 'online' });
     const question = perm({
       isQuestion: true, tool: 'AskUserQuestion', title: 'Which crop?',
@@ -120,9 +120,9 @@ describe('approval answers', () => {
     await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
     expect(calls).toEqual([]);
     expect(screen.getByTestId('question-send').props.accessibilityState.disabled).toBe(true); // nothing picked yet
-    await fireEvent.changeText(screen.getByTestId('question-other'), 'Barley');
+    await fireEvent.press(screen.getByTestId('answer-1'));
     await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
-    expect(calls.filter(([m]) => m === 'session.answerPermission').at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow', answers: { 'Which crop?': 'Barley' } }]);
+    expect(calls.filter(([m]) => m === 'session.answerPermission').at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow', answers: { 'Which crop?': 'Oat' } }]);
     await cleanup();
     const skip = connOf();
     await view(<Approval p={question} sessionId="s" conn={skip.conn} />);
@@ -156,7 +156,7 @@ describe('approval answers', () => {
     // Its own request id: the tests above already answered 'p1'.
     shown = perm({ id: 'note1' });
     await view(<AnswerSheet conn={conn} />);
-    await act(async () => { openAnswer('s'); });
+    await act(async () => { openAnswer('s', true); });
     await act(async () => { await fireEvent.changeText(await screen.findByTestId('deny-note-field'), '  stop the crop  '); });
     expect(screen.getByTestId('answer-allow').props.accessibilityState).toMatchObject({ disabled: true });
     await act(async () => { await fireEvent.press(screen.getByTestId('answer-deny')); });

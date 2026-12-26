@@ -277,7 +277,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
           <View style={st.foot}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError}
-                mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} asked={first !== undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
+                mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} first={first} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
           </View>
         </KeyboardRoom>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>

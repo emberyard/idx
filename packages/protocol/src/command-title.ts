@@ -197,6 +197,8 @@ const FOLDER_LOCAL = new Set<string>([
 /** Words that turn a folder command into a whole-Mac one, or take its targets from somewhere not on the line. */
 const BEYOND = new Set(['--global', '--system', 'xargs']);
 const MOVES = new Set(['cd', 'pushd', 'ssh']);
+/** What stands before and after the file's name in a title that names one. */
+const FILE_WORDS = T.runFile('\n').split('\n');
 const ELSEWHERE_FLAGS = new Set(['-C', '--dir', '--cwd', '--prefix', '--git-dir', '--work-tree']);
 
 /**
@@ -209,7 +211,7 @@ export function titleInPlace(title: string, command: string, place: string | nul
   // ticket 2023: a title that names two steps ("Run tests and build the project") stays in the folder only when both do.
   const segments = splitCommand(command).segments;
   // ticket 2032: a named script stands in the folder it is started from (`inside` checks its path, its runner and the values set for it): the place says where it runs, not what it reaches.
-  const files = new Set(segments.map((s) => segmentTitle(s, ctx)).filter((t) => t.startsWith(T.runFile('')) && SCRIPT_FILE.test(t.slice(T.runFile('').length))));
+  const files = new Set(segments.filter((s) => !s.words.some((w) => PACKAGERS.includes(base(w)))).map((s) => segmentTitle(s, ctx)).filter((t) => t.startsWith(FILE_WORDS[0]!) && t.endsWith(FILE_WORDS[1]!) && SCRIPT_FILE.test(t.slice(FILE_WORDS[0]!.length, -FILE_WORDS[1]!.length))));
   const here = (t: string): boolean => FOLDER_LOCAL.has(t) || files.has(t);
   const stays = here(plain) || plain.split(' and ').every((part) => here(part.charAt(0).toUpperCase() + part.slice(1)));
   const local = (s: Segment): boolean => setupOnly(s) || (here(segmentTitle(s, ctx)) && !s.words.some((w) => BEYOND.has(w)));

@@ -1,6 +1,6 @@
 import { quietGoal } from '@idx/protocol/config-goal';
 import { plainFailure } from '@idx/protocol/config-plain-failure';
-import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACP_TURN, BACKGROUND_JOBS, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import type { Message } from '@idx/protocol/schemas';
@@ -28,7 +28,7 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true; /** Ticket 1899: what a turn's summary notes count. */ worked?: number; files?: number; /** The turn's summary message, when the Mac kept its changes (`session.diff`). */ diffOf?: string }
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true; /** Ticket 1899: what a turn's summary notes count. */ worked?: number; files?: number; /** The turn's summary message, when the Mac kept its changes (`session.diff`). */ diffOf?: string; /** Ticket 2039: a helper's row. */ helper?: true }
   /** IDX-1113: a picture in the chat, asked of the Mac by message and position (`session.image`). `name` is the fallback line for a Mac that cannot serve it. */
   | { kind: 'picture'; key: string; messageId: string; index: number; name: string };
 
@@ -78,12 +78,15 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     }
     // IDX-1529: a sub-agent or background job row (the iPhone dropped these; the desktop and the web phone show them).
     // Only when its starting call is not already a card on screen (the Agent card names it then), so nothing shows twice.
-    else if (p.type === 'task' && !(p.toolUseId && cards.has(p.toolUseId))) out.push({ kind: 'note', key: `${messageId}:k:${n++}`, text: taskLabel(p), tone: 'muted' });
+    else if (p.type === 'task' && !(p.toolUseId && cards.has(p.toolUseId))) out.push({ kind: 'note', key: `${messageId}:k:${n++}`, text: taskLabel(p), tone: 'muted', ...(isCommandTask(p.taskType) ? {} : { helper: true as const }) });
     else if (p.type === 'image') out.push({ kind: 'picture', key: `${messageId}:i:${n++}`, messageId, index: images++, name: baseName(p.path) });
   }
   flush();
   return out;
 }
+
+/** A background command or a watch, not a helper. */
+export const isCommandTask = (taskType: string): boolean => taskType === 'local_bash' || taskType === 'monitor' || taskType === BACKGROUND_JOBS.taskType;
 
 /**
  * IDX-1529 (desktop IDX-1515): the name of a sub-agent or background job row: what it was for, else its description, else its agent
@@ -285,7 +288,9 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
     }
     worked = null; files = 0; sumKey = ''; diffOf = undefined;
   };
-  for (const item of items) {
+  // While the turn runs its helpers are said once, by the live line, and listed in This chat.
+  const turnFrom = o.working ? items.findLastIndex((x) => x.kind === 'user' && !x.queued && !x.paused) : items.length;
+  for (const [at, item] of items.entries()) {
     if (item.kind === 'user') {
       if (item.queued && !item.paused) continue;
       steps.push(...running);
@@ -305,6 +310,7 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
       else if (p.kind === 'picture') { flushSteps(); push({ key: p.key, kind: 'picture', messageId: p.messageId, index: p.index, name: p.name, lead }); }
       else if (p.worked !== undefined) { worked = (worked ?? 0) + p.worked; sumKey ||= p.key; }
       else if (p.files !== undefined) { files = Math.max(files, p.files); sumKey ||= p.key; diffOf = p.diffOf ?? diffOf; }
+      else if (p.helper && at > turnFrom) continue;
       else { flushSteps(); push({ key: p.key, kind: 'note', text: p.text, tone: p.tone, lead }); }
     }
   }

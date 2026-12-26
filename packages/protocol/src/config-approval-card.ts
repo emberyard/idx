@@ -178,6 +178,22 @@ export const APPROVAL_CARD = {
       install: 'install packages',
       download: (host: string) => `download from ${host}`,
     },
+    /**
+     * Ticket 2039: what a command loses, every step of it that this app can name: "Loses unsaved changes and unpushed commits. Deletes build,
+     * dist and new files." In Review each step says its own part.
+     */
+    loses: {
+      changes: 'Loses unsaved changes',
+      commits: 'Loses unsaved changes and unpushed commits',
+      deletes: (what: readonly string[]): string => `Deletes ${what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0] ?? ''}`,
+      folders: (names: readonly string[]): string => `Deletes the ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} folders` : `${names[0]} folder`}`,
+      morePaths: (n: number): string => `${n} more ${n === 1 ? 'path' : 'paths'}`,
+      branch: 'a branch',
+      stash: 'saved work',
+      newFiles: 'new files',
+      /** With ignored files too (`git clean -x`): they are not new. */
+      untracked: 'files git does not track',
+    },
     /** The live line above the card while an approval waits (IDX-646 wording, same as the Needs-you rail). */
     waiting: 'Needs your OK to continue',
     /**
@@ -186,10 +202,10 @@ export const APPROVAL_CARD = {
      */
     titles: {
       tests: 'Run tests', lint: 'Run the linter', format: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
-      script: (name: string) => `Run the ${name} script`, program: 'Run a script', /** ticket 2032: a script is named by its file: what it is for is not known. */ runFile: (file: string) => `Run ${file}`, command: 'Run a command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
+      script: (name: string) => `Run the ${name} script`, program: 'Run a script', /** ticket 2032: a script is named by its file: what it is for is not known. */ runFile: (file: string) => `Run the ${file} script`, command: 'Run a command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
       read: 'Read files', search: 'Search files', list: 'List files', gitLook: 'Look at git changes', gitCommit: 'Commit changes', gitStage: 'Stage changes',
       gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', /** The branch it overwrites, when the line names it. */ forcePushTo: (branch: string) => `Force-push ${branch}`, gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
-      discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
+      discard: 'Throw away changes', gitClean: 'Delete untracked files', /** Ticket 2039: the same after another delete: "delete build folders and untracked files". */ gitCleanToo: 'untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
       write: 'Change files', deleteFile: 'Delete a file', deleteFiles: 'Delete files', deleteBuild: 'Delete build folders', deleteFolders: 'Delete folders',
       deleteProject: 'Delete the whole project folder', fetch: 'Fetch from the web', send: 'Send data to a server', publish: 'Publish a package', deploy: 'Deploy',
       deployTo: (where: string): string => `Deploy to ${where}`,

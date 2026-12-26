@@ -23,6 +23,7 @@ export { Press, TextButton } from './Press';
 export { MacCard } from './widgets';
 export { GlassButton, Grouped, NavBar, Section, SubLine } from './Layout';
 export { RoundButton, type RoundTone } from './Chat';
+export { HoldButton } from './HoldButton';
 export { Bubble, CodeWell, RailBlock, StripeCard, WorkLine } from './Thread';
 
 /**
