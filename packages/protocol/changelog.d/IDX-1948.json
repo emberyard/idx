@@ -1,8 +1,0 @@
-{
-  "headline": "Helpers are in Details, and nothing opens by itself",
-  "improved": [
-    "Details now has Overview, Helpers, Context, Usage and Tools.",
-    "An agent using the browser or showing a file leaves a button in the chat.",
-    "The Details button no longer carries a count."
-  ]
-}

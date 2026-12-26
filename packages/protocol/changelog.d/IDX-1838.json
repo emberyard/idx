@@ -1,7 +1,0 @@
-{
-  "headline": "Chats can keep working while the app restarts or updates",
-  "new": [
-    "A Labs switch, Agents keep working through a restart: working chats keep going while the app relaunches or a Nightly update installs, and the reopened app picks them up. Quitting while chats work also offers to keep them working. Off unless you turn it on."
-  ],
-  "switches": ["Agents keep working through a restart"]
-}

@@ -1,7 +1,0 @@
-{
-  "headline": "A chat in its terminal stays up to date",
-  "fixed": [
-    "Usage: the tokens of agents started by a workflow were not counted. They are now, including past ones whose files are still on this Mac.",
-    "A chat in its terminal has its usage counted within seconds of being written, its messages shown as they are sent and done, and is named by its first message."
-  ]
-}

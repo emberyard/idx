@@ -1,7 +1,0 @@
-{
-  "headline": "A busy engine is not restarted, and background jobs keep the right process",
-  "fixed": [
-    "A background service that is only busy for a while is no longer killed and restarted, which interrupted working chats.",
-    "A background job can no longer be tied to another program's process number. Rows already saved that way now show as ended, and nothing is signalled."
-  ]
-}

@@ -1,5 +1,0 @@
-{
-  "headline": "A quieter chat header, and a dead local page can be restarted",
-  "new": ["A local page that refuses the connection offers Ask the agent to start it. Nothing is sent for you."],
-  "improved": ["The panel buttons above a chat are always icons. Point at one for its name and key."]
-}

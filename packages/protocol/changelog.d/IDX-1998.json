@@ -1,7 +1,0 @@
-{
-  "headline": "Much lighter with busy terminal chats",
-  "fixed": [
-    "Chats whose terminal runs many helpers no longer keep a processor core busy.",
-    "The app stands still less often while it reads usage and past chats."
-  ]
-}
