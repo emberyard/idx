@@ -9,6 +9,7 @@ import { questionKey, setQuestion } from './chat/Approval';
 import { setDraft } from './drafts';
 import { useReview } from './review';
 import { ChatV2 } from './screens/ChatV2';
+import { sendQueue } from './sender';
 import { useShotSheet } from './shotFixture';
 import { useApp } from './store';
 
@@ -51,7 +52,7 @@ const FOOTER = (queued: boolean): Message[] => [
 ];
 const HERO: Message[] = [
   msg('ask', 'user', 12 * min, [text('Crop the hero so a face stays in frame on a small phone, and show me the table and the code.')]),
-  msg('reply', 'assistant', 10 * min, [use('e1', 'Edit', { file_path: 'src/Hero.tsx', old_string: 'a', new_string: 'b' }), text('The hero crop now keeps a face in frame.\n\n| Viewport | Width | Crop |\n| --- | --- | --- |\n| iPhone SE | 375 | face box |\n| iPhone 17 Pro Max | 440 | same as phone |\n| iPad | not this app | unchanged |\n\nNot done: the OG image still uses the old crop. Change it too?')]),
+  msg('reply', 'assistant', 10 * min, [use('e1', 'Edit', { file_path: 'src/Hero.tsx', old_string: 'a', new_string: 'b' }), text('The hero crop now keeps a face in frame.\n\n```tsx\nexport function crop(box: Box) {\n  const y = Math.max(0, box.faceTop - 24);\n  return { x: box.x, y };\n}\n```\n\n| Viewport | Width | Crop |\n| --- | --- | --- |\n| iPhone SE | 375 | face box |\n| iPhone 17 Pro Max | 440 | same as phone |\n| iPad | not this app | unchanged |\n\nNot done: the OG image still uses the old crop. Change it too?')]),
   msg('tool', 'tool', 10 * min, ok('e1')),
   msg('sum', 'system', 9 * min, [{ type: 'files_changed', files: [{ path: 'src/Hero.tsx', add: 6, del: 2 }, { path: 'src/crop.test.ts', add: 4, del: 1 }], diff: true }, { type: 'worked', durationMs: 74_000, toolCount: 3 }]),
 ];
@@ -61,7 +62,7 @@ const SITEMAP: Message[] = [...turn('Update the sitemap and check the links.', 1
 const RESULT = { sessionId: 'v1', projectId: 'p', replyId: 'reply', summaryId: 'sum', spokenSummary: '', finishedAt: now - 9 * min, outcome: 'done', files: { count: 2, add: 10, del: 3, list: [{ path: 'src/Hero.tsx', add: 6, del: 2 }, { path: 'src/crop.test.ts', add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
   detail: { happened: [], why: [], notDone: [], question: null, checks: [{ id: 'typecheck', label: 'Typecheck', ok: false }, { id: 'build', label: 'Build', ok: true }] } } as unknown as ChatResult;
 
-interface Shot { chat: Session; messages: Message[]; ask?: Permission; typed?: string; focus?: boolean; /** The week's use, per cent; null = the agent did not say. */ used?: number | null; result?: ChatResult; sheet?: 'answer' | 'always'; /** The question it stands at, and what was picked before it. */ at?: { step: number; picked: Record<string, string[]> } }
+interface Shot { chat: Session; messages: Message[]; ask?: Permission; typed?: string; focus?: boolean; /** The week's use, per cent; null = the agent did not say. */ used?: number | null; result?: ChatResult; sheet?: 'answer' | 'always'; /** A message that did not reach the Mac. */ unsent?: string; /** The question it stands at, and what was picked before it. */ at?: { step: number; picked: Record<string, string[]> } }
 const connOf = (o: Shot): Connection => ({
   state: 'online',
   call: async (method: string) => {
@@ -83,6 +84,8 @@ function Seeded({ o, conn, children }: { o: Shot; conn: Connection; children: Re
     }));
     useReview.setState({ held: null, pass: 0, links: [] });
     useShotSheet.setState({ always: o.sheet === 'always' });
+    const kept = o.unsent ? JSON.stringify([{ clientId: 'c1', chatId: 'v1', text: o.unsent, pictures: [], at: Date.now(), state: 'failed', error: 'session.send timed out' }]) : null;
+    sendQueue.open({ getItem: () => kept, setItem: () => undefined, removeItem: () => undefined } as never);
     setDraft('v1', o.typed ?? '');
     if (o.ask) setQuestion(questionKey(o.ask), () => o.at ?? { step: 0, picked: {} });
     return null;
@@ -127,5 +130,5 @@ export const REQUEST_SCENES = {
   'draw-typing': scene({ chat: ses('Hero image crop', 'idle'), messages: HERO, result: RESULT, typed: 'Good. Now do the same crop for the OG image and add a picture test at 375 points', focus: true }),
   'draw-work': scene({ chat: footer, messages: FOOTER(true) }),
   'draw-work-typed': scene({ chat: footer, messages: FOOTER(false), typed: 'Keep the logo on the left', focus: true }),
-  'draw-unsent': scene({ chat: ses('Update the sitemap', 'idle', { projectId: 'p3' }), messages: SITEMAP, used: 100 }),
+  'draw-unsent': scene({ chat: ses('Update the sitemap', 'idle', { projectId: 'p3' }), messages: SITEMAP, used: 100, unsent: 'And tell me what changed.' }),
 };

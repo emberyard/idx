@@ -367,7 +367,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
   const plan = isPlan && typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
 
   // ---- Which form fits ---------------------------------------------------------------------------------------------------------------
-  const forms: readonly Form[] = isPlan ? (plan ? ['full', 'cut', 'bare'] : ['full']) : !plain ? ['full'] : serious ? (typing ? ['bare'] : ['full', 'bare']) : typing ? ['strip', 'bare'] : ['full', 'strip', 'bare'];
+  const forms: readonly Form[] = isPlan ? (plan ? ['full', 'cut', 'bare'] : ['bare']) : !plain ? ['full'] : serious ? (typing ? ['bare'] : ['full', 'bare']) : typing ? ['strip', 'bare'] : ['full', 'strip', 'bare'];
   const key = [p.id, asked(p), title, loses ?? '', width, fontScale, typing ? 1 : 0, online ? 1 : 0, more ?? 0].join('\n');
   const [kept, setSizes] = useState<Sizes>({ key, by: {} });
   const sizes = kept.key === key ? kept : { key, by: {} };
