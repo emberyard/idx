@@ -21,14 +21,15 @@ import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
 import { useProbe } from '../probe';
 import { useReview } from '../review';
-import { FoldLine, HeadButton, ListHead, RootTitle, rowAge } from '../RootHead';
+import { FoldLine, HeadButton, ListHead, RootTitle } from '../RootHead';
 import { PendingAllowToast, UndoToast } from '../safeAllow';
 import { back as goBack, go, useApp } from '../store';
 import { Swipe } from '../Swipe';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { Screen, useKeyboardHeight } from '../ui';
-import { undoHidden, useAside, useHeldSaid, useResultFacts } from '../workList';
+import { rowAge, undoHidden, useAside, useHeldSaid, useResultFacts } from '../workList';
 import { useMarks, type Mark } from './chatMarks';
+import { FirstRun } from './FirstRun';
 import { MessageHits } from './MessageHits';
 import { LaterFold } from './PutAway';
 import { MacLine } from './Work';
@@ -353,6 +354,8 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   );
 
   const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && pinned.length === 0 && later.length === 0 && !loose && !query;
+  // Nothing to search yet (as drawn); a search opened from the Inbox still has its field.
+  const searchable = !firstRun || searching;
   // The dock is the way to the Inbox, so it stays when the Mac is away. A search has Cancel in its place.
   const showBar = !query;
   const dock = useDockRoom(showBar, inset);
@@ -361,10 +364,10 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
       <View style={st.grow}>
         <ScrollView ref={viewport} style={st.grow} testID="chats-list" contentContainerStyle={[st.list, { paddingBottom: dock.listEnd }]} contentInsetAdjustmentBehavior="never"
           // The field stays in view while the list scrolls.
-          stickyHeaderIndices={[searching ? 0 : 1]} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          stickyHeaderIndices={searchable ? [searching ? 0 : 1] : []} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="chats-refresh" /> : undefined}>
           {searching ? null : <RootTitle title={GLOSSARY.chats} right={<HeadButton icon="gear" label={PHONE_REMOTE.v2.settings.title} testID="tab-settings" onPress={() => go({ name: 'settings' })} />} />}
-          <SearchRow searching={searching} />
+          {searchable ? <SearchRow searching={searching} /> : null}
           <MacLine />
           {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void pairAgain(origin); }} onOpen={() => go({ name: 'settings' })} />}
           {!loaded ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="chats-loading" rows={4} />)
@@ -374,7 +377,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
                 <MessageHits conn={conn} query={query} named={results} hidden={hidden}
                   actions={(x, tone) => rowActions(x, tone === 'needs' || tone === 'error', actions.away.has(x.id), actions.ctx)} />
               </>
-            ) : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="chats-welcome" />
+            ) : firstRun ? <FirstRun testID="chats-welcome" />
               : (
                 <>
                   {pinned.length > 0 ? <View><ListHead title={PHONE_WORK.copy.pinned} />{pinned.map((x) => chat(x, true))}</View> : null}

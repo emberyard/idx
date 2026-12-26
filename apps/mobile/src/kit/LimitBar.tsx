@@ -75,19 +75,20 @@ export function LimitChip({ name, bar, age, onPress, hint, testID = 'limit-chip'
   return <Press label={label} {...(hint ? { hint } : {})} onPress={onPress} testID={testID} hitSlop={0} style={[st.chip, style]}>{body}</Press>;
 }
 
-/** One window, every time the same: name (with an optional mark), figure and word, bar, reset. */
+/** One window, every time the same: name (with an optional mark) and figure, bar, then the one state word and the reset. */
 export function LimitRow({ name, bar, reset, leading, testID, accessibilityLabel }: { name: string; bar: LimitBar; reset?: string | undefined; leading?: ReactNode; testID?: string; accessibilityLabel?: string }) {
   const { c } = useTheme();
   const tone = limitTone(c, bar.state);
+  const under = [bar.word, reset].filter(Boolean).join(' · ');
   return (
     <View style={st.row} testID={testID} accessible accessibilityLabel={accessibilityLabel ?? [name, limitWords(bar), reset].filter(Boolean).join(', ')}>
       <View style={st.line}>
         {leading}
         <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1}>{name}</T>
-        <T style={[TYPE.secondary, TYPE.num, st.figure, { color: tone.text }]} testID={testID ? `${testID}-figure` : undefined}>{limitWords(bar)}</T>
+        <T style={[TYPE.secondary, TYPE.num, st.figure, { color: tone.text }]} testID={testID ? `${testID}-figure` : undefined}>{bar.figure}</T>
       </View>
       <Meter bar={bar} testID={testID ? `${testID}-bar` : undefined} label={name} />
-      {reset ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} testID={testID ? `${testID}-reset` : undefined}>{reset}</T> : null}
+      {under ? <T style={[TYPE.meta, TYPE.num, st.under, { color: c['ink-3'] }]} testID={testID ? `${testID}-reset` : undefined}>{under}</T> : null}
     </View>
   );
 }
@@ -102,7 +103,9 @@ const st = StyleSheet.create({
   shrink: { flexShrink: 1 },
   /** One percent left still shows its colour. */
   some: { minWidth: SPACE.xs / 2 },
-  row: { gap: SPACE.xs },
+  row: { gap: SPACE.sm - SPACE.xs / 2 },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: SPACE.md },
+  /** 4 pt under the bar (the row's gap is 6). */
+  under: { marginTop: -SPACE.xs / 2, lineHeight: TYPE.rowTitle.lineHeight },
   figure: { flexShrink: 1, textAlign: 'right' },
 });

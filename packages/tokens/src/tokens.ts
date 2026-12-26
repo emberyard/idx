@@ -483,13 +483,12 @@ export const ios = {
   button: '50px',
   /** Alpha of the tinted button fill (iOS "tinted" style) and of list separators. */
   tintAlpha: 0.16,
-  separatorAlpha: 0.7,
   /**
    * Motion (ms). `fast` presses and toggles, `base` sheets and screen pushes, `slow` the hold-to-allow fill on a serious request.
    * With Reduce Motion on, slides become cross-fades of `fast` length and nothing moves sideways.
    */
 } as const satisfies {
-  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; chromeFontScale: number; codeFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
+  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; chromeFontScale: number; codeFontScale: number; button: string; tintAlpha: number;
 };
 
 /**

@@ -9,7 +9,7 @@ const T = APPROVAL_CARD.copy.titles;
  * ticket 1904: the iPhone app as a queue he empties: what needs him, results to judge, what runs. Words the Mac already has come from `WORK_COLUMN`, never typed again.
  */
 export const PHONE_WORK = {
-  rows: { needs: 3, review: 5, working: 5 },
+  rows: { review: 5, working: 5 },
   /** The list is built again at most this often (ms) while agents work; a new request shows at once. */
   rebuildMs: 250,
   /** News waits this long (ms) after his finger left the list, so a row never moves under a second tap; and never longer than this in all. */
@@ -40,8 +40,6 @@ export const PHONE_WORK = {
     allClear: WORDS.inbox.nothing,
     good: 'Done', cleared: W.clearedToast, undo: 'Undo',
     checkFailed: (n: number): string => (n === 1 ? '1 check failed' : `${n} checks failed`),
-    /** Ticket 2010: the fold under Needs you; the waiting it hides must not read as new. */
-    moreWaiting: (n: number, oldest: string): string => `${n} more · oldest ${oldest}`,
     newChatIn: (project: string): string => `New chat in ${project}`,
     newChat: 'New chat',
     speak: WORDS.newChat.speak,

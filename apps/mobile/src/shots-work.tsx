@@ -113,6 +113,55 @@ const work = (data: () => Data) => { const conn = connOf(data); return () => <Un
 const conn = connOf(queue);
 
 type Scene = { data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'unpaired'; loaded?: boolean; screen: (k: string) => ReactNode };
+/** Ticket 2040: the Inbox drawing's own data (same rows, same lengths of names), so the screen can be laid over it. */
+const ago2 = (m: number) => m * min;
+const drawnChat = (id: string, projectId: string, title: string, status: string, m: number, extra: Partial<Session> = {}): Session => chat(id, projectId, 'claude', title, status, ago2(m), { profileId: 'other', ...extra });
+const DRAWN_ASKS = (): Record<string, Permission> => ({
+  h: asks('h', 'Reset', 'git reset --hard origin/main && rm -rf ./build ./dist && git clean -fd', 'serious', { risk: { level: 'serious', reason: 'Loses unsaved changes and unpushed commits. Deletes build, dist and new files.' } } as Partial<Permission>),
+  l: asks('l', 'Run tests', 'pnpm --dir apps/mobile test', 'safe'),
+  m: asks('m', 'Resize', 'node scripts/resize.mjs --all --out public/img --quality 82', 'caution', { risk: { level: 'caution', reason: 'May replace images already in public/img.' } } as Partial<Permission>),
+  q: asks('q', 'Which crop?', '', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box' }, { label: 'Keep the old centre crop' }] }] } }),
+});
+const drawnRest = () => ({
+  sessions: [
+    drawnChat('v1', 'p', 'Hero image crop', 'idle', 9), drawnChat('v2', 'p', 'Add an is_sorted helper', 'idle', 31, { profileId: 'acct' }), drawnChat('v3', 'p', 'Move the approval rules into one place', 'idle', 60),
+    chat('w1', 'p2', 'cursor', 'Rewrite the footer', 'working', ago2(4), { profileId: 'other', turnStartedAt: now - ago2(4), activity: { step: 'Running the footer tests', since: now - ago2(4) } }),
+    drawnChat('w2', 'p3', 'Audit the billing export', 'working', 1, { profileId: 'acct', turnStartedAt: now - ago2(1), activity: { step: 'Reading the export script', since: now - ago2(1) } }),
+  ],
+  attention: [mark('v1', 'p', 'done', ago2(9), 'Finished'), mark('v2', 'p', 'done', ago2(31), 'Finished'), mark('v3', 'p', 'done', ago2(60), 'Finished')],
+});
+const DRAWN_NEEDS: Array<[string, string, string, number]> = [
+  ['h', 'p', 'Clean the release branch', 6], ['l', 'p', 'Run the mobile tests after the tab bar fix', 4], ['m', 'p2', 'Resize the hero images for the new landing page', 2], ['q', 'p', 'Crop the OG image to match', 1],
+];
+const drawnInbox = (): Data => ({
+  projects: PROJECTS,
+  sessions: [...DRAWN_NEEDS.map(([id, p, title, m]) => drawnChat(id, p, title, 'needs_you', m)), ...drawnRest().sessions],
+  attention: [...DRAWN_NEEDS.map(([id, p, , m]) => mark(id, p, id === 'q' ? 'question' : 'permission', ago2(m), 'Run it')), ...drawnRest().attention],
+  waiting: DRAWN_ASKS(),
+});
+const drawnEmpty = (): Data => ({ projects: PROJECTS, ...drawnRest(), waiting: {} });
+/** The rarer cards: two low requests, a chat a restart cut off, one stopped at a prompt on the Mac and one that failed. */
+const drawnRare = (): Data => ({
+  projects: PROJECTS,
+  sessions: [
+    drawnChat('c', 'p', 'Rename the settings keys', 'needs_you', 15, { restartInterrupt: { at: now - ago2(15) } } as unknown as Partial<Session>),
+    drawnChat('t', 'p', 'Release notes for this week', 'needs_you', 12, { handoff: { terminalId: 't1' } } as unknown as Partial<Session>),
+    drawnChat('f', 'p', 'Add an is_sorted helper', 'error', 9, { lastError: 'The agent\u2019s process stopped' }),
+    drawnChat('l', 'p', 'Run the mobile tests after the tab bar fix', 'needs_you', 5), drawnChat('l2', 'p3', 'Audit the billing export', 'needs_you', 3),
+  ],
+  attention: [mark('c', 'p', 'permission', ago2(15), 'Cut off'), mark('t', 'p', 'permission', ago2(12), 'Prompt'), mark('f', 'p', 'error', ago2(9), 'The agent\u2019s process stopped'), mark('l', 'p', 'permission', ago2(5), 'Run it'), mark('l2', 'p3', 'permission', ago2(3), 'Run it')],
+  waiting: { l: asks('l', 'Run tests', 'pnpm --dir apps/mobile test', 'safe'), l2: asks('l2', 'Run the typecheck', 'pnpm typecheck', 'safe') },
+});
+const DRAWN_RESULTS: Record<string, [number, string[], string]> = { v1: [2, ['Typecheck'], 'The OG image still uses the old crop.'], v2: [2, [], 'Added the helper and two cases for empty lists.'], v3: [5, [], 'The rules now live in one table.'] };
+const drawnWork = (data: () => Data) => {
+  const base = connOf(data);
+  const c = { ...base, call: async (method: string, params: { id?: string } = {}) => {
+    if (method !== 'session.result') return base.call(method as 'project.cards', params as never);
+    const [files, failed, said] = DRAWN_RESULTS[params.id ?? ''] ?? [0, [], ''];
+    return { spokenSummary: said, files: { count: files }, detail: { checks: failed.map((label) => ({ label, ok: false })) } };
+  } } as unknown as Connection;
+  return () => <Under options={workOptions()}><WorkScreen conn={c} /></Under>;
+};
 /** Ticket 2037: the drawing's own data (same rows, same lengths of names), so the screens can be laid over it. */
 const DRAWN: Array<[string, string, string, string, string, number]> = [
   ['a1', 'p', 'claude', 'Update the changelog', 'idle', 20_000], ['a2', 'p3', 'claude', 'Audit the billing export', 'working', min],
@@ -175,6 +224,10 @@ function Searching({ children }: { children: ReactNode }) {
 }
 
 export const WORK_SCENES: Record<string, Scene> = {
+  'draw-inbox': { data: drawnInbox, screen: drawnWork(drawnInbox) },
+  'draw-inbox-rare': { data: drawnRare, screen: drawnWork(drawnRare) },
+  'draw-inbox-empty': { data: drawnEmpty, screen: drawnWork(drawnEmpty) },
+  'draw-inbox-away': { data: drawnInbox, net: 'offline', screen: drawnWork(drawnInbox) },
   'draw-chats': { data: drawn, screen: () => <Under options={chatsOptions()}><ChatsScreen conn={drawnCards} /></Under> },
   'draw-project': { data: drawnPage, screen: () => <Under options={bareOptions()} pushed><ProjectScreen conn={pageConn} projectId="p" /></Under> },
   'draw-search': { data: drawnSearch, screen: () => <Under options={chatsOptions()}><Searching><ChatsScreen conn={searchConn} /></Searching></Under> },
