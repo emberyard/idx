@@ -323,7 +323,9 @@ describe('the running step shows once', () => {
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
     expect(document.querySelector('[data-live-step]')).toBeNull();
-    expect(screen.getByTestId('live-status').querySelector('[data-live-text]')).toHaveTextContent(SENTENCE);
+    // ticket 2031: the head says only the state word; the step is on its hover and in what is read out.
+    expect(screen.getByTestId('live-status').querySelector('[data-live-text]')?.textContent).toBe('Working');
+    expect(screen.getByTestId('live-status').querySelector('[role=status]')).toHaveTextContent(SENTENCE);
     expect(screen.getByTestId('live-status').querySelector('[data-live-clock]')?.textContent).toMatch(/\d+s/);
   });
   it('open steps: the step row lists it as history; the running line is still the one place that says it is running', () => {

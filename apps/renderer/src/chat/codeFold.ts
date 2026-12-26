@@ -1,5 +1,6 @@
-import { CODE_FOLD } from '#config';
+import { ANSWER_MARKUP, CODE_FOLD } from '#config';
 import { createContext } from 'react';
+import { isShellBlock } from './shellRun';
 
 /** FNV-1a over the code: a long block's fold id is stable across resume, reload and the streaming-to-final swap. */
 function hash(s: string): string {
@@ -14,6 +15,11 @@ export const codeFoldId = (code: string): string => `code-${hash(code)}-${code.l
 export const codeLineCount = (code: string): number => code.split('\n').length;
 /** Does a block of this code fold (more than the preview, with room to spare)? ticket 940: inside an answer shown in full, `min` is `CODE_FOLD.answerMinLines`. */
 export const codeFolds = (code: string, min: number = CODE_FOLD.minLines, lang?: string): boolean => codeLineCount(code) > ((lang === 'diff' || lang === 'patch') ? Math.min(min, CODE_FOLD.diffMinLines) : min);
+/**
+ * ticket 2031: an answer's block names its language inside itself, at the top right, with no strip. It keeps a row of its own only where that
+ * would cover text: a shell block (Run must never sit on the command) and a first line long enough to reach the language.
+ */
+export const codeKeepsRow = (lang: string | undefined, code: string): boolean => isShellBlock(lang, code) || (code.split('\n', 1)[0]?.length ?? 0) > ANSWER_MARKUP.codeLabelRoomChars;
 /** ticket 940: the fold threshold for code blocks below (an answer shown in full raises it). */
 export const CodeFoldMinContext = createContext<number>(CODE_FOLD.minLines);
 /** The part shown while folded. */

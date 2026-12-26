@@ -1,4 +1,4 @@
-import { COPY_MESSAGE, UNACTED_TURN, APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { COPY_MESSAGE, UNACTED_TURN, APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, WORDS, sendingCopyFor } from '#config';
 import { ShownLine } from '../details/ShownLine';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { CircleAlert, Ellipsis, X } from 'lucide-react';
@@ -143,7 +143,10 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     : waitingStep !== null ? QUEUED_WORD
     : words.state.sent;
   const why = waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)} ${words.noNow === undefined ? SENDING.state.waitingStepHint : ''}` : waitingCard ? '' : words.whyQueued;
-  const title = [state === QUEUED_WORD ? '' : state, why].filter(Boolean).join('\n');
+  // A message the agent reads at its next pause says just that; anything else says its own state. The step it waits on is on hover.
+  const atPause = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard && !compacting && item.queuedAs !== 'now';
+  const line = atPause ? WORDS.work.queued : state === QUEUED_WORD ? QUEUED_WORD : state;
+  const title = [state === QUEUED_WORD || state === line ? '' : state, why].filter(Boolean).join('\n');
   const sendNow = () => {
     setBusy(true);
     void actions.promoteQueued(sessionId, item.id).finally(() => setBusy(false));
@@ -155,24 +158,22 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     setBusy(true);
     void actions.withdrawQueued(sessionId, item.id, true).finally(() => setBusy(false));
   };
-  const word = <span data-queued-state className="px-1" {...(title ? { 'aria-description': title } : {})}>{QUEUED_WORD}</span>;
+  const word = <span data-queued-state className="min-w-0 px-1" {...(title ? { 'aria-description': title } : {})}>{line}</span>;
   return (
-    <div data-reveal-group="" data-queued data-queued-id={item.id} data-queued-session={sessionId} className={cn('group/q relative flex flex-col items-end gap-1', enter && 'animate-message-in')}>
-      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl bg-message px-4 py-2.5 text-read text-muted-foreground">
+    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} className={cn('relative flex flex-col items-end gap-1', enter && 'animate-message-in')}>
+      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-dashed border-border px-4 py-2 text-read text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
         <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
       </div>
-      <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
-        <span data-reveal="" className="flex items-center gap-1 transition-quick">
-          {behindCard || (waitingStep !== null && words.noNow === undefined) ? (
-            <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{behindCard ? (questionCard ? SENDING.blocked.dontAnswer : SENDING.blocked.skipCard) : SENDING.queuedNow.label}</Button></Tooltip>
-          ) : null}
-          {words.withdrawable || item.heldBy === 'host' ? (
-            <Tooltip label={SENDING.withdraw.takeBack}><IconButton label={SENDING.withdraw.takeBack} size="xs" variant="quiet" data-queued-remove="" disabled={busy} onClick={takeBack}><X /></IconButton></Tooltip>
-          ) : null}
-        </span>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 type-meta text-subtle-foreground">
         {title ? <Tooltip label={title}>{word}</Tooltip> : word}
+        {behindCard || (waitingStep !== null && words.noNow === undefined) ? (
+          <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{behindCard ? (questionCard ? SENDING.blocked.dontAnswer : SENDING.blocked.skipCard) : SENDING.queuedNow.label}</Button></Tooltip>
+        ) : null}
+        {words.withdrawable || item.heldBy === 'host' ? (
+          <Tooltip label={SENDING.withdraw.takeBack}><IconButton label={SENDING.withdraw.takeBack} size="xs" variant="quiet" data-queued-remove="" disabled={busy} onClick={takeBack}><X className="size-icon-sm!" /></IconButton></Tooltip>
+        ) : null}
       </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
     </div>
@@ -406,7 +407,8 @@ function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { i
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       <NotInEarlier><ResultBlock sessionId={sessionId} itemId={item.id} answer={item.answer} latest={latest} /></NotInEarlier>
-      <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} inFlow={inFlow} ended={ended} /></NotInEarlier>
+      {/* ticket 2031: under an answer nothing stands at rest: Copy and More show on hover, keyboard focus and by their keys. */}
+      <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={false} inFlow={inFlow} ended={ended} /></NotInEarlier>
     </div>
   ) : (
     <div key="text" data-quote-source data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>

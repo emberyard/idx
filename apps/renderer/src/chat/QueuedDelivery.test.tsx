@@ -1,4 +1,4 @@
-import { SENDING, sendingCopyFor } from '#config';
+import { SENDING, WORDS, sendingCopyFor } from '#config';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -45,7 +45,7 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     expect(steps).not.toBeNull();
     expect(queuedRow).not.toBeNull();
     expect(steps!.compareDocumentPosition(queuedRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(stateLine()).toBe('Queued');
+    expect(stateLine()).toBe(WORDS.work.queued);
     expect(document.querySelector('[data-queued-state]')?.getAttribute('aria-description')).toContain('Install local Kokoro TTS'); // the kit tooltip shows it on hover (no browser title)
     expect(stateLine()).not.toContain('Install local Kokoro');
     expect(stateLine()).not.toBe(sendingCopyFor('claude').state.sent);
@@ -62,7 +62,7 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
 
   it('no running step (Claude is writing): Queued, and no Send now button', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued('also this', T0)]) });
-    expect(stateLine()).toBe('Queued');
+    expect(stateLine()).toBe(WORDS.work.queued);
     expect(nowButton()).toBeNull();
   });
 
@@ -70,8 +70,7 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0 + 10_000);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('status?')], ts: T0, queued: true, heldBy: 'host' })], 'gemini') });
-    expect(stateLine()).toBe('Queued');
-    expect(document.querySelector('[data-queued-state]')?.getAttribute('aria-description')).toContain(sendingCopyFor('gemini').state.heldFor('10m 10s'));
+    expect(stateLine()).toBe(sendingCopyFor('gemini').state.heldFor('10m 10s'));
     expect(nowButton()).toBeNull();
     expect(document.querySelector('[data-status-answer]')).toBeNull();
   });

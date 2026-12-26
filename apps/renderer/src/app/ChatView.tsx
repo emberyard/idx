@@ -13,6 +13,7 @@ import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { SlotChat, slotChatKey, SlotItem, SlotLines } from '../chat/slot/Slot';
+import { LiveAboveBox } from '../chat/LiveStatusLine';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
 import { IdleLine } from '../chat/IdleLine';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
@@ -303,6 +304,7 @@ export function ChatView() {
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
         {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} away={follow.away} /> : null}
+        {!centred && sessionId ? <LiveAboveBox key={`live-${sessionId}`} sessionId={sessionId} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
