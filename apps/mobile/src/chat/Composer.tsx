@@ -3,7 +3,7 @@ import { StyleSheet, useWindowDimensions, View, type TextInput } from 'react-nat
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_GRID } from '@idx/tokens';
-import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Lift, Press, RoundButton, T, Textarea, TextButton, type MenuItem } from '../kit';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 
@@ -58,7 +58,8 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   /** No room for them in words over the text: a button beside Send lists them. */
   const folded = choosing && win.height / scale < PHONE_CHAT.composer.waysFromHeight;
   const lines = large && choosing ? PHONE_CHAT.composer.choosingLines : PHONE_CHAT.composer.maxLines;
-  const line = (open ? SPACE.xl : TYPE.body.lineHeight!) * scale;
+  // At rest the box holds only its hint: it grows as far as it keeps one line, so what stands above the box keeps its room.
+  const line = open ? SPACE.xl * scale : TYPE.body.lineHeight! * Math.min(scale, CHROME_SCALE);
   const pad = open ? SPACE.sm : Math.max(SPACE.sm, (HIT - line) / 2);
   const maxHeight = Math.max(line + pad * 2, Math.min(line * lines, win.height * PHONE_CHAT.composer.maxShare) + pad * 2);
   // Ticket 1899: Send appears with something to send. With nothing typed the mic has the right edge (Send, dimmed, only where there is no mic).
@@ -81,7 +82,7 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
           */}
         <View style={[speaking ? st.speaking : null, open ? st.lines : null]}>
           <View style={[open ? st.textOpen : { marginLeft: HIT + SPACE.sm, marginRight: side + SPACE.sm }, speaking ? st.unseen : null]} pointerEvents={speaking ? 'none' : 'auto'} accessibilityElementsHidden={speaking}>
-            <Textarea ref={inputRef} value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+            <Textarea ref={inputRef} value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} maxFontSizeMultiplier={open ? MAX_SCALE : CHROME_SCALE} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
               onFocus={() => { setTypingNow(true); onTyping?.(true); }} onBlur={() => { setTypingNow(false); onTyping?.(false); }}
               style={[st.text, open ? st.textLine : null, { paddingTop: pad, paddingBottom: pad, minHeight: line + pad * 2, maxHeight, color: c['foreground-strong'] }]} />
           </View>

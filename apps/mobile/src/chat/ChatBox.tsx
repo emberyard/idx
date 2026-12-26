@@ -156,7 +156,7 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
 
   // IDX-1343 (pictures build only): where the box starts, to check that a request card ends above it.
   const at = useRef<ComponentRef<typeof View>>(null);
-  const measure = () => { if (process.env.EXPO_PUBLIC_PHONE_SHOTS === '1') at.current?.measureInWindow((_x, y) => noteBoxTop(y + PHONE_GRID.gap)); };
+  const measure = () => { if (process.env.EXPO_PUBLIC_PHONE_SHOTS === '1') at.current?.measureInWindow((_x, y) => noteBoxTop(y + PHONE_GRID.gap, measure)); };
 
   return (
     <View ref={at} onLayout={measure} style={st.box}>

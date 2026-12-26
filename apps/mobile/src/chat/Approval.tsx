@@ -101,12 +101,12 @@ export function Place({ id, title, place, testID = `row-place-${id}` }: { id: st
  * The card's one plain title, the same words as the desktop card: what a shell command does ("Run tests", "Delete build folders"),
  * "Answer a question", "Review the plan", or the request's own title.
  */
-export function cardTitle(p: Permission, place?: string | undefined): string {
+export function cardTitle(p: Permission): string {
   if (p.isQuestion) return APPROVAL_CARD.copy.titles.question(Math.max(1, questionsOf(p.input).length));
   if (p.tool === 'ExitPlanMode') return APPROVAL_CARD.copy.titles.plan;
   const command = shellCommandOf(p);
   const held = command && p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
-  return command ? outcomeTitle(command, place, judgeContextOf(p), held) : p.title ?? p.displayName ?? p.tool;
+  return command ? outcomeTitle(command, judgeContextOf(p), held) : p.title ?? p.displayName ?? p.tool;
 }
 
 /** The project a chat's request runs in; undefined for a chat with none, or one the phone does not know. */
@@ -150,7 +150,7 @@ export function AlwaysBody({ p, sessionId }: { p: Permission; sessionId: string 
       <View style={st.edge}><Place id={sessionId} title={title || GLOSSARY.newChat} place={place} testID="always-place" /></View>
       {said.covers ? <T style={[TYPE.rowTitle, st.edge, { color: c.foreground }]} testID="always-covers">{said.covers}</T> : null}
       <View style={[st.well, { backgroundColor: c.well }]} testID="always-list">
-        {(said.list.length > 0 ? said.list : [askedFor(p, cardTitle(p, place))]).map((x) => <T key={x} style={[TYPE.code, { color: c['well-foreground'] }]} accessibilityLabel={x}>{unbrokenWords(x)}</T>)}
+        {(said.list.length > 0 ? said.list : [askedFor(p, cardTitle(p))]).map((x) => <T key={x} style={[TYPE.code, { color: c['well-foreground'] }]} accessibilityLabel={x}>{unbrokenWords(x)}</T>)}
       </View>
       <T style={[TYPE.secondary, st.edge, { color: c['ink-2'] }]} testID="always-lasts">{said.lasts}</T>
     </>
@@ -353,8 +353,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
     sendAnswer(conn, { sessionId, permissionId: p.id, decision: decision === 'deny' ? 'deny' : 'allow', always: decision === 'always', answers: extra.answers, message: extra.message }, stillAsks(p));
   const risk = tierOf(p);
   const serious = risk === 'high' || !!p.held;
-  const place = usePlace(sessionId);
-  const title = cardTitle(p, place);
+  const title = cardTitle(p);
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
@@ -374,7 +373,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
   const sizes = kept.key === key ? kept : { key, by: {} };
   // While he types, the card may stand right under the header; else the end of the conversation stays in view above it.
   const R = PHONE_CHAT.request;
-  const limit = room === undefined || room === null ? Infinity : typing && !isPlan ? room : Math.floor(qs.length > 0 ? room * R.questionShare : Math.min(room * R.share, room - R.leave));
+  const limit = room === undefined || room === null ? Infinity : typing && !isPlan ? room : Math.floor(qs.length > 0 ? room * R.questionShare : fontScale > PHONE_CHAT.wrapFromScale ? Math.min(room * R.largeShare, room - R.largeLeave) : Math.min(room * R.share, room - R.leave));
   const frame = (f: Form): number => (f === 'strip' || f === 'bare' ? st.small.paddingTop + st.small.paddingBottom + st.small.gap * 2 : st.big.paddingTop + st.big.paddingBottom + st.big.gap * 2);
   const heightOf = (f: Form): number | null => { const x = sizes.by[f]; return x?.head === undefined || x.middle === undefined || x.foot === undefined ? null : x.head + x.middle + x.foot + frame(f); };
   const form = forms.find((f) => { const h = heightOf(f); return h === null || h <= limit; }) ?? forms.at(-1)!;
@@ -430,7 +429,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
       </AnswerRow>
     );
   } else {
-    const word = step === 'review' ? B.review : allowWordFor(title, place);
+    const word = step === 'review' ? B.review : allowWordFor(title);
     middle = (
       <>
         {ask}

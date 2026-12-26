@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
-/** Pictures only: the request card opens with its "Always allow?" step up. Nothing in the real app ever sets this, and no screen takes it as a prop. */
-export const useShotSheet = create<{ always: boolean }>(() => ({ always: false }));
+/** Pictures only: the request card opens with its "Always allow?" step up, or the Inbox with the second step of this chat's medium request. Nothing in the real app ever sets this, and no screen takes it as a prop. */
+export const useShotSheet = create<{ always: boolean; confirm: string | null }>(() => ({ always: false, confirm: null }));
 
 /** Pictures only: the message box takes focus so the picture shows the keyboard up (IDX-1256). */
 export const useShotFocus = create<{ focus: boolean }>(() => ({ focus: false }));

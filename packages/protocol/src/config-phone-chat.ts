@@ -42,9 +42,9 @@ export const PHONE_CHAT = {
   wrapFromScale: 1.3,
   /**
    * Ticket 2039: how much of the room between the header and the message box a waiting request may take before it gets smaller, and the points of
-   * conversation it always leaves; the share a question takes before its options scroll; and the lines of a plan drawn when all of it does not fit.
+   * conversation it always leaves (at large text, past `wrapFromScale`, the command and its answer need more of it); the share a question takes before its options scroll; and the lines of a plan drawn when all of it does not fit.
    */
-  request: { share: 0.6, leave: 200, questionShare: 0.8, planLines: 4 },
+  request: { share: 0.6, leave: 200, largeShare: 0.9, largeLeave: 80, questionShare: 0.8, planLines: 4 },
   copy: {
     newBelow: 'New',
     toEnd: 'Go to the latest message',

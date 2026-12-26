@@ -631,14 +631,15 @@ function useCardGap() {
   const onLayout = useCallback(() => {
     if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h; measured(); }), 1000);
+    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h; if (askBoxTop) askBoxTop(); else measured(); }), 1000);
   }, []);
   return { ref, onLayout };
 }
 let boxTop: number | null = null;
 const measured = (): void => { if (cardBottom !== null && boxTop !== null) reportMeasure('cardToComposer', boxTop - cardBottom); };
-/** The message box says where its top edge is (pictures build only). */
-export function noteBoxTop(y: number): void { boxTop = y; measured(); }
+/** The message box says where its top edge is (pictures build only), and how to ask again: a keyboard that goes down moves the box and lays nothing out. */
+let askBoxTop: (() => void) | null = null;
+export function noteBoxTop(y: number, again: () => void): void { boxTop = y; askBoxTop = again; measured(); }
 
 const st = StyleSheet.create({
   clip: { flex: 1, overflow: 'hidden' },

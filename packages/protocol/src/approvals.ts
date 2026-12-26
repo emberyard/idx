@@ -307,7 +307,7 @@ const isFlag = (w: string): boolean => w.startsWith('-') && w.length > 1;
 const hasFlag = (words: string[], ...f: string[]): boolean => words.some((w) => f.includes(w) || (f.some((x) => x.length === 2) && /^-[a-zA-Z]+$/.test(w) && f.some((x) => x.length === 2 && w.includes(x[1]!))));
 const pathArgs = (words: string[]): string[] => words.slice(1).filter((w) => !isFlag(w));
 /** Words that are not flags. Flags in `valueFlags` also skip the value that follows. */
-function positionals(words: string[], valueFlags: readonly string[]): string[] {
+export function positionals(words: string[], valueFlags: readonly string[]): string[] {
   const out: string[] = [];
   for (let i = 1; i < words.length; i++) {
     const w = words[i]!;
@@ -609,7 +609,7 @@ export function judgeBash(command: string, ctx: JudgeContext): Judgement {
 const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
 const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
 const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x', 'exec'];
-const DELETE_LIST_CAP = 3;
+export const DELETE_LIST_CAP = 3;
 /** Files a plain `>` or `truncate` must not empty without a look: manifests, locks, env files, databases, project notes. */
 const PROTECTED_FILE = /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|\.env[^/]*|\.gitignore|CLAUDE\.md|[^/]+\.(sqlite3?|db))$/i;
 

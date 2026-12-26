@@ -9,6 +9,7 @@ import { questionKey, setQuestion } from './chat/Approval';
 import { setDraft } from './drafts';
 import { useReview } from './review';
 import { ChatV2 } from './screens/ChatV2';
+import { drawnConn, drawnInbox, drawnWork } from './shots-work';
 import { sendQueue } from './sender';
 import { useShotSheet } from './shotFixture';
 import { useApp } from './store';
@@ -33,7 +34,7 @@ const turn = (ask: string, files: number, said: string | null): Message[] => {
 const asks = (id: string, over: object): Permission => ({ id, sessionId: 'v1', ts: now - min, tool: 'Bash', input: {}, isQuestion: false, judgeCwd: '/work/idx', judgeHome: '/Users/me', ...over }) as unknown as Permission;
 const LOW = asks('low', { input: { command: 'pnpm --dir apps/mobile test' }, risk: { level: 'safe', reason: 'Runs the tests.' }, allowAlways: true, suggestions: [{ type: 'addRules', behavior: 'allow', destination: 'localSettings', rules: [{ toolName: 'Bash', ruleContent: 'pnpm --dir apps/mobile test:*' }] }] });
 const MEDIUM = asks('medium', { input: { command: 'node scripts/resize.mjs --all --out public/img --quality 82' }, risk: { level: 'caution', reason: 'May replace images already in public/img.' }, allowAlways: true, suggestions: LOW.suggestions });
-const HIGH = asks('high', { input: { command: 'git reset --hard origin/main && rm -rf ./build ./dist && git clean -fd' }, risk: { level: 'serious', reason: 'Loses unsaved changes and unpushed commits. Deletes build, dist and new files.' } });
+const HIGH = asks('high', { input: { command: 'git reset --hard origin/main && rm -rf ./build ./dist && git clean -fd' }, risk: { level: 'serious', reason: 'Deletes 2 paths: ./build, ./dist' } }); // the Mac's own sentence for this command; the app adds the rest
 const question = (id: string, questions: object[]): Permission => asks(id, { tool: 'AskUserQuestion', isQuestion: true, input: { questions } });
 const CROP = question('crop', [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box', description: 'Recommended \u00b7 same as the phone' }, { label: 'Keep the old centre crop' }] }]);
 const TWO = [
@@ -113,14 +114,31 @@ const rules = { chat: ses('Move the approval rules into one place', 'needs_you')
 const footer = ses('Rewrite the footer', 'working', { kind: 'cursor', projectId: 'p2', profileId: 'acct-cursor', model: 'composer-2', activity: { step: 'Running the footer tests', since: now - 248_000 } });
 const typing = { typed: 'Keep the old names too', focus: true };
 
+/** Over the Inbox: the second step of a medium request (its Allow was pressed; the next scene's seed clears it), or the sheet of a chat (its row was pressed). */
+function OverInbox({ sheet, id }: { sheet: 'confirm' | 'answer'; id: string }) {
+  const [list] = useState(() => { if (sheet === 'confirm') useShotSheet.setState({ confirm: id }); return drawnWork(drawnInbox); });
+  useEffect(() => {
+    if (sheet !== 'answer') return undefined;
+    setAnswerSheet(true);
+    useAnswer.setState({ chatId: id });
+    return () => useAnswer.setState({ chatId: null });
+  }, [sheet, id]);
+  return <View style={{ flex: 1 }}>{list()}{sheet === 'answer' ? <AnswerSheet conn={inboxConn} /> : null}</View>;
+}
+const inboxConn = drawnConn(drawnInbox);
+const overInbox = (sheet: 'confirm' | 'answer', id: string) => ({ data: drawnInbox, screen: (k: string) => <OverInbox key={k} sheet={sheet} id={id} /> });
+
 export const REQUEST_SCENES = {
+  'draw-inbox-confirm': overInbox('confirm', 'm'),
+  'draw-inbox-answer': overInbox('answer', 'm'),
+  'draw-inbox-answer-high': overInbox('answer', 'h'),
   'draw-low': scene(low),
   'draw-low-kb': scene({ ...low, ...typing }),
   'draw-medium': scene(medium),
   'draw-medium-kb': scene({ ...medium, ...typing }),
   'draw-high': scene(high),
   'draw-high-kb': scene({ ...high, ...typing }),
-  'draw-review-high': scene({ ...high, ask: { ...HIGH, id: 'review', risk: { level: 'serious', reason: 'Deletes 2 paths: ./build, ./dist' } } as Permission, sheet: 'answer' }),
+  'draw-review-high': scene({ ...high, sheet: 'answer' }),
   'draw-review-medium': scene({ ...medium, sheet: 'answer' }),
   'draw-always': scene({ ...low, sheet: 'always' }),
   'draw-question': scene({ ...crop, ask: CROP }),

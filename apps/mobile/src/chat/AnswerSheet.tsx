@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { rpcReason, allowStep, allowWordFor, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, losesLine, needsYou, questionsOf, runDidWork, stepWords, unbrokenWords, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { rpcReason, allowStep, allowWordFor, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, overSteps, questionsOf, runDidWork, stepWords, unbrokenWords, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -60,7 +60,7 @@ interface State {
   whole: string | null;
   /** The request whose "Always allow…" is open: what it covers, before it can be granted. */
   always: string | null;
-  /** Opened to say what to do instead (the list's long press). Away from its chat the sheet always has a line for it; over the chat the message box is that line. */
+  /** Opened to say what to do instead (the list's long press), or words for it were kept: only then a tool request has a line for them. Else the chat's message box is the place to type. */
   noted: boolean;
 }
 function start(chatId: string): State {
@@ -246,6 +246,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const nextName = more ? session?.title || GLOSSARY.newChat : next ? next.session.title || GLOSSARY.newChat : null;
   // Passing one without answering: the one after this, round the list, so a second tap never comes straight back.
   const after = place < 0 ? undefined : [...rows.slice(place + 1), ...rows.slice(0, place)].find((r) => !isAnswering(r.session.id) && !pendingAllows.list().some((a) => a.sessionId === r.session.id));
+  const passOn = (): void => { if (after) useAnswer.setState({ chatId: after.session.id }); };
   const openChat = (): void => {
     closeAnswer();
     const { route } = useApp.getState();
@@ -284,7 +285,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   // Over that very chat there is nothing to open.
   const here = useApp((x) => x.route.name === 'chat' && x.route.id === chatId);
   const openButton = here ? null : <Button size="big" variant="secondary" label={W.openChat} onPress={openChat} testID="answer-open" />;
-  const pass = after && !at.given ? <Button variant="quiet" label={PHONE_WORK.copy.bar.next} accessibilityLabel={W.next(after.session.title || GLOSSARY.newChat)} onPress={() => useAnswer.setState({ chatId: after.session.id })} testID="answer-pass" /> : null;
+  const pass = after && !at.given ? <Button variant="quiet" label={PHONE_WORK.copy.bar.next} accessibilityLabel={W.next(after.session.title || GLOSSARY.newChat)} onPress={passOn} testID="answer-pass" /> : null;
   const openQuiet = here ? null : <Button variant="quiet" label={W.openChat} onPress={openChat} testID="answer-open" />;
   /** The quiet row under an unanswered request: its chat, and on to the next one without an answer. */
   const quietOpen = pass && openQuiet ? <AnswerRow labels={[W.openChat, PHONE_WORK.copy.bar.next]}>{openQuiet}{pass}</AnswerRow> : openQuiet ?? pass;
@@ -363,17 +364,22 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   } else if (p) {
     kind = tier;
     count = null;
-    const title = cardTitle(p, place2);
+    const title = cardTitle(p);
     const command = askedFor(p, title);
     const steps = tier === 'high' ? stepWords(p) : [];
-    const loses = losesLine(p, tier);
-    // Each step says what it loses; the Mac's own sentence stays where no step says it.
-    const said = loses && !steps.some((x) => x.does === loses) ? <T style={[...quiet, st.edge]} testID="risk-reason">{loses}</T> : null;
+    const loses = overSteps(p, tier, steps);
+    const said = loses ? <T style={[...quiet, st.edge]} testID="risk-reason">{loses}</T> : null;
     // The chat it comes from: over a list a tap on its line opens it.
     const from2 = <Place id={chatId} title={chatName} place={place2} testID="answer-chat" />;
     body = granting ? <AlwaysBody p={p} sessionId={chatId} /> : (
       <>
-        {here ? <View style={st.edge}>{from2}</View> : <Press label={`${W.openChat}: ${where}`} onPress={openChat} testID="answer-open" style={st.edge}>{from2}</Press>}
+        {here ? <View style={st.edge}>{from2}</View> : (
+          <View style={[st.edge, st.from]}>
+            <Press label={`${W.openChat}: ${where}`} onPress={openChat} testID="answer-open" style={st.grow}>{from2}</Press>
+            {/* On to the next one without an answer to this one. */}
+            {after && !at.given ? <Press label={W.next(after.session.title || GLOSSARY.newChat)} onPress={passOn} testID="answer-pass" hitSlop={0} style={st.pass}><T style={[TYPE.meta, { color: c.link }]}>{PHONE_WORK.copy.bar.next}</T></Press> : null}
+          </View>
+        )}
         {steps.length > 0 ? (
           <>
             {said}
@@ -401,13 +407,13 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     );
     // With words written, Deny takes them to the agent and Allow waits: nothing moves under a finger.
     const shut = off || speaking || unread || covered || noting;
-    const word = allowWordFor(title, place2);
+    const word = allowWordFor(title);
     const hint = unread && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T>
       : covered && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-covered">{W.closeKeyboard}</T> : null;
     foot = granting ? <AlwaysButtons off={shut} onCancel={() => set({ always: null })} onGrant={() => say('always', { decision: 'allow', always: true })} /> : (
       <>
         {tier === 'high' ? null : hint}
-        {!here || at.noted || noting ? instead() : null}
+        {at.noted || noting ? instead() : null}
         <AnswerRow labels={[noting ? WORDS.box.denyAndSend : B.deny, tier === 'high' ? WORDS.request.hold : word]}>
           <Button variant={noting ? 'primary' : 'secondary'} label={noting ? WORDS.box.denyAndSend : B.deny} disabled={off || speaking}
             onPress={() => say('deny', { decision: 'deny', ...(noting ? { message: denyNoteMessage(note) } : {}) })} testID="answer-deny" />
@@ -415,7 +421,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
             : <Button variant={noting ? 'secondary' : 'primary'} label={word} accessibilityLabel={`${word}: ${title}`} disabled={shut} onPress={allow} testID="answer-allow" />}
         </AnswerRow>
         {tier === 'high' ? hint ?? <T style={[TYPE.meta, st.centre, { color: c['ink-3'] }]} testID="answer-hold-note">{WORDS.request.holdNote(PHONE_NATIVE.holdMs)}</T> : null}
-        {alwaysAllowOffered(p, tier) ? <View style={st.edge}><AlwaysRow off={shut} onOpen={() => set({ always: text })} /></View> : null}
+        {/* Over a list the sheet is for this one request; "Always allow…" is asked for in the chat. */}
+        {here && alwaysAllowOffered(p, tier) ? <View style={st.edge}><AlwaysRow off={shut} onOpen={() => set({ always: text })} /></View> : null}
       </>
     );
   } else if (session?.handoff?.terminalId && (row?.why === 'approval' || row?.why === 'question')) {
@@ -550,6 +557,9 @@ const st = StyleSheet.create({
   steps: { borderRadius: RADIUS.control },
   step: { paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, paddingVertical: SPACE.sm },
   whole: { marginBottom: SPACE.xs },
+  from: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
+  /** A full target that reaches down past the line it stands on: over it is the sheet's close button. */
+  pass: { minWidth: HIT, minHeight: HIT, marginBottom: TYPE.meta.lineHeight! - HIT, alignItems: 'flex-end' },
   copy: { alignItems: 'flex-end' },
   instead: { gap: SPACE.xs },
   field: { minHeight: HIT, maxHeight: HIT * 3 },
