@@ -143,7 +143,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
       <div className="flex min-w-0 flex-col gap-3">
       <section aria-label={T.by.label} className="flex min-w-0 flex-col gap-3">
         <div data-testid="activity-group" className="flex flex-wrap items-center gap-3">
-          <Segmented look="flat" label={T.by.label} value={group} onValueChange={(g) => { set({ group: g as ActivityFilters['group'] }); setAll(false); setSort(null); }} options={T.by.options.map((o) => ({ value: o.id, label: o.label }))} />
+          <Segmented look="well" label={T.by.label} value={group} onValueChange={(g) => { set({ group: g as ActivityFilters['group'] }); setAll(false); setSort(null); }} options={T.by.options.map((o) => ({ value: o.id, label: o.label }))} />
         </div>
         {!data ? <p className="type-ui text-muted-foreground" aria-busy>{A.copy.loading}</p>
           : empty ? <p data-testid="activity-none" className="type-ui text-muted-foreground">{T.status.nothing}</p>

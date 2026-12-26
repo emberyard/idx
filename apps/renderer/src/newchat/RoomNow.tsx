@@ -58,7 +58,7 @@ export function RoomNow() {
                 : (
                   <Tooltip label={limitHoverText(r.tight, now)} className="min-w-0">
                     <span className="truncate">
-                      {r.name} <b className={cn('font-semibold', !tone && 'text-foreground')}>{r.tight.reached ? LIMIT_VIEW.copy.reached : `${r.left}%`}</b> {r.tight.reached ? `\u00b7 ${window}` : WORDS.limit.leftIn(window!)}{r.tight.age ? ` \u00b7 ${r.tight.age}` : ''}
+                      {r.name} <b className={cn('font-semibold', !tone && 'text-foreground')}>{r.tight.reached ? LIMIT_VIEW.copy.reached : `${r.left}%`}</b> {r.tight.reached ? `\u00b7 ${window}` : WORDS.limit.roomLeft(window!)}{r.tight.age ? ` \u00b7 ${r.tight.age}` : ''}
                     </span>
                   </Tooltip>
                 )}
