@@ -270,12 +270,12 @@ try {
   await step('Open the 500-message chat', 'chat', 'page', { reset: () => M.eval(`window.__idxTest.actions.openHome()`), act: openChat(bigProject, bigId), ready: chatUp(bigId) });
   facts.bigChatDom = await M.eval(`document.querySelectorAll('*').length`); await memory('500-message chat');
   await typing(bigId, '500-message');
-  await step('Chat menu opens (500-message chat)', 'click', 'click', { reset: () => M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`), act: `document.querySelector('button[aria-label="More chat actions"]')?.click()`, ready: `return !!document.querySelector('[role=menu]');` });
+  await step('Chat menu opens (500-message chat)', 'click', 'click', { reset: () => M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`), act: `document.querySelector('button[aria-label="Chat menu"]')?.click()`, ready: `return !!document.querySelector('[role=menu]');` });
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400);
   await step('Open the 5,000-message chat', 'chat', 'page', { reset: () => M.eval(`window.__idxTest.actions.openHome()`), act: openChat(hugeProject, hugeId), ready: chatUp(hugeId), cap: 40000 });
   facts.hugeChatDom = await M.eval(`document.querySelectorAll('*').length`); await memory('5,000-message chat');
   await typing(hugeId, '5,000-message');
-  await step('Chat menu opens (5,000-message chat)', 'click', 'click', { reset: () => M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`), act: `document.querySelector('button[aria-label="More chat actions"]')?.click()`, ready: `return !!document.querySelector('[role=menu]');` });
+  await step('Chat menu opens (5,000-message chat)', 'click', 'click', { reset: () => M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`), act: `document.querySelector('button[aria-label="Chat menu"]')?.click()`, ready: `return !!document.querySelector('[role=menu]');` });
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400);
   // Details > Work (500-message chat has work items linked? the owner chats of the first items do; open one)
   await M.eval(openChat(bigProject, bigId)); await until('chat shown', () => M.eval(`!!document.querySelector('form[aria-label=Composer]')`), 15000);

@@ -217,7 +217,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { ro.restore(); }
   });
 
-  it('IDX-1191: the in-bar header packs its icons at gap-1, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
+  it('IDX-1191: the in-bar header spaces its parts at gap-2, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
     expect(usePrefs.getState().cliMarkColour).toBeNull();
     const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
     try {
@@ -226,17 +226,16 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
         { state: { profiles, models, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) }, sessions: { s1 } } },
       );
       const row = document.querySelector('[data-in-bar="true"]') as HTMLElement;
-      expect(row.className.split(/\s+/)).toContain('gap-1');
-      expect(row.className.split(/\s+/)).not.toContain('gap-2');
+      expect(row.className.split(/\s+/)).toContain('gap-2');
       const tray = [...row.querySelectorAll('span')].find((el) => el.className.includes('[&:not(:has(*))]:hidden'));
       expect(tray).toBeTruthy();
       expect(tray!.className).toContain('gap-0.5');
       expect(within(row).queryByRole('img', { name: /^Runs on / })).toBeNull();
       // ticket 1570: the Chat | Terminal switch is in the bar (two icons), no empty slot.
       expect(row.querySelector('[data-testid="chat-cli-slot"]')).toBeNull();
-      for (const btn of [screen.getByRole('button', { name: 'More chat actions' })]) {
-        expect(btn).toHaveAttribute('data-size', 'md');
-        expect(btn.className).toContain('size-control');
+      for (const btn of [screen.getByRole('button', { name: 'Chat menu' })]) {
+        expect(btn).toHaveAttribute('data-size', 'sm');
+        expect(btn.className).toContain('size-control-sm');
         expect(btn.className).toContain('[&_svg]:size-icon');
         expect(btn.className).not.toContain('size-icon-sm');
         expect(btn.querySelector('svg')!.getAttribute('class') ?? '').not.toContain('size-icon-sm');

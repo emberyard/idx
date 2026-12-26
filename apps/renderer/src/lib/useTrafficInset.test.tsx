@@ -49,8 +49,7 @@ describe('header offset for the window buttons (IDX-1259): driven by the app, ne
     }
     document.documentElement.style.removeProperty('--idx-zoom');
   });
-  it('the header row the buttons are centred on is the chat-header token', () => {
-    expect(Number.parseInt(size['chat-header'], 10)).toBe(TRAFFIC_LIGHTS.rowCssPx);
-    expect(Number.parseInt(size.spacing, 10) * 2).toBe(TRAFFIC_LIGHTS.rowTopCssPx); // --sheet-gap
+  it('the row the buttons are centred on is six sheet gaps from the window\'s top (styles.css .traffic-row)', () => {
+    expect(Number.parseInt(size.spacing, 10) * 2 * 6).toBe(TRAFFIC_LIGHTS.rowTopCssPx + TRAFFIC_LIGHTS.rowCssPx);
   });
 });

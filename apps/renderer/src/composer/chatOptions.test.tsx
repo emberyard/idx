@@ -90,8 +90,7 @@ describe('ticket 202: fast mode and output style (Chat settings chip; not in the
   it('the chat menu (⋯, also under Copy ▸ and More ▸) has no Fast mode row and no Output style row, whatever the CLI offers', async () => {
     const client = host({ 'session.setChatOptions': () => makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias }) });
     const { user } = renderWithIdx(<SessionHeader />, { client, state: base() });
-    expect(screen.queryByRole('button', { name: 'Chat menu' })).toBeNull(); // the title's ⌄ is gone too
-    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
     const all = await openGroup(user, 'More');
     expect(all.getAllByRole('option').length).toBeGreaterThan(1);
     expect(all.queryByRole('option', { name: /Fast mode/ })).toBeNull();

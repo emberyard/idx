@@ -208,7 +208,7 @@ try {
     for (const t of ['dark', 'light']) {
       await theme(M, t);
       // ticket 632: the title chevron is gone (it opened the same menu as ⋯).
-      await probe(M, ctx, `chat ⋯ button (${t})`, { ref: `document.querySelector('[aria-label="More chat actions"]')`, shot: size.name === '1440x900' ? `chat-menu-dots-${t}` : undefined });
+      await probe(M, ctx, `chat ⋯ button (${t})`, { ref: `document.querySelector('[aria-label="Chat menu"]')`, shot: size.name === '1440x900' ? `chat-menu-dots-${t}` : undefined });
     }
     await theme(M, 'dark');
     const n = await allMenus(M, ctx);
@@ -244,7 +244,7 @@ try {
       const proj = await shape(`(() => { const t = document.querySelector('[data-project-row] [data-project-open]'); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
       check(`${ctx.tag} project menu: <= 12 rows, nothing dimmed, one line per row, Close project then Archive last`, !!proj && proj.rows.length <= 12 && proj.dimmed === 0 && proj.twoLine === 0
         && /^Close project/.test(proj.rows.at(-2) ?? '') && /^(Archive project|Discard sandbox)/.test(proj.rows.at(-1) ?? '') && proj.rows.some((x) => x.startsWith('Project settings')), proj);
-      const chat = await shape(`document.querySelector('[aria-label="More chat actions"]')?.click()`);
+      const chat = await shape(`document.querySelector('[aria-label="Chat menu"]')?.click()`);
       check(`${ctx.tag} chat menu: <= 12 rows, nothing dimmed, one line per row`, !!chat && chat.rows.length <= 12 && chat.dimmed === 0 && chat.twoLine === 0, chat);
     }
 

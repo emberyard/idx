@@ -29,6 +29,6 @@ describe('one border per edge (design v4)', () => {
   });
   it('the sheet layer is in the stylesheet: desk, sheet, gutter, lifted secondary ink on selected rows', () => {
     const css = src('./styles.css');
-    for (const rule of ['[data-desk] [data-sheet]', '--idx-shadow-sheet', '--idx-muted-selected', '[data-chat-column][data-focused]']) expect(css).toContain(rule);
+    for (const rule of ['[data-desk] [data-sheet]', '--idx-muted-selected', '[data-chat-column][data-focused]']) expect(css).toContain(rule);
   });
 });

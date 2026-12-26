@@ -3171,7 +3171,7 @@ export const STOPPED_ASK = {
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 /** IDX-1207: a long chat title in the header is cut in the middle (`tailChars` at its end always stay) and keeps room for about `minChars` characters (the header-title-min token); a shorter title is its own width. */
 /** IDX-1467: the kept tail starts at a word ("…after rename", not "…r rename"); it grows back to that word's start up to `tailMaxChars`, else it starts at the next word. */
-export const HEADER_TITLE = { tailChars: 8, tailMaxChars: 16, minChars: 12 } as const;
+export const HEADER_TITLE = { minChars: 12, /** A longer title than this takes the sub line's room in a narrow header. */ longChars: 40 } as const;
 
 /** ticket 1708: the small card under the chat title: the chat ID and the resume command, each with a Copy button, and a Rename row. Button words for the copies come from `CHAT_ACTIONS`. */
 export const CHAT_ID_CARD = {
@@ -3188,10 +3188,10 @@ export const CHAT_ID_CARD = {
 export const TOP_BAR = {
   /**
    * ticket 1259: the right side of the header opens the panels (in this order); an open one is lit. ticket 2008: always icons,
-   * with the name and shortcut on hover, one form at every width. ticket 2018: the terminal panel is not one of them (the Chat | Terminal
-   * switch beside them already says Terminal); it is a row of the ⋯ menu (`PANEL_MENU.terminalPanel`) and keeps its key.
+   * with the name and shortcut on hover, one form at every width. ticket 2029: the plain terminal panel is the fourth, named Shell
+   * (`WORDS.mac.shell`), so only the Chat | Terminal switch says Terminal.
    */
-  panelToggles: ['info', 'files', 'browser'] as const,
+  panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
   /** ticket 2008: the panel icons never fold away; with less than this many px left of them for the project name and the chat title, the name steps aside. */
   crumbRoom: 400,
   /** ticket 2008: with less than this many px for the title and branch, the branch button goes (the ⋯ menu copies it; a chat in its own copy keeps it) and the title just shortens. */
@@ -3356,9 +3356,7 @@ export const PANEL_MENU = {
   resizeDetails: 'Resize Details',
   /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
   filesViews: 'Views of Files',
-  /** ticket 2018: the terminal panel's row in the chat menu, told apart from the Chat | Terminal switch. */
-  terminalPanel: 'Terminal panel',
-  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Helpers', work: 'Work list' },
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: WORDS.mac.shell, details: 'Opened', agents: 'Helpers', work: 'Work list' },
   /**
    * ticket 1247 r2: how the tab row decides what fits (px). A tab is about `charPx` per letter plus `tabPadPx`; `chromePx` is the row's padding,
    * the More button and the three buttons at the right. Tabs are kept in order while they fit; the tab in front always stays.
@@ -3469,8 +3467,6 @@ export const PANES = {
  */
 export const GROUPS = {
   chatMin: 480,
-  /** The gap between two chat groups in the row (CSS px; the desk shows through it). */
-  gapPx: 8,
   paneMin: 360,
   /** Beside tool panes a chat aims for this much and gives the rest to its panes (Details alone leaves the chat the rest). */
   chatIdeal: 620,
@@ -4138,11 +4134,14 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 
 export const LAYOUT = {
   /** Left sidebar width. Default matches the `sidebar` size token (IDX-1191: 280px, Claude's measured column). */
-  sidebar: { min: 200, max: 420, default: 268, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
+  /** `default` = never dragged: the width then follows the window (`sidebarWidths` in @idx/tokens). Under `narrowBelow` window px the sidebar is the icon rail (`railWidth`), and the full sidebar opens over the page. */
+  sidebar: { min: 200, max: 460, default: 268, narrowBelow: 1000, railWidth: 56 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
+    /** ticket 2029: an undragged panel holding one tool and no open file is this wide (px), by the tab asked for; the chat keeps `PANES.chatMin`. */
+    drawn: { files: 400, diff: 480, terminal: 460, browser: 480 },
     /** ticket 2018: under this window width Details and the panes take turns in one right column; the one not shown stays open. */
     oneColumnBelow: 1800,
     /**
@@ -4164,7 +4163,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, /** Design v5 (owner's mock at 2226 px): the same 268 as every other width; it was 320 from 2200 px. */ sidebarDefault: 268, /** IDX-1191: a fresh 2560 window was on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
+  wide: { minWidth: 2200, /** IDX-1191: a fresh 2560 window was on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -4183,6 +4182,8 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
+  /** A chat header narrower than this shows its state as a shape, Chat | Terminal as icons, and drops the sub line under a long title. */
+  headerCompactBelow: 760,
   /** A sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number, yield before the title gets narrower. */
   sidebarRowMinTitle: 150,
   /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
@@ -4259,7 +4260,7 @@ export const LAYOUT = {
    * The rail needs room for two columns beside it, else its content moves to the "Needs you" sheet. A divider never leaves
    * a column under `minWidth`.
    */
-  columns: { max: 4, minWidth: 430, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
+  columns: { max: 8, /** One row holds this many; a window tall enough for two rows of `rowMinHeight` holds `max`. */ perRow: 4, rowMinHeight: 700, minWidth: 430, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -10643,7 +10644,7 @@ export const SHORTCUTS = [
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Shell', scope: 'app', menu: 'view', menuLabel: 'Shell', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened in Files', scope: 'app', menu: 'view', menuLabel: 'Files: Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },

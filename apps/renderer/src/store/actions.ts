@@ -2460,7 +2460,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sess = s.sessions[sessionId];
       if (!pid || !sess || sess.projectId !== pid) return;
       if (s.columnFit < 2 || poppedSession(s, pid, sessionId)) { selectSession(pid, sessionId); return; }
-      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), sessionId);
+      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), sessionId, s.columnFit);
       if (sessionId !== s.activeSessionByProject[pid]) markChatSwitch(sessionId);
       openedDrafts.delete(pid);
       set((st) => ({ columns: { ...st.columns, [pid]: cols }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: sessionId }, view: 'chat', composerFocus: st.composerFocus + 1 }));
@@ -2482,7 +2482,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const pid = s.activeProjectId;
       if (!pid) { void newChat(); return; }
       if (s.columnFit < 2) { void newSession(); return; }
-      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), null);
+      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), null, s.columnFit);
       set((st) => ({ columns: { ...st.columns, [pid]: cols } }));
       void newSession();
     },

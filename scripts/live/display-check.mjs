@@ -713,7 +713,7 @@ try {
     // Menus anchor in a column other than the first.
     await act('focusColumn', 1); await sleep(300);
     const menuOf = async (sel, layer = '[role=menu]') => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector(${JSON.stringify(layer)}); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left, menu: (m.getAttribute('aria-label') || m.getAttribute('role')) + ' ' + Math.round(a.left) + '..' + Math.round(a.right) + ' ' + Math.round(a.top) + '..' + Math.round(a.bottom), trigger: Math.round(b.left) + '..' + Math.round(b.right) + ' ' + Math.round(b.top) }; })()`); await M.eval(`document.querySelector(${JSON.stringify(layer)})?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
-    const m1 = await menuOf('[data-chat-column="1"] button[aria-label="More chat actions"]');
+    const m1 = await menuOf('[data-chat-column="1"] button[aria-label="Chat menu"]');
     check('columns: the chat menu of column 2 anchors to its trigger inside the window', m1 && m1.inside && m1.near && m1.overlapX, m1);
     // IDX-1259 (v5 message box): the model chip sits outside the [data-pickers] group (which holds the mode now).
     // ticket 1877: with Calmer screen it is the one agent control (data-picker=all).
@@ -992,14 +992,14 @@ try {
     const btnState = () => M.eval(`document.querySelector('[data-placement]')?.dataset.chatWidth ?? 'none'`);
     // ticket 1600: the menu's "All actions..." opens the palette on this chat, where each width is one row ("Chat width: Full").
     const pick = async (label) => {
-      await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
+      await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`); await sleep(350);
       await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(400);
       const r = await M.eval(`(() => { const o = [...document.querySelectorAll('[role=option]')].find((x) => x.innerText.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(`Chat width: ${label}`)})); o?.click(); return !!o; })()`);
       await sleep(350); return r;
     };
     check('width control: no width button in the chat header (ticket 632); Auto draws Standard or Wide', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-testid=chat-width-button]')`)) && ['standard', 'wide'].includes(await btnState()), await btnState());
     const menuOfW = async (sel) => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
-    const mw = await menuOfW('button[aria-label="More chat actions"]');
+    const mw = await menuOfW('button[aria-label="Chat menu"]');
     check('width control: the chat menu opens inside the window next to its button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
     await key('Escape'); await sleep(200);
     await pick('Full');
@@ -1021,7 +1021,7 @@ try {
     await until('width Wide', async () => (await btnState()) === 'wide' ? true : null, 4000);
     check(`width control: the palette command "Chat width: Wide" applies the Wide clamp (up to ${CHAT_WIDTH.wideMax}px), or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - Math.min(await availW(), autoColPx(await regionW(), 'wide'))) <= 1, { state: await btnState(), log: await logW(), room: await availW(), region: await regionW() });
     // chat menu entry
-    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
+    await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`); await sleep(300);
     await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
     const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
     check('width control: the chat menu ▸ More has a Chat width entry', inMenu);
@@ -1034,7 +1034,7 @@ try {
     check('width memory: another project follows the Settings default (Auto), not this project\'s pick', activeNow === projects[1].id && /max-w-chat-auto/.test(await slabClass()) && other.byProject[main.id] === 'wide', { active: activeNow, cls: await slabClass(), other });
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, 'chat-claude')`); await sleep(700);
     await M.eval(`location.reload()`);
-    await until('chat after reload', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
+    await until('chat after reload', () => M.eval(`!!document.querySelector('button[aria-label="Chat menu"]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
     await openChat('chat-claude');
     await until('wide after reload', async () => (await btnState()) === 'wide' ? true : null, 8000);
     check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });

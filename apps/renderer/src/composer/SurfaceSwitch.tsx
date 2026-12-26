@@ -23,7 +23,7 @@ export function SurfaceSwitch() {
     return canStartInTerminal(profile) ? '' : K.noTerminal(profile?.label ?? '');
   });
   return (
-    <Segmented size="xs" look="flat" label={K.opensAs} value={terminal && why === '' ? 'terminal' : 'chat'} className="shrink-0"
+    <Segmented size="xs" look="well" label={K.opensAs} value={terminal && why === '' ? 'terminal' : 'chat'} className="shrink-0"
       onValueChange={(v) => { if (v === 'chat') actions.switchDraftToChat(); else actions.switchDraftToTerminal(); }}
       options={[
         { value: 'chat', label: OPEN_MODE.labels.chat, testId: 'opens-as-chat' },

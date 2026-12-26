@@ -30,7 +30,7 @@ describe('ticket 217 chat columns: the model', () => {
     expect(reconcileColumns(prev, 'b', all)).toBe(prev);
   });
   it('never more than the configured number of columns', () => {
-    const c = reconcileColumns({ slots: ['a', 'b', 'c', 'd', 'e'], focus: 0 }, 'a', all);
+    const c = reconcileColumns({ slots: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'], focus: 0 }, 'a', all);
     expect(c.slots.length).toBeLessThanOrEqual(LAYOUT.columns.max);
   });
   it('opening in a column adds it right of the focus and focuses it; a chat already open is only focused', () => {
@@ -39,10 +39,10 @@ describe('ticket 217 chat columns: the model', () => {
     expect(withChatInColumn({ slots: ['a', 'c'], focus: 0 }, 'b')).toEqual({ slots: ['a', 'b', 'c'], focus: 1 });
   });
   it('a full row gives up the column farthest from the focus', () => {
-    // ticket 1273: the row holds LAYOUT.columns.max chats; a full row gives up the farthest one.
-    const full = ['a', 'b', 'c', 'x', 'y'].slice(0, LAYOUT.columns.max);
+    // ticket 1273: a row holds LAYOUT.columns.perRow chats; a full row gives up the farthest one.
+    const full = ['a', 'b', 'c', 'x', 'y'].slice(0, LAYOUT.columns.perRow);
     const r = withChatInColumn({ slots: full, focus: 0 }, 'd');
-    expect(r.slots).toHaveLength(LAYOUT.columns.max);
+    expect(r.slots).toHaveLength(LAYOUT.columns.perRow);
     expect(r.slots).toContain('a');
     expect(r.slots).toContain('d');
     expect(r.slots[r.focus]).toBe('d');
@@ -71,7 +71,7 @@ describe('ticket 217 chat columns: the model', () => {
 });
 
 describe('ticket 217 chat columns: the width plan', () => {
-  const { minWidth, railWidth, max } = LAYOUT.columns;
+  const { minWidth, railWidth, perRow: max } = LAYOUT.columns;
   it('off, or not measured yet: one column, no rail', () => {
     expect(columnPlan(null, true)).toEqual({ fit: 1, rail: false });
     expect(columnPlan(5000, false)).toEqual({ fit: 1, rail: false });

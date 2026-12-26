@@ -14,7 +14,7 @@ import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { usePrefs } from '../theme/prefs';
 import { AppShell, useShell } from './AppShell';
-import { clamp, DEFAULT_SIZES, paneAreaBounds } from './layout';
+import { clamp, DEFAULT_SIZES, paneAreaBounds, sidebarWidthFor } from './layout';
 
 /**
  * One test per breakpoint class (responsive size matrix): each layout decision is driven by a measured width
@@ -38,16 +38,17 @@ beforeEach(() => { ro = installResizeObserver(); });
 afterEach(() => ro.restore());
 
 describe('shell: panel docks or floats by window width', () => {
+  const sideAt = (w: number): number => sidebarWidthFor(DEFAULT_SIZES.sidebar, w);
   const shell = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} />;
   const panelOpen = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
 
-  it('wide window: docked sidebar, the panes take their share (40%) of the room beside it', () => {
+  it('wide window: docked sidebar, one tool alone stands at its drawn width', () => {
     mockMatchMedia(() => true);
     setWindow(1920);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'dock');
-    expect(aside).toHaveStyle({ width: `${clamp((1920 - LAYOUT.sidebar.default) * PANES.areaShare, paneAreaBounds(1920, LAYOUT.sidebar.default))}px` });
+    expect(aside).toHaveStyle({ width: `${LAYOUT.rightPanel.drawn.files}px` });
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
   });
 
@@ -168,35 +169,25 @@ describe('shell: panel docks or floats by window width', () => {
     usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
   });
 
-  // ticket 1467 (P2): on a laptop window the undragged panel leaves the chat's text column its reading width.
-  const textOf = (aside: HTMLElement, w: number): number => w - LAYOUT.sidebar.default - Number.parseFloat(aside.style.width) - LAYOUT.rightPanel.chatTextInset;
+  // ticket 2029: an undragged panel holding one tool is the drawn width on every window; the chat keeps its minimum.
   const diffOpen = { ...ready, rightPanel: { open: true, tab: 'diff' as const } };
-  it('ticket 1467: at 1440 and 1512 an undragged Diff panel leaves the chat text 680 px; at 1280 it stops at the panel minimum', () => {
+  it('an undragged Changes panel is its drawn width at 1280, 1440 and 2576, and the chat keeps its minimum', () => {
     mockMatchMedia(() => true);
-    for (const w of [1440, 1512]) {
+    for (const w of [1280, 1440, 2576]) {
       setWindow(w);
       const { unmount } = renderWithIdx(shell, { state: diffOpen });
       const aside = screen.getByRole('complementary', { name: 'Panel' });
-      expect(textOf(aside, w), `${w}`).toBe(LAYOUT.rightPanel.chatText);
+      expect(aside, `${w}`).toHaveStyle({ width: `${LAYOUT.rightPanel.drawn.diff}px` });
+      expect(w - sideAt(w) - LAYOUT.rightPanel.drawn.diff).toBeGreaterThanOrEqual(PANES.chatMin);
       unmount();
     }
-    setWindow(1280);
-    renderWithIdx(shell, { state: diffOpen });
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${LAYOUT.rightPanel.min}px` });
-  });
-
-  it('ticket 1467: a 2576 window keeps the share it had (the text column is already wide)', () => {
-    mockMatchMedia(() => true);
-    setWindow(2576);
-    renderWithIdx(shell, { state: diffOpen });
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${clamp((2576 - LAYOUT.sidebar.default) * PANES.areaShare, paneAreaBounds(2576, LAYOUT.sidebar.default))}px` });
   });
 
   it('ticket 1467: Files alone is as wide as its tree needs (never under the minimum, never over the default); a dragged width still wins', () => {
     mockMatchMedia(() => true);
     setWindow(1512);
-    const full = 1512 - LAYOUT.sidebar.default - LAYOUT.rightPanel.chatText - LAYOUT.rightPanel.chatTextInset;
-    const cases: [number | null, number][] = [[null, full], [250, LAYOUT.rightPanel.min], [380, 380], [900, full]];
+    const full = LAYOUT.rightPanel.drawn.files;
+    const cases: [number | null, number][] = [[null, full], [250, LAYOUT.rightPanel.min], [350, 350], [900, full]];
     for (const [want, width] of cases) {
       act(() => usePaneStore.getState().setFilesWant(want));
       const { unmount } = renderWithIdx(shell, { state: panelOpen });
@@ -205,7 +196,7 @@ describe('shell: panel docks or floats by window width', () => {
     }
     // Diff beside it, or a width the person dragged, is not sized to the tree.
     const { unmount } = renderWithIdx(shell, { state: diffOpen });
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${full}px` });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${LAYOUT.rightPanel.drawn.diff}px` });
     unmount();
     renderWithIdx(shell, { state: { ...panelOpen, sizes: { sidebar: LAYOUT.sidebar.default, panel: 600, composer: 320 } } });
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: '600px' });

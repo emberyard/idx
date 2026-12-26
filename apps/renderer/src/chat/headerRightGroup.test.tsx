@@ -26,7 +26,7 @@ const host = () => {
 const ui = <AppShell topBar={<TopBar />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />;
 
 describe('ticket 1771: the chat header in the top bar', () => {
-  it('holds the Chat | Terminal switch, then the panel buttons, in the right group; the name stays on the left alone', async () => {
+  it('holds the Chat | Terminal switch, then the panel buttons, in the right group; the title and its sub line stay on the left', async () => {
     mockMatchMedia(() => true);
     renderWithIdx(ui, { client: host(), state: base });
     const right = await screen.findByTestId('header-right');
@@ -34,28 +34,27 @@ describe('ticket 1771: the chat header in the top bar', () => {
     expect(within(right).queryByTestId('chat-measured')).toBeNull(); // ticket 1944: the time is in Details, not the header
     const panels = within(right).getByTestId('panel-toggles');
     expect(sw.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // then the panel buttons
-    const more = within(right).getByRole('button', { name: 'More chat actions' });
+    const more = within(right).getByRole('button', { name: 'Chat menu' });
     expect(panels.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The left (the slot) has the name and nothing else.
+    // The left (the slot) has the title and what stands under it.
     const left = screen.getByTestId('topbar-chat');
     expect(within(left).getByTestId('header-title')).toBeInTheDocument();
     expect(left.querySelector('[data-testid=chat-measured]')).toBeNull();
     expect(left.querySelector('[role=radiogroup]')).toBeNull();
-    expect(left.querySelector('button:not([data-testid=header-title])')).toBeNull();
+    expect(left.querySelector('button:not([data-testid=header-title]):not([data-testid=topbar-project]):not([data-testid=header-branch])')).toBeNull();
   });
 
 });
 
 describe('ticket 1832: the header right side is one calm row', () => {
-  it('the chat facts group sits before the switch; Chat | Terminal is flat', async () => {
+  it('the chat facts group sits before the switch; Chat | Terminal sits in its well', async () => {
     mockMatchMedia(() => true);
     renderWithIdx(ui, { client: host(), state: base });
     const right = await screen.findByTestId('header-right');
     const facts = within(right).getByTestId('header-facts');
     const sw = within(right).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
     expect(facts.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(sw.getAttribute('data-look')).toBe('flat');
-    expect(sw.className).not.toMatch(/\bborder\b/);
+    expect(sw.getAttribute('data-look')).toBe('well');
     expect(sw.getAttribute('data-size')).toBe('sm');
   });
 });
@@ -65,7 +64,7 @@ describe('ticket 1771: a header that is not in the bar (column, pop-out)', () =>
     renderWithIdx(<SessionHeader />, { client: host(), state: base });
     const right = screen.getByTestId('header-right');
     const sw = within(right).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
-    expect(sw.compareDocumentPosition(within(right).getByRole('button', { name: 'More chat actions' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sw.compareDocumentPosition(within(right).getByRole('button', { name: 'Chat menu' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('header-title').closest('[data-testid=header-right]')).toBeNull();
   });
 });

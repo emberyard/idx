@@ -92,14 +92,14 @@ try {
   const rowText = await until('row badge', () => C.eval(`(() => { const t = document.querySelector('[data-chat-row="${copyChat.id}"] button')?.getAttribute('aria-description') ?? ''; return t.includes(${JSON.stringify(badge.branch)}) ? t : null; })()`), 15_000);
   check('the sidebar row names the branch in its hover text', typeof rowText === 'string' && rowText.includes(badge.branch), rowText);
   await C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] button').click()`);
-  await until('chat open', () => C.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10_000);
-  await C.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await until('chat open', () => C.eval(`!!document.querySelector('button[aria-label="Chat menu"]')`), 10_000);
+  await C.eval(`document.querySelector('button[aria-label="Chat menu"]').click()`);
   await until('chat menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
   await C.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
   const header = await until('header branch', async () => {
     const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => (x.innerText || '').includes('Copy branch name')); return i ? (i.innerText + ' ' + (i.getAttribute('aria-description') ?? '') + ' ' + (i.getAttribute('title') ?? '')) : null; })()`);
     if (hit && hit.includes(badge.branch)) return hit;
-    await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await C.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
     await C.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => (x.innerText || '').trim().startsWith('All actions'))?.click()`);
     return null;
   }, 12_000);
@@ -123,7 +123,7 @@ try {
     const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /Resolve with Claude/.test(x.innerText || '')); return i ? i.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
     if (hit) return hit;
     await C.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`).catch(() => undefined);
-    await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await C.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
     await C.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => (x.innerText || '').trim().startsWith('All actions'))?.click()`);
     return null;
   }, 20_000);

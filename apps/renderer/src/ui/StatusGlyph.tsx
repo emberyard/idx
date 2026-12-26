@@ -139,5 +139,5 @@ export function StatePill({ state, iconOnly = false, className }: { state: State
 export function StateBar({ state, className }: { state: StateId; className?: string | undefined }) {
   if (state === 'quiet') return null;
   const mark = STATE_MARK[state];
-  return <span aria-hidden data-state-bar={state} className={cn('pointer-events-none absolute inset-x-0 top-0 h-state-bar', className)} style={{ background: role(mark.rail ?? mark.pill.border) }} />;
+  return <span aria-hidden data-state-bar={state} className={cn('pointer-events-none absolute inset-x-0 top-0 h-state-bar', className)} style={{ background: role(('bar' in mark ? mark.bar : mark.rail) ?? mark.pill.border) }} />;
 }

@@ -45,9 +45,9 @@ export function typeaheadMatch(labels: readonly string[], active: number, state:
   return null;
 }
 
-/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.menu-item` (32). */
+/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.control-sm` (28). */
 export const DROPDOWN_MENU_VARIANTS = ['menu', 'sections'] as const;
-export const DROPDOWN_MENU_SIZE_TOKENS = { md: 'menu-item' } as const;
+export const DROPDOWN_MENU_SIZE_TOKENS = { md: 'control-sm' } as const;
 
 export interface MenuTriggerProps {
   ref: (el: HTMLElement | null) => void;
@@ -81,7 +81,7 @@ export interface DropdownMenuProps {
    * The model menu is at least `size.model-menu` and grows with its line up to `size.model-menu-max`. Radius stays xl.
    * A checked row is a tick only (no selected fill). Other menus stay on the shared menu metrics.
    */
-  shape?: 'model';
+  shape?: 'model' | 'chat';
 }
 
 /** ticket 143: the menu open right now (its close), app-wide. */
@@ -354,7 +354,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: shape === 'model' && pos?.maxHeight !== undefined ? `min(${MODEL_SWITCHER.listVh}vh, ${pos.maxHeight}px)` : pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed layer-menu min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
+            className={cn('app-no-drag fixed layer-menu min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', shape === 'chat' && 'min-w-chat-menu', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input
@@ -386,7 +386,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
               if (e.kind === 'label') {
                 return (
-                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-muted-foreground">
+                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 type-caption font-semibold text-subtle-foreground">
                     {e.glyph ?? null}{e.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}{e.label}
                   </div>
                 );
@@ -415,15 +415,15 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   onMouseEnter={() => { if (idx >= 0) { setKeyNav(true); setActive(idx); } }}
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
-                    'group/mi flex min-h-menu-item min-w-0 max-w-full cursor-default gap-2 rounded-sm px-2 py-1 transition-quick',
+                    'group/mi flex min-h-control-sm min-w-0 max-w-full cursor-default gap-2 rounded-sm px-2 py-1 transition-quick',
                     e.wrap ? 'items-start whitespace-normal' : 'items-center',
-                    'data-[active]:bg-overlay-selected [&_svg]:size-icon',
+                    'data-[active]:bg-overlay-selected [&_svg]:size-icon-sm',
                     e.destructive || e.caution ? 'text-danger-text [&_svg]:text-danger-text' : '[&_svg]:text-muted-foreground',
                   )}
                 >
                   {(e.glyph || Icon || anyIcon) ? (
-                    <span className={cn('flex size-4 shrink-0 items-center justify-center', (e.description && descriptions !== 'tooltip') || e.extra ? 'self-start mt-0.5' : '')}>
-                      {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : <span aria-hidden className="size-4 shrink-0" />)}
+                    <span className={cn('flex size-icon-sm shrink-0 items-center justify-center', (e.description && descriptions !== 'tooltip') || e.extra ? 'self-start mt-0.5' : '')}>
+                      {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : <span aria-hidden className="size-icon-sm shrink-0" />)}
                     </span>
                   ) : null}
                   <span data-menu-label className={cn('flex min-w-0 max-w-full flex-col', shape === 'model' ? 'w-full' : 'flex-1')}>
@@ -480,7 +480,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       data-pin="end"
                       onMouseEnter={() => idx >= 0 && setActive(idx)}
                       onClick={() => { if (!e.disabled) choose(e); }}
-                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-overlay-selected"
+                      className="flex min-h-control-sm cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-overlay-selected"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
                       {e.trailing ?? null}
