@@ -73,13 +73,11 @@ export function limitsRows(accounts: readonly StripAccount[], profiles: readonly
 
 export interface AgentGroup { agent: string; rows: LimitsRow[] }
 
-/** Rows grouped by agent: the agent with the highest plan first, then by name; inside, higher plans first, then the fuller window, then the name. */
+/** Rows grouped by agent, kept in the order given (the account order Settings shows): an agent stands where its first account does. */
 export function groupByAgent(rows: readonly LimitsRow[]): AgentGroup[] {
   const by = new Map<string, LimitsRow[]>();
   for (const r of rows) (by.get(r.agent) ?? by.set(r.agent, []).get(r.agent)!).push(r);
-  const used = (r: LimitsRow): number => (r.main ? limitUsed(r.main.percent) ?? (r.main.reached ? 100 : -1) : -1);
-  const groups = [...by.entries()].map(([agent, list]): AgentGroup => ({ agent, rows: [...list].sort((a, b) => a.planRank - b.planRank || used(b) - used(a) || a.label.localeCompare(b.label)) }));
-  return groups.sort((a, b) => a.rows[0]!.planRank - b.rows[0]!.planRank || a.agent.localeCompare(b.agent));
+  return [...by.entries()].map(([agent, list]): AgentGroup => ({ agent, rows: list }));
 }
 
 /** ticket 2006: a row with nothing to say: unused this week, or (beside accounts that do report) no figure at all. */

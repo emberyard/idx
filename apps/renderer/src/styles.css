@@ -1167,3 +1167,6 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 [data-sidebar-edge] :is(input, textarea, [contenteditable]) { user-select: text; }
 [data-calm] [data-testid="empty-chats-offer"] { padding-left: calc(var(--spacing) * 2); }
 [data-calm] :is([data-action-guide], [data-action-mark]) { display: none; }
+
+/* ticket 2036: the Usage page's menu is drawn 232 wide. */
+[data-menu-width='wide'] { min-width: calc(var(--idx-size-spacing) * 58); }

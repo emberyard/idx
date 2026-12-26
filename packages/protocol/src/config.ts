@@ -2963,7 +2963,7 @@ export const CLAUDE_CLI = {
   outputMaxBytes: 1_048_576,
   /** Run in the built-in terminal by Home's "Sign in" (opens the browser sign-in). */
   loginArgs: ['auth', 'login'] as readonly string[],
-  /** IDX-78 Settings ▸ Agents ▸ Sign out: the CLI's own logout, in the built-in terminal with the account's env. */
+  /** IDX-78 Settings ▸ Agents and accounts ▸ Sign out: the CLI's own logout, in the built-in terminal with the account's env. */
   logoutArgs: ['auth', 'logout'] as readonly string[],
   installDocsUrl: 'https://code.claude.com/docs/en/setup',
   /** Shown inline in the composer and on Home when no usable `claude` was found. */
@@ -6153,7 +6153,7 @@ export const SMART_TITLES = {
     settingsLabel: 'Smart titles',
     settingsHelp: 'A short title, a short description and a few topic tags for a chat you are working in. Idle chats are left alone. A name you typed stays.',
     off: 'Off',
-    claude: 'Claude Haiku, on your Claude plan',
+    claude: 'Claude Haiku, on your plan',
     local: 'Local model',
     gemini: 'Fast online model (Google)',
     caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
@@ -7930,7 +7930,7 @@ export const FILE_ERRORS = {
 export const FILE_OPEN = {
   modes: ['idx', 'editor'] as const,
   default: 'idx',
-  labels: { idx: PRODUCT_NAME, editor: 'My editor' } as Readonly<Record<'idx' | 'editor', string>>,
+  labels: { idx: 'Beside the chat', editor: 'My editor' } as Readonly<Record<'idx' | 'editor', string>>,
   copy: {
     setting: 'Open files with',
     settingHelp: (editor: string, primary: 'idx' | 'editor', platform = 'darwin') => {
@@ -8814,7 +8814,7 @@ export const AGY_CHAT = {
     consumerTerminalOnly: 'Antigravity opens in the terminal for this account because you turned the chat view off. Turn on "Use Antigravity in the chat view" in Settings to chat here.',
     businessChat: 'Antigravity chats open in the chat view.',
     signedOut: 'Antigravity CLI is installed but not signed in.',
-    /** Settings ▸ Agents, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
+    /** Settings ▸ Agents and accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
     businessToggle: 'Antigravity sign-in is a business account',
     businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: Antigravity chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account.',
     /** Ticket 830, personal accounts only: on by default (IDX-1705). */
@@ -8987,7 +8987,7 @@ export const GEMINI_CLI = {
 
 /** User-facing Gemini failure copy, keyed by the cause IDX recognised (driver `failure.code`). Calm and specific. */
 export const GEMINI_ERRORS = {
-  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Agents, or sign in from New chat.',
+  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Agents and accounts, or sign in from New chat.',
   quota: 'Gemini\'s limit was reached. Wait a minute and send again, or use a key with a higher limit.',
   network: 'Couldn\'t reach Gemini. Check your connection and send again.',
   exited: 'Gemini CLI stopped unexpectedly.',
@@ -9414,10 +9414,10 @@ export const AGENT_PRESENCE = {
   staleMs: 10 * 60 * 1000,
   /** The quiet entry in the model picker when an agent is not installed. */
   addAgent: 'Add an agent',
-  addAgentHint: 'Agents that are not installed on this Mac. Set one up in Settings ▸ Agents.',
+  addAgentHint: 'Agents that are not installed on this Mac. Set one up in Settings ▸ Agents and accounts.',
   /** Once, under the message box, when the agent a new chat would start on cannot run here any more. */
   fellBack: (gone: string, now: string) => `${gone} is not available on this Mac now, so this chat starts on ${now}.`,
-  /** Ticket 1387: Settings › Agents, one switch per agent. */
+  /** Ticket 1387: Settings › Agents and accounts, one switch per agent. */
   switchesHelp: 'An agent that is off is never looked for, offered or run. Its chats stay readable. Turning it on brings everything back.',
   switchLabel: (name: string) => `${name} on or off`,
   /** The line in a chat (and on the phone) whose agent is switched off, with a link to Settings. */
@@ -9562,7 +9562,7 @@ export const CODEX_CLI = {
     notVerified: 'Not verified against your Codex version yet',
     rules: 'Your Codex has allow rules (~/.codex/rules) that can run commands without asking IDX.',
     mcp: 'Your Codex has MCP tools set up that it may run without asking IDX.',
-    off: 'Codex is off. Turn it on in Settings > Agents.',
+    off: 'Codex is off. Turn it on in Settings > Agents and accounts.',
     modeRefused: (mode: string, why: string): string => `${mode} is not available for Codex: ${why}. Use Plan only.`,
     /** The owner's step, named so the docs and the error text agree. */
     ownerStep: 'Verify Codex on this Mac (docs/adapters/codex.md, "Verify Codex on this Mac")',
@@ -9902,7 +9902,7 @@ export function cursorVersionFromHint(text: string): string | undefined {
 }
 
 /**
- * IDX-475: one readiness model for all five CLIs (New chat page, composer notices, Settings > Agents).
+ * IDX-475: one readiness model for all five CLIs (New chat page, composer notices, Settings > Agents and accounts).
  * States: ok, missing (not installed), signed-out, old-build (Cursor only). One calm line each, same pattern, hidden when ok.
  */
 export const CLI_IDS = ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'opencode', 'dsh'] as const;
@@ -11864,14 +11864,14 @@ export const CONNECTIONS = {
     stepMissing: (name: string) => `Install ${name}. This page does not install it.`,
     stepStale: (name: string) => `Update ${name}. This page does not update it.`,
     stepNoVersion: (name: string) => `${name} did not print a version. Reinstall it.`,
-    stepSignIn: 'An account is not signed in. Sign in from Settings, Agents. This page does not sign in.',
-    stepCheck: 'An account has not been checked lately. Check it on Settings, Agents. This page does not check it.',
+    stepSignIn: 'An account is not signed in. Sign in from Settings, Agents and accounts. This page does not sign in.',
+    stepCheck: 'An account has not been checked lately. Check it on Settings, Agents and accounts. This page does not check it.',
     stepMcp: 'A tool connection did not start. See it in the list below.',
     stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
     stepOk: 'Nothing needs a fix.',
     openAccounts: 'Agents',
     openPhone: 'Phone',
-    accountsLink: 'Sign-in and plan are on Agents.',
+    accountsLink: 'Sign-in and plan are on Agents and accounts.',
     phoneLink: 'Phone pairing is on Phone.',
     signIn: {
       'signed-in': 'Signed in',
@@ -13512,7 +13512,7 @@ export const ANTIGRAVITY = {
   },
 } as const;
 
-// ---- IDX-68 Accounts (Settings ▸ Agents; a "profile" on the wire and in the DB) ----
+// ---- IDX-68 Accounts (Settings ▸ Agents and accounts; a "profile" on the wire and in the DB) ----
 
 /**
  * Every account type. `*-default` = the user's existing setup (plain `claude` / `gemini` with the host env): zero
@@ -14339,7 +14339,7 @@ export const ACCOUNTS = {
     /**
      * IDX-1371: zero setup. When no Ollama account exists and Ollama answers on its default LOOPBACK address, the model picker shows its
      * installed chat models in an "Ollama (local)" group; picking one creates this account (the Ollama preset) and uses it. One quick GET when
-     * the picker opens (`discover` timeout and cache), never a pull or download. Settings › Agents › `showLocalModels` turns it off.
+     * the picker opens (`discover` timeout and cache), never a pull or download. Settings › Agents and accounts › `showLocalModels` turns it off.
      */
     localOffer: { baseUrl: 'http://127.0.0.1:11434', label: 'Ollama (local)', authToken: 'ollama', defaultPort: '11434', loopbackHosts: ['127.0.0.1', 'localhost', '[::1]'] as readonly string[] },
     discoverCopy: {
@@ -14493,6 +14493,7 @@ export const ACCOUNTS = {
     /** By window id: only these two go by their column's word; every other window keeps its own name. */
     healthNames: { five_hour: '5-hour', seven_day: 'week', weekly: 'week' } as Readonly<Record<string, string>>,
     healthAfterSignIn: 'Limits appear after you sign in',
+    howToSignIn: 'How to sign in',
     updateNamed: (name: string): string => `Update ${name}`,
     updateNames: { claude: 'Claude Code' } as Readonly<Record<string, string>>,
     checkedAt: (clock: string): string => `Checked ${clock}`,
@@ -14536,7 +14537,7 @@ export const ACCOUNTS = {
     incomplete: 'Needs details',
     unknown: 'Not checked',
     newAccountName: (provider: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : provider === 'kimi' ? 'Kimi' : provider === 'codex' ? 'Codex' : provider === 'opencode' ? 'OpenCode' : provider === 'dsh' ? 'DeepSeek Harness' : 'Claude'} account ${n}`,
-    accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Agents.',
+    accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Agents and accounts.',
     folderDotDot: "Use the folder's full path, without '..' in it.",
     nameRequired: 'Give the account a name.',
     duplicateName: (name: string) => `You already have an account called "${name}". Pick another name so chats can tell them apart.`,
@@ -14775,7 +14776,7 @@ export const ACCOUNTS = {
     },
   },
   /**
-   * IDX-274 the sign-in window in Settings ▸ Agents. The login is the CLI's own (`claude auth login` for Claude, the
+   * IDX-274 the sign-in window in Settings ▸ Agents and accounts. The login is the CLI's own (`claude auth login` for Claude, the
    * `gemini` first-run picker for Gemini) in a terminal that sits inside the account's row; IDX never sees the token.
    * Claude Code docs (code.claude.com/docs/en/authentication, read 15 Oct 2026): the browser opens by itself; if it does not,
    * press `c` to copy the login URL; if the browser shows a code instead of coming back, paste it at the prompt.
@@ -15188,7 +15189,7 @@ export const USAGE_PAGE = {
     recheck: 'Re-check',
     rechecking: 'Checking…',
     loading: 'Loading…',
-    nothing: 'No accounts yet. Add one in Settings > Agents.',
+    nothing: 'No accounts yet. Add one in Settings > Agents and accounts.',
     measured: 'Reported',
     estimated: 'Estimated',
     notReported: 'Not reported',
@@ -15325,7 +15326,7 @@ export const USAGE_ACTIVITY = {
       menu: { csv: 'Export as CSV', json: 'Export as JSON', ledger: 'Export usage ledger', timeCsv: 'Export time as CSV', timeJson: 'Export time as JSON', reads: 'Saved records…' },
       readsTitle: 'What IDX reads',
       readsClose: 'Close',
-      readsSettings: 'Which agents IDX reads is set per agent in Settings > Agents.',
+      readsSettings: 'Which agents IDX reads is set per agent in Settings > Agents and accounts.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
         couldnt: "Couldn't check", couldntAll: "Couldn't check the limits", tryAgain: 'Try again',
@@ -16959,7 +16960,7 @@ export const NEW_CHAT_CLI = {
   default: 'last' as StartCliId,
   label: 'New chats start with',
   /** IDX-2036: Settings ▸ Chats: the one row with the three things a new chat starts with. */
-  rowCopy: { label: 'A new chat starts with', help: 'A project can choose its own', agent: 'Agent', opens: 'Opens as', permissions: 'Permissions', linksTitle: 'Titles, links and files' },
+  rowCopy: { label: 'A new chat starts with', help: 'A project can choose its own', agent: 'Agent', opens: 'Opens as', permissions: 'Permissions', linksTitle: 'Titles, links and files', labs: 'Labs', labsHelp: 'Features still being tried' },
   lastLabel: 'Last used',
   hint: 'The agent a new chat opens on. Last used follows the chat you started most recently.',
   projectHint: 'Overrides Settings for this project only.',
@@ -17462,7 +17463,7 @@ export const CHAT_FORK = {
     useNative: 'Fork chat',
     confirm: 'Open the new chat',
     cancel: 'Cancel',
-    noAccounts: 'No other agent is set up. Add one in Settings \u25B8 Agents.',
+    noAccounts: 'No other agent is set up. Add one in Settings \u25B8 Agents and accounts.',
     failed: 'Could not build the hand-off.',
     size: (chars: number, budget: number) => `${Math.round(chars / 1000)}k of ${Math.round(budget / 1000)}k characters`,
     forkedFrom: 'Forked from',
@@ -18793,6 +18794,7 @@ export const SETTINGS_NAV = {
     /** IDX-1259: the dialog's own name, in its header. */
     title: 'Settings',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
+    backToChat: 'Back to chat',
     backTo: (place: string) => `Back to ${place}`,
     places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Usage', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
@@ -19192,7 +19194,7 @@ export const REPORT_TOOLS = {
 } as const;
 
 /**
- * IDX-289 / IDX-291: Settings ▸ Agents ▸ Diagnose. A read-only report per account: the folder, the shared-setup links, who the
+ * IDX-289 / IDX-291: Settings ▸ Agents and accounts ▸ Diagnose. A read-only report per account: the folder, the shared-setup links, who the
  * CLI says is signed in, the plan line the app already knows, and ONE next step per problem. It never signs in and never writes;
  * a Repair is a separate button that shows what it will do and asks first. A secret is only ever reported as present or missing.
  */
@@ -19265,8 +19267,8 @@ export const ACCOUNT_DIAGNOSE = {
       timedOut: { title: 'The agent did not answer in time', next: (seconds: number): string => `Its status check took longer than ${seconds} s. Something is slow when the agent starts (your shell startup files, a hook or the network). Try Diagnose again.` },
       statusError: { title: 'The agent could not report its status', next: 'Copy this report and send it. If the agent ran in another terminal, check that it starts there.' },
       wrongFolder: { title: 'The agent is using a different folder', next: 'Choose Sign in on this account row again; if it still shows this, remove the account and add it again.' },
-      credentialMissing: { title: 'No key or token is saved for this account', next: 'Open this account in Settings ▸ Agents and enter it. IDX keeps it in the Keychain and never shows it.' },
-      setupIncomplete: { title: 'The account setup is not finished', next: (what: string): string => `${what} Finish it in Settings ▸ Agents.` },
+      credentialMissing: { title: 'No key or token is saved for this account', next: 'Open this account in Settings ▸ Agents and accounts and enter it. IDX keeps it in the Keychain and never shows it.' },
+      setupIncomplete: { title: 'The account setup is not finished', next: (what: string): string => `${what} Finish it in Settings ▸ Agents and accounts.` },
       outranked: { title: 'Another variable overrides this account', next: (names: string): string => `${names} in this app's environment would be used first. Remove it from your shell start-up file and restart the app.` },
     },
   },

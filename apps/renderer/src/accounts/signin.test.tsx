@@ -171,7 +171,7 @@ describe('ticket 274: Check always answers in place', () => {
     expect(await within(r).findByTestId('account-checking')).toHaveTextContent(/^Checking…/);
     await act(async () => release({ ...SIGNED_OUT, checkedAt: Date.now() }));
     await waitFor(() => expect(within(r).queryByTestId('account-checking')).toBeNull());
-    expect(within(r).getByText('Not signed in', { exact: false })).toBeInTheDocument();
+    expect(within(r).getByTestId('account-state')).toHaveTextContent('Not signed in');
     // ticket 1183 r2: one Sign in per account (the row's own button), not a second one in the status line
     expect(within(r).getAllByRole('button', { name: /^Sign in Claude account 2/ })).toHaveLength(1);
   });

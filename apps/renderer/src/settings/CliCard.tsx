@@ -115,7 +115,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
         {mark ? <span aria-hidden data-agent-mark={mark} className="inline-flex size-4 shrink-0 items-center justify-center type-caption text-muted-foreground">{mark.slice(0, 3)}</span> : painted ? <BrandIcon id={painted} size="icon" /> : null}
         <span role="heading" aria-level={3} className="type-verb text-foreground">{title}</span>
         <CliChip cli={cli ?? null} />
-        {state ? <span {...(off ? { 'data-agent-off': '' } : {})} className="min-w-0 type-meta text-muted-foreground"><Truncate text={state} /></span> : null}
+        {state ? <span {...(off ? { 'data-agent-off': '' } : {})} className="min-w-0 type-meta text-subtle-foreground"><Truncate text={state} /></span> : null}
         <span className="flex-1" />
         {entries.length > 0 ? (
           <DropdownMenu label={`${title} agent menu`} align="end" entries={entries}

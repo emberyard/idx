@@ -55,12 +55,12 @@ export const ACTIVITY_TABS = {
       { id: 'cli', label: 'By agent' },
       { id: 'model', label: 'By model' },
       { id: 'project', label: 'By project' },
-      { id: 'work', label: 'By thread of work' },
+      { id: 'work', label: 'By work item' },
       { id: 'chat', label: 'By chat' },
     ] as const,
     defaultGroup: 'account' as 'account' | 'cli' | 'model' | 'project' | 'work' | 'chat',
     /** Why a thread of work is not offered. */
-    workNote: 'No chat is linked to a thread of work yet.',
+    workNote: 'No chat is linked to a work item yet.',
   },
   table: {
     name: { account: 'Account', cli: 'Agent', model: 'Model', project: 'Project', work: 'Thread of work', chat: 'Chat' } as Readonly<Record<string, string>>,

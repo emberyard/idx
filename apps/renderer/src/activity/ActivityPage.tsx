@@ -1,6 +1,6 @@
-import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, OUTSIDE_CHATS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACTIVITY_TEACH, DAY_MS, LAYOUT, keysFor, MAC_ACTIVITY, OUTSIDE_CHATS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
-import { CalendarClock, ChevronRight, Clock, DollarSign, Gauge } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, ChevronRight, Clock, DollarSign, Download, FileText, Gauge } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -29,7 +29,10 @@ const S = ACTIVITY_TABS.sections;
  * window); then Time, folded, over the same range. Each region loads and fails on its own, so one slow or failing call never blanks another.
  */
 export function ActivityPage() {
-  const { ref: columnRef, max } = usePageColumn<HTMLDivElement>();
+  const { ref: columnRef, max: room } = usePageColumn<HTMLDivElement>();
+  // ticket 2036: the column's content is as wide as Settings' (the page's side gutters stand outside it); wider rooms keep the shared page width.
+  const max = Math.max(room, LAYOUT.settingsColumnWidth);
+  const fit = room <= LAYOUT.settingsColumnWidth ? 'box-content' : 'w-full';
   const client = useClient();
   const actions = useActions();
   const region = useIdx((s) => s.activityRegion);
@@ -119,31 +122,31 @@ export function ActivityPage() {
   const refreshNow = (): void => { void run().then(reload); reload(); };
   // ticket 1183 r2: the page header is the title, the range and one menu; the period stepper and Refresh live in the menu.
   const entries: MenuEntry[] = [
-    { kind: 'item', id: 'earlier', label: effectiveRange(filters) === 'week' ? H.stepBackWeek : H.stepBack, disabled: !steppable, onSelect: stepBack },
-    { kind: 'item', id: 'later', label: effectiveRange(filters) === 'week' ? H.stepForwardWeek : H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
+    { kind: 'item', id: 'earlier', icon: ArrowLeft, label: effectiveRange(filters) === 'week' ? H.stepBackWeek : H.stepBack, disabled: !steppable, onSelect: stepBack },
+    { kind: 'item', id: 'later', icon: ArrowRight, label: effectiveRange(filters) === 'week' ? H.stepForwardWeek : H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
     { kind: 'separator', id: 's0' },
-    { kind: 'item', id: 'csv', label: H.menu.csv, onSelect: () => exportActivity('csv') },
-    { kind: 'item', id: 'json', label: H.menu.json, onSelect: () => exportActivity('json') },
-    { kind: 'item', id: 'ledger', label: H.menu.ledger, onSelect: () => void client.call('usage.export', {}).then((r) => saved(r.path), failed) },
-    { kind: 'item', id: 'time-csv', label: H.menu.timeCsv, onSelect: () => void client.call('time.export', { format: 'csv' }).then((r) => saved(r.path), failed) },
-    { kind: 'item', id: 'time-json', label: H.menu.timeJson, onSelect: () => void client.call('time.export', { format: 'json' }).then((r) => saved(r.path), failed) },
+    { kind: 'item', id: 'csv', icon: Download, label: H.menu.csv, onSelect: () => exportActivity('csv') },
+    { kind: 'item', id: 'json', icon: Download, label: H.menu.json, onSelect: () => exportActivity('json') },
+    { kind: 'item', id: 'ledger', icon: Download, label: H.menu.ledger, onSelect: () => void client.call('usage.export', {}).then((r) => saved(r.path), failed) },
+    { kind: 'item', id: 'time-csv', icon: Download, label: H.menu.timeCsv, onSelect: () => void client.call('time.export', { format: 'csv' }).then((r) => saved(r.path), failed) },
+    { kind: 'item', id: 'time-json', icon: Download, label: H.menu.timeJson, onSelect: () => void client.call('time.export', { format: 'json' }).then((r) => saved(r.path), failed) },
     { kind: 'separator', id: 's2' },
-    { kind: 'item', id: 'reads', label: H.menu.reads, onSelect: () => setReads(true) },
+    { kind: 'item', id: 'reads', icon: FileText, label: H.menu.reads, onSelect: () => setReads(true) },
   ];
 
   return (
     <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
-      <div data-page-column style={{ maxWidth: max }} className="mx-auto w-full min-w-0 px-page-gutter pt-8">
+      <div data-page-column style={{ maxWidth: max }} className={cn('mx-auto min-w-0 px-page-gutter pt-8', fit)}>
        <PageHeader testId="activity-header" title={H.title} actions={<>
         {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
         <LimitsHead busy={busy !== null} onRecheck={refreshNow} />
         <Button variant="secondary" size="sm" data-testid="activity-open-scheduled" onClick={() => actions.openScheduled()}>
           <CalendarClock aria-hidden />{SCHEDULES.copy.title}
         </Button>
-        <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><MoreIcon /></IconButton>} />
+        <DropdownMenu label={H.title} entries={entries} align="end" width="wide" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><MoreIcon /></IconButton>} />
        </>} />
       </div>
-      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className="mx-auto flex w-full min-w-0 flex-col gap-3 px-page-gutter pt-4 pb-12">
+      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className={cn('mx-auto flex min-w-0 flex-col gap-3 px-page-gutter pt-4 pb-12', fit)}>
         <section aria-label={S.limits} data-testid="activity-section-limits" className="min-w-0">
           <LimitsTab nonce={nonce} />
         </section>

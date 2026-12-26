@@ -115,7 +115,7 @@ describe('one Settings list in the apps (IDX-1441)', () => {
 describe('the Settings list (IDX-1680, ticket 1928)', () => {
   const listed = SETTINGS_LOOK.items.filter((item) => !('listed' in item && item.listed === false));
   it('the list holds these sections, in this order', () => {
-    expect(listed.map((item) => item.label)).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about']);
+    expect(listed.map((item) => item.label)).toEqual(['Agents and accounts', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about']);
   });
   it('Safety sits near the top; Diagnostics, Labs and What it can do are not sections of the list', () => {
     const order = listed.map((item) => item.id);

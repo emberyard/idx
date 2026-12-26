@@ -131,7 +131,8 @@ import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
 import { DetailsColumn, PanesFollowChat, RightPanel } from '../panel/RightPanel';
 import { PaneViewsContext, type PaneViews } from '../panes/paneViews';
-import { AppShell } from '../shell/AppShell';
+import { AppShell, useShell } from '../shell/AppShell';
+import { cn } from '../lib/cn';
 import { TopBar } from '../shell/TopBar';
 import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
@@ -190,7 +191,7 @@ import { LookRoot } from '../look/look';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
-import { activityChunk, allChatsChunk, memoryChunk, outputsChunk, preloadRest, runningChunk, scheduledChunk, tilesChunk, LazyAllChatsPage, LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView, settingsChunk } from './lazySurfaces';
+import { activityChunk, allChatsChunk, memoryChunk, outputsChunk, preloadRest, runningChunk, scheduledChunk, tilesChunk, LazyAllChatsPage, LazyBrowserView, LazyDiffView, LazySettingsShell, LazySettingsSidebar, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView, settingsChunk } from './lazySurfaces';
 import { LazyFallback } from '../ui/LazyFallback';
 import { CloneDialog } from '../shell/CloneDialog';
 import { HostsDialog } from '../shell/HostsDialog';
@@ -265,6 +266,19 @@ function ViewRoot() {
 /** A key or menu command pressed while the window was still "Starting…". */
 type Queued = { id: ShortcutId; index?: number };
 
+/** ticket 2036: Settings puts its section list in the docked sidebar's place; the sidebar stays mounted under it, so its scroll and folds keep. */
+function SidebarOrSettings() {
+  const settings = useIdx((s) => s.view === 'settings');
+  const { wide } = useShell();
+  const covered = settings && wide;
+  return (
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div className={cn('flex min-h-0 min-w-0 flex-1', covered && 'invisible')} inert={covered ? true : undefined}><Sidebar /></div>
+      {settings && wide ? <Suspense fallback={null}><LazySettingsSidebar /></Suspense> : null}
+    </div>
+  );
+}
+
 function Root({ queued }: { queued?: Queued[] | undefined }) {
   const retry = useHydration();
   useGlobalShortcuts();
@@ -336,7 +350,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <PaneViewsContext.Provider value={paneViews}>
       <AppShell
         topBar={<TopBar />}
-        sidebar={<Sidebar />}
+        sidebar={<SidebarOrSettings />}
         main={<>{shown === 'projects' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'running' ? <Suspense fallback={<LazyFallback />}><RunningOnMac /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}</>}
         overlay={view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}
         // A page that is not a chat (Activity, Home, Projects, All chats, Archive…) has no panel or Details column; the stored open/closed state and tab are untouched, so they are back with the chat.

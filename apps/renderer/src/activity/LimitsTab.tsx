@@ -42,7 +42,7 @@ function resetWords(at: number | undefined, now: number): string | undefined {
 /** One window: what is left, the bar, when it refills. `named` says the window where the column head does not. */
 function Cell({ w, column, now, named = false, extra, className }: { w: StripWindow | null; column?: 'session' | 'weekly'; now: number; named?: boolean; extra?: string | undefined; className?: string }) {
   const bar = w ? windowBar(w) : null;
-  if (!w || !bar || bar.state === 'unknown') return <span role="cell" data-col={column} className={cn('type-meta text-muted-foreground', className)}>{L.state.notReported}</span>;
+  if (!w || !bar || bar.state === 'unknown') return <span role="cell" data-col={column} className={cn('type-meta text-subtle-foreground', className)}>{L.state.notReported}</span>;
   const meta = [named ? w.label : undefined, resetWords(w.resetsAt, now) ?? L.resetsUnknown].filter(Boolean).join(' · ');
   return (
     <span role="cell" data-col={column} data-usage-window={w.id} className={cn('flex min-w-0 flex-col gap-1', className)}>
@@ -52,7 +52,7 @@ function Cell({ w, column, now, named = false, extra, className }: { w: StripWin
         {extra ? <span data-testid="limits-state" className="type-meta text-muted-foreground">{extra}</span> : null}
       </span>
       <LimitMeter bar={bar} label={`${w.label} usage`} size="sm" attrs={{ 'data-testid': 'limits-meter' }} />
-      <span data-testid="limits-resets" className="type-meta tabular-nums text-muted-foreground">{meta}</span>
+      <span data-testid="limits-resets" className="type-meta tabular-nums text-subtle-foreground">{meta}</span>
     </span>
   );
 }
@@ -119,12 +119,12 @@ function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; 
   const lone = columns ? null : drawn[0] ?? null;
   const rail = r.state === 'reached' ? 'failed' : r.state === 'low' ? 'needs' : undefined;
   const title = r.label.startsWith(r.agent) ? r.label : `${r.agent} · ${r.label}`;
-  const whole = 'col-span-2 type-meta text-muted-foreground';
+  const whole = 'col-span-2 type-meta text-subtle-foreground';
   return (
     <div role="row" data-testid="limits-row" data-account={r.id} data-state={r.state} data-kind={r.kind} {...railProps(rail)} className={cn(GRID, 'min-h-18 border-t border-separator py-3', rail && '-ml-2 pl-2')}>
       <span role="cell" className="flex min-w-0 flex-col">
         <Truncate data-testid="limits-agent" text={title} className="type-verb" />
-        {plan ? <Truncate text={plan} className="type-meta text-muted-foreground" data-testid="limits-plan" /> : null}
+        {plan ? <Truncate text={plan} className="type-meta text-subtle-foreground" data-testid="limits-plan" /> : null}
         {others.filter((w) => !drawn.includes(w)).map((w) => (
           <span key={w.id} data-testid="limits-other-window" data-usage-window={w.id} className="type-meta text-muted-foreground">{[w.label, windowBar(w).figure, resetWords(w.resetsAt, now)].filter(Boolean).join(' · ')}</span>
         ))}
@@ -143,7 +143,7 @@ function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; 
 }
 
 /**
- * ticket 1602: the limits, first on the Usage page. One table: accounts grouped by agent (higher plans first), the tightest window as a bar that fills with what is left,
+ * ticket 1602: the limits, first on the Usage page. One table: accounts grouped by agent, in the order Settings lists them, the tightest window as a bar that fills with what is left,
  * when it resets, the other windows as small bars in the same row, and the state in words. Accounts that used nothing this week are one line. Under
  * it, "Used before each reset" from the stored readings.
  */
@@ -161,7 +161,7 @@ export function LimitsTab({ nonce }: { nonce: number }) {
   const plans = useMemo(() => Object.fromEntries(Object.entries(details).map(([id, d]) => [id, d?.plan])), [details]);
   const { rows, noLimit } = useMemo(() => limitsRows(accounts, profiles, plans, now), [accounts, profiles, plans, now]);
   const view = useMemo(() => visibleRows(rows, showAll), [rows, showAll]);
-  const ordered = useMemo(() => groupByAgent(view.rows).flatMap((g) => g.rows), [view.rows]);
+  const ordered = useMemo(() => { const at = (id: string): number => profiles.findIndex((p) => p.id === id); return groupByAgent([...view.rows].sort((a, b) => at(a.id) - at(b.id))).flatMap((g) => g.rows); }, [view.rows, profiles]);
   const metered = rows.some((r) => r.kind === 'metered');
   const daily = useLive<UsageDailyRow[]>(() => (metered ? client.call('usage.daily', { days: USAGE_PAGE.dailyDays }).catch(() => [] as UsageDailyRow[]) : Promise.resolve([] as UsageDailyRow[])), [client, metered, nonce]);
   const credit = usePrefs((s) => s.usageCredit);
@@ -178,7 +178,7 @@ export function LimitsTab({ nonce }: { nonce: number }) {
         ) : (
           <KitCard padded={false} className="px-4">
             <div role="table" aria-label={L.columns.account} data-testid="limits-table" className="min-w-0">
-              <div role="row" className={cn(GRID, 'py-2 type-meta font-medium text-muted-foreground')}>
+              <div role="row" className={cn(GRID, 'py-2 type-meta font-medium text-subtle-foreground')}>
                 <span role="columnheader">{L.columns.account}</span>
                 <span role="columnheader">{L.fiveHour}</span>
                 <span role="columnheader">{L.week}</span>
@@ -193,7 +193,7 @@ export function LimitsTab({ nonce }: { nonce: number }) {
             </div>
             {foot.some(Boolean) ? (
               <div data-testid="limits-unused" className="flex min-h-11 items-center gap-2 border-t border-separator">
-                <p className="min-w-0 flex-1 type-meta text-muted-foreground">{foot.filter(Boolean).join(' ')}</p>
+                <p className="min-w-0 flex-1 type-meta text-subtle-foreground">{foot.filter(Boolean).join(' ')}</p>
                 {folded > 0 ? <Button size="sm" variant="quiet" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? L.hideUnused : L.showAll}</Button> : null}
               </div>
             ) : null}
@@ -217,7 +217,7 @@ export function LimitsHead({ busy, onRecheck }: { busy: boolean; onRecheck: () =
   const checked = newestCheck(accounts);
   return (
     <>
-      <span data-testid="limits-checked" className="type-meta text-muted-foreground">{checked === undefined ? L.neverChecked : checkedHuman(checked, now)}</span>
+      <span data-testid="limits-checked" className="type-meta text-subtle-foreground">{checked === undefined ? L.neverChecked : checkedHuman(checked, now)}</span>
       <Button size="sm" variant="secondary" disabled={busy} onClick={onRecheck}><RetryIcon aria-hidden />{busy ? L.rechecking : L.recheckAll}</Button>
     </>
   );

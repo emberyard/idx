@@ -36,7 +36,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 
 ### Settings, the list on screen (SETTINGS_LOOK)
 
-- Agents (`agents`)
+- Agents and accounts (`agents`)
 - Safety (`safety`)
 - Chats (`chats`)
 - Notifications (`notifications`)
@@ -53,7 +53,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Notifications (`notifications`)
 - Appearance (`appearance`)
 - Keyboard shortcuts (`shortcuts`)
-- Agents (`profiles`)
+- Agents and accounts (`profiles`)
 - Tools and memory (`connections`)
 - Phone (`phone`)
 - Memory and instructions (`rules`)

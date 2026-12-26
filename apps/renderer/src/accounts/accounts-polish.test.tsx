@@ -55,7 +55,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     const { client } = host();
     const { user } = open(client);
     const row = (await screen.findByText('Personal', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
-    expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
+    expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Max · me@example.com');
     // ticket 2036: one line on the row; the bars are in its Info.
     await waitFor(() => expect(within(row).getByTestId('account-health')).toHaveTextContent('5-hour 58% left · week 39% left'));
     const box = await openAccountInfo(user, 'Personal');

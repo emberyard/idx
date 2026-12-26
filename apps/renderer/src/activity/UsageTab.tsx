@@ -30,36 +30,23 @@ const tokenText = (v: number | null): string | null => (v === null ? null : form
 function Figure({ id, label, value, note }: { id: string; label: string; value: string | null; note?: string }) {
   return (
     <KitCard padded={false} data-testid={`activity-number-${id}`} className="flex min-h-16 min-w-0 flex-col justify-center px-4 py-2">
-      {value === null ? <span data-testid="stat-not-reported" className="type-stat text-muted-foreground">{T.numbers.notReported}</span> : <span className="type-stat tabular-nums text-foreground">{value}</span>}
-      <span className="type-meta text-muted-foreground">{label}</span>
+      {value === null ? <span data-testid="stat-not-reported" className="section-title text-muted-foreground">{T.numbers.notReported}</span> : <span className="section-title tabular-nums">{value}</span>}
+      <span className="type-meta text-subtle-foreground">{label}</span>
       {note ? <span data-testid="activity-cost-note" className="type-caption text-subtle-foreground">{note}</span> : null}
     </KitCard>
-  );
-}
-
-/** A name with a thin bar under it: what the row wrote, as a share of everything written in the period. */
-function NameWithBar({ name, pct, children }: { name: string; pct: number | null; children: React.ReactNode }) {
-  return (
-    <span className="flex min-w-0 flex-col gap-1 py-1">
-      {children}
-      <span aria-hidden className="block h-0.5 w-full rounded-full bg-muted">
-        {pct === null ? null : <span data-testid="activity-bar" data-pct={pct} aria-label={T.table.barLabel(name, pct)} role="img" className="block h-full rounded-full bg-foreground/60" style={{ width: `${pct}%` }} />}
-      </span>
-    </span>
   );
 }
 
 /** A day (YYYY-MM-DD) in words ("4 Nov 2026"). */
 const dayWords = (d: string): string => { const t = parseDay(d); return Number.isFinite(t) ? rangeWords(t, t) : d; };
 
-/** What the totals leave out (agents that report no tokens, the day the record begins). Always on the page: a total must not read as complete. */
+/** Agents the totals leave out. Always on the page, as is the day the record begins (on the foot line): a total must not read as complete. */
 function Gaps({ data }: { data: UsageLedgerActivity }) {
   const c = coverageOf(data);
-  if (!c.notBefore && c.notReportedBy.length === 0) return null;
+  if (c.notReportedBy.length === 0) return null;
   return (
-    <div data-testid="activity-gaps" className="flex min-w-0 flex-col gap-1 type-meta text-muted-foreground">
-      {c.notBefore ? <p data-testid="activity-not-recorded">{T.range.notRecordedBefore(dayWords(c.notBefore))}</p> : null}
-      {c.notReportedBy.length > 0 ? <p data-testid="activity-not-reported-by">{V.notReportedBy(c.notReportedBy.map(cliLabel).join(', '))}</p> : null}
+    <div data-testid="activity-gaps" className="flex min-w-0 flex-col gap-1 type-meta text-subtle-foreground">
+      <p data-testid="activity-not-reported-by">{V.notReportedBy(c.notReportedBy.map(cliLabel).join(', '))}</p>
     </div>
   );
 }
@@ -112,15 +99,14 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
     void client.call('settings.set', { usageTracking: true }).then(() => { setTurning(false); toast({ title: C.turnedOn }); res.retry(); }, () => { setTurning(false); toast({ title: C.turnOnFailed, tone: 'error' }); });
   };
 
-  const totalOut = data?.totals.out ?? null;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: T.table.name[group] ?? '', width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(),
-      cell: (r) => <NameWithBar name={rowName(group, r)} pct={barShare(r, totalOut)}>{group === 'chat' || group === 'cli' || group === 'account' || group === 'project' ? nameCell(group, r, open, filterBy) : group === 'model' ? <span className="flex min-w-0 items-center gap-2"><ProviderMark model={r.key} name={rowName(group, r)} size="icon-sm" /><Truncate text={rowName(group, r)} /></span> : <Truncate text={rowName(group, r)} />}</NameWithBar> },
-    { id: 'replies', label: T.table.replies, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
-    { id: 'read', label: T.table.read, width: '6.5rem', right: true, sort: (r) => r.inTotal, cell: (r) => <Cell text={tokenText(r.inTotal)} /> },
-    { id: 'written', label: T.table.written, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={tokenText(r.out)} /> },
-    { id: 'cache', label: T.table.cacheShare, width: '8rem', right: true, sort: (r) => r.cacheRead, cell: (r) => <Cell text={tokenText(r.cacheRead)} /> },
-    { id: 'estimate', label: T.table.estimate, hint: T.table.estimateHint, width: '6.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={r.costCliUsd === null ? null : formatUsd(r.costCliUsd)} /> },
+    { id: 'name', label: T.table.name[group] ?? '', width: 'minmax(0,136fr)', sort: (r) => rowName(group, r).toLowerCase(),
+      cell: (r) => group === 'chat' || group === 'cli' || group === 'account' || group === 'project' ? nameCell(group, r, open, filterBy) : group === 'model' ? <span className="flex min-w-0 items-center gap-2"><ProviderMark model={r.key} name={rowName(group, r)} size="icon-sm" /><Truncate text={rowName(group, r)} /></span> : <Truncate text={rowName(group, r)} /> },
+    { id: 'replies', label: T.table.replies, width: 'minmax(0,110fr)', sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
+    { id: 'read', label: T.table.read, width: 'minmax(0,176fr)', sort: (r) => r.inTotal, cell: (r) => <Cell text={tokenText(r.inTotal)} /> },
+    { id: 'written', label: T.table.written, width: 'minmax(0,208fr)', sort: (r) => r.out, cell: (r) => <Cell text={tokenText(r.out)} /> },
+    { id: 'cache', label: T.table.cacheShare, width: 'minmax(0,238fr)', sort: (r) => r.cacheRead, cell: (r) => <Cell text={tokenText(r.cacheRead)} /> },
+    { id: 'estimate', label: T.table.estimate, hint: T.table.estimateHint, width: 'minmax(0,150fr)', sort: (r) => r.costCliUsd, cell: (r) => <Cell text={r.costCliUsd === null ? null : formatUsd(r.costCliUsd)} /> },
   ];
   // ticket 2036: no column of dashes: the estimate stands only when some reply had a price; the line under the table says when none had.
   const priced = !data || data.totals.costCliUsd !== null;
@@ -154,6 +140,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
         {/* ticket 2023: no empty tile: when no reply had a price the line under the table says so (never $0). */}
         {data && nums?.cost == null ? null : <Figure id="cost" label={T.numbers.cost} value={nums?.cost == null ? null : formatUsd(nums.cost)} {...(data ? { note: [data.ledger.planReplies > 0 ? T.numbers.costPlan : T.numbers.costList, data.ledger.guessedReplies ? T.numbers.guessed(data.ledger.guessedReplies) : null].filter(Boolean).join(' · ') } : {})} />}
       </section>}
+      <div className="flex min-w-0 flex-col gap-3">
       <section aria-label={T.by.label} className="flex min-w-0 flex-col gap-3">
         <div data-testid="activity-group" className="flex flex-wrap items-center gap-3">
           <Segmented look="flat" label={T.by.label} value={group} onValueChange={(g) => { set({ group: g as ActivityFilters['group'] }); setAll(false); setSort(null); }} options={T.by.options.map((o) => ({ value: o.id, label: o.label }))} />
@@ -164,16 +151,16 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
           : (
             <>
               <KitCard padded={false} className="px-1">
-                <DataTable label={T.by.label} testid="activity-breakdown-table" columns={shownCols} rows={shown} rowKey={(r) => r.key || '__none'} sort={sort} rowPx={44} rowProps={(r) => ({ 'data-row-key': r.key || '__none' })}
+                <DataTable label={T.by.label} testid="activity-breakdown-table" columns={shownCols} rows={shown} rowKey={(r) => r.key || '__none'} sort={sort} rowPx={28} rowProps={(r) => ({ 'data-row-key': r.key || '__none' })}
                   onSort={(id) => setSort((s) => (s?.id === id ? { id, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { id, dir: id === 'name' ? 'asc' : 'desc' }))}
-                  footer={<>
+                  footer={view!.rows.length > 1 ? <>
                     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span>{T.table.total}</span><span data-testid="activity-total-leaves" className="type-meta font-normal text-muted-foreground">{view!.totalsLine}</span></span>
-                    <span className="text-right tabular-nums" data-testid="activity-total-turns">{t!.turns.toLocaleString('en-US')}</span>
-                    <span className="text-right"><Cell text={tokenText(t!.inTotal)} /></span>
-                    <span className="text-right" data-testid="activity-total-out"><Cell text={tokenText(t!.out)} /></span>
-                    <span className="text-right"><Cell text={tokenText(t!.cacheRead)} /></span>
-                    {priced ? <span className="text-right" data-testid="activity-total-cost"><Cell text={t!.costCliUsd === null ? null : formatUsd(t!.costCliUsd)} /></span> : null}
-                  </>} />
+                    <span className="tabular-nums" data-testid="activity-total-turns">{t!.turns.toLocaleString('en-US')}</span>
+                    <span><Cell text={tokenText(t!.inTotal)} /></span>
+                    <span data-testid="activity-total-out"><Cell text={tokenText(t!.out)} /></span>
+                    <span><Cell text={tokenText(t!.cacheRead)} /></span>
+                    {priced ? <span data-testid="activity-total-cost"><Cell text={t!.costCliUsd === null ? null : formatUsd(t!.costCliUsd)} /></span> : null}
+                  </> : null} />
               </KitCard>
               {view!.rows.length > T.table.shown ? (
                 <div><Button size="sm" variant="ghost" data-testid="activity-show-more" onClick={() => setAll(!all)}>{all ? T.table.showFewer : T.table.showAll(view!.rows.length - T.table.shown)}</Button></div>
@@ -186,7 +173,10 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
       {/* Says something only when recording is off or copying has stopped: records are being lost, so it is never folded away. */}
       <LedgerHealth health={health} now={now} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <p data-testid="activity-cost-line" className="mr-auto type-meta text-muted-foreground">{data && !empty && !priced ? (data.ledger.planReplies > 0 ? L.costNotOnPlan : C.noneReported) : null}</p>
+        <p className="mr-auto type-meta text-subtle-foreground">
+          <span data-testid="activity-cost-line">{data && !empty && !priced ? (data.ledger.planReplies > 0 ? L.costNotOnPlan : C.noneReported) : null}</span>
+          {data && coverageOf(data).notBefore ? <span data-testid="activity-not-recorded">{' '}{T.range.notRecordedBefore(dayWords(coverageOf(data).notBefore!))}.</span> : null}
+        </p>
         {foot}
         <Button size="sm" variant="quiet" aria-expanded={howOpen} data-testid="activity-how" onClick={() => setHowOpen(!howOpen)}>{L.howCounted}</Button>
       </div>
@@ -197,6 +187,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
           {data ? <Coverage data={data} /> : null}
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

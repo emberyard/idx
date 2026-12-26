@@ -46,7 +46,7 @@ export const SETTINGS_LOOK = {
   /** Held groups that can spend money or cannot be undone. */
   dangerGroups: ['money', 'undo'] as const,
   items: [
-    { id: 'agents', label: 'Agents', section: 'profiles', words: 'accounts logins sign in claude gemini grok cursor kimi codex agents add agent on off', icon: 'UserRound' },
+    { id: 'agents', label: 'Agents and accounts', section: 'profiles', words: 'accounts logins sign in claude gemini grok cursor kimi codex agents add agent on off', icon: 'UserRound' },
     // IDX-1439: the safety rows (how new chats start, approvals, Run without asking, held kinds, shell commands, always allowed) have their own section near the top.
     { id: 'safety', label: TRUST_LABEL, section: 'permissions', words: 'trust approvals approve allow deny ask safety permission permissions run without asking held modes shell commands always allowed away mac permissions', icon: 'ShieldCheck' },
     { id: 'chats', label: 'Chats', section: 'general', also: ['labs'], words: 'new chats links files restart general voice dictation microphone speech usage limit carry on permission mode', icon: 'MessageSquare' },

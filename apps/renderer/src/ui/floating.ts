@@ -124,7 +124,8 @@ export function useFloating(
       if (!a || !el || !f) return;
       // Natural height: a capped (scrolling) element reports its full content in scrollHeight.
       const placed = { side: opts.side, align: opts.align, viewport: viewport(), ...(opts.gap === undefined ? {} : { gap: opts.gap }) };
-      const p = placeFloating(a, { width: f.width, height: Math.max(f.height, el.scrollHeight) }, placed);
+      // The laid-out width: an entrance animation scales the box while it is measured, which pushed end-aligned menus past their button.
+      const p = placeFloating(a, { width: el.offsetWidth || f.width, height: Math.max(f.height, el.scrollHeight) }, placed);
       setPos((prev) => (same(prev, p) ? prev : p));
     };
     update();

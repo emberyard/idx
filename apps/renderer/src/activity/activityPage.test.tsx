@@ -170,29 +170,29 @@ describe('ticket 1602: the Usage tab', () => {
     expect(order).toEqual(['activity-number-out', 'activity-number-replies', 'activity-number-chats', 'activity-number-cost']);
     await waitFor(() => expect(screen.getByTestId('activity-cost-note')).toHaveTextContent('list-price estimate · not billed on a plan'));
   });
-  it('the table is by account first; columns are name, replies, tokens read, tokens written, read from cache, estimate; each row has a thin bar; the totals row says what it leaves out', async () => {
+  it('the table is by account first; columns are name, replies, tokens read, tokens written, read from cache, estimate; the totals row says what it leaves out', async () => {
     const queries: ActivityQuery[] = [];
     const three = [row('max', 'Claude Max', { costCliUsd: 4 }), row('light', 'Claude Light', { costCliUsd: 1 }), row('work', 'Claude Work', { costCliUsd: 1 })];
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': (p) => { queries.push(asQuery(p)); return led(result({ rows: three, rowCount: 3 })); } }), state });
     const table = await screen.findByTestId('activity-breakdown-table');
     await waitFor(() => expect(queries.some((q) => q.groupBy === 'account')).toBe(true));
     expect([...table.querySelectorAll('[role=columnheader]')].map((e) => e.textContent?.trim())).toEqual(['Account', 'Replies', 'Tokens read', 'Tokens written', 'Read from cache', 'Estimate']);
-    expect(table.querySelectorAll('[data-testid=activity-bar]').length).toBeGreaterThan(0);
+    expect(table.querySelectorAll('[data-testid=activity-bar]')).toHaveLength(0);
     expect(screen.getByTestId('activity-total-leaves')).toHaveTextContent('all rows');
   });
   it('the switch offers account, agent, model, project, thread of work and chat; choosing one asks the host for that grouping', async () => {
     const queries: ActivityQuery[] = [];
     const { user } = renderWithIdx(<ActivityPage />, { client: host({}, queries), state });
     const group = await screen.findByTestId('activity-group');
-    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['By account', 'By agent', 'By model', 'By project', 'By thread of work', 'By chat']);
-    await user.click(within(group).getByRole('radio', { name: 'By thread of work' }));
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['By account', 'By agent', 'By model', 'By project', 'By work item', 'By chat']);
+    await user.click(within(group).getByRole('radio', { name: 'By work item' }));
     await waitFor(() => expect(queries.some((q) => q.groupBy === 'work')).toBe(true));
     await user.click(within(group).getByRole('radio', { name: 'By chat' }));
     expect(await screen.findByRole('button', { name: /Fix the checkout/ })).toBeInTheDocument();
   });
   it('a thread-of-work breakdown where no chat is linked says so', async () => {
     const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': (p) => led(p.groupBy === 'work' ? result({ rows: [row('', null)], rowCount: 1 }) : result()) }), state });
-    await user.click(await screen.findByRole('radio', { name: 'By thread of work' }));
+    await user.click(await screen.findByRole('radio', { name: 'By work item' }));
     expect(await screen.findByTestId('activity-no-threads')).toBeInTheDocument();
   });
   it('the replies-per-day chart stays under the table; a cost nobody reported is "Not reported", never 0', async () => {
@@ -258,12 +258,12 @@ describe('ticket 1602: the Limits tab', () => {
     const work = rows().find((r) => r.dataset.account === 'work')!;
     expect(work).toHaveTextContent('Limit reached');
   });
-  it('higher plans first inside an agent; "Checked N min ago" and Re-check all sit at the top', async () => {
+  it('accounts keep the order Settings lists them; "Checked N min ago" and Re-check all sit at the top', async () => {
     useAccountMeta.setState({ details: { light: { plan: 'Pro' } as never, max: { plan: 'Max 20x' } as never, work: { plan: 'Free' } as never } });
     renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
     const claude = rows().filter((r) => ['max', 'light', 'work'].includes(r.dataset.account ?? '')).map((r) => r.dataset.account);
-    expect(claude).toEqual(['max', 'light', 'work']);
+    expect(claude).toEqual(['light', 'max', 'work']);
     expect(screen.getByTestId('limits-checked')).toHaveTextContent(/Checked (just now|\d+ min ago)/);
     expect(screen.getByRole('button', { name: /Re-check all/ })).toBeInTheDocument();
   });

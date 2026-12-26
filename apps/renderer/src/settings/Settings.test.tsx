@@ -136,10 +136,10 @@ describe('Settings', () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
-    const box = await screen.findByRole('switch', { name: 'Carry on working chats after a restart' });
+    const box = await screen.findByRole('switch', { name: 'After a restart' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
-    expect(screen.getAllByText('Chats that were working carry on by themselves. Chats waiting for you ask again.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chats that were working carry on.').length).toBeGreaterThan(0);
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: false });
     expect(screen.queryByTestId('auto-continue-projects')).toBeNull();
@@ -177,7 +177,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Agents' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agents and accounts' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

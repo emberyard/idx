@@ -161,8 +161,8 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
       <AccountsIntro />
       <KitCard padded={false} data-settings-group className="flex flex-col">
         <div className={cn('mx-4 min-h-10', stack ? 'flex items-center justify-between gap-2' : ACCOUNT_GRID)}>
-          <span className="type-meta font-medium text-muted-foreground">{ACCOUNTS.copy.tableAccount}</span>
-          <span className="flex items-center gap-2 type-meta font-medium text-muted-foreground">
+          <span className="type-meta font-medium text-subtle-foreground">{ACCOUNTS.copy.tableAccount}</span>
+          <span className="flex items-center gap-2 type-meta font-medium text-subtle-foreground">
             {ACCOUNTS.copy.tableLimits}
             <Button size="sm" variant="quiet" onClick={() => actions.openActivity()}>{ACCOUNTS.copy.allLimits}</Button>
           </span>
