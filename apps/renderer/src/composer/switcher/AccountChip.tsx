@@ -160,7 +160,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
   const { groups, profile } = choices;
   const client = useClient();
   const actions = useActions();
-  /** ticket 1864: the Sign in of Settings ▸ Agents, started from here. */
+  /** ticket 1864: the Sign in of Settings ▸ Agents and accounts, started from here. */
   const signIn = (p: Profile) => { onPicked(); actions.openSettings('profiles'); startSignIn(client, p); };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

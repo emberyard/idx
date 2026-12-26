@@ -91,11 +91,13 @@ export function SettingRow({ k, label, mark, help, more, changed = false, defaul
   // Split rows keep the help in the label's own column, so the control centres against both; a stacked row keeps it under the control.
   const helpLines = legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div>
     : hasHelp && !legacyHelp ? (
-      <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
+      <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-subtle-foreground')}>
         <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
         {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
       </p>
     ) : null;
+  // ticket 2036: a row drawn without a help line keeps its longer words behind the same info mark, after the label.
+  const tipOnly = help === '' && !error && Boolean(more ?? w.more);
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-row-stacked-by-choice={stackProp ? '' : undefined} data-changed={changed || undefined} data-danger={dangerOn || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
@@ -103,6 +105,7 @@ export function SettingRow({ k, label, mark, help, more, changed = false, defaul
         stack ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span className="font-medium">{w.label}</span>
+        {tipOnly ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
         {mark ? <span className="ml-2 inline-flex align-middle empty:hidden">{mark}</span> : null}
         {dangerOn ? <span data-danger-mark className="ml-2 type-meta text-danger-text">{SETTINGS_LOOK.copy.danger}</span> : null}
         {changed ? <ChangedDot def={defaultLabel} /> : null}
@@ -182,12 +185,12 @@ export function SwitchRow({ k, label, help, more, enc, model, disabled, noReset,
 export interface Choice<V extends string> { value: V; label: string; hint?: string }
 
 /** At most 4 options of up to 14 characters each; more, or longer, use `SelectRow`. */
-export function SegmentedRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void }) {
+export function SegmentedRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange, inline = false }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void; /** The choices stay on the label's line, however long. */ inline?: boolean }) {
   const m = useModel<V>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const crowded = options.reduce((n, o) => n + o.label.length, 0) > SETTINGS_NAV.segmentedStackChars;
   return (
-    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()} stack={crowded}>
+    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()} stack={crowded && !inline}>
       <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...(disabled || !m.ready ? { disabled: true } : {}) }))}
         onValueChange={(v) => { if (disabled || !m.ready) return; (onChange ? onChange(v) : m.set(v)); }} />
     </SettingRow>
@@ -375,6 +378,9 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
   );
 }
 
+/** ticket 2036: inside a card that opened in place, a block draws no card of its own. */
+export const FlatSections = createContext(false);
+
 /**
  * A titled block: a heading (the card title role: it leads the rows under it). Sections sit 32 apart. The rows sit on the dialog surface, flush with
  * the heading (no inner inset, no card fill). Each row's hairline is the divider. An optional menu at the heading's
@@ -385,9 +391,11 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
   const pageTitle = useContext(PageTitleContext);
   const label = title ?? name;
   const showHeading = heading && label !== pageTitle;
+  const dense = useContext(DenseContext);
+  const flat = useContext(FlatSections);
   return (
-    <section data-settings-section={name} aria-label={label} className="flex flex-col gap-2">
-      <div className={cn('flex h-7 items-center justify-between gap-2', !showHeading && !menu?.length && 'hidden')}>
+    <section data-settings-section={name} aria-label={label} className={cn('flex flex-col', dense ? 'gap-3' : 'gap-2')}>
+      <div className={cn('flex items-center justify-between gap-2', dense ? 'h-6' : 'h-7', !showHeading && !menu?.length && 'hidden')}>
         {showHeading ? <span className="flex min-w-0 items-center gap-2"><h2 data-settings-section-title className="card-title">{label}</h2>{mark}</span> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
@@ -395,7 +403,7 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
+      {bare || flat ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
     </section>
   );
 }
@@ -451,7 +459,10 @@ export function AdvancedFold(props: FoldProps) {
   return <FoldPart more={more} {...props} />;
 }
 
+/** ticket 2036: the blocks of this page stand closer (16 card to heading, 12 heading to card). */
+const DenseContext = createContext(false);
+
 /** ticket 1259: 28 px between groups, so each titled card reads as its own block. */
-export function Sections({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-7">{children}</div>;
+export function Sections({ children, dense = false }: { children: ReactNode; dense?: boolean }) {
+  return <DenseContext.Provider value={dense}><div className={cn('flex flex-col', dense ? 'gap-4' : 'gap-7')}>{children}</div></DenseContext.Provider>;
 }

@@ -581,7 +581,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let accountsRef: AccountService | null = null;
   let settingsRef: SettingsService | null = null;
   let presenceRef: AgentPresence | null = null;
-  /** Ticket 1387: the person switched this agent off (Settings › Agents, the old Kimi/OpenCode switches, Labs › Codex). Read live. */
+  /** Ticket 1387: the person switched this agent off (Settings › Agents and accounts, the old Kimi/OpenCode switches, Labs › Codex). Read live. */
   const agentOff = (agent: string): boolean => agentSwitchedOff(settingsRef?.get(), agent) || (agent === 'codex' && labs.state(CODEX_CLI.labId) === 'off');
   /** Switched off, or known to be missing here: nothing runs it, nothing offers it. */
   const agentCannotRun = (agent: string): boolean => agentOff(agent) || (presenceRef !== null && !presenceRef.usable(agent as PresenceAgent));

@@ -6,6 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { infoRows } from './info';
+import { pickFromAdd } from '../test/addMenu';
 
 const g = makeProfile({ id: 'g1', label: 'Acme Gemini', provider: 'gemini', kind: 'gemini-google', folder: '/d/accounts/g1/gemini-home', folderOrigin: 'idx-made' });
 const licenced = makeProfile({ id: 'g2', label: 'Licenced', provider: 'gemini', kind: 'gemini-google', config: { codeAssistLicence: 'yes' } });
@@ -45,7 +46,7 @@ describe('IDX-285 Route on screen', () => {
   });
   it('the Add form for a Gemini Google sign-in has the licence note, and ticking it is saved with the account', async () => {
     const { user, client } = setup([makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })]);
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const form = await screen.findByRole('form', { name: 'Add an account' });
     await user.click(within(form).getByRole('radio', { name: /^Gemini Google sign-in/ }));
     await user.click(within(form).getByRole('checkbox', { name: GOOGLE_ROUTES.copy.licenceLabel }));

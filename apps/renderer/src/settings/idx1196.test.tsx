@@ -34,6 +34,7 @@ import { findTarget, focusRevealed, useSettingReveal } from './reveal';
 import { HostSettingsProvider, SwitchRow } from './row';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { useLabsStore } from '../store/labs';
+import { pickFromAdd } from '../test/addMenu';
 
 function hold<T>() {
   let release!: (v: T) => void;
@@ -490,13 +491,13 @@ describe('IDX-1196 accounts', () => {
       'account.create': () => gate.promise,
     } as never);
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', profiles: accounts } });
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const form = await screen.findByRole('form', { name: 'Add an account' });
     await user.click(within(form).getByRole('radio', { name: /^Claude API key/ }));
     await user.type(within(form).getByLabelText('Console API key'), 'sk-ant-secret');
     await user.click(within(form).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const again = await screen.findByRole('form', { name: 'Add an account' });
     expect(within(again).queryByDisplayValue('sk-ant-secret')).toBeNull();
     await user.click(within(again).getByRole('button', { name: 'Add' }));
@@ -507,7 +508,7 @@ describe('IDX-1196 accounts', () => {
     // Escape while the create is in flight bumps the dialog's session. The late success must not close the next one.
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Add an account' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const third = await screen.findByRole('form', { name: 'Add an account' });
     const name = within(third).getByRole('textbox', { name: 'Account name' });
     await user.clear(name);
@@ -564,11 +565,12 @@ describe('IDX-1196 detect all', () => {
     process.on('unhandledRejection', onRej);
     try {
       const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', profiles: accounts } });
-      const button = await screen.findByRole('button', { name: 'Detect all' });
-      await waitFor(() => expect(button).toBeEnabled());
-      await user.click(button);
+      await pickFromAdd(user, 'Detect all');
       await waitFor(() => expect(client.calls.filter((c) => c.method === 'settings.set')).toHaveLength(1));
-      expect(button).toBeDisabled();
+      // While it runs, the menu's Detect all cannot be picked again.
+      await user.click(screen.getByTestId('accounts-add'));
+      expect(await screen.findByRole('menuitem', { name: 'Detect all' })).toHaveAttribute('aria-disabled', 'true');
+      await user.keyboard('{Escape}');
       await act(async () => { gate.reject(new Error('disk full')); });
       await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain("Detect all didn't finish"));
       await act(async () => { await new Promise((r) => setTimeout(r, 0)); });

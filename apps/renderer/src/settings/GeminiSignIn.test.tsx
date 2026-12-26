@@ -7,6 +7,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SettingsView } from './SettingsView';
+import { pickFromAdd } from '../test/addMenu';
 
 type Status = { state: 'keychain' | 'locked' | 'unavailable' | 'insecure'; message?: string; sealed: boolean; keyRequested: boolean };
 function host(secrets: Status = { state: 'keychain', sealed: false, keyRequested: false }) {
@@ -29,7 +30,7 @@ describe('Settings ▸ Accounts ▸ Gemini API key (terms pass)', () => {
   it('adds a Gemini API key account: the key goes to the host once, is never shown back, and the account is marked metered', async () => {
     const client = host();
     const { user } = open(client);
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
     await user.click(within(dialog).getByRole('radio', { name: /^Gemini API key/ }));
     expect(within(dialog).getByText(/Never picked on its own/)).toBeInTheDocument();
@@ -48,7 +49,7 @@ describe('Settings ▸ Accounts ▸ Gemini API key (terms pass)', () => {
     const client = host({ state: 'unavailable', message: 'No keychain on this Mac', sealed: false, keyRequested: false });
     const { user } = open(client);
     expect(await screen.findByRole('alert')).toHaveTextContent('No keychain on this Mac');
-    await user.click(screen.getByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
     await user.click(within(dialog).getByRole('radio', { name: /^Gemini API key/ }));
     await user.type(within(dialog).getByLabelText('Gemini API key'), 'AIza-x');

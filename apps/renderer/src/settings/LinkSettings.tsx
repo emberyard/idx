@@ -11,7 +11,7 @@ const LINK_MODES: readonly Choice<(typeof OPEN_LINKS.modes)[number]>[] = OPEN_LI
 
 /** The Open links in choice. */
 export function LinkModeRow() {
-  return <SelectRow k="linkMode" options={LINK_MODES} more={OPEN_LINKS.copy.settingHelp} />;
+  return <SelectRow k="linkMode" help="" width="w-auto" options={LINK_MODES} more={OPEN_LINKS.copy.settingHelp} />;
 }
 
 /** The sites the person chose a side for (nothing while there are none). */
@@ -44,7 +44,7 @@ export function FileOpenRow() {
   const editor = useEditor();
   const mode = useHomeValue<(typeof FILE_OPEN.modes)[number]>('fileOpen').value;
   const options: readonly Choice<(typeof FILE_OPEN.modes)[number]>[] = FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }));
-  return <SelectRow k="fileOpen" options={options} more={C.settingHelp(editor.label, mode, uiPlatform())} />;
+  return <SelectRow k="fileOpen" help="" width="w-auto" options={options} more={C.settingHelp(editor.label, mode, uiPlatform())} />;
 }
 
 /** The one place a file may be pinned elsewhere. */

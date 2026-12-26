@@ -538,7 +538,7 @@ export const size = {
   'sidebar-r1': '28px', 'sidebar-r2': '16px', 'sidebar-r-gap': '4px',
   'menu-item': '32px', 'menu-min': '200px', badge: '20px', pill: '20px', kbd: '20px', 'kbd-sm': '16px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
-  'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
+  'switch-w': '36px', 'switch-h': '24px', 'switch-thumb': '20px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',
   /** Design v5: the state dot at the end of a sidebar chat row (needs you, failed): 7 px, between the 6 px roll-up dot and the 12 px status box. */
   'dot-state': '7px',

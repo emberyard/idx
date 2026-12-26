@@ -84,6 +84,8 @@ export interface DropdownMenuProps {
    * A checked row is a tick only (no selected fill). Other menus stay on the shared menu metrics.
    */
   shape?: 'model' | 'chat';
+  /** ticket 2036: a menu drawn wider than the usual minimum (styles.css). */
+  width?: 'wide';
 }
 
 /** ticket 143: the menu open right now (its close), app-wide. */
@@ -106,7 +108,7 @@ function onRowExtraKey(e: KeyboardEvent<HTMLButtonElement>, menuEl: HTMLElement 
   }
 }
 
-export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', gap, openOn = 'checked', descriptions = 'inline', search, shape }: DropdownMenuProps) {
+export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', gap, openOn = 'checked', descriptions = 'inline', search, shape, width }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback((o: boolean) => {
@@ -346,7 +348,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
           <div
             ref={menu}
             role="menu"
-            data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'} data-menu-shape={shape}
+            data-menu-width={width} data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'} data-menu-shape={shape}
             data-closing={closing || undefined}
             aria-hidden={closing || undefined}
             aria-label={label}

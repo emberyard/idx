@@ -1,5 +1,4 @@
 import { QUICK_ENTRY } from './config-quick-entry.js';
-import { PASSING_RETRY } from './config-passing-retry.js';
 import { LIMIT_CONTINUE } from './config-limit-continue.js';
 
 /**
@@ -50,8 +49,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   grokPath: set('profiles', 'Grok', 'Grok path', 'Where the grok command is. Automatic finds it.'),
   cursorPath: set('profiles', 'Cursor', 'Cursor path', 'Where cursor-agent is. Automatic finds it.'),
   codexPath: set('profiles', 'Codex', 'Codex path', 'Where the codex command is. Automatic finds it.'),
-  codexEnabled: retired('No control: Codex is switched on in Settings > Agents (IDX-1167, ticket 1928). This stored value is never read.'),
-  agentsOff: state('The switch on each agent card (Settings, Agents) writes this list (ticket 1387).'),
+  codexEnabled: retired('No control: Codex is switched on in Settings > Agents and accounts (IDX-1167, ticket 1928). This stored value is never read.'),
+  agentsOff: state('The switch on each agent card (Settings, Agents and accounts) writes this list (ticket 1387).'),
   agentsOffMigrated: state('Written once when the model picker Hide list moves into agentsOff (ticket 1387).'),
   kimiPath: set('profiles', 'More agents', 'Kimi path', 'Where the kimi command is. Automatic finds it.'),
   opencodePath: set('profiles', 'More agents', 'OpenCode path', 'Where the opencode command is. Automatic finds it.'),
@@ -70,7 +69,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),
   smartTitlesModel: adv('general', 'Chats', 'Model', 'Which installed model writes them. Automatic picks the smallest.'),
   smartTitlesOffer: state('Set once by the "Chat titles are off" line in Settings; never edited directly.'),
-  smartTitles: set('general', 'Chats', 'Chat titles and summaries', 'Who writes a chat’s short title and summary.'),
+  smartTitles: set('general', 'Chats', 'Chat titles and summaries', 'Who writes the short title.', { words: 'summary summaries' }),
   grokUseClaudeSetup: set('profiles', 'Grok', 'Use my Claude Code setup in Grok chats', 'Grok also loads your Claude servers, skills and hooks.'),
   kimiEnabled: retired('IDX-1680: removed from Settings. The agent on/off switch on Agents writes agentsOff and also counts this stored value, so there is one switch.'),
   opencodeEnabled: retired('IDX-1680: removed from Settings. The agent on/off switch on Agents writes agentsOff and also counts this stored value, so there is one switch.'),
@@ -142,9 +141,9 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   shellMode: set('permissions', 'Commands', 'Run commands with ! in the message box', 'On by default. The host refuses a command while it is off.'),
   composerVim: adv('shortcuts', 'Message box', 'Vim keys in the message box', 'Off until turned on, because it changes what typing does.'),
   shellModeExplained: state('Set once when the first-use explanation of ! command mode is accepted.'),
-  autoContinueInterrupted: set('general', 'Carry on by itself', 'Carry on working chats after a restart', 'Chats that were working carry on by themselves. Chats waiting for you ask again.'),
+  autoContinueInterrupted: set('general', 'Carry on by itself', 'After a restart', 'Chats that were working carry on.', { words: 'carry on working chats after a restart resume' }),
   limitAutoContinue: retired('The Usage limits row is now When a limit hits. This stored switch is kept and no longer starts a wait by itself.'),
-  retryPassingErrors: set('general', 'Carry on by itself', PASSING_RETRY.copy.setting, PASSING_RETRY.copy.help),
+  retryPassingErrors: set('general', 'Carry on by itself', 'After a passing error', 'Retries for about two hours.', { words: 'carry on after a passing error busy offline retry' }),
   limitContinueMode: set('general', 'Carry on by itself', LIMIT_CONTINUE.label, LIMIT_CONTINUE.help, { more: LIMIT_CONTINUE.terms }),
   limitOnHitByProject: place('project-menu', 'Project ⋯ "When a limit hits"'),
   limitFallbackByProject: place('project-menu', 'Project ⋯ "Fallback order"'),

@@ -5696,7 +5696,7 @@ export class SessionService {
     return stopped;
   }
 
-  /** Ticket 1387: the chat's agent is switched off (Settings › Agents). */
+  /** Ticket 1387: the chat's agent is switched off (Settings › Agents and accounts). */
   private agentOffFor(s: Session): string | null {
     if (!this.deps.agentOff || s.kind === 'shell' || s.kind === 'acp') return null;
     const agent = this.agyAgent(s) ? 'antigravity' : s.kind;

@@ -1,5 +1,5 @@
 import { ACCOUNTS } from '#config';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AccountInfo, AccountStatus, Profile } from '../host/rpc';
 import { useClient } from '../store/context';
 import { Button, Dialog, Input, toast } from '../ui';
@@ -16,7 +16,7 @@ const I = ACCOUNTS.info;
  * Ticket 282 the information panel of one account: what the CLI and the app know, in plain words, every value local or "Not reported".
  * The sign-in identity is masked until shown (copying always gives the whole address). The note is the user's own line.
  */
-export function AccountInfoPanel({ account, status, open, onClose }: { account: Profile; status: AccountStatus | undefined; open: boolean; onClose(): void }) {
+export function AccountInfoPanel({ account, status, open, onClose, children }: { account: Profile; status: AccountStatus | undefined; open: boolean; onClose(): void; /** The account's check, folder and plan bars. */ children?: ReactNode }) {
   const client = useClient();
   const details = useAccountMeta((s) => s.details[account.id]);
   const usage = useAccountMeta((s) => s.usage[account.id]);
@@ -28,7 +28,7 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
     if (!open) return;
     setReveal(false);
     let live = true;
-    client.call('account.info', { id: account.id }).then((i) => { if (live) { setInfo(i); setNote(i.note ?? ''); } }, () => undefined);
+    client.call('account.info', { id: account.id }).then((i) => { if (live) { setInfo(i); setNote(i?.note ?? ''); } }, () => undefined);
     return () => { live = false; };
   }, [client, open, account.id]);
   // The note is left alone: it may hold typing.
@@ -60,6 +60,7 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
           <dt className="text-muted-foreground"><label htmlFor="account-note">{I.rows.note}</label></dt>
           <dd><Input id="account-note" aria-label={I.rows.note} value={note} maxLength={I.noteMax} placeholder="for example: work, 20x" onChange={(e) => setNote(e.target.value)} onBlur={saveNote} /></dd>
         </dl>
+        {children}
         <div className="flex justify-end"><Button ref={close} variant="secondary" onClick={() => { saveNote(); onClose(); }}>Close</Button></div>
       </div>
     </Dialog>
