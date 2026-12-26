@@ -24,6 +24,11 @@ export const RunItem = z.object({
   kind: RunKind,
   /** Plain name, as the step rows name jobs. */
   name: z.string(),
+  /** IDX-1912: preview = safe to stop and start again, app = a program of its own. Absent = not known. */
+  role: z.enum(['preview', 'app', 'program']).optional(),
+  /** The command and folder behind the name (redacted, cut), for the hover text. */
+  command: z.string().optional(),
+  folder: z.string().optional(),
   /** The chat this thing belongs to (a chat's own row: itself). null = a program with no known chat. */
   sessionId: z.string().nullable(),
   projectId: z.string().nullable(),
@@ -178,6 +183,31 @@ export function buildRunList(facts: readonly RunFact[], r: RunRulesInput, checke
   };
 }
 
+/** ticket 1792: what the host can tell, cheaply, about the known pids of the listed jobs. A figure it could not read is null (never 0); `ports` is empty when none is listening or it could not look. */
+export const RunResource = z.object({
+  id: z.string().min(1),
+  pid: z.number().int(),
+  cpuPct: z.number().nullable(),
+  rssBytes: z.number().nullable(),
+  ports: z.array(z.number().int()),
+  /** IDX-1912: ports that answer beyond this Mac and its own private (Tailscale) network. Absent = could not look. */
+  open: z.array(z.number().int()).optional(),
+});
+export type RunResource = z.infer<typeof RunResource>;
+export const RunResources = z.object({ at: z.number(), rows: z.array(RunResource) });
+export type RunResources = z.infer<typeof RunResources>;
+
+/** The things the page "Running on this Mac" lists, in its order: longest-running first. */
+export function runningOnMac(items: readonly RunItem[]): RunItem[] {
+  const kinds: readonly string[] = RUN_WATCH.view.kinds;
+  return items.filter((i) => kinds.includes(i.kind) && i.alive === 'proven').sort((a, b) => (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity) || a.id.localeCompare(b.id));
+}
+
+/** IDX-1912: the small preview servers older than `minAgeMs`, newest last: what "Stop old previews" offers. Apps and unknown programs are never in it. */
+export function oldPreviews(items: readonly RunItem[], now: number, minAgeMs: number = RUN_WATCH.view.oldPreviewMs): RunItem[] {
+  return runningOnMac(items).filter((i) => i.role === 'preview' && i.canStop && i.startedAt !== null && now - i.startedAt > minAgeMs);
+}
+
 export const EMPTY_RUN_LIST: RunList = {
   enabled: false, checkedAt: null, items: [], truncated: false,
   counts: { total: 0, flagged: 0, long: 0, silent: 0, orphan: 0, token: 0, leftover: 0, keepsRunning: 0 },
@@ -216,6 +246,15 @@ export function restartCuts(items: ReadonlyArray<Pick<RunItem, 'kind' | 'alive' 
     by.set(key, cut);
   }
   return [...by.values()];
+}
+
+/**
+ * ticket 1863: of the `tracked` background jobs the host counts (keep-awake), the ones a restart cuts. A detached job outlives the CLI and the app
+ * (the same rule `restartCuts` uses), so it never holds an update back. Only the watcher's own detached rows (`task:`) are part of that count; a
+ * program found by the process scan (`proc:`) never was. Everything else, proven or not (a quiet monitor), still counts.
+ */
+export function jobsARestartCuts(tracked: number, items: ReadonlyArray<{ id: string; kind: string }>): number {
+  return Math.max(0, tracked - items.filter((i) => i.kind === 'detached' && i.id.startsWith('task:')).length);
 }
 
 /** Rows a Team Lead may see: its own project. The CEO (no project) sees all. */

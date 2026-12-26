@@ -1,7 +1,6 @@
-import { NEEDS_YOU, STATUS_HINTS } from '#config';
-import { STATUS_RULE, type StatusId } from '@idx/tokens';
-import { Badge } from './Badge';
-import { Check, Gauge, X } from 'lucide-react';
+import { STATUS_HINTS, WORDS } from '#config';
+import { STATE_MARK, STATUS_RULE, type StateId, type StatusId } from '@idx/tokens';
+import { Check, Gauge, ShieldAlert, X } from 'lucide-react';
 import { Loader } from './Loader';
 import { cn } from '../lib/cn';
 import { useRef } from 'react';
@@ -109,28 +108,36 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
   );
 }
 
+const role = (name: string): string => `var(--idx-${name})`;
+
 /**
- * ticket 577: a diamond that says something waits must also say how many (ticket 410: one count per waiting chat). Tabs, the Projects
- * page and the project browser show the diamond with the number beside it; a count of 0 shows nothing, never a bare diamond.
+ * ticket 2027: the one state pill (the chat header, and anywhere a state is said in words): the mark's shape, its word and its colour, all from
+ * `STATE_MARK` and `WORDS.state`. `iconOnly` keeps the shape alone for a narrow header; the word is then its name and hover text. Quiet = nothing.
  */
-export function WaitingMark({ count, label, glyph = 'approval', quiet = false }: { count: number; label?: string; /** ticket 591: the shape of the most serious waiting request (chat/risk glyphOfRisk); plain approval when none has a verdict. */ glyph?: GlyphKind;
-  /** ticket 636 (audit ATT-01/04): a number only, neutral, no amber: the project tabs (the Needs you list and the chat's row are the loud places). */ quiet?: boolean }) {
+export function StatePill({ state, iconOnly = false, className }: { state: StateId; iconOnly?: boolean; className?: string | undefined }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const text = label ?? NEEDS_YOU.count(count);
-  const tip = useAnchoredTooltip(quiet && count > 0 ? text : undefined, ref);
-  if (count <= 0) return null;
-  if (quiet) {
-    return (
-      <span ref={ref} {...tip.handlers} aria-describedby={tip.describedBy} role="img" aria-label={text} data-glyph="needs-you-count" data-needs-you-count={count} className="inline-flex shrink-0 items-center">
-        <Badge tone="neutral">{count}</Badge>
-        {tip.node}
-      </span>
-    );
-  }
+  const word = state === 'quiet' ? undefined : WORDS.state[state];
+  const tip = useAnchoredTooltip(iconOnly ? word : undefined, ref);
+  if (state === 'quiet' || !word) return null;
+  const { icon, ink, pill } = STATE_MARK[state];
   return (
-    <span className="inline-flex shrink-0 items-center gap-1">
-      <StatusGlyph kind={glyph} label={text} />
-      <Badge tone="attn">{count}</Badge>
+    <span ref={ref} {...tip.handlers} aria-describedby={tip.describedBy} data-state-pill={state} {...(iconOnly ? { role: 'img', 'aria-label': word } : {})}
+      className={cn('inline-flex h-state-pill shrink-0 select-none items-center gap-1.5 rounded-full border sidebar-state', iconOnly ? 'px-1.5' : 'px-2', className)}
+      style={{ color: role(ink), borderColor: role(pill.border), ...(pill.fill ? { background: role(pill.fill) } : {}) }}>
+      {icon === 'triangle' ? <ApprovalShape kind="approval" />
+        : icon === 'x' ? <X aria-hidden strokeWidth={2} className="size-icon-status" />
+          : icon === 'shield-alert' ? <ShieldAlert aria-hidden strokeWidth={1.75} className="size-icon-status" />
+            : icon === 'loader' ? <Loader className="size-icon-status text-current" />
+              : <span aria-hidden className="size-2 rounded-full bg-current" />}
+      {iconOnly ? null : <span data-state-word>{word}</span>}
+      {tip.node}
     </span>
   );
+}
+
+/** The thin bar over a chat's header, in the pill's colour. The header it sits in is `relative`. */
+export function StateBar({ state, className }: { state: StateId; className?: string | undefined }) {
+  if (state === 'quiet') return null;
+  const mark = STATE_MARK[state];
+  return <span aria-hidden data-state-bar={state} className={cn('pointer-events-none absolute inset-x-0 top-0 h-state-bar', className)} style={{ background: role(('bar' in mark ? mark.bar : mark.rail) ?? mark.pill.border) }} />;
 }

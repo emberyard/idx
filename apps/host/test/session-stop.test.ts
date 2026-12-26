@@ -1,6 +1,6 @@
 import { WORKING_WATCHDOG } from '@idx/protocol/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makeSessionEnv, type SessionEnv } from './session-env.js';
+import { makeSessionEnv, type SessionEnv, pausedMessages } from './session-env.js';
 
 let env: SessionEnv;
 afterEach(async () => { vi.useRealTimers(); await env.sessions.stopAll(); env.cleanup(); });
@@ -44,7 +44,7 @@ describe('IDX-221: a turn the user stopped says so, once', () => {
     await env.sessions.interrupt(s.id);
     const users = env.sessions.messages(s.id).messages.filter((m) => m.role === 'user' && !m.queued);
     expect(users).toHaveLength(1);
-    expect(env.sessions.takeReturned(s.id)[0]!.messages.map((m) => m.text)).toEqual(['then this']);
+    expect(pausedMessages(env.sessions, s.id)[0]!.messages.map((m) => m.text)).toEqual(['then this']);
   });
 });
 
@@ -160,14 +160,15 @@ describe('IDX-665: no phantom "Stopped by you"; Esc sends the queue as one messa
     expect(last.bundle?.map((m) => [m.text, m.imagePaths])).toEqual([['text A', ['/p/a1.png']], ['text B', ['/p/b1.png', '/p/b2.png']]]);
   });
   for (const kind of ['claude', 'gemini', 'grok'] as const) {
-    it(`${kind}: takeQueued(stop) stops for real and hands the queued messages back; nothing runs after the Stop`, async () => {
+    it(`${kind}: takeQueued(stop) stops for real and pauses the queued messages; nothing runs after the Stop`, async () => {
       env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
       const s = await env.sessions.create({ projectId: env.projectId, kind });
       await env.sessions.send(s.id, { text: '!hold one' });
       await env.sessions.send(s.id, { text: 'x' });
       await env.sessions.send(s.id, { text: 'y' });
       const r = await env.sessions.takeQueued(s.id, 'stop');
-      expect(r.returned.map((m) => m.text)).toEqual(['x', 'y']);
+      expect(r.count).toBe(2);
+      expect(pausedMessages(env.sessions, s.id)[0]!.messages.map((m) => m.text)).toEqual(['x', 'y']);
       expect(env.sessions.get(s.id).status).toBe('idle');
       expect(users(s.id).map(text)).toEqual(['!hold one']);
       expect(stoppedRows(s.id)).toHaveLength(1);

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ALL_CHATS, CHAT_LIST, SIDEBAR_COLUMN } from '#config';
+import { ALL_CHATS, CHAT_LIST, GLOSSARY, SIDEBAR_COLUMN } from '#config';
 import { liveItems } from '../browse/allChats';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -70,12 +70,12 @@ describe('ticket 1563 (1): one column, no switch', () => {
 });
 
 describe('ticket 1563 (2): the Chats section', () => {
-  it('header = chevron, name, count and a small All action that opens the All chats page for chats with no project', async () => {
+  it('header = chevron, name, how many more and a small All action that opens the All chats page for chats with no project', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: seed(60, 5) });
     const head = screen.getByTestId('recents-head');
-    expect(head).toHaveTextContent('Chats');
+    expect(head).toHaveTextContent(GLOSSARY.chats);
     expect(head.querySelector('[data-fold-chevron]')).not.toBeNull();
-    expect(head.querySelector('[data-section-count]')).toHaveTextContent('60'); // the chats with no project only
+    expect(Number(within(head).getByTestId('sidebar-view-all-chats').getAttribute('data-hidden-count'))).toBeGreaterThan(50); // the chats with no project only
     await user.click(screen.getByTestId('chats-head-menu'));
     await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${SIDEBAR_COLUMN.copy.all}`) }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true });
@@ -193,14 +193,6 @@ describe('ticket 1563 (6): placement', () => {
     expect(usePrefs.getState().sidebarItems).toEqual({ projectsSection: false });
     act(() => usePrefs.getState().update({ sidebarItems: {} }));
     expect(section('projects')).not.toBeNull();
-  });
-  it('Needs you and the app master row have no Hide: Needs you is not a section header with a menu', () => {
-    const st = seed(3, 2);
-    st.sessions.s1 = { ...st.sessions.s1!, status: 'needs_you' };
-    renderWithIdx(<Sidebar />, { state: { ...st, attention: [makeAttention({ sessionId: 's1', projectId: 'q1', kind: 'question', since: now })] } });
-    fireEvent.contextMenu(screen.getByTestId('next-up'));
-    expect(screen.queryByRole('menu', { name: SIDEBAR_COLUMN.copy.sectionMenu })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
   });
 });
 

@@ -51,24 +51,22 @@ describe('commit: refusals leave everything as it was', () => {
     await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '' }), /no plan|Open Commit again/i);
     const plan = await e.git.commitPlan(e.sid);
     expect(plan.token).toMatch(/^[0-9a-f]{32}$/);
-    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: 'deadbeefdeadbeefdeadbeefdeadbeef' }), /not the one IDX made/);
+    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: 'deadbeefdeadbeefdeadbeefdeadbeef' }), /Something changed\. Open Commit again/);
     const last = plan.token!.slice(-1);
     const flipped = `${plan.token!.slice(0, -1)}${last === '0' ? '1' : '0'}`;
-    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: flipped }), /not the one IDX made/);
-    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: '' }), /not the one IDX made/);
+    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: flipped }), /Something changed\. Open Commit again/);
+    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: '' }), /Something changed\. Open Commit again/);
     expect(snapshot()).toEqual(before);
     // Nothing the commit would run was run (the plan itself only read).
     const writes = e.calls.slice(callsBefore).filter((c) => c.tool === 'git' && ['add', 'commit', 'switch', 'reset', 'push'].includes(c.args[0]!));
     expect(writes).toEqual([]);
   });
 
-  it('a plan goes stale when the working tree, the index or the branch changes after it was made', async () => {
+  it('a plan goes stale when a ticked file or the branch changes after it was made', async () => {
     e = await makeShipEnv();
     write('src/a.txt', 'changed\n');
     for (const change of [
       () => write('src/a.txt', 'changed again\n'),
-      () => write('src/new-file.txt', 'x\n'),
-      () => { e.fx.git(['add', 'src/a.txt']); },
       () => { e.fx.git(['switch', '-q', '-c', 'other']); },
     ]) {
       const plan = await e.git.commitPlan(e.sid);
@@ -231,7 +229,7 @@ describe('commit: refusals leave everything as it was', () => {
     e.fx.git(['checkout', '-q', '--detach']);
     expect((await e.git.status(e.sid)).branch).toBe('HEAD');
     const before = snapshot();
-    await refuses(e.git.commitPlan(e.sid), /detached HEAD/);
+    await refuses(e.git.commitPlan(e.sid), /not on a branch/);
     await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: plan.token! }));
     expect(snapshot()).toEqual(before);
   });
@@ -450,7 +448,7 @@ describe('commit: undo', () => {
     write('src/b.txt', 'by hand\n');
     e.fx.git(['commit', '-qam', 'by hand']);
     const moved = snapshot();
-    await refuses(e.git.undoCommit(e.sid, r.sha), /no longer that commit/);
+    await refuses(e.git.undoCommit(e.sid, r.sha), /There are newer commits/);
     expect(snapshot()).toEqual(moved);
   });
 

@@ -31,31 +31,4 @@ describe('Projects at scale (ticket 1165)', () => {
     console.info(`projects tab, ${N} projects / ${N * 6} chats: ${ms.toFixed(0)} ms (jsdom)`);
     expect(ms).toBeLessThan(BUDGET_MS * 3);
   });
-
-  it('Past chats tab: the first page of a 5000-chat index shows at once; rows stay windowed', async () => {
-    localStorage.setItem(RECALL.page.viewKey, 'newest'); // ticket 1405: By folder is the default; this measures the one long list
-    const client = createFakeHost({ 'recall.status': () => ({ enabled: true, state: 'ready', chats: 5000, messages: 1, bytes: 1, lastPassAt: NOW, unreadable: [] }), 'recall.recent': () => past(0, 50) } as never);
-    const t0 = performance.now();
-    const { user } = renderWithIdx(<ProjectsPage />, { state: { recentLoad: { status: 'ready', error: null }, projects, sessions: {} }, client });
-    await user.click(screen.getByTestId('projects-tab-chats'));
-    await user.click(screen.getByRole('radio', { name: 'Saved on this Mac' }));
-    await waitFor(() => expect(screen.getAllByTestId('past-chat-row').length).toBeGreaterThan(0));
-    const ms = performance.now() - t0;
-    expect(screen.getAllByTestId('past-chat-row').length).toBeLessThan(60);
-    console.info(`past chats tab, first page of 5000: ${ms.toFixed(0)} ms (jsdom)`);
-    expect(ms).toBeLessThan(BUDGET_MS * 3);
-  });
-
-  it('Archived tab: opens with a large archive within the budget', async () => {
-    const entries = Array.from({ length: 800 }, (_, i) => makeProject({ id: `a${i}`, name: `old-${i}`, kind: 'repo', path: `/old/${i}`, archived: true, archivedAt: NOW - i * 1000 } as never));
-    const client = createFakeHost({ 'project.list': () => entries, 'session.list': () => [], 'settings.get': () => ({ sandboxCleanupDays: 14 }) as never });
-    const t0 = performance.now();
-    const { user } = renderWithIdx(<ProjectsPage />, { state: { recentLoad: { status: 'ready', error: null }, projects: {}, sessions: {} }, client });
-    await user.click(screen.getByTestId('projects-tab-chats'));
-    await user.click(screen.getByRole('radio', { name: /^Archived/ }));
-    await screen.findByRole('table', { name: 'Archived items' });
-    const ms = performance.now() - t0;
-    console.info(`archived tab, 800 archived projects: ${ms.toFixed(0)} ms (jsdom)`);
-    expect(ms).toBeLessThan(BUDGET_MS * 3);
-  });
 });

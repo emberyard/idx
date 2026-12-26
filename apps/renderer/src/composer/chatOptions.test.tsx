@@ -8,6 +8,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { openGroup } from '../test/chatMenu';
 import { renderWithIdx } from '../test/render';
+import { ChatSettingsChip } from './ChatSettings';
 import { Composer } from './Composer';
 import { chatOptionsForProject } from './chatOptionsPrefs';
 import { preferredModel, rememberModel } from './modelPrefs';
@@ -39,7 +40,7 @@ describe('ticket 202: effort lives in Chat settings, not the composer toolbar', 
     return within(screen.getByTestId('chat-settings-popover')).getByTestId('chat-setting-effort');
   };
   it('appears only when the CLI says the model supports effort, with only the levels it lists', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host(), state: base() });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: base() });
     const row = await openEffort(user);
     await user.click(within(row).getByRole('button'));
     const rows = screen.getAllByRole('radio').map((r) => r.textContent ?? '');
@@ -49,11 +50,11 @@ describe('ticket 202: effort lives in Chat settings, not the composer toolbar', 
   });
 
   it('hides Effort when the model has none, and stays dimmed with the reason for a Gemini chat (IDX-793, ticket 473)', async () => {
-    const a = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }) });
+    const a = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }) });
     await openChatOptions(a.user);
     expect(within(screen.getByTestId('chat-settings-popover')).queryByTestId('chat-setting-effort')).toBeNull();
     a.unmount();
-    const b = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'g', model: MODELS.autoAlias }) }, profiles: [makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })], draft: { model: null, mode: 'ask', profileId: 'g' } }) });
+    const b = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'g', model: MODELS.autoAlias }) }, profiles: [makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })], draft: { model: null, mode: 'ask', profileId: 'g' } }) });
     const g = await openEffort(b.user);
     expect(g).toHaveAttribute('data-dimmed');
     expect(g).toHaveTextContent(CLI_FEATURES.effort.gemini!);
@@ -62,7 +63,7 @@ describe('ticket 202: effort lives in Chat settings, not the composer toolbar', 
 
   it('choosing a level on a chat tells the host, and the project remembers it for the next new chat', async () => {
     const client = host({ 'session.setChatOptions': (p: { sessionId: string; effort?: string }) => makeSession({ id: p.sessionId, projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, chatOptions: { effort: p.effort as 'high' } }) });
-    const { user, store } = renderWithIdx(<Composer />, { client, state: base() });
+    const { user, store } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client, state: base() });
     await user.click(within(await openEffort(user)).getByRole('button'));
     await user.click(screen.getByRole('radio', { name: /^High/ }));
     await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', effort: 'high' }]));
@@ -72,7 +73,7 @@ describe('ticket 202: effort lives in Chat settings, not the composer toolbar', 
   });
 
   it('a new chat (draft) keeps the pick in the draft and sends it with the create', async () => {
-    const { user, store } = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: {}, activeSessionByProject: { p1: null } }) });
+    const { user, store } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: base({ sessions: {}, activeSessionByProject: { p1: null } }) });
     await user.click(within(await openEffort(user)).getByRole('button'));
     await user.click(screen.getByRole('radio', { name: /^Low/ }));
     expect(store.getState().draft.chatOptions).toEqual({ effort: 'low' });
@@ -82,15 +83,14 @@ describe('ticket 202: effort lives in Chat settings, not the composer toolbar', 
 // ticket 632: Fast mode and Output style left the chat menu (the composer's Chat settings chip carries them); the chip is checked here.
 describe('ticket 202: fast mode and output style (Chat settings chip; not in the chat menu since ticket 632)', () => {
   const chipRows = async (client: ReturnType<typeof host>, state = base()) => {
-    const r = renderWithIdx(<Composer />, { client, state });
+    const r = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client, state });
     await openChatOptions(r.user);
     return { ...r, row: (id: string) => within(screen.getByTestId('chat-settings-popover')).getByTestId(`chat-setting-${id}`) };
   };
   it('the chat menu (⋯, also under Copy ▸ and More ▸) has no Fast mode row and no Output style row, whatever the CLI offers', async () => {
     const client = host({ 'session.setChatOptions': () => makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias }) });
     const { user } = renderWithIdx(<SessionHeader />, { client, state: base() });
-    expect(screen.queryByRole('button', { name: 'Chat menu' })).toBeNull(); // the title's ⌄ is gone too
-    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
     const all = await openGroup(user, 'More');
     expect(all.getAllByRole('option').length).toBeGreaterThan(1);
     expect(all.queryByRole('option', { name: /Fast mode/ })).toBeNull();
@@ -148,7 +148,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
     return within(screen.getByTestId('chat-settings-popover')).getByTestId('chat-setting-effort');
   };
   it('Auto runs the model Grok started on: its levels are offered (Extra high included), Default is checked', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState(null) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: grokHost(), state: grokState(null) });
     await user.click(within(await openEffort(user)).getByRole('button'));
     expect(screen.getAllByRole('radio')).toHaveLength(5);
     expect(screen.getByRole('radio', { name: /Extra high/ })).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
   });
 
   it('a model that lists fewer levels offers fewer (the fast model has no Extra high)', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-b-fast') });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: grokHost(), state: grokState('g-b-fast') });
     await user.click(within(await openEffort(user)).getByRole('button'));
     expect(screen.queryByRole('radio', { name: /Extra high/ })).toBeNull();
     expect(screen.getByRole('radio', { name: /^High/ })).toBeInTheDocument();
@@ -164,7 +164,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
 
   it('choosing a level tells the host and is remembered for Grok only (Claude\'s memory is untouched)', async () => {
     const client = grokHost(GROK_LIST, { 'session.setChatOptions': (p: { sessionId: string; effort?: string }) => makeSession({ id: p.sessionId, projectId: 'p1', kind: 'grok', profileId: 'grok', chatOptions: { effort: p.effort as never } }) });
-    const { user, store } = renderWithIdx(<Composer />, { client, state: grokState(null) });
+    const { user, store } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client, state: grokState(null) });
     await user.click(within(await openEffort(user)).getByRole('button'));
     await user.click(screen.getByRole('radio', { name: /Extra high/ }));
     await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', effort: 'xhigh' }]));
@@ -175,18 +175,18 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
   });
 
   it('hides Effort when the model lists no levels, and stays dimmed until Grok has listed its models', async () => {
-    const a = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-plain') });
+    const a = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: grokHost(), state: grokState('g-plain') });
     await openChatOptions(a.user);
     expect(within(screen.getByTestId('chat-settings-popover')).queryByTestId('chat-setting-effort')).toBeNull();
     a.unmount();
-    const b = renderWithIdx(<Composer />, { client: grokHost([]), state: grokState(null) });
+    const b = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: grokHost([]), state: grokState(null) });
     const empty = await openEffort(b.user);
     expect(empty).toHaveAttribute('data-dimmed');
     expect(empty).toHaveTextContent(CLI_FEATURES.effortGrokNotListed);
   });
 
   it('a remembered level the model does not list reads as Default', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-b-fast', { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'grok', profileId: 'grok', model: 'g-b-fast', chatOptions: { effort: 'xhigh' } }) } }) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: grokHost(), state: grokState('g-b-fast', { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'grok', profileId: 'grok', model: 'g-b-fast', chatOptions: { effort: 'xhigh' } }) } }) });
     expect(await openEffort(user)).toHaveTextContent(CHAT_OPTIONS.effortDefault);
   });
 

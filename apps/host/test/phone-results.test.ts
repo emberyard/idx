@@ -80,9 +80,17 @@ describe('chat results (IDX-674 P0)', () => {
     const r = reader.result(S('a'), { detail: true })!;
     expect(ChatResult.parse(r)).toEqual(r);
     expect(r.detail).toEqual({
-      happened: [], why: ['Fixed the crop because faces were cut off.'], notDone: ['Not done: the OG image.'], question: 'Should I change it?',
+      happened: [], why: ['Fixed the crop because faces were cut off.'], notDone: ['the OG image.'], question: 'Should I change it?',
       checks: [{ id: 'tests', label: 'Tests', ok: true }],
+      unproven: [{ id: 'build', label: 'Build', state: 'unfinished', ok: false }],
     });
+  });
+
+  it('IDX-1530: a phone may ask for the one fresh read of one account, and nothing wider (no all-accounts Re-check, reason forced)', async () => {
+    expect(PHONE_REMOTE.methods as readonly string[]).toContain('usage.recheck');
+    const ctx = { folders: async () => [] as string[] };
+    expect(await guardCall('usage.recheck', { accountId: 'a1', reason: 'other', extra: 1 }, ctx)).toEqual({ ok: true, params: { accountId: 'a1', reason: 'details' } });
+    expect((await guardCall('usage.recheck', {}, ctx)).ok).toBe(false);
   });
 
   it('IDX-746 P7: usage, models and Labs are read-only for a phone; models only of an account a phone may start', async () => {
@@ -165,6 +173,7 @@ describe('quiet alerts while you are at the Mac (IDX-674 P0)', () => {
   it('holds alerts while you are at the Mac, then sends only those that still apply when you step away', async () => {
     const s = setup();
     s.push.observe('attention.changed', { items: [s.item('s1', 'permission'), s.item('s2', 'done'), s.item('s3', 'permission')] });
+    s.push.observe('chat.finished', { sessionId: 's2' });
     await s.push.idle();
     expect(s.sent).toHaveLength(0);
     expect(s.push.heldCount()).toBe(3);
@@ -186,6 +195,7 @@ describe('quiet alerts while you are at the Mac (IDX-674 P0)', () => {
     expect(s.sent).toHaveLength(1);
     s.back();
     s.push.observe('attention.changed', { items: [s.item('s1', 'permission'), s.item('s2', 'done')] });
+    s.push.observe('chat.finished', { sessionId: 's2' });
     s.later(PHONE_REMOTE.quiet.holdMs + 1);
     s.away();
     s.push.releaseHeld();

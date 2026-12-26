@@ -44,8 +44,9 @@ describe('IDX-1605 (a) every helper that is drawn is counted, by kind', () => {
     renderWithIdx(<><StatusLine sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { client, state: state as never });
     await waitFor(() => expect(document.querySelector('[data-info-background]')).not.toBeNull());
     const header = document.querySelector('[data-info-background]')!.textContent;
-    expect(header).toBe('3 helpers working · 3 background jobs');
-    expect(screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent).toBe(header);
+    // ticket 2034: the background tasks are Overview's, so the Helpers head counts helpers alone.
+    expect(header).toBe('3 helpers working');
+    expect(screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent).toBe('3 helpers working'); // ticket 1796: jobs are the header chip's
   });
 });
 
@@ -77,8 +78,8 @@ describe('IDX-1605 (b) one helper, one row; a run cut by a restart is never Done
 describe('IDX-1605 (d) a job is never named by a trailing echo or a redirect fragment', () => {
   const task = (description: string) => ({ type: 'task', taskId: 't', taskType: 'local_bash', description, status: 'running', background: true, startedAt: 1 }) as never;
   it('echo GATE_EXIT=$? and cat > file read as the plain job name', () => {
-    expect(jobTitle(task('echo GATE_EXIT=$?'), [])).toBe('Background job');
-    expect(jobTitle(task('cat > refetch.py'), [])).toBe('Background job');
+    expect(jobTitle(task('echo GATE_EXIT=$?'), [])).toBe('Background task');
+    expect(jobTitle(task('cat > refetch.py'), [])).toBe('Background task');
     expect(jobTitle(task('python3 pull2.py --all'), [])).toBe('pull2 · all');
   });
 });

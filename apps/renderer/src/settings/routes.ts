@@ -1,4 +1,5 @@
-import type { ProjectsTab, SettingsSection } from '../store/store';
+import type { AllChatsFilter } from '#config';
+import type { SettingsSection } from '../store/store';
 
 /**
  * ticket 1165 (wave 4): every old Settings id, and the places that left Settings, resolve to ONE target here. `actions.openSettings(...)` calls
@@ -8,15 +9,15 @@ import type { ProjectsTab, SettingsSection } from '../store/store';
  */
 export type SettingsAlias = 'capabilities' | 'chats' | 'instructions' | 'context' | 'usage' | 'time' | 'archive' | 'notices';
 export type SettingsTarget = SettingsSection | SettingsAlias;
-export interface Reveal { section?: string; key?: string }
+export interface Reveal { section?: string; key?: string; lab?: string }
 
 export type SettingsRoute =
   | { view: 'settings'; section: SettingsSection; sub?: 'notices'; reveal?: Reveal }
   | { view: 'activity'; region?: 'time' }
-  | { view: 'projects'; tab: ProjectsTab; query?: string };
+  | { view: 'chats'; filter: AllChatsFilter };
 
 /** The ids that are real entries or pages of Settings. */
-const SAME: readonly SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const SAME: readonly SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'mac', 'labs', 'diagnostics', 'about'];
 
 export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = {
   general: { view: 'settings', section: 'general' },
@@ -29,6 +30,7 @@ export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = 
   rules: { view: 'settings', section: 'rules' },
   permissions: { view: 'settings', section: 'permissions' },
   data: { view: 'settings', section: 'data' },
+  mac: { view: 'settings', section: 'mac' },
   // Ticket 1680: the Labs page is gone; its switches sit in a Beta fold on the page each belongs to. The id opens Chats at the first Beta fold.
   labs: { view: 'settings', section: 'general', reveal: { section: 'Beta features' } },
   diagnostics: { view: 'settings', section: 'diagnostics' },
@@ -42,7 +44,7 @@ export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = 
   // Places: they leave Settings.
   usage: { view: 'activity' },
   time: { view: 'activity', region: 'time' },
-  archive: { view: 'projects', tab: 'archived' },
+  archive: { view: 'chats', filter: 'archived' },
 };
 
 /** An id of any age (a typed alias, a stored string) to its target. An unknown id lands on General. */
@@ -51,15 +53,10 @@ export function resolveSettingsTarget(id: string | undefined | null): SettingsRo
   return SETTINGS_ROUTES.general;
 }
 
-/** The Settings entry an id lands in, or null when it leaves Settings (Activity, Projects). */
+/** The Settings entry an id lands in, or null when it leaves Settings (Activity, All chats). */
 export function settingsSectionOf(id: string): SettingsSection | null {
   const r = resolveSettingsTarget(id);
   return r.view === 'settings' ? r.section : null;
-}
-
-/** A stored or legacy Projects tab id read as one of today's three. */
-export function normalizeProjectsTab(tab: string | undefined | null): ProjectsTab {
-  return tab === 'idx' || tab === 'past' || tab === 'archived' ? tab : 'projects';
 }
 
 /** The ids that exist as Settings pages, for tests. */

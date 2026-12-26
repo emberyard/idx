@@ -18,14 +18,14 @@ describe('settings, projects, usage copy', () => {
     expect(document.querySelector('[data-dialog-scrim]')).toBeNull();
     expect(document.querySelector('[data-settings-pane]')).toHaveAttribute('data-settings-pane', 'content');
     expect(document.querySelector('.edge-fade-y')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Agents' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agents and accounts' })).toBeInTheDocument();
     expect(screen.queryByText(/The CLI a new chat/)).toBeNull();
     expect(screen.queryByText('Accounts & CLIs')).toBeNull();
   });
 
-  it('IDX-1680: the new-chat agent row is on the Agents page, with its one plain line', () => {
-    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
+  it('ticket 1928: the new-chat agent row is on the Chats page, with its one plain line', () => {
+    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
+    expect(screen.getByRole('button', { name: 'Agent: Last used' })).toBeInTheDocument();
   });
 
   it('ticket 1259: opening Settings focuses the page body, not the way back (no ring, no tooltip on open)', async () => {
@@ -37,7 +37,7 @@ describe('settings, projects, usage copy', () => {
   it('plain words for the assistant choice, labs, and a shortened folder', () => {
     const home = SETTING_HOMES.newChatCli;
     expect(home && home.kind === 'setting' ? home.help : '').toMatch(/The agent a new chat starts on/);
-    expect(pageLabel('profiles')).toBe('Agents');
+    expect(pageLabel('profiles')).toBe('Agents and accounts');
     expect(SMART_TITLES.copy.gemini).toBe('Fast online model (Google)');
     expect(LABS.copy.keepsData).toBe('Turning it off keeps what it made.');
     expect(folderShown('/private/tmp/idx-lab/repo')).toBe('/tmp/idx-lab/repo');
@@ -50,7 +50,6 @@ describe('settings, projects, usage copy', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 2560 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
     const header = document.querySelector('[data-settings-header]') as HTMLElement;
-    expect(header).toHaveTextContent('Settings');
     expect(header.querySelector('[data-testid="settings-back"]')).not.toBeNull();
     // The header is a window title bar: it can drag the window, and the way back is clickable inside it.
     expect(header.className).toContain('app-drag');

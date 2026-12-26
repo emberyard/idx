@@ -29,7 +29,7 @@ export const SUPERVISOR = {
   rules: {
     stuck: {
       word: 'Stuck', label: 'No progress for a while',
-      help: 'A working chat that has stored nothing new (no message, no tool step) for this long. A long silent step looks the same as a hang, so the flag says "no progress", not why.',
+      help: 'A working chat that has reported nothing for this long and has no tool step still running. It is listed under Needs you.',
       unit: 'minutes', defaultValue: 10, limits: limits(1, 240),
     },
     failing: {
@@ -50,6 +50,10 @@ export const SUPERVISOR = {
   } as Readonly<Record<SupervisorRuleId, RuleRow>>,
   /** The host looks at working chats this often (ms), and never at a chat that is not working. */
   tickMs: 20_000,
+  /** A gap between two checks longer than this = the Mac slept (or the host was frozen): silence before it does not count. */
+  wakeGapMs: 120_000,
+  /** "Wait" on a silent chat: not said again for this long. */
+  waitMs: 30 * 60_000,
   /** Newest rows read per chat (the loop and failure rules scan back to the person's last message inside them). */
   scanMessages: 200,
   /** How many of the newest tool calls the loop rule compares. */

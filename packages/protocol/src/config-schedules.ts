@@ -14,27 +14,38 @@ export const SCHEDULES = {
   graceMs: 2 * MIN,
   /** A chat is still idle for a moment after the first message. Do not call the run finished before this. */
   settleMs: 8_000,
+  /** A run cut off by a restart is given this long to be carried on before it is recorded as cut off. */
+  cutOffWaitMs: 2 * MIN,
+  /** Notices raised at launch wait this long, so a window is connected to show them. */
+  noticeHoldMs: 20_000,
+  /** The Mac is kept awake (as Keep awake allows) when a run is due within this long. */
+  awakeAheadMs: 10 * MIN,
   /** How often the page asks again while it is open. */
   pollMs: 4_000,
   promptMax: 8_000,
   titleChars: 60,
   runsKept: 200,
+  /** Runs listed above a schedule's settings. */
+  runsShown: 5,
   stopAfter: { min: 1, max: 240 },
   everyHours: { min: 1, max: 168 },
   tryCount: { min: TRY_N_WAYS.runs.min, max: TRY_N_WAYS.runs.max },
   workerCount: { min: 1, max: 4 },
+  /** The one-click times for a one-time run (local hour). */
+  tonightHour: 21,
+  morningHour: 9,
   minuteSteps: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as const,
   /** Same windows the quota gate already uses. A window with no figure never pauses a schedule. */
   windows: { fiveHour: 'five_hour', sevenDay: 'seven_day' },
   copy: {
     title: 'Scheduled',
-    subtitle: 'Runs while this app is open',
+    subtitle: 'Runs while this app is open and the Mac is awake',
     palette: 'Scheduled',
     new: 'New schedule',
     empty: 'No schedules yet',
     loadFailed: "Schedules didn't load",
     tryAgain: 'Try again',
-    emptyHint: 'A schedule runs while this app is open. A missed one is caught up once, if you leave that on.',
+    emptyHint: 'A schedule runs while this app is open and the Mac is awake. A missed one is caught up once, if you leave that on.',
     pick: 'Pick a schedule, or make a new one.',
     loading: 'Loading schedules…',
     unavailable: 'Scheduled work is not available.',
@@ -66,9 +77,9 @@ export const SCHEDULES = {
     shape: 'How to run',
     one: 'One chat',
     try: 'Try several ways',
-    lead: 'Lead with workers',
+    lead: 'Use helpers',
     tryCount: 'Ways',
-    workers: 'Workers',
+    workers: 'Helpers',
     runs: 'Runs',
     noRuns: 'No runs yet.',
     hour: 'Hour',
@@ -84,11 +95,15 @@ export const SCHEDULES = {
     noProjects: 'Add a project first.',
     noAccount: 'This agent has no account.',
     warningTitle: 'Run without asking',
-    warningBody: 'This schedule will run without asking. It can edit files and run commands, and so can any workers it starts. Turn this on only if you mean that.',
+    warningBody: 'This schedule will run without asking. It can edit files and run commands, and so can any helpers it starts. Turn this on only if you mean that.',
     warningCheck: 'Run this schedule without asking',
     tryPlans: 'Try several ways compares answers. Each run plans only and does not change the project.',
     whereForced: 'This starts a new chat each run.',
     notScheduled: 'Not scheduled',
+    next: (at: string) => `Next ${at}`,
+    last: (state: string) => `Last: ${state}`,
+    tonight: 'Tonight',
+    tomorrow: 'Tomorrow morning',
     paused: 'Paused',
     needsYou: 'Needs you',
     openChat: 'Open chat',
@@ -99,18 +114,25 @@ export const SCHEDULES = {
     badClock: 'Pick an hour and a minute.',
     badEvery: 'Pick how many hours, from 1 to 168.',
     badOnce: 'Use a time like 2026-11-21 09:00.',
-    missed: 'Missed while the app was closed. Catch-up is off, so this one was skipped.',
+    missed: 'Missed its time. Catch-up is off, so this one was skipped.',
+    waitingChat: 'Waiting for its chat',
     skippedRunning: 'The previous run is still going, so this one was skipped.',
     stillRunning: 'The previous run is still going.',
     stopped: (n: number) => `Stopped after ${n} minutes.`,
+    youStopped: 'You stopped it.',
+    cutOff: 'Cut off by a restart before it finished.',
+    skippedWaiting: 'The previous run is still waiting for you, so this one was skipped.',
+    didNotRun: (why: string) => `Did not run. ${why}`,
+    /** A phone alert carries the run's name and one of these, never an error's own text. */
+    alerts: { failed: 'Did not run', skipped: 'Skipped', stopped: 'Stopped before it finished', paused: 'Paused near a usage limit' },
     chatFailed: 'The chat failed.',
     chatGone: 'The chat is gone.',
     sameReplaced: 'The earlier chat was gone, so this run started a new one.',
     tryOff: 'This is not available.',
-    leadOff: 'Lead with workers is not available.',
+    leadOff: 'Helpers are not available.',
     tryKind: (name: string) => `${name} cannot be one of several answers. Pick another agent, or run one chat.`,
     tryCountRequired: `Pick ${TRY_N_WAYS.runs.min} to ${TRY_N_WAYS.runs.max} ways.`,
-    workerCountRequired: 'Pick 1 to 4 workers.',
+    workerCountRequired: 'Pick 1 to 4 helpers.',
     notHere: 'That schedule is not here any more.',
     noProject: 'That project is not here any more.',
     accountMismatch: 'That account is not for this agent.',
@@ -118,8 +140,8 @@ export const SCHEDULES = {
     withoutAskingRequired: 'Confirm Run this schedule without asking, or pick another mode.',
     runFailed: 'The run did not start.',
     promptRequired: 'Write what should run.',
-    limit: (label: string, percent: number, window: string) => `${label} is at ${percent}% of its ${window} limit, so this schedule is paused. It starts again when the account is under the limit.`,
-    leadNote: (n: number) => `${n} workers are doing this task. Their results come back as cards. Do not redo their work.`,
+    limit: (label: string, percent: number, window: string) => `${label} has ${Math.max(0, 100 - percent)}% of its ${window} limit left, so this schedule is paused. It starts again when there is room.`,
+    leadNote: (n: number) => `${n} helpers are doing this task. Their results come back as cards. Do not redo their work.`,
     states: {
       running: 'Running',
       done: 'Done',
@@ -208,7 +230,7 @@ export function describeCadence(cadence: ScheduleCadence): string {
   if (cadence.kind === 'daily') return `${SCHEDULES.copy.cadenceDaily} ${clock(cadence.hour, cadence.minute)}`;
   if (cadence.kind === 'weekdays') return `${SCHEDULES.copy.cadenceWeekdays} ${clock(cadence.hour, cadence.minute)}`;
   if (cadence.kind === 'hours') return cadence.every === 1 ? 'Every hour' : `Every ${cadence.every} hours`;
-  if (cadence.kind === 'once') return SCHEDULES.copy.cadenceOnce;
+  if (cadence.kind === 'once') return `${SCHEDULES.copy.cadenceOnce} ${formatOnce(cadence.at)}`;
   return cadence.expr;
 }
 
@@ -232,11 +254,31 @@ export function windowWord(id: string): string {
   return 'usage';
 }
 
+/** IDX-1958: the unpaused schedules due soon (the same window the Mac is kept awake for), or waiting for room. */
+export function dueSchedules<T extends { paused: boolean; nextAt: number | null; waitingRoom?: boolean | undefined }>(items: readonly T[], now: number): T[] {
+  return items.filter((i) => !i.paused && (i.waitingRoom === true || (i.nextAt !== null && i.nextAt >= now - SCHEDULES.graceMs && i.nextAt <= now + SCHEDULES.awakeAheadMs)));
+}
+
 export function scheduleTitle(prompt: string): string {
   const line = (prompt.trim().split('\n')[0] ?? '').trim();
   if (line.length === 0) return SCHEDULES.copy.untitled;
   if (line.length <= SCHEDULES.titleChars) return line;
   return `${line.slice(0, SCHEDULES.titleChars - 1)}…`;
+}
+
+/** The one-time presets: tonight (only while it is still ahead) and tomorrow morning. */
+export function oncePresets(now: number): { label: string; at: number }[] {
+  const at = (days: number, hour: number): number => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setHours(hour, 0, 0, 0);
+    return d.getTime();
+  };
+  const tonight = at(0, SCHEDULES.tonightHour);
+  return [
+    ...(tonight > now ? [{ label: SCHEDULES.copy.tonight, at: tonight }] : []),
+    { label: SCHEDULES.copy.tomorrow, at: at(1, SCHEDULES.morningHour) },
+  ];
 }
 
 /** Local `YYYY-MM-DD HH:MM`, or null when the text is not that. */

@@ -16,6 +16,8 @@ import { listPhoneFolders } from './folders.js';
 import { type Gateway, type PairRefusal, startGateway } from './gateway.js';
 
 /** IDX-1365: how long the Mac shows a refused pairing attempt. */
+/** Ticket 1819: how long the Mac waits before removing a phone that asked to be forgotten, so the phone reads the answer first. */
+const FORGET_SELF_DELAY_MS = 250;
 const PAIR_REFUSAL_SHOWN_MS = 15 * 60_000;
 /** IDX-1369: repeated refusals are announced at most this often. */
 const REFUSAL_BROADCAST_MS = 5_000;
@@ -31,7 +33,7 @@ import { probeTailscale } from './tailscale.js';
 import { FindRequests } from './find-requests.js';
 import { macDisplayName, type Advertiser } from './advertise.js';
 import { PHONE_FIND, findPairingOn, findServiceType, findTxt } from '@idx/protocol/config-phone-find';
-import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
+import { cleanAddress, isPlainHome, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
@@ -99,6 +101,8 @@ export interface PhoneServiceDeps {
   /** IDX-679: the Mac's safety prefs, to apply the desktop's Bypass rule to a phone. */
   bypass?: GuardContext['bypass'];
   terminalChat?: GuardContext['terminalChat'];
+  /** IDX-1689: a started chat's facts and its account's remembered model list (the guard's model-change rule). */
+  modelChange?: GuardContext['modelChange'];
   /** IDX-1113: pictures a phone sent (the guard turns a message's picture ids into paths). */
   attachments?: GuardContext['attachments'];
   /** A phone answered a request: the approvals log records it as from the phone. */
@@ -389,7 +393,7 @@ export class PhoneService {
       pairing: this.pairing,
       staticDir: this.deps.staticDir,
       upstreamUrl: this.deps.upstreamUrl,
-      guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, terminalChat: this.deps.terminalChat, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate() }),
+      guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, terminalChat: this.deps.terminalChat, modelChange: this.deps.modelChange, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate() }),
       onStop: (sessionId) => this.push.noteOwnStop(sessionId),
       allowedHosts: (port) => this.allowedHosts(port),
       macLogin: () => this.tailscaleCache?.value.selfLogin,
@@ -779,6 +783,15 @@ export class PhoneService {
     return s;
   }
 
+  /**
+   * Ticket 1819: a phone that is forgetting this Mac asks to be removed. The answer goes out first; the row and the sockets go a moment later,
+   * so the phone is not cut off before it reads "ok". Same result as Remove in Settings.
+   */
+  forgetSelf(deviceId: string): { ok: true } {
+    setTimeout(() => { void this.revoke(deviceId).catch(() => undefined); }, FORGET_SELF_DELAY_MS);
+    return { ok: true };
+  }
+
   /** An alert setting changed (on the phone or here): Settings ▸ Phone shows it. */
   alertsChanged<T>(value: T): T {
     this.changed();
@@ -818,7 +831,10 @@ export class PhoneService {
   }
 
   private relayAddresses(): string[] {
-    return this.phoneAddresses();
+    // A phone paired through the relay has no seal: it gets plain home addresses only while plain home Wi-Fi is on.
+    const cfg = this.store.config();
+    const list = this.phoneAddresses();
+    return cfg.lan && cfg.plainHome === true ? list : list.filter((a) => !isPlainHome(a));
   }
 
   /**

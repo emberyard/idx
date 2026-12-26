@@ -6,8 +6,10 @@ import { type RefObject, useLayoutEffect, useState } from 'react';
  */
 export function useElementWidth(ref: RefObject<HTMLElement | null>): number | null {
   const [width, setWidth] = useState<number | null>(null);
+  // The element can appear or be replaced after the first render (a header moving into the top bar): follow the one that is there now.
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => { if (ref.current !== el) setEl(ref.current); });
   useLayoutEffect(() => {
-    const el = ref.current;
     if (!el) return;
     // A hidden window often never delivers ResizeObserver entries. The laid-out width is already on the element.
     const apply = (w: number): void => { if (w > 0) setWidth(Math.round(w)); };
@@ -19,7 +21,7 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>): number | nu
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
+  }, [el]);
   return width;
 }
 

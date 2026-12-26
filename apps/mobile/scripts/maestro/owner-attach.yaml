@@ -8,13 +8,11 @@ appId: dev.emberyard.idx.phone
 - tapOn:
     id: composer-options
 - assertVisible:
-    id: attach-library
+    text: "Photo library"
 - assertVisible:
-    id: attach-camera
-- assertVisible:
-    id: attach-options
+    text: "Take photo"
 - tapOn:
-    id: attach-library
+    text: "Photo library"
 - extendedWaitUntil:
     visible:
       id: attach-thumb-0
@@ -28,7 +26,7 @@ appId: dev.emberyard.idx.phone
 - tapOn:
     id: composer-options
 - tapOn:
-    id: attach-library
+    text: "Photo library"
 - extendedWaitUntil:
     visible:
       id: attach-thumb-0

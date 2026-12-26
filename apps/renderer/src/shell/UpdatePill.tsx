@@ -1,10 +1,11 @@
-import { RENDERER, UPDATE_PILL } from '#config';
-import { RotateCw, X } from 'lucide-react';
+import { NIGHTLY_CHANNEL, RENDERER, UPDATE_PILL } from '#config';
+import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Tooltip } from '../ui';
 import { requestRestart, useRestartSheet } from './restartSheetState';
+import { RetryIcon } from '../ui/icons';
 
 const KEY = RENDERER.storage.updateDismissed;
 const readDismissed = (): string | null => {
@@ -31,7 +32,8 @@ export function useUpdateStatus(): UpdateStatus {
 export function UpdatePill({ compact = false }: { compact?: boolean }) {
   const status = useUpdateStatus();
   const [dismissed, setDismissed] = useState<string | null>(readDismissed);
-  const busy = useRestartSheet().stage === 'installing';
+  const installing = useRestartSheet().stage === 'installing';
+  const busy = installing || (status.state === 'ready' && status.installing === true);
   useEffect(() => {
     // another window dismissed it
     const on = (e: StorageEvent) => { if (e.key === KEY) setDismissed(e.newValue); };
@@ -47,7 +49,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
   };
   // ticket 1363 (Nightly): Restart was clicked but the update did not install. Say why in plain words and offer "Try again".
   const failed = status.applyError;
-  const label = failed ? UPDATE_PILL.notApplied(version) : UPDATE_PILL.label(version);
+  const label = status.restartOnly ? NIGHTLY_CHANNEL.words.olderBuild : failed ? UPDATE_PILL.notApplied(version) : UPDATE_PILL.label(version);
   // ticket 1191: the hover text is the kit tooltip (the notes are also the pill's description).
   const hint = [compact || failed ? label : '', failed ?? '', ...(status.notes ?? [])].filter(Boolean).join('\n');
   return (
@@ -57,7 +59,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
       {compact ? null : <span className={failed ? 'shrink-0' : 'truncate'}>{label}</span>}
       {compact || !failed ? null : <span data-testid="update-pill-reason" className="min-w-0 max-w-96 truncate text-foreground">{failed}</span>}
       <Button size="sm" variant="secondary" disabled={busy} onClick={(e) => requestRestart(e.currentTarget)}>
-        <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : failed ? UPDATE_PILL.tryAgain : UPDATE_PILL.restart}
+        <RetryIcon aria-hidden />{busy ? UPDATE_PILL.restarting : failed ? UPDATE_PILL.tryAgain : UPDATE_PILL.restart}
       </Button>
       <IconButton label={UPDATE_PILL.dismiss} size="xs" shape="round" variant="quiet" onClick={dismiss}>
         <X />

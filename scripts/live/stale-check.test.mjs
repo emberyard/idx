@@ -11,14 +11,14 @@ test('extracts test ids, labels, channels and data attributes', () => {
     document.querySelector('[data-testid="usage-bar-panel"]');
     document.querySelector('[data-testid^=chat-setting-]');
     document.querySelector('[aria-label=Sidebar]');
-    document.querySelector('button[aria-label="More chat actions"]');
+    document.querySelector('button[aria-label="Chat menu"]');
     rc.channel === 'system-prompt';
     document.querySelector('[data-workflow-row]');
   `);
   assert.deepEqual(got.testIds.sort(), ['thin-usage-bar', 'usage-bar-panel']);
   assert.deepEqual(got.testIdPrefixes, ['chat-setting-']);
   assert.ok(got.labels.includes('Sidebar'));
-  assert.ok(got.labels.includes('More chat actions'));
+  assert.ok(got.labels.includes('Chat menu'));
   assert.deepEqual(got.channels, ['system-prompt']);
   assert.ok(got.attrs.includes('data-workflow-row'));
 });

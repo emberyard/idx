@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { MODELS } from '@idx/protocol/config';
+import { stricterMode } from '@idx/protocol/config-control';
 import { overThreshold, type GateAccount } from '@idx/protocol/config-orchestration';
 import {
   SCHEDULES, cadenceError, fireDecision, nextFire, scheduleTitle, windowWord,
@@ -57,12 +58,33 @@ export interface ScheduleChat {
   archived: boolean;
   projectId: string;
   lastError?: string | undefined;
+  lastEventAt?: number | undefined;
+  permissionMode?: PermissionMode | undefined;
+  /** A restart cut its turn off (`held`: it will not carry on by itself). */
+  cutOff?: { at: number; held: boolean } | undefined;
+  /** The person pressed Stop on the last turn. */
+  youStopped?: boolean | undefined;
+}
+
+export type ScheduleAlert = keyof typeof SCHEDULES.copy.alerts;
+
+/** A run that did not end well: told on the Mac (with the reason) and the phone (name and state only). */
+export interface ScheduleNotice {
+  scheduleId: string;
+  projectId: string;
+  sessionId: string | null;
+  alert: ScheduleAlert;
+  title: string;
+  body: string;
 }
 
 export interface ScheduleDeps {
   db: Db;
   now: () => number;
   log: (msg: string, err?: unknown) => void;
+  notify?: ((n: ScheduleNotice) => void) | undefined;
+  /** Stops a lead chat's workers, queued ones included. */
+  stopWorkers?: ((mainId: string) => Promise<unknown>) | undefined;
   tryN: (projectId: string) => boolean;
   lead: () => boolean;
   accounts: () => readonly GateAccount[];
@@ -73,6 +95,14 @@ export interface ScheduleDeps {
   create: (p: { projectId: string; kind: SessionKind; profileId: string; title: string; permissionMode: PermissionMode; meteredConsent: true; asPicked: true }) => Promise<ScheduleChat>;
   send: (id: string, text: string) => Promise<unknown>;
   interrupt: (id: string) => Promise<unknown>;
+  /** ticket 1972: brings a remembered chat down to the schedule's mode; never raises it. */
+  lowerMode?: ((id: string, mode: PermissionMode) => Promise<unknown>) | undefined;
+  /** ticket 1972: the app will carry this chat on by itself (a passing error or a limit reset). */
+  carryingOn?: ((id: string) => boolean) | undefined;
+  /** ticket 1972: a passing error is being retried, so the run is not over. A limit reset can be days away and does not count. */
+  retrying?: ((id: string) => boolean) | undefined;
+  /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
+  roomFor?: (() => number) | undefined;
   compare?: ((p: CompareStartParams) => Promise<{ lanes: { sessionId: string }[] }>) | undefined;
   delegate?: ((p: OrchDelegateParams) => Promise<OrchDelegateResult>) | undefined;
 }
@@ -110,13 +140,20 @@ function readIds(json: string): string[] {
  * time jumps forward, so a long gap never replays every slot. The clock is injected so tests move it.
  */
 export class ScheduleService {
+  /** ticket 1919: due schedules held because this Mac is full; they start on a later tick, not counted as missed. */
+  private readonly waitingRoom = new Set<string>();
+  /** ticket 1972: due 'same chat' schedules held while their chat is busy. Not waiting for room, and not "due soon". */
+  private readonly waitingChat = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
+  private startedAt: number | null = null;
+  private notices: ScheduleNotice[] = [];
 
   constructor(private readonly d: ScheduleDeps) {}
 
   start(): void {
     if (this.timer) return;
+    this.startedAt = this.d.now();
     void this.tick();
     this.timer = setInterval(() => { void this.tick(); }, SCHEDULES.tickMs);
     this.timer.unref?.();
@@ -138,7 +175,31 @@ export class ScheduleService {
     } catch (err) {
       this.d.log('schedules tick failed', err);
     } finally {
+      this.flushNotices();
       this.busy = false;
+    }
+  }
+
+  /** ticket 1919: chats of runs that are working, for the machine-wide count. */
+  runningAgents(): string[] {
+    const rows = this.d.db.prepare("SELECT session_ids FROM work_schedule_runs WHERE state = 'running' AND finished_at IS NULL").all() as Array<{ session_ids: string }>;
+    return rows.flatMap((r) => readIds(r.session_ids)).filter((id) => this.d.session(id)?.status === 'working');
+  }
+
+  /** An unpaused run is due soon (the Mac is worth keeping awake for it). */
+  dueSoon(): number {
+    const now = this.d.now();
+    return (this.d.db.prepare('SELECT COUNT(*) AS n FROM work_schedules WHERE paused = 0 AND next_at BETWEEN ? AND ?').get(now - SCHEDULES.graceMs, now + SCHEDULES.awakeAheadMs) as { n: number }).n;
+  }
+
+  private tell(row: SchedRow, alert: ScheduleAlert, body: string, sessionId: string | null = null): void {
+    this.notices.push({ scheduleId: row.id, projectId: row.project_id, sessionId, alert, title: scheduleTitle(row.prompt), body });
+  }
+
+  private flushNotices(): void {
+    if (this.startedAt !== null && this.d.now() - this.startedAt < SCHEDULES.noticeHoldMs) return;
+    for (const n of this.notices.splice(0)) {
+      try { this.d.notify?.(n); } catch (err) { this.d.log('schedule notice failed', err); }
     }
   }
 
@@ -190,7 +251,12 @@ export class ScheduleService {
     const nextAt = this.initialNext(cadence, existing, now);
     const id = existing?.id ?? randomUUID();
     const created = existing?.created_at ?? now;
+    // ticket 1972: another agent or account, or a freer mode, is a new chat: a run uses what the schedule says now, and a chat
+    // the person held back is never raised in place.
+    const freshChat = existing !== undefined && (existing.kind !== draft.kind || existing.profile_id !== profileId
+      || (existing.permission_mode !== draft.permissionMode && stricterMode(existing.permission_mode, draft.permissionMode) === existing.permission_mode));
     if (existing) {
+      if (freshChat) this.d.db.prepare('UPDATE work_schedules SET session_id = NULL WHERE id = ?').run(id);
       this.d.db.prepare(`UPDATE work_schedules SET project_id = ?, prompt = ?, kind = ?, profile_id = ?, permission_mode = ?, allow_without_asking = ?, cadence_json = ?, where_chat = ?, skip_if_running = ?, stop_after_min = ?, pause_near_limit = ?, catch_up = ?, shape = ?, try_count = ?, worker_count = ?, next_at = ?, updated_at = ? WHERE id = ?`)
         .run(draft.projectId, prompt, draft.kind, profileId, draft.permissionMode, allow ? 1 : 0, JSON.stringify(cadence), where, draft.skipIfRunning ? 1 : 0, draft.stopAfterMinutes, draft.pauseNearLimit ? 1 : 0, draft.catchUp ? 1 : 0, draft.shape, tryCount, workerCount, nextAt, now, id);
     } else {
@@ -213,7 +279,10 @@ export class ScheduleService {
     if (paused) {
       this.d.db.prepare(`UPDATE work_schedules SET paused = 1, paused_by = 'you', pause_reason = NULL, updated_at = ? WHERE id = ?`).run(now, row.id);
     } else {
-      this.d.db.prepare('UPDATE work_schedules SET paused = 0, paused_by = NULL, pause_reason = NULL, updated_at = ? WHERE id = ?').run(now, row.id);
+      // Aim at the next time from now: resuming is not a request to run the slot that passed during the pause.
+      const cadence = readCadence(row.cadence_json);
+      const nextAt = row.paused === 1 && cadence ? nextFire(cadence, now) : row.next_at;
+      this.d.db.prepare('UPDATE work_schedules SET paused = 0, paused_by = NULL, pause_reason = NULL, next_at = ?, updated_at = ? WHERE id = ?').run(nextAt, now, row.id);
     }
     return this.toItem(this.must(id));
   }
@@ -245,21 +314,48 @@ export class ScheduleService {
       const cadence = readCadence(row.cadence_json);
       if (!cadence) continue;
       const decision = fireDecision({ nextAt: row.next_at, now: this.d.now(), catchUp: row.catch_up === 1, cadence });
-      if (decision.action === 'wait') continue;
-      this.setNext(row.id, decision.nextAt);
-      if (decision.action === 'skip') {
-        this.insertRun(row.id, 'skipped', decision.reason, [], false);
+      if (decision.action === 'wait') { this.waitingRoom.delete(row.id); this.waitingChat.delete(row.id); continue; }
+      const run = decision.action === 'run' || this.waitingRoom.has(row.id) || this.waitingChat.has(row.id);
+      // ticket 1972: a 'same chat' run never goes into a turn under way, a question, or a chat the app is about to carry on.
+      if (run && row.shape === 'one' && row.where_chat === 'same' && row.session_id && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
+        const chat = this.d.session(row.session_id);
+        if (chat && !chat.archived && (chat.status === 'working' || chat.status === 'needs_you' || this.d.carryingOn?.(chat.id) === true)) {
+          this.waitingRoom.delete(row.id);
+          this.waitingChat.add(row.id);
+          continue;
+        }
+      }
+      // A try queues its own runs. A run that the open-run rule below would skip is skipped, not held.
+      if (run && row.shape !== 'try' && this.d.roomFor !== undefined && this.d.roomFor() <= 0 && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
+        this.waitingChat.delete(row.id);
+        this.waitingRoom.add(row.id);
         continue;
       }
-      if (row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id))) {
-        this.insertRun(row.id, 'skipped', SCHEDULES.copy.skippedRunning, [], false);
+      this.waitingRoom.delete(row.id);
+      this.waitingChat.delete(row.id);
+      this.setNext(row.id, decision.nextAt);
+      if (!run && decision.action === 'skip') {
+        this.insertRun(row.id, 'skipped', decision.reason, [], false);
+        this.tell(row, 'skipped', decision.reason);
+        continue;
+      }
+      const previous = this.latestReal(row.id);
+      if (row.skip_if_running === 1 && this.isOpen(previous)) {
+        const why = previous!.state === 'needs_you' ? SCHEDULES.copy.skippedWaiting : SCHEDULES.copy.skippedRunning;
+        this.insertRun(row.id, 'skipped', why, [], false);
+        this.tell(row, 'skipped', why, readIds(previous!.session_ids)[0] ?? null);
         continue;
       }
       try {
-        await this.fireOne(row);
+        const run = await this.fireOne(row);
+        // A chat that started and failed already raises its own "failed" notice.
+        if ((run.state === 'failed' || (run.state === 'needs_you' && run.finishedAt !== null)) && !run.sessionIds.some((id) => this.d.session(id)?.status === 'error')) {
+          this.tell(row, 'failed', SCHEDULES.copy.didNotRun(run.reason ?? SCHEDULES.copy.runFailed), run.sessionIds[0] ?? null);
+        }
       } catch (err) {
         this.d.log('schedule fire failed', err);
         this.insertRun(row.id, 'failed', plain(err), [], false);
+        this.tell(row, 'failed', SCHEDULES.copy.didNotRun(plain(err)));
       }
     }
   }
@@ -289,6 +385,8 @@ export class ScheduleService {
       sessionId = made.id;
       if (row.where_chat === 'same') this.remember(row.id, made.id);
       if (made.status === 'error') return this.insertRun(row.id, 'failed', made.lastError || SCHEDULES.copy.runFailed, [made.id], false);
+    } else {
+      await this.d.lowerMode?.(existing.id, mode);
     }
     await this.d.send(sessionId!, row.prompt);
     if (row.where_chat === 'same') this.remember(row.id, sessionId!);
@@ -323,7 +421,7 @@ export class ScheduleService {
       await this.d.send(made.id, `${row.prompt}\n\n${SCHEDULES.copy.leadNote(n)}`);
       for (let i = 0; i < n; i++) {
         const res = await this.d.delegate({ mainId: made.id, task: row.prompt, cli: row.kind as SessionKind, profileId: row.profile_id });
-        if (res.status === 'ask') return this.insertRun(row.id, 'needs_you', res.message, ids, true);
+        if (res.status === 'ask') return this.insertRun(row.id, 'needs_you', res.message, ids, false); // closed: no worker was started, so it is never turned into Done
         if (res.row.sessionId) ids.push(res.row.sessionId);
       }
       return this.insertRun(row.id, 'running', null, ids, true);
@@ -336,28 +434,28 @@ export class ScheduleService {
     const open = this.d.db.prepare('SELECT * FROM work_schedule_runs WHERE finished_at IS NULL').all() as RunRow[];
     for (const run of open) {
       const ids = this.mergeIds(run);
-      const statuses = ids.map((id) => {
-        const chat = this.d.session(id);
-        if (!chat || chat.archived) return 'missing';
-        return chat.status;
-      });
-      if (statuses.some((s) => s === 'error')) {
-        this.finish(run.id, 'failed', SCHEDULES.copy.chatFailed, ids);
-        continue;
-      }
-      if (statuses.some((s) => s === 'needs_you')) {
-        this.touch(run.id, 'needs_you', run.reason, ids);
-        continue;
-      }
-      if (statuses.some((s) => s === 'working') || this.d.now() - run.started_at < SCHEDULES.settleMs) {
-        this.touch(run.id, 'running', run.reason, ids);
-        continue;
-      }
-      if (ids.length > 0 && statuses.every((s) => s === 'missing')) {
-        this.finish(run.id, 'failed', SCHEDULES.copy.chatGone, ids);
-        continue;
-      }
-      this.finish(run.id, 'done', run.reason, ids);
+      const chats = ids.map((id) => this.d.session(id)).filter((c): c is ScheduleChat => c !== undefined && !c.archived);
+      const is = (status: string): boolean => chats.some((c) => c.status === status);
+      const now = this.d.now();
+      const cut = chats.find((c) => c.cutOff !== undefined && c.status !== 'working');
+      const end = (state: ScheduleRunState, reason: string | null, alert?: ScheduleAlert): void => {
+        this.finish(run.id, state, reason, ids);
+        const row = this.row(run.schedule_id);
+        if (alert && row) this.tell(row, alert, reason ?? SCHEDULES.copy.runFailed, ids[0] ?? null);
+      };
+      // ticket 1972: a run the app is retrying is not over: not failed or done, and 'Stop after' still holds. A wait for a limit
+      // reset ends the run as before: nothing is running, so later runs are not skipped and the wait is not stopped.
+      if (!is('needs_you') && !is('working') && chats.some((c) => this.d.retrying?.(c.id) === true)) this.touch(run.id, 'running', run.reason, ids);
+      else if (is('error')) end('failed', SCHEDULES.copy.chatFailed); // the chat's own failure notice tells
+      else if (is('needs_you')) this.touch(run.id, 'needs_you', run.reason, ids);
+      else if (is('working') || this.queuedWorkers(ids) > 0 || now - run.started_at < SCHEDULES.settleMs
+        || chats.some((c) => now - (c.lastEventAt ?? 0) < SCHEDULES.settleMs)) this.touch(run.id, 'running', run.reason, ids);
+      else if (cut) {
+        if (!cut.cutOff!.held && now - cut.cutOff!.at < SCHEDULES.cutOffWaitMs) this.touch(run.id, 'running', run.reason, ids);
+        else end('stopped', SCHEDULES.copy.cutOff, 'stopped');
+      } else if (chats.some((c) => c.youStopped)) end('stopped', SCHEDULES.copy.youStopped);
+      else if (ids.length > 0 && chats.length === 0) end('failed', SCHEDULES.copy.chatGone, 'failed');
+      else end('done', run.reason); // the chat's own "finished" notice tells
     }
   }
 
@@ -369,9 +467,13 @@ export class ScheduleService {
       if (this.d.now() - run.started_at < row.stop_after_min * 60_000) continue;
       const ids = this.mergeIds(run);
       for (const id of ids) {
-        try { await this.d.interrupt(id); } catch (err) { this.d.log('stop interrupt failed', err); }
+        try {
+          await this.d.stopWorkers?.(id);
+          await this.d.interrupt(id);
+        } catch (err) { this.d.log('stop interrupt failed', err); }
       }
       this.finish(run.id, 'stopped', SCHEDULES.copy.stopped(row.stop_after_min), ids);
+      this.tell(row, 'stopped', SCHEDULES.copy.stopped(row.stop_after_min), ids[0] ?? null);
     }
   }
 
@@ -384,6 +486,7 @@ export class ScheduleService {
       if (row.pause_near_limit === 1 && over && row.paused === 0) {
         const reason = SCHEDULES.copy.limit(account!.label, over.percent, windowWord(over.window));
         this.d.db.prepare(`UPDATE work_schedules SET paused = 1, paused_by = 'limit', pause_reason = ?, updated_at = ? WHERE id = ?`).run(reason, now, row.id);
+        this.tell(row, 'paused', reason);
       } else if (row.paused_by === 'limit' && (row.pause_near_limit !== 1 || !over)) {
         this.d.db.prepare('UPDATE work_schedules SET paused = 0, paused_by = NULL, pause_reason = NULL, updated_at = ? WHERE id = ?').run(now, row.id);
       }
@@ -415,13 +518,23 @@ export class ScheduleService {
     }
   }
 
+  /** Workers of these chats still waiting for a slot: the run is not over. */
+  private queuedWorkers(mainIds: readonly string[]): number {
+    try {
+      const q = this.d.db.prepare('SELECT COUNT(*) AS n FROM orch_children WHERE main_id = ? AND session_id IS NULL AND finished_at IS NULL AND stopped = 0');
+      return mainIds.reduce((n, id) => n + (q.get(id) as { n: number }).n, 0);
+    } catch {
+      return 0;
+    }
+  }
+
   private latestReal(scheduleId: string): RunRow | undefined {
     return this.d.db.prepare(`SELECT * FROM work_schedule_runs WHERE schedule_id = ? AND state != 'skipped' ORDER BY started_at DESC LIMIT 1`).get(scheduleId) as RunRow | undefined;
   }
 
   private isOpen(run: RunRow | undefined): boolean {
     if (!run) return false;
-    return run.finished_at === null || run.state === 'running' || run.state === 'needs_you';
+    return run.finished_at === null;
   }
 
   private insertRun(scheduleId: string, state: ScheduleRunState, reason: string | null, sessionIds: string[], open: boolean): ScheduleRun {
@@ -463,7 +576,7 @@ export class ScheduleService {
     const waiting = this.d.db.prepare(`SELECT 1 AS n FROM work_schedule_runs WHERE schedule_id = ? AND state = 'needs_you' AND finished_at IS NULL LIMIT 1`).get(row.id);
     if (waiting) return true;
     const latest = this.d.db.prepare(`SELECT state FROM work_schedule_runs WHERE schedule_id = ? AND state != 'skipped' ORDER BY started_at DESC LIMIT 1`).get(row.id) as { state: string } | undefined;
-    return latest?.state === 'failed';
+    return latest?.state === 'failed' || latest?.state === 'needs_you';
   }
 
   private toItem(row: SchedRow): ScheduleItem {
@@ -493,6 +606,8 @@ export class ScheduleService {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       needsYou: this.needsYou(row),
+      ...(this.waitingRoom.has(row.id) ? { waitingRoom: true } : {}),
+      ...(this.waitingChat.has(row.id) ? { waitingChat: true } : {}),
     };
   }
 

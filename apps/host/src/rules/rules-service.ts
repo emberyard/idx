@@ -4,6 +4,7 @@ import type { HostDeps } from '../context.js';
 
 type Sent = NonNullable<ChatRules['sent']>;
 const sentKey = (sessionId: string): string => `rulesSent:${sessionId}`;
+const dueKey = (sessionId: string): string => `rulesDue:${sessionId}`;
 
 /**
  * IDX-547: the Working rules pack. Resolves project > user > built-in from host settings, composes the exact text,
@@ -35,6 +36,19 @@ export class RulesService {
   recordSent(sessionId: string, text: string, ruleIds: string[]): void {
     const sent: Sent = { at: this.deps.now(), text, ruleIds };
     this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(sentKey(sessionId), JSON.stringify(sent));
+  }
+
+  /** ticket 1936: a chat that got the pack with its first message lost it to a compaction: it goes again with the next message. */
+  markDue(sessionId: string): void {
+    this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(dueKey(sessionId), 'true');
+  }
+
+  due(sessionId: string): boolean {
+    return this.deps.db.prepare('SELECT 1 FROM settings WHERE key = ?').get(dueKey(sessionId)) !== undefined;
+  }
+
+  clearDue(sessionId: string): void {
+    this.deps.db.prepare('DELETE FROM settings WHERE key = ?').run(dueKey(sessionId));
   }
 
   sent(sessionId: string): Sent | undefined {

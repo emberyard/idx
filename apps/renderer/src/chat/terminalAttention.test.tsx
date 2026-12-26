@@ -68,7 +68,7 @@ describe('ticket 416 terminal attention', () => {
     vi.useRealTimers();
   });
 
-  it('unread drives the check: a read finished chat is calm (idle), an unread one keeps the check; the project tab and window title follow', () => {
+  it('unread drives the check: a read finished chat is calm (idle), an unread one keeps the check; the project tab follows; the window title has no count', () => {
     expect(glyphFor('done', true).kind).toBe('done');
     expect(glyphFor('done', false).kind).toBe('idle');
     const s = {
@@ -81,8 +81,8 @@ describe('ticket 416 terminal attention', () => {
     expect(isUnread(s, 's1')).toBe(true);
     expect(isProjectBusy(s as never, 'p1')).toBe('done');
     expect(isProjectBusy(s as never, 'p2')).toBe('needs_you');
-    // IDX-577: the title counts what waits (p2's permission), the same as the sidebar rail, in any window; an unread finished reply is not waiting.
-    expect(windowTitle(s as never, 'App')).toBe('(1) alpha');
+    // ticket 1950: the window title carries no count (the Inbox button and the Dock badge do).
+    expect(windowTitle(s as never, 'App')).toBe('alpha');
     expect(windowTitle({ ...s, attention: [] } as never, 'App')).toBe('alpha');
   });
 
@@ -101,7 +101,8 @@ describe('ticket 416 terminal attention', () => {
     expect(r.store.getState().attention).toHaveLength(2); // window not focused: nothing is seen
     act(() => { window.dispatchEvent(new Event('focus')); });
     act(() => { vi.advanceTimersByTime(2000); });
-    expect(r.store.getState().attention.map((a) => a.sessionId)).toEqual(['s2']); // only the chat in front
+    // Only the chat in front, and it is seen, not judged: the result stays to review (ticket 1918).
+    expect(r.store.getState().attention.map((a) => [a.sessionId, a.seen === true])).toEqual([['s1', true], ['s2', false]]);
     focus.mockRestore();
     vi.useRealTimers();
   });

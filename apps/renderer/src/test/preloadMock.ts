@@ -34,9 +34,11 @@ export function createPreloadMock(): IdxPreload {
     cancelReminder: vi.fn(async () => {}),
     reportNeedsYou: vi.fn(),
     revealInFinder: vi.fn(async () => {}),
+    copyFileToClipboard: vi.fn(async () => ({ ok: true as const })),
     openInEditor: vi.fn(async () => true),
     // ticket 634: null = "this main cannot check" (the files.tree fallback); tests that need real answers override it.
     pathInfo: vi.fn(async (): Promise<(PathInfo | null)[] | null> => null),
+    viewFile: vi.fn(async () => undefined),
     readMarkdown: vi.fn(async (): Promise<MarkdownRead | null> => null),
     fileThumbnail: vi.fn(async (): Promise<string | null> => null),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
@@ -81,7 +83,7 @@ export function createPreloadMock(): IdxPreload {
       onState: vi.fn(() => () => {}),
       capture: vi.fn(async (): Promise<string | null> => null),
       placeTab: vi.fn(), command: vi.fn(async () => {}), console: vi.fn(async () => []), selection: vi.fn(async () => ''), annotate: vi.fn(async () => ({ alive: true, pick: null })), annotateShot: vi.fn(async () => null),
-      captureFull: vi.fn(async (): Promise<string | null> => null), captureTab: vi.fn(async (): Promise<string | null> => null), snapshot: vi.fn(async () => null), openTab: vi.fn(async (): Promise<string | null> => null),
+      captureFull: vi.fn(async (): Promise<string | null> => null), captureTab: vi.fn(async (): Promise<string | null> => null), snapshot: vi.fn(async () => null), openTab: vi.fn(async (): Promise<string | null> => null), openViewer: vi.fn(async (): Promise<string | null> => null),
       navigateTab: vi.fn(), setPrefs: vi.fn(), backTab: vi.fn(), forwardTab: vi.fn(), reloadTab: vi.fn(), clearRecent: vi.fn(),
       devServers: vi.fn(async () => []), stopDevServer: vi.fn(async () => ({ ok: true as const, stopped: 1, forced: 0 })), onDevServers: vi.fn(() => () => {}), onUi: vi.fn(() => () => {}),
       reports: vi.fn(async () => []), onReports: vi.fn(() => () => {}), removeReport: vi.fn(),
@@ -99,7 +101,7 @@ export function createPreloadMock(): IdxPreload {
         crashDumps: 0,
         logs: [{ name: 'main.jsonl', bytes: 2048 }],
         errorsThisWeek: 2,
-        errors: [{ id: 'e1', ts: 1_000, count: 2, version: '0.1.0-test', component: 'host', kind: 'exit', message: 'Background service stopped (exit code=null signal=SIGSEGV); restarting', context: { pid: 11 } }],
+        errors: [{ id: 'e1', ts: 1_000, count: 2, version: '0.1.0-test', component: 'host', kind: 'exit', message: 'IDX in the background stopped (exit code=null signal=SIGSEGV); restarting', context: { pid: 11 } }],
       })),
       clearErrors: vi.fn(async () => {}),
       startupMs: vi.fn(async () => null),
@@ -112,7 +114,7 @@ export function createPreloadMock(): IdxPreload {
     },
     nightly: { info: vi.fn(async (): Promise<NightlyInfo | null> => null), run: vi.fn(async (_a: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> => ({ ok: true })) },
     rollback: { info: vi.fn(async () => ({ state: 'unavailable' as const, reason: 'dev' as const, message: 'A development build does not install releases.' })), install: vi.fn(async () => ({ ok: true as const })), openDmg: vi.fn(async () => ({ ok: true as const })), restoreAndQuit: vi.fn(async () => ({ ok: true as const })), onProgress: vi.fn(() => () => {}) },
-    update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), skip: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
+    update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), arm: vi.fn(async () => {}), skip: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
   };
 }
 

@@ -1,16 +1,16 @@
-import { Bot, Plus, SquareTerminal, X } from 'lucide-react';
+import { Plus, SquareTerminal, X } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TAB_CLOSE, TERMINAL, PANEL_EMPTY } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
-import { useActions, useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -22,12 +22,17 @@ import { Button, DialogFooter, EmptyState, IconButton, toast, Tooltip } from '..
 import { useTabClose } from '../ui/TabCloseMenu';
 import type { Actions } from '../store/actions';
 import { rovingTab } from '../ui/tablist';
+import { takeTerminalKeys } from '../ui/focusPolicy';
+import { terminalInput } from '../terminal/terminalInput';
 import { usePrefs } from '../theme/prefs';
 import { terminalLabels } from './terminalLabels';
-import { GroupTabs, useCloseGroupWhenEmpty } from './GroupSlot';
+import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
 let appliedSelect = 0;
+/** ticket 1899: widths (px) in the tab row: the tools with their words or as icons, and the + (and ⋯ with several tabs) beside them. */
+const HEADER_TOOLS = { words: 264, icons: 134 };
+const HEADER_BUTTONS = { one: 36, many: 68 };
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
@@ -52,6 +57,9 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const actions = useActions();
   const registry = useTerminalRegistry();
   const autoResume = usePrefs((p) => p.autoResumeClaude);
+  // ticket 1917: a sign-in command that ends makes the set-up notices look again.
+  const store = useIdxStore();
+  const recheckClis = () => store.setState((s) => ({ claudeCheckNonce: s.claudeCheckNonce + 1 }));
   const [active, setActive] = useState<string | null>(null);
   // ticket 541: "Show" on a Run / Paste note selects the tab that got the text.
   const select = useIdx((s) => s.terminalSelect);
@@ -73,6 +81,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     return out;
   }));
   const currentTab = tabs.find((t) => t.id === current);
+  // ticket 2002: a terminal the person clicks takes the keyboard.
+  const show = (id: string) => { setActive(id); takeTerminalKeys(terminalInput(id)); };
   // ticket 639: the panel header's Pop out acts on the terminal tab in front (the one-row ⋯ "Terminal actions" is gone).
   useRegisterPopOut('terminal', currentTab && !popped[currentTab.id]
     ? () => void actions.popOut({ kind: 'terminal', projectId, ref: { terminalId: currentTab.id, ...(currentTab.launch ? { launch: currentTab.launch } : {}) } }) : null);
@@ -105,7 +115,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       description={`${ask?.command ?? 'A command'} is still running in this terminal. Closing the tab stops it.`}>
       <DialogFooter>
         <Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button>
-        <Button ref={closeBtn} onClick={() => { const a = ask; setAsk(null); if (a) doClose(a.id, a.closePanel); }}>Close terminal</Button>
+        <Button variant="primary" ref={closeBtn} onClick={() => { const a = ask; setAsk(null); if (a) doClose(a.id, a.closePanel); }}>Close terminal</Button>
       </DialogFooter>
     </Dialog>
   );
@@ -124,16 +134,36 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   // ticket 76: many terminals = the first few as tabs (the current one always among them) and the rest in "N more".
   const strip = splitTabs(tabs.map((tab, i) => ({ id: tab.id, tab, i })), current, LIST_CAPS.tabStrip);
 
+  // ticket 1899: the terminal's tools sit at the right of the tab row, with words or as icons; where the tabs would be squeezed they keep a strip of their own.
+  const slot = useGroup()?.slot ?? null;
+  const [place, setPlace] = useState<'strip' | 'header' | 'header-icons'>('strip');
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const tabNames = labels.join('\n');
+  useLayoutEffect(() => {
+    const list = tablistRef.current;
+    if (!slot || !list || typeof ResizeObserver === 'undefined') { setPlace('strip'); return undefined; }
+    const measure = () => {
+      const free = slot.clientWidth - list.scrollWidth - (tabs.length > 1 ? HEADER_BUTTONS.many : HEADER_BUTTONS.one);
+      setPlace(free >= HEADER_TOOLS.words ? 'header' : free >= HEADER_TOOLS.icons ? 'header-icons' : 'strip');
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(slot);
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [slot, tabNames]);
+  const tools = currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready place={place} /> : null;
+
   if (tabs.length === 0 || !current) {
     return (
       <>
         {/* ticket 1247 r2: one sentence, one main action. ticket 1207: a Claude chat in a terminal stays one click from here (quiet second
             button, as in the tab row); without it a fresh project had no visible way to start one (⌥⌘T only). */}
         <EmptyState variant="page" icon={SquareTerminal} title={PANEL_EMPTY.terminal.title} description={PANEL_EMPTY.terminal.body}
-          action={<div className="flex flex-col items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>
+          action={<div data-testid="terminal-empty-actions" className="flex flex-wrap items-center justify-center gap-2">
+            <Button size="sm" variant="primary" data-testid="terminal-empty-new" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>
             <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
-              <Button size="sm" variant="quiet" data-testid="terminal-empty-claude" onClick={() => void actions.startClaudeTerminal()}>{PANEL_EMPTY.terminal.claude}</Button>
+              <Button size="sm" variant="secondary" data-testid="terminal-empty-claude" onClick={() => void actions.startClaudeTerminal()}>{PANEL_EMPTY.terminal.claude}</Button>
             </Tooltip>
           </div>} />
         {confirmDialog}
@@ -143,7 +173,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={tabClose.scope}>
       <GroupTabs>
-        <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto" {...tabClose.stripProps}
+        <div ref={tablistRef} role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto" {...tabClose.stripProps}
           onKeyDown={(e) => {
             tabClose.stripProps.onKeyDown(e);
             if (e.defaultPrevented) return;
@@ -155,23 +185,17 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           }}>
           {strip.visible.map(({ tab: t, i }) => (
             <div key={t.id} data-terminal-tab={t.id} {...tabClose.tabAttrs(t.id)} className={cn('flex h-7 shrink-0 items-center rounded-md pl-1 text-sm', t.id === current ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-              <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2">{labels[i]}</button>
+              <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => show(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2">{labels[i]}</button>
               <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id} onClick={() => void requestClose(t.id, false)}><X /></IconButton>
             </div>
           ))}
         </div>
-        <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
+        <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={show} />
         {tabClose.more}
         <Tooltip label="New terminal tab"><IconButton label="New terminal tab" size="sm" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton></Tooltip>
+        {place !== 'strip' ? tools : null}
       </GroupTabs>
-      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
-        {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
-        <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
-          <IconButton label={PANEL_EMPTY.terminal.claude} size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
-        </Tooltip>
-        {/* ticket 1247 r2: ONE control row: the terminal's own Find, Redraw and Copy… sit at the right of its tab row, not on a second strip. */}
-        <div className="min-w-0 flex-1">{currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready /> : null}</div>
-      </div>
+      {place === 'strip' && tools ? <div className="px-2 py-1">{tools}</div> : null}
       {tabClose.overlay}
       <div className="relative min-h-0 flex-1">
         {tabs.map((t) => {
@@ -179,7 +203,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
             <div key={t.id} role="tabpanel" id={`terminal-panel-${t.id}`} aria-labelledby={`terminal-tab-${t.id}`} hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
-              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} toolbar={false} />}
+              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} toolbar={false}
+                onExit={t.launch?.type === 'command' || t.launch?.type === 'account-login' ? recheckClis : undefined} />}
             </div>
           );
         })}

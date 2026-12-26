@@ -102,14 +102,14 @@ describe('ticket 473: every CLI shows the same controls in the same place (matri
       it('Context window: no header chip and no menu row while the CLI reports no figure', async () => {
         const { user } = render(cli);
         expect(screen.queryByTestId('context-meter')).toBeNull();
-        await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+        await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
         expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitem', { name: new RegExp(`^${CLI_FEATURES.contextMenu}`) })).toBeNull();
       });
 
       // ticket 632 (replaces 473's dimmed rows): a row this CLI cannot do is left out; a supported one may still be absent while it cannot work now.
       it('chat menu: Fork, Fast mode, Output style, MCP and phone rows never show for a CLI that lacks them', async () => {
         const { user } = render(cli);
-        await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+        await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
         const menu = screen.getByRole('menu', { name: 'Chat' });
         for (const [name, control] of MENU_ROWS) {
           const row = Array.from(menu.querySelectorAll('[role^="menuitem"]')).find((r) => name.test(r.textContent ?? ''));
@@ -126,12 +126,13 @@ describe('ticket 473: every CLI shows the same controls in the same place (matri
 describe('Fork for an agent with no fork of its own', () => {
   it('opens a new chat on the same account with the hand-off summary in the box (nothing sent)', async () => {
     const { user, client, store } = render('grok');
-    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
     await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^Fork/ }));
     await waitFor(() => expect(store.getState().forkPending).toMatchObject({ parentId: 's1' }));
     expect(client.calls.some((c) => c.method === 'context.pack')).toBe(true);
     expect(client.calls.some((c) => c.method === 'session.fork')).toBe(false);
     expect(store.getState().draft.profileId).toBe('pf');
-    expect(store.getState().composerPut?.text).toBe('PACK TEXT');
+    expect(store.getState().composerPut?.text).toBe('');
+    expect(store.getState().composerPut?.pasted).toEqual(['PACK TEXT']);
   });
 });

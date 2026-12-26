@@ -17,7 +17,7 @@ export function menuModel(entries: readonly MenuEntry[]): MenuEntry[] {
 export function tidyMenu(entries: readonly MenuEntry[]): MenuEntry[] {
   const keep = (list: readonly MenuEntry[]): MenuEntry[] => list.flatMap((e): MenuEntry[] => {
     if (e.kind !== 'item') return [e];
-    if (e.disabled) return [];
+    if (e.disabled && !e.stays) return [];
     if (e.submenu) {
       const sub = tidySeparators(keep(e.submenu));
       return sub.some((x) => x.kind === 'item') ? [{ ...e, submenu: sub }] : [];

@@ -5,38 +5,33 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { Session } from '@idx/protocol/schemas';
 
-const mockState = { text: '', exists: false, defer: false };
-const mockWrites: Array<{ value: string; resolve: () => void }> = [];
+/** The queue file of the version before ticket 1899, in the cache folder. */
+const mockOld = { text: '', exists: false };
 jest.mock('expo-file-system', () => ({
   File: class {
-    constructor(_dir: unknown, _name: string) {}
-    get exists() { return mockState.exists; }
-    textSync() { return mockState.text; }
-    write(value: string) {
-      if (!mockState.defer) {
-        mockState.text = value;
-        mockState.exists = true;
-        return Promise.resolve();
-      }
-      return new Promise<void>((resolve) => { mockWrites.push({ value, resolve }); });
-    }
-    delete() { mockState.text = ''; mockState.exists = false; }
+    get exists() { return mockOld.exists; }
+    textSync() { return mockOld.text; }
+    delete() { mockOld.text = ''; mockOld.exists = false; }
   },
-  Paths: { cache: {} },
+  Directory: class { exists = false; create() {} list() { return []; } },
+  Paths: { cache: {}, document: {} },
 }));
 
-import { ChatV2, phoneOutbox } from '../src/screens/ChatV2';
+import { ChatV2 } from '../src/screens/ChatV2';
+import { closeSender, openSender, sendQueue } from '../src/sender';
+import { keptStorage } from '../src/phoneStore';
 import { useApp } from '../src/store';
+import { dropMac, liveMac } from './liveMac';
+import { phoneOutbox } from './queue';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (el: React.ReactElement) => render(<SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>);
 const session = (id: string): Session => ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1, permissionMode: 'ask' } as unknown as Session);
 
-function drain(): void {
-  for (const id of Object.keys(phoneOutbox.all())) {
-    while (phoneOutbox.shift(id)) { /* empty */ }
-  }
-}
+/** Messages of a chat still on this phone: waiting, on their way, or refused. */
+const held = (id: string): string[] => sendQueue.items().filter((m) => m.chatId === id && m.state !== 'sent').map((m) => m.text);
+/** What the phone keeps on disk, in memory here. */
+const disk = new Map<string, string>();
 
 describe('queued sends', () => {
   jest.setTimeout(30_000);
@@ -52,71 +47,74 @@ describe('queued sends', () => {
   } as unknown as Connection;
 
   beforeEach(() => {
-    drain();
+    disk.clear();
+    mockOld.text = '';
+    mockOld.exists = false;
+    jest.spyOn(keptStorage, 'getItem').mockImplementation((k) => disk.get(k) ?? null);
+    jest.spyOn(keptStorage, 'setItem').mockImplementation((k, v) => { disk.set(k, v); });
+    jest.spyOn(keptStorage, 'removeItem').mockImplementation((k) => { disk.delete(k); });
     sends = [];
     sendImpl = async () => ({});
-    mockWrites.splice(0, mockWrites.length);
-    mockState.defer = false;
     useApp.setState({
       conn: 'online', hosts: [], projects: [], attention: [], snoozes: [], safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null },
       sessions: { s: session('s'), a: session('a'), b: session('b') }, chats: {},
     });
   });
   afterEach(async () => {
-    mockState.defer = false;
-    for (const w of mockWrites.splice(0, mockWrites.length)) w.resolve();
-    await act(async () => { await Promise.resolve(); });
     await cleanup();
-    drain();
+    dropMac();
+    jest.restoreAllMocks();
   });
+  /** Opens a chat with these messages already typed and waiting; the app's sender takes them. */
+  const open = async (id: string, waiting: Array<[string, string]>) => {
+    liveMac(conn);
+    await act(async () => { for (const [chat, text] of waiting) phoneOutbox.enqueue(chat, text); });
+    return wrap(<ChatV2 id={id} conn={conn} />);
+  };
 
   it('keeps the queue in order when the Mac is unreachable', async () => {
     sendImpl = async () => { throw new Error('offline'); };
-    phoneOutbox.enqueue('s', 'first');
-    phoneOutbox.enqueue('s', 'second');
-    await wrap(<ChatV2 id="s" conn={conn} />);
+    await open('s', [['s', 'first'], ['s', 'second']]);
     await waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]?.input?.text).toBe('first');
-    expect(phoneOutbox.replay('s')).toEqual(['first', 'second']);
+    expect(held('s')).toEqual(['first', 'second']);
   });
 
   it('leaves the message queued until the send finishes, then drops it', async () => {
     let release: (value: unknown) => void = () => undefined;
     sendImpl = () => new Promise((resolve) => { release = resolve; });
-    phoneOutbox.enqueue('s', 'hold');
-    await wrap(<ChatV2 id="s" conn={conn} />);
+    await open('s', [['s', 'hold']]);
     await waitFor(() => expect(sends).toHaveLength(1));
-    expect(phoneOutbox.replay('s')).toEqual(['hold']);
+    expect(held('s')).toEqual(['hold']);
     await act(async () => { release({}); });
-    await waitFor(() => expect(phoneOutbox.replay('s')).toEqual([]));
+    await waitFor(() => expect(held('s')).toEqual([]));
   });
 
-  it('drops a message only after a hard failure', async () => {
+  // Ticket 1899: a refused message is never dropped; it stays with Retry until the person removes it.
+  it('a hard failure keeps the message, marked failed, and sends it once', async () => {
     sendImpl = async () => { throw new Error('nope'); };
-    phoneOutbox.enqueue('s', 'gone');
-    await wrap(<ChatV2 id="s" conn={conn} />);
-    await waitFor(() => expect(phoneOutbox.replay('s')).toEqual([]));
+    await open('s', [['s', 'kept']]);
+    await waitFor(() => expect(screen.getByTestId('outgoing-failed')).toBeTruthy());
     expect(sends).toHaveLength(1);
-    expect(screen.getByTestId('chat-error')).toBeTruthy();
+    expect(phoneOutbox.failed()).toEqual(['s']);
+    expect(held('s')).toEqual(['kept']);
   });
 
   it('sends the chat that queued the text when the open chat changes mid-send', async () => {
     let release: (value: unknown) => void = () => undefined;
     sendImpl = () => new Promise((resolve) => { release = resolve; });
-    phoneOutbox.enqueue('a', 'for-a');
-    const view = await wrap(<ChatV2 id="a" conn={conn} />);
+    const view = await open('a', [['a', 'for-a']]);
     await waitFor(() => expect(sends).toHaveLength(1));
     await view.rerender(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="b" conn={conn} /></SafeAreaProvider>);
     await act(async () => { release({}); });
-    await waitFor(() => expect(phoneOutbox.replay('a')).toEqual([]));
+    await waitFor(() => expect(held('a')).toEqual([]));
     expect(sends[0]?.id).toBe('a');
-    expect(phoneOutbox.replay('b')).toEqual([]);
+    expect(held('b')).toEqual([]);
   });
 
   it('does not keep the previous chat in the composer or the queue when the chat changes', async () => {
     sendImpl = () => new Promise(() => undefined);
-    phoneOutbox.enqueue('a', 'only-a');
-    const view = await wrap(<ChatV2 key="a" id="a" conn={conn} />);
+    const view = await open('a', [['a', 'only-a']]);
     await waitFor(() => expect(screen.getByText('only-a')).toBeTruthy());
     fireEvent.changeText(screen.getByTestId('composer'), 'draft for a');
     await act(async () => { await Promise.resolve(); });
@@ -124,34 +122,26 @@ describe('queued sends', () => {
     await act(async () => { await Promise.resolve(); });
     await waitFor(() => expect(screen.queryByText('only-a')).toBeNull());
     expect(screen.getByTestId('composer').props.value).toBe('');
-    expect(phoneOutbox.replay('a')).toEqual(['only-a']);
+    expect(held('a')).toEqual(['only-a']);
   });
 
-  it('reads the queue back from disk and does not let an older write finish last', async () => {
-    mockState.text = JSON.stringify({ s1: ['hello'] });
-    mockState.exists = true;
-    jest.isolateModules(() => {
-      // A fresh module so the disk read at startup sees the saved queue.
-      const loaded = require('../src/screens/ChatV2') as typeof import('../src/screens/ChatV2');
-      expect(loaded.phoneOutbox.replay('s1')).toEqual(['hello']);
-    });
+  it('reads the queue back from disk, in the order typed', async () => {
+    useApp.setState({ conn: 'offline' });
+    liveMac(conn);
+    for (const text of ['one', 'two', 'three']) phoneOutbox.enqueue('disk', text);
+    closeSender();
+    expect(held('disk')).toEqual([]);
+    openSender();
+    expect(held('disk')).toEqual(['one', 'two', 'three']);
+    expect(sends).toHaveLength(0);
+  });
 
-    mockState.defer = true;
-    mockState.text = '';
-    mockState.exists = false;
-    mockWrites.splice(0, mockWrites.length);
-    phoneOutbox.enqueue('disk', 'one');
-    phoneOutbox.enqueue('disk', 'two');
-    phoneOutbox.enqueue('disk', 'three');
-    await act(async () => { await Promise.resolve(); });
-    // One write at a time: the first is still on its way, the two later values wait and only the newest is written.
-    expect(mockWrites).toHaveLength(1);
-    expect(JSON.parse(mockWrites[0]!.value)).toEqual({ disk: ['one'] });
-    mockWrites[0]!.resolve();
-    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-    expect(mockWrites).toHaveLength(2);
-    expect(JSON.parse(mockWrites[1]!.value)).toEqual({ disk: ['one', 'two', 'three'] });
-    mockWrites[1]!.resolve();
-    await act(async () => { await Promise.resolve(); });
+  it('takes over the queue file of the version before, once, and deletes it', () => {
+    useApp.setState({ conn: 'offline' });
+    mockOld.text = JSON.stringify({ s1: ['hello'] });
+    mockOld.exists = true;
+    liveMac(conn);
+    expect(held('s1')).toEqual(['hello']);
+    expect(mockOld.exists).toBe(false);
   });
 });

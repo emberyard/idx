@@ -80,14 +80,14 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
   return (
     <div role="table" aria-label={label} data-testid={testid} className="min-w-0 overflow-x-auto">
       <div className="flex min-w-min flex-col">
-      <div role="row" style={template} className="grid min-w-full items-center gap-x-3 border-b border-border px-3 py-1.5 type-meta font-medium text-muted-foreground">
+      <div role="row" style={template} className="grid min-w-full items-center gap-x-3 border-b border-border px-3 py-0.5 type-meta font-medium text-subtle-foreground">
         {columns.map((c) => {
           const on = sort?.id === c.id;
           return (
             <div key={c.id} role="columnheader" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : c.sort ? 'none' : undefined} className={cn('min-w-0', c.right && 'text-right')}>
               {c.sort ? (
                 <Tooltip label={c.hint ? `${USAGE_ACTIVITY.copy.sortBy(c.label)}. ${c.hint}` : USAGE_ACTIVITY.copy.sortBy(c.label)}>
-                  <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-none', c.right ? '-mr-2 flex-row-reverse' : '-ml-2', on && 'text-foreground')}>
+                  <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-none min-h-control-xs text-meta text-subtle-foreground', c.right ? '-mr-2 flex-row-reverse' : '-ml-2', on && 'text-foreground')}>
                     <span className="whitespace-nowrap">{c.label}</span>
                     {c.hint ? <Info aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
                     {on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : <ArrowDown aria-hidden className="size-icon-sm shrink-0" />) : null}

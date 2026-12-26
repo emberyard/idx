@@ -2,20 +2,25 @@
  * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
-import { CLAUDE_HOOKS, CODE_MODE, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, GEMINI_TERMINAL, TERMINAL } from '@idx/protocol/config';
+import { CLAUDE_HOOKS, CODE_MODE, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, FILE_ERRORS, GEMINI_TERMINAL, TERMINAL } from '@idx/protocol/config';
 import { OutputIdle, type ActivityKind } from './terminal/output-idle.js';
 import { ClaudeHookServer, HookSignals, type HookSignal } from './terminal/claude-hooks.js';
 import { accountCustomModels } from './accounts/account-env.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
-import type { RpcServer } from '@idx/protocol/rpc/server';
+import { INTERNAL_CLIENT, type RpcServer } from '@idx/protocol/rpc/server';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodePtySpawn, TerminalStore, type SpawnFn } from '@idx/salvage-pty';
 import { trackedPtySpawn } from './proc/child-registry.js';
 import type { Log } from './context.js';
 import { invalid } from './errors.js';
-import { FilesService, NotAFileError, PathOutsideRootError } from './files/files-service.js';
+import { FilesService, NotAFileError, PathOutsideRootError, fileErrorKind } from './files/files-service.js';
 import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
+import { GitStatusService } from './files/git-status.js';
+import { convertImage, type RunFn } from './files/image-convert.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
 import type { Which } from '@idx/adapter-gemini';
@@ -37,6 +42,8 @@ export interface SubsystemEContext {
   onTerminalOpened?: ((projectId: string) => void) | undefined;
   /** IDX-1446: IDX started an agent CLI in a tab (open with a Claude launch, or Resume / Run again): idle chat CLIs over the limit stop, then memory may warn. Never for a reattach. */
   onAgentTerminal?: ((terminalId: string) => void | Promise<unknown>) | undefined;
+  /** IDX-1883: a window pressed Return in this tab. */
+  onPersonLine?: ((terminalId: string) => void) | undefined;
   /** IDX-77: a terminal tab closed or exited (a chat it held comes back). */
   onTerminalEnded?: ((terminalId: string) => void) | undefined;
   /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
@@ -73,6 +80,8 @@ export interface SubsystemEContext {
   probe?: TtyProbe | undefined;
   spawn?: SpawnFn | undefined;
   exec?: ExecFn | undefined;
+  /** Ticket 1788: how the picture converter runs `sips` (tests give a fake). */
+  convertRun?: RunFn | undefined;
   /** IDX-690: how a terminal Gemini chat finds `gemini` / `agy` (absent = the user's login shell). Tests pass a fake so no real shell runs. */
   geminiWhich?: Which | undefined;
 }
@@ -156,7 +165,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     void Promise.resolve().then(() => ctx.onAgentTerminal?.(id)).catch((err: unknown) => log('agent terminal budget check failed', err));
   };
   const files = new FilesService();
-  const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
+  const gitStatus = new GitStatusService();
+  const watcher = new FilesWatcher((e) => { if (e.changes.length > 0) gitStatus.invalidate(e.root); ctx.server.broadcast('files.changed', e); }, undefined, log);
 
   // Params arrive already parsed by the server against the one protocol schema; results are validated on the way out.
   ctx.server.handle('terminal.open', async (p) => {
@@ -166,7 +176,14 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     if (!r.reattached) agentStarted(r.terminalId);
     return r;
   });
-  ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
+  ctx.server.handle('terminal.write', (p, client) => {
+    // ticket 1862: a window must learn its keys reach nothing (the host restarted, or the shell ended).
+    if (!terminals.has(p.terminalId)) throw new RpcError(RpcErrorCode.NotFound, START_FAILURE.copy.terminalEnded);
+    terminals.write(p.terminalId, p.data);
+    // IDX-1883: Return from a window is the person's message to a chat open in this tab.
+    if (client.clientId !== INTERNAL_CLIENT.clientId && p.data.includes('\r')) ctx.onPersonLine?.(p.terminalId);
+    return ok;
+  });
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
   ctx.server.handle('terminal.rerun', async (p) => { if (await terminals.rerun(p.terminalId, p.again === true)) agentStarted(p.terminalId); return ok; });
@@ -174,9 +191,19 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   ctx.server.handle('terminal.foreground', async (p) => ({ command: await terminals.foreground(p.terminalId) }));
   const guard = new ProjectRootGuard(() => ctx.projectRoots());
   ctx.server.handle('files.tree', (p) => asInvalid(async () => files.tree({ ...p, root: await guard.root(p.root) })));
-  ctx.server.handle('files.read', (p) => asInvalid(async () => files.read({ ...p, root: await guard.root(p.root) })));
+  // Ticket 1780: a failed read says why (data.fileError), so the window shows one plain sentence instead of a guess.
+  ctx.server.handle('files.read', async (p) => {
+    try { return await files.read({ ...p, root: await guard.root(p.root) }); } catch (err) {
+      const kind = fileErrorKind(err);
+      if (kind !== null) throw new RpcError(RpcErrorCode.InvalidParams, FILE_ERRORS.copy[kind], { fileError: kind });
+      return asInvalid(() => Promise.reject(err));
+    }
+  });
+  // Ticket 1788: HEIC and the like as a PNG (sips, scratch file in the data folder, deleted at once); a failure is a plain reason in the answer.
+  ctx.server.handle('files.convertImage', (p) => asInvalid(async () => convertImage({ root: await guard.root(p.root), path: p.path }, { dataDir: ctx.dataDir ?? tmpdir(), ...(ctx.convertRun ? { run: ctx.convertRun } : {}) })));
   ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on, p.owner)));
   ctx.server.handle('files.watchDirs', (p) => asInvalid(async () => watcher.setDirs(await guard.root(p.root), p.owner, p.dirs)));
+  ctx.server.handle('files.gitStatus', (p) => asInvalid(async () => gitStatus.get(await guard.root(p.root))));
   ctx.server.handle('files.reveal', (p) => asInvalid(async () => {
     await revealPath({ ...p, path: await guard.inside(p.path) }, ctx.exec);
     return ok;
@@ -193,8 +220,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
-  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'geminiWhich'>> = {},
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath'> | undefined; version?: string | undefined; worktrees?: { folders(): string[] } | undefined },
+  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'onPersonLine' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
     server: host.server,
@@ -212,12 +239,12 @@ export function subsystemEContextFrom(
     ...(host.accounts ? { accountLogin: (id: string, logout?: boolean) => host.accounts!.login(id, logout) } : {}),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
-    projectRoots: () => host.projects.list().map((p) => p.path),
+    projectRoots: () => [...host.projects.list().map((p) => p.path), ...(host.worktrees?.folders() ?? [])],
     log: host.deps.log,
     dataDir: host.deps.paths.root,
     ...(host.geminiCli ? { geminiAcp: {
       path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version,
-      agyPath: () => host.geminiCli!.agyPath(), agyModels: (env) => host.geminiCli!.agyModels(env),
+      agyPath: () => host.geminiCli!.agyPath(),
       customModelsFor: (sessionId: string) => accountCustomModels(host.profiles.get(host.sessions.get(sessionId).profileId)),
       // IDX-238: read per request, so the Labs switch works without a restart.
       terminalsAllowed: (sessionId: string) => host.labs?.allows(GEMINI_TERMINAL.labId, { projectId: host.sessions.get(sessionId).projectId }) ?? false,

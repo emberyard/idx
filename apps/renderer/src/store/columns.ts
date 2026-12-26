@@ -12,6 +12,14 @@ export interface ColumnsState { slots: (string | null)[]; focus: number; weights
 /** The mime type a dragged sidebar chat row carries (its id): dropping it on the chat area opens it in a column. */
 export const CHAT_DRAG_MIME = 'application/x-chat-row';
 
+/**
+ * ticket 1773: the browser hides a drag's data until the drop, so while it is over the chat area the dragged chat's id comes from here
+ * (set on dragstart, cleared on dragend). Null = unknown (a drag from another window): the zone then offers to open.
+ */
+let draggedChat: string | null = null;
+export const setDraggedChat = (id: string | null): void => { draggedChat = id; };
+export const getDraggedChat = (): string | null => draggedChat;
+
 export const columnsOf = (cols: Record<string, ColumnsState>, projectId: string | null, active: string | null): ColumnsState =>
   (projectId ? cols[projectId] : undefined) ?? { slots: [active], focus: 0 };
 
@@ -66,13 +74,13 @@ export function visibleSlots(cols: ColumnsState, fit: number): number[] {
 }
 
 /** `chat` added as a new column right of the focused one and focused (a chat already on the row is only focused). Full row: the farthest other column is replaced. */
-export function withChatInColumn(cols: ColumnsState, chat: string | null): ColumnsState {
+export function withChatInColumn(cols: ColumnsState, chat: string | null, fit: number = LAYOUT.columns.perRow): ColumnsState {
   const existing = cols.slots.findIndex((x) => x === chat);
   if (existing >= 0) return { ...cols, focus: existing };
   const slots = [...cols.slots];
   let weights = cols.weights && cols.weights.length === slots.length ? [...cols.weights] : undefined;
   let at = Math.min(cols.focus + 1, slots.length);
-  if (slots.length >= LAYOUT.columns.max) {
+  if (slots.length >= Math.min(LAYOUT.columns.max, Math.max(fit, LAYOUT.columns.perRow))) {
     // Replace the slot farthest from the focus (ties: the right one), keeping the focused one.
     let far = -1; let dist = -1;
     slots.forEach((_, i) => { const d = Math.abs(i - cols.focus); if (i !== cols.focus && d >= dist) { far = i; dist = d; } });

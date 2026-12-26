@@ -1,3 +1,4 @@
+import { APPROVALS } from '#config';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { GLOSSARY } from '@idx/protocol/config';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -193,7 +194,7 @@ describe('IDX-1587 slice 2: the chat header', () => {
     mockMatchMedia((q) => q.includes('min-width'));
     renderWithIdx(<SessionHeader />, { client: createFakeHost({}), state: full('m1') });
     await waitFor(() => expect(document.querySelector('[data-master-title]')?.textContent).toContain('Team Lead'));
-    expect(document.querySelector('[data-master-title]')?.textContent).toContain('site');
+    expect(screen.getByRole('banner', { name: 'Chat' })).toHaveTextContent('site'); // ticket 2029: the project is on the header's second line
     expect(document.querySelector('[data-master-back]')).toBeNull();
   });
   it('a worker the master started shows "Team Lead › item" and Back to Team Lead, which opens the master chat', async () => {
@@ -218,8 +219,8 @@ describe('IDX-1587 slice 2: the chat header', () => {
 });
 
 describe('IDX-1587 rename: the role names', () => {
-  it('the roles are Owner, CEO, Team Lead and Workers, in one place', () => {
-    expect(GLOSSARY.roles).toEqual({ owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'Worker', workers: 'Workers' });
+  it('the roles are Owner, CEO, Team Lead and helpers, in one place', () => {
+    expect(GLOSSARY.roles).toEqual({ owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'helper', workers: 'helpers' }); // ticket 1945: one word, helper
   });
   it('each place that names a coordinator reads the table', () => {
     const C = MASTER_CHAT.master.copy;
@@ -335,6 +336,18 @@ describe('IDX-1587 hand-off: a Worker\'s question is answered in the coordinator
     await user.click(await screen.findByTestId('approval-deny'));
     const sent = c.calls.filter((x) => x.method === 'session.answerPermission').map((x) => x.params as { sessionId: string; permissionId: string });
     expect(sent).toEqual([expect.objectContaining({ sessionId: 'w1', permissionId: 'pw' })]);
+  });
+
+  it('ticket 1880: a newer request of the Worker takes the card; a click just after answers nothing', async () => {
+    setWorkerLinks([{ childId: 'c1', mainId: 'm1', sessionId: 'w1' }]);
+    const { user, store, client: c } = renderWithIdx(<MasterWorkerAsks sessionId="m1" projectId={P} />, { client: client(), state: asking() });
+    await screen.findByTestId('approval-deny');
+    act(() => { store.setState({ permissions: { w1: [makePermission({ id: 'pw2', sessionId: 'w1', tool: 'Bash', ts: Date.now() + 1000, input: { command: 'pwd' } })] } }); });
+    await user.click(screen.getByTestId('approval-deny'));
+    expect(c.calls.filter((x) => x.method === 'session.answerPermission')).toEqual([]);
+    await act(() => new Promise((r) => setTimeout(r, APPROVALS.armMs + 60)));
+    await user.click(screen.getByTestId('approval-deny'));
+    expect(c.calls.filter((x) => x.method === 'session.answerPermission').map((x) => (x.params as { permissionId: string }).permissionId)).toEqual(['pw2']);
   });
 
   it('shows nothing for a waiting chat that is not this coordinator\'s Worker, and nothing while the switch is Off', async () => {

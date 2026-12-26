@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
-import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { ChatResult, Profile, Project, Session } from '@idx/protocol/schemas';
-import { NewChatScreen } from '../src/screens/NewChat';
-import { ResultDetailScreen } from '../src/screens/ResultDetail';
+import { setLiveConnection } from '../src/live';
+import { NewChatScreen, previewStarting } from '../src/screens/NewChat';
+import { Verdict } from '../src/chat/Verdict';
 import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -18,38 +18,30 @@ beforeEach(() => {
 });
 
 describe('IDX-746 native gaps', () => {
-  it('a starter fills the box and does not start a chat', async () => {
-    const conn = { call: jest.fn(async () => ({ models: [] })) } as unknown as Connection;
-    await render(wrap(<NewChatScreen conn={conn} />));
-    const starter = PHONE_REMOTE.v2.newChat.templatesList[0]!;
-    await act(async () => { fireEvent.press(screen.getByTestId(`template-${starter.id}`)); });
-    expect(screen.getByTestId('composer').props.value).toContain('checks');
-    expect(conn.call).not.toHaveBeenCalledWith('session.create', expect.anything());
-  });
-
-  it('shows the result story and the one next step', async () => {
+  // Ticket 1904: a result is judged in its chat, on the verdict card (it was a screen of its own).
+  it('shows the checks; what the agent said stands in its answer, not here (ticket 2038)', async () => {
     const result: ChatResult = {
       sessionId: 's', projectId: 'p', replyId: 'r', summaryId: 'sum', spokenSummary: 'Short.', finishedAt: 1, outcome: 'done',
       files: { count: 1, add: 3, del: 1, list: [{ path: 'src/a.ts', add: 3, del: 1 }], diff: true }, workedMs: 2000, steps: 1,
       detail: { happened: ['Fixed the crop.'], why: ['Faces were cut off.'], notDone: ['The OG image is unchanged.'], question: 'Change the OG image?', checks: [{ id: 'build', label: 'Build', ok: true }] },
     };
     const conn = { call: jest.fn(async () => result) } as unknown as Connection;
-    useApp.setState({ sessions: { s: { id: 's', projectId: 'p', kind: 'claude', title: 'Hero', status: 'idle', archived: false, lastEventAt: 1 } as unknown as Session } });
-    await render(wrap(<ResultDetailScreen conn={conn} id="s" />));
-    expect(conn.call).toHaveBeenCalledWith('session.result', { id: 's', detail: true });
-    expect(await screen.findByTestId('result-happened')).toHaveTextContent('Fixed the crop.');
-    expect(screen.getByTestId('result-why')).toHaveTextContent('Faces were cut off.');
-    expect(screen.getByTestId('result-notdone')).toHaveTextContent('The OG image is unchanged.');
-    expect(screen.getByTestId('check-build')).toHaveTextContent(/Build/);
-    expect(screen.getByTestId('result-reply')).toBeTruthy();
+    await render(wrap(<Verdict id="s" conn={conn} result={result} />));
+    expect(screen.getByTestId('verdict-check-build')).toBeTruthy();
+    expect(screen.queryByText(/The OG image is unchanged/)).toBeNull();
   });
 
 });
 
 describe('IDX-1113 New chat', () => {
+  // The chat being started lives outside the page, so each case begins with none.
+  beforeEach(() => { previewStarting(null); });
+  afterEach(() => { setLiveConnection(null); });
   const session = { id: 'n1', projectId: 'q', kind: 'claude', title: 'x', status: 'idle', archived: false, lastEventAt: 1, permissionMode: 'ask' } as unknown as Session;
   const feats = (f: string[]) => ({ source: 'hello', hostVersion: '0.1.90', protocol: { current: 1, min: 1 }, features: new Set(f), phoneMin: null, phoneLatest: null, verdict: 'ok' }) as never;
   const startWith = async (conn: Connection) => {
+    // The app's one sender takes the first message and needs the connection the app holds.
+    setLiveConnection(Object.assign(conn, { state: 'online' }) as never);
     await render(wrap(<NewChatScreen conn={conn} />));
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     await act(async () => { fireEvent.press(screen.getByTestId('send')); });
@@ -83,7 +75,10 @@ describe('IDX-1113 New chat', () => {
   it('the mode picker lists all four modes in the desktop words; Run without asking can be picked (after the confirmation on the phone)', async () => {
     const conn = { call: jest.fn(async () => ({ models: [] })) } as unknown as Connection;
     await render(wrap(<NewChatScreen conn={conn} />));
-    await act(async () => { fireEvent.press(screen.getByTestId('mode-picker')); });
+    // Ticket 2041: with words left from a failed start the rows are folded to one line, which opens them.
+    const folded = screen.queryByTestId('new-chat-folded');
+    if (folded) await act(async () => { fireEvent.press(folded); });
+    await act(async () => { fireEvent.press(screen.getByTestId('mode-word')); });
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass']) expect(screen.getByTestId(`mode-${id}`)).toBeTruthy();
     expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
     expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: false });

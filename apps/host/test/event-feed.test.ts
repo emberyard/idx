@@ -214,8 +214,11 @@ describe('event feed (IDX-1716)', () => {
     expect(ownChat.ok).toBe(true);
     const sum = (await bridge.call('idx_day_summary', { day: DAY }, 'lead')) as { data: { byProject: Array<{ projectId: string }> } };
     expect(sum.data.byProject.map((x) => x.projectId)).toEqual([P1]);
-    // An unscoped caller sees every project and any chat.
-    const all = (await bridge.call('idx_events', { day: DAY, limit: 200 }, 's1')) as { data: { events: FeedEvent[] } };
+    // IDX-1836: an ordinary chat defaults to its own project; allProjects, a named project or a named chat widens it.
+    const dflt = (await bridge.call('idx_events', { day: DAY, limit: 200 }, 's1')) as { data: { events: FeedEvent[] } };
+    expect(dflt.data.events.every((e) => e.projectId === P1)).toBe(true);
+    // A caller that asks for every project sees every project and any chat.
+    const all = (await bridge.call('idx_events', { day: DAY, limit: 200, allProjects: true }, 's1')) as { data: { events: FeedEvent[] } };
     expect(new Set(all.data.events.map((e) => e.projectId))).toEqual(new Set([P1, P2, null]));
     expect(((await bridge.call('idx_events', { day: DAY, chatId: 's2' }, 's1')) as { ok: boolean }).ok).toBe(true);
     expect(((await bridge.call('idx_day_summary', { day: DAY, projectId: P2 }, 's1')) as { ok: boolean }).ok).toBe(true);

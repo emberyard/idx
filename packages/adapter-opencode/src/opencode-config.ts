@@ -1,34 +1,30 @@
-import { OPENCODE_CLI, PERMISSION_MODE_IDS } from '@idx/protocol/config'
-import type { AcpHarnessConfig, HarnessUsage } from '@idx/acp'
+import { MODELS, OPENCODE_CLI, openCodeFailureKind, openCodeFailureLine, openCodeOwnWords, PERMISSION_MODE_IDS, type OpenCodeFailureKind } from '@idx/protocol/config'
+import type { AcpHarnessConfig, HarnessErrorInfo, HarnessUsage } from '@idx/acp'
+import { OPENCODE_CHILDREN, openCodeNote, openCodeStep } from './opencode-updates.js'
 
 const VERSION = new RegExp(OPENCODE_CLI.versionPattern, 'm')
 /** `opencode --version` -> "2.2.5", or undefined when the output is not a version line. */
 export const parseOpenCodeVersion = (stdout: string): string | undefined => VERSION.exec(stdout)?.[1]
 
-const NOT_SIGNED_IN = /unauthenticated|not (logged|signed) in|please (log|sign) ?in|login required|invalid api key|api key (is )?(missing|invalid|incorrect)|unauthorized|no (api )?key|credentials? (not found|missing)|provider.*not (configured|found)/i
-const MODEL_MISSING = /model.*(not found|unknown|does not exist)|unknown model|no such model|model_not_found/i
-// IDX-1269: real, 21 Nov 2026 (opencode 1.19.5 on a paid Venice model): "Payment Required: Insufficient USD or Diem balance to complete request".
-const RATE = /rate.?limit|\b429\b|too many requests|quota|insufficient (balance|credit)|payment required|insufficient [\w ]{1,20} balance/i
-const NETWORK = /enotfound|econnrefused|econnreset|etimedout|eai_again|fetch failed|network|socket hang up|getaddrinfo|unreachable|connection refused/i
+export type OpenCodeErrorCode = 'not_signed_in' | 'rate_limit' | 'network' | 'model_missing' | 'server_error' | 'billing_error' | 'context_window'
+/** IDX's own failure codes (config-incidents.ts reads them). */
+const CODE: Readonly<Record<OpenCodeFailureKind, OpenCodeErrorCode>> = {
+  busy: 'server_error', server: 'server_error', service: 'server_error', cut: 'server_error', network: 'network', balance: 'billing_error', allowance: 'billing_error', key: 'not_signed_in', model: 'model_missing', 'too-long': 'context_window',
+}
+/**
+ * ticket 1906: one plain sentence per kind of failure (`OPENCODE_FAILURE` in config, with where the shapes come from). `info` is the JSON-RPC error's `data`
+ * (OpenCode 2.6.6 names the kind and the HTTP status there; older versions send only words).
+ */
+export function openCodeFailureText(message: string, _bin: string, info?: HarnessErrorInfo): { text: string; cause: OpenCodeErrorCode | undefined; refused?: boolean } {
+  const kind = openCodeFailureKind(message, info)
+  if (kind === 'refusal') return { text: openCodeOwnWords(message) || message.slice(0, 300), cause: undefined, refused: true }
+  if (kind) return { text: openCodeFailureLine(kind, message), cause: CODE[kind] }
+  const own = openCodeOwnWords(message)
+  return { text: own ? OPENCODE_CLI.errors.other(own) : `${OPENCODE_CLI.errors.unknown}\n${message.replace(/sk-[A-Za-z0-9_-]+/g, '…').slice(0, 300)}`, cause: undefined }
+}
 
-export type OpenCodeErrorCode = 'not_signed_in' | 'rate_limit' | 'network' | 'model_missing'
-export function classifyOpenCodeError(message: string): OpenCodeErrorCode | undefined {
-  if (MODEL_MISSING.test(message)) return 'model_missing'
-  if (NOT_SIGNED_IN.test(message)) return 'not_signed_in'
-  if (RATE.test(message)) return 'rate_limit'
-  if (NETWORK.test(message)) return 'network'
-  return undefined
-}
-export function openCodeFailureText(message: string, _bin: string): { text: string; cause: OpenCodeErrorCode | undefined } {
-  const cause = classifyOpenCodeError(message)
-  switch (cause) {
-    case 'not_signed_in': return { text: OPENCODE_CLI.errors.badKey, cause }
-    case 'model_missing': return { text: OPENCODE_CLI.errors.modelMissing, cause }
-    case 'rate_limit': return { text: 'The model behind OpenCode is rate-limiting this account or has no balance left. Wait a minute or pick another model, then send again.', cause }
-    case 'network': return { text: OPENCODE_CLI.errors.unreachable, cause }
-    default: return { text: message.replace(/sk-[A-Za-z0-9_-]+/g, '…').slice(0, 300), cause: undefined }
-  }
-}
+/** What IDX stores when the person leaves the model to OpenCode. */
+const DEFAULT_IDS: ReadonlySet<string> = new Set(['', MODELS.defaultAlias, MODELS.autoAlias])
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
@@ -38,7 +34,7 @@ const num = (v: unknown): number | undefined => (typeof v === 'number' && Number
  * - modes are agents (`build`, `plan`). In its default config OpenCode runs shell and edit tools WITHOUT asking, so IDX starts it with
  *   OPENCODE_CONFIG_CONTENT permission rules (bash and edit "ask") in every mode (it is fixed at process start, and a chat can change mode); the requests then reach IDX like any other CLI's;
  * - `initialize` says `loadSession: true`, so a chat comes back with `session/load`;
- * - `session/cancel` ends the running turn at once with stopReason `cancelled` (seen); a second prompt DURING a turn was not captured, so IDX holds it;
+ * - `session/cancel` ends the running turn at once with stopReason `cancelled` (seen); a second `session/prompt` DURING a turn is refused ("Session already has an active ACP prompt"); opencode 2.5.1 advertises `initialize._meta.steering.supported` and answers `_session/steering { sessionId, prompt }` with `{ outcome: injected | promptRequired }` (read from the binary, IDX-1811), so a message goes into the running turn; a CLI without that flag gets the message held by IDX;
  * - the prompt result carries tokens and `usage_update` carries the context size and cost (0 on the free models).
  */
 export const OPENCODE_HARNESS: AcpHarnessConfig = {
@@ -50,8 +46,8 @@ export const OPENCODE_HARNESS: AcpHarnessConfig = {
   // Every mode, Plan included: the environment is fixed when the process starts, and a chat can change mode later (Plan to Bypass must still reach IDX).
   env: () => ({ [OPENCODE_CLI.permissionEnv]: JSON.stringify(OPENCODE_CLI.askPermissions) }),
   timing: { handshakeTimeoutMs: OPENCODE_CLI.handshakeTimeoutMs, killGraceMs: OPENCODE_CLI.killGraceMs, stopWaitExtraMs: OPENCODE_CLI.stopWaitExtraMs, quietHintMs: OPENCODE_CLI.quietHintMs },
-  capabilities: { midTurn: 'cancels', interrupt: true, resume: 'session/load', images: true, acceptsContext: true, fork: false },
-  models: { from: 'config-option', switchWith: ['session/set_config_option'] },
+  capabilities: { midTurn: 'steers', steeringMethod: '_session/steering', interrupt: true, resume: 'session/load', images: true, acceptsContext: true, fork: false },
+  models: { from: 'config-option', switchWith: ['session/set_config_option'], lateListMs: OPENCODE_CLI.catalogWaitMs, named: (id) => !DEFAULT_IDS.has(id) },
   // IDX-1269: `session/set_config_option {configId: effort, value: high}` was answered with currentValue high on opencode 1.19.5 (21 Nov 2026).
   effort: { configId: OPENCODE_CLI.effortConfigId, levels: OPENCODE_CLI.effortLevels },
   modes: {
@@ -82,6 +78,14 @@ export const OPENCODE_HARNESS: AcpHarnessConfig = {
     signInHint: OPENCODE_CLI.signInHint,
     updateHint: OPENCODE_CLI.updateHint,
     emptyTurn: OPENCODE_CLI.emptyTurn,
+    exited: OPENCODE_CLI.exited,
   },
-  classifyError: (message, bin) => openCodeFailureText(message, bin),
+  classifyError: (message, bin, info) => openCodeFailureText(message, bin, info),
+  // ticket 1906: questions reach the person only when the client says it can show a form; sub-agents say when they end only when asked to.
+  clientCapabilities: { elicitation: { form: {} }, _meta: { 'opencode/child-session-updates': true } },
+  keepsFailure: true,
+  present: openCodeStep,
+  note: openCodeNote,
+  children: OPENCODE_CHILDREN,
+  wakes: OPENCODE_CLI.wakes,
 }

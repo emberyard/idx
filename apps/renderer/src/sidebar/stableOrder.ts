@@ -33,9 +33,9 @@ export function merge(current: readonly string[], wanted: readonly string[], hol
 
 const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** True while the pointer or keyboard focus is in the sidebar, and for `LISTS.resortIdleMs` after it leaves. */
+/** True while the pointer or keyboard focus is in the sidebar, and for `LISTS.resortIdleMs` after it leaves. `byFocus` off: only the pointer holds. */
 export const SidebarHold = createContext<boolean>(false);
-export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
+export function useSidebarHold(ref: RefObject<HTMLElement | null>, byFocus = true): boolean {
   const [hold, setHold] = useState(false);
   useEffect(() => {
     const el = ref.current;
@@ -43,13 +43,13 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const enter = () => { if (timer) clearTimeout(timer); timer = undefined; setHold(true); };
     const leave = () => {
-      if (el.matches(':hover') || el.contains(document.activeElement)) return;
+      if (el.matches(':hover') || (byFocus && el.contains(document.activeElement))) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => setHold(false), LISTS.resortIdleMs);
     };
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerdown', enter);
-    el.addEventListener('focusin', enter);
+    if (byFocus) el.addEventListener('focusin', enter);
     el.addEventListener('pointerleave', leave);
     el.addEventListener('focusout', leave);
     return () => {
@@ -60,7 +60,7 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
       el.removeEventListener('pointerleave', leave);
       el.removeEventListener('focusout', leave);
     };
-  }, [ref]);
+  }, [ref, byFocus]);
   return hold;
 }
 
@@ -69,8 +69,9 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
  * rows that stayed waits until the sidebar is not held, then `LISTS.resortIdleMs` more. Clicking or focusing a row
  * never changes `wanted` (it sorts by genuine activity), and even when activity does, nothing moves under the pointer.
  */
-export function useStableOrder(wanted: readonly string[], resetKey = '', opts: { newOnTop?: boolean; /** Session ids that already existed when this list first saw them. A row that returns (woken, un-parked) is one of these, so it is appended. A chat created later is not, so it can lead. */ known?: ReadonlySet<string> } = {}): string[] {
-  const holding = useContext(SidebarHold);
+export function useStableOrder(wanted: readonly string[], resetKey = '', opts: { newOnTop?: boolean; /** Session ids that already existed when this list first saw them. A row that returns (woken, un-parked) is one of these, so it is appended. A chat created later is not, so it can lead. */ known?: ReadonlySet<string>; /** A hold of the caller's own (a list outside the sidebar). */ holding?: boolean } = {}): string[] {
+  const sidebar = useContext(SidebarHold);
+  const holding = opts.holding ?? sidebar;
   const [order, setOrder] = useState<string[]>(() => [...wanted]);
   // ticket 298: a deliberate move (drag, key, menu) shows at once, hold or not. `resetKey` changes only then.
   const [seenKey, setSeenKey] = useState(resetKey);

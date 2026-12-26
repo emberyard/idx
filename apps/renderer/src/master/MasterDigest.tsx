@@ -2,6 +2,8 @@ import type { AttentionReasonId, AttentionStateId } from '#config';
 import { MASTER_CHAT, type WorkUpdateKind } from '@idx/protocol/config-master';
 import { MessageSquare } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { guardKeyboard, useArmed } from '../chat/cardFocus';
 import type { WorkRow, WorkUpdate } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -13,6 +15,7 @@ import { Button } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { type DigestGroup, useDigest } from './digestStore';
 import { useMasterOn, useWorkRows } from './useMaster';
+import { useResync } from '../store/resync';
 
 const D = MASTER_CHAT.digest.copy;
 
@@ -89,6 +92,7 @@ export function MasterDigest({ sessionId, projectId }: { sessionId: string; proj
   const reading = useReadingWidth();
   const rowsRead = useWorkRows(projectId, on);
   const rows = useMemo(() => (Array.isArray(rowsRead) ? rowsRead : []), [rowsRead]);
+  const sync = useResync('master-digest');
   useEffect(() => {
     if (!client || !on) return undefined;
     let alive = true;
@@ -101,13 +105,15 @@ export function MasterDigest({ sessionId, projectId }: { sessionId: string; proj
     read();
     const off = client.on('work.changed', read);
     return () => { alive = false; off(); };
-  }, [client, on, sessionId, projectId]);
+  }, [client, on, sessionId, projectId, sync]);
   if (!on || !groups || groups.length === 0) return null;
   const now = Date.now();
   return (
+    <SlotItem rank="quiet" line={CALM_SCREEN.slot.updates}>
     <div data-master-digest className={cn('mx-auto flex w-full shrink-0 flex-col gap-2 px-gutter pb-2', reading)}>
       {groups.map((g) => <DigestCard key={g.id} group={g} rows={rows} now={now} />)}
     </div>
+    </SlotItem>
   );
 }
 

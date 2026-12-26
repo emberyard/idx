@@ -157,7 +157,7 @@ try {
 
   // ---- 3. the other ways in ----
   await openChat(alpha.id, C.id);
-  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
+  await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`); await sleep(350);
   const hdr = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); const items = [...(m?.querySelectorAll('[role=menuitem], [role=listbox] [role=option]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()); return { items }; })()`);
   // ticket 639: What closing means… left the chat menu for Help (menu bar); Stop chat stays at the end of the top level while the chat runs.
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);

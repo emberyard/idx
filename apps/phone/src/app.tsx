@@ -4,6 +4,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
 import { useAttentionLoad } from './attention';
+import { bindOutbox, sendQueue } from './outbox';
 import { applyChatPage, applyHomePage, beginChatLoad, beginHomeLoad, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, usePhone } from './store';
 import { putPr } from './ship';
 import { PendingAllowHost } from './parts/Approve';
@@ -136,7 +137,7 @@ export async function loadCatchUp(conn: Connection): Promise<void> {
     const sessions = await conn.call('session.list', {}).catch(() => null);
     if (Array.isArray(sessions)) usePhone.setState((s) => ({ sessions: { ...s.sessions, ...Object.fromEntries(sessions.map((x) => [x.id, x])) } }));
   }
-  usePhone.setState({ catchUp });
+  usePhone.setState({ catchUp, catchUpLoaded: true });
 }
 
 /**
@@ -211,7 +212,7 @@ export function App({ conn }: { conn: Connection }) {
     const offs = [
       // The Mac was last heard from when the socket was up, and at the moment it went away.
       conn.onState((s) => { document.documentElement.dataset.conn = s; usePhone.setState((cur) => ({ conn: s, lastOnlineAt: s === 'online' || cur.conn === 'online' ? Date.now() : cur.lastOnlineAt })); }),
-      conn.onOnline(() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); setTick((t) => t + 1); }),
+      conn.onOnline(() => { bindOutbox(conn); sendQueue.kick(); void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); setTick((t) => t + 1); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => usePhone.setState({ attention: p.items })),
       conn.on('snooze.changed', (p) => usePhone.setState({ snoozes: p.items })),
@@ -226,6 +227,8 @@ export function App({ conn }: { conn: Connection }) {
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pageshow', wake);
     window.addEventListener('online', wake);
+    // Ticket 1961: a page left in front hears nothing over a dead path; ping while it says "online".
+    const beat = window.setInterval(() => { if (usePhone.getState().conn === 'online') wake(); }, PHONE_REMOTE.app.keepaliveMs);
     const offTaps = listenForAlertTaps((hash) => { if (window.location.hash !== hash) window.location.hash = hash; });
     void registerServiceWorker();
     conn.start();
@@ -235,6 +238,7 @@ export function App({ conn }: { conn: Connection }) {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);
       window.removeEventListener('online', wake);
+      window.clearInterval(beat);
       conn.stop();
     };
   }, [conn]);
@@ -272,13 +276,13 @@ export function App({ conn }: { conn: Connection }) {
                     : <Home />;
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
-  const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const tab = route.name === 'home' || route.name === 'projects' || route.name === 'settings' ? route.name : null;
   const split = useSplit();
   if (split) {
     // IDX-1256 (with IDX-1219's tablet rule): the list pane keeps its place (Inbox, or Projects while a project is open); the right pane
-    // shows the chosen screen. A tab is current only while its own list or one of its chats is open (not on Settings or Usage).
+    // shows the chosen screen. A tab is current only while its own list or one of its chats is open, or Settings itself (not Usage).
     const paneTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
-    const tabNow = route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
+    const tabNow = route.name === 'settings' ? 'settings' : route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
     const main = route.name === 'home' || route.name === 'projects' ? <SplitEmpty /> : screen;
     return (
       <ConnContext.Provider value={conn}>

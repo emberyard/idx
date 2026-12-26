@@ -50,7 +50,7 @@ describe('token guard', () => {
   });
   it('catches per-theme overrides, including stacked variants (scratch copy of a component)', () => {
     const rule = RULES.find(([n]) => n.startsWith('per-theme'))![1];
-    const src = files['../chat/RecapCard.tsx'] ?? '';
+    const src = files['../chat/NoAnswerCard.tsx'] ?? '';
     expect(rule.test(src)).toBe(false);
     for (const cls of ['dark:bg-card', 'dark:hover:bg-card', 'dark:placeholder:text-subtle-foreground', 'dark:shadow-menu', 'dark:group-hover:focus-visible:ring-ring']) {
       expect(rule.test(src.replace('transcript-card', `transcript-card ${cls}`)), cls).toBe(true);
@@ -158,11 +158,12 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^shell\/PanelToggles\.tsx$/,
     // ticket 1587: the master's digest card: its border is amber only while it holds a Needs you update (the row says "Needs you").
     /^master\/MasterDigest\.tsx$/,
+    // ticket 1969: "this agent is not installed": it blocks the chat until the person acts, like the other setup notices.
+    /^composer\/OtherSetupNotice\.tsx$/,
     // The usage icon's dot: an account near its plan limit (it will soon wait on you).
     /^usage\/lowLimit\.tsx$/,
     // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
-    /^newchat\/HomeBoard\.tsx$/,
-    // Settings ▸ Phone: a pairing not seen for weeks waits on you to keep or remove it (its key can still connect).
+      // Settings ▸ Phone: a pairing not seen for weeks waits on you to keep or remove it (its key can still connect).
     /^settings\/Devices\.tsx$/,
     // Settings covers the window: its header's "N need you" is amber because chats wait on you.
     /^settings\/SettingsView\.tsx$/,
@@ -174,12 +175,14 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^sidebar\/SectionFold\.tsx$/,
     // Ticket 1264: All chats colours the line of a chat that waits on you (what it asks) amber.
     /^browse\/AllChatsPage\.tsx$/,
+    // ticket 2043: the search box says "Needs you" on the row of a chat that waits on you.
+    /^palette\/CommandPalette\.tsx$/,
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,
     // Ticket 1164 (wave 3 kit): the generic parts that draw the Needs-you meaning when they are told to: a Card's `alert` rail, a Chip's `attn` tone (the status and risk chips),
     // a Meter at its near-limit line, a Notice that waits on the person.
     /^ui\/(Card|Chip|Meter|Notice)\.tsx$/, /^chat\/(ChatStatusPill|PermissionCard|risk|SessionHeader|ChatStatus|BackgroundWork|ContextMapView|TerminalAttention|QuestionCard|PlanCard)\.tsx?$/,
     /^approval\//, /^inbox\//, /^newchat\/NewChatDeck\.tsx$/ /* ticket 1259: the New chat page lists what waits on you */, /^ship\/ShipSheet\.tsx$/ /* ticket 1183: the "No ticket key" warning waits on you (amber with a triangle) */, /^home\//, /^cockpit\//, /^accounts\//, /^sidebar\/(Sidebar|NeedsYouRail|SidebarRail|WatchList|marks|rowDetail)\.tsx?$/, /^app\/ApprovalsRail\.tsx$/,
-    /^shell\/(TopBar|TilesView)\.tsx$/, /^composer\/(ContextRing|ChatSettings)\.tsx$/, /^details\/ItemViews\.tsx$/, /^activity\/(TimeRegion|LimitsRegion|InboxLimitsLine)\.tsx$/, // ticket 1165: the time-waiting lane; a limit meter at the warn line and its "Near limit" word (colour spec 3.1: Limits and meters)
+    /^shell\/(TopBar|TilesView)\.tsx$/, /^composer\/(ContextRing|ChatSettings)\.tsx$/, /^details\/ItemViews\.tsx$/, /^activity\/(TimeRegion|LimitsRegion)\.tsx$/, // ticket 1165: the time-waiting lane; a limit meter at the warn line and its "Near limit" word (colour spec 3.1: Limits and meters)
     // Ticket 1172: a CLI setup notice that blocks the CLI until you act, a row or count that waits on you, a held command, a start that failed and needs a retry,
     // and the CLI mark's own surface inside an amber card.
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
@@ -198,10 +201,16 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const ATTN = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-attn(?:-text|-surface|-border)?(?![\\w-])|var\\(--(?:idx|color)-attn(?:-text|-surface|-border)?\\)`);
   const DANGER = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-danger(?:-text|-surface|-solid)?(?![\\w-])|var\\(--(?:idx|color)-danger(?:-text|-surface|-solid)?\\)`);
   /** A file that paints red must say why: a stop or failure glyph, or a word of the danger meaning. */
-  const DANGER_CUE = /\b(?:ShieldAlert|OctagonAlert|CircleAlert|XCircle|TriangleAlert|Trash2?|X)\b|\b(?:Bypass|High risk|Failed|Error|Delete|Remove|Discard|Stop|Archive|Destructive|Limit reached)\b/;
+  const DANGER_CUE = /\b(?:FailedLine|ErrorIcon|RiskIcon|ShieldAlert|OctagonAlert|CircleAlert|XCircle|TriangleAlert|Trash2?|X)\b|\b(?:Bypass|High risk|Failed|Error|Delete|Remove|Discard|Stop|Archive|Destructive|Limit reached)\b/;
   /** Exceptions (path -> reason). Empty on purpose; a file added here needs a one-line reason. */
   const DANGER_EXCEPTIONS: Record<string, string> = {
     'accounts/ExistingFolder.tsx': 'each check line starts with its own mark character (check, !, cross) and the check text names the problem',
+    'antigravity/AntigravityChat.tsx': 'the red line is the sentence that says why it stopped (plainStop)',
+    'chat/ResultBlock.tsx': 'the red run is a failed check in words (ok === false)',
+    'settings/JiraCard.tsx': 'the red word is the Remove button (JIRA copy.remove) and its confirm',
+    'shell/CloneDialog.tsx': 'the red line is an alert that says what failed (errorMessage)',
+    'shell/HostsDialog.tsx': 'the red line is an alert that says what failed (errorMessage)',
+    'inbox/ReviewGroup.tsx': 'the red line is a failed check in words ("<name> failed", from the verdict)',
     'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
     'composer/switcher/ModelSwitcher.tsx': 'the red dot of a limited account always sits beside its words "Limited until <time>"',
     'ui/CliMark.tsx': 'the error surface is a CLI mark inside an error card; the card carries the glyph and the word',

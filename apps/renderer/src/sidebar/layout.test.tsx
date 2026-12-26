@@ -56,8 +56,9 @@ describe('sidebar highlights: one calm language', () => {
 });
 
 describe('IDX-1593: the agent mark on chat rows', () => {
-  it('never set reads On; an explicit Off stays Off', () => {
+  it('never set reads On (ticket 2052: every chat names its agent); a stored choice stays', () => {
     expect(itemShown({ sidebarItems: {} }, 'cliMark')).toBe(true);
+    expect(itemShown({ sidebarItems: { cliMark: true } }, 'cliMark')).toBe(true);
     expect(itemShown({ sidebarItems: { cliMark: false } }, 'cliMark')).toBe(false);
     expect(sanitizePrefs({ sidebarItems: { cliMark: false } }).sidebarItems).toEqual({ cliMark: false });
   });

@@ -1,7 +1,8 @@
-import { BellRing, CircleAlert, Info, TriangleAlert, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { BellRing, Info, X } from 'lucide-react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { IconButton } from './Button';
+import { ErrorIcon, WarnIcon } from './icons';
 
 /**
  * ticket 1164 (wave 3 kit) + ticket 1172 meaning map: a note in the flow. `info` and `warning` are ink plus an icon (no blue, no second amber: a warning that needs
@@ -13,7 +14,7 @@ export const NOTICE_VARIANTS = ['info', 'warning', 'error', 'action'] as const;
 export type NoticeVariant = (typeof NOTICE_VARIANTS)[number];
 /** The least height of a notice, in spacing steps of 4 (10 steps = 40: an icon and one line with its padding). */
 export const NOTICE_MIN_STEPS = 5 * 2;
-const icons = { info: Info, warning: TriangleAlert, error: CircleAlert, action: BellRing } as const;
+const icons = { info: Info, warning: WarnIcon, error: ErrorIcon, action: BellRing } as const;
 const tone: Record<NoticeVariant, string> = {
   info: 'border-border bg-card text-foreground',
   warning: 'border-border bg-card text-foreground',
@@ -22,7 +23,7 @@ const tone: Record<NoticeVariant, string> = {
 };
 const glyph: Record<NoticeVariant, string> = { info: 'text-muted-foreground', warning: 'text-muted-foreground', error: 'text-danger-text', action: 'text-attn-text' };
 
-export interface NoticeProps {
+export interface NoticeProps extends Omit<ComponentPropsWithoutRef<'div'>, 'title' | 'children' | 'className' | 'role'> {
   variant?: NoticeVariant;
   layout?: 'inline' | 'bar';
   title?: string;
@@ -33,10 +34,11 @@ export interface NoticeProps {
   dismissLabel?: string;
   className?: string;
 }
-export function Notice({ variant = 'info', layout = 'inline', title, children, action, onDismiss, dismissLabel = 'Dismiss', className }: NoticeProps) {
+export function Notice({ variant = 'info', layout = 'inline', title, children, action, onDismiss, dismissLabel = 'Dismiss', className, ...rest }: NoticeProps) {
   const Icon = icons[variant];
   return (
     <div
+      {...rest}
       role={variant === 'error' ? 'alert' : 'status'}
       data-kit="notice" data-variant={variant} data-layout={layout}
       className={cn('flex min-h-10 animate-reveal items-start gap-2 border px-3 py-2 type-ui', layout === 'bar' ? 'w-full rounded-none border-x-0 border-t-0' : 'rounded-lg', tone[variant], className)}

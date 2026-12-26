@@ -1,3 +1,4 @@
+import { BROWSER } from '@idx/protocol/config';
 import { describe, expect, it } from 'vitest';
 import type { Rect } from '../windows/bounds';
 import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
@@ -586,6 +587,18 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(shown(bm).error).toBeNull();
   });
 
+  it('ticket 1863: a page whose process died says so, keeps its address, and Try again loads it', () => {
+    const { bm, views, hosts } = setup();
+    const id = bm.openTab('p1', 'localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    views[0]!.cb.onCrashed();
+    expect(shown(bm).error).toEqual({ kind: 'crashed', url: 'http://localhost:3000', code: null, detail: '' });
+    expect(hosts['w1']!.children.size).toBe(0);
+    bm.navigate(id, shown(bm).error!.url);
+    expect(shown(bm).error).toBeNull();
+    expect(hosts['w1']!.children.size).toBe(1);
+  });
+
   it('an empty page after load is an error of kind blank', () => {
     const { bm, views } = setup();
     bm.openTab('p1', 'localhost:3000');
@@ -706,7 +719,7 @@ describe('drive', () => {
     const { bm } = setup();
     const none = await bm.drive(ask({ op: 'read' }));
     expect(none.ok).toBe(false);
-    expect(none.error).toContain('No browser tab');
+    expect(none.error).toContain('not open');
   });
   it('IDX-1360 (L3-4): a tab a page moved elsewhere is saved as page-reached and restored without the owner\'s rights; the owner\'s own address is not', () => {
     const { bm, views, persisted } = setup();
@@ -727,5 +740,23 @@ describe('drive', () => {
     expect(r.views[0]!.loadOpts.at(-1)).toBeUndefined();
     r.views[0]!.cb.onNavigated('file:///Users/me/other/page.html');
     expect(r.persisted.at(-1)!.p1!.tabs[0]!.byPage).toBeUndefined();
+  });
+});
+
+describe('ticket 1919: pages nobody is looking at are let go', () => {
+  it('keeps the tab and its address, frees the page, and loads it again when shown', () => {
+    const views: FakeView[] = [];
+    const bm = new BrowserManager({
+      createView: (p, cb) => { const v = new FakeView(p, cb); views.push(v); return v; }, hostFor: () => undefined, emitTabs: () => {}, newId: () => 'x1',
+      searchUrl: 's', homeUrl: 'about:blank', topInset: 0, homeDir: '/Users/me', isProjectOpen: () => false,
+    });
+    bm.openTab('p1', 'http://localhost:5173/');
+    bm.release(Date.now() + BROWSER.release.closedAfterMs / 2);
+    expect(views[0]!.destroyed).toBe(false);
+    bm.release(Date.now() + BROWSER.release.closedAfterMs + 1);
+    expect(views[0]!.destroyed).toBe(true);
+    expect(bm.list('p1').map((t) => t.url)).toEqual(['http://localhost:5173/']);
+    void bm.drive({ id: 'r', projectId: 'p1', op: 'read', tabId: 'x1' } as never);
+    expect(views[1]!.loaded).toEqual(['http://localhost:5173/']);
   });
 });

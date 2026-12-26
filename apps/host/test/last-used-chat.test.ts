@@ -54,4 +54,13 @@ describe('IDX-827: a new chat starts on the CLI\'s last model, effort and mode',
     expect(s.chatOptions?.effort).toBeUndefined();
     expect(s.permissionMode).toBe('ask');
   });
+
+  it('IDX-1957: a billed Cursor model is never carried to a chat that names none; an included one is', async () => {
+    const e = makeSessionEnv({ lastUsed: true, rulesSettings: { sandboxCleanupDays: 0 }, accountModels: async () => [{ id: 'composer-2.5', name: 'Composer' }, { id: 'gpt-5.2', name: 'GPT' }] });
+    env = e;
+    await e.sessions.create({ projectId: e.projectId, kind: 'cursor', model: 'gpt-5.2', asPicked: true });
+    expect((await e.sessions.create({ projectId: e.projectId, kind: 'cursor' })).model).toBeUndefined();
+    await e.sessions.create({ projectId: e.projectId, kind: 'cursor', model: 'composer-2.5', asPicked: true });
+    expect((await e.sessions.create({ projectId: e.projectId, kind: 'cursor' })).model).toBe('composer-2.5');
+  });
 });

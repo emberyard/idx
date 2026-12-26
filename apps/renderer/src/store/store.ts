@@ -1,6 +1,7 @@
 import type { AllChatsFilter } from '#config';
 import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, ChatAgentProc, LimitResume, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { noteFocusRequest } from '../ui/focusPolicy';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
 import { errorMessage } from '../lib/useAsync';
@@ -17,7 +18,11 @@ import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
  */
 export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null; images?: string[] }
 
-export interface History { hasMore: boolean; loadingOlder: boolean }
+export interface History {
+  hasMore: boolean; loadingOlder: boolean;
+  /** ticket 1917: where the next older page starts: the oldest stored row of the pages read. Only page reads set it, never a live event. */
+  cursor?: { ts: number; id: string } | undefined;
+}
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
 
 export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null; /** ticket 1350: the raw message, only for a Details toggle (never in a sentence). */ detail?: string }
@@ -29,8 +34,8 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
-/** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'outputs' | 'memory' | 'scheduled';
+/** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). */
+export type View = 'chat' | 'settings' | 'chats' | 'activity' | 'projects' | 'home' | 'tiles' | 'outputs' | 'memory' | 'scheduled' | 'running';
 /** A note the person is about to save. The dialog stays closed while this is null. */
 export interface RememberDraft {
   text: string;
@@ -42,12 +47,12 @@ export interface RememberDraft {
   /** The level the page was on when Add a note was used. A message leaves this unset. */
   scope?: 'you' | 'project';
 }
-/** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
-export type ProjectsTab = 'projects' | 'idx' | 'past' | 'archived';
+/** ticket 1946: the archived chat being read (no `sessionId` = a chat with no project archived as a whole: its newest chat); `messageId` = the search hit to show. */
+export interface ArchivedRead { projectId: string; sessionId?: string; messageId?: string; ts?: number }
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
-export type SettingsSection = 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'labs' | 'diagnostics' | 'about';
+export type SettingsSection = 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'mac' | 'labs' | 'diagnostics' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 /** ticket 1166: `scope` opens the view on that scope (default This turn), `messageId` picks the turn (default the latest), `line` scrolls to a new-side line of `path`. */
@@ -108,6 +113,8 @@ export interface IdxState {
   activeProjectId: string | null;
   /** ticket 697: the chats and projects this window opened, in order, for Back / Forward (⌘[ / ⌘]). Persisted with the layout. */
   chatHistory: ChatHistory;
+  /** ticket 1889: the chat this window left to go to a waiting one; kept while it moves between waiting chats, cleared on any other chat. Not saved. */
+  cameFrom: { projectId: string; sessionId: string } | null;
   /** Polish A: closed tabs and popped-out views, newest last (⌘⇧T). Per window, per run; never persisted. */
   closedTabs: ClosedEntry[];
   projects: Record<string, Project>;
@@ -136,8 +143,12 @@ export interface IdxState {
   snoozes: Record<string, Snooze>;
   /** ticket 1399: programs each chat started on its own (detached agents and jobs carrying its id), by chat id, pushed by `chatAgents.changed`. */
   chatAgents: Record<string, ChatAgentProc[]>;
+  /** ticket 1923: working chats the host's one stuck rule calls silent: chat id -> when it last said anything (`supervisor.stuck`). */
+  quiet: Record<string, number>;
   /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
   resumeAt: Record<string, LimitResume>;
+  /** ticket 1899: when the host will carry a chat on after a passing error, by chat id (`passingRetry.changed`). */
+  retryAt: Record<string, number>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -145,7 +156,6 @@ export interface IdxState {
   modelsAccount: string | null;
   /** ticket 98: the agent's own session mode ids for that account (Gemini ACP availableModes); null = not reported. */
   agentModes: string[] | null;
-  queued: Record<string, QueuedPrompt[]>;
   terminals: Record<string, TerminalTab[]>;
   draft: Draft;
   sidebarOpen: boolean;
@@ -162,14 +172,14 @@ export interface IdxState {
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
   resizing: boolean;
-  /** The chat the person last opened the panel for by hand; a restored or automatic open of the empty Changes view stays closed while that chat works. */
-  panelAsked: string | null;
   diffTarget: DiffTarget | null;
   view: View;
-  /** ticket 456: which tab of the Projects page is showing (not persisted). */
-  projectsTab: ProjectsTab;
+  /** ticket 1946: the fold of archived projects at the foot of Projects is open (not persisted). */
+  archivedProjectsOpen: boolean;
+  /** ticket 1946: the archived chat open read only, or null. */
+  archivedRead: ArchivedRead | null;
   /** ticket 1165, until lane L4 replaces them: the two tabs that left the list (Chats with no project, Found folders) still show from here, so nothing is lost. Not persisted. */
-  projectsLegacyTab: 'noProject' | 'found' | null;
+  projectsLegacyTab: 'found' | 'archived' | null;
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
   /** Whether the card read has answered. `error` means the cell stays empty instead of "Reading…" forever. */
@@ -183,6 +193,8 @@ export interface IdxState {
   activityRegion: 'time' | null;
   /** Which level of the memory page is showing. */
   memoryScope: 'you' | 'project';
+  /** ticket 1950: the project whose memory was asked for (a project's page); null = the project in front. */
+  memoryProject: string | null;
   /** The note dialog. Null while it is closed. */
   remember: RememberDraft | null;
   /** Bumped after a save so the memory page reads again. */
@@ -190,6 +202,10 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** ticket 2014: chats the person asked to stop whose turn has not ended yet (the Stop button shows it at once); `slow` after a while. */
+  stopping: Readonly<Record<string, 'asked' | 'slow'>>;
+  /** ticket 1837: the project whose sidebar row shows its name field (a new sandbox opens there); null = none. */
+  renamingProjectId: string | null;
   /** ticket 47 / Gemini parity: bumped to make Home's Claude Code and Gemini CLI pre-flights check again (a send just found one missing). */
   claudeCheckNonce: number;
   /**
@@ -216,8 +232,6 @@ export interface IdxState {
   ticketPending: { projectId: string; key: string } | null;
   /** ticket 1587 slice 2: the draft open in `projectId` is the project's master chat; its first send is `master.ensure`, not `session.create`. */
   masterPending: { projectId: string } | null;
-  /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
-  seenMidTurn: Record<string, true>;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
   phone: Record<string, PhoneState>;
   /** ticket 232: chats whose CLI process runs now (from session.liveIds and 'live' events). Any other chat is stopped: kept in the list, resumed by the next message. */
@@ -225,12 +239,14 @@ export interface IdxState {
   /** ticket 371: `live` has been loaded from the host. Until then nobody is called "stopped" (a card keeps its normal buttons). */
   liveKnown: boolean;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
-  composerInsert: { text: string; nonce: number } | null;
+  composerInsert: { text: string; command?: boolean; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
   /** `skipped`: dropped items with no file on disk (reported in the same toast as other refusals). */
   composerAttach: { paths: string[]; skipped?: number; nonce: number } | null;
   /** A message to bring into view and highlight (⌘K message hit); `nonce` makes a repeat count. */
-  transcriptTarget: { sessionId: string; messageId: string; nonce: number; term?: string } | null;
+  transcriptTarget: { sessionId: string; messageId: string; nonce: number; term?: string; /** ticket 1975: a prompt mark's jump: to the top edge, nothing marked. */ prompt?: true; /** ticket 2004: a ⌘F step: bring the row, find marks the match itself. */ find?: { hits: readonly { messageId: string; n: number }[]; nth: number } } | null;
+  /** ticket 1933: the chat the person was in when a search result took them to another one. */
+  revealedFrom: { from: string; to: string } | null;
   /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
@@ -242,6 +258,8 @@ export interface IdxState {
   startingChat: boolean;
   /** ticket 1182: the draft key whose first send just became this chat (the composer keeps its text across that key change). */
   draftBecame: { from: string; to: string } | null;
+  /** ticket 1879: a quote waiting for the message box of `key`. */
+  composerQuote: { key: string; text: string; nonce: number } | null;
   /** Home's cross-project session list (session.list without a project). */
   recentLoad: Load;
   /** ⌘K over everything, or only projects and chats ("Open recent…" on Home). */
@@ -271,6 +289,8 @@ export interface IdxState {
   chatsOpened: number;
   /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
   chatsStartFilter: AllChatsFilter | null;
+  /** ticket 1941: the words the All chats page opens with (⌘K's All results). */
+  chatsStartQuery: string;
   /** The Outputs page's project, or null for every project. */
   outputsFor: string | null;
   /** The file to show when the page opens. */
@@ -287,8 +307,6 @@ export interface IdxState {
   archiveRev: number;
   /** ticket 174: archived chats per project (kept fresh by the sidebar's Archived entry): the project menu's "Archived chats (N)". */
   archiveByProject: Record<string, number>;
-  /** ticket 174: a search the Archive page opens with (the project menu's "Archived chats in this project"). */
-  archiveQuery: string;
 }
 /** ticket 415: `projects` = Go to project…: only projects, recent first (a typed query ranks them). */
 export type PaletteScope = 'all' | 'recent' | 'switch' | 'projects' | 'chat';
@@ -296,7 +314,7 @@ export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: str
 export type IdxStore = StoreApi<IdxState>;
 
 export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): IdxStore {
-  return createStore<IdxState>(() => ({
+  const store = createStore<IdxState>(() => ({
     windowId,
     windowKind: 'project',
     views: {},
@@ -307,6 +325,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     homeIn: undefined,
     activeProjectId: null,
     chatHistory: EMPTY_CHAT_HISTORY,
+    cameFrom: null,
     closedTabs: [],
     projects: {},
     sessions: {},
@@ -324,12 +343,12 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     attention: [],
     snoozes: {},
     chatAgents: {},
-    resumeAt: {},
+    quiet: {},
+    resumeAt: {}, retryAt: {},
     profiles: [],
     models: [],
     modelsAccount: null,
     agentModes: null,
-    queued: {},
     terminals: {},
     draft: { model: null, mode: 'ask', profileId: null },
     sidebarOpen: true,
@@ -340,10 +359,10 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     terminalSelect: null,
     sizes: DEFAULT_SIZES,
     resizing: false,
-    panelAsked: null,
     diffTarget: null,
     view: 'chat',
-    projectsTab: 'projects',
+    archivedProjectsOpen: false,
+    archivedRead: null,
     projectsLegacyTab: null,
     projectCards: {},
     projectCardsLoad: 'idle',
@@ -352,10 +371,13 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsReturn: null,
     activityRegion: null,
     memoryScope: 'you',
+    memoryProject: null,
     remember: null,
     memoryTick: 0,
     paletteOpen: false,
     composerFocus: 0,
+    stopping: {},
+    renamingProjectId: null,
     claudeCheckNonce: 0,
     composerDrafts: {},
     claudeNotice: null,
@@ -365,17 +387,18 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     carryBySession: {},
     ticketPending: null,
     masterPending: null,
-    seenMidTurn: {},
     phone: {},
     live: {},
     liveKnown: false,
     composerAttach: null,
     transcriptTarget: null,
+    revealedFrom: null,
     pendingArchive: {},
     sending: {},
     outgoing: {},
     startingChat: false,
     draftBecame: null,
+    composerQuote: null,
     recentLoad: IDLE,
     paletteScope: 'all',
     nav: DEFAULT_NAV,
@@ -389,6 +412,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     chatsNoProject: false,
     chatsOpened: 0,
     chatsStartFilter: null,
+    chatsStartQuery: '',
     outputsFor: null,
     outputsFocus: null,
     outputsOpened: 0,
@@ -397,7 +421,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     outsideRev: 0,
     archiveRev: 0,
     archiveByProject: {},
-    archiveQuery: '',
     ...init,
   }));
+  // ticket 1882: every request for the message box is remembered, so a box that mounts later knows whether it still stands.
+  store.subscribe((now, before) => { if (now.composerFocus !== before.composerFocus) noteFocusRequest(now.composerFocus); });
+  return store;
 }

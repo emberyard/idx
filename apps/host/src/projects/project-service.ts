@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { loginEnvReady } from '../env/login-shell.js';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { promisify } from 'node:util';
 import { DAY_MS, SANDBOX_FOLDER_WORD, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
@@ -41,8 +42,8 @@ const toProject = (r: ProjectRow): Project => ({
 export class ProjectService {
   constructor(protected readonly deps: HostDeps) {}
 
-  /** IDX-625: awaited before IDX deletes a project folder (a removed sandbox), so its last state is in the turn snapshots. Never throws. */
-  beforeRemoveFolder: ((projectId: string, path: string) => Promise<void>) | null = null;
+  /** ticket 1933: where a removed sandbox's folder goes. Nothing is erased: it stays there until the person empties it. */
+  trashDir = join(homedir(), '.Trash');
 
   list(opts: { includeArchived?: boolean | undefined } = {}): Project[] {
     // IDX-655: a deleted project is a tombstone (its chats live on in the Archive); it is in no list.
@@ -234,7 +235,7 @@ export class ProjectService {
    * resumes. No symlink is left at the old path: Claude Code realpaths its cwd, so a link would not keep a chat
    * resumable, and IDX's sandboxes folder must hold only folders it owns.
    */
-  async promote(params: { id: string; destDir: string }, moveStores?: (from: string, to: string) => Promise<unknown>): Promise<Project> {
+  async promote(params: { id: string; destDir: string }, moveStores?: (from: string, to: string) => Promise<unknown>, stopChats?: () => Promise<unknown>): Promise<Project> {
     const project = this.get(params.id);
     const root = this.deps.paths.sandboxes;
     if (project.kind !== 'sandbox' || !isSandboxPath(project.path, root)) {
@@ -252,6 +253,7 @@ export class ProjectService {
     const dest = join(destDir, sandboxSlug(project.name));
     if (existsSync(dest)) throw conflict(`Already exists: ${dest}`);
     if (this.findByPath(dest)) throw conflict(`Already a project: ${dest}`);
+    await stopChats?.(); // ticket 1926: only once the move can go ahead: a refused destination stops nothing
     await moveDir(project.path, dest);
     this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo', auto_named = 0, quick = 0 WHERE id = ?").run(dest, project.id);
     if (moveStores) {
@@ -289,8 +291,12 @@ export class ProjectService {
       db.prepare('UPDATE projects SET deleted_at = ?, pinned = 0 WHERE id = ?').run(now, id);
     })();
     if (project.kind === 'sandbox' && isSandboxPath(project.path, this.deps.paths.sandboxes)) {
-      try { await this.beforeRemoveFolder?.(id, project.path); } catch (err) { this.deps.log(`snapshot before removing ${id} failed`, err); }
-      await rm(project.path, { recursive: true, force: true });
+      // ticket 1933: moved, never erased. A move that fails leaves the folder where it is.
+      try {
+        await mkdir(this.trashDir, { recursive: true });
+        // The time in the name: two folders of one name never meet, and nothing in the Trash is replaced.
+        await rename(project.path, join(this.trashDir, `${basename(project.path)} ${new Date().toISOString().replace(/[:.]/g, '-')}`));
+      } catch (err) { this.deps.log(`sandbox folder of ${id} was not moved to the Trash; it is kept`, err); }
     }
     this.deps.broadcast('project.removed', { id });
   }

@@ -12,25 +12,20 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   // A press by the person
   'apps/renderer/src/approval/useAnswerFlow.ts': { n: 1, why: 'press on an approval card (Low: after the 5 s Undo window of that card)' },
   'apps/renderer/src/approval/AllowAllSafeButton.tsx': { n: 1, why: 'Allow all safe: press, list, Undo window' },
-  'apps/renderer/src/store/actions.ts': { n: 2, why: 'the store action every renderer press goes through; IDX-1407 Use as the answer: a press on a message queued behind a one-question card answers it with that message (text only, taken back from the queue first)' },
-  'apps/renderer/src/chat/PermissionCard.tsx': { n: 1, why: 'press (plan card)' },
+  'apps/renderer/src/store/actions.ts': { n: 1, why: 'the store action every renderer press goes through' },
+  'apps/renderer/src/chat/PermissionCard.tsx': { n: 2, why: 'press on the plan card: approve (only while the plan is on screen), or keep planning, with the typed words' },
   'apps/renderer/src/chat/QuestionCard.tsx': { n: 1, why: 'press (question card; ticket 1582)' },
   'apps/renderer/src/chat/ElicitationCard.tsx': { n: 1, why: 'press (MCP form)' },
   'apps/renderer/src/composer/Composer.tsx': { n: 1, why: 'the person typed the answer to a question' },
-  'apps/renderer/src/inbox/NeedsRow.tsx': { n: 1, why: 'press on a question option in the Inbox' },
-  'apps/renderer/src/sidebar/ActionLine.tsx': { n: 1, why: 'press on a short choice of a one-question ask in the sidebar action line (IDX-1757; armed, pointer must arrive, never a key)' },
   'apps/desktop/src/main/host/host-api.ts': { n: 3, why: 'press on Allow or Deny in a macOS notification; both go through one private sender' },
   'apps/host/src/phone/desktop-page.ts': { n: 1, why: 'press on the paired desktop browser page' },
   'apps/phone/src/parts/Approve.tsx': { n: 4, why: 'phone press (Deny, medium confirm, hold, and Deny on the Undo toast for the Allow just pressed); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
   'apps/phone/src/parts/PermissionCard.tsx': { n: 1, why: 'phone press' },
-  'apps/mobile/src/chat/Approval.tsx': { n: 2, why: 'native phone press (Deny, medium confirm, hold, questions); low-risk Allow sends only after that press, when the shared Undo window ends (the sender registered with safeAllow)' },
-  'apps/mobile/src/chat/ReplyPin.tsx': { n: 1, why: 'native press on the request pinned above the message box (IDX-1592): Deny, or Allow only where the card itself takes one tap (medium, whole command); Low and High say Review and answer nothing' },
-  'apps/mobile/src/net.ts': { n: 2, why: 'phone Inbox press (Allow after Undo, only the pressed request; Deny)' },
-  'apps/mobile/src/screens/InboxV2.tsx': { n: 1, why: 'native Inbox Deny with a note, on a press' },
+  'apps/mobile/src/net.ts': { n: 1, why: 'the one sender of the native phone: it answers only the pressed request, by its id, and only while it still reads the same (who may call it: the second test below)' },
   // Plumbing
   'apps/host/src/router.ts': { n: 1, why: 'the RPC handler' },
   'packages/adapter-gemini/src/gemini-session.ts': { n: 1, why: 'driver delegating to its inner driver' },
-  'apps/host/src/sessions/session-service.ts': { n: 8, why: 'the driver call (2, the answer itself); the app’s own reading tools: past chats (Settings switch) and, IDX-1271, the agent server’s read tools for chats the app handed it (one call, decision line names the rule); Run without asking (the mode the person chose, held list waits); one approval for a batch of workers (a later start in that reply is allowed with the first; a denial denies the folded ones too); an answers-only run (the person asked for answers only, two calls, before Run without asking): a command the app rates read-only and low risk is allowed, a write is denied, and the decision line names that rule (the answer also says the run did not change files)' },
+  'apps/host/src/sessions/session-service.ts': { n: 10, why: 'ticket 1959: a request that could not be stored is refused, never allowed (1, the driver call); ticket 1956: what the person pressed Always allow for in this chat (1; never in Run without asking, never a held or high-risk request, never a delete or a move); and before those: the driver call (2, the answer itself); the app’s own reading tools: past chats (Settings switch) and, IDX-1271, the agent server’s read tools for chats the app handed it (one call, decision line names the rule); Run without asking (the mode the person chose, held list waits); one approval for a batch of workers (a later start in that reply is allowed with the first; a denial denies the folded ones too); an answers-only run (the person asked for answers only, two calls, before Run without asking): a command the app rates read-only and low risk is allowed, a write is denied, and the decision line names that rule (the answer also says the run did not change files)' },
   // Checks that never ship
   'apps/host/src/smoke/real-smoke.ts': { n: 1, why: 'real-agent check only: refuses every approval request in the Ask-first probe; never ships in the app’s answer path' },
   // Rules the person chose
@@ -85,5 +80,14 @@ describe('IDX-1183: the places that can answer a request', () => {
       }
     }
     expect(users.sort()).toEqual(WIRED);
+  });
+
+  it('the native phone’s sender is called only from the reviewed press paths', () => {
+    // Every one is a press (Deny, confirm, hold, a question's Send, swipe + Undo window); safeAllow also resends a pressed answer the Mac never got.
+    const PRESSES = ['apps/mobile/src/chat/AnswerSheet.tsx', 'apps/mobile/src/chat/Approval.tsx',
+      'apps/mobile/src/chat/boxAnswer.ts', // Send pressed on words typed under a request: they refuse it, send a plan back or answer a question; never allow a tool
+      'apps/mobile/src/safeAllow.tsx', 'apps/mobile/src/screens/Work.tsx'];
+    const users = [...files(join(root, 'apps/mobile/src'))].filter((f) => !f.endsWith('/net.ts') && /\b(sendAnswer|answerRequest)\(/.test(readFileSync(f, 'utf8')));
+    expect(users.map((f) => relative(root, f)).sort()).toEqual(PRESSES);
   });
 });

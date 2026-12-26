@@ -1,9 +1,12 @@
+import { isSlashCommand } from '@idx/protocol/driver';
 import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelInfo, Options, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
 import type { CliLoaded, ContextMap } from '@idx/protocol/schemas';
-import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, SideAnswer, SideExchange, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
+import { askSide, askSideOnFork, sideForkOptions } from './side-question.js';
 import { CLAUDE_PARITY, CLAUDE_REPORTED, MID_RUN } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { buildUserMessage, type ReadFileFn } from './images.js';
@@ -18,12 +21,13 @@ import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { MidRunTracker } from './midrun.js';
 import { apiUsageOf } from './api-usage.js';
+import { GoalWatch } from './goal.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure';
 import { compareVersions } from '@idx/protocol/config-compat';
-import { groupSpawner, newStdoutTap, realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
+import { groupSpawner, newStdoutTap, realQuery, realSessionFns, scopedSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
 
 export interface ClaudeDriverConfig {
   sessionId: string;
@@ -53,13 +57,22 @@ export interface ClaudeDriverConfig {
   saveImage?: SaveImage | undefined;
 }
 
+/** ticket 2009: what the reading says about summarising. `autocompactSource` is sent by the CLI but not in the SDK's types, so it is read as unknown. */
+export function compactFacts(u: unknown): { compactAt?: number; compactBlock?: 'env' | 'off' } {
+  const r = (u ?? {}) as { autoCompactThreshold?: unknown; isAutoCompactEnabled?: unknown; autocompactSource?: unknown };
+  if (r.isAutoCompactEnabled === false) return { compactBlock: 'off' };
+  const at = Number(r.autoCompactThreshold);
+  return { ...(Number.isFinite(at) && at > 0 ? { compactAt: Math.round(at) } : {}), ...(r.autocompactSource === 'env' ? { compactBlock: 'env' as const } : {}) };
+}
+
 export class DriverStateError extends Error { name = 'DriverStateError'; }
 export class DriverStartError extends Error { name = 'DriverStartError'; }
 
 type State = 'new' | 'running' | 'paused' | 'stopped' | 'dead';
 interface Live { q: QueryHandle; input: AsyncQueue<SDKUserMessage> }
 /** Sent but not yet replayed. ticket 340: a queued message keeps what was pushed to the CLI, so it can be pushed again in a new order. */
-interface Undelivered { message: DriverMessage; queued: boolean; sdk?: SDKUserMessage; priority?: SDKUserMessage['priority'] }
+/** ticket 1868: `afterStop` = sent while a stopped turn was still ending, so that turn's `result` is not the answer to it. */
+interface Undelivered { message: DriverMessage; queued: boolean; afterStop?: boolean; sdk?: SDKUserMessage; priority?: SDKUserMessage['priority'] }
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** IDX-158: stderr kept per CLI, and how much of it a failure shows. */
 const STDERR_TAIL_CHARS = 4000;
@@ -91,6 +104,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #providerSessionId: string | undefined;
   #cwd = '';
   #mapper: TranscriptMapper;
+  readonly #goal: GoalWatch;
   /**
    * IDX-63 turn accounting. A turn is counted by what the CLI reports, never by sends: it opens when a sent message
    * is replayed (consumed) and closes on `result`. Messages sent while a turn runs are folded into it by the CLI
@@ -101,6 +115,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   /** Sent but not yet replayed by the CLI, by uuid. `queued` = sent mid-turn (shown as a queued bubble). */
   #undelivered = new Map<string, Undelivered>();
   #lastOutcome: StatusEvent = { status: 'idle' };
+  /** ticket 1868: the CLI says it is compacting. No turn is open then, but a message sent now waits all the same. */
+  #compacting = false;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   /** IDX-158: the CLI's last stderr (the group spawner hands it here); appended to exit failures that lack it. */
   #stderrTail = '';
@@ -131,7 +147,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#newId = cfg.newId ?? randomUUID;
     this.#now = cfg.now ?? Date.now;
     this.#mapper = new TranscriptMapper(cfg.sessionId, this.#now);
+    this.#goal = new GoalWatch(this.sessionId, this.#now(), (id, part, ts) => { this.events.emit('message', { id, sessionId: this.sessionId, role: 'system', parts: [part], ts }); });
     this.#broker = new PermissionBroker(cfg.sessionId, {
+      workerName: (agentId) => this.#mapper.taskName(agentId),
       onRequest: (p) => {
         this.events.emit('permission', p);
         // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
@@ -145,6 +163,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   }
 
   get status(): SessionStatus { return this.#status.status; }
+  get running(): boolean { return this.#state === 'running' && this.#live !== undefined; }
   /** A turn runs, or a sent message still waits for the CLI to take it. */
   get #busy(): boolean { return this.#turnActive || this.#undelivered.size > 0; }
   get providerSessionId(): string | undefined { return this.#providerSessionId; }
@@ -173,7 +192,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       return;
     }
     this.#assertState(['new', 'paused', 'dead'], 'resume');
-    const info = await this.#sessions.getSessionInfo(opts.providerSessionId);
+    // Looked up in the launch's own account folder: an account on an existing Claude folder keeps its chats there, not in ~/.claude.
+    const folder = opts.profileEnv.CLAUDE_CONFIG_DIR;
+    const sessions = folder ? scopedSessionFns(this.#sessions, folder) : this.#sessions;
+    const info = await sessions.getSessionInfo(opts.providerSessionId);
     if (info === undefined) {
       this.#state = 'dead';
       throw this.#startFailure(`Claude Code conversation ${opts.providerSessionId} was not found on this Mac`);
@@ -202,7 +224,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const unread: string[] = [];
     // IDX-662: a slash command (/compact, /cost, /clear…) runs only when the message starts with '/'. Hidden context in front of it
     // turned /compact into plain text the model answered. A command goes alone; the next ordinary message carries the context.
-    const isCommand = input.text.trimStart().startsWith('/');
+    const isCommand = isSlashCommand(input.text);
     const message = await buildUserMessage({ uuid: id, text: input.context && !isCommand ? `${input.context}\n\n${input.text}` : input.text, imagePaths, readFile: this.#cfg.readFile, unread });
     // Nothing left to send (no text, every picture gone): say which picture, never push an empty message.
     if (unread.length > 0 && unread.length === imagePaths.length && input.text.trim() === '') throw new Error(unreadablePictures(unread));
@@ -215,7 +237,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     // Mid-turn (terminal: Enter while Claude works): fold into the running turn at the next tool boundary. A redirect
     // interrupted that turn, so its message starts the next one instead and is not shown as queued.
     // After a Stop/redirect the interrupted turn is ending: this message starts the next turn, it is not folded in.
-    const queued = this.#turnActive && input.redirect !== true && !this.#interrupted;
+    // ticket 1868: it also waits behind a compaction and behind an earlier message the CLI has not taken yet.
+    const queued = input.redirect !== true && !this.#interrupted && (this.#turnActive || this.#compacting || this.#undelivered.size > 0);
     // IDX-199/689 Send now ('now' + human origin, CLI 2.1.286+): a running shell command or sub-agent moves to the background (it keeps
     // running) and Claude reads this in the same turn; while Claude is only writing, the reply is cut and this runs next. An open approval
     // is dismissed, never approved. 'next' (Send) waits until the running tool calls finish and is read in the same turn.
@@ -226,7 +249,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#pendingCheckpoints.push(id);
     if (!this.#busy) this.#turnStartedAt = this.#now();
     const priority = sendNow ? CLAUDE_PARITY.sendNowPriority : CLAUDE_PARITY.queuedPriority;
-    this.#undelivered.set(id, { message: msg, queued, ...(queued ? { sdk: message, priority } : {}) });
+    this.#undelivered.set(id, { message: msg, queued, ...(this.#interrupted ? { afterStop: true } : {}), ...(queued ? { sdk: message, priority } : {}) });
     // A permission prompt that is still open keeps the chat on "needs you" (a queued note doesn't answer it).
     if (this.#broker.pendingCount === 0) this.#setStatus({ status: 'working' });
     live.input.push(queued ? { ...message, priority } : message);
@@ -407,6 +430,11 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     return claudeCliLoaded({ commands, agents, hooks, memoryFiles }, this.sessionId, this.#now());
   }
 
+  async planUsage(): Promise<unknown> {
+    const q = this.#live?.q;
+    return q?.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?.({ skipBehaviors: true });
+  }
+
   /** ticket 202: effort / fast mode / output style of the running CLI. SDK applyFlagSettings: session-only, nothing is written to a file. */
   async setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> {
     const settings: Record<string, unknown> = {};
@@ -502,11 +530,42 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#endTasks('The chat was closed');
   }
 
+  /** The CLI options of one launch of this chat (also what a side question's throwaway fork copies). */
+  #queryOptions(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean; resumeAt?: string }): Options {
+    return buildQueryOptions({
+      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend, disallowedTools: opts.disallowedTools,
+      profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, lean: opts.lean, pastChats: opts.pastChats, idxServer: opts.idxServer, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
+      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
+      onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
+      macAutomationAllowed: this.#cfg.macAutomationAllowed,
+      bypassPolicy: this.#cfg.bypassPolicy,
+      onBypassRan: (e) => { this.events.emit('bypassRan', e); },
+      onSelfKillUnsure: (e) => { this.events.emit('selfKillUnsure', e); },
+      ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
+      ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
+      ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
+      ...(opts.allowAccountSwitch === true && ids.resume !== undefined && cliHasAccountSwitch(this.#cfg.claudeVersion?.()) ? { allowAccountSwitch: true } : {}),
+      onTranscript: (path) => { this.#goal.saw(path); },
+      onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
+      midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
+    });
+  }
+
+  async sideQuestion(input: { question: string; history: readonly SideExchange[]; signal: AbortSignal; stopped?: (() => Promise<ResumeOptions>) | undefined }): Promise<SideAnswer> {
+    const live = this.#live;
+    if (live) return askSide(live.q, input);
+    const stopped = await input.stopped?.();
+    // No look-up first: the CLI runs under the chat's own account folder and says itself when the conversation is not there.
+    if (!stopped) throw new DriverStateError(SIDE_QUESTION.copy.notStarted);
+    return askSideOnFork(this.#query, sideForkOptions(this.#queryOptions(stopped, { resume: stopped.providerSessionId }), stopped.providerSessionId), input);
+  }
+
   async #open(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean; resumeAt?: string }): Promise<void> {
     this.#cwd = opts.cwd;
     this.#providerSessionId = undefined;
     this.#mapper = new TranscriptMapper(this.sessionId, this.#now);
     this.#turnActive = false;
+    this.#compacting = false;
     this.#undelivered = new Map();
     this.#turn = new TurnTracker();
     this.#turn.seedTotalCost(opts.priorTotalCostUsd);
@@ -519,22 +578,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const input = new AsyncQueue<SDKUserMessage>();
     const onStderr = (d: string): void => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); };
     const tap = newStdoutTap(); // IDX-551: what the CLI printed beside the SDK, to say why a start failed
-    const q = this.#query({ prompt: input, options: { ...buildQueryOptions({
-      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend, disallowedTools: opts.disallowedTools,
-      profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, pastChats: opts.pastChats, idxServer: opts.idxServer, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
-      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
-      onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
-      macAutomationAllowed: this.#cfg.macAutomationAllowed,
-      bypassPolicy: this.#cfg.bypassPolicy,
-      onBypassRan: (e) => { this.events.emit('bypassRan', e); },
-      onSelfKillUnsure: (e) => { this.events.emit('selfKillUnsure', e); },
-      ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
-      ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
-      ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
-      ...(opts.allowAccountSwitch === true && ids.resume !== undefined && cliHasAccountSwitch(this.#cfg.claudeVersion?.()) ? { allowAccountSwitch: true } : {}),
-      onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
-      midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
-    }), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
+    const q = this.#query({ prompt: input, options: { ...this.#queryOptions(opts, ids), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
     const live: Live = { q, input };
     this.#live = live;
     this.#state = 'running';
@@ -611,6 +655,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       if (live) this.events.emit('turnUsage', live);
     }
     for (const ev of this.#mapper.handle(msg)) this.#apply(ev);
+    // IDX-1888: the goal's verdict is written around the turn's end and each "not met" note; nothing of it comes down this stream.
+    if (msg.type === 'result' || (msg.type === 'user' && (msg as { goal_not_met?: unknown }).goal_not_met === true)) this.#goal.look();
   }
 
   #apply(ev: MapperEvent): void {
@@ -622,12 +668,13 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
         case 'notice':
           this.#onNotice(ev.id, ev.part, ev.deferred === true);
-          // A compaction changes the window at once: ask for the new figure now, not after the next reply.
-          if (ev.part.kind === 'compact' && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
+          // A compaction (or a clear) changes the window at once: ask for the new figure now, not after the next reply.
+          if ((ev.part.kind === 'compact' || ev.part.cleared) && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
           break;
         case 'toolImages': this.#keepImages(ev); break;
-        case 'activity': this.events.emit('activity', ev.activity); break;
+        case 'activity': this.#compacting = ev.activity.kind === 'compacting'; this.events.emit('activity', ev.activity); break;
         case 'compacted': break;
+        case 'alive': this.events.emit('alive'); break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: CLAUDE_REPORTED.words(ev.code), code: ev.code }); break;
@@ -702,7 +749,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       const percentage = Number.isFinite(reported) ? Math.max(0, reported) : max > 0 ? (used / max) * 100 : 0;
       this.events.emit('message', {
         id: `context:${key}`, sessionId: this.sessionId, role: 'system', ts: this.#now(),
-        parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage }],
+        parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage, ...compactFacts(u) }],
       });
     }).catch(() => { /* older CLIs or a closing process: the meter keeps its last value */ });
   }
@@ -718,11 +765,15 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (summary) this.events.emit('message', summary);
     this.#turnActive = false;
     this.#interrupted = false;
+    this.#compacting = false;
     this.#midRun.reset();
     this.#lastOutcome = outcome;
     // A result means the CLI took the turn's opening message even if no replay was seen (older CLIs): only messages
-    // sent mid-turn can still be waiting.
-    for (const [id, entry] of this.#undelivered) if (!entry.queued) this.#undelivered.delete(id);
+    // sent mid-turn, or after a Stop of that turn, can still be waiting.
+    for (const [id, entry] of this.#undelivered) {
+      if (entry.afterStop) entry.afterStop = false;
+      else if (!entry.queued) this.#undelivered.delete(id);
+    }
     if (this.#undelivered.size > 0) {
       // Sent too late to fold into the turn that just ended: the CLI runs them as the next turn.
       this.#turnStartedAt = now;

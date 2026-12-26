@@ -8,7 +8,18 @@ import type { SessionEvent } from '../host/rpc';
  */
 export const tileStreamStats = { dropped: 0, kept: 0 };
 
+/** Chats that had text dropped and have not been read again. */
+const missed = new Set<string>();
+
+/** The chats among them that paint now; each is handed out once. */
+export function takeRepaintable(view: string, layout: TileLayout, projectOf: (sessionId: string) => string | null): string[] {
+  const out = [...missed].filter((id) => tilePaints(view, layout, projectOf(id)));
+  for (const id of out) missed.delete(id);
+  return out;
+}
+
 export function resetTileStreamStats(): void {
+  missed.clear();
   tileStreamStats.dropped = 0;
   tileStreamStats.kept = 0;
 }
@@ -23,6 +34,9 @@ export function acceptTileDelta(ev: SessionEvent, view: string, layout: TileLayo
   if (ev.type !== 'delta') return true;
   const ok = tilePaints(view, layout, projectId);
   if (ok) tileStreamStats.kept += 1;
-  else tileStreamStats.dropped += 1;
+  else {
+    tileStreamStats.dropped += 1;
+    missed.add(ev.sessionId);
+  }
   return ok;
 }

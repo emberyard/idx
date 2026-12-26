@@ -3,18 +3,22 @@ import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { useWindowSize } from '../lib/useWindowSize';
 import { RENDERER } from '#config';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { size } from '@idx/tokens';
-import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
-import { looksRaw, plainText } from '../lib/plainError';
+import { needsPlainWords, plainError, plainText } from '../lib/plainError';
+import { copyText } from '../lib/clipboard';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
 import { StatusGlyph } from './StatusGlyph';
 import { exitMs } from './presence';
+import { ErrorIcon, MoreIcon, WarnIcon } from './icons';
 
 export interface ToastInput {
   title: string;
@@ -84,7 +88,12 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
   },
   push(input) {
     // ticket 1350: a toast never shows raw error text (a stack, an error code, JSON, a path inside the app): its title says what failed, the body the next step.
-    const t = input.description !== undefined && looksRaw(input.description) ? { ...input, description: plainText(input.description) } : input;
+    // ticket 2017: a failure of a known kind gets its own sentence. The body only: a title can hold a chat's own name. What was said stays in the console.
+    const said = input.description;
+    const reword = said !== undefined && needsPlainWords(said);
+    if (reword) console.warn('shown in plain words:', said);
+    // The program's own words are never lost: a reworded toast with a button to spare offers to copy them.
+    const t = reword ? { ...input, description: plainText(said), secondaryAction: input.secondaryAction ?? { label: START_FAILURE.copy.copyDetails, onClick: () => void copyText(said, 'Details') } } : input;
     const id = uid('toast');
     const place = t.placement ?? 'top';
     const dropped = new Set<string>();
@@ -94,20 +103,32 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
       if (same) dropped.add(i.id);
       return !same;
     });
-    const same = rest.filter((i) => (i.placement ?? 'top') === place);
+    // ticket 1834: a toast scoped to a chat that is not on screen takes no slot (it shows again with its chat).
+    const scope = useToastSession.getState();
+    const shown = (i: ToastItem): boolean => !scope.present || i.sessionId === undefined || i.sessionId === scope.id;
+    const sticky = (i: ToastItem): boolean => i.tone === 'error' && i.durationMs === undefined;
     let items = [...rest, { ...t, id }];
-    // Over the cap: drop the oldest card, preferring one with no Undo or action to lose.
-    for (let n = same.length + 1 - tuned('toastMax'); n > 0; n--) {
-      const mine = items.filter((i) => (i.placement ?? 'top') === place && i.id !== id);
-      const victim = mine.find((i) => !i.action && !i.secondaryAction) ?? mine[0];
-      if (victim) {
-        dropped.add(victim.id);
-        items = items.filter((i) => i.id !== victim.id);
-      }
+    // Sticky errors are capped: the oldest one goes when one more arrives, so they cannot fill the stack.
+    if (sticky({ ...t, id })) {
+      const olds = items.filter((i) => i.id !== id && sticky(i) && (i.placement ?? 'top') === place && !i.leaving);
+      for (let n = olds.length + 1 - RENDERER.toastErrorSticky, k = 0; n > 0; n--, k++) { dropped.add(olds[k]!.id); items = items.filter((i) => i.id !== olds[k]!.id); }
+    }
+    // Over the cap, evict by priority: plain notices (oldest first), then older errors. Attention, warning and undo toasts are never evicted for an error.
+    const rank = (i: ToastItem): number => (i.tone === 'attn' || i.tone === 'warning' || i.undo ? 2 : i.tone === 'error' ? 1 : 0);
+    const incomingRank = rank({ ...t, id });
+    for (;;) {
+      const mine = items.filter((i) => (i.placement ?? 'top') === place && shown(i) && i.id !== id);
+      if (mine.length + 1 <= tuned('toastMax')) break;
+      const pick = [...mine].sort((x, y) => rank(x) - rank(y) || Number(Boolean(x.action || x.secondaryAction)) - Number(Boolean(y.action || y.secondaryAction)))[0];
+      if (!pick || (incomingRank === 1 && rank(pick) === 2)) break;
+      dropped.add(pick.id);
+      items = items.filter((i) => i.id !== pick.id);
     }
     for (const gone of dropped) dropTimers(gone);
     set({ items });
-    const duration = t.durationMs ?? (t.tone === 'error' ? tuned('toastErrorMs') : tuned('toastMs'));
+    // ticket 1834: an error toast stays until it is closed (it used to fade after 15 s, before the person could open it); only an explicit `durationMs` shortens one.
+    if (t.tone === 'error' && t.durationMs === undefined) return id;
+    const duration = t.durationMs ?? tuned('toastMs');
     const timer = window.setTimeout(() => {
       lifeTimers.delete(id);
       if (held.has(id)) expired.add(id);
@@ -125,7 +146,21 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     window.setTimeout(drop, ms);
   },
 }));
+/** ticket 1834: a chat went away (archived): its toasts go with it. */
+export const dismissSessionToasts = (sessionId: string): void => {
+  const { items, dismiss } = useToasts.getState();
+  for (const i of items) if (i.sessionId === sessionId) dismiss(i.id);
+};
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
+
+/** ticket 2017: a failed action: the title names what failed, the body says why in plain words, and reworded program text can be copied. */
+export function failToast(title: string, e: unknown, rest?: Pick<ToastInput, 'sessionId'>): void {
+  const raw = e instanceof Error ? e.message : String(e ?? '');
+  const said = plainError(e);
+  const reworded = raw.trim() !== '' && said !== raw;
+  if (reworded) console.warn('shown in plain words:', raw);
+  toast({ ...rest, title, description: said, tone: 'error', ...(reworded ? { secondaryAction: { label: START_FAILURE.copy.copyDetails, onClick: () => void copyText(raw, 'Details') } } : {}) });
+}
 
 /** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */
 export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
@@ -140,28 +175,38 @@ export function toastLead(tone: keyof typeof LEAD, title: string): string {
   return title === word || title.startsWith(`${word} `) || title.startsWith(`${word}.`) ? '' : lead;
 }
 
+/** The box's distance from the window's bottom and right edges and its width; `edge` is the chat column's own right edge, `beside` the free width between the box and it. */
+interface AboveComposer { bottom: number; right: number; width: number; edge: number; beside: number }
+
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
  * corner IS that row). While one shows, it floats just above the chat's composer, right-aligned with it; with no
  * composer on screen it stays in the corner. Measured on show, on resize and when the composer grows.
  */
-function useAboveComposer(active: boolean): { bottom: number; right: number; width: number } | null {
-  const [pos, set] = useState<{ bottom: number; right: number; width: number } | null>(null);
+function useAboveComposer(active: boolean): AboveComposer | null {
+  const [pos, set] = useState<AboveComposer | null>(null);
   useLayoutEffect(() => {
-    const slot = active ? document.querySelector<HTMLElement>('[data-testid=composer-slot]') : null;
-    if (!slot) { set(null); return undefined; }
+    const find = () => document.querySelector<HTMLElement>('[data-testid=composer-slot]');
+    const first = active ? find() : null;
+    if (!first) { set(null); return undefined; }
     const measure = () => {
+      // Looked up each time: a toast outlives a change of screen, and a box that has gone measures 0 (the stack then stood outside the window).
+      const slot = first.isConnected ? first : find();
+      if (!slot) { set(null); return; }
       const r = slot.getBoundingClientRect();
-      // The composer card sits inside the slot's gutter padding: align to the card, not to the slot edge.
-      const cs = getComputedStyle(slot.firstElementChild ?? slot);
+      // The box sits inside its own column (centred, with the gutter as padding): align to the box, not to the slot's edge.
+      const column = slot.firstElementChild ?? slot;
+      const c = column.getBoundingClientRect();
+      const cs = getComputedStyle(column);
       const padL = Number.parseFloat(cs.paddingLeft) || 0;
       const padR = Number.parseFloat(cs.paddingRight) || 0;
-      const next = { bottom: Math.round(window.innerHeight - r.top), right: Math.max(0, Math.round(window.innerWidth - r.right + padR)), width: Math.round(r.width - padL - padR) };
-      set((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right && prev.width === next.width ? prev : next));
+      const boxRight = c.right - padR;
+      const next = { bottom: Math.round(window.innerHeight - r.top), right: Math.max(0, Math.round(window.innerWidth - boxRight)), width: Math.round(c.width - padL - padR), edge: Math.max(0, Math.round(window.innerWidth - r.right)), beside: Math.floor(r.right - boxRight) };
+      set((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right && prev.width === next.width && prev.edge === next.edge && prev.beside === next.beside ? prev : next));
     };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    ro?.observe(slot);
+    ro?.observe(first);
     window.addEventListener('resize', measure);
     // ticket 492: the slot can MOVE without changing size (a splitter drag at its End, the sidebar toggling), which neither
     // event reports, and the tip then sat over the composer. A tip lives a few seconds, so re-measure every frame.
@@ -244,7 +289,13 @@ export function ToastViewport() {
   const shortCorner = winHeight < RENDERER.shortWindowPx && (!defaultAbove || centredComposer);
   // Under a centred composer the corner stops below it (a taller toast is clipped, never laid over Send).
   const belowComposer = centredComposer && composerSlot ? Math.round(composerSlot.getBoundingClientRect().bottom) : 0;
-  const topStyle = shortCorner
+  // ticket 1899: with room beside the box (beside a centred column) the stack takes the chat's bottom right corner:
+  // it covers neither the text nor the box. The room is measured, so an open side panel is never covered.
+  const gap = Number.parseFloat(size.spacing) * 3;
+  const besideRoom = defaultAbove ? defaultAbove.beside - 2 * gap : 0;
+  const topStyle = defaultAbove && besideRoom >= CALM_SCREEN.toastBesideMinPx
+    ? { top: 'auto', bottom: 'calc(var(--spacing) * 3)', right: tipRight(defaultAbove.edge + gap, nativeLeft), maxWidth: besideRoom, maxHeight: 'calc(100vh - var(--idx-size-topbar) - var(--spacing) * 6)' }
+    : shortCorner
     ? { ...style, top: 'auto', bottom: 'calc(var(--spacing) * 3)', ...(belowComposer > 0 ? { maxHeight: `calc(100vh - ${belowComposer}px - var(--spacing) * 4)` } : {}) }
     : defaultAbove
     ? { top: 'auto', bottom: `calc(${defaultAbove.bottom}px + var(--spacing) * 2)`, right: tipRight(defaultAbove.right, nativeLeft), maxWidth: defaultAbove.width > 0 ? defaultAbove.width : undefined, maxHeight: `calc(100vh - ${defaultAbove.bottom}px - var(--idx-size-topbar) - var(--spacing) * 4)` }
@@ -272,9 +323,9 @@ export function ToastViewport() {
 }
 
 function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
-  if (tone === 'error') return <CircleAlert aria-hidden data-toast-mark="error" className="size-icon shrink-0 text-danger-text" />;
+  if (tone === 'error') return <ErrorIcon aria-hidden data-toast-mark="error" className="size-icon shrink-0 text-danger-text" />;
   if (tone === 'attn') return <span data-toast-mark="attn" className="inline-flex shrink-0"><StatusGlyph kind="answer" label="Needs you" /></span>;
-  if (tone === 'warning') return <TriangleAlert aria-hidden data-toast-mark="warning" className="size-icon shrink-0 text-foreground" />;
+  if (tone === 'warning') return <WarnIcon aria-hidden data-toast-mark="warning" className="size-icon shrink-0 text-foreground" />;
   return null;
 }
 
@@ -308,7 +359,7 @@ function ToastCard({ t, onDismiss, onHold, inline = false }: { t: ToastItem; onD
       {t.menu && t.menu.length > 0 ? (
         <DropdownMenu label="Hint options" side="top" align="end"
           entries={t.menu.map((item) => ({ kind: 'item' as const, id: item.label, label: item.label, onSelect: () => { item.onClick(); onDismiss(t.id); } }))}
-          trigger={(p) => <IconButton {...p} label="Hint options" size="xs" variant="ghost-muted"><MoreHorizontal /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label="Hint options" size="xs" variant="ghost-muted"><MoreIcon /></IconButton>} />
       ) : null}
       <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => onDismiss(t.id)}><X /></IconButton>
     </div>

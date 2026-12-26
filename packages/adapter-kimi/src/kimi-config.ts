@@ -8,7 +8,7 @@ const VERSION = new RegExp(KIMI_CLI.versionPattern, 'm')
 export const parseKimiVersion = (stdout: string): string | undefined => VERSION.exec(stdout)?.[1]
 
 const NOT_SIGNED_IN = /unauthenticated|not (logged|signed) in|please (log|sign) ?in|login required|401|invalid api key|api key (is )?(missing|invalid)/i
-const RATE = /rate.?limit|\b429\b|too many requests|quota|insufficient (balance|credit)/i
+const RATE = /rate.?limit|\b429\b|too many requests|(?<!disk )quota (?:exceeded|reached|limit)|insufficient (balance|credit)/i
 const NETWORK = /enotfound|econnrefused|econnreset|etimedout|eai_again|fetch failed|network|socket hang up|getaddrinfo/i
 
 export type KimiErrorCode = 'not_signed_in' | 'rate_limit' | 'network'

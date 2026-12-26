@@ -38,7 +38,7 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   if (!isUnresolvedModelId(effective, ctx.models) && label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
   // ticket 474: the five CLIs are named by the CliMark after the title (tooltip and accessible name), no longer repeated in this line.
   // A plain terminal (`shell`) is not one of them, so it keeps its word.
-  if (session.kind === 'shell') out.push({ text: 'Shell', danger: false, hint: 'Agent for this chat' });
+  if (session.kind === 'shell') out.push({ text: 'Terminal', danger: false, hint: 'Agent for this chat' });
   return out;
 }
 
@@ -102,6 +102,17 @@ export function limitLine(session: Pick<Session, 'status' | 'lastError'>, now = 
   return at !== undefined ? `${CHAT_PILL.label.limit} \u00b7 resets ${whenText(at, now)}` : CHAT_PILL.label.limit;
 }
 
+/** A message is replaced when it changes, never edited, so its cut line is worked out once (the rows ask on every store update). */
+const saidByMessage = new WeakMap<Message, { max: number; line: string }>();
+function saidIn(m: Message, max: number): string {
+  const hit = saidByMessage.get(m);
+  if (hit && hit.max === max) return hit.line;
+  const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ');
+  const line = text.trim() ? plainLine(skipLead(text), max) : '';
+  saidByMessage.set(m, { max, line });
+  return line;
+}
+
 /**
  * ticket 217: the second line of a chat row on a wide window: what is happening (a request waiting, working, stopped), else
  * the end of the last answer when the chat is loaded, else its first prompt (what the host knows of an unopened chat).
@@ -117,8 +128,8 @@ export function previewLine(session: Session, messages: readonly Message[] | und
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i]!;
       if (m.role !== 'assistant') continue;
-      const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ');
-      if (text.trim()) return plainLine(skipLead(text), max);
+      const said = saidIn(m, max);
+      if (said) return said;
     }
   }
   return session.preview ? plainLine(skipLead(session.preview), max) : '';

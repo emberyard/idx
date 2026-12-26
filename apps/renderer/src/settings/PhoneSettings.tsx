@@ -1,5 +1,5 @@
 import { CircleAlert, Copy, TriangleAlert } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEVICES, PHONE_ENTRY, PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_LINK, linkSecretOf } from '@idx/protocol/config-phone-link';
@@ -11,15 +11,14 @@ import { openLink } from '../links/openLink';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog, DialogFooter, Fold, Input, Switch, toast, Tooltip } from '../ui';
+import { Button, Dialog, DialogFooter, Input, Switch, toast, Tooltip } from '../ui';
 import { DeviceList, HowCards, waysInUse } from './Devices';
-import { useSettingReveal } from './reveal';
 import { PlacedLabs } from './LabsSettings';
-import { PhoneAccessDefault } from './PhoneAccessDefault';
 import { PhoneTailscaleSetup } from './PhoneTailscaleSetup';
 import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
+import { useCatchUp } from '../store/resync';
 
 const C = PHONE_REMOTE.copy;
 const R = PHONE_RELAY.copy;
@@ -27,20 +26,8 @@ const AL = PHONE_REMOTE.push.copy;
 const L = PHONE_LINK.copy;
 const D = DEVICES;
 
-/** The sections a search or a deep link can land on above the fold; anything else on this page opens it. */
-const ABOVE = new Set(['Paired phones', 'Add a device', 'How devices reach this Mac']);
-
-/** Today's phone settings, unchanged, behind one fold under the devices. It opens itself when a search or a link lands inside it. */
-function MoreFold({ children }: { children: ReactNode }) {
-  const wanted = useSettingReveal((r) => r.target !== null && r.target.page === 'phone' && !r.target.isPage && !(r.target.section && ABOVE.has(r.target.section)));
-  const [open, setOpen] = useState(false);
-  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
-  return (
-    <Fold label={D.more} data-testid="devices-more" memory={{ value: open, set: setOpen }} panelClassName="flex flex-col gap-8 pt-4">
-      {children}
-    </Fold>
-  );
-}
+/** The sections behind More settings: a search result or a link that names one opens it. */
+const IN_MORE = ['Phone access', 'Phone alerts', 'Turned away', 'Run without asking', 'Home Wi-Fi', 'Away from home', 'Another phone', 'Tailscale setup', 'From the phone', 'Voice notes'] as const;
 
 /** ticket 1356: the one "Allow unencrypted home Wi-Fi" switch; a host without the field reads it from the two stored values. */
 export function unencryptedHomeOn(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome' | 'unencryptedHome'>): boolean {
@@ -168,6 +155,7 @@ export function PhoneSettings() {
   }), [client]);
   // A phone.changed (or configure) that arrived first is newer than this load. Filling only while nothing else has spoken keeps the late status from wiping it.
   useEffect(() => { if (loaded.data) setStatus((prev) => prev ?? loaded.data); }, [loaded.data]);
+  useCatchUp('phone-settings', async () => { setStatus(await client.call('phone.status', {})); });
   // Review D-4: a code shown here lives only while it is on screen. Hidden (Hide, a phone paired, expired, phone access off), the page
   // closed, or the window gone: the Mac drops it at once, so a photo of a closed screen pairs nothing. A new one is made on return.
   const held = useRef(false);
@@ -290,7 +278,6 @@ export function PhoneSettings() {
     return (
       <div className="flex flex-col gap-8" data-testid="phone-settings">
         <Section name="Phone access" title={C.enable}><SettingRow label={C.enable} help={loaded.error ?? C.enableHelp} /></Section>
-        <Section name="New chats" title="New chats"><PhoneAccessDefault /></Section>
       </div>
     );
   }
@@ -379,8 +366,6 @@ export function PhoneSettings() {
         : <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>}
     </SettingRow>
   ) : null;
-  const tailscaleRows = 1;
-  const advancedCount = 3 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   const inUse = waysInUse(s, unencrypted);
   const withAlerts = s.devices.filter((d) => d.alerts);
@@ -408,7 +393,7 @@ export function PhoneSettings() {
         <HowCards inUse={inUse} />
       </Section>
 
-      <MoreFold>
+      <AdvancedFold sections={IN_MORE}>
         {s.enabled ? (
           <Section name="Phone access" title={C.enable}>
             {/* ticket 1362: a status, not a setup step: on, and how (encrypted unless the owner allowed the plain path). */}
@@ -442,7 +427,6 @@ export function PhoneSettings() {
         </Section>
       ) : null}
 
-      <AdvancedFold count={advancedCount}>
       {s.enabled ? (
   <Section name="Run without asking" heading={false}>
     {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
@@ -451,10 +435,6 @@ export function PhoneSettings() {
     </SettingRow>
   </Section>
 ) : null}
-
-      <Section name="New chats" title="New chats">
-        <PhoneAccessDefault />
-      </Section>
 
       {/* ticket 1247: voice notes from the phone (engine, AssemblyAI key, whisper.cpp model). */}
       <VoiceNotesCard />
@@ -525,8 +505,7 @@ export function PhoneSettings() {
           </Section>
           </>
           ) : null}
-        </AdvancedFold>
-      </MoreFold>
+      </AdvancedFold>
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <DialogFooter>

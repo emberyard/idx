@@ -9,6 +9,7 @@ import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
 import { isUncensoredRow, veniceHover, venicePrice, veniceTags } from './switcherModel';
+import { MODEL_WORD } from '../../test/modelTray';
 
 /** IDX-1700: Venice rows in OpenCode's model list carry price, privacy tier and an Uncensored mark (shapes from the capture of 13 Dec 2026). */
 const C = MODEL_SWITCHER.copy;
@@ -29,7 +30,7 @@ const host = (list: ModelInfo[]) => createFakeHost({
 const state = () => ({ activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, profiles, activeSessionByProject: { p1: null }, draft: { model: 'venice/venice-uncensored-1-2', mode: 'ask' as const, profileId: 'oc' } }) as never;
 const open = async (list: ModelInfo[]) => {
   const { user } = renderWithIdx(<Composer />, { client: host(list), state: state() });
-  await user.click(await screen.findByRole('button', { name: /^Model: / }));
+  await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
   const tray = await screen.findByRole('dialog', { name: C.label });
   return { user, tray };
 };

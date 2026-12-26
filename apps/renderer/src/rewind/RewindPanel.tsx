@@ -1,4 +1,6 @@
-import { CLI_FEATURES, REWIND } from '#config';
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
+import { CLI_FEATURES, REWIND, plainChatText } from '#config';
 import { SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -7,10 +9,11 @@ import { startFork } from '../chat/ForkToCli';
 import { chatCli } from '../chat/cliFeatures';
 import { isAntigravityAgent } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, toast, Truncate } from '../ui';
+import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, Truncate } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
+import { moveFocus } from '../ui/focusPolicy';
 
 const C = REWIND.copy;
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
@@ -62,7 +65,11 @@ function Picker({ sessionId }: { sessionId: string }) {
   const list = useMemo(() => recentPrompts(messages), [messages]);
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { box.current?.focus({ preventScroll: true }); }, [active, list.length]);
+  // Opening it is the press's own move; a later change of the list (a new message) is not.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) { opened.current = true; box.current?.focus({ preventScroll: true }); } else moveFocus(box.current);
+  }, [active, list.length]);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(list.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
@@ -75,7 +82,7 @@ function Picker({ sessionId }: { sessionId: string }) {
         <div ref={box} tabIndex={0} className="outline-none focus-ring" onKeyDown={onKey}>
           <Listbox id="rewind-prompts" label="Your recent prompts" className="max-h-composer-max overflow-y-auto" emptyText="No prompts to go back to yet."
             activeId={list[active]?.id ?? null} onActiveChange={(id) => { const i = list.findIndex((m) => m.id === id); if (i >= 0) setActive(i); }} onSelect={(id) => pick(id)}
-            options={list.map((m) => ({ id: m.id, label: snip(textOf(m)) || 'Image', meta: timeOf(m.ts) }))} />
+            options={list.map((m) => ({ id: m.id, label: snip(plainChatText(textOf(m))) || 'Image', meta: timeOf(m.ts) }))} />
         </div>
       )}
       <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Kbd keys="up" /><Kbd keys="down" /> choose <Kbd keys="enter" /> next <Kbd keys="esc" /> {C.cancel}</p>
@@ -109,7 +116,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
   // A layout effect: the choice is focused in the same commit that shows it (a passive effect ran a tick later, so a key press
   // or a test could land between the first paint and the focus).
   useLayoutEffect(() => {
-    if (p && !p.terminalFallback) (group.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled])') ?? group.current?.querySelector<HTMLElement>('[role="radio"]:not([disabled])'))?.focus({ preventScroll: true });
+    if (p && !p.terminalFallback) moveFocus(group.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled])') ?? group.current?.querySelector<HTMLElement>('[role="radio"]:not([disabled])'));
   }, [p, mode === null]);
   const confirm = async () => {
     if (!mode || busy) return;
@@ -148,7 +155,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
     <div className="flex flex-col gap-3" onKeyDown={onKey}>
       <div>
         <p className="font-medium">{C.panelTitle}</p>
-        <p data-testid="rewind-prompt" className="mt-0.5 line-clamp-2 text-muted-foreground wrap-anywhere">“{snip(p.prompt, REWIND.panelPromptChars) || 'Image'}” · {timeOf(p.promptAt)}</p>
+        <p data-testid="rewind-prompt" className="mt-0.5 line-clamp-2 text-muted-foreground wrap-anywhere">“{snip(plainChatText(p.prompt), REWIND.panelPromptChars) || 'Image'}” · {timeOf(p.promptAt)}</p>
       </div>
       {p.terminalFallback ? (
         <div className="flex flex-col gap-2">
@@ -158,6 +165,12 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
             <Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button>
           </div>
         </div>
+      ) : !options.some((o) => o.reason === null) ? (
+        // ticket 1972: nothing to restore here: the reason once, then only what works (below).
+        <>
+          <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{[...new Set(unavailable)].join(' ')}</p>
+          <div className="flex justify-end"><Button size="sm" variant="secondary" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button></div>
+        </>
       ) : (
         <>
           <div ref={group}>
@@ -212,7 +225,7 @@ function RestartHere({ sessionId, messageId, prompt, onDone }: { sessionId: stri
     try {
       const ok = await startFork(client, actions, store, sessionId, session.profileId, session.model ?? null, { before: messageId, then: prompt });
       if (ok) onDone();
-    } catch (e) { toast({ title: errorMessage(e), tone: 'error' }); } finally { setBusy(false); }
+    } catch (e) { failToast(FAIL_TITLE.rewind, e); } finally { setBusy(false); }
   };
   return (
     <div data-testid="rewind-restart" className="flex flex-col gap-2">
@@ -226,7 +239,7 @@ function FilePreview({ code }: { code: RewindPlan['code'] }) {
   const shown = code.filesChanged.slice(0, REWIND.previewFiles);
   const more = code.filesChanged.length - shown.length;
   return (
-    <div data-testid="rewind-preview" className="rounded-lg bg-well px-3 py-2 text-xs text-well-foreground">
+    <div data-testid="rewind-preview" className="rounded-lg border border-well-border bg-well px-3 py-2 text-xs text-well-foreground">
       <p className="mb-1 font-medium">{C.previewTitle}{code.filesChanged.length > 0 ? ` · +${code.insertions} −${code.deletions}` : ''}</p>
       {code.filesChanged.length === 0 ? <p className="text-muted-foreground">{C.previewNone}</p> : (
         <ul className="flex flex-col gap-0.5 font-mono">

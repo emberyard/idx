@@ -113,6 +113,8 @@ export interface OpenHandleOptions {
 
 interface Entry {
   id: string
+  /** ticket 1862: new for every entry, kept when its shell is replaced (offsets continue). */
+  streamId: string
   projectId: string
   plan: LaunchPlan
   env: Record<string, string>
@@ -171,6 +173,9 @@ export class TerminalService {
   }
 
   has(id: string): boolean { return this.#terms.has(id) }
+
+  /** Ticket 1977: the tab's shell process. */
+  shellPid(id: string): number | undefined { return this.#terms.get(id)?.pty.pid }
 
   /** ticket 178: plain text of the tab, so Return to chat can read a mode or a prompt before the tab closes. */
   text(id: string): string { return this.#terms.get(id)?.scrollback.snapshot() ?? '' }
@@ -384,6 +389,25 @@ export class TerminalService {
     return probe.foreground(e.pty.pid).catch(() => null)
   }
 
+  /** ticket 1932: true = the tab's shell is at its own prompt (no program runs), false = one runs, null = cannot tell. */
+  async atShellPrompt(id: string): Promise<boolean | null> {
+    const e = this.#terms.get(id)
+    const probe = this.#deps.probe
+    if (!e || !probe?.foreground) return null
+    return probe.foreground(e.pty.pid).then((name) => name === null, () => null)
+  }
+
+  /**
+   * ticket 1926: the tabs with a command running now, so a restart can name what it ends. A tab running a chat's own CLI is that chat,
+   * not a command (`held` = the tabs chats were handed to).
+   */
+  async runningCommands(held: ReadonlySet<string> = new Set()): Promise<Array<{ id: string; command: string; projectId: string }>> {
+    const agents = new Set(this.agentTabs().map((t) => t.id))
+    const tabs = [...this.#terms.values()].filter((e) => !e.closed && !held.has(e.id) && !agents.has(e.id))
+    const found = await Promise.all(tabs.map(async (e) => ({ id: e.id, command: await this.foreground(e.id), projectId: e.projectId })))
+    return found.flatMap((f) => (f.command === null ? [] : [{ ...f, command: f.command }]))
+  }
+
   /** IDX-67: open PTYs (Settings ▸ Diagnostics). */
   get count(): number { return this.#terms.size }
 
@@ -417,7 +441,7 @@ export class TerminalService {
 
   #result(e: Entry, reattached: boolean): TerminalOpenResult {
     return {
-      terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached,
+      terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached, streamId: e.streamId,
       ...(e.restored ? { restored: { savedAt: e.restored.savedAt, ...(e.restored.launch ? { launch: e.restored.launch } : {}) } } : {}),
     }
   }
@@ -439,7 +463,7 @@ export class TerminalService {
     const pty = this.#deps.spawn({ file: this.#deps.shell ?? TERMINAL.defaultShell, args: ['--login'], cwd, cols, rows, env: ptyEnv })
     const now = this.#now()
     const e: Entry = prior ?? {
-      id, projectId, plan, env, unset, cols, rows, pty,
+      id, streamId: randomUUID(), projectId, plan, env, unset, cols, rows, pty,
       scrollback: new ScrollbackBuffer(this.#t.scrollbackLines, TERMINAL.maxPartialLineChars),
       total: 0, createdAt: now, retried: false, watch: undefined, timers: [],
       persist: extra.persist, cwd, launch: extra.launch, saveTimer: null, secret: false, closed: false,

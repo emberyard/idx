@@ -45,22 +45,6 @@ describe('memory page', () => {
     await user.click(screen.getByTestId('memory-import-imp1'));
     expect(client.calls.find((c) => c.method === 'memory.importCopy')?.params).toMatchObject({ id: 'imp1', scope: 'you' });
   });
-
-  it('on This project, lists the chat and what it last said', async () => {
-    const session = makeSession({ id: 's1', projectId: 'p1', title: 'Mascot', preview: 'name the mascot' });
-    const client = createFakeHost({ 'memory.page': () => page([]) });
-    renderWithIdx(<MemoryPage />, {
-      client,
-      state: {
-        view: 'memory', memoryScope: 'project', activeProjectId: 'p1',
-        sessions: { s1: session },
-        messages: { s1: [makeMessage({ role: 'assistant', sessionId: 's1', parts: [textPart('the mascot is a red fox')] })] },
-      },
-    });
-    expect((await screen.findAllByText('Mascot')).length).toBeGreaterThan(0);
-    expect(screen.getByText('the mascot is a red fox')).toBeTruthy();
-    expect(screen.getByText('name the mascot')).toBeTruthy();
-  });
 });
 
 describe('remember this', () => {
@@ -97,7 +81,8 @@ describe('end of chat suggestions', () => {
       client,
       state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } },
     });
-    expect(await screen.findByTestId('memory-suggestion-sg1')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: APP_MEMORY.copy.toRemember(1) }));
+    expect(screen.getByTestId('memory-suggestion-sg1')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: APP_MEMORY.copy.accept }));
     expect(client.calls.find((c) => c.method === 'memory.decide')?.params).toMatchObject({ sessionId: 's1', accept: ['sg1'], reject: [], scope: 'project' });
   });

@@ -12,6 +12,8 @@ export const AWAY_ANSWER = {
   defaultMinutes: 3,
   /** 0 = Wait for me. IDX never answers. */
   offMinutes: 0,
+  /** A paired phone with a question on its screen reads the chat this often, so the wait starts again (under the shortest choice above). */
+  phoneLookMs: 30_000,
   minuteMs: 60_000,
   minMinutes: 0.05,
   maxMinutes: 120,
@@ -38,7 +40,7 @@ export const AWAY_ANSWER = {
   /** The plan modes IDX may approve into. A chat already in one of these keeps it; otherwise Accept edits (never Auto, never Bypass from Plan). */
   planKeepModes: ['ask', 'accept-edits', 'auto', 'bypass'] as readonly string[],
   planFallbackMode: 'accept-edits',
-  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Edits only', auto: 'Auto', bypass: 'Run without asking' } as Readonly<Record<string, string>>,
+  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Allow edits', auto: 'Auto', bypass: 'Run without asking' } as Readonly<Record<string, string>>,
   /** `Recommended` in an option's label marks the agent's own pick. Finding 24: never used to choose (see `recommendedOption`). */
   recommendedPattern: /\(?\brecommended\b\)?/i,
   /** id prefix of the note rows in the chat. */

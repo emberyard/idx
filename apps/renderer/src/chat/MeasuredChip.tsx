@@ -1,13 +1,14 @@
-import { chatClockLabel, chatWallMs, measuredDuration, measuredTitle, openTurnStartedAt } from '@idx/protocol/measured';
+import { chatClockLabel, chatClockShort, chatWallMs, measuredDuration, measuredTitle, openTurnStartedAt } from '@idx/protocol/measured';
 import { useEffect, useState } from 'react';
-import { MODELS, RENDERER, TIME_LEDGER } from '#config';
-import type { ChatMeasured, Message, TimeSessionTotals } from '../host/rpc';
+import { MODELS, RENDERER, TIME_LEDGER, TURN_ACTUALS } from '#config';
+import type { ChatMeasured, Message, TimeSessionTotals, HostClient } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { Tooltip } from '../ui';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { waitCauseOf } from '../store/needsYou';
 import { useMetered } from './usage';
+import { useResync } from '../store/resync';
 
 /** The id of the newest turn summary loaded for a chat (a `worked` / `usage` row): it changes once per finished turn. */
 export function lastSummaryId(messages: readonly Message[] | undefined): string {
@@ -17,6 +18,22 @@ export function lastSummaryId(messages: readonly Message[] | undefined): string 
     if (m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage')) return m.id;
   }
   return '';
+}
+
+const asking = new WeakMap<HostClient, Map<string, Promise<ChatMeasured>>>();
+/** The header and the chip ask in the same moment about the same finished turn: one request answers both. Nothing is kept after it. */
+export function readMeasured(client: HostClient, sessionId: string, turnKey: string): Promise<ChatMeasured> {
+  let open = asking.get(client);
+  if (!open) asking.set(client, (open = new Map()));
+  const key = `${sessionId}\n${turnKey}`;
+  let p = open.get(key);
+  if (!p) {
+    p = client.call('session.measured', { sessionId });
+    open.set(key, p);
+    const done = () => { open.delete(key); };
+    p.then(done, done);
+  }
+  return p;
 }
 
 /**
@@ -37,23 +54,26 @@ export function MeasuredChip({ sessionId, className, withSteps = false }: { sess
   // next to Needs you; a status left behind with nothing to act on does not keep a clock running for hours.
   const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && waitCauseOf(s, x) !== null; });
   const open = status === 'working' || waiting;
+  const sync = useResync('measured-chip');
   useEffect(() => {
     if (turnKey === '') { setM(null); return; }
     let live = true;
-    client.call('session.measured', { sessionId }).then((r) => { if (live) setM(r); }, () => undefined);
+    readMeasured(client, sessionId, turnKey).then((r) => { if (live) setM(r); }, () => undefined);
     return () => { live = false; };
-  }, [client, sessionId, turnKey]);
+  }, [client, sessionId, turnKey, sync]);
   // ticket 732: one quiet line from the time ledger in the hover text, read when the pointer arrives (never on a timer).
   const readTime = () => { client.call('time.session', { sessionId }).then(setTime, () => undefined); };
   const running = open && startedAt !== null;
   if ((!m || m.turns === 0) && !running) return null;
   const cli = kind !== undefined && Object.hasOwn(MODELS.providerLabel, kind) ? MODELS.providerLabel[kind as keyof typeof MODELS.providerLabel] : undefined;
-  const title = m && m.turns > 0 ? [measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
+  // ticket 1832: the chip is the quiet "4h 23m · 504 steps"; the hover opens with the full sentence.
+  const full = m && m.turns > 0 ? chatClockLabel(m.ms, false) + (m.steps > 0 ? ` \u00b7 ${TURN_ACTUALS.measured.steps(m.steps)}` : '') : null;
+  const title = m && m.turns > 0 ? [full, measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
   // A live clock has its own phrase tooltip on the duration. That sits on top, as the native title did, so the stats tip does not also open.
   const liveClock = running && !waiting;
   const chip = (
-    <span data-testid="chat-measured" className={cn('tabular-nums', className)} {...(title ? { 'aria-description': title } : {})} onPointerEnter={readTime} onFocus={readTime}>
-      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockLabel(m?.ms ?? 0, false)}{withSteps && m && m.steps > 0 ? ` \u00b7 ${m.steps === 1 ? '1 step' : `${m.steps} steps`}` : null}
+    <span data-testid="chat-measured" className={cn('inline-flex h-control-sm items-center whitespace-nowrap px-1.5 tabular-nums', className)} {...(title ? { 'aria-description': title } : {})} onPointerEnter={readTime} onFocus={readTime}>
+      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockShort(m?.ms ?? 0)}{withSteps && m && m.steps > 0 ? ` \u00b7 ${TURN_ACTUALS.measured.steps(m.steps)}` : null}
     </span>
   );
   return title && !liveClock ? <Tooltip label={title}>{chip}</Tooltip> : chip;
@@ -65,7 +85,7 @@ function OpenClock({ finishedMs, startedAt, live }: { finishedMs: number; starte
   const ms = chatWallMs(finishedMs, { startedAt, now });
   const full = chatClockLabel(ms, live);
   // The open fold already says Working. The header keeps the duration, and the full phrase for a pointer and a screen reader.
-  if (!live) return full;
+  if (!live) return chatClockShort(ms);
   return <Tooltip label={full}><span aria-label={full}>{measuredDuration(ms)}</span></Tooltip>;
 }
 

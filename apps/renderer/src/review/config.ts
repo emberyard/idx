@@ -4,7 +4,7 @@
  */
 export const VIEW = {
   /** Fixed row heights (px). A virtual list needs them known; nothing is measured per line (spec section 3 "Performance"). */
-  rowPx: { file: 32, hunk: 28, line: 20, fold: 24, note: 28, thread: 28 },
+  rowPx: { file: 36, /** The space between two files. */ gap: 8, hunk: 28, line: 20, fold: 24, note: 28, thread: 28 },
   /** The comment box: chrome around the textarea, one textarea line, and how many lines it shows (3, grows to 10). */
   draft: { chromePx: 72, linePx: 20, minLines: 3, maxLines: 10 },
   /** File list rows (px) and the share of the height the stacked list may take (percent). */
@@ -18,11 +18,15 @@ export const VIEW = {
   probeChars: 64,
   /** Line-number gutters (characters, minimum) and the pin slot (px). */
   numberCh: 4,
+  /** ticket 2034: the unified view's one line-number column (px). With the sign slot the text starts 64 px in. */
+  numberPx: 40,
   /** ticket 1247: columns kept spare when estimating how many rows a wrapped line takes. */
   wrapSpareCh: 3,
-  pinSlot: 20,
+  pinSlot: 24,
   /** Below this panel width the per-piece buttons show their icon only (the name stays whole). */
   compactBelow: 520,
+  /** ticket 2018: below this width a file header's buttons are icons, so the file name keeps the room. */
+  fileLabelsFrom: 760,
   /** The body width assumed before the first measurement (the docked panel). */
   assumedWidth: 760,
   /** Rows drawn above and below the viewport (px). */

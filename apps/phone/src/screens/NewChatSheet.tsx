@@ -1,4 +1,6 @@
+import { phoneModelChoices } from '@idx/protocol/phone-model';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { bindOutbox, sendQueue } from '../outbox';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { bypassAskNeeded, bypassFlag, firstSend, firstSendKey, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
 import type { Session } from '@idx/protocol/schemas';
@@ -43,6 +45,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   // Unknown still offers no project (the Mac has not answered). A definite no hides it.
   const allowNone = quickStart !== false;
   const [projectId, setProjectId] = useState(allowNone ? initialProject : (initialProject || choices[0]?.id || ''));
+  // Ticket 1827: the Mac can answer after the sheet opened. When "No project" goes away, a blank pick moves to the first project.
+  useEffect(() => { if (!allowNone && projectId === '') setProjectId(initialProject || choices[0]?.id || ''); }, [allowNone, projectId, initialProject, choices]);
   const project = choices.find((p) => p.id === projectId);
   const pid = project?.id ?? '';
   const agents = useMemo(() => agentsOf(profiles), [profiles]);
@@ -80,6 +84,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
     if (!id && mode === 'bypass') { touched.current = true; setMode(PHONE_REMOTE.defaultMode); return; }
     if (mode === 'bypass' && bypassAskNeeded(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
   };
+  const whyOff = busy ? null : !agent ? PHONE_WEB.copy.startWhy.noAgent : pid === '' && !allowNone ? PHONE_WEB.copy.startWhy.noProject : text.trim() === '' ? PHONE_WEB.copy.startWhy.noText : pid && needsConfirm(mode) ? PHONE_WEB.copy.startWhy.confirmBypass : null;
   const modes = PHONE_REMOTE.modes.filter((m) => pid || m !== 'bypass');
   const ready = !busy && !!agent && text.trim() !== '' && (pid ? !needsConfirm(mode) : allowNone && mode !== 'bypass');
 
@@ -105,7 +110,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
       const session = await firstSend({
         made: made.current, key: firstSendKey([pid, agent, account?.id, model, mode]), create,
         onMade: (m) => { made.current = m; upsertSession(m.session); },
-        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+        // Ticket 1920: the queue takes it (one id for every try); the chat shows it from there.
+        send: async (s) => { bindOutbox(conn); const r = sendQueue.add(s.id, { text: text.trim() }); if (!r.ok) throw new Error(r.message); },
       });
       made.current = null;
       go({ name: 'chat', id: session.id }, true);
@@ -127,10 +133,10 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
         {/* IDX-1256: the ask is one raised box (the chat's message box); the suggestions sit right under it. */}
         <div className="composer-box newchat-box">
-          <Textarea bare aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
+          <Textarea bare aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} autoFocus />
         </div>
         <div className="chips newchat-templates" data-testid="sheet-templates" role="group" aria-label={N.templates}>
-          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
+          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText((cur) => (cur.trim() === '' ? t.text : `${cur.trimEnd()}\n${t.text}`))}>{t.label}</Chip>)}
         </div>
         <div className="newchat-opts">
         {/* IDX-1185 PH-55: prompt, Project, CLI (hidden when there is one), Model, Mode, then suggestions. */}
@@ -160,7 +166,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           {(models?.models.length ?? 0) > MODEL_FILTER_FROM ? <Input data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} /> : null}
           <Select data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
             <option value="">{N.modelDefault}</option>
-            {(models?.models ?? []).filter((m) => !m.isDefault && modelQueryRank(modelQuery, { id: m.value, name: m.displayName }) !== null).map((m) => <option key={m.value} value={m.value}>{m.displayName} ({m.value})</option>)}
+            {phoneModelChoices(account?.provider ?? '', models?.models ?? []).filter((m) => !m.isDefault && modelQueryRank(modelQuery, { id: m.value, name: m.displayName }) !== null).map((m) => <option key={m.value} value={m.value}>{m.displayName} ({m.value})</option>)}
           </Select>
           {models?.loading ? <Notice as="small">{N.modelsLoading}</Notice> : models && models.models.length === 0 ? <Notice as="small">{N.modelsNone}</Notice> : null}
         </Field>
@@ -179,6 +185,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">
+        {whyOff ? <p className="msg-meta" data-testid="start-why">{whyOff}</p> : null}
         <Button variant="primary" size="big" wide data-testid="start-chat" disabled={!ready} onClick={() => void start()}>{busy ? N.starting : N.start}</Button>
       </div>
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(pid); setConfirmed((c) => ({ ...c, [pid]: true })); setMode('bypass'); }} /> : null}

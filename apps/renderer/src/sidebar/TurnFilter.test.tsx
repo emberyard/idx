@@ -88,22 +88,13 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
   });
 
-  it('IDX-1183 (R2-01): a working chat has NO loader in the header (it had a second one beside the pill); the live line under the answer is the one working mark', () => {
+  it('ticket 2047: a working chat has no mark in the header, because its working block says it', () => {
     header(makeSession({ id: 'w', projectId: 'p1', status: 'working', providerSessionId: 'x' }));
     const bar = screen.getByRole('banner', { name: 'Chat' });
     expect(bar.querySelector('[data-turn-working]')).toBeNull();
-    expect(bar.querySelector('[data-loader-mark]')).toBeNull();
-    expect(screen.queryByTestId('chat-status-pill')).toBeNull(); // Working is not a pill either
-  });
-
-  it('a Grok chat in a terminal that went quiet shows no tag in front; an unfocused column still says Not sure, judged from the output', () => {
-    header(makeSession({ id: 'g', projectId: 'p1', kind: 'grok', profileId: 'grok', status: 'done', providerSessionId: 'x', handoff: { terminalId: 't', since: now } }));
-    expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
-    const info = { turn: 'unknown', cause: 'quiet', text: TURN.cli.grok.quiet, basis: 'output', flagged: false, remindAt: null, reminderDue: false } as never;
-    const { container } = render(<TurnTag info={info} variant="header" column now={now} />);
-    const tag = container.querySelector('[data-turn-tag]')!;
-    expect(within(tag as HTMLElement).getByText(TURN.label.unknown)).toBeInTheDocument();
-    expect(tag.getAttribute('aria-description')).toContain(TURN.fromOutput);
+    expect(bar.querySelector('[data-state-pill]')).toBeNull();
+    expect(bar.querySelectorAll('[data-loader-mark]')).toHaveLength(0);
+    expect(screen.queryByTestId('chat-status-pill')).toBeNull();
   });
 
 });

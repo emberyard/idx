@@ -46,7 +46,7 @@ describe('Composer toolbar structure', () => {
     const chip = toolbar.querySelector<HTMLElement>('[data-picker="model"]')!;
     // IDX-1370: it is cut in the middle (its tag kept), never at the end and never hidden.
     expect(chip.querySelector('[data-picker-label] [data-model-name]')).toHaveClass('overflow-hidden');
-    expect(chip.querySelector('[data-picker-label]')).toHaveClass('min-w-14');
+    expect(chip.querySelector('[data-picker-label]')).toHaveClass('min-w-6');
     expect(chip.querySelector('[data-picker-label]')!.textContent).not.toBe('');
   });
   it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
@@ -176,13 +176,13 @@ describe('fittedLabelMin: the picker group never outgrows its container', () => 
 });
 
 describe('Composer toolbar at a narrow width (IDX-484)', () => {
-  it('ticket 1707: "+" and the mode at the left; the four picker words, the mic and Send at the right; every chip stays', () => {
+  it('ticket 1707: "+" and the mode at the left; the one model word, the mic and Send at the right; every chip stays', () => {
     renderWithIdx(<Composer />, { state });
     const row = screen.getByRole('group', { name: 'Message options' });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     expect(Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['mode']);
     const trail = row.querySelector('[data-trail]')!;
-    expect(Array.from(trail.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['harness', 'account', 'model', 'effort']);
+    expect(Array.from(trail.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['model', 'all']); // ticket 1953: one word ('model' is the hidden carrier of the ⌥P key)
     expect(row.querySelector('[data-lead] [data-plus]')).not.toBeNull();
     // The sliders chip left the row: its settings are in the "+" menu.
     expect(screen.queryByTestId('chat-settings-chip')).toBeNull();

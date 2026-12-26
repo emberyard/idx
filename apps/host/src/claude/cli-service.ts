@@ -158,6 +158,15 @@ export class ClaudeCliService {
     return this.versions.get(path);
   }
 
+  /** ticket 1864: the version installed now (an update keeps the same path, so the remembered one can be old). */
+  async currentVersion(): Promise<string | undefined> {
+    const path = await this.ensure();
+    const ver = await this.run(path, CLAUDE_CLI.versionArgs, CLAUDE_CLI.versionTimeoutMs);
+    const parsed = ver.code === 0 ? parseVersion(ver.stdout) : undefined;
+    if (parsed) this.versions.set(path, parsed);
+    return parsed;
+  }
+
   /** IDX-47 pre-flight: found? which version? signed in? Always a fresh lookup (Home / Settings ▸ Check). */
   async check(opts: { ignoreSetting?: boolean | undefined } = {}): Promise<ClaudeCheck> {
     const r = await this.withLastKnown(await this.resolve({ ...opts, fresh: true }), opts);
@@ -176,7 +185,9 @@ export class ClaudeCliService {
     }
     this.verified.add(r.path);
     this.versions.set(r.path, version);
-    const auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.authTimeoutMs);
+    let auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.authTimeoutMs);
+    // IDX-1958: the first launch on a busy Mac can be slow: ask once more, with the longer wait, before saying "could not check".
+    if (auth.timedOut) auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.checkRetryMs);
     let signedIn: boolean | null = null;
     let authMethod: string | undefined;
     try {

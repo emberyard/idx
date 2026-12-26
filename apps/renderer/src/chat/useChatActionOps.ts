@@ -1,4 +1,7 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { useCallback } from 'react';
+import { askAside } from '../aside/ask';
 import { preload } from '../host/preload';
 import { useRewind } from '../rewind/rewindStore';
 import { useActions, useClient, useIdxStore } from '../store/context';
@@ -12,7 +15,6 @@ import { useStopChat } from './stopChat';
 import { usePutAwayOps } from '../store/putAway';
 import { startFork, useForkTo } from './ForkToCli';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
-import { errorMessage } from '../lib/useAsync';
 import { SMART_TITLES } from '@idx/protocol/config';
 import { toast } from '../ui';
 import { LIMIT_REACHED } from '#config';
@@ -25,7 +27,7 @@ import { cappedScopes, continueTargets } from '../accounts/modelLimit';
  * its own: how Rename starts (inline edit in place) and, in the header and palette, the copy actions. `handoff` is the surface's
  * own "Open in terminal?" heads-up (render its `dialog` next to the menu).
  */
-export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirm'>): (sessionId: string, own: Pick<ChatActionOps, 'rename'> & Partial<ChatActionOps>) => ChatActionOps {
+export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirm'> & Partial<Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirmSwitch'>>): (sessionId: string, own: Pick<ChatActionOps, 'rename'> & Partial<ChatActionOps>) => ChatActionOps {
   const actions = useActions();
   const client = useClient();
   const sa = useSessionActions();
@@ -33,6 +35,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
   const store = useIdxStore();
   const putAway = usePutAwayOps();
   const { confirm } = handoff;
+  const confirmSwitch = handoff.confirmSwitch ?? ((_id: string, run: () => void) => run());
   return useCallback((sessionId, own) => {
     const session = () => store.getState().sessions[sessionId];
     return {
@@ -42,7 +45,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       forkSummary: () => {
         const s = session();
         if (!s) return;
-        void startFork(client, actions, store, sessionId, s.profileId, s.model ?? null).catch((e: unknown) => toast({ title: errorMessage(e), tone: 'error' }));
+        void startFork(client, actions, store, sessionId, s.profileId, s.model ?? null).catch((e: unknown) => failToast(FAIL_TITLE.fork, e));
       },
       // ticket 460 A3: Fork to another CLI opens its dialog (one per window).
       forkTo: () => useForkTo.getState().open(sessionId),
@@ -55,9 +58,19 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
           useSwitcher.getState().open(switcherScope(sessionId, s.projectId), 'search', null, true);
         })();
       },
+      // ticket 1887: the card opens above the chat's own message box, so the chat comes to the front first.
+      sideQuestion: () => {
+        const s = session();
+        if (!s) return;
+        void (async () => {
+          if (store.getState().view !== 'chat' || selectActiveSessionId(store.getState()) !== sessionId) await actions.openChat(s.projectId, sessionId);
+          askAside(client, store.getState(), sessionId);
+        })();
+      },
       retry: (promptId) => void sa.retryPrompt(sessionId, promptId),
       rewind: () => useRewind.getState().open(sessionId),
       stop: () => void stopChat(sessionId),
+      markUnread: () => void actions.markUnread(sessionId),
       // ticket 1753: clear the failed chat's Needs you mark; nothing is deleted.
       dismissError: () => void actions.dismissAttention(sessionId),
       archive: () => void sa.archiveSession(sessionId),
@@ -73,7 +86,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       dockBack: (viewId) => void (viewId ? actions.dockBack(viewId) : actions.dockBack()),
       goToWindow: (viewId) => void preload().views.focus(viewId),
       // The Chat | Terminal switch: a started chat asks once before the CLI takes it (one writer at a time).
-      showTerminal: () => {
+      showTerminal: () => confirmSwitch(sessionId, () => {
         const open = (): void => {
           const s = session();
           if (s?.providerSessionId !== undefined && s.handoff === undefined) confirm(() => void actions.openChatTerminal(sessionId));
@@ -97,11 +110,12 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
             secondaryAction: { label: C.terminalAnyway, onClick: open },
           });
         });
-      },
-      showChat: () => void actions.returnToChat(sessionId),
+      }),
+      showChat: () => confirmSwitch(sessionId, () => void actions.returnToChat(sessionId)),
       // ticket 1587 (rename): back to the default name of a CEO or Team Lead chat; the host sends the chat's update.
       useDefaultName: () => void client.call('master.rename', { sessionId, name: null }).catch(() => undefined),
-      // A chat already put away comes back (nothing new is put away from a menu).
+      // ticket 2005: Later hides it until it replies or a time; Show now brings it back.
+      later: (preset) => putAway.preset(sessionId, preset),
       bringBack: () => putAway.bringBack(sessionId),
       // ticket 541: ⌥⌘R / the menus: Run the last shell block of the last answer in a project terminal.
       runShell: () => runLastShell(session()?.projectId ?? null, lastAnswerMarkdown(store.getState().messages[sessionId] ?? [])),

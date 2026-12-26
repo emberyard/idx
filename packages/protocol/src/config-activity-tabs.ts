@@ -1,16 +1,15 @@
 /**
- * ticket 1602: the Activity page as three tabs (Usage, Limits, Time). Words and numbers only; the page and its models read this table.
+ * ticket 1602, ticket 1950: the words of the Usage page (limits, use, time). Words and numbers only; the page and its models read this table.
  * One file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 
 const DAY = 86_400_000;
 
 export const ACTIVITY_TABS = {
-  /** The tabs, in order. The open one is remembered per window. */
-  tabs: [{ id: 'usage', label: 'Usage' }, { id: 'limits', label: 'Limits' }, { id: 'time', label: 'Time' }] as const,
-  defaultTab: 'usage' as 'usage' | 'limits' | 'time',
-  tabsLabel: 'Activity',
-  storageKey: 'idx.activity.tab',
+  /** ticket 1950, 2048: the headings of the one page, in order. Limits stand alone; use, Time and what was left at each reset are behind the one History row. */
+  sections: { limits: 'Limits', history: 'History', use: 'Use', time: 'Time' },
+  /** ticket 2048: what is behind the History row, beside its name. */
+  historyHolds: 'Replies, tokens, cost and time',
 
   /** The range control: presets first, then Custom (one calendar for a range). All time starts at the first record the app holds. */
   range: {
@@ -21,13 +20,10 @@ export const ACTIVITY_TABS = {
       { id: 'month', label: '30 days' },
       { id: 'thisMonth', label: 'This month' },
       { id: 'all', label: 'All time' },
-      { id: 'lifetime', label: 'Lifetime' },
       { id: 'custom', label: 'Custom' },
     ] as const,
     since: (day: string) => `since ${day}`,
     sinceUnknown: 'no record yet',
-    /** Lifetime = from the first reply the per-reply record holds to now; the first and last day with a reply are said under the range so a gap shows. */
-    lifetimeNone: 'no reply recorded yet',
     covered: (words: string) => `Replies recorded: ${words}`,
     notRecordedBefore: (day: string) => `Not recorded before ${day}`,
     apply: 'Apply',
@@ -40,7 +36,7 @@ export const ACTIVITY_TABS = {
 
   /** The four numbers of the Usage tab, in this order. Output tokens first, cost last. */
   numbers: {
-    out: 'Output tokens',
+    out: 'Tokens the agents wrote',
     replies: 'Replies',
     chats: 'Chats',
     cost: 'Cost',
@@ -48,6 +44,8 @@ export const ACTIVITY_TABS = {
     costPlan: 'list-price estimate · not billed on a plan',
     /** Under the cost figure when no account in range is on a plan: still the list price, not what the agent billed. */
     costList: 'list-price estimate',
+    /** Added to the note when some replies had no price of their own yet. */
+    guessed: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'} at a similar model’s price`,
     notReported: 'Not reported',
   },
 
@@ -59,21 +57,21 @@ export const ACTIVITY_TABS = {
       { id: 'cli', label: 'By agent' },
       { id: 'model', label: 'By model' },
       { id: 'project', label: 'By project' },
-      { id: 'work', label: 'By thread of work' },
+      { id: 'work', label: 'By work item' },
       { id: 'chat', label: 'By chat' },
     ] as const,
     defaultGroup: 'account' as 'account' | 'cli' | 'model' | 'project' | 'work' | 'chat',
     /** Why a thread of work is not offered. */
-    workNote: 'No chat is linked to a thread of work yet.',
+    workNote: 'No chat is linked to a work item yet.',
   },
   table: {
     name: { account: 'Account', cli: 'Agent', model: 'Model', project: 'Project', work: 'Thread of work', chat: 'Chat' } as Readonly<Record<string, string>>,
     replies: 'Replies',
     read: 'Tokens read',
     written: 'Tokens written',
-    cacheShare: 'From cache',
+    cacheShare: 'Read from cache',
     estimate: 'Estimate',
-    estimateHint: 'List-price estimate from what the agent reported. Not what a plan bills.',
+    estimateHint: 'List-price estimate from what the agent reported, at standard speed. Not what a plan bills.',
     total: 'Total',
     /** The totals row says which rows it leaves out. */
     totalLeaves: (n: number) => (n === 1 ? 'includes 1 row not shown' : `includes ${n} rows not shown`),
@@ -128,10 +126,9 @@ export const ACTIVITY_TABS = {
     neverChecked: 'Not checked yet',
     recheckAll: 'Re-check all',
     rechecking: 'Checking…',
-    columns: { account: 'Account and plan', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
-    used: (pct: number) => `${pct}% used`,
+    columns: { account: 'Account', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
     accounts: (n: number) => (n === 1 ? '1 account' : `${n} accounts`),
-    unusedLine: (n: number) => (n === 1 ? '1 account unused this week' : `${n} accounts unused this week`),
+    unusedLine: (n: number) => (n === 1 ? '1 more account, unused or not reporting' : `${n} more accounts, unused or not reporting`),
     showAll: 'Show all',
     hideUnused: 'Hide them',
     /** State words, in the order of the brief. */
@@ -144,19 +141,28 @@ export const ACTIVITY_TABS = {
     /** Higher plans first inside an agent: the first pattern that matches the plan name sets the rank. */
     planRank: [/20x|ultra|enterprise/i, /\bmax\b|\bpro\+|\bplus\b/i, /\bpro\b|team|business/i, /free|basic|go\b/i] as readonly RegExp[],
     metered: (spent: string) => `${spent} this month`,
+    /** IDX-2036: the plan table's two window columns, and when each one refills. */
+    fiveHour: '5-hour window',
+    week: 'This week',
+    resetsIn: (hours: number, minutes: number) => `Resets in ${[hours > 0 ? `${hours} h` : '', minutes > 0 || hours === 0 ? `${minutes} min` : ''].filter(Boolean).join(' ')}`,
+    resetsAt: (when: string) => `Resets ${when}`,
+    howCounted: 'How this is counted',
+    costNotOnPlan: 'Cost: not reported on a plan.',
   },
 
-  /** Used before each reset: from the stored readings, read-only. */
+  /** ticket 2019: what was still left at each reset, from the stored readings, read-only. Said as "left", like every limit. */
   history: {
-    title: 'Used before each reset',
+    title: 'Left at each reset',
     weeks: 8,
     /** A reading taken more than this long before the reset reads "at least N%". */
     earlyMs: 60 * 60 * 1000,
-    columns: { reset: 'Reset', used: 'Used', reading: 'Last reading', unused: 'Unused' },
-    atLeast: (pct: number) => `at least ${pct}%`,
+    columns: { reset: 'Reset', left: 'Left', reading: 'Last reading' },
+    left: (pct: number) => `${pct}% left`,
+    /** The last reading was early, so this is the most that can have been left. */
+    atMost: (pct: number) => `${pct}% left or less`,
     before: (when: string) => `${when} before the reset`,
     atReset: 'at the reset',
-    summary: (name: string, avg: number, high: number, low: number) => `${name}: ${avg}% used on average · ${high} ${high === 1 ? 'week' : 'weeks'} at 90% or more · ${low} ${low === 1 ? 'week' : 'weeks'} under 70%`,
+    summary: (name: string, avg: number, high: number, low: number) => `${name}: ${100 - avg}% left on average · ${high} ${high === 1 ? 'week' : 'weeks'} with 10% or less left · ${low} ${low === 1 ? 'week' : 'weeks'} with over 30% left`,
     highAt: 90,
     lowUnder: 70,
     none: (since: string | null) => (since === null ? 'No readings yet' : `No readings before ${since}`),
@@ -178,6 +184,5 @@ export const ACTIVITY_TABS = {
   dayMs: DAY,
 } as const;
 
-export type ActivityTabId = (typeof ACTIVITY_TABS.tabs)[number]['id'];
 export type ActivityBreakdownId = (typeof ACTIVITY_TABS.by.options)[number]['id'];
 export type ActivityPresetId = (typeof ACTIVITY_TABS.range.presets)[number]['id'];

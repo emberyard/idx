@@ -2,6 +2,7 @@ import { GROUPS, PANES } from '#config';
 import { APPROVALS } from '#config';
 import { act, fireEvent, within } from '@testing-library/react';
 import { createActions } from '../store/actions';
+import { createFakeHost } from '../test/fakeHost';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetPending } from '../approval/pending';
 import { usePaneStore } from '../panes/paneStore';
@@ -33,17 +34,26 @@ const decisions = (calls: { method: string; params: unknown }[]) =>
   calls.filter((c) => c.method === 'session.answerPermission').map((c) => (c.params as { sessionId?: string; id?: string }));
 
 describe('chat groups', () => {
-  it('an approval key answers the focused group only, never the other group by accident', () => {
+  it('an approval key answers the focused group only, never the other group by accident', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const pa = makePermission({ id: 'pa', sessionId: 'a', tool: 'Bash', input: { command: 'pnpm build' } });
     const pb = makePermission({ id: 'pb', sessionId: 'b', tool: 'Bash', input: { command: 'pnpm build' } });
-    const { client, store } = renderWithIdx(<ChatColumns />, { state: two({ permissions: { a: [pa], b: [pb] } }) });
+    // The host still holds both requests when a chat's messages are read, as the real one does.
+    const host = createFakeHost({ 'session.messages': (p) => ({ messages: [], pendingPermissions: [p.sessionId === 'a' ? pa : pb] }) });
+    const { client, store } = renderWithIdx(<ChatColumns />, { client: host, state: two({ permissions: { a: [pa], b: [pb] } }) });
     ro.resizeAll(2000);
     vi.setSystemTime(Date.now() + APPROVALS.armMs + 1);
     expect(document.querySelectorAll('[data-chat-column]')).toHaveLength(2);
     // Both cards are on screen, each in its own group.
     expect(within(document.querySelector('[data-chat-column="1"]') as HTMLElement).getAllByRole('group', { name: 'Permission request' }).length).toBeGreaterThan(0);
     (document.activeElement as HTMLElement | null)?.blur();
+    // ticket 1949: a card that has just taken its place above the message box answers no key for APPROVALS.armMs (a real timer).
+    fireEvent.keyDown(window, { key: '3' });
+    expect(decisions(client.calls)).toHaveLength(0);
+    await act(async () => {});
+    await act(async () => { await new Promise((r) => setTimeout(r, APPROVALS.armMs + 50)); });
+    vi.setSystemTime(Date.now() + APPROVALS.armMs + 1);
+    (document.activeElement as HTMLElement | null)?.blur(); // the message box took the keyboard while it loaded
     fireEvent.keyDown(window, { key: '3' });
     const answered = decisions(client.calls);
     expect(answered).toHaveLength(1);
@@ -65,8 +75,8 @@ describe('chat groups', () => {
   it('each group shows its own panes and lights only its own pane buttons; the window panel steps aside', () => {
     usePaneStore.setState({ byChat: {
       'chat:a': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },
-      'chat:b': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['diff'], active: 'diff' }] }] },
-    }, hidden: {} });
+      'chat:b': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },
+    }, filesViews: { 'chat:b': 'changes' }, hidden: {} });
     const views = { diff: <p>diff of the chat</p>, files: <p>files of the chat</p>, info: <p>info</p> };
     renderWithIdx(<PaneViewsContext.Provider value={() => views}><ChatColumns /></PaneViewsContext.Provider>, { state: two({ rightPanel: { open: true, tab: 'files' } }) });
     ro.resizeAll(2000);
@@ -74,11 +84,11 @@ describe('chat groups', () => {
     const a = document.querySelector('[data-chat-column="0"]') as HTMLElement;
     const b = document.querySelector('[data-chat-column="1"]') as HTMLElement;
     expect(within(a).getByRole('region', { name: 'Files' })).toHaveTextContent('files of the chat');
-    expect(within(b).getByRole('region', { name: 'Changes' })).toHaveTextContent('diff of the chat');
+    expect(within(b).getByRole('region', { name: 'Files' })).toHaveTextContent('diff of the chat');
     expect(within(a).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
-    // ticket 1600: Changes is a row of the chat menu's Panels group; there is no More button (the column's own panes light its named buttons only).
+    // ticket 1930: Changes is a view of Files; there is no More button (the column's own panes light its named buttons only).
     expect(within(a).queryByTestId('panel-more')).toBeNull();
-    expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
     // ids stay unique on the page: only the focused group carries the window panel's ids.
     expect(document.querySelectorAll('[data-panel-toggle="files"]')).toHaveLength(1);
     expect(a.querySelector('[data-panel-toggle="files"]')).not.toBeNull();
@@ -106,14 +116,14 @@ describe('chat groups', () => {
     expect(row).toHaveAttribute('data-overflow');
     expect(row.className).toContain('overflow-x-auto');
     for (const el of document.querySelectorAll<HTMLElement>('[data-chat-column]')) {
-      expect(Number.parseFloat(el.style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin + PANES.detailsWidth + GROUPS.paneMin);
+      expect(Number.parseFloat(el.style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin + PANES.detailsRowWidth + GROUPS.paneMin);
       expect(Number.parseFloat((el.querySelector('[data-group-chat]') as HTMLElement).style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin);
       expect(el.className).toContain('shrink-0');
     }
-    // Focus is shown by the title's ink alone: no bar, no ring.
+    // ticket 2029: focus is shown by the head's quiet fill: no bar, no ring, and every title keeps its full ink.
     expect(document.querySelector('[data-focus-bar]')).toBeNull();
-    const titles = [...document.querySelectorAll<HTMLElement>('[data-testid="header-title"]')];
-    expect(titles.filter((t) => t.className.includes('text-muted-foreground'))).toHaveLength(1);
-    expect(titles.filter((t) => t.className.includes('text-foreground'))).toHaveLength(1);
+    const heads = [...document.querySelectorAll<HTMLElement>('[data-column-head]')];
+    expect(heads).toHaveLength(2);
+    expect(heads.filter((h) => h.className.includes('bg-hover'))).toHaveLength(1);
   });
 });

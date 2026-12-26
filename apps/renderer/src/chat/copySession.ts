@@ -1,11 +1,12 @@
 import { Copy, FileText, MessagesSquare, Wrench } from 'lucide-react';
 import { create } from 'zustand';
-import { SESSION_COPY, keysFor } from '#config';
+import { AGENT_CHOICE_LABEL, SESSION_COPY, keysFor } from '#config';
 import type { HostClient, Session } from '../host/rpc';
 import type { MenuEntry } from '../ui';
 import { copyPlainText } from '../terminal';
 import { fullHistory } from '../store/hydrate';
-import type { IdxStore } from '../store/store';
+import type { IdxState, IdxStore } from '../store/store';
+import { agentOfSession } from '../ui/CliMark';
 import { lastAnswerMarkdown, transcriptMarkdown } from './transcriptMarkdown';
 
 /** What to copy of a session. */
@@ -19,6 +20,15 @@ export const useSessionCopyPrefs = create<{ tools: boolean; setTools(v: boolean)
   tools: readTools(),
   setTools: (tools) => { try { localStorage.setItem(SESSION_COPY.toolsPrefKey, tools ? '1' : '0'); } catch { /* private window */ } set({ tools }); },
 }));
+
+/** ticket 1975: who answered this chat, for the headings of a copied transcript. An added agent is called what you called it. */
+export function assistantName(state: Pick<IdxState, 'sessions' | 'profiles'>, sessionId: string): string {
+  const session = state.sessions[sessionId];
+  if (!session) return AGENT_CHOICE_LABEL.claude;
+  const agent = agentOfSession(session, state.profiles) ?? session.kind;
+  if (agent === 'acp') return state.profiles.find((p) => p.id === session.profileId)?.label ?? AGENT_CHOICE_LABEL.acp;
+  return (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[agent] ?? AGENT_CHOICE_LABEL.claude;
+}
 
 const scopeName = (s: SessionCopyScope): string =>
   s.kind === 'whole' ? 'session' : s.kind === 'lastAnswer' ? 'last answer' : s.count === 1 ? 'last reply' : `last ${s.count} replies`;
@@ -35,7 +45,7 @@ export async function copySessionMarkdown(d: SessionCopyDeps, scope: SessionCopy
   // A terminal holds the chat: its turns live in the CLI's transcript, which the host reads right now (read-only). Else the stored turns.
   const fresh = session?.handoff ? await client.call('session.transcript', { sessionId }).catch(() => null) : null;
   const messages = fresh?.available ? fresh.messages : await fullHistory(client, store, sessionId);
-  const name = session?.kind === 'gemini' ? 'Gemini' : session?.kind === 'grok' ? 'Grok' : session?.kind === 'cursor' ? 'Cursor' : session?.kind === 'kimi' ? 'Kimi' : session?.kind === 'opencode' ? 'OpenCode' : 'Claude';
+  const name = assistantName(store.getState(), sessionId);
   const md = scope.kind === 'lastAnswer'
     ? lastAnswerMarkdown(messages) ?? ''
     : transcriptMarkdown(d.title, messages, name, { tools, ...(scope.kind === 'lastTurns' ? { lastTurns: scope.count } : {}) });

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
-import { allowStep, alwaysAllowOffered, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { allowStep, alwaysAllowOffered, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, commandClippedOnCard, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
 import { combineApproval, judgeContextFromWire, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { answeredElsewhere, answerWord, clearAnswerUnsent, markAnsweredElsewhere, markAnswerUnsent, resetUnsent, setUnsentListener, answerUnsent, forgetRequest } from '../unsent';
+import { type Answer, answeredElsewhere, answerWord, clearAnswerUnsent, markAnsweredElsewhere, markAnswerUnsent, resetUnsent, setUnsentListener, answerUnsent, forgetRequest } from '../unsent';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { usePhone } from '../store';
@@ -15,6 +15,9 @@ import { requestDetail } from '../steps';
 import { Button, CardHead, IconButton, Input, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
 import { Icon } from './icons';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+
+/** The words of "Say what to do instead", by request and what it asks: closing the sheet loses nothing. Only Deny sends them. */
+const noteWords = new Map<string, string>();
 
 const A = PHONE_REMOTE.app;
 /** How long the Copy button shows its check mark. */
@@ -82,18 +85,38 @@ setUnsentListener(bumpAllows);
  * One place that settles a failed answer. The Mac did not get it: keep it for Try again. The Mac already has an answer: the card
  * says so and can be dismissed. Any other refusal: the card stays and shows why.
  */
-export function settleAnswerFailure(err: unknown, requestId: string, decision: PermissionDecision): string | null {
+export function settleAnswerFailure(err: unknown, requestId: string, answer: Answer): string | null {
   const raw = err instanceof Error ? err.message : String(err);
   const kind = answerFailure(raw);
-  if (kind === 'unreached') { markAnswerUnsent(requestId, decision); return null; }
+  if (kind === 'unreached') { markAnswerUnsent(requestId, answer); return null; }
   if (kind === 'answered') { clearAnswerUnsent(requestId); markAnsweredElsewhere(requestId); return null; }
   return friendlyRpc(raw).text;
+}
+
+/**
+ * Ticket 1818: Deny on the undo row goes through the same settling as the card. A Deny that did not reach the Mac is kept as unsent,
+ * so the request's card says so and offers Try again; it never looks as if the Deny worked.
+ */
+async function denyFromToast(conn: ReturnType<typeof useConn>, sessionId: string, requestId: string): Promise<void> {
+  try {
+    await conn.call('session.answerPermission', { id: sessionId, permissionId: requestId, decision: 'deny' });
+    clearAnswerUnsent(requestId);
+  } catch (e) {
+    if (settleAnswerFailure(e, requestId, { decision: 'deny' }) !== null) markAnswerUnsent(requestId, { decision: 'deny' });
+  }
 }
 
 const pendingAllows = createPendingAllows((item) => {
   bumpAllows();
   allowSender(item);
 });
+
+/** Ticket 1961: an Allow dropped inside its Undo time never went: the card says so and offers Try again. */
+function dropArmedAllows(): void {
+  for (const item of pendingAllows.list()) markAnswerUnsent(item.requestId, { decision: 'allow' });
+  pendingAllows.dropAll();
+  bumpAllows();
+}
 
 export function setAllowSender(send: (item: AllowSend) => void): void {
   allowSender = send;
@@ -155,7 +178,7 @@ function AllowToast({ rows, batch }: { rows: readonly ArmedAllow[]; batch: boole
     <div data-batch={batch ? first.batchId ?? '' : undefined}>
       <Toast variant="undo" data-testid={APPROVAL_TEST_IDS.undo} actionLabel={row.undo} actionTestId={APPROVAL_TEST_IDS.undoButton} onAction={undo}>{row.line}</Toast>
       {titles.length > 0 ? <ul data-testid="allow-undo-list">{titles.map((title) => <li key={title}>{title}</li>)}</ul> : null}
-      <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.deny} onClick={() => { pendingAllows.deny(first.requestId); bumpAllows(); void conn.call('session.answerPermission', { id: first.sessionId, permissionId: first.requestId, decision: 'deny' }); }}>{PHONE_WORDS.buttons.deny}</Button>
+      <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.deny} onClick={() => { pendingAllows.deny(first.requestId); bumpAllows(); void denyFromToast(conn, first.sessionId, first.requestId); }}>{PHONE_WORDS.buttons.deny}</Button>
       <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.runNow} onClick={runNow}>{row.runNow}</Button>
     </div>
   );
@@ -170,7 +193,7 @@ export function PendingAllowToasts({ host = false, only }: { host?: boolean; onl
     if (!host) return undefined;
     addAllowHost(1);
     const tick = setInterval(() => { if (pendingAllows.list().length > 0) bumpAllows(); }, ALLOW_ALL_SAFE.tickMs);
-    const hide = () => { pendingAllows.dropAll(); bumpAllows(); };
+    const hide = () => dropArmedAllows();
     window.addEventListener('pagehide', hide);
     return () => {
       addAllowHost(-1);
@@ -205,11 +228,11 @@ export function PendingAllowHost() {
   const prev = useRef(state);
   useEffect(() => {
     setAllowSender((item) => {
-      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, 'allow'); });
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, { decision: 'allow' }); });
     });
   }, [conn]);
   useEffect(() => {
-    if (prev.current === 'online' && state !== 'online') { pendingAllows.dropAll(); bumpAllows(); }
+    if (prev.current === 'online' && state !== 'online') dropArmedAllows();
     prev.current = state;
   }, [state]);
   return <PendingAllowToasts host />;
@@ -263,7 +286,7 @@ export function AnsweredNotice({ sessionId, requestId }: { sessionId: string; re
  * Review instead of Allow, which opens "Read this before you allow it" with a one-tap Allow (in the Inbox, Review opens the chat).
  * Deny and Always allow are one tap (IDX-1343, the Mac's rule).
  */
-export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null, primaryOnly = false }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null; /** IDX-1592: a compact Inbox row shows the one primary button (Allow, or Review for high risk); Deny stays in the full card. */ primaryOnly?: boolean }) {
+export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null, primaryOnly = false, drawn = true }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null; /** IDX-1592: a compact Inbox row shows the one primary button (Allow, or Review for high risk); Deny stays in the full card. */ primaryOnly?: boolean; /** Ticket 2012: false where these buttons stand without the command (the strip above the keyboard). Allow is then Review, and `onReview` shows the full card. */ drawn?: boolean }) {
   void onLater;
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
@@ -271,7 +294,6 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'medium' | 'high'; decision: PermissionDecision } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const holdNote = useRef<ReturnType<typeof setTimeout> | null>(null);
   const version = useAllowVersion();
   void version;
   const hosted = useAllowHosted();
@@ -280,13 +302,14 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
   const elsewhere = answeredElsewhere(p.id);
   useEffect(() => {
     setAllowSender((item) => {
-      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, 'allow'); });
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, { decision: 'allow' }); });
     });
   }, [conn]);
   const risk = riskFor(p, ctx);
   const high = risk === 'high';
   const title = p.title ?? p.displayName ?? p.tool;
-  const command = p.description ?? requestDetail(p.input) ?? title;
+  const command = requestDetail(p.input) ?? p.description ?? title;
+  const noteKey = `${sessionId} ${p.id} ${command}`;
 
   const answer = async (decision: PermissionDecision, message?: string) => {
     setBusy(true);
@@ -295,29 +318,34 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...(message ? { message } : {}) });
       clearAnswerUnsent(p.id);
     } catch (e) {
-      setError(settleAnswerFailure(e, p.id, decision));
+      setError(settleAnswerFailure(e, p.id, { decision, ...(message ? { message } : {}) }));
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
     }
   };
-  // IDX-1343: the whole command is on the chat card when its well does not fold it. The Inbox card cuts a command to one line, so there it never counts as whole.
-  const whole = variant === 'chat' && command.length <= FOLD_CHARS;
+  // IDX-1343: the whole command is on the chat card when its well does not fold it. A compact Inbox row does not draw the command, the full Inbox card
+  // cuts a long one; there only Low is allowed from the card (with its Undo), as before.
+  const seen = variant === 'chat' ? drawn && command.length <= FOLD_CHARS : !primaryOnly && !commandClippedOnCard(command);
+  const whole = seen && (variant === 'chat' || risk === 'low');
   const step = allowStep(risk, whole);
   const request = (decision: PermissionDecision) => {
     setError(null);
     // Always allow is one tap, as on the Mac (never offered for High).
     if (decision === 'always') { if (alwaysAllowOffered(p, risk)) { pendingAllows.undo(p.id); bumpAllows(); void answer('always'); } return; }
-    if (step === 'review') { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
     if (step === 'undo') { pressPendingAllow(p.id, sessionId, title); return; }
     if (step === 'send') { void answer('allow'); return; }
-    setSheet({ kind: 'medium', decision });
+    // Review: the whole request first. A high-risk one, or one this Inbox card does not show whole, is read in its chat.
+    // The strip above the keyboard hands over to the full card too: a sheet of its own would close with the keys.
+    if (!drawn || (variant === 'inbox' && (high || !seen))) onReview?.();
+    else setSheet({ kind: high ? 'high' : 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
-  const openNote = () => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; if (online) setNote(''); };
+  const openNote = () => { if (online) setNote(noteWords.get(noteKey) ?? ''); };
   const sendNote = () => {
     const message = denyNoteMessage(note ?? '');
     setNote(null);
+    noteWords.delete(noteKey);
     pendingAllows.undo(p.id);
     bumpAllows();
     void answer('deny', message);
@@ -327,9 +355,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
     <>
       {elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? (
         <div role="alert" data-testid="answer-unsent">
-          <p className="error-text">{W.unsentFor(answerWord(missed))}</p>
+          <p className="error-text">{W.unsentFor(answerWord(missed.decision))}</p>
           <div className="actions actions-row">
-            <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed)}>{W.unsentRetry}</Button>
+            <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed.decision, missed.message)}>{W.unsentRetry}</Button>
             <Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{W.changeAnswer}</Button>
           </div>
         </div>
@@ -337,21 +365,18 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       {missed || elsewhere ? null : armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           {primaryOnly ? null : <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
-            onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}
-            onContextMenu={(e) => { e.preventDefault(); openNote(); }}
-            onPointerDown={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = setTimeout(openNote, 450); }}
-            onPointerUp={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}
-            onPointerLeave={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}>{PHONE_WORDS.buttons.deny}</Button>}
+            onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}>{PHONE_WORDS.buttons.deny}</Button>}
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
-            : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
-          {variant === 'chat' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide className="always-allow" data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
+            : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{step === 'review' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow}</Button>}
+          {variant === 'chat' && step !== 'review' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide className="always-allow" data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
+          {missed || elsewhere || armed || primaryOnly || !drawn ? null : <Button variant="quiet" wide data-testid="deny-with-note" disabled={busy || !online} onClick={openNote}>{APPROVAL_FLOW.copy.denyNote}</Button>}
       {note !== null ? (
         <Sheet variant="tall" onClose={() => setNote(null)} aria-labelledby={`deny-note-${p.id}`} data-testid="deny-note-sheet">
           <h2 id={`deny-note-${p.id}`}>{APPROVAL_FLOW.copy.denyNote}</h2>
-          <Input aria-label={APPROVAL_FLOW.copy.denyNote} data-testid={APPROVAL_TEST_IDS.denyNote} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Input aria-label={APPROVAL_FLOW.copy.denyNote} data-testid={APPROVAL_TEST_IDS.denyNote} value={note} onChange={(e) => { noteWords.set(noteKey, e.target.value); setNote(e.target.value); }} />
           <SheetActions layout="stack">
             <Button size="big" variant="primary" data-testid="deny-note-send" disabled={busy || !online} onClick={sendNote}>{PHONE_WORDS.buttons.deny}</Button>
             <Button size="big" variant="quiet" onClick={() => setNote(null)}>{C.confirmCancel}</Button>

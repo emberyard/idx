@@ -3,7 +3,7 @@ import { useClient } from '../store/context';
 import { useAsync } from '../lib/useAsync';
 import { useIdx } from '../store/context';
 import { ClaudeSetupNotice } from './ClaudeSetupNotice';
-import { type PreflightFold, useReportProblem } from '../home/preflightFold';
+import { type PreflightFold, useOtherAccountUsable, useReportProblem } from '../home/preflightFold';
 
 /**
  * Home's calm pre-flight. Before the first chat: is Claude Code installed (version) and signed in?
@@ -15,7 +15,10 @@ export function ClaudePreflight({ folded = false, onProblem }: PreflightFold = {
   const nonce = useIdx((s) => s.claudeCheckNonce);
   const check = useAsync(() => client.call('claude.check', {}), [client, nonce]);
   const c = check.data;
-  useReportProblem('claude', !!c && (!c.found || c.signedIn === false), onProblem);
+  // Ticket 1850: this check reads the DEFAULT sign-in only (plain `claude` on this Mac). A signed-out default is not "Claude is not set up" when
+  // another Claude account is usable; the agent picker (which reads this report while folded) must not tag Claude then. Unknown says nothing.
+  const otherUsable = useOtherAccountUsable('claude');
+  useReportProblem('claude', !!c && (!c.found || (c.signedIn === false && !(folded && otherUsable))), onProblem);
   if (folded) return null;
   // Loading, or a host too old to answer: say nothing rather than alarm.
   if (!c) return null;

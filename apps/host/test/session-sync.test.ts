@@ -46,7 +46,7 @@ const AGY = '17dbd786-3f2f-4c9f-94e0-be359ae5f7ad';
 const j = (o: unknown): string => `${JSON.stringify(o)}\n`;
 
 function service(): SessionService {
-  const profiles = new ProfileService(env.deps, secrets);
+  const profiles = new ProfileService(env.deps, secrets, { home: env.root, env: {} });
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
   const fns: SessionStoreFns = {
@@ -441,7 +441,7 @@ describe('IDX-488 Grok terminal read-back', () => {
     }
   }
   const grokService = (autoReply = false): SessionService => new SessionService({
-    ...env.deps, projects: new ProjectService(env.deps), profiles: new ProfileService(env.deps, secrets), attention: new AttentionService(env.deps), home: env.root,
+    ...env.deps, projects: new ProjectService(env.deps), profiles: new ProfileService(env.deps, secrets, { home: env.root, env: {} }), attention: new AttentionService(env.deps), home: env.root,
     drivers: { grok: (id: string) => { const d = new GrokFake(id, { now: env.deps.now, kind: 'grok', autoReply }); made.push(d); return d; } },
   });
 
@@ -599,5 +599,37 @@ describe('IDX-488 Grok terminal read-back', () => {
       await tick(); // not live: nothing read
       expect(synced('k1')).toHaveLength(0);
     });
+  });
+});
+
+describe('ticket 1844: a /model run in the terminal moves the chat model', () => {
+  const at = (n: number) => ({ lastModified: n, fileSize: n * 10, cwd: env.root }) as unknown as SDKSessionInfo;
+  const run = async (stdout: string, models = [{ value: 'opus', displayName: 'Opus', description: '', supportsAutoMode: true }, { value: 'fable', displayName: 'Fable 5.2', description: '', supportsAutoMode: true, resolvedModel: 'claude-fable-5-2' }]) => {
+    const projectId = setup();
+    const s = await sessions.create({ projectId, kind: 'claude', model: 'opus' });
+    made[0]!.models = models as never;
+    const pid = made[0]!.providerSessionId!;
+    transcripts.set(pid, { info: { ...at(1), sessionId: pid, summary: 'c' }, rows: [crow('user', 'u1', 'hi'), crow('assistant', 'a1', 'hello')] });
+    await sessions.send(s.id, { text: 'hi' });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    transcripts.set(pid, { info: { ...at(9), sessionId: pid, summary: 'c' }, rows: [crow('user', 'u1', 'hi'), crow('assistant', 'a1', 'hello'),
+      crow('user', 'c1', '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args></command-args>'),
+      crow('user', 'o1', `<local-command-stdout>${stdout}</local-command-stdout>`)] });
+    await sessions.send(s.id, { text: 'back' });
+    return s.id;
+  };
+  it('the CLI\'s "Set model to <name> and saved as ..." line sets the stored model', async () => {
+    const id = await run('Set model to Fable 5.2 and saved as your default for new sessions');
+    expect(sessions.get(id).model).toBe('fable');
+  });
+  it('the id in parentheses is matched first', async () => {
+    const id = await run('Set model to `whatever (claude-fable-5-2)`');
+    expect(sessions.get(id).model).toBe('fable');
+  });
+  it('an unknown model leaves the chat model alone', async () => {
+    const id = await run('Set model to Mystery 9');
+    expect(sessions.get(id).model).toBe('opus');
   });
 });

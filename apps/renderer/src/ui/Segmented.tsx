@@ -1,3 +1,4 @@
+import { Check, type LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Select } from './Select';
@@ -10,6 +11,10 @@ export interface SegmentedOption<V extends string> { value: V; label: string; hi
   quiet?: boolean;
   /** A small count after the label, the same look as a tab badge (one count style per page). */
   badge?: number;
+  /** The shortcut shown in the hint's tooltip. */
+  keys?: string;
+  /** Drawn alone when the control is `iconOnly`; the label stays its name. */
+  icon?: LucideIcon;
   /** ticket 1570: a stable hook for a test or a live check (`data-testid` on the segment). */
   testId?: string }
 export interface SegmentedProps<V extends string> {
@@ -19,21 +24,26 @@ export interface SegmentedProps<V extends string> {
   value: V | null;
   onValueChange: (v: V) => void;
   size?: 'xs' | 'sm';
+  /** Each option's `icon` in place of its word (a narrow header). */
+  iconOnly?: boolean;
   className?: string;
+  /** ticket 1858: which side a segment's hint opens on (default above; a banner's row sits under its title, so it opens below). */
+  tipSide?: 'top' | 'bottom';
+  /** A check mark on the picked segment (Trust level asks for it). */
+  checkPicked?: boolean;
 }
 
 /**
  * ticket 82: one choice out of a few, as a segmented control (radiogroup). Replaces plain browser radios, which were
  * faint in dark and made the picked option look less prominent than the rest. ticket 1175 (polish X13 / X14): the picked segment is the
- * `overlay-selected` fill (11%, the one selected look everywhere) with strong text, never a near-white pill; the default size is `sm` (28),
- * the height of the controls beside it in a settings row. ←/→ move the choice (roving focus). ticket 1345: when its labels cannot all show whole
+ * `overlay-selected` fill (the one selected look everywhere). ticket 2044: one look, as drawn: a sunk track 30 high, segments of 26, no line around the picked one. ←/→ move the choice (roving focus). ticket 1345: when its labels cannot all show whole
  * (a narrow pane), it becomes a kit Select with the same choices: never segments squeezed to a few letters, never scrolled out of sight behind a
  * hidden scrollbar. Its natural width is read from an invisible copy of the labels; when its box grows again it tries the segments once more.
  */
 /** ticket 1164: text segments; sizes `sm` 28 and `xs` 24 are the control tokens. */
 export const SEGMENTED_VARIANTS = ['text'] as const;
 export const SEGMENTED_SIZE_TOKENS = { sm: 'control-sm', xs: 'control-xs' } as const;
-export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', className }: SegmentedProps<V>) {
+export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', className, tipSide, checkPicked = false, iconOnly = false }: SegmentedProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
     const home = e.key === 'Home';
@@ -71,10 +81,10 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     ro?.observe(parent);
     return () => ro?.disconnect();
-  }, [labels, menu]);
+  }, [labels, menu, iconOnly]);
   const measure = (
-    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max gap-0.5 overflow-hidden p-0.5 font-medium whitespace-nowrap', size === 'xs' ? 'text-xs' : 'text-sm')}>
-      {options.map((o) => <span key={o.value} className="border border-transparent px-2">{o.label}{o.badge ? <span className="ml-1 px-1 text-xs">{o.badge}</span> : null}</span>)}
+    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max overflow-hidden p-px type-meta font-medium! whitespace-nowrap')}>
+      {options.map((o) => <span key={o.value} className="px-2">{iconOnly && o.icon ? <o.icon className="size-icon-sm" /> : o.label}{o.badge ? <span className="ml-1 px-1 text-xs">{o.badge}</span> : null}{checkPicked ? <span className="ml-1 inline-block size-icon-sm" /> : null}</span>)}
     </span>
   );
   if (menu) {
@@ -88,19 +98,19 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
   }
   return (
     <div ref={root} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
-      className={cn('relative inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-hidden rounded-md border border-border bg-input/40 p-0.5', className)}>
+      className={cn('relative inline-flex min-w-0 max-w-full flex-nowrap items-center overflow-hidden rounded-md border border-separator bg-sidebar p-px', className)}>
       {measure}
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Tooltip key={o.value} bare describe={false} label={o.hint ?? ''}>
+          <Tooltip key={o.value} bare describe={false} label={o.hint ?? ''} {...(o.keys ? { keys: o.keys } : {})} {...(tipSide ? { side: tipSide } : {})}>
           <button ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on} {...(o.testId ? { 'data-testid': o.testId } : {})}
             tabIndex={o.disabled ? -1 : o.value === tabStop ? 0 : -1} aria-description={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
-            className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
-              className?.includes('w-full') && 'flex-1 justify-center',
-              size === 'xs' ? 'min-h-control-xs text-xs' : 'min-h-control-sm text-sm',
-              on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
-            {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
+            className={cn('inline-flex min-w-control-sm items-center justify-center rounded-sm px-2 type-meta font-medium! whitespace-nowrap transition-quick focus-ring-inset', iconOnly ? 'py-1.5' : 'py-1',
+              className?.includes('w-full') && 'flex-1',
+              on ? (o.quiet ? 'outline outline-1 -outline-offset-1 outline-border text-foreground' : 'bg-overlay-selected text-foreground') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
+            {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{o.badge}</span></span> : iconOnly && o.icon ? <><o.icon aria-hidden className="size-icon-sm shrink-0" /><span className="sr-only">{o.label}</span></> : <Truncate text={o.label} />}
+            {on && checkPicked ? <Check aria-hidden data-segment-check className="ml-1 size-icon-sm shrink-0" /> : null}
           </button>
           </Tooltip>
         );

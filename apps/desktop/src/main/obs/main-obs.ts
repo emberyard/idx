@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { DATA_PERMISSIONS, OBSERVABILITY } from '@idx/protocol/config';
+import { DISK_SPACE, diskParts } from '@idx/protocol/config-disk-space';
 import { ErrorStore, RotatingFile, createJsonLogger, folderUsageAsync, readTail, type JsonLog } from '@idx/protocol/log-file';
 import { isLogName } from '@idx/protocol/log-view';
 import type { LogRead } from '../../shared/bridge';
@@ -25,6 +26,9 @@ export interface MainDiagnostics {
   /** Error occurrences since the start of the calendar day `weekDays - 1` days ago (matches the metrics week). */
   errorsThisWeek: number;
 }
+
+import { errorClassOf } from '@idx/protocol/config-incidents';
+import { queueIncident } from './incident-queue.js';
 
 export interface MainObsDeps {
   dataDir: string;
@@ -117,7 +121,14 @@ export class MainObservability {
   /** Main-process last-resort catches (uncaughtException / unhandledRejection): recorded, noticed, app keeps running. */
   fault(kind: 'uncaught' | 'unhandledRejection', err: unknown): void {
     this.record({ component: 'main', kind, ...describeError(err, this.d.home) }, true);
+    this.incident('host-error', kind === 'uncaught' ? 'main-uncaught' : 'main-unhandled-rejection');
   }
+
+  /** IDX-1846: one incident line for the host to keep (a short code, never text). */
+  incident(kind: Parameters<typeof queueIncident>[1], code: string): void { queueIncident(this.d.dataDir, kind, code, this.now(), this.d.version); }
+
+  /** IDX-1846: the host did not answer a watchdog ping (before it is replaced). */
+  missedPing(): void { this.incident('host-missed-ping', 'ping-miss'); }
 
   /**
    * A renderer-reported error (boundary / window.onerror / unhandled rejection). At most `rendererReportsPerMinute`
@@ -140,6 +151,7 @@ export class MainObservability {
       this.logger('renderer')('error', `Window error in ${e.component} (${e.kind}): ${e.message}`, { windowId, err: Object.assign(new Error(e.message), { stack: e.stack ?? '' }) });
     }
     this.record({ component: `renderer.${e.component}`, kind: e.kind, message: e.message, ...(e.stack ? { stack: e.stack } : {}), context: { windowId } }, notify);
+    this.incident('renderer-error', `${e.kind}.${errorClassOf(e.message)}`);
     return true;
   }
 
@@ -147,7 +159,8 @@ export class MainObservability {
   hostDown(reason: string, pid: number | undefined): void {
     this.restarts += 1;
     this.lastDown = { ts: this.now(), reason };
-    this.record({ component: 'host', kind: 'exit', message: `Background service stopped (${reason}); restarting`, context: { reason, restarts: this.restarts, ...(pid === undefined ? {} : { pid }) } }, true);
+    this.incident('host-restart', /unresponsive/i.test(reason) ? 'unresponsive' : 'exit');
+    this.record({ component: 'host', kind: 'exit', message: OBSERVABILITY.page.engineStopped(reason), context: { reason, restarts: this.restarts, ...(pid === undefined ? {} : { pid }) } }, true);
   }
 
   /** A renderer / GPU / utility process died (Electron `render-process-gone` / `child-process-gone`). */
@@ -212,13 +225,13 @@ export class MainObservability {
 
   private measureDisk(): void {
     const root = this.d.dataDir;
-    const labels: Array<[string, string]> = [['Logs', 'logs'], ['Diagnostics', E.dir], ['Crash reports', OBSERVABILITY.crashes.dir], ['Chats with no project', 'sandboxes'], ['Screenshots', 'screenshots']];
     this.diskRun = (async () => {
       try {
-        const u = await folderUsageAsync(root, labels.map(([, rel]) => rel));
-        const dbBytes = ['idx.db', 'idx.db-wal', 'idx.db-shm'].reduce((n, f) => { try { return n + statSync(join(root, f)).size; } catch { return n; } }, 0);
-        const parts = [{ label: 'Database', bytes: dbBytes }, ...labels.map(([label, rel]) => ({ label, bytes: u.groups[rel] ?? 0 }))];
-        this.diskCache = { totalBytes: u.total, parts: [...parts, { label: 'Other', bytes: Math.max(0, u.total - parts.reduce((n, p) => n + p.bytes, 0)) }] };
+        // Ticket 1967: every top-level name is its own group, so each part is named the same here as in the low-disk notice.
+        const names = readdirSync(root);
+        const u = await folderUsageAsync(root, names, DISK_SPACE.maxEntries);
+        const all = diskParts(u.groups);
+        this.diskCache = { totalBytes: u.total, parts: all.parts.map((p) => ({ label: p.label.charAt(0).toUpperCase() + p.label.slice(1), bytes: p.bytes })) };
         this.diskAt = this.now();
       } catch { /* keep the last figures */ } finally { this.diskRun = null; }
     })();

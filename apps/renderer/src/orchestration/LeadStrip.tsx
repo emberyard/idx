@@ -1,5 +1,7 @@
+import { plainText } from '../lib/plainError';
 import { LEAD } from '@idx/protocol/config-lead';
-import { type ChildState } from '@idx/protocol/config-orchestration';
+import { ORCHESTRATION, type ChildState } from '@idx/protocol/config-orchestration';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { useState } from 'react';
 import type { OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -14,22 +16,29 @@ export function useWorkers(sessionId: string) {
   const { board, error, refresh } = useOrchBoard(sessionId, on);
   const fail = (title: string, e: unknown) => toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
   const run = (title: string, work: Promise<unknown>) => { void work.then(refresh, (e: unknown) => fail(title, e)); };
+  // A question the host asks (near a limit, billed account) is answered with the same button the delegate dialog has.
+  const rerun = (childId: string, ok: { confirmQuota?: boolean; allowMetered?: boolean } = {}): void => {
+    void client.call('orchestration.rerun', { childId, ...ok }).then((r) => {
+      if (r.status !== 'ask') { refresh(); return; }
+      const action = r.reason === 'quota'
+        ? { label: ORCHESTRATION.copy.quotaUseAnyway, onClick: () => rerun(childId, { ...ok, confirmQuota: true }) }
+        : { label: ORCHESTRATION.copy.meteredAllow, onClick: () => rerun(childId, { ...ok, allowMetered: true }) };
+      toast({ title: LEAD.rerun, description: r.message, action });
+    }, (e: unknown) => fail(LEAD.rerun, e));
+  };
+  const bringIn = (childId: string, asUncommitted = false): void => {
+    void client.call('orchestration.bringIn', { childId, ...(asUncommitted ? { asUncommitted: true } : {}) }).then((r) => {
+      const offer = !r.ok && r.offerUncommitted && !asUncommitted;
+      toast({ title: plainText(r.message) || LEAD.bringIn, ...(offer ? { action: { label: WORKTREE_TASK.bring.applyUnsaved, onClick: () => bringIn(childId, true) } } : {}) });
+      refresh();
+    }, (e: unknown) => fail(LEAD.bringIn, e));
+  };
   return {
     on, board, error, refresh,
     stop: (childId: string) => run(LEAD.stop, client.call('orchestration.stop', { childId })),
     stopAll: () => run(LEAD.stopAll, client.call('orchestration.stopAll', { mainId: sessionId })),
-    rerun: (childId: string) => {
-      void client.call('orchestration.rerun', { childId }).then((r) => {
-        if (r.status === 'ask') toast({ title: LEAD.rerun, description: r.message });
-        else refresh();
-      }, (e: unknown) => fail(LEAD.rerun, e));
-    },
-    bringIn: (childId: string) => {
-      void client.call('orchestration.bringIn', { childId }).then((r) => {
-        toast({ title: r.message || LEAD.bringIn });
-        refresh();
-      }, (e: unknown) => fail(LEAD.bringIn, e));
-    },
+    rerun: (childId: string) => rerun(childId),
+    bringIn: (childId: string) => bringIn(childId),
     note: (childId: string, text: string) => run(LEAD.sendNote, client.call('orchestration.note', { childId, text })),
   };
 }

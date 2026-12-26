@@ -1,8 +1,12 @@
 export type * from '@idx/protocol/driver';
-export { ClaudeDriver, DriverStartError, DriverStateError, type ClaudeDriverConfig } from './driver.js';
+export { ClaudeDriver, cliHasAccountSwitch, DriverStartError, DriverStateError, type ClaudeDriverConfig } from './driver.js';
 export { UnsupportedImageError, type ReadFileFn } from './images.js';
 export { UnknownPermissionError } from './permissions.js';
-export { listClaudeSessions, loadClaudeHistory, compactSummaryText, type SaveImage, transcriptMark, TRANSCRIPT_MARK_IDS, type ClaudeHistory, type ClaudeSessionSummary, type TranscriptMark } from './sessions.js';
+export { aggregate as aggregateChanges, changeFor, isFileTool } from './files-changed.js';
+export { listClaudeSessions, loadClaudeHistory, compactSummaryText, latestCompactSummary, appendedRows, type AppendedRow, seenPrompt, transcriptPrompts, type SeenPrompt, type SaveImage, transcriptMark, TRANSCRIPT_MARK_IDS, type ClaudeHistory, type ClaudeSessionSummary, type TranscriptMark } from './sessions.js';
 export type { QueryFn, QueryHandle, QueryRuntimeExtras, SessionStoreFns } from './transport.js';
+export { claudeTitleCall, type TitleCallInput } from './title-call.js';
 export { probeClaudeAccount, probeClaudeModels, probeClaudeUsage, toModelOption, type ModelProbeInput } from './model-probe.js';
-export { realSessionFns } from './transport.js';
+export { realSessionFns, scopedSessionFns } from './transport.js';
+export { cancelTranscriptReads, type ReadHints } from './transcript-read.js';
+export type { HelperSeen } from './helper-rows.js';

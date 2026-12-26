@@ -25,7 +25,7 @@ describe('IDX-1419 log view', () => {
   });
   it('names the known logs in words and refuses paths', () => {
     expect(logLabel('main.jsonl')).toBe('App');
-    expect(logLabel('host.jsonl.1')).toBe('Background service (older, 1)');
+    expect(logLabel('host.jsonl.1')).toBe('IDX in the background (older, 1)');
     expect(logLabel('other.log')).toBe('other.log');
     expect(isLogName('host.jsonl')).toBe(true);
     for (const bad of ['../idx.db', '/etc/passwd', '.hidden', 'a/b.log', 'x..log']) expect(isLogName(bad), bad).toBe(false);

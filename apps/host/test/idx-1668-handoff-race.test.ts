@@ -96,7 +96,7 @@ describe('IDX-1668: Terminal then Back to chat while a turn runs', () => {
     expect(made[0]!.calls.map((c) => c.method)).toContain('stop');
   });
 
-  it('a Claude chat left Working with no CLI running a turn is set idle by the sweep', async () => {
+  it('a Claude chat left Working with no CLI running a turn is settled as cut off by the sweep', async () => {
     const { projectId } = setup();
     const s = await sessions.create({ projectId, kind: 'claude' });
     await sessions.release(s.id, { force: true });
@@ -104,6 +104,7 @@ describe('IDX-1668: Terminal then Back to chat while a turn runs', () => {
     expect(sessions.sweepWorking()).toEqual([]); // first sight: the grace starts now
     env.tick(WORKING_WATCHDOG.idleGraceMs + 1);
     expect(sessions.sweepWorking()).toEqual([s.id]);
-    expect(sessions.get(s.id).status).toBe('idle');
+    expect(sessions.get(s.id).status).toBe('error'); // ticket 1921: a lost end with no finished reply is said, not hidden
+    expect(sessions.messages(s.id).messages.flatMap((m) => m.parts)).toContainEqual(expect.objectContaining({ type: 'notice', title: WORKING_WATCHDOG.cutOff }));
   });
 });

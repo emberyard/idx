@@ -2,7 +2,7 @@ import { FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { CHAT_PROCESSES, CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS, WORDS } from '#config';
 import { chatHealthLine } from '@idx/protocol/chat-facts';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
@@ -19,11 +19,10 @@ import { openReport } from '../obs/obs';
 import { useClient } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
-import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup, Well } from '../ui';
 import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
 import { ActionRow, Section, Sections, SwitchRow } from './row';
-import { RunningNow } from './RunningNow';
 import { SupervisorCard } from './SupervisorCard';
 import { SyncCheckCard } from './SyncCheckCard';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -41,7 +40,7 @@ function SyncCheckSection() {
 }
 
 /**
- * Settings ▸ Diagnostics (tickets 67, 1165): health, what is running, the Supervisor and approvals, the real-CLI check, log health, the Sync check, versions,
+ * Settings ▸ Diagnostics (tickets 67, 1165): health, the Supervisor and approvals, the real-CLI check, log health, the Sync check, versions,
  * budgets vs measured timings, disk use, recent errors, Mac permissions, the tools PATH and the index rebuild. Everything here is local; nothing is sent anywhere.
  * Refresh, Show logs and Report an issue sit in the page head. ticket 1419: Show logs opens the Logs section here (readable lines), never a
  * folder of `.jsonl` files in Finder that macOS has no app for.
@@ -103,7 +102,7 @@ export function Diagnostics() {
       {logsOpen ? <div ref={logsRef} data-diagnostics-logs><Section name={OBSERVABILITY.viewer.copy.title} bare><LogViewer onLoaded={onLogsLoaded} /></Section></div> : null}
       {d ? (
         <Section name="Health">
-          <Row label="Background service" description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>
+          <Row label={WORDS.engine.name} description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>
             <span className="flex items-center gap-2">
               <Value>{d.host ? OBSERVABILITY.page.up(formatDuration(d.host.uptimeMs), formatBytes(d.host.memory.rssBytes)) : OBSERVABILITY.page.unreachable}</Value>
               {d.host ? (
@@ -122,7 +121,6 @@ export function Diagnostics() {
           <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>
@@ -149,7 +147,7 @@ export function VersionsRows({ d }: { d: DiagnosticsData }) {
   return (
     <>
       <Row label={d.main.app.name} compact><Value>{d.main.app.version}{d.main.app.packaged ? '' : ' (not packaged)'}</Value></Row>
-      <Row label="Background service version" compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
+      <Row label={OBSERVABILITY.page.engineVersion} compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
       <Row label="Electron" compact><Value>{`${d.main.runtime.electron} · Chromium ${d.main.runtime.chrome} · Node ${d.main.runtime.node}`}</Value></Row>
       <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
       {!d.claude?.found && d.claude?.tried?.length ? (
@@ -247,7 +245,7 @@ function RealCliCheck() {
     <>
       {last ? (
         <>
-          <Row label={C.lastRun(new Date(last.at).toLocaleString())} description={C.handCommand} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>
+          <Row label={C.lastRun(new Date(last.at).toLocaleString())} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>
           {last.results.map((r) => (
             <Row key={r.cli} label={r.cli} description={r.detail} compact>
               <span className="flex items-center gap-2" data-testid={`smoke-${r.cli}`}>
@@ -258,7 +256,7 @@ function RealCliCheck() {
             </Row>
           ))}
         </>
-      ) : status.status === 'ready' ? <Row label={C.none} description={C.handCommand} compact><span /></Row> : null}
+      ) : status.status === 'ready' ? <Row label={C.none} compact><span /></Row> : null}
     </>
   );
 }
@@ -325,9 +323,9 @@ function ErrorRow({ e, memory }: { e: ErrorRecord; memory: FoldMemory }) {
         </span>
       </FoldHeader>
       {fold.open ? (
-        <pre {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 type-code text-well-foreground">
+        <Well as="pre" {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap">
           {[`version ${e.version}`, `first ${new Date(e.ts).toISOString()}`, ...Object.entries(e.context).map(([k, v]) => `${k} ${v}`), '', e.stack ?? '(no stack)'].join('\n')}
-        </pre>
+        </Well>
       ) : null}
     </li>
   );

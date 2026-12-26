@@ -8,6 +8,7 @@ import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
 import { pickerProfiles } from './switcherModel';
+import { MODEL_WORD } from '../../test/modelTray';
 
 /**
  * Ticket 1384 (owner, 24 Nov): a Mac that has only Claude and Gemini. Every built-in agent still has its account row, but the host marks the
@@ -42,7 +43,7 @@ beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
 async function open(draft?: string) {
   const r = renderWithIdx(<Composer />, { client: host(), state: state(draft) });
-  await r.user.click(await screen.findByRole('button', { name: /^Model: / }));
+  await r.user.click(await screen.findByRole('button', { name: MODEL_WORD }));
   const tray = await screen.findByRole('dialog', { name: C.label });
   return { ...r, tray, search: within(tray).getByRole('combobox') };
 }
@@ -64,15 +65,11 @@ describe('pickerProfiles (pure)', () => {
 describe('model picker on a Mac with only Claude and Gemini', () => {
   it('lists models of Claude and Gemini only, never asks the missing agents for models, and offers one quiet Add an agent', async () => {
     const { tray, client, user } = await open();
-    // Ticket 1707: the model list holds the harness in use; the harnesses (and Add a harness) are the Harness picker's.
-    await waitFor(() => expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'))).toEqual(['Claude']));
+    // ticket 1953: the one list holds every agent on this Mac, with Add an agent at its foot.
+    await waitFor(() => expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'))).toEqual(['Claude', 'Gemini']));
     const asked = client.calls.filter((c) => c.method === 'account.models').map((c) => (c.params as { id: string }).id);
     expect(asked).not.toEqual(expect.arrayContaining(['cx']));
     expect(asked.some((id) => ['cx', 'gk', 'cur', 'kimi', 'oc'].includes(id))).toBe(false);
-    await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: /^Harness: / }));
-    const rows = await screen.findAllByRole('radio');
-    expect(rows.filter((r) => r.hasAttribute('data-harness-row')).map((r) => r.getAttribute('data-harness-row'))).toEqual(['claude', 'gemini']);
     const add = screen.getByTestId('add-harness');
     expect(add.textContent).toContain(AGENT_PRESENCE.addAgentHint);
   });

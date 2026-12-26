@@ -1,9 +1,10 @@
 import { Children, isValidElement, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, shadowFor, useTheme } from '../theme';
+import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, T, type IconName } from './base';
 import { Press } from './Press';
-import { Lift, TopLight } from './Surfaces';
+import { Inset, Lift } from './Surfaces';
+import { PHONE_GRID } from '@idx/tokens';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { ProbeLayer, useOwnLayer, useProbe } from '../probe';
 
@@ -20,8 +21,8 @@ export function Section({ title, count, action, children, grouped, testID, foote
     <View style={[st.section, first ? st.sectionFirst : null]} testID={testID}>
       {title ? (
         <View style={st.head}>
-          <T style={[TYPE.section, st.grow, { color: c['ink-2'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
-            {title}{count ? <T style={[TYPE.section, TYPE.num, { color: c['ink-3'] }]}>{`  ${count}`}</T> : null}
+          <T style={[TYPE.metaStrong, st.grow, { color: c['ink-3'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
+            {title}{count ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ${count}`}</T> : null}
           </T>
           {action}
         </View>
@@ -35,7 +36,7 @@ export function Section({ title, count, action, children, grouped, testID, foote
 /** One lifted sheet (radius 14, one rim, top light, soft drop) holding rows; the rows draw their own inset separators. */
 export function Grouped({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const kids = Children.toArray(children).filter((k) => isValidElement(k));
-  return <Lift testID={testID} radius={RADIUS.groupCard} style={[st.grouped, style]}>{kids}</Lift>;
+  return <Lift testID={testID} radius={RADIUS.groupCard} style={[st.grouped, style]}><Inset.Provider value={PHONE_GRID.edge}>{kids}</Inset.Provider></Lift>;
 }
 
 /**
@@ -48,12 +49,17 @@ export function NavBar({ title, subtitle, subtitleMark, onBack, backLabel, left,
   /** Replaces the back button (the list's menu button). */ left?: ReactNode; right?: ReactNode; scrolled?: boolean; testID?: string;
 }) {
   const { c } = useTheme();
-  // IDX-1113 look pass (phone drawing): round 44 pt glass buttons at the corners, the title centred between them, no divider line.
+  // Ticket 2028: round 44 pt buttons at the corners, the title beside Back on the left, no divider line.
   const probe = useProbe('chrome', testID, title, { strict: true });
   const layer = useOwnLayer(testID);
   return (
     <View ref={probe} style={st.bar} testID={testID}><ProbeLayer.Provider value={layer}>
-      <View style={st.barTitle} pointerEvents="none">
+      {left ?? (onBack ? (
+        <Press onPress={onBack} testID="bar-back" label={backLabel} style={[st.glass, { backgroundColor: c.fill }]} hitSlop={0}>
+          <Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs + SPACE.xs / 2} />
+        </Press>
+      ) : null)}
+      <View style={st.barTitle}>
         <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={titleLines} ellipsizeMode={truncate} cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
         {subtitle ? (
           <View style={st.subRow}>
@@ -62,15 +68,25 @@ export function NavBar({ title, subtitle, subtitleMark, onBack, backLabel, left,
           </View>
         ) : null}
       </View>
-      <View style={st.barSide}>
-        {left ?? (onBack ? (
-          <Press onPress={onBack} testID="bar-back" label={backLabel} style={[st.glass, { backgroundColor: c.fill }]} hitSlop={0}>
-            <Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs + SPACE.xs / 2} />
-          </Press>
-        ) : null)}
-      </View>
-      <View style={[st.barSide, st.barRight]}>{right}</View>
+      {right ? <View style={st.barSide}>{right}</View> : null}
     </ProbeLayer.Provider></View>
+  );
+}
+
+/**
+ * Ticket 2028: the line under a chat's header, on the text edge: the agent's mark and words on the left, one thing (the limit chip) on the right.
+ * At large text the two take a line each.
+ */
+export function SubLine({ mark, text, right, testID = 'sub-line' }: { mark?: string | undefined; text: string; right?: ReactNode; testID?: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={st.sub} testID={testID}>
+      <View style={st.subRow}>
+        {mark && isBrandIcon(mark) ? <BrandMark id={mark} size={14} mono={c['ink-2']} /> : null}
+        <T style={[TYPE.meta, st.subText, { color: c['ink-2'] }]} numberOfLines={2}>{text}</T>
+      </View>
+      {right}
+    </View>
   );
 }
 
@@ -85,50 +101,18 @@ export function GlassButton({ name, label, onPress, testID, children }: { name?:
   );
 }
 
-/** A bar action: a round glass button with its symbol. */
-export function BarIcon({ name, label, onPress, testID }: { name: IconName; label: string; onPress: () => void; testID: string }) {
-  return <GlassButton name={name} label={label} onPress={onPress} testID={testID} />;
-}
-
-/** The one floating action (New chat): an accent capsule in the thumb zone, bottom right, over the list. */
-export function FloatingAction({ label, icon, onPress, testID, bottom }: { label: string; icon: IconName; onPress: () => void; testID: string; bottom: number }) {
-  const { c, name } = useTheme();
-  const probe = useProbe('chrome', `${testID}-float`, label, { strict: true });
-  const layer = useOwnLayer(`${testID}-float`);
-  return (
-    <View pointerEvents="box-none" style={[st.fabWrap, { bottom }]}>
-      <View ref={probe} pointerEvents="box-none"><ProbeLayer.Provider value={layer}>
-      <Press onPress={onPress} testID={testID} label={label} hitSlop={0} style={[st.fab, shadowFor(name, 'lift'), { backgroundColor: c.accent, borderColor: c.rim, borderWidth: HAIRLINE }]}>
-        <TopLight radius={HIT} />
-        <Icon name={icon} color={c['on-accent']} size={SPACE.lg + SPACE.xs} />
-        <T style={[TYPE.button, { color: c['on-accent'] }]} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
-      </Press>
-      </ProbeLayer.Provider></View>
-    </View>
-  );
-}
-
-/** Space a floating action needs under a list so the last row can scroll clear of it. */
-export const FLOATING_CLEARANCE = HIT + SPACE.xl + SPACE.sm;
-
-/** The New chat pill is 50 pt high (the phone drawing). */
-const FAB_H = HIT + SPACE.xs + SPACE.xs / 2;
 const st = StyleSheet.create({
   grow: { flex: 1 },
   section: { marginTop: SPACE.xl + SPACE.xs },
   sectionFirst: { marginTop: SPACE.sm },
-  head: { flexDirection: 'row', alignItems: 'center', minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.lg, gap: SPACE.sm },
-  footer: { marginTop: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg },
-  grouped: { marginHorizontal: SPACE.lg },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT + SPACE.md, paddingHorizontal: SPACE.lg },
+  head: { flexDirection: 'row', alignItems: 'center', minHeight: HIT - SPACE.sm, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge, gap: SPACE.sm },
+  footer: { marginTop: SPACE.sm, marginLeft: PHONE_GRID.text, marginRight: PHONE_GRID.edge },
+  grouped: { marginHorizontal: PHONE_GRID.edge },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: PHONE_GRID.gap, minHeight: HIT + SPACE.md, paddingHorizontal: PHONE_GRID.edge },
   barSide: { minWidth: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  sub: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: SPACE.md, minHeight: PHONE_GRID.text, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge },
   glass: { width: HIT, height: HIT, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center' },
-  barRight: { justifyContent: 'flex-end' },
-  back: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
-  barIcon: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
-  barTitle: { position: 'absolute', left: SPACE.lg + HIT * 2 - SPACE.xs * 2, right: SPACE.lg + HIT * 2 - SPACE.xs * 2, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '100%' },
+  barTitle: { flex: 1, minWidth: 0, minHeight: HIT, justifyContent: 'center' },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2, maxWidth: '100%', flexShrink: 1 },
   subText: { flexShrink: 1 },
-  fabWrap: { position: 'absolute', right: SPACE.lg, left: SPACE.lg, alignItems: 'flex-end' },
-  fab: { minHeight: FAB_H, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingLeft: SPACE.lg, paddingRight: SPACE.lg + SPACE.xs, borderRadius: RADIUS.pill },
 });

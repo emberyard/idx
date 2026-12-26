@@ -23,7 +23,7 @@ describe('chat actions builder (ticket 529)', () => {
       { cli: 'gemini' }, { errorWaiting: true }, { pinned: true }, { toggle: { state: 'disabled', hint: 'h', reason: 'x' } },
     ];
     const offered = new Set<string>();
-    const full = { ...ops(), forkSummary: vi.fn(), forkTo: vi.fn(), continueElsewhere: vi.fn(), useDefaultName: vi.fn(), summarise: vi.fn(), dismissError: vi.fn() };
+    const full = { ...ops(), forkSummary: vi.fn(), forkTo: vi.fn(), continueElsewhere: vi.fn(), useDefaultName: vi.fn(), summarise: vi.fn(), dismissError: vi.fn(), markUnread: vi.fn(), sideQuestion: vi.fn(), later: vi.fn() };
     for (const surface of CHAT_ACTION_SURFACES) for (const v of variants) for (const a of buildChatActions(surface, facts(v), full)) offered.add(a.id);
     const rows = Object.keys(CHAT_ACTIONS).filter((k) => k !== 'reasons');
     expect(rows.filter((k) => !offered.has(k))).toEqual([]);
@@ -134,7 +134,7 @@ describe('chat actions builder (ticket 529)', () => {
   it('IDX-541 Run last shell command: on the header, palette and menu bar (with its key), not the sidebar; dimmed with the reason when the answer has no shell block', () => {
     for (const surface of ['header', 'palette', 'menubar'] as const) {
       const a = get(surface, facts())('runShell');
-      expect(a?.label, surface).toBe('Run last shell command');
+      expect(a?.label, surface).toBe('Run last command');
       expect(a?.keys, surface).toBe(keysFor('shell.runLast'));
       expect(a?.disabled, surface).toBe(false);
     }

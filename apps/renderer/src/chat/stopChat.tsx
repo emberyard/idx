@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { CHAT_STOP, RENDERER } from '#config';
 import { useCallback, useRef } from 'react';
 import { create } from 'zustand';
@@ -21,7 +22,7 @@ export function shortChatName(name: string, max: number = RENDERER.chatNameMaxCh
   return clean.length > max ? `${clean.slice(0, max).trimEnd()}\u2026` : clean === name.trim() ? clean : `${clean}\u2026`;
 }
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown): string => (errorMessage(e));
 
 /**
  * ticket 232 Stop chat: frees one chat's CLI process now and keeps the chat in the list (the next message resumes it).
@@ -36,6 +37,11 @@ export function useStopChat(): (sessionId: string) => Promise<void> {
     const title = (): string => { const s = store.getState().sessions[sessionId]; return s ? sessionLabel(s) : 'The chat'; };
     try {
       const r = await client.call('session.release', { sessionId });
+      // ticket 1972: stop means stop. Closing shares `session.release`, so the waits are ended here; a busy chat asks first.
+      if (r.stopped || r.reason === 'not running' || r.reason === undefined) {
+        void client.call('limitResume.clear', { sessionId }).catch(() => undefined);
+        void client.call('passingRetry.cancel', { sessionId }).catch(() => undefined);
+      }
       if (r.stopped) toast({ title: CHAT_STOP.copy.stoppedToast(title()) });
       else if (r.reason === 'not running' || r.reason === undefined) toast({ title: CHAT_STOP.copy.alreadyToast });
       else useStopChatConfirm.getState().ask(sessionId, r.reason);

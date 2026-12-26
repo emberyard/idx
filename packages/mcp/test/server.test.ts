@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CLI_BRIDGE, PROTOCOL_VERSION } from '@idx/protocol/config';
+import { SCOPED_REFUSED_TOOLS } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { startRpcServer } from '@idx/protocol/rpc/server';
@@ -25,14 +26,15 @@ const text = (r: unknown): string => ((r as { content: Array<{ text: string }> }
 /** Minimal valid arguments for each tool (forwarding checks). */
 const MIN: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_settings_set: { key: 'composerVim', value: true }, idx_settings_reset: { key: 'composerVim' },
-  idx_chat_status: { chatId: 'c1' }, idx_chat_wait: { chatId: 'c1' }, idx_alerts_set: { deviceId: 'd1', enabled: true }, idx_undo: { changeId: 'x' }, idx_chat_open: { chatId: 'c1' },
+  idx_chat_status: { chatId: 'c1' }, idx_chat_wait: { chatId: 'c1' }, idx_alerts_set: { deviceId: 'd1', enabled: true }, idx_undo: { changeId: 'x' }, idx_chat_open: { chatId: 'c1' }, idx_chat_attach: { chatId: 'c1', attachments: ['u1:p0'] },
   idx_chat_create: { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' }, idx_chat_send: { chatId: 'c1', text: 'hi' }, idx_chat_interrupt: { chatId: 'c1' },
   idx_chat_pin: { chatId: 'c1', pinned: true }, idx_chat_put_away: { chatId: 'c1' }, idx_chat_bring_back: { chatId: 'c1' }, idx_chat_move: { chatId: 'c1', sectionId: null },
   idx_project_pin: { projectId: '11111111-1111-4111-8111-111111111111', pinned: true }, idx_project_order: { projectIds: ['11111111-1111-4111-8111-111111111111'] }, idx_project_rename: { projectId: '11111111-1111-4111-8111-111111111111', name: 'n' },
-  idx_project_colour: { projectId: '11111111-1111-4111-8111-111111111111', colour: 2 }, idx_sidebar_fold: { id: 'nextUp', open: true },
-  idx_chat_archive: { chatId: 'c1' }, idx_chat_dismiss_error: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' },
+  idx_project_colour: { projectId: '11111111-1111-4111-8111-111111111111', colour: 2 }, idx_sidebar_fold: { id: 'nextUp', open: true }, idx_sidebar_projects_fold: { open: false },
+  idx_chat_archive: { chatId: 'c1' }, idx_chat_dismiss_error: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' }, idx_running_stop: { jobId: 'task:a' },
   idx_approval_answer: { chatId: 'c1', approvalId: 'p1', decision: 'allow' },
   idx_browser: { op: 'read' },
+  idx_files_list: { path: 'src' }, idx_file_read: { path: 'README.md' }, idx_file_reveal: { path: 'src/a.ts' },
   idx_chats_search: { query: 'rotis' }, idx_chats_read: { id: '12' },
   idx_search: { query: 'certificate' }, idx_read_chat: { chatId: 'c1' },
   idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'gemini', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_review: { chatId: 'c1' },
@@ -45,7 +47,7 @@ describe('IDX-932 CLI server (fake transport)', () => {
   it('offers exactly the catalogue, in order, with title, help, a strict input schema and honest hints', async () => {
     const c = await connect(async () => ({ ok: true, data: {} }));
     const tools = (await c.listTools()).tools;
-    expect(tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
+    expect(tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name).filter((n) => !SCOPED_REFUSED_TOOLS.includes(n)));
     for (const t of tools) {
       const def = CONTROL_TOOLS.find((x) => x.name === t.name)!;
       expect(t.description).toBe(def.help);
@@ -58,7 +60,7 @@ describe('IDX-932 CLI server (fake transport)', () => {
     }
   });
 
-  it.each(CONTROL_TOOLS.map((t) => [t.name]))('%s forwards its arguments to the app and returns structured content and text', async (tool) => {
+  it.each(CONTROL_TOOLS.filter((t) => !SCOPED_REFUSED_TOOLS.includes(t.name)).map((t) => [t.name]))('%s forwards its arguments to the app and returns structured content and text', async (tool) => {
     const calls: Calls = [];
     const c = await connect(async (t, a) => { calls.push({ tool: t, args: a }); return { ok: true, data: { answered: t } }; });
     const args = MIN[tool] ?? {};

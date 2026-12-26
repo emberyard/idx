@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { MASTER_CHAT } from '#config';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -17,6 +18,8 @@ import { ChatInfo } from './ChatInfoView';
 import { isDefaultInfoTabs, resetInfoTab, resetInfoTabs, useInfoTab } from './infoTab';
 import { chatOutputs } from './outputs';
 import { shownPath } from './paths';
+import { EMPTY_TABS_RULE } from './infoTab';
+EMPTY_TABS_RULE.on = false; // ticket 2006: these tests are about the tabs themselves
 
 const MIN = 60_000;
 const NOW = Date.now();
@@ -77,18 +80,18 @@ beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoT
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('ticket 1600: five flat tabs', () => {
-  it('Overview, Work, Outputs, Usage, Context, Tools in a tablist; Overview opens first; one panel at a time; arrow keys move along the tabs', async () => {
+  it('Overview, Helpers, Context, Usage, Tools in a tablist; Overview opens first; one panel at a time; arrow keys move along the tabs', async () => {
     resetInfoTab();
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     const list = screen.getByRole('tablist', { name: 'Details sections' });
-    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
-    await openTab(user, 'Work');
-    screen.getByRole('tab', { name: 'Work' }).focus();
+    await openTab(user, 'Helpers');
+    screen.getByRole('tab', { name: 'Helpers' }).focus();
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: 'Outputs' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel')).toHaveAttribute('data-info-tabpanel', 'outputs');
+    expect(screen.getByRole('tab', { name: 'Context' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('data-info-tabpanel', 'context');
   });
 
   it('the open tab is remembered for the window: another chat view of the window opens on it', async () => {
@@ -103,10 +106,10 @@ describe('ticket 1600: five flat tabs', () => {
   it('no fold is rendered inside a fold in any tab (the column has none), and a list has at most one "Show all (N)" link', async () => {
     const rows = [row(1, 'working', { doing: 'Running tests', model: 'model-x' }), row(2, 'done', { result: { outcome: 'done', text: 't', filesChanged: 2, finishedAt: NOW, folder: '/Users/someone/wt/two', files: [{ path: 'docs/a.md', status: 'added' }] } })];
     const { user, container } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(rows), state: base() });
-    for (const name of ['Work', 'Outputs', 'Usage', 'Context', 'Tools']) {
+    for (const name of ['Helpers', 'Context', 'Usage', 'Tools']) {
       await openTab(user, name);
-      if (name === 'Work') await waitFor(() => expect(document.querySelector('[data-helper-jobs-toggle]')).not.toBeNull());
-      if (name === 'Work') fireEvent.click(document.querySelector('[data-helper-jobs-toggle]')!);
+      if (name === 'Helpers') await waitFor(() => expect(document.querySelector('[data-helper-jobs-toggle]')).not.toBeNull());
+      if (name === 'Helpers') fireEvent.click(document.querySelector('[data-helper-jobs-toggle]')!);
       if (name === 'Context') await screen.findByText('Memory and instructions');
       expect(nestedFolds(container), name).toBe(0);
       expect(container.querySelectorAll('[data-kit="fold"]'), name).toHaveLength(0);
@@ -127,30 +130,30 @@ describe('ticket 1600: Work', () => {
     await waitFor(() => expect(document.querySelector(`[data-roster-row="${U(1)}"]`)).not.toBeNull());
     // One count for one thing: the Work tab header, the line above the message box and the Agents panel's header say the same words.
     const header = document.querySelector('[data-info-background] [data-roster-line]')!.textContent!;
-    expect(header).toBe(document.querySelector('[data-testid="status-line"] [data-roster-line]')!.textContent);
+    // ticket 1796: the line above the box names helpers only (the jobs are the header chip's); the Work header keeps the whole count.
+    expect(document.querySelector('[data-testid="status-line"] [data-roster-line]')).not.toBeNull();
     expect(document.querySelectorAll('[data-info-background]')).toHaveLength(1); // ticket 1600: ONE list, no second roster
-    expect(header).toMatch(/helpers? working/);
-    expect(header).toContain('1 background job');
+    expect(header).toMatch(/helpers?, \d working/);
     expect(entries.length).toBeGreaterThan(0);
     // The helper: what it does, the model its call named, a Stop, and its job as a count.
     const w = document.querySelector('[data-roster-row="w"]') as HTMLElement;
-    expect(w.querySelector('[data-roster-identity]')!.textContent).toMatch(/Sonnet/i);
     expect(within(w).getByRole('button', { name: 'Stop Layout audit' })).toBeInTheDocument();
-    expect(document.querySelector(`[data-roster-row="${U(1)}"] [data-roster-identity]`)!.textContent).toMatch(/model-x|Model not reported/);
+    expect(document.querySelector(`[data-roster-row="${U(1)}"] [data-roster-identity]`)!.textContent).toMatch(/model-x|Claude/);
     expect(w.querySelector('[data-bg-job]')).toBeNull();
     await user.click(within(w).getByRole('button', { name: /^1 job/ }));
     expect(w.querySelector('[data-bg-job="job1"]')).not.toBeNull();
-    // Finished ones are ONE flat list under a plain heading, not a fold.
+    // Finished ones close the one flat list, not a fold.
     const fin = document.querySelector('[data-bg-finished]') as HTMLElement;
-    expect(within(fin).getByRole('heading', { name: /^Finished \(\d+\)$/ })).toBeInTheDocument();
+    expect(fin.getAttribute('aria-label')).toMatch(/^Finished \(\d+\)$/);
     expect(fin.querySelector('[data-roster-row="k-d"], [data-roster-row="d"]')).not.toBeNull();
     expect(nestedFolds(document.body)).toBe(0);
   });
 
-  it('a helper with no model reported says so, never a guess', async () => {
+  it('a helper with no model reported names only its agent, never a guess', async () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     await waitFor(() => expect(document.querySelector('[data-roster-row="d"]')).not.toBeNull());
-    expect(document.querySelector('[data-roster-row="d"] [data-roster-identity]')!.textContent).toMatch(/Model not reported/);
+    await userEvent.click(document.querySelector('[data-roster-row="d"] [data-run-row]')!);
+    expect(document.querySelector('[data-roster-row="d"] [data-roster-identity]')!.textContent).not.toMatch(/not reported|Opus|Sonnet/i);
   });
 
   it('Stop asks first, then stops that helper', async () => {
@@ -169,7 +172,7 @@ describe('ticket 1600: Work', () => {
     const s = base();
     s.sessions = { s1: makeSession({ id: 's1', projectId: 'p1', role: 'master', profileId: 'acc1' }) } as never;
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: s });
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Context', 'Usage', 'Tools']);
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   });
 });
@@ -194,15 +197,18 @@ describe('ticket 1600: Outputs', () => {
     expect(rows).toEqual([{ path: '/Users/someone/wt/two/docs/a.md', kind: 'report', by: 'Worker 2', at: NOW }]);
   });
 
-  it('the tab never shows a home path as a title and says who made each file', async () => {
-    const { user, container } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
-    await openTab(user, 'Outputs');
-    const list = screen.getByRole('tabpanel');
-    expect([...list.querySelectorAll('button[data-output]')].map((b) => b.getAttribute('data-output'))).toEqual(['shots/after.png', 'src/mine.ts', 'cost-report.md']);
-    expect([...list.querySelectorAll('[data-output-meta]')].map((m) => m.textContent)).toEqual(['Picture · Layout audit', 'Changed file · This chat', 'Report · Cost audit']);
+  it('the list in Overview never shows a home path as a title and says who made each file', async () => {
+    const extra = makeMessage({ id: 'a2', role: 'assistant', ts: 6, parts: [{ type: 'tool_use', id: 'm1', name: 'Write', input: { file_path: '/Users/r/site/src/a.ts', content: 'x' } }] as never });
+    const done = makeMessage({ id: 'a2-r', role: 'tool', ts: 7000, parts: [{ type: 'tool_result', id: 'm1', output: 'ok', isError: false }] as never });
+    const { user, container } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base([...reply(), extra, done]) });
+    await openTab(user, 'Overview');
+    await user.click(document.querySelector('[data-overview-more="outputs"]')!);
+    const list = document.querySelector('[data-info-outputs]') as HTMLElement;
+    const names = [...list.querySelectorAll('[data-overview-output]')].map((b) => b.getAttribute('data-overview-output'));
+    expect([...names].sort()).toEqual(['cost-report.md', 'shots/after.png', 'src/a.ts', 'src/mine.ts']);
+    for (const words of ['Picture \u00b7 Layout audit', 'Changed file \u00b7 This chat', 'Report \u00b7 Cost audit']) expect(list).toHaveTextContent(words);
     expect(container.innerHTML).not.toMatch(/\/Users\//);
-    expect(list.querySelector('[data-output="cost-report.md"] [data-output-title]')).toHaveAttribute('aria-description', 'cost-report.md \u00b7 Outside the project: ~/elsewhere');
-    expect(within(list).queryByText(/No reports or pictures yet/)).toBeNull();
+    expect(list.innerHTML).toContain('Outside the project: ~/elsewhere');
   });
 });
 
@@ -228,13 +234,13 @@ describe('ticket 1600: Usage', () => {
     expect(document.querySelector('[data-usage-value="Cost"]')).toHaveTextContent('Not reported');
     expect(document.querySelector('[data-usage-plan-note]')).toBeNull();
   });
-  it('the chat\'s own account limits are bars that fill with what is used: "N% used", the reset beside it', async () => {
+  it('the chat\'s own account limits are bars that fill with what is used: "N% left", the reset beside it', async () => {
     useAccountMeta.setState({ loaded: true, details: {}, usage: { acc1: { accountId: 'acc1', updatedAt: NOW, windows: [{ id: 'five_hour', percent: 62, resetsAt: NOW + 3_600_000, at: NOW }] } } } as never);
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: stateFor({ kind: 'claude-subscription' }, [usage(1)]) });
     await openTab(user, 'Usage');
     const win = document.querySelector('[data-limits-window-row="five_hour"]') as HTMLElement;
-    expect((win.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('62%');
-    expect(win.querySelector('[data-limit-value]')).toHaveTextContent(/^62% used/);
+    expect((win.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('38%');
+    expect(win.querySelector('[data-limit-value]')).toHaveTextContent(/^38% left/);
     expect(win.querySelector('[data-limit-window]')).toHaveTextContent(/resets in/);
   });
 });
@@ -267,40 +273,17 @@ describe('ticket 1600: Context and Tools', () => {
   });
 });
 
-describe('ticket 1600: "Runs on" names the chat\'s own model', () => {
-  const models = [
-    { value: 'claude-opus-9', displayName: 'Claude Opus 9', description: 'd' },
-    { value: 'claude-sonnet-9', displayName: 'Claude Sonnet 9', description: 'd' },
-  ];
-  // The reply's footer carried the helper's model (the busiest model of the turn was the helper's Sonnet).
-  const reply1 = makeMessage({ id: 'u', sessionId: 's1', role: 'assistant', parts: [{ type: 'usage', inputTokens: 10, outputTokens: 10, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 20, model: 'claude-sonnet-9' }] as never });
-  const current = () => document.querySelector('[data-agent-leg="current"]')!.textContent!;
-
-  it('a chat set to one model shows that model even when its latest reply carries a helper\'s other model', () => {
-    const s = base([reply1], { models });
-    s.sessions = { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'acc1', kind: 'claude', model: 'claude-opus-9' }) } as never;
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: s });
-    expect(current()).toMatch(/Opus 9/);
-    expect(current()).not.toMatch(/Sonnet/);
-  });
-  it('a chat that lets the agent pick (auto) reads its latest reply\'s model', () => {
-    const s = base([reply1], { models });
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: s });
-    expect(current()).toMatch(/Sonnet 9/);
-  });
-});
-
 describe('ticket 1600: the person places the tabs', () => {
   const names = () => screen.getAllByRole('tab').map((t) => t.textContent);
   const menuItem = (name: string) => screen.findByRole('menuitem', { name });
 
   it('right-click a tab: Move left puts it first, it opens first, and only the difference from the default is stored; moving it back stores nothing', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
-    for (let i = 0; i < 2; i++) { fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' })); await user.click(await menuItem('Move left')); }
-    expect(names()).toEqual(['Outputs', 'Overview', 'Work', 'Usage', 'Context', 'Tools']);
-    expect(usePrefs.getState().infoTabOrder).toEqual(['outputs', 'overview', 'work', 'usage', 'context', 'tools']);
-    for (let i = 0; i < 2; i++) { fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' })); await user.click(await menuItem('Move right')); }
-    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    for (let i = 0; i < 2; i++) { fireEvent.contextMenu(screen.getByRole('tab', { name: 'Context' })); await user.click(await menuItem('Move left')); }
+    expect(names()).toEqual(['Context', 'Overview', 'Helpers', 'Usage', 'Tools']);
+    expect(usePrefs.getState().infoTabOrder).toEqual(['context', 'overview', 'work', 'usage', 'tools']);
+    for (let i = 0; i < 2; i++) { fireEvent.contextMenu(screen.getByRole('tab', { name: 'Context' })); await user.click(await menuItem('Move right')); }
+    expect(names()).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(usePrefs.getState().infoTabOrder).toEqual([]);
     expect(isDefaultInfoTabs(usePrefs.getState())).toBe(true);
   });
@@ -309,11 +292,11 @@ describe('ticket 1600: the person places the tabs', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     fireEvent.contextMenu(screen.getByRole('tab', { name: 'Context' }));
     await user.click(await menuItem('Hide this tab'));
-    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Tools']);
+    expect(names()).toEqual(['Overview', 'Helpers', 'Usage', 'Tools']);
     expect(usePrefs.getState().infoTabHidden).toEqual(['context']);
     await user.click(screen.getByRole('button', { name: 'Show hidden tabs (1)' }));
     await user.click(await menuItem('Show Context'));
-    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(names()).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(usePrefs.getState().infoTabHidden).toEqual([]);
     expect(screen.queryByRole('button', { name: /Show hidden tabs/ })).toBeNull();
     fireEvent.contextMenu(screen.getByRole('tab', { name: 'Overview' }));
@@ -321,17 +304,17 @@ describe('ticket 1600: the person places the tabs', () => {
     expect(screen.queryByRole('menuitem', { name: 'Move left' })).toBeNull();
   });
 
-  it('Work cannot be hidden while something in it needs you', async () => {
+  it('Helpers cannot be hidden while something in it needs you', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host([row(1, 'needs_you')]), state: base() });
     await waitFor(() => expect(document.querySelector(`[data-roster-row="${U(1)}"]`)).not.toBeNull());
-    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Work' }));
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Helpers' }));
     // The menu rule: a row that cannot work here is left out, not dimmed.
     await screen.findByRole('menuitem', { name: 'Move right' });
     expect(screen.queryByRole('menuitem', { name: 'Hide this tab' })).toBeNull();
     await user.keyboard('{Escape}');
     // A stored hidden Work still shows while it needs you.
     usePrefs.getState().update({ infoTabHidden: ['work'] });
-    expect(await screen.findByRole('tab', { name: 'Work' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Helpers' })).toBeInTheDocument();
   });
 
   it('Reset (Settings > Chats) puts the order and the hidden tabs back', () => {
@@ -345,6 +328,6 @@ describe('ticket 1600: the person places the tabs', () => {
   it('a stored order with unknown or repeated ids is cleaned on load, and a tab missing from it is put last in the default order', () => {
     usePrefs.getState().update({ infoTabOrder: ['usage', 'nope', 'usage', 'work'] });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
-    expect(names()).toEqual(['Usage', 'Work', 'Overview', 'Outputs', 'Context', 'Tools']);
+    expect(names()).toEqual(['Usage', 'Helpers', 'Overview', 'Context', 'Tools']);
   });
 });

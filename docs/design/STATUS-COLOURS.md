@@ -34,12 +34,13 @@ Red is only:
 
 - a destructive action (delete, the danger button, a high-risk word)
 - a failed result
+- a chat that runs without asking (the word on the box and in the header pill)
 
-Red is not a mode, not Bypass, not a stopped or paused chat, and not Hold to allow.
+Red is not any other mode, not a stopped or paused chat, and not Hold to allow.
 
 ## Amber
 
-Amber is only "needs you", and the medium-risk word. It is not a stripe on a card and not a mode.
+Amber is only "needs you", and the medium-risk word. It is not a mode, and not an offline or paused line: those wait by themselves, so they are ink.
 
 ## Hold to allow
 
@@ -47,4 +48,17 @@ The strong neutral primary button, with a fill that runs while the pointer is he
 
 ## Cards
 
-One treatment in light and dark: card fill and a hairline. No theme-only border, no coloured rail. Risk is the chip.
+One treatment in light and dark: card fill and a hairline, and a bar at the left edge that says what the card is (`CARD_RAIL`): low risk ink, medium risk, a question, a plan or an unsent message amber, high risk or a failure red, a wait that ends by itself ink.
+
+## One mark per chat state
+
+`STATE_MARK` holds the shape, the bar, the word's ink and the header pill of each state, read by the Mac and the iPhone. The words are `WORDS.state` in `packages/protocol/src/config.ts`.
+
+| State | Word | Shape | Colour |
+| --- | --- | --- | --- |
+| Waits on you | Needs you | triangle | amber |
+| Failed | Failed | cross | red |
+| Runs without asking | Runs without asking | shield | red word, no bar on a row |
+| Working | Working | loader | ink |
+| New reply | New reply | dot | strong ink |
+| Quiet | (none) | (none) | none on the Mac, a faint bar on the iPhone |

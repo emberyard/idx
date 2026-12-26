@@ -50,23 +50,15 @@ describe('IDX-1191 batch C: settings surface', () => {
     expect(row.className).toMatch(/\bmin-h-13\b/);
     expect(row.className).toMatch(/\bpx-4\b/);
     const headed = document.querySelector('[data-settings-section="Chat"] h2') as HTMLElement;
-    expect(headed.className).toMatch(/\bgroup-label\b/);
+    expect(headed.className).toMatch(/\bcard-title\b/); // ticket 1899: a group's heading is a card title
     const help = row.querySelector('[data-setting-help]') as HTMLElement;
     expect(help).not.toHaveAttribute('data-help-rest');
     expect(help.textContent).not.toBe('');
-    expect(help.className).toMatch(/\btext-muted-foreground\b/);
+    expect(help.className).toMatch(/\btext-subtle-foreground\b/);
   });
 
   it('nothing hides a settings hint until the pointer arrives', () => {
     expect(css).not.toContain('[data-help-rest]');
   });
 
-  it('the new-chat row says which agent, in plain words', async () => {
-    atDialogWidth();
-    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'profiles' } }); // IDX-1680: the New chats section is on Agents
-    await screen.findByRole('region', { name: 'Claude' });
-    const row = document.querySelector('[data-setting-key="newChatCli"]') as HTMLElement;
-    expect(row.querySelector('[data-setting-help]')?.textContent).toMatch(/The agent a new chat starts on/);
-    expect(row.textContent).not.toMatch(/CLI a new chat/);
-  });
 });

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { hiddenContext } from '@idx/protocol/cli-markup';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SendInput } from '@idx/protocol/driver';
@@ -185,12 +186,13 @@ describe('the note the agent gets after a revert', () => {
     expect(sendCalls(d)).toEqual([]);
     const note = env.sessions.review.get(sid).note!;
     expect(note).toBe(`${REVIEW.copy.agentNote.head} a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). ${REVIEW.copy.agentNote.tail}`);
-    expect(note).toBe('Note from IDX: since your last reply the owner reverted some of your changes. a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). Re-read these files before editing them again.');
+    expect(note).toBe('Note from IDX: since your last reply the owner undid some of your changes. a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). Re-read these files before editing them again.');
     await env.sessions.send(sid, { text: 'now carry on' });
     const first = sendCalls(d)[0]!;
     expect(first.text).toBe('now carry on');
     // the agent reads context, a blank line, then the owner's words
-    expect(`${first.context}\n\n${first.text}`).toBe(REVIEW.copy.agentNote.build(['a.txt: whole file put back to before reply 1.', 'b.txt: change 1 of 2 put back (lines 1-5).'], 'now carry on'));
+    expect(first.context).toBe(hiddenContext(note));
+    expect(`${note}\n\n${first.text}`).toBe(REVIEW.copy.agentNote.build(['a.txt: whole file put back to before reply 1.', 'b.txt: change 1 of 2 put back (lines 1-5).'], 'now carry on'));
     // the transcript shows the owner's message as typed, with the note part above it
     const sent = env.sessions.messages(sid).messages.find((m) => m.role === 'user' && textOf(m) === 'now carry on')!;
     expect(sent.parts.map((p) => p.type)).toEqual(['agent_note', 'text']);

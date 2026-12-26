@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AppState, Text } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { Connection } from '@idx/phone-core';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import type { Attention, Project, Session } from '@idx/protocol/schemas';
+import { WorkScreen as InboxV2 } from '../src/screens/Work';
+import { setLiveConnection } from '../src/live';
+import { copyText } from '../src/screens/ChatParts';
+import { pendingAllows, resetArmedActions, resetPendingAllows, useArmedAction } from '../src/safeAllow';
+import { unpairMac } from '../src/cache';
+import { useApp } from '../src/store';
+
+/** Ticket 1819: the native app's logic bugs (N2 to N9). Each test failed before the change. */
+const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>;
+const now = Date.now();
+const session = (id: string, over: Partial<Session> = {}): Session =>
+  ({ id, projectId: 'p1', kind: 'claude', title: `Chat ${id}`, status: 'idle', archived: false, lastEventAt: now - 1000, ...over } as unknown as Session);
+const project = (id: string): Project => ({ id, name: id, path: `/x/${id}`, kind: 'folder', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false } as unknown as Project);
+const wait = (sessionId: string): Attention => ({ sessionId, projectId: 'p1', kind: 'permission', since: 1 } as unknown as Attention);
+
+const base = () => ({ conn: 'online' as const, hosts: [], homeLoaded: true, v2: true, route: { name: 'inbox' } as never, cards: {}, profiles: [], inboxNote: null, waiting: {},
+  projects: [project('p1')], attention: [] as Attention[], snoozes: [], sessions: { a: session('a', { status: 'needs_you' }), b: session('b', { status: 'needs_you' }) } });
+beforeEach(() => { useApp.setState(base()); resetPendingAllows(); resetArmedActions(); });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); setLiveConnection(null); resetPendingAllows(); resetArmedActions(); });
+
+describe('N3: an armed action is not cancelled by the next one or by leaving the screen', () => {
+  const MS = 120;
+  const sleep = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+  it('arming a second action runs the first at once; the second still runs on time', async () => {
+    const ran: string[] = [];
+    let hook: ReturnType<typeof useArmedAction> | null = null;
+    const C = () => { hook = useArmedAction(MS); return null; };
+    await render(<C />);
+    await act(async () => { hook!.arm('first', () => ran.push('A')); });
+    await act(async () => { hook!.arm('second', () => ran.push('B')); });
+    expect(ran).toEqual(['A']);
+    await act(async () => { await sleep(MS + 80); });
+    expect(ran).toEqual(['A', 'B']);
+  });
+  it('leaving the screen does not cancel it; Undo does', async () => {
+    const ran: string[] = [];
+    let hook: ReturnType<typeof useArmedAction> | null = null;
+    const C = () => { hook = useArmedAction(MS); return null; };
+    const r = await render(<C />);
+    await act(async () => { hook!.arm('later', () => ran.push('A')); });
+    await act(async () => { r.unmount(); });
+    await act(async () => { await sleep(MS + 80); });
+    expect(ran).toEqual(['A']);
+    await render(<C />);
+    await act(async () => { hook!.arm('later', () => ran.push('B')); hook!.cancel(); });
+    await act(async () => { await sleep(MS + 80); });
+    expect(ran).toEqual(['A']);
+  });
+});
+
+describe('N4: an armed Allow that fails says so', () => {
+  it('shows a plain error in the Inbox instead of nothing', async () => {
+    const conn = { call: jest.fn(async () => ({ messages: [], pendingPermissions: [] })), state: 'online' } as unknown as Connection;
+    setLiveConnection(conn as never);
+    useApp.setState({ ...base(), attention: [wait('a')] });
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { pendingAllows.pressAllow('r1', 'a'); });
+    await act(async () => { pendingAllows.runNow('r1'); });
+    await waitFor(() => expect(screen.getByTestId('inbox-note')).toHaveTextContent(PHONE_V2.copy.approveFailed));
+  });
+});
+
+describe('N5: Copy copies', () => {
+  it('puts the text on the clipboard and resolves only then; a failed copy rejects (so "Copied" is never shown)', async () => {
+    const clip = (globalThis as unknown as { __clipboard: { text: string | null; fail: boolean } }).__clipboard;
+    await copyText('hello');
+    expect(clip.text).toBe('hello');
+    clip.fail = true;
+    await expect(copyText('again')).rejects.toThrow();
+    expect(clip.text).toBe('hello');
+    clip.fail = false;
+  });
+});
+
+describe('N7: Forget this Mac also asks the Mac to remove this phone', () => {
+  const origin = 'https://forget.example.ts.net';
+  const ready = (features: string[]) => useApp.setState({ conn: 'online', compat: { features: new Set(features) } as never });
+  it('calls phone.forgetSelf first, then clears the phone', async () => {
+    ready(['phone.forgetSelf']);
+    const order: string[] = [];
+    const conn = { call: jest.fn(async (m: string) => { order.push(m); return { ok: true }; }) } as unknown as Connection;
+    await unpairMac(origin, conn);
+    expect(order).toEqual(['phone.forgetSelf']);
+    expect(useApp.getState().conn).toBe('unpaired');
+  });
+  it('still forgets the phone when the Mac does not answer, and skips the call on a Mac that does not have it', async () => {
+    ready(['phone.forgetSelf']);
+    const failing = { call: jest.fn(async () => { throw new Error('offline'); }) } as unknown as Connection;
+    await unpairMac(origin, failing);
+    expect(useApp.getState().conn).toBe('unpaired');
+    ready([]);
+    const old = { call: jest.fn(async () => ({ ok: true })) } as unknown as Connection;
+    await unpairMac(origin, old);
+    expect(old.call).not.toHaveBeenCalled();
+  });
+});

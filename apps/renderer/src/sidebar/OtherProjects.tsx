@@ -1,8 +1,7 @@
 import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
-import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList, Plus } from 'lucide-react';
+import { Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -22,8 +21,9 @@ import { SectionFold } from './SectionFold';
 import { useSectionOpen } from './columnSections';
 import { useNeedsYouList } from '../store/attention';
 import { isQuickChat } from '../store/selectors';
-import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
+import { ICON_SLOT, LABEL_PAD, ROW_PAD, ROW_SHELF, SECTION_HEAD } from './geometry';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
+import { MoreIcon } from '../ui/icons';
 
 /**
  * ticket 415 OPEN PROJECTS (was "Other projects"): exactly the projects open in this window, in the SAME order as the project tab strip
@@ -80,6 +80,8 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
     if (!labelled || !frontProject) return;
     if (!store.getState().nav.expanded.includes(frontProject)) actions.toggleExpanded(frontProject, true);
   }, [labelled, frontProject, frontChat]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the chat in front opens its project
+  // ticket 2005: with no project yet, one plain row adds a folder; it leaves with the first project.
+  if (labelled && !anyProject) return <AddFirstFolder />;
   if (!anyProject && !anyWorking) return null;
   const body = (
     <>
@@ -115,14 +117,10 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   if (labelled) {
     return (
       <SectionFold id="projects" icon={<Folders />} label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
-        // ticket 1757: two hover actions over the right grid: + (add a project folder) in R2, ⋯ (the list menu: Projects page, New sandbox, sort, fold all) in R1.
-        add={(
-          <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
-            <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
-          </Tooltip>
-        )}
+        // ticket 2030: the heading's three buttons: add a project folder, the Projects page, and the list menu (New scratch folder, collapse all, sort).
+        fold={<ProjectHeadButtons />}
         menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
-        <div data-fold-region="sidebar" className="flex flex-col gap-0">{body}</div>
+        <div data-fold-region="sidebar" className="relative flex flex-col gap-0 [&>ul:first-child>li:first-child]:mt-0">{body}</div>
       </SectionFold>
     );
   }
@@ -133,6 +131,19 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
       <div data-reveal="" data-header-actions-corner className="absolute -top-1 right-0 layer-sticky transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
       <div className="flex flex-col gap-0">{body}</div>
     </section>
+  );
+}
+
+function AddFirstFolder() {
+  const actions = useActions();
+  const label = SIDEBAR_NAV.copy.openProjectFolder;
+  return (
+    <div className="mt-3">
+      <Tooltip label={label} keys={keysFor('project.open')}>
+        <Row variant="list" size="md" title={label} leading={<FolderPlus aria-hidden className="size-icon text-sidebar-muted-foreground" />}
+          onClick={() => void actions.addFolder()} controlProps={{ 'data-testid': 'sidebar-add-folder', 'data-roving': 'chat', className: ROW_SHELF }} />
+      </Tooltip>
+    </div>
   );
 }
 
@@ -176,23 +187,32 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
   );
 }
 
+function ProjectHeadButtons() {
+  const actions = useActions();
+  const page = shortcutInfo('projects.go').label;
+  return (
+    <>
+      <Tooltip label={SIDEBAR_NAV.copy.openProjectFolder} keys={keysFor('project.open')}>
+        <IconButton label={SIDEBAR_NAV.copy.openProjectFolder} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
+      </Tooltip>
+      <Tooltip label={page} keys={keysFor('projects.go')}>
+        <IconButton label={page} size="xs" variant="quiet" data-testid="projects-page" onClick={() => actions.openProjects()}><LayoutList /></IconButton>
+      </Tooltip>
+    </>
+  );
+}
+
 /** ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */
 function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpenChange }: { ids?: string[]; expandedCount?: number; sort?: ProjectSort; /** ticket 1757: the shelf heading owns the open state (its hover actions stay shown while the menu is open). */ open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const actions = useActions();
   const fallback = usePrefs((p) => p.chatOrder);
   const chatSort = useIdx((s) => chatSortChoice(s.nav, fallback));
-  const simpler = useSimpler();
   const [ownOpen, setOwnOpen] = useState(false);
   const menuOpen = openIn ?? ownOpen;
   const setMenuOpen = onOpenChange ?? setOwnOpen;
   const [parkOpen, setParkOpen] = useState(false);
   // ticket 639: the list menu follows the menu model (Collapse all / Expand all only when they would change something).
   const entries = (): MenuEntry[] => menuModel([
-    // ticket 1757: the Projects page and New sandbox moved here from the heading's icons (one + and one menu).
-    ...(openIn !== undefined ? [
-      { kind: 'item', id: 'projects-page', label: shortcutInfo('projects.go').label, icon: LayoutList, keys: keysFor('projects.go'), onSelect: () => actions.openProjects() } satisfies MenuEntry,
-      { kind: 'separator', id: 'sep-page' } satisfies MenuEntry,
-    ] : []),
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
@@ -201,7 +221,6 @@ function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpen
     { kind: 'item', id: 'chat-sort-created', label: CHAT_LIST.copy.sortCreated, icon: ListStart, checked: chatSort === 'created', onSelect: () => actions.setNav({ chatSort: 'created' }) },
     { kind: 'item', id: 'chat-sort-recent', label: CHAT_LIST.copy.sortRecent, icon: Clock, checked: chatSort === 'recent', onSelect: () => actions.setNav({ chatSort: 'recent' }) },
     // ticket 737 (Simpler layout): no "Your turn first": Needs you lists those chats; a stored choice reads as Latest activity (effectiveChatSort).
-    ...(simpler ? [] : [{ kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-sort' },
     // ticket 1264 (part 2): a section of your own in the chat list (chats move in from their menu).
     { kind: 'item', id: 'new-section', label: CHAT_SECTIONS.copy.newSection, icon: FolderPlus, onSelect: () => void sectionOps.create() },
@@ -217,7 +236,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpen
       <ParkOldChats open={parkOpen} onOpenChange={setParkOpen} />
       {/* ticket 617: always there (sorts and Park chats not used for… apply with no other project open too). */}
       <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
-        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="quiet" data-testid="projects-head-menu"><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="quiet" data-testid="projects-head-menu"><MoreIcon /></IconButton>} />
     </div>
   );
 }

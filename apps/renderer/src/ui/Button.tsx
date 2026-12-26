@@ -1,7 +1,8 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
 import { Loader } from './Loader';
-import { Tooltip } from './Tooltip';
+import { useContext } from 'react';
+import { Tooltip, TipScope } from './Tooltip';
 
 /** ticket 1164 (wave 3): the variants of the contract (`KIT.Button`). */
 export type ButtonVariantName = 'primary' | 'secondary' | 'ghost' | 'quiet' | 'danger';
@@ -19,7 +20,7 @@ const canonical = (v: ButtonVariant): ButtonVariantName => (v in BUTTON_ALIASES 
  *   hover     `overlay-hover`   (primary: `primary-hover`)
  *   pressed   `overlay-pressed` (primary: `primary-pressed`), never an opacity change
  *   focus     the shared 2 px `focus` ring, 2 px outside (`focus-ring`), keyboard only
- *   selected  `aria-pressed="true"`: `overlay-selected` + strong text
+ *   selected  `aria-pressed="true"`: `overlay-selected` + the primary ink
  *   disabled  content at the disabled opacity, no hover, no pointer; a disabled primary is NOT primary-coloured (a quiet `overlay-hover` fill)
  *   hint      a Kbd inside a button is 16 tall (`kbd-sm`, 12/16 tabular); 20 is for everywhere else
  *   loading   `loading`: a 12 px Loader in place of the leading icon, width unchanged
@@ -28,7 +29,7 @@ const canonical = (v: ButtonVariant): ButtonVariantName => (v in BUTTON_ALIASES 
 const base =
   'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-quick focus-ring ' +
   'disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity) ' +
-  'aria-pressed:bg-overlay-selected aria-pressed:text-foreground-strong ' +
+  'aria-pressed:bg-overlay-selected aria-pressed:text-foreground ' +
   '[&_svg]:size-icon [&_svg]:shrink-0 [&_kbd]:h-kbd-sm [&_kbd]:min-w-kbd-sm [&_kbd]:text-caption [&_kbd]:tabular-nums';
 const variants: Record<ButtonVariantName, string> = {
   // Secondary: the faint fill (white 7% in the dark look) with the primary ink, no border.
@@ -43,17 +44,27 @@ const variants: Record<ButtonVariantName, string> = {
   primary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary/92 active:bg-primary/84 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:bg-overlay-selected disabled:text-muted-foreground disabled:opacity-100 [&_kbd]:bg-transparent [&_kbd]:text-primary-foreground/65',
 };
 const DANGER_SOLID = 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-selected disabled:text-muted-foreground';
+/** Two sizes are drawn: 32 and 28. `xs` is the old name of `sm` (ticket 1938). */
+const SM = 'min-h-control-sm rounded-md px-2 text-sm';
 const sizes: Record<ButtonSize, string> = {
   // min-height, not a fixed height: at 100% the label fits the token; with larger text the control grows instead of clipping.
   md: 'min-h-control rounded-md px-3 text-sm',
-  sm: 'min-h-control-sm rounded-md px-2 text-sm',
-  xs: 'min-h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
+  sm: SM,
+  xs: SM,
 };
 const iconSizes: Record<ButtonSize, string> = { md: 'size-control', sm: 'size-control-sm', xs: 'size-control-xs' };
 /** The token behind each size's height (`size.control` 32, `-sm` 28, `-xs` 24); the contract manifest reads the px from here. */
 export const BUTTON_SIZE_TOKENS = { md: 'control', sm: 'control-sm', xs: 'control-xs' } as const satisfies Record<ButtonSize, string>;
 export const BUTTON_VARIANTS: readonly ButtonVariantName[] = ['primary', 'secondary', 'ghost', 'quiet', 'danger'];
 export const BUTTON_SIZES = Object.keys(sizes) as readonly ButtonSize[];
+
+const LOOKS: Partial<Record<string, string>> = {
+  action: 'px-3 text-meta',
+  card: 'border border-border bg-card px-3 text-meta',
+  // The size's own icon rule would blow the 12 px state mark up to 16.
+  row: 'min-w-0 justify-start gap-2 px-px font-normal [&_[role=img]_svg]:size-icon-status!',
+  flush: 'min-h-0 min-w-0 justify-start gap-1 px-0 text-meta font-normal text-subtle-foreground',
+};
 
 export interface ButtonProps extends ComponentProps<'button'> {
   variant?: ButtonVariant;
@@ -67,13 +78,20 @@ export interface ButtonProps extends ComponentProps<'button'> {
   /**
    * ticket 1355: `text` = a button that reads as a line of text, at regular weight (the composer's chips, the transcript's disclosure lines and
    * folds). The one named exception to the button weight (500); its size still comes from `size` (and the transcript's meta scope).
+   * ticket 2029: `line` = a fact on the second line of the sheet's header (project, branch): caption type at regular weight, no box, 24 px of hit target from its padding.
+   * ticket 1767: `inline` = a compact text action inside a list row (24 px hit target, ticket 1872; small radius and padding, the row's text size): the sidebar's action line. It keeps weight 500 and the quiet variant's colours; its size is the look's own.
    */
-  look?: 'text';
+  /*
+   * ticket 2044: `action` = the small button beside a line of words (Commit, Stop tests, Show, Retry): 13/18, 12 px sides. `card` = the same on the card
+   * fill with a hairline (Try now, Load again, Add project). `row` = a whole line of a block that opens something: a 12 px mark, then text, no side padding.
+   * `flush` = a line of small text that can be pressed, no box at all.
+   */
+  look?: 'text' | 'inline' | 'line' | 'action' | 'card' | 'row' | 'flush';
 }
-export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
+export function Button({ variant = 'secondary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look && LOOKS[look], look === 'inline' && 'min-h-control-xs rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', look === 'line' && '[&_svg]:size-icon-status! min-h-0 rounded-sm px-0 py-1 type-caption! font-normal! text-subtle-foreground hover:bg-transparent hover:text-foreground', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
       onClick={(e) => { if (loading) { e.preventDefault(); return; } onClick?.(e); }}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}
@@ -90,11 +108,13 @@ export interface IconButtonProps extends Omit<ButtonProps, 'aria-label' | 'varia
   /** The four contract variants; the other Button names still pass through so today's call sites keep their look. */
   variant?: IconButtonVariant | ButtonVariant;
   shape?: 'square' | 'round';
-  /** Wraps the button in a `Tooltip` with `label` (and `keys`). Off by default: a button that already sits in its own Tooltip keeps one. */
+  /** Wraps the button in a `Tooltip` with `label` (and `keys`). ticket 1802: ON by default, so every icon button names itself on hover; off inside a Tooltip or a menu row (which already name it), or with `tooltip={false}`. */
   tooltip?: boolean;
   keys?: string;
 }
-export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'square', tooltip = false, keys, className, ...rest }: IconButtonProps) {
+export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'square', tooltip, keys, className, ...rest }: IconButtonProps) {
+  const inTip = useContext(TipScope);
+  const showTip = tooltip ?? !inTip;
   const isSubtle = variant === 'subtle';
   const button = (
     <Button
@@ -108,5 +128,5 @@ export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'squ
       data-variant={isSubtle ? 'subtle' : canonical(variant)}
     />
   );
-  return tooltip ? <Tooltip label={label} {...(keys ? { keys } : {})}>{button}</Tooltip> : button;
+  return showTip ? <Tooltip bare describe={false} label={label} {...(keys ? { keys } : {})}>{button}</Tooltip> : button;
 }

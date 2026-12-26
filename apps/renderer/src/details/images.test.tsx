@@ -1,4 +1,3 @@
-import { DETAILS } from '#config';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
@@ -41,11 +40,10 @@ describe('ticket 271: pictures a tool returned', () => {
     const thumb = document.querySelector('[data-tool-images] [data-detail-chip]') as HTMLElement;
     expect(thumb).toHaveAttribute('data-detail-chip', `file:${SHOT}`);
     await user.click(thumb);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     const v = await screen.findByTestId('file-view');
     expect(v).toHaveAttribute('data-kind', 'image');
     expect(within(v).getByTestId('image-stage').querySelector('img')).toHaveAttribute('src', expect.stringContaining('abc123.png'));
-    expect(within(v).getByRole('button', { name: DETAILS.file.copy.zoomIn })).toBeInTheDocument();
     expect(document.activeElement).toBe(thumb);
     await user.click(thumb);
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: SHOT });

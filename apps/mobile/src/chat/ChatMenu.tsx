@@ -1,18 +1,21 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { chatMenuItems, detailsOf, has, lastAnswerText, type Connection } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { chatMenuItems, has, lastAnswerText, repairReplays, type Connection } from '@idx/phone-core';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { RpcErrorCode } from '@idx/protocol/rpc';
-import type { ChatResult, Message, Session } from '@idx/protocol/schemas';
+import type { Message, Session } from '@idx/protocol/schemas';
+import { laterFromInbox, pinChat, wakeFromInbox } from '../net';
 import { copyText } from '../screens/ChatParts';
-import { go, upsertSession, useApp } from '../store';
-import { SPACE, TYPE, useTheme } from '../theme';
-import { Button, Input, MenuSheet, Notice, Segmented, Sheet, T, Toast, type IconName, type MenuItem } from '../kit';
+import { upsertSession, useApp } from '../store';
+import { HIT, SPACE, TYPE, useTheme } from '../theme';
+import { Button, Icon, Input, Press, Sheet, T, type IconName } from '../kit';
 
 const W = PHONE_WEB.copy.chatMenu;
-const D = PHONE_WEB.copy.details;
+const S = PHONE_CHAT.copy.sheet;
 const ICON: Readonly<Record<string, IconName>> = { pin: 'pin', rename: 'rename', copyAnswer: 'copy', archive: 'archive', stop: 'stop' };
 
 /** The Mac's own sentence when it sent one; the one plain line for an older Mac or anything else. Never a raw code. */
@@ -23,143 +26,114 @@ export const menuErrorWords = (e: unknown): string => {
   return m && m.length <= 140 ? m : W.failed;
 };
 
-export type ChatMenuOpen = 'menu' | 'rename' | 'details' | null;
+const NO_MESSAGES: readonly Message[] = [];
+const answerOf = (messages: readonly Message[]): string | null => lastAnswerText(repairReplays([...messages]).messages);
+
+/** One action of "This chat": its short word, what a screen reader says, and why it cannot be done (a tap then says so). */
+export interface ChatAction { id: string; word: string; label: string; icon: IconName; off?: string | undefined; danger?: boolean | undefined; onPress: () => void }
 
 /**
- * IDX-1592 (as the web phone app's chat menu): Pin, Rename, Copy last answer, Details, This chat, Archive / Bring back and, while it
- * works, Stop, with the Mac's own names (`CHAT_ACTIONS`, through phone-core `chatMenuItems`). Every call is one the phone may already make
- * (`PHONE_REMOTE.methods`); an older Mac dims Pin, Rename and Bring back with the reason. Nothing here deletes a chat or touches a file.
+ * ticket 2038: what "This chat" offers on a chat: Find, Pin, Rename, Copy last answer, Later (or Show now), Archive / Restore and, while it works, Stop,
+ * with the Mac's own names (`CHAT_ACTIONS`, through phone-core `chatMenuItems`). Every call is one the phone may already make (`PHONE_REMOTE.methods`);
+ * an older Mac dims Pin, Rename and Restore with the reason. Nothing here deletes a chat or touches a file. `renameSheet` is drawn by the screen.
  */
-export function ChatMenu({ id, conn, session, messages, online, open, onOpen, onSettings, onStopError }: {
-  id: string; conn: Connection; session: Session | undefined; messages: readonly Message[]; online: boolean;
-  open: ChatMenuOpen; onOpen: (v: ChatMenuOpen) => void; onSettings: () => void; onStopError: (m: string) => void;
-}) {
+export function useChatActions({ id, conn, online, onNote, onStopError, onFind }: {
+  id: string; conn: Connection; online: boolean;
+  /** A line over the thread: copied, moved, or why it did not work. */ onNote: (note: { text: string; bad: boolean }) => void; onStopError: (m: string) => void;
+  /** Opens Find in chat. */ onFind: () => void;
+}): { actions: readonly ChatAction[]; renameSheet: ReactNode } {
+  const session = useApp((x) => x.sessions[id]);
   const compat = useApp((x) => x.compat);
-  const { c } = useTheme();
+  const snoozed = useApp((x) => x.snoozes.some((z) => z.sessionId === id));
+  // Only whether there is one: the thread growing does not draw the screen again. The words are read when Copy is picked.
+  const hasAnswer = useApp((x) => lastAnswerText([...(x.chats[id]?.messages ?? NO_MESSAGES)]) !== null);
   const [name, setName] = useState('');
-  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
-  useEffect(() => {
-    if (!note || note.error) return undefined;
-    const t = setTimeout(() => setNote(null), 2500);
-    return () => clearTimeout(t);
-  }, [note]);
-  useEffect(() => { if (open === 'rename') setName(session?.title ?? ''); }, [open, session?.title]);
-  if (!session) return null;
-  const answer = lastAnswerText(messages);
+  const [renaming, setRenaming] = useState(false);
+  if (!session) return { actions: [], renameSheet: null };
+  const note = (text: string, bad = false) => onNote({ text, bad });
   const items = chatMenuItems({
-    pinned: session.pinned === true, archived: session.archived === true, working: online && session.status === 'working', hasAnswer: answer !== null,
+    pinned: session.pinned === true, archived: session.archived === true, working: online && session.status === 'working', hasAnswer,
     macSupports: has(compat, 'chat.menu'), macOldReason: W.macOld, noAnswerReason: W.noAnswer,
   });
   const patch = (x: Partial<Session>) => upsertSession({ ...(useApp.getState().sessions[id] ?? session), ...x });
-  const run = async (what: () => Promise<void>) => { try { await what(); } catch (e) { setNote({ text: menuErrorWords(e), error: true }); } };
-  const rows: MenuItem[] = [
-    ...items.map((it): MenuItem => ({
-      id: it.id, title: it.label, ...(it.disabled !== undefined ? { detail: it.disabled, disabled: true } : {}), ...(it.danger ? { destructive: true } : {}), testID: `chat-menu-${it.id}`,
-      ...(ICON[it.id] ? { icon: ICON[it.id]! } : {}),
-      onPress: () => {
-        if (it.id === 'rename') { onOpen('rename'); return; }
-        if (it.id === 'copyAnswer') { if (answer === null) { setNote({ text: W.noAnswer, error: true }); return; } void copyText(answer).then(() => setNote({ text: W.copied, error: false }), () => setNote({ text: W.failed, error: true })); return; }
-        if (it.id === 'pin') { const pinned = session.pinned !== true; void run(async () => { await conn.call('session.setPinned', { id, pinned }); patch({ pinned }); }); return; }
-        if (it.id === 'archive') {
-          if (session.archived === true) void run(async () => { await conn.call('session.unarchive', { id }); patch({ archived: false }); });
-          else void run(async () => { await conn.call('session.archive', { id }); patch({ archived: true, status: 'idle' }); setNote({ text: W.archivedNote, error: false }); });
-          return;
-        }
-        void conn.call('session.interrupt', { id }).catch((e: unknown) => onStopError(e instanceof Error ? e.message : String(e)));
-      },
+  const run = async (what: () => Promise<void>) => { try { await what(); } catch (e) { note(menuErrorWords(e), true); } };
+  const act = (what: string): void => {
+    if (what === 'rename') { setName(session.title); setRenaming(true); return; }
+    if (what === 'copyAnswer') {
+      const answer = answerOf(useApp.getState().chats[id]?.messages ?? NO_MESSAGES);
+      if (answer === null) { note(W.noAnswer, true); return; }
+      void copyText(answer).then(() => note(W.copied), () => note(W.failed, true));
+      return;
+    }
+    if (what === 'pin') { void run(() => pinChat(conn, id, session.pinned !== true)); return; }
+    if (what === 'archive') {
+      // Said at the tap: the Mac's answer takes a moment, and archived is only shown once it is.
+      note(session.archived === true ? W.restoring : W.archiving);
+      if (session.archived === true) void run(async () => { await conn.call('session.unarchive', { id }); patch({ archived: false }); note(W.restored); });
+      else void run(async () => { await conn.call('session.archive', { id }); patch({ archived: true, status: 'idle' }); note(W.archivedNote); });
+      return;
+    }
+    void conn.call('session.interrupt', { id }).catch((e: unknown) => onStopError(e instanceof Error ? e.message : String(e)));
+  };
+  const word: Readonly<Record<string, string>> = { pin: session.pinned === true ? S.unpin : S.pin, rename: S.rename, copyAnswer: S.copy, archive: session.archived === true ? S.restore : S.archive, stop: S.stop };
+  const actions: ChatAction[] = [
+    { id: 'find', word: S.find, label: PHONE_CHAT.copy.find.title, icon: 'search', onPress: onFind },
+    ...items.map((it): ChatAction => ({
+      id: it.id, word: word[it.id] ?? it.label, label: it.label, icon: ICON[it.id] ?? 'info', off: it.disabled, danger: it.danger,
+      onPress: () => { if (it.disabled !== undefined) note(it.disabled, true); else act(it.id); },
     })),
   ];
-  // Details (read only) and "This chat" (mode, model, limits) sit between the quick actions and Archive / Stop.
-  const at = rows.findIndex((r) => r.id === 'archive');
-  rows.splice(at < 0 ? rows.length : at, 0,
-    { id: 'details', title: D.title, icon: 'info', testID: 'chat-menu-details', onPress: () => onOpen('details') },
-    { id: 'settings', title: PHONE_CHAT_V2.copy.chatDetails, icon: 'model', testID: 'chat-menu-settings', onPress: onSettings });
-  const title = items.find((i) => i.id === 'rename')?.label ?? W.open;
+  // Later: hidden until it replies. The same two calls the Inbox makes.
+  if (session.archived !== true) {
+    const later = (): void => {
+      if (snoozed) { void wakeFromInbox(conn, id).then((ok) => { if (!ok) note(W.failed, true); }); return; }
+      void run(async () => { await laterFromInbox(conn, id); note(PHONE_NATIVE.chat.movedLater); });
+    };
+    actions.splice(actions.findIndex((r) => r.id === 'archive'), 0, { id: 'later', word: snoozed ? S.back : S.later, label: snoozed ? S.back : S.later, icon: 'later', onPress: later });
+  }
+  const title = items.find((i) => i.id === 'rename')?.label ?? S.rename;
   const save = () => {
     const next = name.trim();
     if (!next || next.length > PHONE_REMOTE.titleMaxChars) return;
-    onOpen(null);
+    setRenaming(false);
     void run(async () => { await conn.call('session.rename', { id, title: next }); patch({ title: next }); });
   };
-  return (
-    <>
-      <MenuSheet visible={open === 'menu'} onClose={() => onOpen(null)} title={W.open} items={rows} testID="chat-menu" />
-      <Sheet visible={open === 'rename'} onClose={() => onOpen(null)} detent="medium" testID="rename-sheet" label={title}>
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header">{title}</T>
-        <Input testID="rename-input" accessibilityLabel={W.renameLabel} value={name} maxLength={PHONE_REMOTE.titleMaxChars} autoFocus onChangeText={setName} returnKeyType="done" onSubmitEditing={save} />
-        <View style={st.actions}>
-          <Button label={W.cancel} onPress={() => onOpen(null)} testID="rename-cancel" style={st.grow} />
-          <Button variant="primary" label={W.renameSave} disabled={name.trim() === ''} onPress={save} testID="rename-save" style={st.grow} />
-        </View>
-      </Sheet>
-      <DetailsSheet id={id} conn={conn} online={online} visible={open === 'details'} onClose={() => onOpen(null)} />
-      {note ? <Toast note={note.text} variant={note.error ? 'error' : 'info'} testID="chat-menu-note" /> : null}
-    </>
+  const renameSheet = (
+    <Sheet visible={renaming} onClose={() => setRenaming(false)} detent="medium" testID="rename-sheet" title={title}>
+      <Input testID="rename-input" accessibilityLabel={W.renameLabel} value={name} maxLength={PHONE_REMOTE.titleMaxChars} autoFocus onChangeText={setName} returnKeyType="done" onSubmitEditing={save} />
+      <View style={st.actions}>
+        <Button label={W.cancel} onPress={() => setRenaming(false)} testID="rename-cancel" style={st.grow} />
+        <Button variant="primary" label={W.renameSave} disabled={name.trim() === ''} onPress={save} testID="rename-save" style={st.grow} />
+      </View>
+    </Sheet>
   );
+  return { actions, renameSheet };
 }
 
-type Tab = 'changed' | 'outputs';
-
-/** IDX-1592: read-only. Reads `session.result` (with its detail), which the phone may already call; Open in Changes goes to the existing read-only diff. */
-export function DetailsSheet({ id, conn, online, visible, onClose }: { id: string; conn: Connection; online: boolean; visible: boolean; onClose: () => void }) {
+/** The row of actions at the top of "This chat": a symbol and its word, side by side; at larger text they take more lines. */
+export function ChatActionRow({ actions, onPick }: { actions: readonly ChatAction[]; onPick: (run: () => void) => void }) {
   const { c } = useTheme();
-  const [tab, setTab] = useState<Tab>('changed');
-  const [result, setResult] = useState<ChatResult | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!visible || !online) return undefined;
-    let alive = true;
-    setFailed(false);
-    conn.call('session.result', { id, detail: true }).then((r) => { if (alive) setResult(r ?? null); }, () => { if (alive) setFailed(true); });
-    return () => { alive = false; };
-  }, [conn, id, online, visible]);
-  const v = detailsOf(result ?? null);
-  const outputs = v.pictures.length + v.checks.length;
+  // Above the normal text size a word is wider than an even share: each takes its own width and the row wraps.
+  const large = useWindowDimensions().fontScale > 1;
   return (
-    <Sheet visible={visible} onClose={onClose} detent="medium" testID="details-sheet" label={D.title}>
-      <View style={st.head}>
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header">{D.title}</T>
-        <T style={[TYPE.meta, { color: c['ink-3'] }]}>{D.readOnly}</T>
-      </View>
-      <Segmented<Tab> testID="details-tabs" value={tab} onChange={setTab} options={[{ id: 'changed', label: D.changed(v.files.length + v.hiddenFiles) }, { id: 'outputs', label: D.outputs(outputs) }]} />
-      <View style={st.body}>
-        {!online ? <Notice text={PHONE_WEB.copy.changes.offline} testID="details-offline" />
-          : failed ? <Notice text={D.failed} variant="error" testID="details-failed" />
-            : result === undefined ? <Notice text={D.loading} testID="details-loading" />
-              : tab === 'changed' ? (
-                v.files.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="details-empty">{D.noChanges}</T> : (
-                  <View testID="details-files">
-                    {v.files.map((f) => (
-                      <View key={f.path} style={st.file} testID="details-file">
-                        <T style={[TYPE.code, st.path, { color: c.foreground }]} numberOfLines={1} ellipsizeMode="head" cutOk>{f.path}</T>
-                        <T style={[TYPE.code, { color: c['ink-2'] }]}>{`+${f.add} −${f.del}`}</T>
-                      </View>
-                    ))}
-                    {v.hiddenFiles > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{D.moreOnMac(v.hiddenFiles)}</T> : null}
-                  </View>
-                )
-              ) : outputs === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="details-empty">{D.noOutputs}</T> : (
-                <View testID="details-outputs">
-                  {v.pictures.length > 0 ? <T style={[TYPE.metaStrong, { color: c['ink-2'] }]}>{D.pictures}</T> : null}
-                  {v.pictures.map((p) => <T key={p} style={[TYPE.code, { color: c.foreground }]} numberOfLines={1} ellipsizeMode="head" cutOk>{p}</T>)}
-                  {v.checks.length > 0 ? <T style={[TYPE.metaStrong, { color: c['ink-2'] }]}>{D.checks}</T> : null}
-                  {v.checks.map((k) => <T key={k.id} style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{`${k.ok ? '✓' : '✕'}  ${k.label}`}</T>)}
-                </View>
-              )}
-      </View>
-      {v.canOpenChanges && result ? (
-        <Button variant="primary" label={D.openInChanges} onPress={() => { onClose(); go({ name: 'changes', id, summaryId: result.summaryId! }); }} testID="details-open-changes" />
-      ) : <Button label={D.close} onPress={onClose} testID="details-close" />}
-      <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="details-mac-note">{D.macOnly}</T>
-    </Sheet>
+    <View style={st.acts} testID="chat-menu">
+      {actions.map((a) => {
+        const ink = a.off !== undefined ? c['ink-3'] : a.danger ? c['danger-text'] : c.foreground;
+        return (
+          <Press key={a.id} label={a.label} {...(a.off !== undefined ? { hint: a.off } : {})} onPress={() => onPick(a.onPress)} testID={`chat-action-${a.id}`} hitSlop={0} style={[st.act, large && st.actLarge]}>
+            <Icon name={a.icon} color={ink} size={SPACE.lg + SPACE.xs} />
+            <T style={[TYPE.caption, { color: ink }]} numberOfLines={1}>{a.word}</T>
+          </Press>
+        );
+      })}
+    </View>
   );
 }
 
 const st = StyleSheet.create({
   actions: { flexDirection: 'row', gap: SPACE.sm },
   grow: { flex: 1 },
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: SPACE.sm },
-  body: { gap: SPACE.sm, minHeight: SPACE.xxl },
-  file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.xs },
-  path: { flex: 1 },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  act: { flexGrow: 1, flexBasis: 0, minWidth: HIT + SPACE.sm, minHeight: HIT + SPACE.md, alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
+  actLarge: { flexBasis: 'auto' },
 });

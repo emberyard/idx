@@ -1,5 +1,5 @@
 import { LAYOUT, LIFECYCLE, TILE_LIMITS, WINDOW_PLACE } from '@idx/protocol/config';
-import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE, WINDOW_PAGE_RECOVERY } from '@idx/protocol/config-desktop';
+import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE, WINDOW_PAGE_RECOVERY, RESTORE_READ } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { HostApi } from '../host/host-api';
@@ -141,15 +141,47 @@ export class WindowManager {
   /** Reads ALL host window state before creating anything; arms the persister only afterwards. */
   async restore(): Promise<{ opened: number; skipped: number }> {
     if (this.d.persister.isArmed) throw new Error('WindowManager.restore() must run before the persister is armed');
-    let saved: SavedWindow[] = [];
-    let live = new Set<string>();
-    try {
-      const [windows, projects] = await Promise.all([this.d.host.windowList(), this.d.host.projectList()]);
-      saved = windows;
-      live = new Set(projects.filter((p) => !p.archived).map((p) => p.id));
-    } catch (err) {
-      this.d.log('error', `restore: could not read window state from host: ${String(err)}`);
+    const got = await this.readSaved(RESTORE_READ.tries);
+    // ticket 1926: nothing was read, so nothing may be written yet: the persister stays disarmed (no save, roster or register) until a later
+    // read succeeds, so the saved tabs are never overwritten by an empty window.
+    if (!got) {
+      this.early = undefined;
+      if (![...this.handles.keys()].some((id) => !this.isView(id))) this.createFrom(this.freshRecord([]));
+      this.readLater();
+      return { opened: this.handles.size, skipped: 0 };
     }
+    return this.apply(got, false);
+  }
+
+  private async readSaved(tries: number): Promise<{ saved: SavedWindow[]; live: Set<string> } | undefined> {
+    for (let i = 0; i < tries; i++) {
+      if (i > 0) await new Promise<void>((r) => { setTimeout(r, RESTORE_READ.waitMs); });
+      try {
+        const [saved, projects] = await Promise.all([this.d.host.windowList(), this.d.host.projectList()]);
+        return { saved, live: new Set(projects.filter((p) => !p.archived).map((p) => p.id)) };
+      } catch (err) {
+        this.d.log('error', `restore: could not read window state from host: ${String(err)}`);
+      }
+    }
+    return undefined;
+  }
+
+  private readLater(): void {
+    setTimeout(() => {
+      if (this.quitting || this.d.persister.isArmed) return;
+      void this.readSaved(1).then(async (got) => {
+        if (!got) { this.readLater(); return; }
+        if (this.quitting) return;
+        this.early = this.mainWindowId(); // what was opened meanwhile is joined with what was saved
+        await this.apply(got, true);
+      }).catch((err: unknown) => this.d.log('warn', `restore: ${String(err)}`));
+    }, RESTORE_READ.laterMs).unref?.();
+  }
+
+  /** `late`: windows are already in use: nothing they hold is dropped or moved, and saved tabs are added to them. */
+  private async apply(got: { saved: SavedWindow[]; live: Set<string> }, late: boolean): Promise<{ opened: number; skipped: number }> {
+    let { saved } = got;
+    const { live } = got;
     const views = await this.readViews();
     saved = mergeRoster(saved, this.d.roster?.read() ?? []);
     const displays = this.displays();
@@ -161,8 +193,12 @@ export class WindowManager {
       this.d.log('info', `restore: dropped view ${dv.id}: ${dv.reason}`);
       await this.d.viewHost?.viewClose(dv.id).catch((err: unknown) => this.d.log('warn', `view.close failed for ${dv.id}: ${String(err)}`));
     }
-    const { open, replaced } = this.adoptEarly(plan.open);
-    for (const w of open) this.createFrom(w);
+    const { open, replaced } = this.adoptEarly(plan.open, late);
+    for (const w of open) {
+      const projectIds = w.projectIds.filter((p) => this.model.windowOf(p) === undefined);
+      if (late && (this.handles.has(w.id) || (w.projectIds.length > 0 && projectIds.length === 0))) continue;
+      this.createFrom(late ? { ...w, projectIds } : w);
+    }
     // A view window alone has no strip or sidebar: a launch always has at least one project window (Home if empty).
     if (![...this.handles.keys()].some((id) => !this.isView(id))) this.createFrom(this.freshRecord([]));
     this.d.persister.arm();
@@ -564,7 +600,8 @@ export class WindowManager {
     if (!st?.activeProjectId) return null;
     const by = layoutObj(st.layout)['activeSessionByProject'];
     const sid = by && typeof by === 'object' ? (by as Record<string, unknown>)[st.activeProjectId] : undefined;
-    return { projectId: st.activeProjectId, sessionId: typeof sid === 'string' ? sid : null };
+    // ticket 1921: with Settings, Home or any other view in front, no chat is being looked at.
+    return { projectId: st.activeProjectId, sessionId: typeof sid === 'string' && layoutObj(st.layout)['otherView'] !== true ? sid : null };
   }
 
   /** The first project window (menu routing, relaunch); a view window only when no project window is open. */
@@ -613,7 +650,7 @@ export class WindowManager {
    * Hands the early window its saved record: its own (same id) when the plan has it, else the first planned
    * window, moved under the early id (the old record is unregistered). With an empty plan it stays the fresh window.
    */
-  private adoptEarly(planned: readonly SavedWindow[]): { open: SavedWindow[]; replaced: string[] } {
+  private adoptEarly(planned: readonly SavedWindow[], late = false): { open: SavedWindow[]; replaced: string[] } {
     const id = this.early;
     this.early = undefined;
     const handle = id === undefined ? undefined : this.handles.get(id);
@@ -622,9 +659,13 @@ export class WindowManager {
     const projects = planned.filter((w) => !isViewWindow(w));
     const mine = projects.find((w) => w.id === id) ?? projects[0];
     if (!mine) return { open: [...planned], replaced: [] };
-    this.model.upsert(this.ensureRole({ ...mine, id }));
+    const now = late ? this.model.get(id) : undefined;
+    this.model.upsert(this.ensureRole(now && now.projectIds.length > 0
+      ? { ...mine, id, bounds: handle.getBounds(), projectIds: [...new Set([...mine.projectIds.filter((p) => (this.model.windowOf(p) ?? id) === id), ...now.projectIds])], activeProjectId: now.activeProjectId, layout: { ...layoutObj(mine.layout), ...layoutObj(now.layout) } }
+      : { ...mine, id }));
+    if (late) this.push(id);
     const b = handle.getBounds();
-    if (b.x !== mine.bounds.x || b.y !== mine.bounds.y || b.width !== mine.bounds.width || b.height !== mine.bounds.height) handle.setBounds(mine.bounds);
+    if (!late && (b.x !== mine.bounds.x || b.y !== mine.bounds.y || b.width !== mine.bounds.width || b.height !== mine.bounds.height)) handle.setBounds(mine.bounds);
     return { open: planned.filter((w) => w !== mine), replaced: mine.id === id ? [] : [mine.id] };
   }
 

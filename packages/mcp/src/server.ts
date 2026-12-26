@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CLI_BRIDGE, PRODUCT_NAME } from '@idx/protocol/config';
+import { SCOPED_REFUSED_TOOLS } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS, type ControlTool } from '@idx/protocol/control-tools';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { z } from 'zod';
@@ -13,8 +14,8 @@ type Content = { content: Array<{ type: 'text'; text: string }>; structuredConte
 const asObject = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : { value: v });
 
 /**
- * Ticket 831 / IDX-932: the stdio server. Registers exactly the catalogue (`CONTROL_TOOLS`): one name, title, help, strict input schema and
- * hints per tool, so a client sees what each tool may do before calling it. An answer comes back twice: as `structuredContent` and as JSON
+ * Ticket 831 / IDX-932: the stdio server. Registers the catalogue (`CONTROL_TOOLS`) less what a chat is always refused: one name, title,
+ * help, strict input schema and hints per tool, so a client sees what each tool may do before calling it. An answer comes back twice: as `structuredContent` and as JSON
  * text (for clients that read only text). A refusal is `isError` with `{ error: { code, message } }`.
  * A tool another feature registers itself goes below the loop (see CLI_BRIDGE.tools).
  */
@@ -38,7 +39,7 @@ export function createBridgeServer(call: BridgeCall, version: string, extra: rea
       const r = await call(tool, args);
       if (r.ok) {
         const data = asObject(r.data);
-        return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
+        return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
       }
       const error = { code: r.code ?? 'failed', message: r.error, ...(r.retryAfterMs !== undefined ? { retryAfterMs: r.retryAfterMs } : {}) };
       return { isError: true, content: [{ type: 'text', text: r.error }], structuredContent: { error } };
@@ -47,7 +48,8 @@ export function createBridgeServer(call: BridgeCall, version: string, extra: rea
       return { isError: true, content: [{ type: 'text', text: message }], structuredContent: { error: { code: 'not_running', message } } };
     }
   };
-  if (opts?.control !== false) for (const t of CONTROL_TOOLS) registerControlTool(server, t, run);
+  // IDX-1966: every caller of this server is scoped to a chat (or none), so the host refuses these whatever the switches say: not offered.
+  if (opts?.control !== false) for (const t of CONTROL_TOOLS) if (!SCOPED_REFUSED_TOOLS.includes(t.name)) registerControlTool(server, t, run);
   for (const t of extra) {
     server.registerTool(t.name, {
       title: t.title,

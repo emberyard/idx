@@ -5,7 +5,7 @@ import { MODELS } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import { ModelInfo } from '@idx/protocol/schemas';
 
-const CacheFile = z.object({ savedAt: z.number(), models: z.array(ModelInfo) });
+const CacheFile = z.object({ savedAt: z.number(), models: z.array(ModelInfo), cliVersion: z.string().optional() });
 
 /** Contract `ModelOption` → protocol `ModelInfo`, keeping only what the picker needs. */
 export function toModelInfo(m: ModelOption): ModelInfo {
@@ -39,6 +39,15 @@ export class ModelCache {
     }
   }
 
+  /** ticket 1864: the CLI version the list was read with, when known. */
+  version(): string | undefined {
+    try {
+      return CacheFile.parse(JSON.parse(readFileSync(this.file, 'utf8'))).cliVersion;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** How old the cached list is; `Infinity` when there is none. */
   ageMs(): number {
     try {
@@ -50,11 +59,12 @@ export class ModelCache {
   }
 
   /** An empty list never replaces a good cache (a driver that failed to answer is not news). */
-  write(models: readonly ModelInfo[]): void {
+  write(models: readonly ModelInfo[], cliVersion?: string): void {
     if (models.length === 0) return;
     mkdirSync(dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ savedAt: this.now(), models }));
+    const version = cliVersion ?? this.version();
+    writeFileSync(tmp, JSON.stringify({ savedAt: this.now(), models, ...(version ? { cliVersion: version } : {}) }));
     renameSync(tmp, this.file);
   }
 }

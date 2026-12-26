@@ -1,52 +1,40 @@
-import { COMPOSER, PROJECTS_PAGE } from '#config';
+import { COMPOSER, PROJECTS_PAGE, WORDS } from '#config';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { GitBranch, Laptop } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
-import { isOwnCopyBranch, shortBranch, useBranchBadge } from '../chat/branchBadge';
+import { ChevronDown, GitBranch, Server } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { registerHeaderBranch } from '../ship/shipStore';
+import { useHostUi } from '../host/hostSession';
 import { copyText } from '../lib/clipboard';
 import { ProjectMenu, useDraftBranch } from '../newchat/InRow';
+import { isOwnCopyBranch, shortBranch, useBranchBadge } from '../chat/branchBadge';
+import { cn } from '../lib/cn';
 import { useProjectCardsSync } from '../projects/cards';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { useClient, useIdx } from '../store/context';
-import { homeTargetProject, isQuickChat, projectLabel } from '../store/selectors';
-import { Button, DropdownMenu, Truncate, toast } from '../ui';
+import { useActions, useClient, useIdx } from '../store/context';
+import { homeTargetProject, isListedProject, isQuickChat, projectLabel } from '../store/selectors';
+import { ChatSuggestions } from '../newchat/ChatSuggestions';
+import { SurfaceSwitch } from './SurfaceSwitch';
+import { Button, DropdownMenu, Tooltip, Truncate, toast } from '../ui';
 import type { MenuEntry } from '../ui/DropdownMenu';
 import { setPendingCopyChoice } from './copyChoiceMemory';
-import { FiguresMeter, StripFigures } from './pickers/Figures';
-
-/** ticket 1707: how the figures sit at the right of the row: with their words, short (numbers only), or merged into one meter (narrow). */
-export type FiguresFit = 'full' | 'short' | 'meter';
-function Figures({ sessionId, fit }: { sessionId: string | null; fit: FiguresFit }) {
-  return fit === 'meter' ? <FiguresMeter sessionId={sessionId} /> : <StripFigures sessionId={sessionId} short={fit === 'short'} />;
-}
 
 /** One item of the strip: a quiet button (it opens its chooser), the icon and the words. */
-const item = 'min-w-0 max-w-full gap-2 px-1.5 text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
+const item = 'text-meta font-normal min-w-0 max-w-full gap-1.5 px-2 [&_svg]:size-icon-sm [&_.lucide-chevron-down]:size-icon-status text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
 
 /**
- * v5: the strip attached above the message box, narrower than the box by 14 px each side: the project, where the chat runs, and the branch (a git
- * project only). It replaces the "project · branch" text that sat in the bottom row. On a new chat each item opens its chooser (the project chooser,
- * where it runs, the branch); a started chat keeps its project and says so, and its branch menu copies the name.
+ * Under a draft's box: the project and the branch in plain words, each opening its chooser; the machine is named only when it is not this Mac.
+ * A started chat has nothing above or below its box: its branch is in the header.
  */
-export function ContextStrip({ sessionId, figures = 'full' }: { sessionId: string | null; figures?: FiguresFit }) {
+export function ContextStrip({ view = true }: { /** Chat | Terminal stands on the line (an Antigravity start has no choice). */ view?: boolean } = {}) {
   // The branch chip reads the project card. The sidebar is not always mounted, so the strip asks for the card itself.
   useProjectCardsSync();
-  return sessionId ? <StartedStrip sessionId={sessionId} figures={figures} /> : <DraftStrip figures={figures} />;
+  return <PlaceLine view={view} />;
 }
 
-function Shell({ children, chat = false }: { children: ReactNode; chat?: boolean }) {
-  // A tab joined to the box: raised surface, top corners rounded, the faint hairline inside, narrower than the box (22 px in on New chat, 20 in a chat).
-  return (
-    <div role="group" aria-label={COMPOSER.strip.label} data-composer-strip
-      className={`-mb-2 flex min-w-0 items-center gap-5.5 overflow-hidden rounded-t-[calc(var(--idx-size-spacing)*4)] bg-card type-meta ring-1 ring-inset ring-separator ${chat ? 'mx-5 h-9 px-4.5' : 'mx-5.5 h-9.5 px-5'}`}>
-      {children}
-    </div>
-  );
-}
-
-function DraftStrip({ figures }: { figures: FiguresFit }) {
+function PlaceLine({ view }: { view: boolean }) {
   const client = useClient();
+  const machine = useHostUi((s) => (s.remote ? s.label : null));
   const projects = useIdx((s) => s.projects);
   const target = useIdx((s) => homeTargetProject(s));
   const project = target ? projects[target] : undefined;
@@ -72,91 +60,97 @@ function DraftStrip({ figures }: { figures: FiguresFit }) {
   };
   const name = project && !isQuickChat(project) ? projectLabel(project) : PROJECTS_PAGE.noProject;
   const chip = branch ? branchChipText(branch, copyOn) : '';
-  const whereEntries: MenuEntry[] = [{ kind: 'label', id: 'where', label: COMPOSER.strip.runsHere }];
+  const noProjectYet = useIdx((s) => !Object.values(s.projects).some((p) => isListedProject(p)));
+  const actions = useActions();
   const branchEntries: MenuEntry[] = branch ? [
     { kind: 'label', id: 'head', label: COMPOSER.strip.branch },
     { kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, onSelect: () => void copyText(branch, 'Branch') },
     { kind: 'item', id: 'work-copy', label: CHAT_SURFACE.copy.tick, description: CHAT_SURFACE.copy.hint, checked: copyOn, onSelect: toggle },
   ] : [];
   return (
-    <Shell>
+    // The place line: where the chat goes, on which branch and as what. The first chip's icon stands on the typed text's edge (9 + 8).
+    <div role="group" aria-label={COMPOSER.strip.label} data-composer-strip data-place-line className="mt-[calc(var(--spacing)*0.75)] flex min-h-control flex-wrap items-center gap-2 px-[calc(var(--spacing)*2.25)] type-meta">
       <ProjectMenu side="bottom" trigger={(p) => (
-        <Button variant="ghost" size="sm" {...p} data-strip="project" aria-label={`${PROJECTS_PAGE.inAria}: ${name}`} className={`${item} shrink text-foreground`}>
-          {project && !isQuickChat(project) ? <PlaceIcon project={project} className="size-icon-sm shrink-0" /> : <PlaceIcon project={undefined} className="size-icon-sm shrink-0" />}
-          <Truncate text={name} />
+        <Button variant="ghost" size="sm" {...p} data-strip="project" aria-label={`${PROJECTS_PAGE.inAria}: ${name}`} className={`${item} shrink`}>
+          <PlaceIcon project={project && !isQuickChat(project) ? project : undefined} className="size-icon-sm shrink-0" />
+          <Truncate text={project && !isQuickChat(project) ? WORDS.newChat.placeIn(name) : name} />
+          <ChevronDown aria-hidden className="size-icon-sm shrink-0" />
         </Button>
       )} />
-      <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={whereEntries} trigger={(p) => (
-        <Button variant="ghost" size="sm" look="text" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.strip.thisMac}`} className={`${item} shrink-0`}><Laptop aria-hidden className="size-icon-sm shrink-0" />{COMPOSER.strip.thisMac}</Button>
-      )} />
+      {machine ? <span data-strip="where" className="flex min-w-0 shrink items-center gap-1.5 px-2 text-muted-foreground"><Server aria-hidden className="size-icon-sm shrink-0" /><Truncate text={machine} /></span> : null}
       {branch ? (
         <DropdownMenu label={COMPOSER.strip.branch} side="bottom" entries={branchEntries} trigger={(p) => (
-          <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={`${COMPOSER.strip.branch}: ${chip}`} className={`${item} shrink-0`}><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} /></Button>
-        )} />
-      ) : null}
-      <Figures sessionId={null} fit={figures} />
-    </Shell>
-  );
-}
-
-function StartedStrip({ sessionId, figures }: { sessionId: string; figures: FiguresFit }) {
-  const client = useClient();
-  const project = useIdx((s) => {
-    const id = s.sessions[sessionId]?.projectId;
-    return id ? s.projects[id] : undefined;
-  });
-  const badge = useBranchBadge(sessionId);
-  const card = useIdx((st) => (project ? st.projectCards[project.id] : undefined));
-  // ticket 1707: the row shows on a started chat too: it carries the chat's figures. A chat with no project shows the figures alone.
-  if (!project) return <Shell chat><Figures sessionId={sessionId} fit={figures} /></Shell>;
-  const place = isQuickChat(project) ? PROJECTS_PAGE.noProject : projectLabel(project);
-  const branchName = badge?.branch ?? null;
-  const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
-  const projectBranch = card?.git && card.branch ? shortBranch(card.branch) : null;
-  const visible = ownCopy ? projectBranch : (branchName && !ownCopy ? shortBranch(branchName) : projectBranch);
-  const showBranch = card?.git === true && visible !== null;
-  const chip = visible ? branchChipText(visible, ownCopy) : '';
-  const raw = ownCopy ? branchName : null;
-  const bring = (asUncommitted = false): void => {
-    void client.call('worktree.bringIn', { id: sessionId, ...(asUncommitted ? { asUncommitted: true } : {}) }).then((out) => {
-      const safe = (message: string) => (raw && message.includes(raw) ? CHAT_SURFACE.copy.couldNot : message);
-      if (out.ok) {
-        toast({ title: out.alreadyIn || out.files.length === 0 ? CHAT_SURFACE.copy.nothing : CHAT_SURFACE.copy.brought(out.files.length) });
-        return;
-      }
-      if (out.offerUncommitted && !asUncommitted) {
-        toast({ title: safe(out.message), action: { label: WORKTREE_TASK.bring.applyUnsaved, onClick: () => bring(true) } });
-        return;
-      }
-      toast({ title: safe(out.message), tone: 'error' });
-    }, () => toast({ title: CHAT_SURFACE.copy.couldNot, tone: 'error' }));
-  };
-  const fixed: MenuEntry[] = [{ kind: 'label', id: 'head', label: COMPOSER.whereFixed }];
-  const branchEntries: MenuEntry[] = visible ? [
-    { kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, onSelect: () => void copyText(visible, 'Branch') },
-    { kind: 'item', id: 'work-copy', label: CHAT_SURFACE.copy.tick, description: CHAT_SURFACE.copy.hint, checked: ownCopy, disabled: true, onSelect: () => undefined },
-    ...(ownCopy ? [{ kind: 'item' as const, id: 'bring', label: CHAT_SURFACE.copy.bring, onSelect: () => bring() }] : []),
-  ] : [];
-  return (
-    <Shell chat>
-      <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={fixed} trigger={(p) => (
-        <Button variant="ghost" size="sm" {...p} data-strip="project" aria-label={`${COMPOSER.whereMenu}: ${place}`} className={`${item} shrink text-foreground`}>
-          <PlaceIcon project={isQuickChat(project) ? undefined : project} className="size-icon-sm shrink-0" /><Truncate text={place} />
-        </Button>
-      )} />
-      <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={fixed} trigger={(p) => (
-        <Button variant="ghost" size="sm" look="text" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.strip.thisMac}`} className={`${item} shrink-0`}>
-          <Laptop aria-hidden className="size-icon-sm shrink-0" />{COMPOSER.strip.thisMac}
-        </Button>
-      )} />
-      {showBranch ? (
-        <DropdownMenu label={COMPOSER.strip.branch} side="bottom" entries={branchEntries} trigger={(p) => (
-          <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={COMPOSER.branchOnly(chip)} className={`${item} shrink-0`}>
-            <GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} />
+          <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={`${COMPOSER.strip.branch}: ${chip}`} className={`${item} shrink-0`}>
+            <GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={WORDS.newChat.placeOn(chip)} />
+            <ChevronDown aria-hidden className="size-icon-sm shrink-0" />
           </Button>
         )} />
       ) : null}
-      <Figures sessionId={sessionId} fit={figures} />
-    </Shell>
+      {view ? <SurfaceSwitch /> : null}
+      <span className="ml-auto flex min-w-0 items-center gap-2">
+        <ChatSuggestions />
+        {noProjectYet ? <Button size="sm" variant="secondary" look="card" data-add-project onClick={() => { void actions.addFolder(); }}>{WORDS.newChat.addProject}</Button> : null}
+      </span>
+    </div>
+  );
+}
+
+/** The branch a started chat's header names: the chat's own, else its project's (a chat in its own copy never shows the copy's internal name). Null: no git, or not known. */
+export function useShownBranch(sessionId: string): { visible: string; /** What the chat commits on. */ branchName: string | null; ownCopy: boolean; chip: string } | null {
+  const badge = useBranchBadge(sessionId);
+  const projectBranch = useIdx((s) => { const id = s.sessions[sessionId]?.projectId; const c = id ? s.projectCards[id] : undefined; return c?.git && c.branch ? shortBranch(c.branch) : null; });
+  const branchName = badge?.branch ?? null;
+  const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
+  const visible = ownCopy || !branchName ? projectBranch : branchName;
+  return visible ? { visible, branchName, ownCopy, chip: branchChipText(shortBranch(visible), ownCopy) } : null;
+}
+
+/**
+ * A started chat's branch, after its title: a press copies the name. A chat that works in its own copy shows the project's branch (never the copy's
+ * internal name) and offers to bring its changes in; copying gives the branch the chat commits on, named in its menu row. No git: nothing.
+ */
+export function HeaderBranch({ sessionId, compact, tight = false, className, lead = null, line = false }: { sessionId: string; compact: boolean; tight?: boolean; className?: string | undefined; /** Drawn before the branch, only when there is one (the header's "·"). */ lead?: ReactNode; /** On the header's second line. */ line?: boolean }) {
+  const client = useClient();
+  useProjectCardsSync();
+  const shown = useShownBranch(sessionId);
+  const said = shown !== null && !compact && !(tight && !shown.ownCopy);
+  useEffect(() => (said ? registerHeaderBranch(sessionId) : undefined), [said, sessionId]);
+  // ticket 2008: with no room, only a chat in its own copy keeps the button (icon): it is the one way to bring its changes in.
+  if (!shown || (tight && !shown.ownCopy)) return null;
+  const { visible, branchName, ownCopy, chip } = shown;
+  const commitsOn = branchName ?? visible;
+  const copy = (): void => void copyText(commitsOn, 'Branch');
+  const bring = (asUncommitted = false): void => {
+    void client.call('worktree.bringIn', { id: sessionId, ...(asUncommitted ? { asUncommitted: true } : {}) }).then((out) => {
+      const safe = (message: string) => (ownCopy && branchName && message.includes(branchName) ? CHAT_SURFACE.copy.couldNot : message);
+      if (out.ok) toast({ title: out.alreadyIn || out.files.length === 0 ? CHAT_SURFACE.copy.nothing : CHAT_SURFACE.copy.brought(out.files.length) });
+      else if (out.offerUncommitted && !asUncommitted) toast({ title: safe(out.message), action: { label: WORKTREE_TASK.bring.applyUnsaved, onClick: () => bring(true) } });
+      else toast({ title: safe(out.message), tone: 'error' });
+    }, () => toast({ title: CHAT_SURFACE.copy.couldNot, tone: 'error' }));
+  };
+  const name = `${COMPOSER.copyBranch}: ${chip}`;
+  const words = (
+    <>
+      <GitBranch aria-hidden className="size-icon-sm shrink-0" />
+      {compact ? null : <Truncate text={chip} />}
+    </>
+  );
+  const look = cn('min-w-0 max-w-48 gap-1', !line && 'text-xs font-normal text-muted-foreground', className);
+  const buttonLook = line ? 'line' : 'text';
+  if (!ownCopy) {
+    return (
+      <>{lead}<Tooltip label={`${COMPOSER.copyBranch}: ${visible}`} className={compact ? 'shrink-0' : 'min-w-0 shrink-[2]'}>
+        <Button look={buttonLook} variant="quiet" size="sm" data-testid="header-branch" aria-label={name} onClick={copy} className={look}>{words}</Button>
+      </Tooltip></>
+    );
+  }
+  const entries: MenuEntry[] = [
+    { kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, description: commitsOn, onSelect: copy },
+    { kind: 'item', id: 'bring', label: CHAT_SURFACE.copy.bring, onSelect: () => bring() },
+  ];
+  return (
+    <>{lead}<DropdownMenu label={COMPOSER.strip.branch} side="bottom" entries={entries} trigger={(p) => (
+      <Button look={buttonLook} variant="quiet" size="sm" {...p} data-testid="header-branch" aria-label={COMPOSER.branchOnly(chip)} className={cn(look, compact && 'shrink-0')}>{words}</Button>
+    )} /></>
   );
 }

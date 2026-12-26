@@ -6,7 +6,7 @@ import { editedPath } from '../details/itemKinds';
 import type { OrchRow } from '../host/rpc';
 
 /**
- * ticket 1600: every file this chat and its helpers reported, for the Outputs tab. Read from what the app already holds and nothing else:
+ * ticket 1600: every file this chat and its helpers reported, for the summary card and the Overview tab. Read from what the app already holds and nothing else:
  *  - the chat's own Write / Edit calls and the files it sent (`SendUserFile`),
  *  - the same calls inside each sub-agent's steps (a helper started by a reply), named by the helper,
  *  - the files a worker chat it leads reported as changed (`OrchResult.files`), named by its task.
@@ -22,6 +22,8 @@ export interface OutputRow {
   /** The helper's name, or null for the chat itself. */
   by: string | null;
   at: number | null;
+  /** Sent with `SendUserFile`: it already stands in that reply's answer. */
+  sent?: true;
 }
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -33,11 +35,12 @@ const callAt = (c: ToolCall): number | null => c.endedAt ?? c.startedAt ?? null;
 
 function fromCall(call: ToolCall, root: string, by: string | null, out: OutputRow[]): void {
   const edited = editedPath(call);
-  if (edited) out.push({ path: edited, kind: kindOfFile(edited), by, at: callAt(call) });
+  // A write that failed or was refused made nothing.
+  if (edited && !call.isError) out.push({ path: edited, kind: kindOfFile(edited), by, at: callAt(call) });
   if (call.name === CHAT_LINKS.sendFileTool && call.output !== null && !call.isError) {
     for (const f of sentFiles(call.input)?.files ?? []) {
       const p = resolveMentioned(root, f);
-      if (p) out.push({ path: p, kind: kindOfFile(p), by, at: callAt(call) });
+      if (p) out.push({ path: p, kind: kindOfFile(p), by, at: callAt(call), sent: true });
     }
   }
 }
@@ -63,7 +66,7 @@ export function chatOutputs(items: readonly TimelineItem[], root: string, worker
     }
   }
   const latest = new Map<string, { row: OutputRow; i: number }>();
-  all.forEach((row, i) => { latest.set(row.path, { row, i }); });
+  all.forEach((row, i) => { latest.set(row.path, { row: latest.get(row.path)?.row.sent ? { ...row, sent: true } : row, i }); });
   return [...latest.values()]
     .sort((a, b) => (b.row.at ?? -1) - (a.row.at ?? -1) || b.i - a.i)
     .map((x) => x.row);

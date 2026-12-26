@@ -7,7 +7,7 @@ import type {
 import { GeminiAcpDriver, type GeminiAcpDeps } from './acp-driver.js'
 import { AcpHarnessDriver } from '@idx/acp'
 import { createAgyAcpDriver } from './agy-acp.js'
-import type { AgyStreamDeps } from './agy-stream-driver.js'
+import type { AgyDeps } from './agy-acp.js'
 import { GeminiDriver, type GeminiDriverDeps } from './gemini-driver.js'
 
 /**
@@ -20,7 +20,7 @@ export interface GeminiSessionDeps {
   acp: GeminiAcpDeps
   terminal: GeminiDriverDeps
   /** agy over ACP (`agy acp`); absent = `agy` chats stay in the terminal. */
-  agy?: AgyStreamDeps | undefined
+  agy?: AgyDeps | undefined
   /** Which transport a launch uses. A resumed `agy:` chat is never handed to the gemini CLI (`acp`). */
   choose(o: { profileEnv: Record<string, string>; providerSessionId?: string | undefined }): Promise<GeminiTransport>
 }
@@ -51,6 +51,9 @@ export class GeminiSession implements SessionDriver {
   }
 
   get status(): SessionStatus { return this.#inner?.status ?? 'idle' }
+  /** Working rules, memory, `!` output and project context go to whichever driver runs; the terminal takes none. */
+  get acceptsContext(): boolean { return (this.#inner as SessionDriver | null)?.acceptsContext === true }
+  get running(): boolean | undefined { return (this.#inner as SessionDriver | null)?.running }
   get providerSessionId(): string | undefined { return this.#inner?.providerSessionId }
   get transport(): GeminiTransport | undefined {
     if (this.#inner === null) return undefined
@@ -75,7 +78,7 @@ export class GeminiSession implements SessionDriver {
   async start(opts: StartOptions): Promise<void> { return this.#oneAtATime(async () => { await (await this.#pick(opts, undefined)).start(opts) }) }
   async resume(opts: ResumeOptions): Promise<void> { return this.#oneAtATime(async () => { await (await this.#pick(opts, opts.providerSessionId)).resume(opts) }) }
   send(input: SendInput): Promise<{ messageId: string }> { return this.#require().send(input) }
-  interrupt(): Promise<void> { return this.#require().interrupt() }
+  interrupt(opts?: { redirect?: boolean }): Promise<void> { return this.#require().interrupt(opts) }
   answerPermission(id: string, a: PermissionAnswer): void { this.#inner?.answerPermission(id, a) }
   async setModel(model: string | undefined): Promise<void> { this.#model = model; this.#modelSet = true; await this.#inner?.setModel(model) }
   async setMode(mode: IdxPermissionMode): Promise<void> { await this.#inner?.setMode(mode) }
@@ -111,6 +114,7 @@ export class GeminiSession implements SessionDriver {
     }
     this.#giveShipHold(inner)
     if (this.#modelSet) await inner.setModel(this.#model)
+    else if (want === 'agy-stream' && opts.model === undefined) await inner.setModel(this.#d.acp.profileModelFor?.(this.sessionId)) // the account's saved model
     this.#inner = inner
     return inner
   }

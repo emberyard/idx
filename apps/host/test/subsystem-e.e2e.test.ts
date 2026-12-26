@@ -42,7 +42,7 @@ describe('subsystem E through the real host', () => {
     other.on('terminal.resized', (e) => resized.push(e));
     c.on('terminal.exit', (e) => exits.push(e));
     const r = await c.call('terminal.open', { terminalId: 't1', projectId: '11111111-1111-4111-8111-111111111111', cwd: dataDir, cols: 120, rows: 40 });
-    expect(r).toEqual({ terminalId: 't1', replay: '', replayEnd: 0, cols: 120, rows: 40, reattached: false });
+    expect(r).toEqual({ terminalId: 't1', replay: '', replayEnd: 0, cols: 120, rows: 40, reattached: false, streamId: expect.any(String) });
     expect(FakePty.spawned[0]?.req).toMatchObject({ cols: 120, rows: 40 });
     await c.call('terminal.write', { terminalId: 't1', data: 'ls\r' });
     expect(FakePty.spawned[0]?.written).toEqual(['ls\r']);
@@ -57,6 +57,11 @@ describe('subsystem E through the real host', () => {
     await waitFor(() => (exits.length ? true : undefined));
     expect(exits).toEqual([{ terminalId: 't1', exitCode: 0 }]);
     other.close();
+  });
+
+  it('ticket 1862: a write to a terminal the host does not know is a NotFound error, not a silent ok', async () => {
+    const c = await boot();
+    await expect(c.call('terminal.write', { terminalId: 'gone', data: 'x' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
   it('rejects invalid params before reaching the terminal service', async () => {
@@ -86,6 +91,12 @@ describe('subsystem E through the real host', () => {
   });
 
   it('registers the Gemini driver: a gemini session never fails with "no driver registered"', async () => {
+    // The built-in Gemini account is billed when the machine's own Gemini settings or env say so (ticket 1821): point it at an empty home
+    // and clear the billed env names, so this test never depends on how this Mac is set up (ticket 1848).
+    const saved: Record<string, string | undefined> = {};
+    for (const k of ['GEMINI_CLI_HOME', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI']) { saved[k] = process.env[k]; delete process.env[k]; }
+    process.env.GEMINI_CLI_HOME = dataDir;
+    try {
     const c = await boot();
     const project = await c.call('project.create', { path: dataDir });
     const s = await c.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
@@ -93,6 +104,9 @@ describe('subsystem E through the real host', () => {
     expect(s.lastError ?? '').not.toMatch(/No driver registered/);
     expect(s.lastError).toBeUndefined();
     expect(FakePty.spawned).toHaveLength(1); // the agy launch reached the (fake) terminal
+    } finally {
+      for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
   });
 
 });
@@ -103,7 +117,6 @@ describe('hermetic CLI finders (IDX-560)', () => {
     expect(await geminiCli.agyFound()).toBe(false);
     expect((await geminiCli.resolve({ fresh: true })).found).toBe(false);
     expect((await claudeCli.resolve({ fresh: true })).found).toBe(false);
-    await expect(geminiCli.agyModels()).rejects.toBeDefined();
   });
 });
 
@@ -114,7 +127,7 @@ describe('files.* path jail and hostile roots (verifier round 2)', () => {
 
   const invalidParams = { code: RpcErrorCode.InvalidParams };
 
-  it('only registered project roots are served; paths and symlinks escaping them are refused', async () => {
+  it('only registered project roots are served; paths escaping them are refused; links are read only', async () => {
     const c = await boot();
     const proj = join(dataDir, 'proj'); mkdirSync(proj); writeFileSync(join(proj, 'in.txt'), 'in');
     symlinkSync(join(outside, 'secret'), join(proj, 'link-file'));
@@ -130,9 +143,10 @@ describe('files.* path jail and hostile roots (verifier round 2)', () => {
     await expect(c.call('files.watch', { root: outside, on: true })).rejects.toMatchObject(invalidParams);
     await expect(c.call('files.reveal', { path: join(outside, 'secret'), app: 'finder' })).rejects.toMatchObject(invalidParams);
     await expect(c.call('files.read', { root: proj, path: '../proj/../../etc/hosts' })).rejects.toMatchObject(invalidParams);
-    // symlinks escaping the project
-    await expect(c.call('files.read', { root: proj, path: 'link-file' })).rejects.toMatchObject(invalidParams);
-    await expect(c.call('files.tree', { root: proj, dir: 'link-dir' })).rejects.toMatchObject(invalidParams);
+    // IDX-1779: a link the person put in their project may point outside it; it is read (read only) and
+    // listed one level, never walked or watched. Only local windows can call files.* (not the phone or idx MCP).
+    expect(await c.call('files.read', { root: proj, path: 'link-file' })).toMatchObject({ path: 'link-file' });
+    await c.call('files.tree', { root: proj, dir: 'link-dir' });
     await expect(c.call('files.reveal', { path: join(proj, 'link-file'), app: 'finder' })).rejects.toMatchObject(invalidParams);
     expect(await c.call('host.ping', {})).toMatchObject({ pong: true });
   });

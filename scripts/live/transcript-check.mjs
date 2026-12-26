@@ -56,6 +56,7 @@ try {
   const named = await host.call('project.createSandbox', { asProject: true, name: 'proejct 1' });
   const blank = await host.call('project.createSandbox', { asProject: true, name: 'blank' });
   const generated = await host.call('project.createSandbox', { asProject: true, name: 'generated' });
+  // ticket 1944: the calmer screen is the only one now; checks 1 to 11 still describe the old one (live suites are off, IDX-1638).
   host.close();
   await run.close();
   run = undefined;
@@ -401,13 +402,14 @@ try {
     const rows = [...log.querySelectorAll('[data-hook-block]')];
     const card = log.querySelector('[data-run-row]');
     return { rows: rows.length, repeat: rows[0]?.getAttribute('data-repeat') ?? null, text: rows[0]?.innerText.replace(/\\s+/g, ' ') ?? '',
-      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: card?.getAttribute('data-run-state') === 'stopped' || !!log.querySelector('[data-hook-blocked]'),
+      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: card?.getAttribute('data-run-state') === 'paused' || !!log.querySelector('[data-hook-blocked]'),
       source: rows[0]?.querySelector('[data-hook-source]')?.innerText ?? null, copyBtn: !!rows[0]?.querySelector('button[aria-label="Copy hook message"]'),
       work: (log.querySelector('[data-work-label]')?.innerText ?? ''), overflow: log.scrollWidth > log.clientWidth + 1 };
   })()`;
   const hk = await M.eval(HOOK_PROBE);
   check('9 hook block: three identical notices are ONE row that says "3 times"', hk.rows === 1 && hk.repeat === '3' && /Blocked by your hook · 3 times/.test(hk.text), hk);
-  check('9 hook block: the agent row says it was stopped by your rule (not Failed) and names the hook file', /Stopped by your rule|Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
+  // ticket 1643: the person's own rule pauses the run (a note, not a failure); the row carries the rule's words.
+  check('9 hook block: the agent row says it is paused by your own rule, with the rule\'s words (not Failed)', /Paused by your own rule: Create the Jira sub-task first/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
   check('9 hook block: the work row does not count the block as a failure', !/failed/.test(hk.work), hk.work);
   check('9 hook block: Copy hook message is one click away', hk.copyBtn, hk);
   await M.eval(`document.querySelector('[role=log] [data-hook-block] button[aria-expanded]').click()`);
@@ -504,6 +506,51 @@ try {
     return el ? el.innerText.replace(/\\s+/g, ' ') : '';
   })()`);
   check('11 calm: coming back marks the first unseen line once', /New since you left/.test(divider), divider);
+
+  // 12. ticket 1877: Calmer screen. A finished reply is one line plus the answer; a failure nothing fixed stays in view; the card is there.
+  await clickChat(/gpu story chat/i);
+  const CALM = `(() => {
+    const log = document.querySelector('[role=log]');
+    const text = log?.innerText ?? '';
+    const folds = [...(log?.querySelectorAll('[data-turn-fold]') ?? [])];
+    return {
+      story: ${JSON.stringify(STORY)}.map((t) => text.includes(t)),
+      folds: folds.map((b) => ({ label: b.innerText.replace(/\\s+/g, ' '), open: b.getAttribute('aria-expanded') })),
+      inView: log?.querySelector('[data-turn-in-view]')?.innerText ?? '',
+      card: !!document.querySelector('[aria-label="At a glance"]'),
+      overflow: !!log && (log.scrollWidth > log.clientWidth + 1 || document.documentElement.scrollWidth > document.documentElement.clientWidth + 1),
+    };
+  })()`;
+  await until('calm story', () => M.eval(`!!document.querySelector('[role=log] [data-turn-fold]')`));
+  await sleep(600);
+  const one = await M.eval(CALM);
+  check('12 calm screen: a finished reply is one closed line plus the answer', one.folds.length === 1 && one.folds[0].open === 'false' && /Worked for/.test(one.folds[0].label) && /7 steps/.test(one.folds[0].label) && one.story.join() === 'false,false,false,false,true', one);
+  check('12 calm screen: the card is beside the chat', one.card, one);
+  for (const t of ['dark', 'light']) { await theme(t); await sleep(250); await M.shot(join(OUT, `calm-closed-${t}.png`)); }
+  await M.eval(`document.querySelector('[role=log] [data-turn-fold]')?.click()`);
+  await sleep(500);
+  const open = await M.eval(CALM);
+  check('12 calm screen: opening the line shows everything that was said', open.folds[0]?.open === 'true' && open.story.every(Boolean), open);
+  const narrow = {};
+  for (const [w, h] of [[720, 520], [1440, 900], [3840, 2160]]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(800);
+    if ((await M.eval(CALM)).overflow) narrow[`${w}x${h}`] = true;
+  }
+  check('12 calm screen: no overflow from 720 to 3840 wide', Object.keys(narrow).length === 0, narrow);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
+  await clickChat(/fold test chat/i);
+  await until('calm fold chat', () => M.eval(`!!document.querySelector('[role=log] [data-turn-fold]')`));
+  await sleep(500);
+  const failed = await M.eval(CALM);
+  check('12 calm screen: a failure no later step fixed stays in view under the closed line', failed.folds[0]?.open === 'false' && /1 failed/.test(failed.folds[0].label) && /pnpm test|Run the tests/.test(failed.inView), failed);
+  // Check 9 on the calmer screen: a call the person's own hook blocked is a pause, never counted as a failure.
+  await clickChat(/hook block chat/i);
+  await until('calm hook chat', () => M.eval(`/run the insights sweep/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(600);
+  await M.eval(`document.querySelectorAll('[role=log] [data-turn-fold][aria-expanded=false]').forEach((b) => b.click())`);
+  await sleep(500);
+  const hooked = await M.eval(`(() => { const log = document.querySelector('[role=log]'); return { card: log.querySelector('[data-run-row]')?.innerText.replace(/\\s+/g, ' ') ?? '', state: log.querySelector('[data-run-row]')?.getAttribute('data-run-state') ?? null, folds: [...log.querySelectorAll('[data-turn-fold]')].map((b) => b.innerText.replace(/\\s+/g, ' ')), notices: log.querySelectorAll('[data-hook-block]').length }; })()`);
+  check('12 calm screen: the blocked call reads paused by your own rule and nothing counts it as failed', hooked.state === 'paused' && /Paused by your own rule/.test(hooked.card) && hooked.notices === 1 && !hooked.folds.some((f) => /failed/i.test(f)), hooked);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

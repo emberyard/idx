@@ -99,7 +99,7 @@ describe('IDX-1170 meaning map: one meaning per hue, in every table a window can
     });
 
     it(`${name}: no other chrome role carries a hue: every chromatic role is a meaning token, an alias of one, deprecated, or content`, () => {
-      const content = /^(well|diff-|syntax-|project-|cli-|chart-|context-)/;
+      const content = /^(well|diff-|syntax-|project-|cli-|chart-|context-|git-)/;
       const allowed = new Set<string>([...MEANING_ROLES, ...Object.keys(ROLE_ALIASES), ...DEPRECATED_ROLES, 'selection']);
       for (const role of COLOR_ROLES) {
         if (content.test(role)) continue;
@@ -170,10 +170,11 @@ describe('IDX-1170 aliases: an old name is its new token, exactly', () => {
     expect([...DEPRECATED_ROLES]).toEqual([]);
     for (const r of DEPRECATED_ROLES) { expect(COLOR_ROLES).toContain(r); expect(Object.keys(ROLE_ALIASES)).not.toContain(r); }
   });
-  it('the tinted surfaces resolve through the meaning token (danger 16% / 9%, attn 10%, ok 12% / 9%)', () => {
+  it('the tinted surfaces resolve through the meaning token (danger 16% / 9%, attn 14% / 10%, ok 12% / 9%)', () => {
     expect(resolveToken('dark', 'danger-surface').a).toBeCloseTo(0.16);
     expect(resolveToken('light', 'danger-surface').a).toBeCloseTo(0.09);
-    expect(resolveToken('dark', 'attn-surface').a).toBeCloseTo(0.1);
+    expect(resolveToken('dark', 'attn-surface').a).toBeCloseTo(0.14); // ticket 2029: the drawn header and state pill
+    expect(resolveToken('light', 'attn-surface').a).toBeCloseTo(0.1);
     expect(resolveToken('light', 'attn-border').a).toBeCloseTo(0.5);
     expect(resolveToken('dark', 'ok-surface').a).toBeCloseTo(0.12);
   });
@@ -195,11 +196,11 @@ describe('IDX-1170 debt: pairs the interface paints that fail today are listed, 
 });
 
 describe('IDX-1170 stated rules match what the tokens file exports', () => {
-  const ladder = /sidebar (\.\d+) < well (\.\d+) < window (\.\d+) < card (\.\d+) < message (\.\d+) < popover (\.\d+)/.exec(tokensSrc);
+  const ladder = /sidebar (\.\d+) < window (\.\d+) < card (\.\d+) < well = popover = message box (\.\d+) < message (\.\d+)/.exec(tokensSrc);
   it('the dark ladder in the comment is the ladder in `colors.dark`', () => {
     expect(ladder, 'the ladder sentence moved or changed shape').not.toBeNull();
-    const roles = ['sidebar', 'well', 'background', 'card', 'message', 'popover'] as const;
-    roles.forEach((r, i) => expect(srgbOk(colors.dark[r]).l, r).toBeCloseTo(Number(ladder![i + 1]), 3));
+    const roles = [['sidebar', 1], ['background', 2], ['card', 3], ['well', 4], ['popover', 4], ['message', 5]] as const;
+    for (const [r, i] of roles) expect(srgbOk(colors.dark[r]).l, r).toBeCloseTo(Number(ladder![i]), 3);
   });
   it('the status hues in the header are the hues of the tokens', () => {
     const claim = (id: string) => new RegExp(`\`${id}\`\\s+[a-z ]+\\(h ([\\d-]+)\\)`).exec(tokensSrc)?.[1];

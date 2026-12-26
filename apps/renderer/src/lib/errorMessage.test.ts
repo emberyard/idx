@@ -7,7 +7,7 @@ describe('errorMessage (ticket 58)', () => {
     expect(errorMessage(new Error("Error invoking remote method 'idx:x': TypeError: bad"))).toBe('bad');
   });
   it('leaves other messages alone', () => {
-    expect(errorMessage(new Error('Host is not running'))).toBe('Host is not running');
+    expect(errorMessage(new Error('Chat is not running'))).toBe('Chat is not running');
     expect(errorMessage('plain')).toBe('plain');
   });
 });

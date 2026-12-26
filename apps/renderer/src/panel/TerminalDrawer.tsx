@@ -1,5 +1,5 @@
 import { keysFor, LAYOUT, RENDERER, TERMINAL } from '#config';
-import { Maximize2, RefreshCw, SquareTerminal, X } from 'lucide-react';
+import { Maximize2, SquareTerminal, X } from 'lucide-react';
 import { type RefObject, useEffect, useRef } from 'react';
 import { basename } from '../lib/fileUrl';
 import { formatShortcut } from '../lib/format';
@@ -11,6 +11,8 @@ import { useTerminalRegistry } from '../terminal';
 import { TerminalView } from '../terminal/TerminalView';
 import { IconButton, ResizeHandle, Tooltip, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
+import { moveFocus } from '../ui/focusPolicy';
+import { RetryIcon } from '../ui/icons';
 
 /**
  * Decision D5: a short terminal under the chat for quick commands (⌃`), in the session's project folder. The chat
@@ -25,7 +27,7 @@ export function TerminalDrawer() {
   const projectId = useIdx((s) => s.activeProjectId);
   const cwd = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.path ?? '' : ''));
   // ticket 59: the project's (or quick chat's) name, never its folder's id-like basename ("chat-kqn55y").
-  const name = useIdx((s) => (s.activeProjectId ? projectLabel(s.projects[s.activeProjectId]) : '')) || basename(cwd) || 'Shell';
+  const name = useIdx((s) => (s.activeProjectId ? projectLabel(s.projects[s.activeProjectId]) : '')) || basename(cwd) || 'Terminal';
   const terminalId = useIdx((s) => (s.activeProjectId ? s.drawerTerminals[s.activeProjectId] : undefined));
   const actions = useActions();
   const { height: windowHeight } = useWindowSize();
@@ -37,7 +39,7 @@ export function TerminalDrawer() {
   useEffect(() => {
     const el = root.current;
     if (!shown || !el) return;
-    const focus = () => { const t = el.querySelector('textarea'); if (t) { t.focus(); return true; } return false; };
+    const focus = () => { const t = el.querySelector('textarea'); if (t) { moveFocus(t); return true; } return false; };
     if (focus()) return;
     const mo = new MutationObserver(() => { if (focus()) mo.disconnect(); });
     mo.observe(el, { childList: true, subtree: true });
@@ -66,7 +68,7 @@ function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, w
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{name}</span>
         <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
         <Tooltip label={TERMINAL.recovery.copy.hint}>
-          <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(terminalId)}><RefreshCw /></IconButton>
+          <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(terminalId)}><RetryIcon /></IconButton>
         </Tooltip>
         <Tooltip label="Move to the right panel">
           <IconButton label="Move terminal to the right panel" size="xs" variant="quiet" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>

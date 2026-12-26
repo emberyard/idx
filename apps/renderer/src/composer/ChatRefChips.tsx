@@ -1,28 +1,31 @@
 import { X } from 'lucide-react';
-import { CHAT_LINK, chatRefsIn } from '#config';
-import { useIdx } from '../store/context';
-import { CliMark } from '../ui/CliMark';
-import { IconButton, Truncate } from '../ui';
+import { CHAT_LINK, chatRefsIn, chatTextParts } from '#config';
+import { ChatRefLink, useNamedChats } from '../chat/ChatRefLink';
+import { sessionLabel } from '../store/selectors';
+import { IconButton } from '../ui';
 
 /**
- * ticket 1758: a chat named in the message (an `idx://chat/<id>` link, or a pasted chat id of a chat this window knows) shows as a chip with
- * its title and CLI mark. The chip is read from the text, so what is sent is exactly what is typed (the link or id stays in the message, which
- * is also what lets the agent read that chat). Remove takes the reference out of the text. A reference to a chat this window does not know
- * shows no chip and stays as text.
+ * ticket 1758 / ticket 1884: a chat named in the message is one chip with its name and CLI mark; click opens it, Remove takes the reference
+ * out of the draft. The draft keeps the link, which is what lets the agent read that chat. A linked chat this Mac does not have keeps
+ * the link's own title, dimmed.
  */
 export function ChatRefChips({ text, onRemove }: { text: string; onRemove: (id: string) => void }) {
-  const sessions = useIdx((s) => s.sessions);
-  const known = chatRefsIn(text).flatMap((id) => { const s = sessions[id]; return s ? [s] : []; });
-  if (known.length === 0) return null;
+  const named = useNamedChats(chatRefsIn(text));
+  const chips = new Map<string, string | null>();
+  for (const p of chatTextParts(text, (id) => !!named.get(id))) if (p.kind === 'chat' && !chips.has(p.id)) chips.set(p.id, p.label);
+  if (chips.size === 0) return null;
   return (
     <ul data-testid="chat-ref-chips" aria-label={CHAT_LINK.copy.chipLabel} className="flex flex-wrap gap-2 px-3 pt-3">
-      {known.map((s) => (
-        <li key={s.id} data-chat-ref-chip={s.id} className="flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-border bg-muted py-1 pl-2 pr-1 text-xs">
-          <CliMark session={s} always />
-          <Truncate text={s.title} className="min-w-0" />
-          <IconButton size="xs" variant="quiet" label={CHAT_LINK.copy.chipRemove(s.title)} onClick={() => onRemove(s.id)}><X /></IconButton>
-        </li>
-      ))}
+      {[...chips].map(([id, label]) => {
+        const row = named.get(id);
+        const title = row ? sessionLabel(row) : label ?? CHAT_LINK.copy.fallbackText;
+        return (
+          <li key={id} data-chat-ref-chip={id} className="flex max-w-full min-w-0 items-center gap-1 text-xs">
+            <ChatRefLink id={id} quiet>{title}</ChatRefLink>
+            <IconButton size="xs" variant="quiet" label={CHAT_LINK.copy.chipRemove(title)} onClick={() => onRemove(id)}><X /></IconButton>
+          </li>
+        );
+      })}
     </ul>
   );
 }

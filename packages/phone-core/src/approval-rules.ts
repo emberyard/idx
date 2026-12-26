@@ -7,23 +7,26 @@ import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Risk } from './chatv2.ts';
 
 /**
- * IDX-1343 (owner, 23 Nov): Medium is one tap when the card already shows the whole command; the confirm sheet stays only when the
- * command is cut off on the card (it is the one place the whole command can be read). Was two presses always (IDX-1185 PH-16).
+ * The one rule for Allow on the phone (lists, chat card, Answer sheet): Allow is offered only where the whole command, path or
+ * address is on the screen. Where it is not, the control says Review and opens the full request, whatever the tier. Deny is one tap
+ * everywhere and is not decided here.
+ *   high, or not whole -> 'review'  opens the full request; Allow there is the second step
+ *   low                -> 'undo'    sends after the 5 s Undo
+ *   medium             -> 'send'    at once
+ * IDX-1343 (owner, 23 Nov): no hold, and no more steps than the Mac.
  */
-export const MEDIUM_APPROVAL = { presses: 1 as const, oneTap: 'whenWhole' as const };
+export type AllowStep = 'undo' | 'send' | 'review';
+export function allowStep(tier: 'low' | 'medium' | 'high', commandWhole: boolean): AllowStep {
+  if (tier === 'high' || !commandWhole) return 'review';
+  return tier === 'low' ? 'undo' : 'send';
+}
 
 /**
- * What one press of Allow does, by tier (IDX-1343, the phone asks no more than the Mac):
- *   low    -> 'undo'    sends after the 5 s Undo
- *   medium -> 'send'    at once when the whole command is on the card; 'confirm' (the sheet with the whole command) when it is cut off
- *   high   -> 'review'  opens the Review sheet; Allow there is one tap (no hold)
- * Deny is always one tap and is not decided here.
+ * Nothing of a request is scrolled out of its card: both heights are measured and the content is no taller than the room it has.
+ * Until then the answer is no: nobody has seen it.
  */
-export type AllowStep = 'undo' | 'send' | 'confirm' | 'review';
-export function allowStep(tier: 'low' | 'medium' | 'high', commandWhole: boolean): AllowStep {
-  if (tier === 'high') return 'review';
-  if (tier === 'low') return 'undo';
-  return commandWhole ? 'send' : 'confirm';
+export function fitsInView(contentHeight: number | null, viewHeight: number | null): boolean {
+  return contentHeight !== null && viewHeight !== null && viewHeight > 0 && contentHeight <= viewHeight + 1;
 }
 
 /** IDX-1343: Always allow is one visible tap next to Allow when the Mac offers it, never for High (the Mac's rule). */
@@ -147,6 +150,14 @@ export function commandCutByLayout(neededLines: number | null, shownLines: numbe
   return neededLines > shownLines;
 }
 
+/**
+ * Ticket 2020: the command as a narrow screen draws it: a word no longer than a line never breaks inside ("./build" stays whole). Drawing only:
+ * what is copied or answered is always the command itself. A longer word is left to break where it must.
+ */
+export function unbrokenWords(text: string, chars: number = INBOX_COMMAND_CHARS): string {
+  return text.replace(/\S+/g, (word) => (word.length > chars ? word : Array.from(word).join('\u2060')));
+}
+
 /** IDX-1185 PH-19: only low-risk tool approvals go in Allow all. Medium and high stay on their own cards. */
 export function lowRiskBatch(items: readonly BatchCandidate[]): AllowSendLike[] {
   return items.filter((item) => item.risk === 'low').map(({ requestId, sessionId }) => ({ requestId, sessionId }));
@@ -162,7 +173,7 @@ export function needsYouCount(n: number): string {
 /** IDX-1185 PH-34: both phones say how much is used, and when the window resets. A missing figure stays "Unknown". */
 export function usageUsedLine(percent: number | null): string {
   // IDX-1529: the desktop's one figure text (`limit-view`); only "Unknown" stays the phone's own word.
-  return percent === null ? PHONE_USAGE.copy.unknown : limitFigureText({ used: percent, reached: false }, true);
+  return percent === null ? PHONE_USAGE.copy.unknown : limitFigureText({ used: percent, reached: false });
 }
 
 /**

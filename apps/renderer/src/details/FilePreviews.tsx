@@ -1,13 +1,17 @@
-import { DETAILS } from '#config';
-import { AppWindow, ArrowDown, ArrowUp, ChevronRight, Copy, FileQuestion, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
+import { DETAILS, FILE_ERRORS, FILES } from '#config';
+import { VIEWER } from '@idx/protocol/config-viewer';
+import { AppWindow, ArrowDown, ArrowUp, ChevronRight, Copy, FileQuestion, Search, X } from 'lucide-react';
 import { preload } from '../host/preload';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CodeBlock } from '../chat/CodeBlock';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { basename, fileUrl } from '../lib/fileUrl';
-import { Button, EmptyState, IconButton, Input, Reveal, revealGroup, Tooltip } from '../ui';
+import { useAsync } from '../lib/useAsync';
+import { useClient } from '../store/context';
+import { extOf } from './fileKinds';
+import { Button, EmptyState, IconButton, Input, Reveal, revealGroup, Tooltip, Well } from '../ui';
 import { csvKey, parseCsv, sortRows } from './csv';
 import { type Json, childPath, entriesOf, isContainer, matchPaths, summary } from './jsonTree';
 import { LinesViewer } from './LinesViewer';
@@ -20,6 +24,8 @@ const C = DETAILS.file.copy;
  * opens only on a click.
  */
 export function NoPreview({ abs, why, title = C.noPreviewTitle, thumbnail = false }: { abs: string; why: string; title?: string; /** ticket 1247 r2: ask the system for a first-page picture (a PDF). */ thumbnail?: boolean }) {
+  // Ticket 1788: a PDF's one button names the kind of app; every other file keeps "Open in default app".
+  const openLabel = thumbnail ? C.openPdf : C.openWithDefault;
   const [thumb, setThumb] = useState<string | null>(null);
   useEffect(() => {
     if (!thumbnail) return undefined;
@@ -37,89 +43,62 @@ export function NoPreview({ abs, why, title = C.noPreviewTitle, thumbnail = fals
       {thumb ? <img data-testid="file-thumbnail" src={thumb} alt={C.firstPage(basename(abs))} className="min-h-24 max-h-details-output min-w-0 max-w-full shrink rounded-md border border-well-border bg-well object-contain" /> : null}
       <EmptyState variant="page" icon={FileQuestion} title={thumb ? C.firstPageTitle : title} description={thumb ? C.firstPageWhy : why}
         // Reveal and Copy path are already in the file's Open in… menu above: the card adds the one way that is missing.
-        action={<Button size="sm" variant="secondary" data-testid="open-default" onClick={() => void preload().openInEditor(abs, 'default')}><AppWindow />{C.openWithDefault}</Button>} />
+        action={<Button size="sm" variant="secondary" data-testid="open-default" onClick={() => void preload().openInEditor(abs, 'default')}><AppWindow />{openLabel}</Button>} />
       </div>
     </div>
   );
 }
 
-/** ticket 1247: a video or a sound, played by the app's own player inside the panel (never another app). One that does not play says so. */
-export function MediaPreview({ abs, kind }: { abs: string; kind: 'video' | 'audio' }) {
-  const [broken, setBroken] = useState(false);
-  if (broken) return <NoPreview abs={abs} why={C.cannotPlay} />;
-  return (
-    <div data-testid="media-stage" data-kind={kind} className={cn('flex min-h-0 min-w-0 flex-1 rounded-md border border-well-border bg-well', kind === 'video' ? 'items-center justify-center' : 'items-start p-3')}>
-      {kind === 'video'
-        ? <video src={fileUrl(abs)} controls preload="metadata" onError={() => setBroken(true)} className="max-h-full max-w-full" />
-        : <audio src={fileUrl(abs)} controls preload="metadata" onError={() => setBroken(true)} className="w-full" />}
-    </div>
-  );
-}
+const CONVERTIBLE: readonly string[] = FILES.convert.extensions;
 
-/** ticket 263: an image or SVG (an SVG is shown as a picture, so it cannot run anything): fit, zoom, a checkerboard behind transparency. */
-export function ImagePreview({ abs }: { abs: string }) {
-  const [zoom, setZoom] = useState<'fit' | number>('fit');
-  const [natural, setNatural] = useState<number | null>(null);
-  const [broken, setBroken] = useState(false);
-  const steps = DETAILS.file.zoomSteps;
-  const current = zoom === 'fit' ? 100 : zoom;
-  const next = (d: 1 | -1) => {
-    const i = steps.findIndex((s) => s >= current);
-    const at = Math.min(steps.length - 1, Math.max(0, (i < 0 ? steps.length - 1 : i) + (steps[i] === current ? d : d === 1 ? 0 : -1)));
-    setZoom(steps[at]!);
-  };
-  if (broken) return <NoPreview abs={abs} why={C.cannotPlay} />;
-  return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-      <div className="flex items-center gap-1" role="toolbar" aria-label="Image controls">
-        <Tooltip label={C.fit}><IconButton label={C.fit} size="sm" variant="ghost-muted" aria-pressed={zoom === 'fit'} className={cn(zoom === 'fit' && 'bg-hover text-foreground')} onClick={() => setZoom('fit')}><Maximize2 /></IconButton></Tooltip>
-        <Tooltip label={C.zoomOut}><IconButton label={C.zoomOut} size="sm" variant="ghost-muted" onClick={() => next(-1)}><Minus /></IconButton></Tooltip>
-        <Tooltip label={C.zoomIn}><IconButton label={C.zoomIn} size="sm" variant="ghost-muted" onClick={() => next(1)}><Plus /></IconButton></Tooltip>
-        <Button size="xs" variant="ghost-muted" aria-label={C.actual} onClick={() => setZoom(100)}>100%</Button>
-        {zoom !== 'fit' ? <span data-testid="zoom-level" className="text-xs text-muted-foreground tabular-nums">{zoom}%</span> : null}
-      </div>
-      <div data-testid="image-stage" className="idx-checker min-h-0 flex-1 overflow-auto rounded-md border border-well-border">
-        {/* ticket 1247: a click on the picture switches between Fit and actual size (the buttons above still step the zoom). */}
-        <Tooltip bare label={zoom === 'fit' ? C.clickToZoom : C.clickToFit}>
-        <img src={fileUrl(abs)} alt={C.imageAlt(basename(abs))} onError={() => setBroken(true)} onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
-          aria-description={zoom === 'fit' ? C.clickToZoom : C.clickToFit} onClick={() => setZoom(zoom === 'fit' ? 100 : 'fit')} data-testid="image-picture"
-          className={cn('m-auto block', zoom === 'fit' ? 'max-h-full max-w-full cursor-zoom-in object-contain' : 'max-w-none cursor-zoom-out')}
-          style={zoom !== 'fit' && natural ? { width: `${(natural * zoom) / 100}px` } : undefined} />
-        </Tooltip>
-      </div>
-    </div>
-  );
+/**
+ * Ticket 1788: what the picture stage draws. A HEIC / TIFF picture (which Chromium cannot draw) is first made into a PNG by the host (the Mac's own
+ * converter); when that fails, one plain reason. `rel` says where the file is inside the project (the host only converts there).
+ */
+export function usePictureSrc(abs: string, root: string, rel: string | null, rev: string, on: boolean): { src: string | null; converted: boolean; why: string | null } {
+  const client = useClient();
+  const convert = on && CONVERTIBLE.includes(extOf(abs));
+  const made = useAsync(() => (convert && rel ? client.call('files.convertImage', { root, path: rel }) : Promise.resolve(null)), [convert, root, rel, rev]);
+  // The scheme never caches, so the address only has to differ for the picture to be read again.
+  if (!convert) return { src: on ? `${fileUrl(abs)}?v=${rev}` : null, converted: false, why: null };
+  if (!root || !rel) return { src: null, converted: true, why: FILE_ERRORS.convert.unsupported };
+  if (made.status === 'loading' && made.data === null) return { src: null, converted: true, why: null };
+  if (made.status === 'error' || made.data === null) return { src: null, converted: true, why: FILE_ERRORS.convert.failed };
+  return made.data.ok ? { src: made.data.dataUrl, converted: true, why: null } : { src: null, converted: true, why: FILE_ERRORS.convert[made.data.reason] };
 }
 
 /**
  * ticket 264: an HTML file in a sandboxed frame. `sandbox=""` is the strictest setting: no scripts, no forms, no same-origin, no top
  * navigation, no popups. Relative images resolve through the app's read-only file scheme (the base tag). The app's own security policy
- * also refuses scripts and outside styles in a framed page, so a page that needs them runs in the Browser tab instead (one click).
+ * also refuses scripts and outside styles in a framed page. Ticket 1899: the viewer shows the real page (viewer/PageStage); this is for an earlier
+ * version of the file and for a window that cannot hold a page.
  */
 export function HtmlPreview({ text, dirUrl }: { text: string; dirUrl: string }) {
   const doc = useMemo(() => `<base href="${dirUrl.replace(/"/g, '&quot;')}/"><style>html{color-scheme:light}</style>${text}`, [text, dirUrl]);
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-      <p data-testid="html-note" className="text-xs text-muted-foreground">{C.htmlNote}</p>
-      <iframe title="HTML preview" data-testid="html-frame" sandbox="" srcDoc={doc} referrerPolicy="no-referrer" className="min-h-details-frame w-full flex-1 rounded-md border border-well-border" />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/<script\b/i.test(text) ? <p data-testid="html-note" className="shrink-0 px-3 py-1.5 type-meta text-muted-foreground">{VIEWER.copy.scriptsOff}</p> : null}
+      <iframe title="HTML preview" data-testid="html-frame" sandbox="" srcDoc={doc} referrerPolicy="no-referrer" className="min-h-0 w-full flex-1 border-0" />
     </div>
   );
 }
 
 /** ticket 265: a CSV / TSV as a table: sticky header, click a header to sort, the first 1,000 rows, counts. */
-export function CsvPreview({ text, name }: { text: string; name: string }) {
+export function CsvPreview({ text, name, onCounts }: { text: string; name: string; /** ticket 1899: rows and columns, for the viewer's one line of facts. */ onCounts?: ((words: string) => void) | undefined }) {
   const rows = useMemo(() => parseCsv(text, csvKey(name)), [text, name]);
   const [sort, setSort] = useState<{ col: number; dir: 'asc' | 'desc' } | null>(null);
-  if (rows.length === 0) return <p className="text-xs text-muted-foreground">{C.csvEmpty}</p>;
   const [head = [], ...body] = rows;
   const cols = Math.max(head.length, ...body.slice(0, DETAILS.file.csvMaxRows).map((r) => r.length));
+  const words = C.csvCounts(body.length, cols);
+  useEffect(() => onCounts?.(words), [words, onCounts]);
+  if (rows.length === 0) return <p className="p-3 text-xs text-muted-foreground">{C.csvEmpty}</p>;
   const sorted = sort ? sortRows(body, sort.col, sort.dir) : body;
   const shown = sorted.slice(0, DETAILS.file.csvMaxRows);
   const toggle = (col: number) => setSort((s) => (s?.col !== col ? { col, dir: 'asc' } : s.dir === 'asc' ? { col, dir: 'desc' } : null));
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-      <p data-testid="csv-counts" className="text-xs text-muted-foreground tabular-nums">{C.csvCounts(body.length, cols)}{body.length > shown.length ? ` · ${C.csvShown(shown.length, body.length)}` : ''}</p>
-      <div className="min-h-0 flex-1 overflow-auto rounded-md border border-well-border">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {body.length > shown.length ? <p data-testid="csv-counts" className="shrink-0 px-3 py-1.5 type-meta text-muted-foreground tabular-nums">{C.csvShown(shown.length, body.length)}</p> : null}
+      <div data-viewer-scroll className="min-h-0 flex-1 overflow-auto">
         <table data-testid="csv-table" className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
           <thead>
             <tr>
@@ -227,9 +206,9 @@ export function JsonPreview({ text }: { text: string }) {
         <Button size="xs" variant="ghost-muted" onClick={() => setMode({ depth: 0, nonce: mode.nonce + 1 })}>{C.collapseAll}</Button>
       </div>
       {hits !== null && hits.size === 0 ? <p data-testid="json-none" className="text-xs text-muted-foreground">{C.jsonEmpty}</p> : (
-        <ul data-testid="json-tree" key={mode.nonce} className="rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">
+        <Well as="ul" data-testid="json-tree" key={mode.nonce}>
           <JsonNode k={null} v={parsed.value} path="$" depth={0} openDepth={mode.depth} query={query} hits={hits} />
-        </ul>
+        </Well>
       )}
     </div>
   );
@@ -248,7 +227,7 @@ function NbOut({ o }: { o: NbOutput }) {
   const shown = cut ? lines.slice(0, DETAILS.file.notebookOutputLines).join('\n') : lines.join('\n');
   return (
     <div>
-      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 type-code', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</pre>
+      <Well as="pre" className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</Well>
       {lines.length > DETAILS.file.notebookOutputLines ? <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `Show ${(lines.length - DETAILS.file.notebookOutputLines).toLocaleString('en-US')} more lines`}</Button> : null}
     </div>
   );
@@ -277,5 +256,3 @@ export function NotebookPreview({ text }: { text: string }) {
     </div>
   );
 }
-
-export function Stage({ children }: { children: ReactNode }) { return <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">{children}</div>; }

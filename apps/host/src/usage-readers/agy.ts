@@ -1,5 +1,5 @@
 import { USAGE_READERS } from '@idx/protocol/config';
-import { defaultRun, redact } from './run.js';
+import { redact, runIn } from './run.js';
 import type { CliRun, UsageReadResult, UsageReading, UsageWindow } from './types.js';
 
 /**
@@ -19,8 +19,9 @@ export function agyVersionOk(stdout: string): boolean {
   return true;
 }
 
-export async function read(opts?: { run?: CliRun; now?: number; bin?: string }): Promise<UsageReadResult> {
-  const run = opts?.run ?? defaultRun;
+/** `home`: an added account's own HOME, where its sign-in is. Absent = the default sign-in. */
+export async function read(opts?: { run?: CliRun; now?: number; bin?: string; home?: string }): Promise<UsageReadResult> {
+  const run = opts?.run ?? runIn(opts?.home);
   const bin = opts?.bin ?? USAGE_READERS.agy.bin;
   let version;
   try {
@@ -28,6 +29,7 @@ export async function read(opts?: { run?: CliRun; now?: number; bin?: string }):
   } catch (e) {
     return { error: `Antigravity usage could not be checked. ${redact(e instanceof Error ? e.message : 'unknown error')}` };
   }
+  if (version.error === 'own-home') return { error: USAGE_READERS.agy.ownHome };
   if (version.error === 'not-found') return { error: 'Antigravity CLI was not found.' };
   if (version.timedOut) return { error: 'Antigravity did not answer within 10 seconds.' };
   if (version.code !== 0 || !agyVersionOk(version.stdout)) return { error: USAGE_READERS.agy.tooOld };

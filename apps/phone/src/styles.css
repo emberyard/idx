@@ -185,6 +185,10 @@ a { color: inherit; text-decoration: none; }
 .del { color: var(--idx-danger-text); }
 /* IDX-712: the CLI's company mark on a row's line. */
 .cli-mark { display: inline-flex; align-items: center; vertical-align: middle; color: var(--idx-subtle-foreground); }
+/* IDX-1884: a chat named in a message: one quiet chip on the line, never wider than it. */
+.chat-chip { display: inline-flex; align-items: center; gap: var(--s); max-width: 100%; vertical-align: bottom; padding: 0 calc(var(--s) * 1.5); border: var(--idx-size-phone-hairline) solid var(--idx-border); border-radius: var(--idx-radius-md); background: var(--idx-card); color: var(--idx-foreground); font: inherit; }
+.chat-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.chat-chip-missing { color: var(--idx-muted-foreground); }
 .brand-icon { width: calc(var(--s) * 4); height: calc(var(--s) * 4); flex: none; }
 /* Ticket 837: a black-or-white vendor mark (Grok, Cursor) takes the foreground token: black on light, white on dark. */
 .brand-ink { color: var(--idx-foreground); }
@@ -209,7 +213,6 @@ a { color: inherit; text-decoration: none; }
 .tag-needs_you { background: var(--idx-attn-surface); color: var(--idx-attn-text); }
 .tag-error { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
 .tag-new { background: none; color: var(--idx-foreground); padding-left: 0; }
-.unread-dot { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-primary); }
 .pill { flex: none; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); font-weight: 600; padding: calc(var(--s) * 0.75) calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-pill); }
 .pill-low, .pill-quiet { background: var(--idx-muted); color: var(--idx-muted-foreground); }
 .pill-medium { background: var(--idx-attn-surface); color: var(--idx-attn-text); }
@@ -506,14 +509,11 @@ a { color: inherit; text-decoration: none; }
 .diff-file .muted { padding: calc(var(--s) * 2) calc(var(--s) * 4) calc(var(--s) * 3); margin: 0; }
 
 /* IDX-746 P7: new screens (Usage, Settings, result detail). Tokens only. */
-.result-block { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); }
-.result-block h3 { margin: 0; font-size: var(--idx-ios-footnote); font-weight: 600; color: var(--idx-muted-foreground); }
 .bullets, .checks, .files { margin: 0; padding-left: calc(var(--s) * 4.5); display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); }
 .checks, .files { list-style: none; padding-left: 0; }
 .check-bad { color: var(--idx-danger-text); }
 .check-word { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .files code { overflow-wrap: anywhere; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); }
-.result-next { display: flex; flex-direction: column; gap: calc(var(--s) * 2); padding-top: calc(var(--s) * 3); border-top: var(--line); }
 .row-column { flex-direction: column; align-items: stretch; gap: calc(var(--s) * 2); }
 .meter { position: relative; height: calc(var(--s) * 2); border-radius: var(--idx-size-phone-pill); background: var(--idx-muted); overflow: hidden; }
 .meter i { display: block; height: var(--full); background: var(--idx-foreground); border-radius: inherit; }
@@ -732,7 +732,7 @@ b, strong, .rich strong { font-weight: 600; }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  * IDX-1256: the phone web overhaul (DESIGN-V3 §1 and §3). Three surfaces (page, panel, raised) told apart by fill and one hairline, never boxes
- * in boxes. One accent (the steel blue once the foundations land; the ink button until then) for the primary action, the open row and focus.
+ * in boxes. The primary action is ink (ticket 2047: blue is never a button fill); the one accent marks the open row, a selected choice and focus.
  * From 768 px wide the app is two panes: the list on a panel surface at the left, the chosen screen on the page at the right.
  * ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 :root {
@@ -748,10 +748,10 @@ b, strong, .rich strong { font-weight: 600; }
 .bar { box-shadow: none; }
 .bar-title h1 { font-size: var(--idx-ios-headline); }
 
-/* The primary action carries the accent; everything else is ink on its surface. */
-.btn-primary, .round-primary { background: var(--accent); color: var(--on-accent); }
-.btn-primary:hover:not(:disabled), .round-primary:hover:not(:disabled) { background: var(--idx-accent-strong); }
-.btn-primary:active:not(:disabled), .round-primary:active:not(:disabled) { background: var(--idx-accent-strong); transform: scale(0.97); }
+/* The primary action is the ink button, as on the Mac; everything else is ink on its surface. */
+.btn-primary, .round-primary { background: var(--idx-primary); color: var(--idx-primary-foreground); }
+.btn-primary:hover:not(:disabled), .round-primary:hover:not(:disabled) { background: var(--idx-primary-hover); }
+.btn-primary:active:not(:disabled), .round-primary:active:not(:disabled) { background: var(--idx-primary-pressed); transform: scale(0.97); }
 .btn:not(.btn-primary):not(.btn-danger):not(.btn-hold):hover:not(:disabled) { background: var(--idx-hover); }
 .btn, .round-btn, .icon-btn, .row, .needs-card, .composer-box { transition: background-color var(--idx-motion-fast) var(--ease-out), border-color var(--idx-motion-fast) var(--ease-out), transform var(--idx-motion-fast) var(--ease-out); }
 
@@ -931,7 +931,7 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-box > .voice-lane[data-phase='working'] .voice-lane-text { flex: 1; }
 
 /* ─── IDX-1256 round 3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-/* Stop is not the primary action: a neutral raised button with the square glyph and the word. Send is the accent. */
+/* Stop is not the primary action: a neutral raised button with the square glyph and the word. Send is the ink button. */
 .composer-bar .composer-stop { background: var(--idx-popover); color: var(--idx-foreground); border: var(--idx-size-phone-hairline) solid var(--idx-border); box-shadow: none; }
 .composer-bar .composer-stop:hover { background: var(--idx-hover); }
 .composer-box > .voice-lane { background: var(--idx-composer); }
@@ -1080,7 +1080,6 @@ b, strong, .rich strong { font-weight: 600; }
 .reply-pin-command { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); }
 .reply-pin-note { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .reply-pin .actions { margin: 0; }
-.reply-pin .always-allow { display: none; }
 
 /* IDX-1592 area 6: New chat is header, a scrolling form, then the Start bar in the flow. The form ends above the bar, so the bar never covers a section. */
 .screen-form-split { height: calc(var(--idx-size-phone-screen) / var(--text-zoom, 1)); display: flex; flex-direction: column; padding-bottom: 0; }
@@ -1099,3 +1098,17 @@ b, strong, .rich strong { font-weight: 600; }
   .screen-chat[data-asking] .dock-card .card { max-height: 100%; min-height: 0; }
   .screen-chat[data-asking] .dock-card .card > .actions, .screen-chat[data-asking] .dock-card .card > .actions-row { position: sticky; bottom: 0; background: var(--idx-card); padding-top: calc(var(--s) * 2); z-index: 1; }
 }
+
+/* Ticket 1827: pictures in the thread. */
+.pictures { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); }
+.picture { display: block; max-width: 100%; max-height: calc(var(--s) * 60); border-radius: calc(var(--s) * 2); object-fit: contain; }
+.picture-loading { width: calc(var(--s) * 30); height: calc(var(--s) * 20); background: var(--idx-card); }
+
+/* IDX-1817 W-02: pictures waiting on the message being written. */
+.photo-strip { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); padding: calc(var(--s) * 2) calc(var(--s) * 3) 0; }
+.photo-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: calc(var(--s) * 14); height: calc(var(--s) * 14); border-radius: calc(var(--s) * 3); overflow: hidden; background: var(--idx-secondary); border: var(--line); font-size: var(--idx-ios-caption); color: var(--idx-muted-foreground); }
+.photo-chip img { width: 100%; height: 100%; object-fit: cover; }
+.photo-chip[data-status='working'] img { opacity: 0.5; }
+.photo-chip[data-status='error'] { border-color: var(--idx-danger-text); }
+.photo-x { position: absolute; top: 0; right: 0; min-width: calc(var(--s) * 7); min-height: calc(var(--s) * 7); background: var(--idx-overlay-pressed); }
+.screen-settings { padding-bottom: calc(var(--tabbar-full) + var(--gap) * 2); }

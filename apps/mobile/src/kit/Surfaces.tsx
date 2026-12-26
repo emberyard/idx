@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { CARD_RAIL, PHONE_GRID, QUIET_RAIL, STATE_MARK } from '@idx/tokens';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, liftStyle, useTheme, type ShadowLevel } from '../theme';
 import { Icon, T, type IconName } from './base';
 import { Button } from './Button';
@@ -8,6 +9,25 @@ import { Button } from './Button';
  * IDX-1164 (wave 3, lane K5): the native surfaces on the shared contract: Card, Notice, Meter, EmptyState, Loader, Skeleton and Toast. Each one has the
  * variant and size table the manifest (`kit/index.ts`) reads, and one look for the whole app.
  */
+/**
+ * Ticket 2028: the rail, the bar at the left edge that says what a row or a card is. Its colours are the shared ones (`STATE_MARK` for a chat's
+ * state, `CARD_RAIL` for a card); it holds still and is decorative: the words beside it say the same.
+ */
+export type RailColor = NonNullable<(typeof STATE_MARK)[keyof typeof STATE_MARK]['rail']> | (typeof CARD_RAIL)[keyof typeof CARD_RAIL] | typeof QUIET_RAIL;
+/** `x` = from the left of the box it stands in; `inset` = the room left above and below (a row), 0 = the whole height (a card). */
+export function Rail({ role, x = 0, inset = 0, color, testID = 'state-rail' }: { role?: RailColor; /** A colour a caller already resolved. */ color?: string | undefined; x?: number; inset?: number; testID?: string }) {
+  const { c } = useTheme();
+  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={testID}
+    style={[st.rail, { left: x, top: inset, bottom: inset, borderRadius: inset ? PHONE_GRID.rail / 2 : 0, backgroundColor: color ?? c[role ?? QUIET_RAIL] }]} />;
+}
+
+/**
+ * How far the screen's edge is already behind a part: 0 on the page, one card margin inside a card or a group. A row reads it so its words start at
+ * `PHONE_GRID.text` from the screen's edge wherever it stands (one left edge).
+ */
+export const Inset = createContext(0);
+export const useInset = (): number => useContext(Inset);
+
 /** The 1 pt top light of a lifted thing: a bright line along the top edge, kept off the rounded corners. Decorative, hidden from VoiceOver. */
 export function TopLight({ radius = RADIUS.card }: { radius?: number }) {
   const { c } = useTheme();
@@ -80,17 +100,17 @@ export const METER_SIZES = { bar: SPACE.xs + SPACE.xs / 2 } as const;
 export const LOADER_VARIANTS = ['spinner'] as const;
 export const LOADER_SIZES = { md: SPACE.lg } as const;
 /** The one spinner. */
-export function Loader({ size = 'small', testID }: { size?: 'small' | 'large' | 'tiny'; testID?: string }) {
+export function Loader({ size = 'small', testID, color }: { size?: 'small' | 'large' | 'tiny'; testID?: string; /** Where the accent is not allowed. */ color?: string | undefined }) {
   const { c } = useTheme();
   // `tiny` is the status-dot box (12 pt): a list row or the Mac card draws it where a dot would sit, so the text column does not move.
   if (size === 'tiny') {
     return (
       <View style={st.tiny}>
-        <View style={st.tinyScale}><ActivityIndicator size="small" color={c.link} testID={testID} accessibilityRole="progressbar" /></View>
+        <View style={st.tinyScale}><ActivityIndicator size="small" color={color ?? c.link} testID={testID} accessibilityRole="progressbar" /></View>
       </View>
     );
   }
-  return <ActivityIndicator size={size} color={c.link} testID={testID} accessibilityRole="progressbar" />;
+  return <ActivityIndicator size={size} color={color ?? c.link} testID={testID} accessibilityRole="progressbar" />;
 }
 
 export const EMPTY_VARIANTS = ['page', 'compact'] as const;
@@ -157,6 +177,7 @@ export function Toast({ note, onAction, actionLabel, variant = 'undo', testID, a
 }
 
 const st = StyleSheet.create({
+  rail: { position: 'absolute', width: PHONE_GRID.rail },
   grow: { flex: 1 },
   semi: { fontWeight: '600' },
   center: { textAlign: 'center' },

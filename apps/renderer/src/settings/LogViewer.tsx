@@ -1,16 +1,16 @@
-import { OBSERVABILITY } from '#config';
-import { CircleAlert, Copy, FolderOpen, RotateCw } from 'lucide-react';
+import { MCP, OBSERVABILITY } from '#config';
+import { CircleAlert, Copy, FolderOpen, RotateCw, Inbox } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { logLabel, logRowsText, parseLogText, type LogViewLine } from '@idx/protocol/log-view';
 import { preload, type LogRead } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { formatBytes } from '../lib/format';
-import { Button, Select } from '../ui';
+import { Button, Select, EmptyState } from '../ui';
 
 const V = OBSERVABILITY.viewer.copy;
 const MAX = OBSERVABILITY.viewer.maxLines;
 
-/** The live logs first (App, Background service, its raw output), then the rotated copies. */
+/** The live logs first (App, the engine, its raw output), then the rotated copies. */
 function orderLogs(names: readonly string[]): string[] {
   const live = Object.keys(V.names);
   const rank = (n: string): number => { const i = live.indexOf(n); return i >= 0 ? i : live.length; };
@@ -108,10 +108,10 @@ export function LogViewer({ onLoaded, source }: { onLoaded?: (() => void) | unde
         <Button size="sm" variant="quiet" disabled={rows.length === 0} onClick={() => void copyText(logRowsText(rows), 'Log')}><Copy aria-hidden />{V.copy}</Button>
         <Button size="sm" variant="quiet" onClick={() => void Promise.resolve().then(() => (src.current ? src.current.reveal() : preload().obs.revealLogs())).catch(() => {})}><FolderOpen aria-hidden />{V.finder}</Button>
       </div>
-      {!source && files !== null && files.length === 0 && read.status !== 'loading' ? <p className="type-meta text-muted-foreground">{V.none}</p>
+      {!source && files !== null && files.length === 0 && read.status !== 'loading' ? <EmptyState compact icon={Inbox} title={V.none} />
         : read.status === 'loading' ? <p role="status" className="type-meta text-muted-foreground">{V.loading}</p>
-        : read.status === 'failed' ? <p role="alert" className="flex items-center gap-1.5 type-meta text-danger-text"><CircleAlert aria-hidden className="size-icon" />{V.failed}</p>
-        : rows.length === 0 ? <p className="type-meta text-muted-foreground">{V.empty}</p>
+        : read.status === 'failed' ? <p role="alert" className="flex items-center gap-1.5 type-meta text-danger-text"><CircleAlert aria-hidden className="size-icon" />{V.failed}<Button size="sm" variant="quiet" onClick={() => setAttempt((n) => n + 1)}>{MCP.copy.tryAgain}</Button></p>
+        : rows.length === 0 ? <EmptyState compact icon={Inbox} title={V.empty} />
         : (
           <>
             <p className="type-meta text-muted-foreground">{whole ? V.whole(rows.length) : V.newest(rows.length)} · {formatBytes(read.bytes)}</p>

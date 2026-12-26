@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { keepAliveCode } from '../../../scripts/live/fake-lifeline.mjs';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { Budget, FindRequests, shownName } from '../src/phone/find-requests.js';
 import { spawnWatched, systemAdvertiser } from '../src/phone/advertise.js';
@@ -110,13 +111,14 @@ describe('IDX-1356 R4-11: the advert dies with the host', () => {
     return pred();
   };
 
-  it('a SIGKILLed host leaves no stand-in responder behind (watchdog on the parent pid)', async () => {
+  it('a SIGKILLed host leaves no stand-in responder behind (watchdog on the host pipe)', async () => {
     const marker = `idx-advert-standin-${process.pid}-${Date.now()}`;
-    // A stand-in host process; the responder stand-in (`sleep`) is watched against its pid, exactly as the host's own pid is watched.
-    const fakeHost = spawn('/bin/sleep', ['300'], { stdio: 'ignore' });
-    const watched = spawnWatched('/bin/sleep', ['300', marker], fakeHost.pid!);
-    expect(await until(() => pidsOf(marker).length > 0)).toBe(true);
-    fakeHost.kill('SIGKILL');
+    // A responder stand-in that lives until it is ended. A dead host's end of the pipe is closed by the kernel: closing it here is the same thing.
+    const watched = spawnWatched(process.execPath, ['-e', keepAliveCode('', { watchParent: false, maxLifeMs: 60_000 }), marker]);
+    expect(await until(() => pidsOf(marker).length > 1)).toBe(true); // the shell and the responder
+    await new Promise((r) => setTimeout(r, 300));
+    expect(pidsOf(marker).length).toBeGreaterThan(1); // it stays while the pipe is open
+    watched.stdin!.destroy();
     expect(await until(() => pidsOf(marker).length === 0, 5000)).toBe(true);
     expect(await until(() => !alive(watched.pid!), 3000)).toBe(true);
   }, 20_000);

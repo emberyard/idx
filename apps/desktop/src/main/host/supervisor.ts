@@ -1,3 +1,4 @@
+import { HOST_STALLED_KILL_MS } from '@idx/protocol/config-desktop';
 import type { Log } from '../log';
 import type { HostCommand } from '../paths';
 import { Backoff } from './backoff';
@@ -18,6 +19,10 @@ export interface ChildLike {
 }
 
 export interface SupervisorDeps {
+  /** IDX-1838: work to finish before the host can be started (its own copy of the app). Undefined = nothing to wait for. Never rejects. */
+  prepare?: (() => Promise<void> | undefined) | undefined;
+  /** IDX-1838: why this app cannot use a proven host that is already running (another build whose messages differ); null = it can. */
+  refusal?: ((lock: HostLock) => string | null) | undefined;
   command(): HostCommand;
   spawn(cmd: HostCommand): ChildLike;
   readLock(): Promise<HostLock | null>;
@@ -43,8 +48,12 @@ export interface SupervisorDeps {
   log: Log;
   /** IDX-67: the host went down unexpectedly (crash, kill, unresponsive) and a restart is scheduled. */
   onDown?: ((reason: string, pid: number | undefined) => void) | undefined;
+  /** IDX-1846: the host missed one watchdog ping (it may only be busy). */
+  onMissedPing?: (() => void) | undefined;
   /** IDX-1601: what is known about why the host stopped answering (the host's own stall line, the calls this app waits on); added to the kill log line. Never throws. */
   stallNote?: (() => string) | undefined;
+  /** IDX-1861: has the host itself reported a blocked event loop lately? It then gets `stalledKillMs`, not just `pingMaxMisses`. */
+  stalled?: (() => boolean) | undefined;
   /**
    * IDX-549: an exit code that restarting cannot fix (the host refused a database that needs the person: exit 78). The
    * supervisor then does NOT restart, and `onFatal` / `fatalNext()` tell the app, which shows the Recovery screen.
@@ -57,6 +66,8 @@ export interface SupervisorDeps {
 const STRAY_POLL_MS = 100;
 /** IDX-1420: pings a proven but busy host gets before it is replaced, and the wait between them. */
 const ADOPT_TRIES = 3;
+/** ticket 1926: the same for the proof, which a busy host answers on the same loop: enough tries to outlast a stall of a few seconds. */
+const PROVE_TRIES = 5;
 const ADOPT_RETRY_MS = 500;
 const PROVE_POLL_MS = 100;
 
@@ -66,6 +77,8 @@ export interface SupervisorOptions {
   stableResetMs: number;
   pingIntervalMs: number;
   pingMaxMisses: number;
+  /** IDX-1861: how long a host that reported a stall may leave pings unanswered before it is killed (default `HOST_STALLED_KILL_MS`). */
+  stalledKillMs?: number | undefined;
   stopGraceMs: number;
   /** IDX-49: after the Mac wakes, the watchdog waits this long before pinging again. */
   resumeGraceMs: number;
@@ -75,6 +88,8 @@ export interface SupervisorOptions {
   suspendMaxAwakeMs: number;
   /** IDX-1411: how long a freshly spawned host may take to prove itself after it wrote its lockfile (default 10 s, retried every 100 ms). */
   proveDeadlineMs?: number | undefined;
+  /** IDX-1890: further lockfile waits for a child that is alive but slow to start (default 0). */
+  startExtraWaits?: number | undefined;
 }
 
 
@@ -90,6 +105,10 @@ export class HostSupervisor {
   private endpoint: HostEndpoint | undefined;
   private readyAt: number | null = null;
   private misses = 0;
+  /** IDX-1861: when the first ping of the current run of misses was sent. */
+  private silentSince = 0;
+  /** IDX-1861: the "busy, waiting longer" line was written for the current run of misses. */
+  private waitingLogged = false;
   private pinging = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   /** IDX-49: the Mac is asleep (powerMonitor 'suspend'): no pings, nothing counts as a miss. */
@@ -103,6 +122,8 @@ export class HostSupervisor {
   private sleepSentinel: ReturnType<typeof setInterval> | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
+  /** IDX-1838: a start is being prepared, or a running host is being replaced: no second start meanwhile. */
+  private starting = false;
   private lockPoll: AbortController | null = null;
   private readonly readyListeners = new Set<(endpoint: HostEndpoint) => void>();
   private readonly fatalWaiters = new Set<(code: number) => void>();
@@ -130,9 +151,13 @@ export class HostSupervisor {
     try { return await this.deps.proveHost(port, pid, mine); } catch { return false; }
   }
 
+  private stalledNow(): boolean {
+    try { return this.deps.stalled?.() ?? false; } catch { return false; } // an unreadable log means today's limit
+  }
+
   /** IDX-1334: a live host this desktop cannot talk to (it holds the data folder): SIGTERM, wait out the grace, then SIGKILL. */
-  private async stopStray(pid: number): Promise<void> {
-    this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (it did not prove it holds this desktop's token); stopping it`);
+  private async stopStray(pid: number, why = "it did not prove it holds this desktop's token"): Promise<void> {
+    this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (${why}); stopping it`);
     this.deps.killPid(pid, 'SIGTERM');
     for (let waited = 0; this.deps.isPidAlive(pid) && waited < this.opts.stopGraceMs; waited += STRAY_POLL_MS) {
       await new Promise<void>((r) => { setTimeout(r, STRAY_POLL_MS); });
@@ -167,7 +192,7 @@ export class HostSupervisor {
 
   /** User asked to retry: skip the pending backoff and spawn now with a fresh backoff. */
   retryNow(): void {
-    if (this.stopping || this.child || this.adoptedPid !== null) return;
+    if (this.stopping || this.starting || this.child || this.adoptedPid !== null) return;
     if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
     this.backoff.reset();
     void this.spawnOnce();
@@ -176,28 +201,64 @@ export class HostSupervisor {
   async start(): Promise<HostEndpoint> {
     const lock = await this.deps.readLock();
     const alive = lock !== null && this.deps.isPidAlive(lock.pid);
-    const proven = lock !== null && alive && (await this.prove(lock.port, lock.pid));
-    let answers = proven && (await this.deps.ping(this.endpointOf(lock)));
-    // IDX-1420: a host that proved it holds this desktop's token but missed a ping is busy, not foreign: ask again a few times before it is
-    // stopped and replaced (that would end its running chats).
-    for (let i = 1; lock && proven && !answers && i < ADOPT_TRIES && this.deps.isPidAlive(lock.pid); i++) {
+    let proven = lock !== null && alive && (await this.prove(lock.port, lock.pid));
+    let answers = proven && (await this.deps.ping(this.endpointOf(lock!)));
+    // IDX-1411: a pid read from host.json is signalled (or waited for) only when it really is an IDX host; anything else makes the lock stale.
+    const isHost = lock !== null && alive && !answers && lock.pid !== process.pid && this.deps.isHostPid !== undefined
+      ? await this.deps.isHostPid(lock.pid).catch(() => false) : false;
+    // IDX-1420 / ticket 1926: an IDX host that did not prove itself or missed a ping may only be busy: replacing it ends its running chats, so
+    // ask again a few times, and for as long as the watchdog would wait when the host itself reported a stall.
+    const since = this.deps.now();
+    for (let i = 1; lock && !answers && (proven || isHost) && this.deps.isPidAlive(lock.pid)
+      && (i < (proven ? ADOPT_TRIES : PROVE_TRIES) || (this.stalledNow() && this.deps.now() - since < (this.opts.stalledKillMs ?? HOST_STALLED_KILL_MS))); i++) {
       await new Promise<void>((r) => { setTimeout(r, ADOPT_RETRY_MS); });
-      answers = await this.deps.ping(this.endpointOf(lock));
+      if (!proven) proven = await this.prove(lock.port, lock.pid);
+      if (proven) answers = await this.deps.ping(this.endpointOf(lock));
     }
-    if (lock && alive && proven && answers) {
+    const refusal = lock && alive && proven && answers ? (this.deps.refusal?.(lock) ?? null) : null;
+    if (lock && alive && proven && answers && refusal === null) {
       this.deps.log('info', `adopting running host pid=${lock.pid} port=${lock.port}`);
       this.adoptedPid = lock.pid;
       this.markReady(this.endpointOf(lock));
       return this.endpointOf(lock);
     }
     if (lock && alive && lock.pid !== process.pid) {
-      // IDX-1411: a pid read from host.json is signalled only when it really is an IDX host; anything else makes the lock stale.
-      const isHost = this.deps.isHostPid === undefined ? false : await this.deps.isHostPid(lock.pid).catch(() => false);
-      if (isHost) await this.stopStray(lock.pid);
+      // A host that answered but is refused was not looked at above.
+      const host = isHost || (answers && this.deps.isHostPid !== undefined && (await this.deps.isHostPid(lock.pid).catch(() => false)));
+      if (host) await this.stopStray(lock.pid, ...(refusal === null ? [] : [`this build cannot use it: ${refusal}`]));
       else this.deps.log('warn', `host.json names pid=${lock.pid}, which is not an IDX host; treating the lockfile as stale and not signalling it`);
     }
     void this.spawnOnce();
     return this.firstReady;
+  }
+
+  /** IDX-1838: this app goes, the host stays: nothing is signalled, only the watching ends. The host ends itself when its work is done (orphan-watch.ts). */
+  leave(): void {
+    this.stopping = true;
+    this.stopPing();
+    this.clearGrace();
+    this.lockPoll?.abort();
+    if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
+    this.deps.log('info', `leaving host pid=${this.currentPid ?? '?'} running`);
+  }
+
+  /** IDX-1838: ends an adopted host cleanly and starts this app's own. The old one is gone before the new one starts (never two on one database). */
+  async replaceAdopted(why: string): Promise<void> {
+    const pid = this.adoptedPid;
+    if (pid === null || this.stopping || this.starting) return;
+    this.starting = true;
+    this.deps.log('info', `replacing host pid=${pid}: ${why}`);
+    this.pingEpoch += 1;
+    this.misses = 0;
+    this.stopPing();
+    try {
+      this.deps.killPid(pid, 'SIGTERM');
+      await this.waitForPid(pid);
+    } finally { this.starting = false; }
+    this.adoptedPid = null;
+    this.readyAt = null;
+    this.backoff.reset();
+    void this.spawnOnce();
   }
 
   async stop(): Promise<void> {
@@ -294,7 +355,8 @@ export class HostSupervisor {
     this.graceTimer = setTimeout(() => {
       this.graceTimer = null;
       // only a host that is actually up (spawned or adopted) is watched; a pending restart owns the rest
-      if (this.endpoint !== undefined && !this.stopping && !this.asleep && (this.child !== null || this.adoptedPid !== null) && this.restartTimer === null) this.startPing();
+      // readyAt is null until a restarted child has proven itself: the endpoint until then is the dead host's.
+      if (this.readyAt !== null && !this.stopping && !this.asleep && (this.child !== null || this.adoptedPid !== null) && !this.starting && this.restartTimer === null) this.startPing();
     }, this.opts.resumeGraceMs);
   }
 
@@ -317,7 +379,13 @@ export class HostSupervisor {
 
   private async spawnOnce(): Promise<void> {
     this.restartTimer = null;
-    if (this.stopping) return;
+    if (this.stopping || this.starting) return;
+    const prepared = this.deps.prepare?.();
+    if (prepared !== undefined) {
+      this.starting = true;
+      try { await prepared; } catch { /* it logs its own failure; the host then starts from the app */ } finally { this.starting = false; }
+      if (this.stopping) return;
+    }
     const poll = new AbortController();
     this.lockPoll = poll;
     let child: ChildLike;
@@ -338,6 +406,11 @@ export class HostSupervisor {
     while (!lock && this.child === child && !this.stopping && (epoch !== this.pingEpoch || this.asleep)) {
       this.deps.log('info', `host pid=${child.pid ?? '?'} start spanned a sleep; waiting for its lockfile again`);
       epoch = this.pingEpoch;
+      lock = await this.deps.waitForLock(child.pid, poll.signal);
+    }
+    // IDX-1890: alive but slow (a busy Mac). Killing it would only start the same slow start again.
+    for (let left = this.opts.startExtraWaits ?? 0; !lock && left > 0 && this.child === child && !this.stopping; left -= 1) {
+      this.deps.log('warn', `host pid=${child.pid ?? '?'} is still starting; waiting (${left} more)`);
       lock = await this.deps.waitForLock(child.pid, poll.signal);
     }
     if (this.child !== child || this.stopping) return;
@@ -442,13 +515,8 @@ export class HostSupervisor {
     this.pingTimer = null;
   }
 
-  /**
-   * Watchdog tick. A hung-but-alive host keeps its pid and port, so only an unanswered ping reveals it:
-   * after `pingMaxMisses` consecutive misses it is SIGKILLed and goes through the normal restart/backoff path.
-   */
-  private async pingOnce(): Promise<void> {
-    const endpoint = this.endpoint;
-    if (endpoint === undefined || this.stopping || this.pinging || this.asleep) return; // never stack pings
+  /** One ping of `endpoint`; null when the answer proves nothing (the host changed, or the Mac slept or woke meanwhile: IDX-49). */
+  private async pingCurrent(endpoint: HostEndpoint): Promise<boolean | null> {
     const epoch = this.pingEpoch;
     this.pinging = true;
     let ok: boolean;
@@ -457,22 +525,84 @@ export class HostSupervisor {
     } finally {
       this.pinging = false;
     }
-    if (this.endpoint !== endpoint || this.stopping) return; // host changed while we waited
-    if (epoch !== this.pingEpoch || this.asleep) return; // IDX-49: the Mac slept (or woke) mid-ping: it proves nothing
+    if (this.endpoint !== endpoint || this.stopping) return null;
+    if (epoch !== this.pingEpoch || this.asleep) return null;
+    return ok;
+  }
+
+  /**
+   * Watchdog tick. A hung-but-alive host keeps its pid and port, so only an unanswered ping reveals it:
+   * after `pingMaxMisses` consecutive misses (`stalledKillMs` when the host reported a stall) and one last unanswered ping it is
+   * SIGKILLed and goes through the normal restart/backoff path.
+   */
+  private async pingOnce(): Promise<void> {
+    const endpoint = this.endpoint;
+    if (endpoint === undefined || this.stopping || this.pinging || this.asleep) return; // never stack pings
+    // ticket 1926: an adopted host has no exit event: a dead pid is the exit, seen at once and not after several missed pings.
+    if (this.child === null && this.adoptedPid !== null && this.gone(this.adoptedPid)) {
+      this.replaceDead('adopted host is gone');
+      return;
+    }
+    const sentAt = this.deps.now();
+    const ok = await this.pingCurrent(endpoint);
+    if (ok === null) return;
     if (ok) { this.misses = 0; return; }
+    if (this.misses === 0) { this.silentSince = sentAt; this.waitingLogged = false; }
     this.misses += 1;
     this.deps.log('warn', `host missed ping ${this.misses}/${this.opts.pingMaxMisses}`);
+    try { this.deps.onMissedPing?.(); } catch { /* observability never breaks the watchdog */ }
     if (this.misses < this.opts.pingMaxMisses) return;
+    // IDX-1861: a host that said it is blocked is busy, not gone: it gets much longer.
+    const longLimit = this.opts.stalledKillMs ?? HOST_STALLED_KILL_MS;
+    if (this.stalledNow() && this.deps.now() - this.silentSince < longLimit) {
+      if (!this.waitingLogged) this.deps.log('warn', `host reported a stall; waiting up to ${longLimit}ms before a restart`);
+      this.waitingLogged = true;
+      return;
+    }
+    const last = await this.pingCurrent(endpoint);
+    if (last === null) return;
+    if (last) {
+      this.deps.log('info', `host answered the last ping after ${this.misses} missed; not restarting it`);
+      this.misses = 0;
+      return;
+    }
     let note = '';
     try { note = this.deps.stallNote?.() ?? ''; } catch { /* a note never stops the restart */ }
     this.deps.log('error', `host unresponsive after ${this.misses} pings; kill -9 and restart${note ? ` (${note})` : ''}`);
+    this.killHung();
+  }
+
+  private killHung(): void {
     this.stopPing();
     this.misses = 0;
     if (this.child) { this.child.kill('SIGKILL'); return; } // onExit → scheduleRestart
+    if (this.adoptedPid !== null) this.deps.killPid(this.adoptedPid, 'SIGKILL');
+    this.replaceDead('unresponsive adopted host');
+  }
+
+  /** ticket 2023: the person asked, from a window that gets no answer. Only a host that also fails a ping from here is killed; the usual restart follows. */
+  async restartSilent(): Promise<boolean> {
+    const endpoint = this.endpoint;
+    if (endpoint === undefined || this.stopping || this.asleep) return false;
+    if ((await this.pingCurrent(endpoint)) !== false) return false;
+    this.deps.log('warn', 'host unresponsive; restart asked for by the person');
+    this.killHung();
+    return true;
+  }
+
+  /** True only when the pid is known to be dead; a probe that fails says nothing. */
+  private gone(pid: number): boolean {
+    try { return !this.deps.isPidAlive(pid); } catch { return false; }
+  }
+
+  private replaceDead(why: string): void {
     const adopted = this.adoptedPid ?? undefined;
-    if (this.adoptedPid !== null) { this.deps.killPid(this.adoptedPid, 'SIGKILL'); this.adoptedPid = null; }
-    try { this.deps.onDown?.('unresponsive adopted host', adopted); } catch { /* observability never breaks the restart */ }
-    this.scheduleRestart('unresponsive adopted host');
+    this.adoptedPid = null;
+    this.stopPing();
+    this.misses = 0;
+    this.pingEpoch += 1;
+    try { this.deps.onDown?.(why, adopted); } catch { /* observability never breaks the restart */ }
+    this.scheduleRestart(why);
   }
 
 }

@@ -3,6 +3,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_ASKS as A, MASTER_DECISIONS as D, type AskState } from '@idx/protocol/config-master-memory';
 import type { AskRow, DecisionRow, MethodParams, Message } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /**
  * IDX-1591 (asks list) and IDX-1608 (decisions note): rows the COORDINATOR writes through its tools (or the person from the window). The app parses nothing and
@@ -128,7 +129,7 @@ export class AsksService {
       this.d.changed();
       return { row: this.row(this.get(r.id)), repeated: true, before: { repeatCount: r.repeat_count, lastAskedAt: r.last_asked_at } };
     }
-    const text = clip(p.text ?? person?.text ?? '', A.textChars);
+    const text = clip(hideSecrets(p.text ?? person?.text ?? ''), A.textChars);
     if (text === '') throw new RpcError(RpcErrorCode.InvalidParams, A.copy.textBlank);
     const held = (this.d.db.prepare("SELECT COUNT(*) AS n FROM asks WHERE session_id = ? AND state != 'dropped'").get(p.sessionId) as { n: number }).n;
     if (held >= A.perChatMax) throw conflict(A.copy.tooMany);
@@ -206,7 +207,7 @@ export class AsksService {
   decisionNote(p: MethodParams<'decisions.note'>): DecisionRow {
     const key = this.scope(p.sessionId);
     const scope = key === D.allKey || p.scope === 'all' ? D.allKey : key;
-    const text = clip(p.text, D.textChars);
+    const text = clip(hideSecrets(p.text), D.textChars);
     if (text === '') throw new RpcError(RpcErrorCode.InvalidParams, D.copy.textBlank);
     const held = (this.d.db.prepare('SELECT COUNT(*) AS n FROM decision_notes WHERE scope = ?').get(scope) as { n: number }).n;
     if (held >= D.perScopeMax) throw conflict(D.copy.tooMany);

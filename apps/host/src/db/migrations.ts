@@ -1648,4 +1648,52 @@ export const migrations: readonly string[] = [
   INSERT INTO usage_rollup_day (day, agent, app, account_id, model, project_id, replies, n_out, s_out, n_est, s_est) VALUES (NEW.day, NEW.agent, (CASE WHEN NEW.chat_id IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.account_id, ''), COALESCE(NEW.model, ''), COALESCE(NEW.project_id, ''), 1, (CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.out_tokens, 0), (CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.est_micros, 0)) ON CONFLICT(day, agent, app, account_id, model, project_id) DO UPDATE SET replies = replies + excluded.replies, n_out = n_out + excluded.n_out, s_out = s_out + excluded.s_out, n_est = n_est + excluded.n_est, s_est = s_est + excluded.s_est;
   END;
 `,
+  // IDX-1846: the incident record. One row per kind + code + chat inside the dedupe window, with a count. A short checked code, ids and
+  // times only (never message text, a prompt, a path or tool output); no foreign keys, a row outlives the chat and project it names.
+  `
+  CREATE TABLE incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    code TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    first_ts INTEGER NOT NULL,
+    last_ts INTEGER NOT NULL,
+    app_version TEXT,
+    session_id TEXT,
+    project_id TEXT
+  );
+  CREATE INDEX incidents_last ON incidents(last_ts);
+  CREATE INDEX incidents_kind ON incidents(kind, code, session_id, last_ts);
+`,
+  // ticket 1874: one record per message on its way. `outbox` gains the states `accepted` and `handed` (a CHECK cannot be altered, so the table
+  // is rebuilt, in the migration's one transaction) and the sender's id; `sent_ids` remembers, bounded, which message each id became, also for
+  // ids whose message is never a chat row (withdrawn, typed into a terminal, returned), which a column on `messages` could not.
+  `
+  CREATE TABLE outbox_new (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    images TEXT NOT NULL DEFAULT '[]',
+    delivery TEXT NOT NULL,
+    held_by TEXT NOT NULL CHECK (held_by IN ('cli','host')),
+    state TEXT NOT NULL CHECK (state IN ('accepted','queued','handed','returned')),
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    client_id TEXT
+  );
+  INSERT INTO outbox_new (id, session_id, text, images, delivery, held_by, state, reason, created_at)
+    SELECT id, session_id, text, images, delivery, held_by, state, reason, created_at FROM outbox ORDER BY rowid;
+  DROP TABLE outbox;
+  ALTER TABLE outbox_new RENAME TO outbox;
+  CREATE INDEX outbox_session ON outbox(session_id, created_at);
+  CREATE INDEX outbox_client ON outbox(session_id, client_id);
+  CREATE TABLE sent_ids (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, client_id)
+  );
+  CREATE INDEX sent_ids_message ON sent_ids(message_id);
+`,
 ];

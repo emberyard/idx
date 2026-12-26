@@ -66,8 +66,13 @@ export function builderConfig(flavor: BuildFlavor, platform: 'darwin' | 'linux' 
       entitlementsInherit: 'build/entitlements.mac.plist',
       notarize: true,
       hardenedRuntime: true,
+      // IDX-1898: data files are not signed one by one. The signer treats every binary-looking file as code and asks Apple's time server for
+      // each; Chromium's 220 language packs alone took minutes of every build. The bundle's own signature still seals each of these files.
+      signIgnore: ['\\.(pak|png|jpe?g|gif|webp|icns|ico|car|nib|woff2?|ttf|otf|gz)$'],
       // IDX-30: notification buttons (Allow once / Open) need the alert style (and a signed app) on macOS.
       extendInfo: { NSUserNotificationAlertStyle: 'alert', ...MAC_BUNDLE_INFO.usage, CFBundleDocumentTypes: MAC_BUNDLE_INFO.documentTypes },
+      // ticket 1553: macOS 13 or newer, Apple Silicon only. macOS itself then refuses an older system with its own plain message.
+      minimumSystemVersion: '13.0',
       gatekeeperAssess: false,
       target: [
         { target: 'dmg', arch: ['arm64'] },

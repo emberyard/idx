@@ -116,7 +116,7 @@ describe('ticket 357: shell mode in the message box', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     await user.type(box(), '!ls{Enter}');
     expect(form()).not.toHaveAttribute('data-mode');
-    expect(shellCalls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: '!ls', attachments: [] } }]);
+    expect(shellCalls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: '!ls', clientId: expect.any(String), attachments: [] } }]);
   });
   it('turning the setting off while the mode is on puts the box back to a normal message', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });

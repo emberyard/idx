@@ -1,4 +1,5 @@
 import type { PhoneDeviceInfo } from '@idx/protocol/config-phone-native';
+import type { PhoneAlertKind } from '@idx/protocol/schemas';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -63,7 +64,8 @@ export function findOnFor(c: PhoneConfig, chosen = false): boolean {
 }
 const DEFAULT_CONFIG: StoredConfig = { lan: false, port: PHONE_REMOTE.defaultPort };
 
-const Kinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean(), limit: z.boolean() }).partial();
+/** Built from the one list of kinds: a kind missing here would be stripped on read, and its "off" would be lost. */
+const Kinds = z.object(Object.fromEntries(PHONE_REMOTE.push.kinds.map((k) => [k, z.boolean()])) as Record<PhoneAlertKind, z.ZodBoolean>).partial();
 /** IDX-624 S2: a phone's alerts. Absent values are the defaults (`PHONE_REMOTE.push.defaults`); Reset removes them. */
 const StoredAlerts = z.object({
   enabled: z.boolean().optional(),

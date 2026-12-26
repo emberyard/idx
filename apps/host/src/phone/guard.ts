@@ -2,6 +2,7 @@ import type { TakeResult } from './attachments.js';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { StepUpTarget } from './step-up.js';
 import { terminalSendRefusal, type TerminalFacts } from './terminal-send.js';
+import { cursorModelBilled, phoneModelRefusal, type PhoneModelRow, type PhoneModelWhy } from '@idx/protocol/phone-model';
 import { PHONE_REMOTE, SEND_LATENCY, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
@@ -31,6 +32,16 @@ export const GUARD_COPY = {
   /** IDX-1592: a chat name must have words and fit `PHONE_REMOTE.titleMaxChars`. */
   title: `A chat name needs 1 to ${PHONE_REMOTE.titleMaxChars} characters.`,
   account: 'This account cannot start this kind of chat from a phone.',
+  /** IDX-1689: switching the model of a started chat. One sentence per refusal; moving a chat to another account stays on the Mac. */
+  model: {
+    kind: 'This kind of chat cannot change its model from a phone.',
+    terminal: 'A chat open in a terminal cannot change its model from a phone.',
+    account: 'This chat\'s account cannot change its model from a phone.',
+    antigravity: 'Antigravity chats cannot change their model from a phone.',
+    metered: 'This account is billed per token. Change its model on the Mac.',
+    unlisted: 'Pick a model from the list this chat\'s agent offers.',
+    billed: 'This model is billed per token. Pick it on the Mac.',
+  } satisfies Record<PhoneModelWhy, string>,
 } as const;
 
 /** What the guard needs to know about an account (null = no such account). */
@@ -56,6 +67,14 @@ export interface GuardContext {
   terminalChat?: ((sessionId: string) => TerminalFacts | null) | undefined;
   /** IDX-1113: the pictures this Mac holds for phones. Without it a phone cannot send any. */
   attachments?: { take: (deviceId: string, sessionId: string, ids: readonly unknown[]) => TakeResult } | undefined;
+  /**
+   * IDX-1689: what the guard needs to judge a model change on a started chat: the chat (its CLI, its account, whether it is open as a terminal)
+   * and the CLI's own remembered model list for that account (read from the Mac's cache, never a probe). Absent = a phone cannot change models.
+   */
+  modelChange?: {
+    chat: (sessionId: string) => { kind: string; profileId: string; terminal: boolean } | null;
+    models: (profileId: string) => Promise<readonly PhoneModelRow[]>;
+  } | undefined;
 }
 
 /**
@@ -85,6 +104,18 @@ function bypassGate(mode: unknown, target: StepUpTarget | null, projectId: strin
 }
 
 /**
+ * A new chat may not start on a billed Cursor model (its account is not marked as billed, the model is). Only a model named by the phone is
+ * judged here, from the account's remembered list. With no name the host never applies a billed remembered model (`rememberedModel`).
+ */
+async function newChatModelRefusal(kind: string, profileId: unknown, model: unknown, ctx: GuardContext): Promise<string | null> {
+  if (kind !== 'cursor' || typeof model !== 'string' || model === '') return null;
+  const models = typeof profileId === 'string' && ctx.modelChange ? await ctx.modelChange.models(profileId).catch(() => [] as PhoneModelRow[]) : [];
+  const row = models.find((m) => m.value === model);
+  if (!row) return GUARD_COPY.model.unlisted;
+  return cursorModelBilled(row.description) ? GUARD_COPY.model.billed : null;
+}
+
+/**
  * IDX-624: what a phone may ask the host to do. Only `PHONE_REMOTE.methods`; and inside those, nothing a phone should not
  * decide: Bypass only after its confirmation (IDX-679), no Don't ask / Auto, no terminal chats, no first use of a billed account, no Mac file paths (pictures,
  * folders outside the offered list). Returns the params to forward (defaults filled in), or why it was refused.
@@ -111,6 +142,8 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         if (!acct || acct.provider !== p.kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
         if (acct.metered) return refuse(GUARD_COPY.metered);
       }
+      const billed = await newChatModelRefusal(p.kind, p.profileId, p.model, ctx);
+      if (billed) return refuse(billed);
       const projectId = typeof p.projectId === 'string' ? p.projectId : null;
       const gate = bypassGate(p.permissionMode, projectId === null ? null : { action: 'create', target: projectId }, projectId, p, ctx);
       if (!gate.ok) return refuse(gate.message);
@@ -141,6 +174,13 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       }
       return { ok: true, params: { ...p, input: { ...inputRest, ...(paths.length > 0 ? { images: paths } : {}), via: 'phone' } } };
     }
+    // ticket 1921: a phone has no Stop for one helper, so its Stop ends them all, as before.
+    // ticket 1941: the two All chats params are for the Mac's windows; a phone's search stays what it was.
+    case 'session.search': {
+      const { perChat: _perChat, projectIds: _projectIds, ...rest } = p;
+      return { ok: true, params: rest };
+    }
+    case 'session.interrupt': return { ok: true, params: { ...p, everything: true } };
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);
       const { phoneName: _n, phonePath: _path, ...clean } = p;
@@ -154,6 +194,18 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       const gate = bypassGate(p.mode, target, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
       return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
     }
+    // IDX-1689: a started chat may switch to another model of its OWN CLI and account, from that CLI's own list. Never a billed model, a
+    // billed account, a terminal or Antigravity chat; moving the chat to another account is not offered. Only the two named fields go on.
+    case 'session.setModel': {
+      if (typeof p.id !== 'string' || typeof p.model !== 'string' || p.model.length === 0 || p.model.length > PHONE_REMOTE.modelMaxChars) return refuse(GUARD_COPY.model.unlisted);
+      if (!ctx.modelChange) return refuse(GUARD_COPY.method);
+      const chat = ctx.modelChange.chat(p.id);
+      if (!chat) return refuse(GUARD_COPY.model.kind);
+      const account = ctx.account ? ctx.account(chat.profileId) : null;
+      const models = account ? await ctx.modelChange.models(chat.profileId).catch(() => [] as PhoneModelRow[]) : [];
+      const why = phoneModelRefusal({ kind: chat.kind, terminal: chat.terminal, account, models, model: p.model });
+      return why ? refuse(GUARD_COPY.model[why]) : { ok: true, params: { id: p.id, model: p.model } };
+    }
     case 'account.models': {
       // IDX-746 P7: the New chat sheet lists models only of an account a phone may start a chat with (same rule as session.create).
       if (ctx.account) {
@@ -161,6 +213,13 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         if (!acct || !KINDS.has(acct.provider) || String(acct.kind ?? '').startsWith('antigravity') || acct.metered) return refuse(GUARD_COPY.account);
       }
       return { ok: true, params: { id: p.id } };
+    }
+    // IDX-1530: a phone may only ask for the one fresh read of ONE account, as Details does; never the all-accounts Re-check.
+    // ticket 1904: a list of who works for whom, for every chat this phone already lists; it takes nothing from the phone.
+    case 'orchestration.links': return { ok: true, params: {} };
+    case 'usage.recheck': {
+      if (typeof p.accountId !== 'string') return refuse(GUARD_COPY.account);
+      return { ok: true, params: { accountId: p.accountId, reason: 'details' } };
     }
     case 'project.create': {
       const allowed = await ctx.folders();
@@ -188,6 +247,8 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         if (!acct || acct.provider !== kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
         if (acct.metered) return refuse(GUARD_COPY.metered);
       }
+      const billed = await newChatModelRefusal(kind, p.profileId, p.model, ctx);
+      if (billed) return refuse(billed);
       return {
         ok: true,
         params: {
@@ -211,6 +272,10 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     case 'session.unarchive':
       if (typeof p.id !== 'string') return refuse(GUARD_COPY.method);
       return { ok: true, params: { id: p.id } };
+    // IDX-1899: one stored output by chat, message and tool call; nothing else rides along.
+    case 'session.toolOutput':
+      if (typeof p.id !== 'string' || typeof p.messageId !== 'string' || typeof p.toolUseId !== 'string') return refuse(GUARD_COPY.method);
+      return { ok: true, params: { id: p.id, messageId: p.messageId, toolUseId: p.toolUseId } };
     case 'project.createSandbox':
       return { ok: true, params: { ...(typeof p.name === 'string' ? { name: p.name } : {}), asProject: true, gitInit: true } };
     default:

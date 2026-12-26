@@ -38,8 +38,8 @@ describe('IDX-1497 chat links', () => {
 
 describe('ticket 1758 chat references', () => {
   const OTHER = '11111111-2222-4333-8444-555555555555';
-  it('copies the link with the title, then the bare id', () => {
-    expect(chatReferenceText('Fix [it]', ID)).toBe(`[Fix \\[it\\]](idx://chat/${ID})\n${ID}`);
+  it('copies the link with the title', () => {
+    expect(chatReferenceText('Fix [it]', ID)).toBe(`[Fix \\[it\\]](idx://chat/${ID})`);
     expect(chatReferenceText('x', 'a/b')).toBeNull();
   });
   it('finds links and bare UUIDs once each, in order, and nothing else', () => {

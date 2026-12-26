@@ -13,11 +13,12 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ## Where config lives
 
 - Words, limits and the shortcut list: `packages/protocol/src/config.ts`. Smaller areas have their own `config-*.ts` beside it.
-- Labs switches: `LABS.features` in that file (13 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
-- Shortcut rows: `SHORTCUTS` in the same file. Menus, Settings and this guide read that list. Do not type a key anywhere else.
+- Labs switches: `LABS.features` in that file (15 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
+- Shortcut rows: `SHORTCUTS` in the same file. Menus and Settings read that list. Do not type a key anywhere else.
 
 ### Labs switches
 
+- Side questions (`chats.side-question`) ships on
 - Codex as an agent (`agents.codex`) ships on
 - Venice price and privacy in the model list (`opencode.venice-catalog`) ships on
 - Auto-archive old chats (`chats.auto-park`) ships off
@@ -30,15 +31,17 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Let agents talk to IDX (`settings.cli-bridge`) ships on
 - Browser chat (`desktop.browser`) ships off
 - Keep the Mac awake for the phone (`phone.keep-awake`) ships off
+- Agents keep working through a restart (`engine.stays`) ships off
 - Code Mode (experimental, Claude Code) (`claude.code-mode`) ships off
 
 ### Settings, the list on screen (SETTINGS_LOOK)
 
-- Agents (`agents`)
+- Agents and accounts (`agents`)
 - Safety (`safety`)
 - Chats (`chats`)
 - Notifications (`notifications`)
 - Appearance (`appearance`)
+- This Mac (`mac`)
 - Tools and memory (`tools`)
 - Phone (`phone`)
 - Data and about (`data`)
@@ -50,31 +53,21 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Notifications (`notifications`)
 - Appearance (`appearance`)
 - Keyboard shortcuts (`shortcuts`)
-- Agents (`profiles`)
+- Agents and accounts (`profiles`)
 - Tools and memory (`connections`)
 - Phone (`phone`)
 - Memory and instructions (`rules`)
 - Safety (`permissions`)
 - Data and about (`data`)
+- This Mac (`mac`)
 - Beta features (`labs`)
 - Diagnostics (`diagnostics`)
 - About and updates (`about`)
 
-### Keys the guide names
-
-- Windows and projects → Settings `general`: window.new mod+shift+n, project.open mod+o, projects.go mod+0, project.quickSwitch mod+p, project.switch mod+1…9, session.switch mod+alt+1…9
-- Chats and drafts → Settings `chats`: chat.new mod+n, composer.stash ctrl+s, composer.clearDraft esc, composer.send enter
-- Approvals and trust levels → Settings `permissions`: permission.allow 1, permission.always 2, permission.deny 3, composer.cycleMode shift+tab
-- Needs you → Settings `general`: attention.next mod+shift+u, attention.prev mod+alt+u
-- Usage → Settings `usage`: no key
-- Phone → Settings `phone`: no key
-- Labs → Settings `labs`: no key
-- Shortcuts → Settings `shortcuts`: shortcuts.guide mod+/, settings.open mod+,
-
 ## How to run live tests
 
 - Build first: `pnpm build`.
-- One suite: `pnpm live:<name>`. The guide suite is `pnpm live:guide`. Layout is `pnpm live:layout`.
+- One suite: `pnpm live:<name>`. Layout is `pnpm live:layout`.
 - Windows stay hidden. The suite uses a scratch data folder and a fake agent. It does not touch your own data.
 - Unit tests: `pnpm typecheck` and `pnpm test`.
 

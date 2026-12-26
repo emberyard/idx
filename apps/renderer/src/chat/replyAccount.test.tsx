@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message, ModelInfo, Part } from '../host/rpc';
-import { ChatInfo } from '../info/ChatInfoView';
-import { makeMessage, makeProfile, makeProject, makeSession, T0, textPart } from '../test/fixtures';
+import { makeMessage, makeProfile, makeSession, T0, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { buildTimeline, type TimelineItem } from './timeline';
 import { TurnAuthor } from './TurnAuthor';
@@ -37,13 +36,4 @@ describe('ticket 1402 the account beside the model', () => {
     expect(accounts(msgs, [dub])).toEqual(['Opus 5.5', 'Opus 5.5']);
   });
 
-  it('Details "Agents in this chat" names the account the chat runs on', () => {
-    const state = {
-      projects: { p1: makeProject({ id: 'p1' }) }, profiles: [main, dub], models,
-      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'dub', model: 'opus' }) },
-      messages: { s1: [prompt('a'), reply('one'), usage('dub')] },
-    };
-    const { container } = renderWithIdx(<ChatInfo sessionId="s1" />, { state } as never);
-    expect(container.querySelector('[data-agent-leg="current"]')?.textContent).toMatch(/Opus 5\.5 · Dubmate/);
-  });
 });

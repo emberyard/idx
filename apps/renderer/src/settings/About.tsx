@@ -1,6 +1,4 @@
-import { ABOUT, appIdentity, FOLDS, GUIDE, UPDATE_UI } from '#config';
-import { openInAppGuide } from '../guide/guideStore';
-import { useGuideOn } from '../store/labs';
+import { ABOUT, appIdentity, FOLDS, UPDATE_UI } from '#config';
 import { nightlyFlavor } from '../lib/devMarker';
 import { productName } from '../lib/productName';
 import { ArrowLeft, ExternalLink, PackageOpen, X } from 'lucide-react';
@@ -12,7 +10,7 @@ import { useActions } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, IconButton, Input, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
 import { Card } from './parts';
 import { AdvancedFold, Section, Sections, SettingRow } from './row';
-import { ReportDetails } from './LookExtras';
+import { ReportDetails, ReportProblem } from './LookExtras';
 import { useUpdateStatus } from '../shell/UpdatePill';
 import { UpdateControls } from '../shell/UpdateControls';
 import { checkFailure, describeUpdate } from '../shell/updateText';
@@ -78,7 +76,6 @@ function LinkRow({ label, button, aria, url }: { label: string; button: string; 
  */
 export function About() {
   const actions = useActions();
-  const guideOn = useGuideOn();
   // the real status first (e.g. an update already downloaded), then live changes.
   const status = useUpdateStatus();
   // ticket 395: a failed update check is a quiet note here (dismissible until the next failure), never in the sidebar.
@@ -110,15 +107,10 @@ export function About() {
         )}
         {note && !nightly ? <UpdateCheckNote failure={failure!} onDismiss={() => setDismissed(failure!.key)} /> : null}
       </Section>
-      <AdvancedFold count={nightly ? 9 : 10}>
+      <AdvancedFold>
       <WhatsNewList version={preload().appVersion} />
       {nightly ? null : <Section name={P.sections.previous}><PreviousVersion /></Section>}
       <Section name={P.sections.links} more={<><span className="block">{ABOUT.bringYourOwn}</span><span className="mt-1 block">{ABOUT.gemini}</span><span className="mt-1 block">{ABOUT.independence}</span></>}>
-        {guideOn ? (
-          <SettingRow label={GUIDE.settingsRow} help={GUIDE.settingsHint}>
-            <Button size="sm" variant="secondary" aria-label={GUIDE.settingsRow} onClick={() => openInAppGuide()}>{GUIDE.title}</Button>
-          </SettingRow>
-        ) : null}
         <LinkRow label={P.website} button="Open" aria="Open website" url={ABOUT.siteUrl} />
         <LinkRow label={P.terms} button="Open" aria="Open terms of use" url={ABOUT.termsUrl} />
         <LinkRow label={P.privacy} button="Open" aria="Open privacy policy" url={ABOUT.privacyUrl} />
@@ -135,6 +127,7 @@ export function About() {
       </Section>
       <ReportDetails />
       </AdvancedFold>
+      <ReportProblem />
     </Sections>
   );
 }

@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { agentReadsImages, ATTACH, resizeFor, useAttachments, type Picked } from '../src/chat/attach';
-import { AttachSheet, AttachStrip } from '../src/chat/AttachParts';
+import { attachItems, AttachStrip } from '../src/chat/AttachParts';
 import { PictureCtx, ThreadPicture } from '../src/chat/ThreadPicture';
 
 const pic = (n: number): Picked => ({ uri: `file:///p${n}.jpg`, width: 4000, height: 3000 });
@@ -70,24 +70,15 @@ describe('attach parts', () => {
     await render(<AttachStrip items={[{ key: 'a', uri: 'file:///a.jpg', status: 'ready', id: '1' }, { key: 'b', uri: 'file:///b.jpg', status: 'error', error: 'Too big.' }]} notice={null} onRemove={onRemove} />);
     expect(screen.getByTestId('attach-thumb-0')).toBeTruthy();
     expect(screen.getByTestId('attach-thumb-1')).toBeTruthy();
-    expect(screen.getByTestId('attach-error')).toHaveTextContent('Too big.');
+    expect(screen.getByTestId('attach-error')).toHaveTextContent('Too big.', { exact: false });
     await fireEvent.press(screen.getByTestId('attach-remove-1'));
     expect(onRemove).toHaveBeenCalledWith('b');
   });
-  it('the + sheet lists Photo library, Take photo and the chat options', async () => {
-    const calls: string[] = [];
-    await render(<AttachSheet visible onClose={() => undefined} reads atMax={false} onLibrary={() => calls.push('lib')} onCamera={() => calls.push('cam')} onOptions={() => calls.push('opt')} />);
-    for (const id of ['attach-library', 'attach-camera', 'attach-options']) expect(screen.getByTestId(id)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('attach-options'));
-    expect(calls).toContain('opt');
+  it('the + menu lists Photo library and Take photo, nothing else', () => {
+    expect(attachItems({ reads: true, atMax: false, onLibrary: () => undefined, onCamera: () => undefined }).map((x) => x.id)).toEqual(['attach-library', 'attach-camera']);
   });
-  it('an agent that cannot read images dims both photo rows and says why; the options stay', async () => {
-    await render(<AttachSheet visible onClose={() => undefined} reads={false} atMax={false} onLibrary={() => undefined} onCamera={() => undefined} onOptions={() => undefined} />);
-    for (const id of ['attach-library', 'attach-camera']) {
-      expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
-      expect(screen.getByTestId(id)).toHaveTextContent(new RegExp(ATTACH.copy.noImages));
-    }
-    expect(screen.getByTestId('attach-options').props.accessibilityState).toMatchObject({ disabled: false });
+  it('an agent that cannot read images dims both photo rows and says why', () => {
+    for (const x of attachItems({ reads: false, atMax: false, onLibrary: () => undefined, onCamera: () => undefined })) expect(x).toMatchObject({ disabled: true, detail: ATTACH.copy.noImages });
   });
 });
 

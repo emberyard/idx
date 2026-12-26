@@ -4,6 +4,7 @@ import { RECALL } from '#config';
 import type { HostClient, Project, RecallCounts, RecallHit, Session } from '../host/rpc';
 import { useClientOr, useIdx } from '../store/context';
 import { isQuickChat } from '../store/selectors';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 1580: chats started outside the app (directly in an agent's own tool), read from the host's whole-Mac past-chat index (`recall.*`, read-only).
@@ -46,20 +47,20 @@ export function loadOutsideIndex(client: Pick<HostClient, 'call'>, now = Date.no
 export function useOutsideIndexLoaded(): OutsideIndex {
   const client = useClientOr();
   useEffect(() => { if (client) void loadOutsideIndex(client); }, [client]);
+  useCatchUp('outside-index', async () => {
+    if (!client) return;
+    useOutsideIndex.setState({ askedAt: 0 });
+    await loadOutsideIndex(client);
+  });
   return useOutsideIndex();
 }
 
-/** The in-app chats the index also holds (a chat the app ran has its transcript in the agent's own store): they are not "outside". */
-const heldCount = (sessions: readonly Pick<Session, 'providerSessionId'>[]): number => sessions.filter((s) => s.providerSessionId !== undefined).length;
-
 /**
- * How many chats outside the app belong to a scope. A project: the index's count for its folder, less its own chats the index also holds.
- * Everything (`path` null): every folder, less every in-app chat the index also holds. null = not known (never 0).
+ * How many chats outside the app belong to a scope: the host's count, which already leaves out every chat the app holds. null = not known (never 0).
  */
-export function outsideCount(index: OutsideIndex, path: string | null, inApp: readonly Pick<Session, 'providerSessionId'>[]): number | null {
+export function outsideCount(index: OutsideIndex, path: string | null): number | null {
   if (!index.on || !index.ready) return null;
-  const folder = path === null ? index.total : index.byFolder.get(path) ?? 0;
-  return Math.max(0, folder - heldCount(inApp));
+  return path === null ? index.total : index.byFolder.get(path) ?? 0;
 }
 
 /**
@@ -94,7 +95,7 @@ export function useAllChatsCount(projectId: string | null, noProject = false): n
   const idx = liveChats(sessions, projects, pending);
   const live = projectId === null ? (noProject ? idx.quick : idx.all) : (idx.byProject.get(projectId) ?? NONE).filter((x) => !noProject || isQuickChat(projects[x.projectId]!));
   const path = projectId === null ? null : projects[projectId]?.path ?? null;
-  const outside = noProject ? null : projectId !== null && (path === null || isQuickChat(projects[projectId]!)) ? null : outsideCount(index, path, live);
+  const outside = noProject ? null : projectId !== null && (path === null || isQuickChat(projects[projectId]!)) ? null : outsideCount(index, path);
   return live.length + (outside ?? 0);
 }
 

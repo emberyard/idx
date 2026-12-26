@@ -1,8 +1,8 @@
-import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, PANES, keysFor } from '#config';
+import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, keysFor } from '#config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { PANES_ASK } from '@idx/protocol/config-panes';
-import { REVIEW } from '@idx/protocol/config-review';
-import { ChevronDown, ChevronUp, FileDiff } from 'lucide-react';
+import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import { FileDiff } from 'lucide-react';
 import { type CSSProperties, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangesScope, ReviewComment } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -24,14 +24,15 @@ import { BodyContext, type BodyCtx, type RevertInfo } from './ctx';
 import { STORAGE, VIEW } from './config';
 import { DiffBody, type DiffBodyHandle } from './DiffBody';
 import { FileList } from './FileList';
-import { type DraftTarget, type FileModel, type HunkModel, type Row, flatten, lineAnchor, revertKeyOf } from './flatten';
+import { type DraftTarget, type FileModel, type HunkModel, type Row, flatten, lineAnchor, onlyHunk, revertKeyOf } from './flatten';
 import { Counts } from './HunkHeader';
 import { PendingComments } from './PendingComments';
-import { GroupTabs } from '../panel/GroupSlot';
-import { ScopeBar, type TurnChoice } from './ScopeBar';
+import { useViewShown } from '../panel/GroupSlot';
+import { ScopeChip, type TurnChoice, ViewTools } from './ScopeBar';
 import { ShipBar } from '../ship/ShipBar';
 import { markReverted, refreshShip } from '../ship/shipStore';
 import { useChanges, useParsed, useReview } from './useChanges';
+import { useResync } from '../store/resync';
 
 const C = REVIEW.copy;
 const EMPTY = new Set<string>();
@@ -108,13 +109,14 @@ function Changes({ projectId }: { projectId: string }) {
   const [showResolved, setShowResolved] = useState(false);
 
   // ---- data ----
-  const [git, setGit] = useState<{ sessionId: string; repo: boolean; branch: string; ahead: number } | null>(null);
+  const [git, setGit] = useState<{ sessionId: string; repo: boolean; branch: string; ahead: number; dirty: number } | null>(null);
+  const sync = useResync('changes-git');
   useEffect(() => {
     if (!sessionId) return;
     let live = true;
-    void client.call('git.status', { sessionId }).then((g) => { if (live) setGit({ sessionId, repo: g.repo, branch: g.branch, ahead: g.ahead }); }, () => undefined);
+    void client.call('git.status', { sessionId }).then((g) => { if (live) setGit({ sessionId, repo: g.repo, branch: g.branch, ahead: g.ahead, dirty: g.dirty }); }, () => undefined);
     return () => { live = false; };
-  }, [client, sessionId]);
+  }, [client, sessionId, sync]);
   const [unavail, setUnavail] = useState<{ sessionId: string | null; reasons: Partial<Record<ChangesScope, string>> }>({ sessionId, reasons: {} });
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
   useEffect(() => {
@@ -122,8 +124,9 @@ function Changes({ projectId }: { projectId: string }) {
     document.addEventListener('visibilitychange', on);
     return () => document.removeEventListener('visibilitychange', on);
   }, []);
+  const shown = useViewShown();
   const noTurns = scope === 'turn' && turns.length === 0;
-  const changes = useChanges({ sessionId: noTurns ? null : sessionId, scope, messageId, ignoreWhitespace: ignoreWs, running: working, visible, refreshToken: `${turns.length}:${working}` });
+  const changes = useChanges({ sessionId: noTurns ? null : sessionId, scope, messageId, ignoreWhitespace: ignoreWs, running: working, visible: visible && shown, refreshToken: `${turns.length}:${working}` });
   const review = useReview(sessionId);
   const rel = useCallback((p: string) => projectRelative(root, p), [root]);
   const files = changes.data?.files ?? null;
@@ -143,6 +146,12 @@ function Changes({ projectId }: { projectId: string }) {
     setScopeState('commit');
     setFellBack(sessionId);
   }, [scope, sessionId, notRepo, noTurns, listedOnCard, reason, changes.data]);
+  // ticket 2002: nothing in this reply while the folder has uncommitted files must not read as nothing to commit: those files are shown.
+  const dirty = git !== null && git.sessionId === sessionId ? git.dirty : 0;
+  const nothingInReply = (noTurns && !listedOnCard) || (changes.status !== 'loading' && reason === undefined && files?.length === 0 && !listedOnCard);
+  useEffect(() => {
+    if (!chose.current && scope === 'turn' && sessionId && dirty > 0 && nothingInReply) setScopeState('commit');
+  }, [scope, sessionId, dirty, nothingInReply]);
 
   // ---- per-view state: folds, reverts, refusals, pins ----
   const [collapsed, setCollapsedState] = useState<ReadonlySet<string>>(() => readFolds(sessionId) ?? EMPTY);
@@ -187,7 +196,7 @@ function Changes({ projectId }: { projectId: string }) {
   const [charPx, setCharPx] = useState<number>(VIEW.charPx);
   // ticket 1247: a wrapped line breaks at any character (`break-all`), so its height is exactly ceil(chars / cols); one spare column keeps the estimate
   // from ever being one line short (a short estimate drew the next line on top of the wrapped one).
-  const cols = Math.max(1, Math.floor((mode === 'split' ? viewportW / 2 : viewportW) / charPx) - 3 * VIEW.numberCh - VIEW.wrapSpareCh);
+  const cols = Math.max(1, Math.floor((mode === 'split' ? viewportW / 2 - VIEW.pinSlot - VIEW.numberCh * charPx : viewportW - VIEW.numberPx - VIEW.pinSlot) / charPx) - VIEW.wrapSpareCh);
   const ordered = useMemo(() => [...review.comments].sort((a, b) => a.at - b.at), [review.comments]);
   const drafts = useMemo(() => ordered.filter((c) => c.state === 'draft'), [ordered]);
   const pinNo = useMemo(() => {
@@ -218,7 +227,7 @@ function Changes({ projectId }: { projectId: string }) {
     mode, wrap, cols, collapsed, folds, showAll, showGenerated, accepted: review.isAccepted, reverted: revertedKeys,
     comments: review.comments, expandedPins, showResolved, draft: draftTarget, draftLines,
   }), [bodyModels, mode, wrap, cols, collapsed, folds, showAll, showGenerated, review.isAccepted, revertedKeys, review.comments, expandedPins, showResolved, draftTarget, draftLines]);
-  const contentW = wrap || mode === 'split' ? viewportW : Math.max(viewportW, VIEW.pinSlot + 2 * VIEW.numberCh * charPx + VIEW.numberCh * charPx + flat.maxChars * charPx);
+  const contentW = wrap || mode === 'split' ? viewportW : Math.max(viewportW, VIEW.numberPx + VIEW.pinSlot + (flat.maxChars + VIEW.numberCh) * charPx);
 
   // ---- line comments ----
   const collect = useCallback((path: string, side: 'old' | 'new', from: number, to: number): string[] => {
@@ -264,11 +273,15 @@ function Changes({ projectId }: { projectId: string }) {
   const fail = (title: string, e: unknown): void => { toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' }); };
   const nextUnaccepted = (after: Row): Row | undefined => {
     const i = flat.rows.indexOf(after);
-    return flat.rows.slice(i + 1).find((r) => r.t === 'hunk' && !r.accepted && !r.reverted);
+    return flat.rows.slice(i + 1).find((r) => {
+      if (r.t === 'hunk') return !r.accepted && !r.reverted;
+      const one = r.t === 'file' ? onlyHunk(r.fm) : undefined;
+      return r.t === 'file' && !!one && !review.isAccepted(r.fm.path, one.hash) && !reverted.has(r.fm.path) && !revertedKeys.has(revertKeyOf(r.fm.path, one.hash));
+    });
   };
   const acceptHunk = (fm: FileModel, h: HunkModel): void => {
     const on = !review.isAccepted(fm.path, h.hash);
-    const here = flat.rows.find((r) => r.t === 'hunk' && r.fm === fm && r.hunk === h);
+    const here = flat.rows.find((r) => (r.t === 'hunk' && r.fm === fm && r.hunk === h) || (r.t === 'file' && r.fm === fm && fm.hunks.length === 1));
     // Accept stages the change: the card and the commit sheet read the marks again at once (nothing is written to any file).
     review.accept(fm.path, h.hash, on, fm.hunks.map((x) => x.hash)).then(() => { if (sessionId) refreshShip(sessionId); }, (e: unknown) => fail("Couldn't accept", e));
     if (on && here) { const nx = nextUnaccepted(here); if (nx) { setCursor(nx.key); body.current?.scrollToKey(nx.key); } }
@@ -288,7 +301,7 @@ function Changes({ projectId }: { projectId: string }) {
     try {
       const res = await client.call('session.revert', {
         sessionId, messageId: turnId, path: fm.file.path,
-        ...(hunk ? { hunk: hunk.index } : {}), ...(hash ? { hunkHash: hash } : {}), ...(scope === 'commit' ? { scope: 'commit' as const } : {}),
+        ...(hunk ? { hunk: hunk.index } : {}), ...(hash ? { hunkHash: hash } : {}), ...(scope === 'commit' ? { scope: 'commit' as const, ...(!hunk && fm.file.nowHash ? { nowHash: fm.file.nowHash } : {}) } : {}),
       });
       const info: RevertInfo = { undoToken: res.undoToken ?? null, file: !hunk };
       markReverted(sessionId, turnId, fm.path, true);
@@ -296,10 +309,10 @@ function Changes({ projectId }: { projectId: string }) {
       setRefused((m) => { const n = new Map(m); n.delete(key); return n; });
       const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
       // The row now says "Reverted" with its own "Undo revert": one undo control for one action, so the toast only confirms.
-      toast({ title: hunk ? C.revertToast(hunk.index + 1, name) : `Reverted ${name}`, tone: 'success' });
+      toast({ title: hunk ? C.revertToast(hunk.index + 1, name) : `Undid ${name}`, tone: 'success' });
     } catch (e) {
       if (isConflict(e)) setRefused((m) => new Map(m).set(key, true));
-      else fail("Couldn't revert", e);
+      else fail("Couldn't undo", e);
     }
   };
   const undo = async (key: string, info?: RevertInfo): Promise<void> => {
@@ -313,7 +326,7 @@ function Changes({ projectId }: { projectId: string }) {
     } catch (e) {
       // The host keeps the newest 20 undo copies per chat: a gone one is said plainly, not as a failure.
       if ((e as { code?: unknown } | null)?.code === RpcErrorCode.NotFound) { toast({ title: 'Undo no longer available', tone: 'warning' }); setReverted((m) => { const n = new Map(m); n.delete(key); return n; }); }
-      else fail("Couldn't undo the revert", e);
+      else fail("Couldn't undo the undo", e);
     }
   };
 
@@ -336,18 +349,21 @@ function Changes({ projectId }: { projectId: string }) {
   const [pickedLine, setPickedLine] = useState<{ messageId: string; pick: PickedLine } | null>(null);
   const pickedLn = pickedLine && pickedLine.messageId === messageId ? pickedLine.pick : null;
   const readOnly = scope === 'chat';
-  const abs = (p: string): string => (p.startsWith('/') ? p : joinPath(root, p));
+  // ticket 1934: paths are relative to the chat's folder, which for a chat in its own copy is not the project's.
+  const abs = (p: string): string => (p.startsWith('/') ? p : joinPath(changes.data?.folder ?? root, p));
+  // ticket 1934: a turn's diff read from snapshots has no copies to revert from: no Revert that can only fail.
+  const noRevert = scope === 'turn' && changes.data?.source === 'shadow';
   const actions = useActions();
   const ctx: BodyCtx = {
-    scope, readOnly, whitespaceHidden: ignoreWs, chatFiles, cursor, charPx, viewportW, contentW, mode, wrap,
+    scope, readOnly, noRevert, whitespaceHidden: ignoreWs, chatFiles, cursor, charPx, viewportW, contentW, mode, wrap,
     isFileAccepted: (fm) => review.fileAccepted(fm.path, fm.hunks.map((h) => h.hash)),
     reverted, refused, confirming,
     fileCommentCount: (path) => review.comments.filter((c) => c.path === path && c.state !== 'resolved').length,
     pinNumber: (c) => pinNo.get(c.id) ?? 1, expandedPins, picked: pickedLn, targetPath, dragRange: drag,
     act: {
       acceptHunk, acceptFile,
-      revertHunk: (fm, h) => void doRevert(fm, h),
-      revertFile: (fm) => { if (scope === 'commit' && fm.status === 'added') setConfirming(fm.path); else void doRevert(fm); },
+      revertHunk: (fm, h) => { if (!noRevert && !fm.file.found) void doRevert(fm, h); },
+      revertFile: (fm) => { if (noRevert || (scope === 'turn' && fm.file.found)) return; if (scope === 'commit' && fm.status === 'added') setConfirming(fm.path); else void doRevert(fm); },
       confirmRevertFile: (fm) => { setConfirming(null); void doRevert(fm); },
       cancelConfirm: () => setConfirming(null),
       undoRevert: (k) => void undo(k),
@@ -427,7 +443,10 @@ function Changes({ projectId }: { projectId: string }) {
   const resolvedCount = review.comments.filter((c) => c.state === 'resolved').length;
   const currentFile = parsed.models[0]?.path ?? null;
   const popOut = usePanelPopOut((s) => s.byTab.diff);
+  // ticket 2034: how far ahead is a row of the More menu, not a word in the toolbar.
+  const ahead = git && git.sessionId === sessionId ? git.ahead : 0;
   const menu: MenuEntry[] = [
+    ...(ahead > 0 ? [{ kind: 'item' as const, id: 'ahead', label: SHIP_UI.ahead(ahead), disabled: true, onSelect: () => undefined }] : []),
     { kind: 'item', id: 'fold-generated', label: C.foldGenerated, onSelect: () => setShowGenerated(EMPTY) },
     { kind: 'item', id: 'collapse', label: collapsed.size > 0 ? 'Expand all' : C.collapseAll, onSelect: () => setCollapsed(collapsed.size > 0 ? EMPTY : new Set(parsed.models.map((m) => m.path))) },
     { kind: 'item', id: 'editor', label: C.openInEditor, disabled: !currentFile, onSelect: () => { if (currentFile) editor.open(abs(currentFile)); } },
@@ -436,9 +455,9 @@ function Changes({ projectId }: { projectId: string }) {
     { kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, description: PANEL_MENU.popOutWhat.diff, disabled: !popOut, onSelect: () => popOut?.() },
     { kind: 'item', id: 'close-panel', label: PANEL_MENU.close, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ];
-  const add = parsed.models.reduce((n, m) => n + m.file.add, 0);
-  const del = parsed.models.reduce((n, m) => n + m.file.del, 0);
   const state = !sessionId || noTurns ? 'empty' : changes.status === 'error' ? 'error' : reason ? 'unavailable' : changes.status === 'loading' ? 'loading' : files && files.length === 0 ? 'empty' : 'ready';
+  // Stacked, with several files: the list to jump from. Wide shows it as a column.
+  if (state === 'ready' && parsed.models.length > 1 && !column) menu.unshift({ kind: 'item', id: 'file-list', label: C.fileList, checked: listOpen, onSelect: () => setListOpen((o) => !o) });
   // One story with the turn-end card: when this scope has no diff and the card lists files, show those files and one reason. Never "No changes" beside that card.
   const showCardStory = cardList.length > 0 && (state === 'empty' || state === 'unavailable');
 
@@ -446,56 +465,57 @@ function Changes({ projectId }: { projectId: string }) {
     if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
     // ticket 1247 r2: every empty view offers one way on: the folder's uncommitted work (when it is a git repository).
     const toCommit = git?.repo && scope !== 'commit' ? { action: <Button size="sm" variant="secondary" data-testid="empty-show-commit" onClick={() => pickScope('commit')}>{C.scope.commit}</Button> } : {};
-    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." {...toCommit} />;
+    const left = dirty > 0 ? C.notCommitted(dirty) : undefined;
+    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description={left ?? 'Files the agent edits show here, turn by turn.'} {...toCommit} />;
     if (scope === 'commit') {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;
       return <EmptyState variant="page" icon={FileDiff} title={C.nothingToCommit} {...(sub ? { description: sub } : {})} />;
     }
     if (scope === 'chat') return <EmptyState variant="page" icon={FileDiff} title={listedOnCard ? CHANGED_FILES.diffGone : C.emptyChat} {...toCommit} />;
-    return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description="The agent read files or ran commands, but did not edit any." {...toCommit} />;
+    return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description={left ?? 'The agent read files or ran commands, but did not edit any.'} {...toCommit} />;
   };
 
   const showFiles = state === 'ready';
   const listModels = outsideModels.length > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models;
   const fileCount = listModels.length || files?.length || 0;
+  // The header's lines are those of the files it counts.
+  const counted = listModels.length > 0 ? listModels : parsed.models;
+  const add = counted.reduce((n, m) => n + m.file.add, 0);
+  const del = counted.reduce((n, m) => n + m.file.del, 0);
   // ticket 1247: one file needs no list (its header in the diff already names it with its counts); the stacked list opens from the summary.
   const single = parsed.models.length <= 1;
   const listShown = showFiles && (column ? !single || outsideModels.length > 0 : listOpen && !single);
-  const summaryLabel = <><span className="text-foreground">{plural(fileCount, 'file')} changed</span><Counts add={add} del={del} /></>;
-  const summary = showFiles && !(single && !column) ? (
-    column ? (
-      <p data-testid="file-list-toggle" className="flex h-control shrink-0 items-center gap-2 border-b border-border px-3 type-meta">{summaryLabel}</p>
-    ) : (
-      <Button variant="quiet" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle" className="shrink-0 gap-2 text-muted-foreground">
-        {summaryLabel}
-        {listOpen ? <ChevronUp aria-hidden className="size-icon-sm" /> : <ChevronDown aria-hidden className="size-icon-sm" />}
-      </Button>
-    )
+  const summary = showFiles && column ? (
+    <p data-testid="file-list-toggle" className="flex h-control shrink-0 items-center gap-2 border-b border-border px-3 type-meta"><span className="text-foreground">{plural(fileCount, 'file')} changed</span><Counts add={add} del={del} /></p>
   ) : null;
   const list = listShown ? (
     <div data-testid="file-list-wrap" className={cn('flex min-h-0 shrink-0 flex-col', column ? 'w-(--changes-column) border-r border-border' : 'border-b border-border')}
       style={column ? ({ '--changes-column': `${VIEW.column}px` } as CSSProperties) : undefined}>
-      {column ? summary : null}
+      {summary}
       <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
         <FileList models={listModels}
           outside={outsideModels}
           outsideOpen={outsideOpen} onOutsideOpen={setOutsideOpen}
           current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
           isAccepted={ctx.isFileAccepted} revertedFiles={new Set([...reverted].filter(([, v]) => v.file).map(([k]) => k))} comments={ctx.fileCommentCount}
-          canRevert={!readOnly} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
+          canRevert={!readOnly && !noRevert} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
       </div>
     </div>
   ) : null;
 
   return (
     <div ref={rootRef} data-testid="changes-view" data-state={state} data-scope={scope} data-layout={column ? 'column' : 'stacked'} data-mode={mode} data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
-      {/* The Changes group has one tab: how many files. */}
-      {showFiles ? <GroupTabs><span data-group-tab="changes" className="inline-flex h-7 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground">{PANES.copy.fileCount(fileCount)}</span></GroupTabs> : null}
-      <ScopeBar scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
-        mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
+      {/* ticket 2034: one row: what is compared, the view's controls, and the one ship action. */}
+      <div data-testid="scope-bar" className="shrink-0">
+        {sessionId ? (
+          <ShipBar sessionId={sessionId}
+            start={<ScopeChip scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)} />}
+            end={<ViewTools mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />} />
+        ) : null}
+      </div>
       {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
       {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
-      {sessionId ? <ShipBar sessionId={sessionId} end={column ? null : summary} /> : null}
+      {noRevert && state === 'ready' && turns.some((t) => t.messageId === messageId) ? <p data-testid="revert-by-discard" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.revertByDiscard}</p> : null}
       {state === 'loading' ? (
         <div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>
       ) : state === 'error' ? (

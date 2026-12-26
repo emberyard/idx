@@ -2,7 +2,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { useOverlayStore } from './overlay';
-import { toast, ToastViewport, toastsVisibleFor, useHintSlotStore, useToasts } from './Toast';
+import { useToastSession } from './toastSession';
+import { dismissSessionToasts, toast, ToastViewport, toastsVisibleFor, useHintSlotStore, useToasts } from './Toast';
 
 it('IDX-1191: a one-line toast is centred on the card, Needs you keeps its mark, and a plain save does not', () => {
   useToasts.setState({ items: [] });
@@ -120,8 +121,8 @@ it('the default stack floats just above the composer slot, never over the transc
   slot.remove();
 });
 
-// ticket 388 (audit V2 + K5)
-it('an error toast lasts longer than a normal one, is announced as an alert, and a hovered toast is held', async () => {
+// ticket 388 (audit V2 + K5), ticket 1834: an error toast stays until it is closed
+it('an error toast is announced as an alert and stays until closed; a normal one fades', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   act(() => { useToasts.setState({ items: [] }); });
   render(<ToastViewport />);
@@ -130,15 +131,60 @@ it('an error toast lasts longer than a normal one, is announced as an alert, and
   expect(screen.getByRole('alert')).toHaveAttribute('aria-atomic', 'true');
   expect(screen.getByRole('status')).toHaveTextContent('Saved');
   expect(document.querySelector('[data-toast-region="top"]')).not.toHaveAttribute('aria-live');
-  act(() => { vi.advanceTimersByTime(6000); });
+  act(() => { vi.advanceTimersByTime(20_000); });
   expect(useToasts.getState().items.map((i) => i.title)).toEqual(["Couldn't archive"]);
-  await userEvent.hover(screen.getByRole('alert'));
-  act(() => { vi.advanceTimersByTime(20000); });
-  expect(useToasts.getState().items).toHaveLength(1); // held while hovered, even past its time
-  await userEvent.unhover(screen.getByRole('alert'));
+  act(() => { vi.advanceTimersByTime(10 * 60_000); });
+  expect(useToasts.getState().items.map((i) => i.title)).toEqual(["Couldn't archive"]);
+  act(() => { useToasts.getState().dismiss(useToasts.getState().items[0]!.id); });
   act(() => { vi.advanceTimersByTime(2500); });
   expect(useToasts.getState().items).toHaveLength(0);
   vi.useRealTimers();
+});
+
+it('ticket 1834: at most toastErrorSticky errors stay; the oldest sticky error goes when another arrives', () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  act(() => { toast({ title: 'E1', tone: 'error' }); toast({ title: 'E2', tone: 'error' }); toast({ title: 'E3', tone: 'error' }); });
+  expect(useToasts.getState().items.map((i) => i.title)).toEqual(['E2', 'E3']);
+});
+
+it('ticket 1834: an error never pushes out an attention, warning or undo toast; a quiet one goes first', () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  act(() => {
+    toast({ title: 'Needs', tone: 'attn' });
+    toast({ title: 'Warn', tone: 'warning' });
+    toast({ title: 'Quiet' });
+    toast({ title: 'Err', tone: 'error' });
+  });
+  expect(useToasts.getState().items.map((i) => i.title).sort()).toEqual(['Err', 'Needs', 'Warn']);
+  act(() => { toast({ title: 'Err2', tone: 'error' }); });
+  expect(useToasts.getState().items.map((i) => i.title).sort()).toEqual(['Err2', 'Needs', 'Warn']);
+});
+
+it('ticket 1834: a toast for a chat that is not on screen takes no slot, and archiving the chat sweeps it', () => {
+  act(() => { useToasts.setState({ items: [] }); useToastSession.setState({ present: true, id: 'here' }); });
+  act(() => {
+    toast({ title: 'Away1', tone: 'error', sessionId: 'away' });
+    toast({ title: 'A' });
+    toast({ title: 'B' });
+    toast({ title: 'C' });
+  });
+  expect(useToasts.getState().items.map((i) => i.title)).toEqual(['Away1', 'A', 'B', 'C']);
+  act(() => { dismissSessionToasts('away'); });
+  expect(useToasts.getState().items.some((i) => i.sessionId === 'away' && !i.leaving)).toBe(false);
+  act(() => { useToastSession.setState({ present: false, id: null }); });
+});
+
+it('ticket 1834: past the cap a quiet notice is pushed out before an error', () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  act(() => {
+    toast({ title: 'Err', tone: 'error' });
+    toast({ title: 'A' });
+    toast({ title: 'B' });
+    toast({ title: 'C' });
+  });
+  const titles = useToasts.getState().items.map((i) => i.title);
+  expect(titles).toContain('Err');
+  expect(titles).toHaveLength(3);
 });
 
 it('hovering again before the resume window cancels the pending dismiss', async () => {

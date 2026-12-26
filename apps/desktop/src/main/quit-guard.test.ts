@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QUIT_GUARD, UPDATE_RESTART_GUARD } from '@idx/protocol/config-desktop';
-import { mayQuit, noteQuitAnswer } from './quit-guard';
+import { createBeforeQuit, createInstallConsent, mayQuit, noteQuitAnswer } from './quit-guard';
 
 describe('mayQuit (IDX-41)', () => {
   it('quits without asking when nothing is working', async () => {
@@ -21,22 +21,22 @@ describe('mayQuit (IDX-41)', () => {
     expect(await mayQuit({ working: async () => ['Fix login'], ask })).toBe(true);
   });
 
-  it('IDX-1604: lists what will KEEP running (detached jobs) after what will stop; a failing list changes nothing; nothing to stop still quits without asking', async () => {
+  it('IDX-1604: counts what will KEEP running (detached jobs) after what will stop; a failing list changes nothing; nothing to stop still quits without asking', async () => {
     const ask = vi.fn(async () => true);
     await mayQuit({ working: async () => ['Fix login'], keeps: async () => ['npm run dev (Alpha)', 'Overnight crawl'], ask });
     const detail = (ask.mock.calls[0] as unknown as [string, string])[1];
     expect(detail).toContain('• Fix login');
-    expect(detail).toContain(QUIT_GUARD.keepsRunningHeader);
-    expect(detail).toContain('• npm run dev (Alpha)');
-    expect(detail.indexOf('• Fix login')).toBeLessThan(detail.indexOf(QUIT_GUARD.keepsRunningHeader));
+    expect(detail).toContain(QUIT_GUARD.keepsRunning(2));
+    expect(detail).not.toContain('npm run dev');
+    expect(detail.indexOf('• Fix login')).toBeLessThan(detail.indexOf(QUIT_GUARD.keepsRunning(2)));
     ask.mockClear();
     await mayQuit({ working: async () => ['Fix login'], keeps: async () => { throw new Error('down'); }, ask });
-    expect((ask.mock.calls[0] as unknown as [string, string])[1]).not.toContain(QUIT_GUARD.keepsRunningHeader);
+    expect((ask.mock.calls[0] as unknown as [string, string])[1]).not.toContain('keep running');
     ask.mockClear();
     expect(await mayQuit({ working: async () => [], keeps: async () => ['x'], ask })).toBe(true);
     expect(ask).not.toHaveBeenCalled();
     await mayQuit({ working: async () => ['a'], keeps: async () => ['1', '2', '3', '4', '5', '6', '7'], ask });
-    expect((ask.mock.calls[0] as unknown as [string, string])[1]).toContain(QUIT_GUARD.keepsRunningMore(2));
+    expect((ask.mock.calls[0] as unknown as [string, string])[1]).toContain(QUIT_GUARD.keepsRunning(7));
   });
 
   it('caps the list and counts the rest', async () => {
@@ -100,5 +100,41 @@ describe('mayQuit before "Restart to Update" (IDX-48)', () => {
     expect(detail).toContain('• Fix login');
     expect(detail).toContain(UPDATE_RESTART_GUARD.detail);
     expect(detail).not.toContain('Quitting');
+  });
+});
+
+describe('ticket 1863: before-quit after a confirmed Restart to update', () => {
+  function quitting() {
+    let now = 1_000;
+    const consent = createInstallConsent(QUIT_GUARD.installConsentMs, () => now);
+    const d = { shutdownDone: () => false, installConfirmed: consent.active, ask: vi.fn(async () => false), flush: vi.fn(), quit: vi.fn(), setQuitting: vi.fn(), shutdown: vi.fn(async () => undefined) };
+    const handle = createBeforeQuit(d);
+    const press = () => { const preventDefault = vi.fn(); handle({ preventDefault }); return preventDefault; };
+    return { d, consent, press, later: (ms: number) => { now += ms; } };
+  }
+  it('does not ask again, and shuts the host down', () => {
+    const q = quitting();
+    q.consent.grant();
+    q.press();
+    expect(q.d.ask).not.toHaveBeenCalled();
+    expect(q.d.shutdown).toHaveBeenCalledOnce();
+  });
+  it('an ordinary quit still asks; Cancel keeps the app open', async () => {
+    const q = quitting();
+    expect(q.press()).toHaveBeenCalled();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    expect(q.d.ask).toHaveBeenCalledOnce();
+    expect(q.d.shutdown).not.toHaveBeenCalled();
+    expect(q.d.quit).not.toHaveBeenCalled();
+  });
+  it('the consent expires after about two minutes, and can be cleared', () => {
+    const q = quitting();
+    q.consent.grant();
+    q.later(QUIT_GUARD.installConsentMs);
+    q.press();
+    expect(q.d.ask).toHaveBeenCalledOnce();
+    q.consent.grant();
+    q.consent.clear();
+    expect(q.consent.active()).toBe(false);
   });
 });

@@ -1,7 +1,6 @@
-import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY, NEEDS_YOU, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
+import { GLOSSARY, NEEDS_YOU, SIDEBAR_COLUMN, SIDEBAR_NAV, ACTION_COPY } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { navFromSaved } from '../store/nav';
@@ -37,12 +36,12 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
   });
 
-  it('ticket 1563: Needs you first, then Projects and Chats (no Pinned group, ticket 1728)', () => {
+  it('ticket 1931: Projects and Chats only, also while a chat waits (no Needs you group, no Pinned group)', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
-    // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    expect(names).toEqual(['needs-you', 'other-projects', 'quick-chats']); // ticket 1563: one column; ticket 1746: Projects, then Chats without a project
-    expect(screen.getByRole('region', { name: 'Next up' })).toHaveAttribute('data-count', '1');
+    // ticket 879, 2049: with no chat outside a project there is no Chats heading over nothing.
+    expect(names).toEqual(['other-projects']);
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
   });
 
   it('design v5: the project in front is open in the Projects list; its pinned chat is its first row (ticket 1728); the other project is one folded row', () => {
@@ -115,16 +114,16 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().nav.expanded).not.toContain('p2');
   });
 
-  it('ticket 1388: New chat is always the start screen (no project, the page the app opens on), also with a project in front', async () => {
+  it('ticket 2003: New chat from a project chat starts in that project, and with no project when none is in front', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
     expect(store.getState().activeProjectId).toBe('p1');
     const nav = screen.getAllByRole('button', { name: /^New chat/ })[0]!;
     await user.click(nav);
-    await waitFor(() => expect(store.getState().activeProjectId).toBeNull());
-    expect(store.getState().view).toBe('chat');
-    // ticket 1734: a normal chat, no project selected, whatever project is in front.
-    expect(store.getState().homeIn).toBeNull();
-    expect(homeTargetProject(store.getState())).toBeNull();
+    await waitFor(() => expect(store.getState().activeSessionByProject.p1 ?? null).toBeNull());
+    expect(store.getState().activeProjectId).toBe('p1');
+    store.setState({ activeProjectId: null });
+    await user.click(nav);
+    expect(store.getState().activeProjectId).toBeNull();
   });
 
   it('ticket 1734: every project header has its own New chat pen (on hover) that opens a draft in that project', async () => {
@@ -144,7 +143,7 @@ describe('IDX-249 sidebar folds', () => {
     expect(screen.queryByTestId('sidebar-new-sandbox')).toBeNull(); // ticket 1757: the header keeps +; sandbox and the Projects page are in its ⋯ menu
     expect(screen.getByTestId('projects-head').contains(screen.getByTestId('projects-add'))).toBe(true);
     await user.click(screen.getByTestId('projects-head-menu'));
-    const b = await screen.findByRole('menuitem', { name: /New sandbox/ });
+    const b = await screen.findByRole('menuitem', { name: new RegExp(ACTION_COPY.newSandbox) });
     expect(screen.getByTestId('sidebar-new-chat').contains(b)).toBe(false);
     await user.click(b);
     await waitFor(() => expect(client.calls.some((c: { method: string }) => c.method === 'project.createSandbox')).toBe(true));

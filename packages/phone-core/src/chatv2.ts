@@ -1,4 +1,4 @@
-import { PHONE_CHAT_V2, PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
+import { INTERRUPT, PHONE_CHAT_V2, PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission } from '@idx/protocol/schemas';
 
@@ -70,18 +70,29 @@ export function tail(output: string, max: number = PHONE_CHAT_V2.outputMaxLines)
 }
 
 export type ToolState = 'running' | 'done' | 'failed';
-export interface ToolCardData { id: string; name: string; input: unknown; state: ToolState; output: string; diff: DiffView | null }
+/** IDX-1899: the Mac sent only the end of this output: how big all of it is, and how to ask for it (`session.toolOutput`). */
+export interface OutputCut { lines: number; chars: number; failure?: string | undefined; ask: { id: string; messageId: string; toolUseId: string } }
+export interface ToolCardData { id: string; name: string; input: unknown; state: ToolState; output: string; diff: DiffView | null; cut?: OutputCut }
+
+/** The cut of one tool result, with the ids that fetch the rest; undefined when all of it is here. */
+export function cutOf(m: Pick<Message, 'id' | 'sessionId'>, p: Message['parts'][number]): OutputCut | undefined {
+  return p.type === 'tool_result' && p.cut ? { ...p.cut, ask: { id: m.sessionId, messageId: m.id, toolUseId: p.id } } : undefined;
+}
 
 /** Every tool call in a message list with its result (the result row is a later `tool` message, matched by id). */
 export function toolCardsOf(messages: readonly Message[]): Map<string, ToolCardData> {
-  const results = new Map<string, { output: string; isError: boolean }>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) results.set(p.id, { output: p.output, isError: p.isError });
+  const results = new Map<string, { output: string; isError: boolean; cut: OutputCut | undefined }>();
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) results.set(p.id, { output: p.output, isError: p.isError && !INTERRUPT.cliNote.test(p.output) /* he stopped it: that is not a step that failed */, cut: cutOf(m, p) });
+  // A background helper's call is answered at once ("launched"); its task row says whether it still runs. The newest row wins.
+  const tasks = new Map<string, string>();
+  for (const m of messages) for (const p of m.parts) if (p.type === 'task' && p.toolUseId) tasks.set(p.toolUseId, p.status);
   const out = new Map<string, ToolCardData>();
   for (const m of messages) {
     for (const p of m.parts) {
       if (p.type !== 'tool_use') continue;
       const r = results.get(p.id);
-      out.set(p.id, { id: p.id, name: p.name, input: p.input, state: r ? (r.isError ? 'failed' : 'done') : 'running', output: r?.output ?? '', diff: diffOf(p.name, p.input) });
+      const task = tasks.get(p.id);
+      out.set(p.id, { id: p.id, name: p.name, input: p.input, state: task === 'running' ? 'running' : task === 'failed' ? 'failed' : r ? (r.isError ? 'failed' : 'done') : 'running', output: r?.output ?? '', diff: diffOf(p.name, p.input), ...(r?.cut ? { cut: r.cut } : {}) });
     }
   }
   return out;

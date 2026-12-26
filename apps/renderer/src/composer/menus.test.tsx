@@ -1,9 +1,10 @@
+import { COMPOSER } from '#config';
 import { MODEL_SWITCHER } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
-import { openModelTray, trayRow, trayRows } from '../test/modelTray';
+import { openModelTray, trayRow, trayRows, MODEL_WORD, findModelWord } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { modelForProject } from './modelPrefs';
@@ -44,11 +45,11 @@ describe('composer menus', () => {
     await user.click(trayRow(tray, 'Fam B 4.6'));
     expect(store.getState().draft.model).toBe('fam-b-4-6');
     expect(modelForProject('p1')).toBe('fam-b-4-6');
-    expect(screen.getByRole('button', { name: 'Model: Fam B 4.6' })).toBeInTheDocument();
+    expect(await findModelWord('Fam B 4.6')).toBeInTheDocument();
   });
   it('model chip names the agent when no list was ever cached (never "Default model", never "Model: default", never the mode name Auto)', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    expect(await screen.findByRole('button', { name: 'Model: Claude' })).toBeInTheDocument();
+    expect(await findModelWord('model list not read yet')).toBeInTheDocument();
   });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
@@ -86,7 +87,7 @@ describe('composer menus', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
     // ticket 76 / 1266: the agent in the rail, Default first and explained (now in front, ticked), then Latest; search is always there.
-    expect(within(tray).getByRole('group', { name: 'Claude' })).toBeInTheDocument(); // ticket 1573: the agent is a group heading, no row of marks
+    expect(within(tray).getByRole('group', { name: 'Claude · Personal' })).toBeInTheDocument(); // ticket 1953: two Claude accounts, the heading names the one listed // ticket 1573: the agent is a group heading, no row of marks
     expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toHaveFocus();
     const def = trayRow(tray, /^Default model/);
     // Ticket 1379: one line; what the Default row means is its tooltip.
@@ -103,7 +104,7 @@ describe('composer menus', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
     // v5: the agent is the mark on the one model chip; once the session exists it is marked fixed (another agent continues the chat from the panel).
-    const chip = screen.getByRole('button', { name: /^Model: / });
+    const chip = screen.getByRole('button', { name: MODEL_WORD });
     expect(chip).toHaveAttribute('data-cli', 'claude');
     expect(chip).toHaveAttribute('data-locked', 'true');
     expect(chip).toBeEnabled();
@@ -111,7 +112,7 @@ describe('composer menus', () => {
   });
   it('before the first send the model chip is not fixed: the agent can change from the panel', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
-    const chip = await screen.findByRole('button', { name: /^Model: / });
+    const chip = await screen.findByRole('button', { name: MODEL_WORD });
     expect(chip).toBeEnabled();
     expect(chip).toHaveAttribute('data-cli', 'claude');
     expect(chip).not.toHaveAttribute('data-locked');
@@ -150,7 +151,7 @@ describe('slash and @ menus (composer input)', () => {
     await user.keyboard('{ArrowDown}{ArrowUp}{Enter}');
     expect(box).toHaveValue('/review ');
     await user.keyboard('{Enter}');
-    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: '/review', attachments: [] } });
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: '/review', clientId: expect.any(String), attachments: [] } });
   });
   it('a host-flagged terminal-only command opens a terminal on send', async () => {
     const client = host();
@@ -162,7 +163,7 @@ describe('slash and @ menus (composer input)', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(Object.values(store.getState().terminals).flat()).toHaveLength(1);
   });
-  it('on Home (no project) / still lists the cached commands; @ opens no menu', async () => {
+  it('on Home (no project) / still lists the cached commands; @ says why there are no files (ticket 2003)', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: { ...state(false), activeProjectId: null } });
     const box = screen.getByRole('textbox', { name: 'Message' });
@@ -171,7 +172,7 @@ describe('slash and @ menus (composer input)', () => {
     expect(client.calls.find((c) => c.method === 'session.commands')?.params).toEqual({});
     await user.clear(box);
     await user.type(box, 'hi @');
-    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(await screen.findByText(COMPOSER.mentionNeedsFolder)).toBeInTheDocument();
   });
 });
 
@@ -183,7 +184,7 @@ describe('menu edge cases (verifier findings)', () => {
     await user.type(box, 'thanks @bob');
     await screen.findByText('No matching files');
     await user.keyboard('{Enter}');
-    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'thanks @bob', attachments: [] } });
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'thanks @bob', clientId: expect.any(String), attachments: [] } });
   });
   it('a mid-text @ completion does not double the space', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
@@ -209,15 +210,10 @@ describe('Mention in chat (Files ▸ context menu)', () => {
 });
 
 describe('while a New chat is opening', () => {
-  it('Send is disabled and Enter keeps the text (it is not sent to the session still in front)', async () => {
+  it('ticket 1925: the box of a chat that exists still sends', async () => {
     const client = host();
-    const { store, user } = renderWithIdx(<Composer />, { client, state: { ...state(), startingChat: true } });
-    const box = screen.getByRole('textbox', { name: /message/i });
-    await user.type(box, 'for the new chat{Enter}');
-    expect(box).toHaveValue('for the new chat');
-    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    act(() => store.setState({ startingChat: false }));
-    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    const { user } = renderWithIdx(<Composer />, { client, state: { ...state(), startingChat: true } });
+    await user.type(screen.getByRole('textbox', { name: /message/i }), 'for this chat{Enter}');
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(true);
   });
 });

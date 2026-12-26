@@ -31,15 +31,15 @@ describe('sidebar rows are the kit Row', () => {
     expect(screen.getByRole('button', { name: /^Search/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
     const chat = screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]');
     // Top-level menu labels and list labels share the 8 px inset. A nested chat indents its control only.
-    // IDX-1259: chat rows are 32 px (md), legible but not bloated.
-    expect(chat).toHaveAttribute('data-size', 'md');
+    // ticket 2030: a chat row is 26 px a line (the kit's small row, set by CHAT_ROW).
+    expect(chat).toHaveAttribute('data-size', 'sm');
     const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .pl-3');
     expect(nav).not.toBeNull();
     const scroller = document.querySelector('[data-sidebar-edge] .scroll-overlay'); // IDX-1236: the list scrolls through the scroll-overlay utility (stable gutter)
-    expect(scroller?.className).toContain('pr-2'); // design v5: 12 px on the left, 8 on the right
+    expect(scroller?.className).toContain('px-2'); // ticket 2030: 8 px on each side
     expect(scroller?.className).not.toContain('px-4');
     const control = chat?.querySelector(':scope > button');
-    expect(control?.className ?? '').toContain('ms-[calc(var(--spacing-tree-indent)*2)]') // ticket 1757: a chat under an open project is two levels in;
+    expect(control?.className ?? '').toContain('ms-6'); // ticket 2053: a chat row stands one 24 px step in
     const menu = chat?.querySelector('[data-row-trailing] button');
     expect(menu?.getAttribute('aria-label') ?? menu?.textContent ?? '').toMatch(/Chat actions|actions/i);
     expect(menu?.className ?? '').not.toContain('spacing-tree-indent');
@@ -47,9 +47,8 @@ describe('sidebar rows are the kit Row', () => {
 });
 
 describe('a narrow window keeps more of a chat title', () => {
-  it('an undragged sidebar under 1100 is the narrow width (224), a dragged one is kept', () => {
-    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1024)).toBe(LAYOUT.sidebar.narrow);
-    expect(LAYOUT.sidebar.narrow).toBeGreaterThan(LAYOUT.sidebar.min);
+  it('an undragged sidebar under 1100 is 256, a dragged one is kept', () => {
+    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1024)).toBe(256);
     expect(sidebarWidthFor(LAYOUT.sidebar.min, 1024)).toBe(LAYOUT.sidebar.min);
   });
   it('the branch chip ends in an ellipsis (its text is a truncating box inside the chip)', async () => {

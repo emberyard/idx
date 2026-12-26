@@ -1,4 +1,4 @@
-import { CircleAlert } from 'lucide-react';
+import { FailedLine } from '../ui/FailedLine';
 import { CONTEXT_CHANGES, CONTEXT_MAP } from '#config';
 import { useEffect, useState } from 'react';
 import type { ContextChangesView, ContextMap } from '../host/rpc';
@@ -27,6 +27,7 @@ export function ContextMapView({ sessionId, cliName, cli, reload }: { sessionId:
   const [map, setMap] = useState<ContextMap | null>(null);
   const [changes, setChanges] = useState<ContextChangesView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let live = true;
     setMap(null); setError(null); setChanges(null);
@@ -41,10 +42,10 @@ export function ContextMapView({ sessionId, cliName, cli, reload }: { sessionId:
       );
     }
     return () => { live = false; };
-  }, [client, sessionId, reload, changesOn]);
+  }, [client, sessionId, reload, changesOn, again]);
 
   const since = changes ? <ContextChangesSection view={changes} cliName={cliName} variant="popover" /> : null;
-  if (error) return <p role="alert" className="text-xs text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>;
+  if (error) return <FailedLine text={error} onRetry={() => setAgain((n) => n + 1)} />;
   if (!map) return <p role="status" className="text-xs text-muted-foreground">{CONTEXT_MAP.loading}</p>;
   if (map.level !== 'breakdown') {
     return <div data-testid="context-map" data-level={map.level} className="flex flex-col gap-1 text-xs text-muted-foreground"><p>{CONTEXT_MAP.cli[cli].note}</p><p>{CONTEXT_MAP.breakdownNotReported(cliName)}</p>{since}</div>;

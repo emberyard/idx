@@ -4,8 +4,10 @@ import type { Message } from './schemas/entities.js';
 /*
  * IDX-235: the jobs a Claude chat scheduled and that still wait for their next fire, read from the chat's own tool calls and results:
  * CronCreate { cron, prompt, recurring? } (the result names the job id), CronDelete { id }, ScheduleWakeup { delaySeconds, prompt, reason,
- * stop? } (a later call replaces the earlier wake-up; stop ends it). /loop schedules through these same tools. Jobs live inside the running
- * CLI, so the caller passes `since` (when this CLI process started): a job made before it died with that process.
+ * stop? } (a later call replaces the earlier wake-up; stop ends it). /loop schedules through these same tools. A job fires only while the
+ * agent process runs. IDX-1885 (code.claude.com/docs/en/scheduled-tasks, "Limitations"): starting it again with `--resume` restores CronCreate
+ * jobs that are not expired or past their one time; a ScheduleWakeup is not restored. So the caller passes `since` (when this CLI process
+ * started) and `heldSince` says which older jobs the process still has.
  * Pure: the same messages and clock always give the same list. A tool result that is an error means the job was never made.
  */
 export interface ScheduledJob {
@@ -20,6 +22,8 @@ export interface ScheduledJob {
   createdAt: number;
   /** Next fire (ms), or null when it cannot be worked out (never a guess). */
   nextAt: number | null;
+  /** IDX-1885: a repeating job's lifetime as the CLI named it (older CLIs: 7 days); absent = the default. */
+  maxAgeMs?: number | undefined;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -73,12 +77,20 @@ function jobIdOf(res: { output: string; data?: unknown }): string | null {
     const id = d.id ?? d.jobId ?? d.job_id;
     if (typeof id === 'string' || typeof id === 'number') return String(id);
   }
-  const m = /\b(?:job\s*)?id\b["']?\s*[:=]?\s*["']?([A-Za-z0-9_-]{2,})/i.exec(res.output) ?? /\bjob\s+([A-Za-z0-9_-]{2,})/i.exec(res.output);
+  // IDX-1885: Claude Code's own words are "Scheduled one-shot task 026785b6 (…)" and "Scheduled recurring job e0378e3e (…)".
+  const m = /\b(?:one-shot|recurring)\s+(?:task|job)\s+([A-Za-z0-9_-]{2,})/i.exec(res.output) ?? /\b(?:job\s*)?id\b["']?\s*[:=]?\s*["']?([A-Za-z0-9_-]{2,})/i.exec(res.output) ?? /\bjob\s+([A-Za-z0-9_-]{2,})/i.exec(res.output);
   return m?.[1] ?? null;
 }
 
-/** The jobs still waiting at `now`, soonest first. `since` = when the CLI process that runs them started (earlier jobs died with the old one). */
-export function scheduledJobs(messages: readonly Message[], now: number, since = 0): ScheduledJob[] {
+/** Does a process that started at `since` hold this job: it made it, or `--resume` brought it back. */
+function heldSince(j: ScheduledJob, since: number): boolean {
+  if (j.createdAt >= since) return true;
+  if (j.kind === 'wakeup') return false;
+  return j.recurring || (j.nextAt !== null && j.nextAt >= since);
+}
+
+/** Every job the chat's calls made and nobody cancelled or replaced, in the order made (no clock applied). */
+function collectJobs(messages: readonly Message[], now: number): ScheduledJob[] {
   const T = SCHEDULED_WORK.tools;
   const results = new Map<string, { output: string; isError: boolean; data?: unknown }>();
   for (const m of messages) {
@@ -87,7 +99,7 @@ export function scheduledJobs(messages: readonly Message[], now: number, since =
   }
   let jobs: ScheduledJob[] = [];
   for (const m of messages) {
-    if (m.parentToolUseId !== undefined || m.ts < since) continue;
+    if (m.parentToolUseId !== undefined) continue;
     for (const p of m.parts) {
       if (p.type !== 'tool_use') continue;
       const input = isObj(p.input) ? p.input : {};
@@ -95,9 +107,12 @@ export function scheduledJobs(messages: readonly Message[], now: number, since =
       if (res?.isError) continue;
       if (p.name === T.create) {
         const cron = str(input.cron) ?? null;
-        const recurring = input.recurring !== false;
+        const data = res && isObj(res.data) ? res.data : {};
+        const recurring = typeof data.recurring === 'boolean' ? data.recurring : input.recurring !== false;
+        const days = res ? /auto-expires after (\d+) days?/i.exec(res.output)?.[1] : undefined;
+        const maxAgeMs = typeof data.maxAgeMs === 'number' && data.maxAgeMs > 0 ? data.maxAgeMs : days === undefined ? undefined : Number(days) * 86_400_000;
         const nextAt = cron ? nextCronFire(cron, recurring ? Math.max(m.ts, now) : m.ts) : null;
-        jobs.push({ key: p.id, kind: 'cron', jobId: res ? jobIdOf(res) : null, prompt: str(input.prompt) ?? '', recurring, cron, createdAt: m.ts, nextAt });
+        jobs.push({ key: p.id, kind: 'cron', jobId: res ? jobIdOf(res) : null, prompt: str(input.prompt) ?? '', recurring, cron, createdAt: m.ts, nextAt, ...(maxAgeMs === undefined ? {} : { maxAgeMs }) });
       } else if (p.name === T.remove) {
         const id = str(input.id);
         if (id) jobs = jobs.filter((j) => j.jobId !== id);
@@ -109,11 +124,42 @@ export function scheduledJobs(messages: readonly Message[], now: number, since =
       }
     }
   }
+  return jobs;
+}
+
+/** When the job's wait is over: a recurring job's expiry, or a one-shot's fire time (a time not known counts for the grace period only), plus the grace. */
+function waitEnd(j: ScheduledJob): number {
+  if (j.recurring) return j.createdAt + (j.maxAgeMs ?? SCHEDULED_WORK.recurringExpiryMs) + SCHEDULED_WORK.fireGraceMs;
+  return (j.nextAt ?? j.createdAt) + SCHEDULED_WORK.fireGraceMs;
+}
+
+/** The jobs still waiting at `now`, soonest first. `since` = when the CLI process that runs them started (see `heldSince`). */
+export function scheduledJobs(messages: readonly Message[], now: number, since = 0): ScheduledJob[] {
   // A job is waiting until its fire has passed (plus a grace: it fires only when the CLI is idle); a recurring one until it expires.
-  const live = jobs.filter((j) => {
-    if (j.recurring) return now < j.createdAt + SCHEDULED_WORK.recurringExpiryMs + SCHEDULED_WORK.fireGraceMs;
-    // A one-shot: its time is fixed when it is made (a time not known counts for the grace period only).
-    return j.nextAt === null ? now < j.createdAt + SCHEDULED_WORK.fireGraceMs : now < j.nextAt + SCHEDULED_WORK.fireGraceMs;
-  });
-  return live.sort((a, b) => (a.nextAt ?? Infinity) - (b.nextAt ?? Infinity));
+  return collectJobs(messages, now).filter((j) => heldSince(j, since) && now < waitEnd(j)).sort((a, b) => (a.nextAt ?? Infinity) - (b.nextAt ?? Infinity));
+}
+
+/**
+ * ticket 1480: a watch that stopped without the agent saying it was done. `cli_gone`: the job is still due but the CLI that held it is not running
+ * (stopped, crashed, quit, or a wake-up the restarted agent does not have). `expired`: a repeating job reached its end date. `not_fired`: a one-shot's
+ * time passed and the chat saw nothing since (the wake never arrived or failed). Pure; `runningSince` = when the running CLI started, null = none.
+ * Only things that ended within `watch.lookbackMs` count, so an old chat never lights up.
+ */
+export type WatchEndReason = 'cli_gone' | 'expired' | 'not_fired';
+export interface EndedWatch { job: ScheduledJob; reason: WatchEndReason }
+export function endedWatches(messages: readonly Message[], now: number, opts: { runningSince: number | null; lastActivityAt: number }): EndedWatch[] {
+  const W = SCHEDULED_WORK.watch;
+  const out: EndedWatch[] = [];
+  for (const j of collectJobs(messages, now)) {
+    const end = waitEnd(j);
+    const heldByRunning = opts.runningSince !== null && heldSince(j, opts.runningSince);
+    if (now < end) {
+      if (!heldByRunning && opts.lastActivityAt >= now - W.lookbackMs) out.push({ job: j, reason: 'cli_gone' });
+      continue;
+    }
+    if (!heldByRunning || now - end > W.lookbackMs) continue;
+    if (j.recurring) out.push({ job: j, reason: 'expired' });
+    else if (opts.lastActivityAt < (j.nextAt ?? j.createdAt)) out.push({ job: j, reason: 'not_fired' });
+  }
+  return out.sort((a, b) => a.job.createdAt - b.job.createdAt);
 }

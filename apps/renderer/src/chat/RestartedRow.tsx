@@ -25,7 +25,7 @@ export function RestartedRow({ sessionId, messageId, title, detail }: { sessionI
     const ms = s.messages[sessionId] ?? [];
     for (let i = ms.length - 1; i >= 0; i--) {
       const m = ms[i]!;
-      if (isQuietMessage(m)) continue;
+      if (isQuietMessage(m) || m.paused !== undefined) continue; // ticket 1899: a message that waited and never went (paused under the row) is not something that came after
       return m.id === messageId;
     }
     return false;
@@ -53,7 +53,7 @@ export function RestartedRow({ sessionId, messageId, title, detail }: { sessionI
       <p className="min-w-0">{RESTART_RESUME.copy.row}{rest ? `. ${rest}` : ''}</p>
       {mark?.held ? <p data-held={mark.held} className="min-w-0 text-foreground/80">{RESTART_RESUME.copy.held[mark.held]}</p>
         : mark?.was === 'working' && agentGone ? <p data-held="agent-gone" className="min-w-0 text-foreground/80">{RESTART_RESUME.copy.agentGone}</p>
-        : mark?.was === 'working' && latest ? <p data-carrying-on className="min-w-0 text-foreground/80">{RESTART_RESUME.copy.carryingOn}</p> : null}
+        : mark?.was === 'working' && latest && !mark.endless ? <p data-carrying-on className="min-w-0 text-foreground/80">{RESTART_RESUME.copy.carryingOn}</p> : null}
       {latest && mark && canContinue ? (
         <span className="flex items-center gap-2">
           <Button size="sm" variant="primary" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button>

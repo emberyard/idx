@@ -8,6 +8,8 @@ import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { RpcError } from '@idx/protocol/rpc';
 import type { Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
+import { setDraft } from '../src/drafts';
+import { dropMac, liveMac } from './liveMac';
 import { setSendStraightAway, setVoiceEngine } from '../src/chat/voice';
 import { useApp } from '../src/store';
 
@@ -23,7 +25,7 @@ jest.mock('expo-file-system', () => {
     write() { /* outbox copy */ }
     delete() { deleted.push(this.uri); }
   }
-  return { File, Paths: { cache: 'file:///cache' } };
+  return { File, Directory: class { exists = false; create() {} list() { return []; } }, Paths: { cache: 'file:///cache', document: 'file:///doc' } };
 });
 
 /**
@@ -47,7 +49,8 @@ function fakeConn(answer: (m: string, p: Record<string, unknown>) => unknown = (
   }) } as unknown as Connection;
   return { conn, calls };
 }
-const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={conn} /></SafeAreaProvider>);
+// Sending goes through the app's one sender, which needs the connection the app holds.
+const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={liveMac(conn)} /></SafeAreaProvider>);
 const flush = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); }); };
 let clock = 1_000_000;
 const tick = (ms: number) => { clock += ms; };
@@ -61,11 +64,12 @@ describe('IDX-1247 iPhone: voice notes', () => {
   jest.setTimeout(30_000);
   beforeEach(() => {
     speech().reset();
+    setDraft('s', ''); // each case starts with an empty message box (drafts are kept per chat)
     jest.spyOn(Date, 'now').mockImplementation(() => clock);
     useApp.setState({ conn: 'online', hosts: [], sessions: { s: session }, projects: [], attention: [], labs: [{ id: PHONE_CHAT_LAB_ID, state: 'on', projects: [] }] as never,
       chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } }, safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
   });
-  afterEach(() => { cleanup(); setSendStraightAway(false); setVoiceEngineForTest(); jest.restoreAllMocks(); });
+  afterEach(() => { cleanup(); dropMac(); setSendStraightAway(false); setVoiceEngineForTest(); jest.restoreAllMocks(); });
 
   it('on the iPhone: tap records on-device with a saved WAV copy, Done puts the heard text in the box (not sent)', async () => {
     const { conn, calls } = fakeConn();
@@ -73,6 +77,7 @@ describe('IDX-1247 iPhone: voice notes', () => {
     expect(screen.getByTestId('voice-mic')).toHaveProp('accessibilityLabel', V.record);
     await tap();
     expect(speech().started).toMatchObject({ requiresOnDeviceRecognition: true, continuous: true, interimResults: true, recordingOptions: { persist: true, outputEncoding: 'pcmFormatInt16', outputSampleRate: 16000 } });
+    expect(speech().started?.contextualStrings).toEqual(expect.arrayContaining(['Claude', 'IDX']));
     expect(screen.getByTestId('voice-lane')).toBeTruthy();
     await act(async () => { speech().emit('volumechange', { value: 6 }); speech().emit('result', { results: [{ transcript: 'Run the tests again' }], isFinal: false }); });
     // 28 thin bars and one sliding in (the meter scrolls left on the native driver).
@@ -130,12 +135,14 @@ describe('IDX-1247 iPhone: voice notes', () => {
     expect(screen.getByTestId('voice-wrote')).toHaveTextContent(has(V.wroteOnPhone));
   });
 
-  it('IDX-1285: a Mac with no speech key leaves the message box text only: no mic, nothing sent', async () => {
+  // Ticket 1946: the mic stays when this iPhone can listen, even if the Mac cannot.
+  it('IDX-1285: a Mac with no speech key still leaves the mic for this iPhone, and nothing goes to the Mac', async () => {
     const { conn, calls } = fakeConn((m) => (m === 'voice.status' ? { ...ready, ready: false, engine: null, reason: 'noEngine' } : {}));
     await view(conn);
     await flush();
-    expect(screen.queryByTestId('voice-mic')).toBeNull();
-    expect(screen.getByTestId('composer')).toBeTruthy();
+    expect(screen.getByTestId('voice-mic')).toBeTruthy();
+    await speak('from the phone');
+    expect(screen.getByTestId('composer')).toHaveProp('value', 'from the phone');
     expect(calls.some(([m]) => m === 'voice.transcribe')).toBe(false);
   });
 

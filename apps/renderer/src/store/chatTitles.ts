@@ -1,4 +1,4 @@
-import { LIST_CAPS, LISTS } from '#config';
+import { LIST_CAPS, LISTS, plainChatText } from '#config';
 import { compactTime } from '../lib/format';
 import type { Message, Session } from '../host/rpc';
 import { sessionLabel } from './selectors';
@@ -29,7 +29,7 @@ export function chatPreview(session: Pick<Session, 'preview'>, messages?: readon
   if (session.preview) return cut(collapse(session.preview), LISTS.previewChars);
   const first = messages?.find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text.trim()));
   const text = first?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ') ?? '';
-  return cut(collapse(text), LISTS.previewChars);
+  return cut(collapse(plainChatText(text)), LISTS.previewChars);
 }
 
 /** A preview worth showing under `title`: non-empty and not just the title again. */

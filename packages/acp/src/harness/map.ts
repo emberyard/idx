@@ -153,6 +153,7 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   if (name === 'Write' && diff) input.content = diff.newText
   if (name === 'Edit' && diff) { input.old_string = diff.oldText ?? ''; input.new_string = diff.newText }
   if (t.kind !== undefined) input.kind = t.kind
+  if (t.kind === 'move' && t.locations) input.paths = t.locations.map((l) => l.path) // source first: a move out of the chat folder reads as a delete
   if (t.rawInput !== undefined) input.raw = t.rawInput
   return { name, input }
 }
@@ -212,7 +213,7 @@ export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kin
   return a === 'all' || (a === 'edits' && isEditKind(kind) && editsAutoAllowed(cwd, paths))
 }
 
-/** IDX decision -> the ACP outcome. "Always" is kept by IDX for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
+/** IDX decision -> the ACP outcome. "Always" is kept by the host for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
 export function permissionOutcome(cfg: AcpHarnessConfig, options: readonly AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
   if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
   const keep = cfg.approvals?.keepAlwaysInIdx !== false

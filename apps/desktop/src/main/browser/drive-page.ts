@@ -44,6 +44,12 @@ export function typePageScript(selector: string, text: string): string {
   })()`;
 }
 
+/** ticket 1962: the page may only get to the script once it stops loading: after `deadline` (ms since 1970) it does nothing. */
+export function actBefore(deadline: number, script: string): string {
+  const late = JSON.stringify(JSON.stringify({ ok: false, error: PANES_DRIVE.copy.tooSlow }));
+  return `Date.now() > ${deadline} ? ${late} : ${script}`;
+}
+
 export function parsePageAnswer(raw: string): { ok: boolean; text?: string; error?: string } {
   try {
     const v = JSON.parse(raw) as { ok?: unknown; text?: unknown; error?: unknown };

@@ -2,10 +2,8 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { PHONE_COMPAT, featureSince, legacyFeatures } from '@idx/protocol/config-compat';
-import { InboxV2 as InboxScreen } from '../src/screens/InboxV2';
+import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { UpdateNeededScreen, updateCopy } from '../src/screens/UpdateNeeded';
-import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (ui: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{ui}</SafeAreaProvider>;
@@ -47,21 +45,5 @@ describe('IDX-746 update screens', () => {
     await fireEvent.press(screen.getByTestId('update-testflight'));
     expect(open).toHaveBeenCalledWith(PHONE_COMPAT.testflightUrl);
     open.mockRestore();
-  });
-});
-
-describe('IDX-746 inline: a feature the Mac lacks', () => {
-  const base = { conn: 'online' as const, hosts: [], sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'Chat a', status: 'idle', archived: false, lastEventAt: Date.now() } as never }, attention: [], snoozes: [], projects: [], homeLoaded: true };
-  it('Results is greyed, with no tap, and says which IDX has it', async () => {
-    useApp.setState({ ...base, compat: { source: 'version', hostVersion: '0.1.57', protocol: { current: 1, min: 1 }, features: new Set(legacyFeatures('0.1.57')), phoneMin: null, phoneLatest: null, verdict: 'ok' } });
-    await render(wrap(<InboxScreen />));
-    expect(screen.getByTestId('results-needs')).toHaveTextContent('Needs IDX 0.1.58 on your Mac.');
-    expect(screen.getByTestId('open-results').props.accessibilityState).toMatchObject({ disabled: true });
-  });
-  it('a Mac with results (or one not asked yet) shows the plain button', async () => {
-    useApp.setState({ ...base, compat: null });
-    await render(wrap(<InboxScreen />));
-    expect(screen.queryByTestId('results-needs')).toBeNull();
-    expect(screen.getByTestId('open-results').props.accessibilityState).toMatchObject({ disabled: false });
   });
 });

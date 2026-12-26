@@ -10,15 +10,14 @@ jest.mock('expo-file-system', () => {
     constructor(_dir: unknown, name: string) { this.uri = name; }
     get exists() { return mockFiles.has(this.uri); }
     async write(t: string) { mockFiles.set(this.uri, t); }
-    async text() { return mockFiles.get(this.uri) ?? ''; }
+    textSync() { return mockFiles.get(this.uri) ?? ''; }
     delete() { mockFiles.delete(this.uri); }
   }
   return { File, Paths: { cache: {} } };
 });
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => undefined), deleteItemAsync: jest.fn(async () => undefined), WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1 }));
 
-import { COMMAND_FOLD_LINES, commandLines } from '../src/chat/Approval';
-import { cardAction } from '../src/screens/InboxV2';
+import { cardAction } from '../src/screens/Work';
 import { CODE_SHOWN, CodeBlock, breakUnbroken, columnWidths } from '../src/screens/ChatParts';
 import { fireEvent, render } from '@testing-library/react-native';
 import { restoreLists, saveLists } from '../src/cache';
@@ -47,23 +46,17 @@ describe('needs-you card actions', () => {
   });
 });
 
-describe('command well', () => {
-  it('counts wrapped lines so a long one-line command folds on the card', () => {
-    expect(commandLines('ls')).toBe(1);
-    expect(commandLines('a\nb')).toBe(2);
-    expect(commandLines('x'.repeat(400))).toBeGreaterThan(COMMAND_FOLD_LINES);
-  });
-});
-
 describe('markdown table', () => {
   it('sizes columns to their text and shrinks them to fit the screen, never below the minimum', () => {
     const head = [t('Viewport'), t('Width'), t('Crop')];
     const rows = [[t('iPhone SE'), t('375'), t('face box, biased up and to the left a little')]];
-    const wide = columnWidths(head, rows);
+    const wide = columnWidths(head, rows)!;
     expect(wide[2]).toBeGreaterThan(wide[1]!);
-    const fit = columnWidths(head, rows, 340);
+    const fit = columnWidths(head, rows, 340)!;
     expect(fit.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(340);
     for (const w of fit) expect(w).toBeGreaterThanOrEqual(72);
+    // Too many columns for the room: the rows stack instead of being cut.
+    expect(columnWidths(Array.from({ length: 8 }, () => t('Column')), [], 340)).toBeNull();
   });
   it('breaks a long unbroken token and leaves a short sentence whole', () => {
     const broken = breakUnbroken('x'.repeat(40));
@@ -103,10 +96,11 @@ describe('long code', () => {
   it('a huge block draws its first lines, says how many more, and opens on a tap', async () => {
     const text = Array.from({ length: 400 }, (_, i) => `line ${i}`).join('\n');
     const view = await render(<CodeBlock text={text} />);
-    expect(view.queryByText('line 399')).toBeNull();
-    expect(view.getByText(`line ${CODE_SHOWN - 1}`)).toBeTruthy();
+    // The drawn lines are one selectable text.
+    expect(view.getByTestId('code-text')).toHaveTextContent(new RegExp(`line ${CODE_SHOWN - 1}$`));
+    expect(view.getByTestId('code-text')).not.toHaveTextContent(new RegExp(`line ${CODE_SHOWN}\\b`));
     expect(view.getByTestId('code-more')).toHaveTextContent(String(400 - CODE_SHOWN), { exact: false });
     await fireEvent.press(view.getByTestId('code-more'));
-    expect(view.getByText('line 399')).toBeTruthy();
+    expect(view.getByTestId('code-text')).toHaveTextContent(/line 399$/);
   });
 });

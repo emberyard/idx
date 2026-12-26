@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { BACKGROUND_CALM, BACKGROUND_WORK } from '#config';
+import { BACKGROUND_WORK } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { BackgroundBoth } from '../test/BackgroundBoth';
@@ -35,38 +35,12 @@ describe('one Background work block under a reply', () => {
     expect(tailNotes(items, true)).toEqual([]);
   });
 
-  it('one header with the one count and the notes, running rows, one line naming what finished, the notes folded inside', async () => {
-    const notes = tailNotes(buildTimeline(messages, false), false);
-    const { user: u } = renderWithIdx(<BackgroundBoth notes={notes} />, { state: state as never });
-    const block = screen.getByTestId('bgboth');
-    expect(block.querySelector('[data-bg-summary]')).toHaveTextContent(/^1 running · 2 finished · oldest /);
-    expect(block.querySelector('[data-bg-region] [data-bg-job="a"]')).toHaveTextContent('Live check: All chats');
-    // IDX-1552: what finished is one folded row in the Details list, newest first once opened.
-    const done = block.querySelector('[data-bg-finished]') as HTMLElement;
-    expect(done).toHaveTextContent('2 finished');
-    await u.click(within(done).getByRole('button', { name: '2 finished' }));
-    expect([...done.querySelectorAll('[data-bg-name]')].map((e) => e.textContent)).toEqual(['Nightly build and stage', 'Chat data census']);
-    const fold = within(block.querySelector('[data-bg-notes]') as HTMLElement).getByRole('button', { name: BACKGROUND_CALM.notesFold(1) });
-    expect(block).not.toHaveTextContent('python3 census.py');
-    await u.click(fold);
-    expect(block).toHaveTextContent('python3 census.py');
-  });
 
   it('a raw command line as a name reads as its program; a plain name stays', () => {
     expect(plainJobName("mdfind -onlyin ~ 'kMDItemContentType == \"public.folder\"' | head -50")).toBe('mdfind command');
     expect(plainJobName('Live check: All chats')).toBe('Live check: All chats');
   });
 
-  it('a running helper whose call is in the thread is listed once (in its reply\'s block) and only counted in Background work', () => {
-    const call = makeMessage({ id: 'm-ag', role: 'assistant' as const, ts: 2, parts: [{ type: 'tool_use', id: 'toolu_AG', name: 'Agent', input: { subagent_type: 'general-purpose', description: 'IDX-1506 chat library plan', prompt: 'p' } }] as never });
-    const helper = taskMsg(task({ taskId: 'h', toolUseId: 'toolu_AG', taskType: 'local_agent', description: 'IDX-1506 chat library plan' }), 7);
-    const shell = taskMsg(task({ taskId: 'sh', purpose: 'Remote gate' }), 8);
-    renderWithIdx(<BackgroundBoth />, { state: { ...state, messages: { s1: [user, call, helper, shell] } } as never });
-    const block = screen.getByTestId('bgboth');
-    expect(block.querySelector('[data-bg-summary]')).toHaveTextContent(/^2 running/);
-    expect(block.querySelector('[data-bg-job="h"]')).toBeNull();
-    expect(block.querySelector('[data-bg-job="sh"]')).not.toBeNull();
-  });
 
   it('a finished helper in the reply\'s block shows its result line without a click', () => {
     const call = makeMessage({ id: 'm-ag', role: 'assistant' as const, ts: 2, parts: [{ type: 'tool_use', id: 'toolu_D', name: 'Agent', input: { subagent_type: 'general-purpose', description: 'IDX-1502 app bugs from suites', prompt: 'p' } }] as never });
@@ -78,15 +52,13 @@ describe('one Background work block under a reply', () => {
     expect(document.querySelector('[data-run-line]')).toHaveTextContent('Six app bugs from the suites: fixed');
   });
 
-  it('a row\'s Open in Details and View log take the place of its time (the kit slot): the row never grows on hover, and they stay focusable', () => {
+  it('a background task in Overview shows View log beside its time without a hover, and it is focusable', () => {
     const out = makeMessage({ id: 'r', role: 'user' as const, ts: 9, parts: [{ type: 'tool_result', id: 'toolu_L', output: 'Output is being written to: /tmp/l.output', isError: false }] as never });
     const job = taskMsg(task({ taskId: 'l', toolUseId: 'toolu_L', purpose: 'Live check: Limits' }), 8);
-    renderWithIdx(<BackgroundBoth />, { state: { ...state, messages: { s1: [user, job, out] } } as never });
+    renderWithIdx(<BackgroundBoth overview />, { state: { ...state, messages: { s1: [user, job, out] } } as never });
     const row = screen.getByTestId('bgboth').querySelector('[data-bg-job="l"]') as HTMLElement;
-    expect(row).toHaveAttribute('data-reveal-group');
-    const slot = row.querySelector('[data-reveal-slot]') as HTMLElement;
-    expect(slot.querySelector('[data-reveal-rest] [data-bg-meta]')).not.toBeNull();
-    const log = within(slot.querySelector('[data-reveal]') as HTMLElement).getByRole('button', { name: BACKGROUND_WORK.viewLog });
+    expect(row.querySelector('[data-bg-meta]')).not.toBeNull();
+    const log = within(row).getByRole('button', { name: BACKGROUND_WORK.viewLog });
     log.focus();
     expect(log).toHaveFocus();
     expect(row.innerHTML).not.toMatch(/group-hover|hidden /);

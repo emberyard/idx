@@ -1,11 +1,11 @@
 import { CLI_READINESS, GROK_CLI } from '#config';
-import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { GrokCheck } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { useActions } from '../store/context';
 import { Button, Card } from '../ui';
+import { WarnIcon } from '../ui/icons';
 
 // ticket 475: the same wording pattern as every other CLI (CLI_READINESS.line).
 export const GROK_SIGNED_OUT_TITLE = CLI_READINESS.line.signedOut(CLI_READINESS.names.grok);
@@ -38,7 +38,7 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
   return (
     <Card role="alert" size="sm" data-testid="grok-setup-notice" data-kind={kind} className={cn('flex flex-col gap-2 type-ui', className)}>
       <p className="flex items-start gap-2 font-medium text-foreground">
-        <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-attn" />
+        <WarnIcon aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-attn" />
         <span>{title}</span>
       </p>
       {kind === 'missing' ? (
@@ -52,7 +52,7 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
         {kind === 'missing' ? (
           <>
             <Button size="sm" variant="primary" onClick={() => void copyText(GROK_CLI.installCommand, 'Install command')}>Copy install command</Button>
-            <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
+            <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles', { reveal: { key: 'grokPath' } })}>Set path in Settings</Button>
           </>
         ) : null}
         {onRetry ? <Button size="sm" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}

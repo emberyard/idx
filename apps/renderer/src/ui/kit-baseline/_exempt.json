@@ -48,13 +48,6 @@
     "reason": "the message-box editor textarea: key handling and the send keys belong to it"
   },
   {
-    "path": "usage/SidebarUsage.tsx",
-    "rules": [
-      "raw-button"
-    ],
-    "reason": "The sidebar footer's usage preview is a two-line meter (mark, account, percent, bar) that anchors the usage popover; a Button's fixed height and centring do not fit it."
-  },
-  {
     "path": "compare/TryPage.tsx",
     "rules": [
       "raw-textarea"
@@ -67,5 +60,19 @@
       "raw-textarea"
     ],
     "reason": "the overflow check page draws a read-only copy of the message-box editor to measure how long text wraps in it"
+  },
+  {
+    "path": "quick/QuickEntry.tsx",
+    "rules": [
+      "raw-textarea"
+    ],
+    "reason": "the quick box is a message-box editor: it sits on the composer surface and owns the send keys, like composer/Composer.tsx"
+  },
+  {
+    "path": "details/viewer/FilmStrip.tsx",
+    "rules": [
+      "raw-button"
+    ],
+    "reason": "picture thumbnails: the whole button is the image; a kit Button would restyle the box"
   }
 ]

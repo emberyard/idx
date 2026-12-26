@@ -30,7 +30,7 @@ export interface CliRunResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly timedOut: boolean;
-  readonly error?: 'not-found' | undefined;
+  readonly error?: 'not-found' | 'own-home' | undefined;
 }
 
 /** Injected in tests. The default runs the real CLI with a hard timeout. */

@@ -65,7 +65,7 @@ describe('IDX-505 per-agent wording comes from one table and never names another
     }
   });
   it('the wording follows how the agent really takes a message midway', () => {
-    expect(SEND_MODE).toEqual({ claude: 'steer', codex: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold', dsh: 'host-hold' });
+    expect(SEND_MODE).toEqual({ claude: 'steer', codex: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'steer', dsh: 'host-hold' });
     expect(sendingCopy('claude').noNow).toBeUndefined();
     expect(sendingCopy('grok').state.queued(2)).toBe('Queued in Grok \u00b7 2 ahead');
     expect(sendingCopy('grok').state.queued(0)).toBe('Queued in Grok \u00b7 runs next');

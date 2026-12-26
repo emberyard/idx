@@ -1,6 +1,5 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { CommitPlan, CommitPlanFile, SecretFinding } from '@idx/protocol/schemas';
-import { CircleAlert, ShieldAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -13,6 +12,7 @@ import { once, useReleaseOnce } from './useOnce';
 import { branchSlug } from './model';
 import { AutoText } from './AutoText';
 import { DiffCounts } from './DiffCounts';
+import { ErrorIcon, RiskIcon } from '../ui/icons';
 
 const S = REVIEW.copy.sheet;
 
@@ -26,7 +26,7 @@ function Tags({ f, secret }: { f: CommitPlanFile; secret: boolean }) {
   if (f.untracked) t.push(REVIEW.copy.untracked);
   return (
     <>
-      {secret ? <span data-testid="commit-secret-mark" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-danger-text"><CircleAlert aria-hidden className="size-icon-sm" />{S.secretWord}</span> : null}
+      {secret ? <span data-testid="commit-secret-mark" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-danger-text"><ErrorIcon aria-hidden className="size-icon-sm" />{S.secretWord}</span> : null}
       {t.length > 0 ? <span data-testid="commit-tag" className="min-w-0 max-w-[40%] truncate font-sans type-caption text-muted-foreground">{t.join(' · ')}</span> : null}
     </>
   );
@@ -68,9 +68,19 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   const suggested = plan.branch.suggested !== '' ? plan.branch.suggested : `${REVIEW.chatCopyBranchPrefix}${branchSlug(plan.draft.subject) || 'changes'}`;
   // On a protected branch the default is a new branch; committing there anyway is the Medium path.
   const [target, setTarget] = useState<'new' | 'here'>(protectedBranch ? 'new' : 'here');
-  const [newName, setNewName] = useState(suggested);
-  const [subject, setSubject] = useState(plan.draft.subject);
-  const [body, setBody] = useState(plan.draft.body);
+  // ticket 1934: the name and message show what the plan says until the person types, so a re-read plan never leaves older words behind.
+  const [typed, setTyped] = useState<{ newName?: string; subject?: string; body?: string }>({});
+  // A plan read again on another branch starts that branch's choice over.
+  const [planBranch, setPlanBranch] = useState(plan.branch.name);
+  if (planBranch !== plan.branch.name) {
+    setPlanBranch(plan.branch.name);
+    setTarget(protectedBranch ? 'new' : 'here');
+    setTicked(initial);
+    setTyped({});
+  }
+  const newName = typed.newName ?? suggested;
+  const subject = typed.subject ?? plan.draft.subject;
+  const type = (patch: typeof typed): void => setTyped((t) => ({ ...t, ...patch }));
   const onProtected = protectedBranch && target === 'here';
   const asNew = protectedBranch && target === 'new';
   const findings: SecretFinding[] = plan.secrets.filter((f) => ticked.has(f.path));
@@ -87,7 +97,9 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   const del = chosen.reduce((n, f) => n + f.del, 0);
   const filesLine = `Files: ${chosen.length} (+${add} −${del})`;
   // The host drafts the line from the files that start ticked. Unticking rewrites that one line and leaves the rest of the message.
-  useEffect(() => { setBody((b) => (b.includes('Files:') ? b.replace(/Files: \d+ \(\+\d+ −\d+\)/, filesLine) : b)); }, [filesLine]);
+  const withFiles = (b: string): string => b.replace(/Files: \d+ \(\+\d+ −\d+\)/, filesLine);
+  const body = typed.body ?? withFiles(plan.draft.body);
+  useEffect(() => { setTyped((t) => (t.body === undefined ? t : { ...t, body: withFiles(t.body) })); }, [filesLine]);
   const branchLine = protectedBranch ? S.branchProtected(plan.branch.name) : plan.branch.name.startsWith(REVIEW.chatCopyBranchPrefix) ? S.branchCopy(plan.branch.name) : S.branchPlain(plan.branch.name);
   const targetBranch = asNew ? newName.trim() : plan.branch.name;
 
@@ -121,7 +133,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
         <h3 className="card-title">{SHIP_UI.commitSheet}</h3>
         <Tooltip bare label={branchLine}>
         <span data-testid="commit-branch-line" data-protected={protectedBranch || undefined} className={cn('inline-flex min-w-0 items-center gap-1 type-meta', protectedBranch ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-          {protectedBranch ? <ShieldAlert aria-hidden className="size-icon-sm shrink-0" /> : null}<span className="truncate">{branchLine}</span>
+          {protectedBranch ? <RiskIcon aria-hidden className="size-icon-sm shrink-0" /> : null}<span className="truncate">{branchLine}</span>
         </span>
         </Tooltip>
       </div>
@@ -133,7 +145,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
             <Radio name={`branch-${sessionId}`} data-testid="commit-target-new" checked={target === 'new'} onChange={() => setTarget('new')} />
             <span className="shrink-0">{S.newBranch}</span>
             <Input aria-label={SHIP_UI.newBranchName} data-testid="commit-new-branch" value={newName} disabled={target !== 'new'} className="min-w-0 flex-1 type-code"
-              onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+              onChange={(e) => type({ newName: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           </label>
           <label className="flex min-w-0 items-center gap-2 text-sm">
             <Radio name={`branch-${sessionId}`} data-testid="commit-target-here" checked={target === 'here'} onChange={() => setTarget('here')} />
@@ -168,7 +180,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
 
       {findings.length > 0 ? (
         <div data-testid="commit-secrets" role="alert" className="rounded-md bg-danger-surface p-3">
-          <p className="flex items-center gap-1.5 text-sm font-medium text-danger-text"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{S.secretsTitle}</p>
+          <p className="flex items-center gap-1.5 text-sm font-medium text-danger-text"><ErrorIcon aria-hidden className="size-icon-sm shrink-0" />{S.secretsTitle}</p>
           <ul className="mt-1 flex flex-col gap-0.5 type-code text-foreground">
             {findings.map((f, i) => <li key={`${f.path}:${f.line}:${i}`} data-testid="commit-secret">{S.secretLine(f.path, f.line, f.kind, f.match)}</li>)}
           </ul>
@@ -180,9 +192,9 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
           <label htmlFor={`subject-${sessionId}`}>{S.messageSubject}</label>
           <span data-testid="commit-subject-count" className={cn('tabular-nums', subject.length > REVIEW.commit.subjectMax && 'font-medium text-foreground')}>{S.subjectCount(subject.length, REVIEW.commit.subjectMax)}</span>
         </div>
-        <Input id={`subject-${sessionId}`} data-testid="commit-subject" value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+        <Input id={`subject-${sessionId}`} data-testid="commit-subject" value={subject} onChange={(e) => type({ subject: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
         <label htmlFor={`body-${sessionId}`} className="mt-1 type-meta text-muted-foreground">{S.messageBody}</label>
-        <AutoText id={`body-${sessionId}`} data-testid="commit-body" value={body} onChange={(e) => setBody(e.target.value)} />
+        <AutoText id={`body-${sessionId}`} data-testid="commit-body" value={body} onChange={(e) => type({ body: e.target.value })} />
       </div>
 
       {blocked ? <p data-testid="commit-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}

@@ -121,9 +121,11 @@ describe('upgrade from the stable 0.1.86 file (schema 56) to this build', () => 
     const after = snapshot(db);
     for (const [t, b] of Object.entries(before)) {
       expect(after[t], `table ${t} is still there`).toBeDefined();
-      expect(after[t]!.columns, `columns of ${t}`).toEqual(b.columns);
+      // Ticket 1874 adds one column to `outbox` (the sender's id, empty on old rows); everything else there is as it was.
+      const added = t === 'outbox' ? ['client_id'] : [];
+      expect((after[t]!.columns as Array<{ name: string }>).filter((c) => !added.includes(c.name)), `columns of ${t}`).toEqual(b.columns);
       expect(after[t]!.keys, `foreign keys of ${t}`).toEqual(b.keys);
-      expect(after[t]!.rows, `rows of ${t}`).toEqual(b.rows);
+      expect(after[t]!.rows, `rows of ${t}`).toEqual(added.length > 0 ? (b.rows as object[]).map((r) => ({ ...r, client_id: null })) : b.rows);
     }
     expect((after.sessions!.rows as unknown[]).length).toBe(KINDS.length + 2);
     expect((db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('sessions_project', 'sessions_recent')").all() as unknown[]).length).toBe(2);

@@ -42,6 +42,9 @@ describe('ticket 517: first-run setup card', () => {
     // ticket 925: a missing CLI shows its install command to copy (never run); Antigravity has none verified, so it gets none.
     expect(dlg.querySelector('[data-cli="grok"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.grok!);
     expect(dlg.querySelector('[data-cli="gemini"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.gemini!);
+    // ticket 1553: an npm install says it needs Node.js; a curl install does not.
+    expect(dlg.querySelector('[data-cli="gemini"] [data-needs-node]')).toHaveTextContent(FIRST_RUN.needsNode.gemini!);
+    expect(dlg.querySelector('[data-cli="grok"] [data-needs-node]')).toBeNull();
     expect(dlg.querySelector('[data-cli="antigravity"] [data-install-command]')).toBeNull();
     expect(dlg.querySelector('[data-cli="antigravity"]')).toHaveTextContent(FIRST_RUN.copy.installYourself);
     // UX-02: the button is an icon named "Copy: <CLI>"; after the click it says "Copied" in place, no toast.

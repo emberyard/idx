@@ -1,4 +1,4 @@
-import { CHAT_IDENTITY, CHAT_LABELS, chatDidLine } from '#config';
+import { CHAT_IDENTITY, CHAT_LABELS, chatDidLine, plainChatText } from '#config';
 import { skipLead } from '@idx/protocol/config-chatstd';
 import type { Message, Session } from '../host/rpc';
 
@@ -12,7 +12,7 @@ const wordsOf = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{N}]+/u
 
 /** A message cut down to one plain line: code blocks gone, a leading slash command gone (its arguments stay), markdown and links plain. */
 export function cleanAsk(raw: string): string {
-  return raw
+  return plainChatText(raw)
     .replace(/```[\s\S]*?(```|$)/g, ' ')
     .replace(SLASH, ' ')
     .replace(/`([^`]*)`/g, '$1')

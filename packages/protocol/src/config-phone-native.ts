@@ -3,6 +3,8 @@
  * states). Shared ideas keep their old homes (`PHONE_REMOTE`, `PHONE_V2`, `PHONE_CHAT_V2`, `GLOSSARY`); this file holds only what is
  * new, so the phone web app's builder and this one do not edit the same lines. Browser-safe.
  */
+
+import { WORDS } from './config.js';
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 export const PHONE_NATIVE = {
@@ -18,7 +20,7 @@ export const PHONE_NATIVE = {
     listsFrom: (time: string): string => `Showing what we saw at ${time}`,
     asleep: 'Is your Mac asleep? Open IDX on it.',
     /** IDX-1682: the Mac is not reachable and this phone has a Tailscale or away address for it: the two usual causes, in one line. */
-    awayUnreachable: 'Mac not reachable: is Tailscale on on this iPhone and the Mac awake?',
+    awayUnreachable: 'Is Tailscale turned on here, and is the Mac awake?',
     noLists: 'Nothing saved on this phone yet',
     retry: 'Try again',
     pairAgain: 'Pair again',
@@ -43,8 +45,6 @@ export const PHONE_NATIVE = {
     title: 'Inbox',
     newChatHint: 'Opens a new chat with the keyboard up. Hold to pick a project.',
     newChatIn: 'New chat in…',
-    welcomeTitle: 'Start your first chat',
-    welcomeHint: 'Chats you start here or on your Mac show up on this page: what needs you first, then what is running and what finished.',
     /** Chats exist, but none moved in the last day (the Recent window). */
     nothingRecent: 'Nothing new in the last day. Older chats are in Projects.',
   },
@@ -57,6 +57,8 @@ export const PHONE_NATIVE = {
     plan: 'Has a plan for you to approve',
     form: 'Has a form for you',
     checking: 'Reading the request…',
+    /** A chat in a terminal on the Mac that stopped at a prompt: there is no request to read or answer from the phone. */
+    terminalPrompt: 'Waiting at a prompt in the terminal on your Mac',
     stopped: 'Failed',
     seriousHint: 'Serious: open it to read the whole command first.',
     moreLines: (n: number): string => `${plural(n, 'more line')}`,
@@ -69,13 +71,25 @@ export const PHONE_NATIVE = {
     command: 'Command',
     showAll: 'Show the whole command',
     showLess: 'Show less',
-    moreOptions: 'More options',
+    /** IDX-1817 N13: questions one at a time, then a review step (like the desktop card). Pick, then press the button; a tap never sends. */
+    questionNext: 'Next',
+    questionBack: 'Back',
+    questionReview: WORDS.question.reviewAnswers,
+    questionReviewTitle: 'Your answers',
+    questionSendAll: WORDS.box.sendAnswers,
+    questionNoAnswer: 'No answer yet',
+    /** A form cannot be filled in on the phone: say where it waits. */
+    formOnMac: 'This is a form. Fill it in on your Mac; it stays waiting there.',
     seriousTitle: 'Read this before you allow it',
-    hold: 'Hold to allow',
+    hold: WORDS.request.hold,
     holding: 'Keep holding…',
     holdHint: 'Press and hold for about a second. Letting go early sends nothing.',
+    /** Ticket 2020: under a request's dimmed buttons while the Mac is away. The connection line above already says it is away. */
+    answerLater: 'Answer when your Mac is back.',
     offline: 'Your Mac is not reachable. Answer when it is back.',
   },
+  /** Ticket 2026: how long Hold to allow is held on the iPhone, in Review (today one press allows there). */
+  holdMs: 1000,
   /** After the last request of a chat is answered and another chat still waits (IDX-916): one row offers it, never opens it by itself. */
   next: {
     title: 'Next waiting',
@@ -93,11 +107,20 @@ export const PHONE_NATIVE = {
     modelFallback: 'Default model',
     /** The chip when the chat is on the account default: name the agent so "Default model" says which one. */
     modelDefault: (agent: string): string => `Default model · ${agent}`,
+    /** IDX-1689: changing the model of a started chat. The Mac checks every pick (own list, not billed); its own refusal sentence is shown as written. */
+    modelPick: {
+      title: 'Model',
+      loading: 'Reading the models this chat\'s agent offers\u2026',
+      none: 'No models to choose from. Change it on the Mac.',
+      onMac: 'Change the model on the Mac.',
+      oldMac: 'Update IDX on your Mac to change the model from here.',
+      failed: 'The model was not changed.',
+    },
     /** A picture in a chat: the phone cannot fetch it from the Mac yet, so it says where it is. */
     pictureOnMac: (name: string): string => `Picture on the Mac: ${name}`,
     fullScreen: 'Full screen',
-    /** IDX-1256: the round button at the left of the message box. It opens the chat's model and mode. */
-    options: 'Chat options',
+    /** Said after Later from the chat's menu. */
+    movedLater: 'In Later until it replies.',
     /** The one-line status under the message box: what the chat runs on. */
     runsOn: (model: string, mode: string): string => `${model} · ${mode}`,
   },
@@ -106,6 +129,7 @@ export const PHONE_NATIVE = {
     /** Under Start while it cannot be pressed: what is missing, in one line. */
     needsText: 'Write what it should do, then Start.',
     choose: (what: string): string => `Choose the ${what.toLowerCase()}`,
+    account: 'Account',
   },
   usage: {
     /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */
@@ -120,12 +144,15 @@ export const PHONE_NATIVE = {
     /** Said under Appearance while System is chosen, naming the look this phone is using right now. */
     followsPhone: (look: string): string => `Follows this iPhone. It is ${look} right now.`,
     stays: (look: string): string => `Stays ${look} on this iPhone, even when the iPhone changes.`,
-    alertsNotHere: 'Not on this iPhone',
-    alertsNotHereNote: 'This app does not send Apple notifications yet. Alerts you already turned on still reach a browser phone.',
     alertsSaveFailed: 'That change did not save. Try again.',
-    alertsOffline: 'Alerts load when your Mac is reachable.',
     loading: 'Loading…',
     removeRow: 'Forget this Mac',
+    forgetHint: 'Asks you to confirm before this phone forgets the Mac.',
+    version: 'Version',
+    versionBoth: (v: string): string => `${v} on iPhone and Mac`,
+    versionEach: (phone: string, mac: string): string => `${phone} on iPhone \u00b7 ${mac} on Mac`,
+    /** Ticket 1819: what Forget this Mac really does. The phone is cleared at once; the Mac is asked to remove it when it can be reached. */
+    forgetConfirm: 'This iPhone forgets this Mac and asks the Mac to remove it. If the Mac cannot be reached now, remove this iPhone in IDX Settings, Phone, on the Mac. Pair again to use it.',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
     oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
     pairHow: 'On your Mac, open Settings, then Phone, and show the code.',
@@ -136,9 +163,9 @@ export const PHONE_NATIVE = {
     macIsOlder: 'The Mac is the older one. Update it, not this app.',
     kindShort: {
       approval: 'Needs you',
-      finished: 'A chat finished',
-      failed: 'A chat failed',
-      stopped: 'A chat was stopped',
+      finished: 'Finished',
+      failed: 'Failed',
+      stopped: 'Stopped',
       supervisor: 'A chat looks stuck',
       limit: 'A usage limit',
       bypass: 'A risky action',
@@ -212,7 +239,6 @@ export const PHONE_DEVICE = {
     os: (v: string): string => `iOS ${v}`,
     /** The phone's own pairing screen. */
     pairedWith: (macs: string): string => `This iPhone is paired with ${macs}.`,
-    notPaired: 'This iPhone is not paired with a Mac yet.',
   },
 } as const;
 

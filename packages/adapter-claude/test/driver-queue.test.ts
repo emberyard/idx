@@ -401,3 +401,71 @@ describe('IDX-1564 a replay under another uuid still delivers the queued message
     await driver.stop();
   });
 });
+
+/** ticket 1868: the CLI replays nothing while it compacts, so a message sent then had no turn to be "mid" of and was forgotten. */
+const compacting = (): SDKMessage => ({ type: 'system', subtype: 'status', status: 'compacting', uuid: uuid(), session_id: SID }) as SDKMessage;
+const duringCompact = (): Fixture => ({ name: 'during-compact', sdkVersion: v, steps: [
+  { kind: 'awaitInput' }, emit(init()), emit(compacting()),
+  { kind: 'awaitInput' }, emit(result()), { kind: 'awaitGate' },
+  { kind: 'replayInput', index: 1 }, emit(assistant('msg_1', { type: 'text', text: 'BANANA' })), emit(result()), emit(idle()), { kind: 'awaitInput' },
+] });
+
+describe('ticket 1868: a message sent during /compact is kept', () => {
+  const setup = async () => {
+    const t = new FakeTransport(duringCompact());
+    const { driver, seen } = makeDriver(t);
+    const activity: string[] = [];
+    driver.events.on('activity', (a) => activity.push(a.kind));
+    await driver.start(startOpts);
+    await driver.send({ text: '/compact' });
+    await until(() => activity.includes('compacting'), 'compacting');
+    const second = await driver.send({ text: 'and then this' });
+    return { t, driver, seen, second: second.messageId };
+  };
+
+  it('is queued, and the chat stays working after the compaction result until it is answered', async () => {
+    const { t, driver, seen, second } = await setup();
+    expect(seen.messages.find((m) => m.id === second)?.queued).toBe(true);
+    await until(() => t.last.calls.some((c) => c.method === 'getContextUsage'), 'result');
+    expect(driver.status).toBe('working');
+    expect(seen.statuses.map((s) => s.status)).not.toContain('done');
+    t.last.openGate();
+    await until(() => driver.status === 'done', 'done');
+    expect(seen.messages.filter((m) => m.id === second).at(-1)?.queued).toBeUndefined();
+    await driver.stop();
+  });
+
+  it('Stop can withdraw it (the host then gives it back to the box)', async () => {
+    const { driver, second } = await setup();
+    await expect(driver.cancelQueued(second)).resolves.toBe(true);
+    await driver.stop();
+  });
+
+  it('a second send before the first is replayed is queued too', async () => {
+    const t = new FakeTransport(gated());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'one' });
+    const two = await driver.send({ text: 'two' });
+    expect(seen.messages.find((m) => m.id === two.messageId)?.queued).toBe(true);
+    await driver.stop();
+  });
+
+  it('a message sent after Stop survives the stopped turn\'s result', async () => {
+    const f: Fixture = { name: 'stop-then-send', sdkVersion: v, steps: [
+      { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+      emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bash })),
+      { kind: 'awaitInput' }, emit(result()), { kind: 'awaitGate' }, { kind: 'awaitInput' },
+    ] };
+    const t = new FakeTransport(f);
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'run it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    await driver.interrupt();
+    await driver.send({ text: 'do this instead' });
+    await until(() => t.last.calls.some((c) => c.method === 'getContextUsage'), 'result');
+    expect(driver.status).toBe('working');
+    await driver.stop();
+  });
+});

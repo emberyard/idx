@@ -13,6 +13,7 @@ import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { limitLine, previewLine } from '../sidebar/rowDetail';
 import { limitTextReset, whenText } from './limit';
+import { limitResetText } from '@idx/protocol/limit-view';
 import { LimitReached } from './LimitReached';
 import { LimitStoppedRow } from './LimitStopped';
 import { useAccountMeta } from './meta';
@@ -72,26 +73,19 @@ describe('IDX-1328 item 2: one line in the message list', () => {
 });
 
 describe('IDX-1328 items 3 and 4: the banner is two rows and says the time without a zone name', () => {
-  it('row 1 is who and when; row 2 is the quiet ways to wait; no lead sentences and no zone name anywhere', () => {
+  it('row 1 is what, who and when; row 2 is one way to wait and the menu; no lead sentences and no zone name anywhere', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { client: createFakeHost({}), state: chat(at) });
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title').textContent).toBe(`Claude Personal hit its limit · resets ${whenText(at)}`);
-    const row2 = screen.getByTestId('limit-fallback');
-    // One control for the reset: "When it resets:" with two options, neither picked by default.
-    expect(row2).toHaveTextContent('When it resets:');
-    const options = within(row2).getAllByRole('radio');
-    expect(options.map((o) => o.textContent)).toEqual(['Continue by itself', 'Just tell me']);
-    expect(options.every((o) => o.getAttribute('aria-checked') === 'false')).toBe(true);
-    expect(within(row2).queryByRole('checkbox')).toBeNull();
-    expect(within(row2).getByRole('button', { name: 'Usage settings' })).toBeInTheDocument();
+    expect(screen.getByTestId('limit-title').textContent).toBe('Limit reached');
+    expect(screen.getByTestId('limit-line').textContent).toBe(`Claude · Personal, this week. Resets ${limitResetText(at, Date.now())}.`);
+    const row2 = within(banner.querySelector<HTMLElement>('[data-answer-row]')!);
+    expect(row2.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['More', 'Continue at reset']);
+    expect(row2.getByRole('button', { name: 'Continue at reset' })).toHaveAttribute('aria-pressed', 'false');
     expect(banner).not.toHaveTextContent(/Or wait|Continue now on another|Asia\/|\(.*\/.*\)/);
-    // Two rows on screen: the main row and the quiet row are the only visible children of the banner's column.
-    const visible = [...screen.getByTestId('limit-row-main').parentElement!.children].filter((c) => !c.classList.contains('sr-only'));
-    expect(visible.map((c) => c.getAttribute('data-testid'))).toEqual(['limit-row-main', 'limit-fallback']);
   });
-  it('with no reset time the title says so once (ticket 1340)', () => {
+  it('with no reset time the line says so once (ticket 1340)', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { client: createFakeHost({}), state: chat() });
-    expect(screen.getByTestId('limit-title').textContent).toBe('Claude Personal hit its limit · reset time not reported');
+    expect(screen.getByTestId('limit-line').textContent).toBe('Claude · Personal, this week. Reset time not reported.');
   });
   it('a reset time read from the agent\'s sentence is a time, shown in the person\'s own zone without the zone name', () => {
     const parsed = limitTextReset(SAID, NOW);
@@ -114,9 +108,7 @@ describe('IDX-1328: the sidebar row of a chat stopped at a limit', () => {
 
 describe('IDX-1328 item 5: the inbox card', () => {
   installResizeObserver();
-  // ticket 1602: a waiting chat is one line on Home; Answer opens its card, which is what these tests read.
-  const openCards = (): void => { for (const b of screen.queryAllByTestId('home-answer')) fireEvent.click(b); };
-  const seed = (lastError: string, profiles = [personal]) => { const v = renderWithIdx(<InboxPage />, {
+  const seed = (lastError: string, profiles = [personal]) => renderWithIdx(<InboxPage />, {
     client: createFakeHost({ 'session.results': () => [] }),
     state: {
       connection: 'open', view: 'home', windowProjectIds: ['p1'], profiles,
@@ -125,35 +117,35 @@ describe('IDX-1328 item 5: the inbox card', () => {
       attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW - 60_000 })],
       messages: { s1: [notice(at)] },
     },
-  }); openCards(); return v; };
+  });
   it('says Limit reached in the amber tone with the reset time, not Failed with the raw sentence, and is not counted as a failure', () => {
     seed(SAID);
-    const row = screen.getByTestId('inbox-row');
-    const chip = within(row).getByTestId('risk-chip');
+    const row = screen.getByTestId('home-needs-row');
+    const chip = within(row).getByTestId('row-kind');
     expect(chip).toHaveTextContent('Limit reached');
     expect(chip.className).toMatch(/text-attn-text/);
     expect(chip.className).not.toMatch(/danger/);
-    expect(within(row).getByTestId('row-ask').textContent).toBe(`Resets ${whenText(at)}`);
+    expect(within(row).getByTestId('home-ask')).toHaveTextContent(`resets ${whenText(at)}`);
     expect(row).not.toHaveTextContent(/Failed|Asia\/Calcutta|You've hit/);
     expect(document.body).not.toHaveTextContent(/1 failed/);
   });
   it('offers Switch agent on the card when another agent has an account, and it opens the chat with the agent picker', async () => {
     const gem = makeProfile({ id: 'gem', label: 'Gem', provider: 'gemini', kind: 'gemini-google' });
     const view = seed(SAID, [personal, gem]);
-    const btn = within(screen.getByTestId('inbox-row')).getByTestId('inbox-limit-switch');
+    const btn = within(screen.getByTestId('home-needs-row')).getByTestId('inbox-limit-switch');
     expect(btn).toHaveTextContent('Switch agent');
     await view.user.click(btn);
     await vi.waitFor(() => expect(useSwitcher.getState().scope).toBe(switcherScope('s1', null)));
     expect(view.store.getState().activeSessionByProject.p1).toBe('s1');
     act(() => useSwitcher.getState().close());
   });
-  it('with no other agent to take the chat the card has no Switch agent, only Open chat', () => {
+  it('with no other agent to take the chat the row has no Switch agent, only Look', () => {
     seed(SAID);
-    const row = screen.getByTestId('inbox-row');
+    const row = screen.getByTestId('home-needs-row');
     expect(within(row).queryByTestId('inbox-limit-switch')).toBeNull();
-    expect(within(row).getByTestId('inbox-open')).toBeInTheDocument();
+    expect(within(row).getByTestId('home-answer')).toBeInTheDocument();
   });
-  it('the card title is the full first message when the short name was cut, and wraps to two lines before it is cut', () => {
+  it('the row title is the full first message when the short name was cut, and it is never cut', () => {
     const view = seed(SAID);
     view.unmount();
     renderWithIdx(<InboxPage />, {
@@ -165,15 +157,12 @@ describe('IDX-1328 item 5: the inbox card', () => {
         attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW - 60_000 })],
       },
     });
-    openCards();
-    const title = within(screen.getByTestId('inbox-row')).getByTestId('row-title');
+    const title = within(screen.getByTestId('home-needs-row')).getByTestId('row-title');
     expect(title).toHaveTextContent('Move the sync queue into its own module and keep the tests green.');
-    expect(title.querySelector('span')!.className).toMatch(/line-clamp-2/);
-    expect(title.querySelector('span')!.className).not.toMatch(/\btruncate\b/);
-    expect(title.className).toMatch(/flex-1/);
+    expect(title.outerHTML).not.toMatch(/line-clamp|\btruncate\b/);
   });
-  it('any other error is still a Failed card', () => {
+  it('any other error is still a Failed row', () => {
     seed('The CLI exited with code 1');
-    expect(within(screen.getByTestId('inbox-row')).getByTestId('risk-chip')).toHaveTextContent('Failed');
+    expect(within(screen.getByTestId('home-needs-row')).getByTestId('row-kind')).toHaveTextContent('Failed');
   });
 });

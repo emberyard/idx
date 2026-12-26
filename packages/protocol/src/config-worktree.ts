@@ -8,6 +8,10 @@ export const WORKTREE_TASK = {
   labId: 'chats.worktree-per-task',
   /** Copies live under the data folder, never inside the project. */
   folder: 'chat-copies',
+  /** ticket 1968: what git does not hold is moved here before a copy is removed. */
+  keepFolder: 'copy-keep',
+  /** Installs and caches a command rebuilds: the only ignored folders not kept. */
+  rebuiltNames: ['node_modules', '.next', '.turbo'] as readonly string[],
   branchPrefix: 'idx/',
   /** Characters of the session id kept in the branch name. */
   branchSlugChars: 12,
@@ -15,8 +19,10 @@ export const WORKTREE_TASK = {
   gitErrorChars: 500,
   /** How long a badge read is reused. */
   cacheMs: 5_000,
+  /** ticket 1867: an empty index.lock in a copy older than this, with no git process there, is left over from a cut-off git. */
+  staleLockMs: 60 * 60_000,
   gitTimeoutMs: 8_000,
-  maxBufferBytes: 1_000_000,
+  maxBufferBytes: 16_000_000,
   /** Undo after removing a copy. */
   undoMs: 10 * 60 * 1000,
   /** The setup command is one line. */
@@ -41,16 +47,18 @@ export const WORKTREE_TASK = {
   gitIdentity: ['-c', 'user.name=IDX', '-c', 'user.email=idx@localhost'] as readonly string[],
   bring: {
     mergeMessage: (branch: string) => `Bring in changes from ${branch}`,
-    noCopy: 'That worker has no copy to bring in.',
-    working: 'The worker is still working or waiting on you. Bring its changes in when it is done.',
-    protectedTarget: (branch: string) => `${branch} is a protected branch, so nothing was committed there. Apply the changes as unsaved work, or start from a new branch.`,
+    noCopy: 'That helper has no copy to bring in.',
+    working: 'The helper is still working or waiting on you. Bring its changes in when it is done.',
+    protectedTarget: (branch: string) => `Nothing was saved to ${branch}, which is protected. Apply as unsaved changes, or use a new branch.`,
     applyUnsaved: 'Apply as unsaved changes',
     appliedUnsaved: (n: number, branch: string) => (n === 0 ? `Nothing new in ${branch}. Nothing was committed.` : n === 1 ? `Applied 1 file from ${branch} as unsaved work. Nothing was committed.` : `Applied ${n} files from ${branch} as unsaved work. Nothing was committed.`),
     detached: 'This folder is not on a branch. Switch to a branch first.',
-    busy: 'A merge is already in progress in this folder. Finish or abort it first.',
+    busy: 'This folder is in the middle of combining changes. Finish or cancel that first.',
     dirty: (files: string[]) => `Unsaved changes in ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''} would be overwritten. Save or set them aside first. Nothing was changed.`,
     conflict: (files: string[]) => `These files conflict: ${files.slice(0, 8).join(', ')}${files.length > 8 ? ` and ${files.length - 8} more` : ''}. Nothing was changed.`,
     failed: 'Could not bring the changes in. Nothing was changed.',
+    badName: (path: string) => `${path} cannot be applied under that name. Nothing was changed.`,
+    partly: 'Only some changes were applied. The copy is kept.',
     done: (n: number, branch: string) => (n === 0 ? `Nothing new in ${branch}.` : n === 1 ? `Brought in 1 file from ${branch}.` : `Brought in ${n} files from ${branch}.`),
     alreadyIn: (branch: string) => `${branch} is already in this folder.`,
   },
@@ -63,7 +71,7 @@ export const WORKTREE_TASK = {
     setupReset: 'Reset',
     remove: 'Remove this copy',
     removeTitle: 'Remove this copy',
-    removeHelp: 'Unsaved work is saved onto the branch first. The branch stays. You can undo this for 10 minutes.',
+    removeHelp: 'Your changes are saved first, ignored files too. You can undo for 10 minutes.',
     removeConfirm: 'Remove copy',
     cancel: 'Cancel',
     working: 'A chat in this copy is working or waiting on you, so it stays.',
@@ -74,8 +82,12 @@ export const WORKTREE_TASK = {
     undo: 'Undo',
     undoFailed: 'Could not put the copy back',
     notACopy: 'This chat has no copy to remove.',
+    /** ticket 1925: a retry found a copy that was only half made. */
+    halfMade: 'The copy was only half made.',
     off: 'Copies are off in Settings.',
     saveFailed: 'Could not save the work in this copy, so it was not removed.',
+    keepFailed: 'Could not keep the ignored files, so the copy stays.',
+    ownGit: (folder: string) => `${folder} has its own git folder, so the copy stays.`,
     ahead: (n: number) => `${n} ahead`,
     behind: (n: number) => `${n} behind`,
     dirty: 'unsaved',
@@ -86,7 +98,7 @@ export const WORKTREE_TASK = {
     resolveWith: (cli: string) => `Resolve with ${cli}`,
     resolveLead: 'These files have merge conflicts:',
     markers: (n: number) => (n === 1 ? '1 conflict marker' : `${n} conflict markers`),
-    resolveAsk: 'Resolve, keep both intents, run tests.',
+    resolveAsk: 'Fix the clashes, keep both changes, run the tests.',
     copiesTitle: 'Chat copies',
     copiesEmpty: 'No chat copies.',
     copiesRecent: 'Used recently',
@@ -122,7 +134,7 @@ export const WORKTREE_TASK = {
     includeTitle: 'Files a copy brings in',
     includeHelp: 'Ignored files that match a line are copied too. .env is included until you change this. Installs and build output stay out unless a line names them.',
     includeSave: 'Save',
-    includeEdit: 'Edit',
+    includeMenu: 'Files a copy brings in\u2026',
     includePlaceholder: '.env\n.env.*',
   },
   /** Where a new chat works. Unset stays the Labs default (an own copy when that switch is on). */
@@ -146,7 +158,7 @@ export const WORKTREE_TASK = {
     ageUnused: 'Not used yet',
     remove: 'Remove',
     removeTitle: 'Remove this copy',
-    removeHelp: 'Unsaved work is saved onto the branch first. The branch stays.',
+    removeHelp: 'Your changes are saved first. The branch stays.',
     removeConfirm: 'Remove',
     sizePartial: 'or more',
   },

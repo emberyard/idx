@@ -50,7 +50,7 @@ describe('attachments', () => {
     expect(screen.queryByRole('status')).toBeNull();
     expect(pm().prepareAttachments).toHaveBeenCalledWith(['/tmp/idx/paste-1.png']);
     await user.type(box, 'look{Enter}');
-    expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'look', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }] });
+    expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'look', clientId: expect.any(String), attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }] });
   });
   it('drop adds a file chip that can be removed; several files at once', async () => {
     vi.mocked(pm().pathForFile).mockImplementation((f: File) => `/Users/r/${f.name}`);
@@ -76,6 +76,17 @@ describe('attachments', () => {
     const form = screen.getByRole('form', { name: 'Composer' });
     fireEvent.dragOver(form, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
     expect(screen.getByText('Drop to attach')).toBeInTheDocument();
+  });
+  it('ticket 1857: the drop zone clears when the drag ends elsewhere, and never shows for the model panel (a portal child)', async () => {
+    renderWithIdx(<Composer />, { state });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    fireEvent.dragOver(form, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
+    expect(screen.getByText('Drop to attach')).toBeInTheDocument();
+    fireEvent.dragEnd(window); // the drag ended outside the form: no dragleave ever reached it
+    await waitFor(() => expect(screen.queryByText('Drop to attach')).toBeNull());
+    fireEvent.dragOver(form, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
+    expect(screen.getByText('Drop to attach')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Drop to attach')).toBeNull(), { timeout: 1500 }); // dragover stopped: it clears itself
   });
   it('refused drops are labelled in one toast (missing, too large, not on disk)', async () => {
     vi.mocked(pm().pathForFile).mockImplementation((f: File) => (f.name === 'web.png' ? '' : `/Users/r/${f.name}`));

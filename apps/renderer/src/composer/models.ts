@@ -56,6 +56,36 @@ export function chipModel(s: { sessions: Record<string, { model?: string | null 
   return s.draft.model ?? MODELS.defaultAlias;
 }
 
+/** An id without its `[1m]`-style tag and 8-digit date stamp, lower case: `claude-opus-4-5-20251101[1m]` and `claude-opus-4-5` compare equal. */
+const bareId = (id: string): string => id.toLowerCase().replace(/\[[^\]]*\]$/, '').replace(/-\d{8}$/, '');
+
+/**
+ * ticket 1826: the ONE lookup from a chat's model string to the CLI's row. The chip, the model picker's label and the effort list all use it, so they
+ * agree. In order: the exact value; a non-default row it resolves to; the default alias (the CLI's default row); the same id without its tag or date
+ * stamp; a bare family word (`opus`) matching exactly one family, newest version first. Undefined only when the list really has no such model.
+ */
+export function findModel(models: readonly ModelInfo[], current: string | null | undefined): ModelInfo | undefined {
+  if (!current) return undefined;
+  const exact = models.find((m) => m.value === current);
+  if (exact) return exact;
+  const byResolved = models.find((m) => !isDefaultModel(m) && m.resolvedModel === current);
+  if (byResolved) return byResolved;
+  if (current === MODELS.defaultAlias || current === MODELS.autoAlias) return models.find(isDefaultModel) ?? models.find((m) => m.cliDefault === true);
+  const want = bareId(current);
+  const real = models.filter((m) => !isDefaultModel(m));
+  const byBare = real.find((m) => bareId(m.value) === want || (m.resolvedModel !== undefined && bareId(m.resolvedModel) === want));
+  if (byBare) return byBare;
+  if (/^[a-z]+$/.test(want)) {
+    const hits = real.filter((m) => bareId(idOf(m)).split('-').includes(want));
+    if (hits.length === 0) return undefined;
+    const sorted = [...hits].sort((a, b) => compareVersions(parseModelId(idOf(a)).version, parseModelId(idOf(b)).version));
+    // Two rows of the same (or an unreadable) version: ambiguous, so no guess.
+    if (sorted.length > 1 && compareVersions(parseModelId(idOf(sorted[0]!)).version, parseModelId(idOf(sorted[1]!)).version) === 0) return undefined;
+    return sorted[0];
+  }
+  return undefined;
+}
+
 /** The agent's own "pick for me" row: Claude Code's `default` alias, or the Gemini CLI's `auto`. */
 export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true || m.value === MODELS.defaultAlias || m.value === MODELS.autoAlias;
 
@@ -386,6 +416,7 @@ const isBareDefault = (name: string): boolean => /^default(\s*\(.*\))?$/i.test(n
 
 export function modelLabel(model: string | null | undefined, models: readonly ModelInfo[]): string {
   if (!model || model === MODELS.defaultAlias) { const n = defaultName(models); return n === null ? MODELS.unknownLabel : isBareDefault(n) ? MODELS.autoLabel : n; }
+  // ticket 1826: exact matching only here: a label must never hide a real model swap (substitution, turn model text compare these labels).
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
   if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : effortParenToDot(hit.displayName)) : displayNameOf(hit);
@@ -500,10 +531,15 @@ export function useChatModels(): {
   const client = useClient();
   const store = useIdxStore();
   const sessionId = useChatSessionId();
-  const models = useIdx((s) => s.models);
   const draftProfileId = useIdx((s) => s.draft.profileId);
-  const { accountId, gemini: isGemini, grok, cursor, acp, agent } = useChatAgent();
-  const gemini = isGemini || grok || cursor; // not Claude: the list comes from that CLI only, never Claude's cache
+  const { accountId, gemini: isGemini, grok, cursor, codex, kimi, opencode, dsh, acp, agent } = useChatAgent();
+  // ticket 1872: the store holds ONE list, and every chat column loads into it. While it belongs to another account, keep this chat's last one.
+  const shared = useIdx((s) => (s.modelsAccount === null || s.modelsAccount === accountId ? s.models : null));
+  const kept = useRef<{ account: string | null; models: readonly ModelInfo[] }>({ account: null, models: [] });
+  if (shared) kept.current = { account: accountId, models: shared };
+  const models = shared ?? (kept.current.account === accountId ? kept.current.models : NO_MODELS);
+  // ticket 1906: OpenCode was missing here: right after a start its picker showed Claude's models, and a pick there ran on OpenCode's default without a word.
+  const gemini = isGemini || grok || cursor || codex || kimi || opencode || dsh || acp; // not Claude: the list comes from that CLI only, never Claude's cache
   const [freshness, setFreshness] = useState<ModelsFreshness>(NO_FRESHNESS);
   // Same account, another chat: a slow `session.models` for the chat you left must not overwrite the one you are on.
   const requestGen = useRef(0);

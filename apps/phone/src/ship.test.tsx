@@ -198,10 +198,10 @@ describe('review comments and notes in the transcript', () => {
     expect(b).toHaveTextContent('Why a loop?');
     expect(b).toHaveTextContent('Show the full message');
   });
-  it('a note after a revert is the muted "Told the agent" line above the message', () => {
+  it('a note after an undo is the muted "Told the agent" line above the message', () => {
     render(<MessageView results={new Map()} m={user([{ type: 'agent_note', text: 'Note from IDX: src/a.ts: whole file put back to before turn 2. Re-read.' }, { type: 'text', text: 'Carry on' }])} />);
     const note = screen.getByTestId('agent-note');
-    expect(note).toHaveTextContent('Told the agent: 1 file reverted');
+    expect(note).toHaveTextContent('Told the agent: 1 file undone');
     expect(screen.queryByTestId('agent-note-detail')).toBeNull();
     fireEvent.click(note);
     expect(screen.getByTestId('agent-note-detail')).toHaveTextContent('whole file put back');

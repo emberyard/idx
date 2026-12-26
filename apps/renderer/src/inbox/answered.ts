@@ -19,7 +19,7 @@ export function decisionOfTarget(target: EventTarget | null): Answered | null {
   const el = target instanceof Element ? target.closest<HTMLElement>('[data-testid]') : null;
   const id = el?.getAttribute('data-testid');
   if (target instanceof Element && target.closest('[data-hold-allow]')) return 'allow';
-  if (id === 'approval-deny' || id === 'inbox-deny') return 'deny';
-  if (id === 'approval-allow' || id === 'approval-send-now' || id === 'approval-hold' || id === 'inbox-allow' || id === 'inbox-option') return 'allow';
+  if (id === 'approval-deny') return 'deny';
+  if (id === 'approval-allow' || id === 'approval-send-now' || id === 'approval-hold') return 'allow';
   return null;
 }

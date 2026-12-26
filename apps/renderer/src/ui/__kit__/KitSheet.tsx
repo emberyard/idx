@@ -61,7 +61,7 @@ function ButtonStates() {
       <Line name="sizes">
         {(['md', 'sm', 'xs'] as const).flatMap((s) => VARIANTS.map((v) => <Cell key={`${s}${v}`} label={`${v} ${s}`}><Button variant={v} size={s}>Label</Button></Cell>))}
       </Line>
-      <Line name="with a key"><Cell label="primary"><Button>Send<Kbd keys="cmd+return" size="sm" tone="on-primary" /></Button></Cell><Cell label="secondary"><Button variant="secondary">Cancel<Kbd keys="escape" size="sm" /></Button></Cell></Line>
+      <Line name="with a key"><Cell label="primary"><Button variant="primary">Send<Kbd keys="cmd+return" size="sm" tone="on-primary" /></Button></Cell><Cell label="secondary"><Button variant="secondary">Cancel<Kbd keys="escape" size="sm" /></Button></Cell></Line>
     </Block>
   );
 }
@@ -163,7 +163,7 @@ function Toggles() {
         </Line>
       ))}
       <Line name="Segmented">
-        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Edits only' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Run without asking', disabled: true }]} /></Cell>)}
+        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Allow edits' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Run without asking', disabled: true }]} /></Cell>)}
         <Cell label="hover" force="hover"><Segmented label="Mode" value="a" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Plan' }]} /></Cell>
       </Line>
       <Line name="Tabs">
@@ -285,7 +285,7 @@ function Parts() {
       <Line name="Row parts">
         <Cell label="titleFull, titleData, rootProps"><div className="w-64"><Row title="Release notes for Nov…" titleFull="Release notes for November" titleData={{ 'data-chat-title': 'c1' }} rootProps={{ 'data-chat-row': 'c1' }} leading={<Folder />} meta="2m" onClick={noop} /></div></Cell>
         <Cell label="sidebar row, 32, weight 400"><div className="w-64"><Row title="Checkout flow" size="md" selected leading={<Folder />} onClick={noop} /></div></Cell>
-        <Cell label="children, on its own line"><div className="w-64"><Row title="Run the cart tests" leading={<GitBranch />} meta="12m" onClick={noop}><div className="pl-6 type-meta text-muted-foreground">2 sub-agents running</div></Row></div></Cell>
+        <Cell label="children, on its own line"><div className="w-64"><Row title="Run the cart tests" leading={<GitBranch />} meta="12m" onClick={noop}><div className="pl-6 type-meta text-muted-foreground">2 helpers running</div></Row></div></Cell>
       </Line>
       <Line name="Chip names">
         <Cell label="ariaLabel"><Chip variant="value" label="All tabs 5" ariaLabel="All browser tabs" /></Cell>

@@ -4,6 +4,7 @@ import { PHONE_REMOTE } from '#config';
 import { useEffect, useRef, useState } from 'react';
 import { useClient, useIdx } from '../store/context';
 import { startOfLocalDay } from './inboxModel';
+import { useResync } from '../store/resync';
 
 /**
  * ticket 1163: Done today = `session.results` since local midnight (the host returns at most `PHONE_REMOTE.results.catchupMax`). Asked when the
@@ -17,6 +18,7 @@ export function useDoneToday(): { results: readonly ChatResult[]; loaded: boolea
   const workingKey = useIdx((s) => Object.values(s.sessions).filter((x) => x.status === 'working').map((x) => x.id).sort().join(','));
   const [state, setState] = useState<{ results: readonly ChatResult[]; loaded: boolean }>({ results: [], loaded: false });
   const first = useRef(true);
+  const sync = useResync('done-today');
   useEffect(() => {
     if (connection !== 'open') return;
     let alive = true;
@@ -29,6 +31,6 @@ export function useDoneToday(): { results: readonly ChatResult[]; loaded: boolea
     const timer = window.setTimeout(run, first.current ? 0 : HOME_PAGE.resultsDebounceMs);
     first.current = false;
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [client, connection, workingKey]);
+  }, [client, connection, workingKey, sync]);
   return state;
 }

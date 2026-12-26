@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ModelInfo } from '../../host/rpc';
 import { createFakeHost } from '../../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
-import { openModelTray } from '../../test/modelTray';
+import { openModelTray, findModelWord } from '../../test/modelTray';
 import { renderWithIdx } from '../../test/render';
 import { Composer } from '../Composer';
 import { dropAgentPrefix } from './ModelSwitcher';
@@ -26,7 +26,7 @@ describe('the model panel floats', () => {
       const { user } = renderWithIdx(<Composer />, { client: host(), state });
       const form = screen.getByRole('form', { name: 'Composer' });
       const before = { top: form.getBoundingClientRect().top, children: form.childElementCount, html: form.innerHTML };
-      await screen.findByRole('button', { name: 'Model: Fam A 5.5' });
+      await findModelWord('Fam A 5.5');
       const tray = await openModelTray(user);
       expect(form.contains(tray)).toBe(false); // it is a layer over the page, anchored to the chip
       expect(tray.closest('[data-kit="popover"]')).not.toBeNull();
@@ -40,7 +40,7 @@ describe('the model panel floats', () => {
     });
   }
 
-  it('ticket 1379: a menu, not a panel: 440 to 640 px wide, at most 70% of the window tall, one column; agents are group headings with their mark, no row of agent marks', async () => {
+  it('ticket 1379: a menu, not a panel: 400 to 640 px wide, at most 70% of the window tall, one column; agents are group headings with their mark, no row of agent marks', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
     const box = tray.querySelector('[data-model-tray]') as HTMLElement;
@@ -49,14 +49,14 @@ describe('the model panel floats', () => {
     expect(w).toBeLessThanOrEqual(MODEL_SWITCHER.menuMaxPx);
     // IDX-1657: one column always; the effort choice is one line under the list, so the box is the menu width.
     expect(box.getAttribute('style')).toContain(`${w}px`);
-    expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([440, 640, 440, 70]);
+    expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([344, 640, 440, 70]);
     expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`); // ticket 1388: the whole menu has the fixed height; the list scrolls inside it
     // One column: no account rail; the agents are a row of marks under the search.
     expect(within(tray).queryByRole('navigation')).toBeNull();
     expect(tray.querySelector('[data-switch-agent]')).toBeNull();
     expect(within(tray).queryByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel })).toBeNull();
     const heads = Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'));
-    expect(heads).toEqual(['Claude']); // ticket 1707: one harness per model list; the Harness picker switches harness
+    expect(heads).toEqual(['Claude', 'Gemini']); // ticket 1953: a new chat lists every agent in the one list
     for (const g of Array.from(tray.querySelectorAll('[role="group"][aria-label]'))) expect(g.querySelector('svg, [data-cli-mark]')).not.toBeNull();
     // The same family as the other menus: radius, border and shadow tokens.
     const pop = tray.closest('[data-kit="popover"]') as HTMLElement;
@@ -80,20 +80,12 @@ describe('the model panel floats', () => {
     expect(within(tray).getByRole('option', { name: /^Fam A 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull();
   });
 
-  it('IDX-1657: the effort choice is one line under the list, beside the name of the highlighted model; a model with none shows no empty pane', async () => {
+  it('ticket 1830: the model list carries no effort strip (it overflowed and Effort has its own word and menu)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
-    const under = tray.querySelector('[data-switch-options]') as HTMLElement;
-    expect(under.tagName).toBe('DIV');
-    expect(tray.querySelector('aside')).toBeNull();
-    expect(under.compareDocumentPosition(tray.querySelector('[data-model-scroll]') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // the list comes first
-    const effort = within(under).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
-    expect(within(effort).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
-    expect(within(effort).getByRole('radio', { name: 'Medium' })).toHaveAttribute('aria-checked', 'true');
-    expect(under.querySelector('[data-effort-model]')!.textContent).toBe('Fam A 5.5');
-    await user.hover(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
-    expect(tray.querySelector('[data-switch-options]')).toBeNull(); // this one takes no effort: nothing is drawn
+    expect(tray.querySelector('[data-switch-options]')).toBeNull();
     expect(tray.querySelector('[data-effort-panel]')).toBeNull();
+    expect(tray.querySelector('[data-model-scroll] [role=radiogroup]')).toBeNull(); // ticket 1953: effort sits at the foot, never among the models
   });
 
   for (const [win, chipTop, minListRows] of [[900, 830, 12], [480, 440, 0]] as const) {
@@ -130,7 +122,7 @@ describe('the model panel floats', () => {
     await user.click(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
     expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).not.toBeNull(); // still open
     await vi.waitFor(() => expect(within(tray).getByRole('option', { name: /Fam H 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull());
-    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
+    expect(tray.querySelector('[data-model-scroll] [role=radiogroup]')).toBeNull(); // ticket 1953: effort sits at the foot, never among the models
     await user.click(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
     expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeNull();
   });

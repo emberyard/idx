@@ -6,14 +6,13 @@ import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { unreadablePictures } from '@idx/protocol'
 import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
 import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS, refusalMessage, safeModelId, STEP_ROWS } from '@idx/protocol/config'
-import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import {
   acpMcpServers,
   type CommandInfo, type DriverEvents, type EffortId, type DriverMessage, type DriverPermission, type FileChange, type IdxPermissionMode, type ModelOption, type Part,
   type DriverStop, type PermissionAnswer, type ResumeOptions, type SendInput, type SessionDriver, type SessionStatus, type StartOptions,
 } from '@idx/protocol/driver'
-import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
+import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '@idx/acp'
 import type {
   AcpConfigOption, AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpUsage,
   AcpSessionSetup, AcpSessionUpdate, AcpSetConfigResult, AcpToolCall,
@@ -59,6 +58,8 @@ interface Turn {
   planTs?: number | undefined
   changes: FileChange[]
   interrupted: boolean
+  /** Cut so another message can follow: no "Stopped" row. */
+  redirected?: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   /** IDX-561: set when Grok announced the end of this turn (or Stop was pressed) and the `session/prompt` answer has not come yet. */
   endTimer?: ReturnType<typeof setTimeout> | undefined
@@ -79,7 +80,7 @@ interface Turn {
   /** IDX-561: usage carried on `turn_completed` when the `session/prompt` result itself is lost. */
   noticeMeta?: AcpPromptResult['_meta'] | undefined
 }
-interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; resolve(o: AcpPermissionOutcome): void }
 
 /** Grok's three real permission modes, as the CLI names them in `x.ai/yolo_mode_changed`. */
 const CANONICAL: Record<IdxPermissionMode, 'ask' | 'auto' | 'always-approve'> = {
@@ -143,10 +144,8 @@ export class GrokDriver implements SessionDriver {
   #totalTokens = 0
   #totalCost = 0
   #costReported = false
-  /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
-  #alwaysAllowed = new AlwaysAllowMemory()
   #shipHold: ((tool: string, input: unknown) => string | null) | undefined
-  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from an auto-approve rule. */
   setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
   #shipHeld(tool: string, input: unknown): boolean {
     if (!this.#shipHold) return false
@@ -233,10 +232,11 @@ export class GrokDriver implements SessionDriver {
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     if (!turn || !this.#conn) return
     turn.interrupted = true
+    turn.redirected = opts?.redirect === true
     this.#cancelPermissions()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
     // IDX-561: Grok answers a cancelled prompt with stopReason `cancelled`. If it never does (it had already finished and the answer was lost,
@@ -267,7 +267,6 @@ export class GrokDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.remember(p.tool, p.command)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -387,6 +386,7 @@ export class GrokDriver implements SessionDriver {
     if (!conn) return
     this.#stopping = true
     this.#cancelPermissions()
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#teardown()
     conn.kill('SIGTERM')
     const t = setTimeout(() => conn.kill('SIGKILL'), GROK_CLI.killGraceMs)
@@ -441,7 +441,7 @@ export class GrokDriver implements SessionDriver {
       request: (m, p) => this.#onRequest(m, p),
       notification: (m, p) => this.#onNotification(m, p),
       exit: (x) => this.#onExit(conn, x),
-    })
+    }, 'grok agent')
     this.#conn = conn
     this.#openConn = conn
     const ms = this.#handshakeMs()
@@ -538,7 +538,13 @@ export class GrokDriver implements SessionDriver {
     this.#modeMismatches += 1
     if (this.#modeMismatches === 1 && !this.#turn) { this.#conn?.notify(GROK_CLI.modeChangedMethod, { sessionId: this.#acpSessionId, yolo_mode: false, auto_mode: CANONICAL[this.#mode] === 'auto', permission_mode: CANONICAL[this.#mode] }); return }
     this.#cancelPermissions()
-    this.#conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    // The stop has to hold: asking Grok to cancel let its own turn end read as "Stopped by you" and start the next queued prompt, still
+    // in always-approve. End the turn here and the process with it; the next send starts a new one in the chat's mode.
+    const conn = this.#conn
+    conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    if (this.#turn) this.#endTurn(this.#turn, undefined, new AcpClosedError('unsafe mode'))
+    this.#teardown()
+    conn?.kill('SIGKILL')
     this.events.emit('failure', { message: GROK_CLI.unsafeModeText, code: 'unsafe_config' })
     this.#setStatus('error', GROK_CLI.unsafeModeText)
   }
@@ -573,7 +579,7 @@ export class GrokDriver implements SessionDriver {
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+    if (!this.#shipHeld(name, input) && this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))) {
       // IDX-1417: Edits-only covers an edit inside the chat folder only; anything outside it or sensitive is a card.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
@@ -584,7 +590,7 @@ export class GrokDriver implements SessionDriver {
       allowAlways: true, defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, tool, command, resolve })
+      this.#permissions.set(id, { options: req.options, resolve })
       this.events.emit('permission', permission)
       // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
       if (this.#permissions.has(id)) this.#setStatus('needs_you')
@@ -793,12 +799,18 @@ export class GrokDriver implements SessionDriver {
       parts.push({ type: 'context', usedTokens: lastCall, maxTokens: windowMax, percentage: (lastCall / windowMax) * 100 })
     }
     const continuing = err === undefined && result?.stopReason !== 'refusal' && this.#waiting.length > 0
-    if (!this.#redirecting && !continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (!this.#redirecting && !turn.redirected && !continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     // IDX-505: Grok goes on with its own queue after a finished or cancelled turn (docs/user-guide 03: "the rest of the queue keeps running"): the next
     // message is delivered now and the chat stays Working. After a failure the host hands every waiting message back, so none is kept here.
     const failed = err !== undefined || result?.stopReason === 'refusal'
+    if (failed && this.#waiting.length > 0) {
+      // The host hands every waiting message back, but Grok still holds them as prompts and would run them: end its process. The next
+      // send starts a clean one. (After an exit there is nothing left to end.)
+      const conn = this.#conn
+      if (!(err instanceof AcpClosedError)) { this.#teardown(); conn?.kill('SIGKILL') }
+    }
     if (failed) this.#waiting.length = 0
     else if (this.#waiting.length > 0) { this.#beginNext(); return }
     if (err !== undefined) {

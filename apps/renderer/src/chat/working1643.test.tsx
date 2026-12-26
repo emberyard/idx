@@ -45,9 +45,16 @@ describe('IDX-1643 (2) the reply ended, helpers and jobs still run', () => {
     renderWithIdx(<StatusLine sessionId="s1" />, { client: createFakeHost({}), state: state('idle', messages) as never });
     const line = await screen.findByTestId('status-line');
     await waitFor(() => expect(line.textContent).toContain('Helper: Reading the logs'));
-    expect(line.textContent).toContain('2 background jobs still running');
+    // ticket 1796: the jobs are the header chip's; this line no longer counts them.
+    expect(line.textContent).not.toMatch(/background job/);
     expect(line.textContent).not.toMatch(/needs? you/);
     expect(line.querySelector('.text-attn-text')).toBeNull();
+  });
+  it('ticket 1796: jobs alone draw no card above the box', async () => {
+    const jobsOnly = [msg('u1', 'user', [textPart('go')], T), msg('a1', 'assistant', [{ type: 'text', text: 'ok' }], T + 1000), task('j1', 'local_bash'), task('j2', 'local_bash')];
+    renderWithIdx(<StatusLine sessionId="s1" />, { client: createFakeHost({}), state: state('idle', jobsOnly) as never });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('status-line')).toBeNull();
   });
   it('the words: no helper step named falls back to a count', () => {
     expect(idleBehindLine([], { helpers: 2, jobs: 1 })).toBe(`${STEP_ROWS.status.behindHelpers(2)} · ${STEP_ROWS.status.behindJobs(1)}`);

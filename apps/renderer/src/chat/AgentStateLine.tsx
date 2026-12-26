@@ -1,7 +1,7 @@
 import { AGENT_CHOICE_LABEL, AGENT_PRESENCE } from '#config';
 import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf } from '../store/profiles';
-import { TextLink } from '../ui';
+import { Notice, TextLink } from '../ui';
 
 /**
  * Ticket 1387: one plain line above the message box of a chat whose agent is switched off (or not installed on this Mac). The chat stays
@@ -13,10 +13,9 @@ export function AgentStateLine({ profileId }: { profileId: string | null }) {
   if (!p || p.available !== false || p.provider === 'acp') return null;
   const name = AGENT_CHOICE_LABEL[agentChoiceOf(p)];
   return (
-    <p role="status" data-agent-line={p.off ? 'off' : 'missing'} className="mb-2 flex flex-wrap items-center gap-x-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
-      <span>{p.off ? AGENT_PRESENCE.offLine(name) : AGENT_PRESENCE.missingLine(name)}</span>
-      <TextLink onClick={() => actions.openSettings('profiles')}>{AGENT_PRESENCE.offLink}</TextLink>
-    </p>
+    <Notice data-agent-line={p.off ? 'off' : 'missing'} className="mb-2" action={<TextLink onClick={() => actions.openSettings('profiles')}>{AGENT_PRESENCE.offLink}</TextLink>}>
+      {p.off ? AGENT_PRESENCE.offLine(name) : AGENT_PRESENCE.missingLine(name)}
+    </Notice>
   );
 }
 
@@ -31,9 +30,8 @@ export const everyAgentOff = (profiles: readonly { available?: boolean | undefin
 export function AllAgentsOffLine() {
   const actions = useActions();
   return (
-    <p role="status" data-all-agents-off className="mb-2 flex flex-wrap items-center gap-x-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
-      <span>{AGENT_PRESENCE.allOff}</span>
-      <TextLink onClick={() => actions.openSettings('profiles')}>{AGENT_PRESENCE.offLink}</TextLink>
-    </p>
+    <Notice data-all-agents-off className="mb-2" action={<TextLink onClick={() => actions.openSettings('profiles')}>{AGENT_PRESENCE.offLink}</TextLink>}>
+      {AGENT_PRESENCE.allOff}
+    </Notice>
   );
 }

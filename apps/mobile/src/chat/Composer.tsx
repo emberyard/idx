@@ -1,31 +1,30 @@
-import { useContext, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Chevron, Lift, Press, RoundButton, StopButton, T, Textarea } from '../kit';
-import { BrandMark, isBrandIcon } from '../BrandMark';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { useContext, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { StyleSheet, useWindowDimensions, View, type TextInput } from 'react-native';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import { PHONE_GRID } from '@idx/tokens';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { HeldMenu, heldOnly, Lift, menuAccess, Press, RoundButton, T, Textarea, type MenuItem } from '../kit';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 
-export interface ComposerChip {
-  label: string; a11y: string; testID: string; ink?: string | undefined;
-  /** The chip's own quiet fill (default: the neutral control fill). */ bg?: string | undefined;
-  /** The agent kind (claude, codex, ...): its mark is drawn in monochrome ink before the label, so the chip reads "mark Opus 5.5" at a glance. */ mark?: string | undefined; trailing?: ReactNode; /** Opens its own picker; the box's options button opens the details. */ onPress?: (() => void) | undefined }
-
 /**
- * The iPhone message box (spec 3.3). A lifted sheet (composer fill, one rim, top light, a long soft drop), 8 pt from the screen sides, radius 20.
- * Inside, top to bottom: ONE notice line (offline, a failed send, the voice state) at 13 pt; the text (17/22, grows to six lines); and
- * a bottom row: attach, the model chip (agent mark + model name) and the mode chip in words, each a quiet filled control 32 pt tall with a 44 pt hit area, then the mic and Send. With nothing typed the
- * mic takes Send's place. While the chat works and the box is empty, Stop takes it.
+ * The iPhone message box, one shape everywhere. At rest it is ONE floating pill: +, the text, the mic. With the keyboard up or words in it the text takes
+ * the whole width and the buttons stand in one row under it: +, `row` (mode and model as words, or another way to send), the mic, Send. Above them are
+ * one notice line (offline, a failed send, the voice state) and the picture thumbnails. The other ways to send (`ways`) are on a long press of Send and
+ * among its VoiceOver actions (ticket 2050). Stop is not here: it is above the box, so typing never hides it (ticket 1904).
  *
- * `voice` replaces the text and the bottom row while a note is being recorded or written down. `micSlot` stays mounted in every phase
- * (a held press must not lose its button), so it hides itself when it is not wanted.
+ * `voice` is drawn over the text while a note is recorded or written down. `micSlot` stays mounted in every phase (a held press must not lose its button),
+ * so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus, compact, attachments, keyboardUp, onFocusChange }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, sendWord, ways, row, rowLine, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments, onTyping }: {
+  /** The text field got or lost the keyboard. */ onTyping?: ((on: boolean) => void) | undefined;
   value: string; onChangeText: (t: string) => void; placeholder: string;
-  onSend: () => void; sendEnabled: boolean; sendLabel: string;
-  working: boolean; onStop: () => void;
-  optionsLabel: string; onOptions: () => void;
-  chips: readonly ComposerChip[];
+  onSend: () => void; sendEnabled: boolean; sendLabel: string; /** Ticket 1899: what Send does now, read after its name (offline: the message waits here). */ sendHint?: string | undefined;
+  /** Ticket 2039: Send says `sendLabel` in words instead of the arrow: it does something else than send a message. `tight` = with less room around them. */ sendWord?: 'wide' | 'tight' | undefined;
+  /** The other ways to send what is written: a long press of Send. */ ways?: readonly MenuItem[] | undefined;
+  /** Beside the + while he types; `rowLine`: it is too wide for that and takes the line above the buttons. */ row?: ReactNode; rowLine?: boolean | undefined;
+  /** The text field, to put the keyboard up from elsewhere. */ inputRef?: RefObject<ComponentRef<typeof TextInput> | null> | undefined;
+  /** What + offers (camera and library); absent: no room for it now. */ optionsLabel: string; options?: readonly MenuItem[] | undefined;
   /** The voice-note button. */
   micSlot?: ReactNode;
   /** One line above the text (offline, queued, a send error, the voice error). */
@@ -34,102 +33,95 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   voice?: ReactNode;
   /** Opens with the keyboard up. */
   autoFocus?: boolean | undefined;
-  /** IDX-1113 look pass: ONE floating pill (the chat): round +, the text, round mic, round send. The model and mode live in "This chat". */
-  compact?: boolean;
   /** The picture thumbnails, above the text. */
   attachments?: ReactNode;
-  /** IDX-1592: the on-screen keyboard is up: the pill is the text and Send only (the add and mic buttons come back with the keyboard down). */
-  keyboardUp?: boolean | undefined;
-  /** The text field gained or lost focus (the chat pins a waiting request above the box while the person types a reply). */
-  onFocusChange?: ((focused: boolean) => void) | undefined;
 }) {
   const { c } = useTheme();
-  const showStop = working && value.trim() === '';
+  const win = useWindowDimensions();
+  const [typingNow, setTypingNow] = useState(!!autoFocus);
+  const [side, setSide] = useState(HIT);
   const hasText = value.trim() !== '';
+  const speaking = !!voice;
   const probe = useProbe('chrome', 'composer', 'message box', { strict: true });
   const layer = layerIn(useContext(ProbeLayer), 'composer');
-  if (compact) {
-    return (
-      <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
-        <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
-          {notice ? <View style={st.notice}>{notice}</View> : null}
-          {attachments}
-          <View style={st.pill}>
-            {voice ?? (
-              <>
-                {keyboardUp ? null : <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />}
-                <View style={st.pillInput}>
-                  <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
-                    onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)}
-                    style={[st.input, st.inputPill, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
-                </View>
-              </>
-            )}
-            {micSlot && (voice || !keyboardUp) ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
-            {voice ? null : showStop ? <StopButton label={PHONE_REMOTE.app.stop} onPress={onStop} />
-              : <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone={hasText ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
-          </View>
-        </Lift>
-      </ProbeLayer.Provider></View>
-    );
-  }
+  /** The text over its buttons. */
+  const open = !speaking && (typingNow || value !== '');
+  const scale = Math.min(win.fontScale, MAX_SCALE);
+  const large = win.fontScale > PHONE_CHAT.wrapFromScale;
+  const ownLine = !!rowLine;
+  const { large: big, ...normal } = PHONE_CHAT.composer;
+  // With another way to send there is a working line or a request above the box.
+  const { maxLines, maxShare } = large ? { ...big, maxLines: ways ? big.besideLines : big.maxLines } : normal;
+  // At rest the box holds only its hint: it grows as far as it keeps one line, so what stands above the box keeps its room.
+  const line = open ? SPACE.xl * scale : TYPE.body.lineHeight! * Math.min(scale, CHROME_SCALE);
+  const pad = open ? SPACE.sm : Math.max(SPACE.sm, (HIT - line) / 2);
+  const maxHeight = Math.max(line + pad * 2, Math.min(line * maxLines, win.height * maxShare) + pad * 2);
+  // Ticket 1899: Send appears with something to send. With nothing typed the mic has the right edge (Send, dimmed, only where there is no mic).
+  const send = hasText || sendEnabled || !micSlot;
+  const held = sendEnabled && hasText && ways && ways.length > 0 ? ways : undefined;
+  const beside = open && row ? <View style={[st.words, ownLine ? st.wordsLine : null]} testID="composer-typing">{row}</View> : null;
   return (
     <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
-      <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.box}>
+      <Lift level="lift" fill="lift" radius={open ? RADIUS.composerOpen : RADIUS.composer} testID="composer-box" innerStyle={open ? st.open : st.rest}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {attachments}
-        {voice ? null : (
-          <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
-            style={[st.input, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
-        )}
-        <View style={st.row}>
-          {/* One slot that swaps; the mic after it keeps its place in the tree, so a held press survives the swap. */}
-          {voice ?? (
-            <>
-              <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
-              <View style={st.chips}>
-                {chips.map((chip, i) => (
-                  // IDX-1354: the first chip (the model: long names) gives way first; a short word after it (the mode) keeps its word. On the iPhone SE both
-                  // were cut to a few letters ("Default m…", "Ask f…").
-                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP, left: SPACE.xs, right: SPACE.xs }} style={[st.chip, i > 0 && chip.label.length <= SHORT_CHIP ? st.keep : null, { backgroundColor: chip.bg ?? c.fill }]}>
-                    {chip.mark && isBrandIcon(chip.mark) ? <BrandMark id={chip.mark} size={16} mono={chip.ink ?? c['foreground-strong']} /> : null}
-                    <T style={[TYPE.secondary, st.chipText, { color: chip.ink ?? c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
-                    {chip.trailing}
-                    <Chevron color={c['ink-3']} dir="down" size={SPACE.sm + SPACE.xs / 2} />
+        {/*
+          * The text field and the mic keep their place in the tree in every state: the keyboard must not drop and a held mic must not lose its press.
+          * So only their styles change between the pill (the buttons stand over its two ends) and the open box (they follow the text on their own row).
+          */}
+        <View style={[speaking ? st.speaking : null, open ? st.lines : null]}>
+          <View style={[open ? st.textOpen : { marginLeft: HIT + SPACE.sm, marginRight: side + SPACE.sm }, speaking ? st.unseen : null]} pointerEvents={speaking ? 'none' : 'auto'} accessibilityElementsHidden={speaking}>
+            <Textarea ref={inputRef} value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} maxFontSizeMultiplier={open ? MAX_SCALE : CHROME_SCALE} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+              onFocus={() => { setTypingNow(true); onTyping?.(true); }} onBlur={() => { setTypingNow(false); onTyping?.(false); }}
+              style={[st.text, open ? st.textLine : null, { paddingTop: pad, paddingBottom: pad, minHeight: line + pad * 2, maxHeight, color: c['foreground-strong'] }]} />
+          </View>
+          {ownLine ? beside : null}
+          {speaking || !options ? null : <View style={open ? null : st.atLeft}><RoundButton icon="attach" label={optionsLabel} menu={options} testID="composer-options" /></View>}
+          {speaking ? <View style={[st.voice, { right: side }]}>{voice}</View> : null}
+          {ownLine ? null : beside}
+          <View style={[st.right, open ? st.rightOpen : st.atRight]} onLayout={(e) => { const w = Math.ceil(e.nativeEvent.layout.width); setSide((cur) => (cur === w ? cur : w)); }}>
+            {micSlot ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
+            {send ? (
+              <View key="go" style={[st.go, speaking ? st.unseen : null]} pointerEvents={speaking ? 'none' : 'auto'} accessibilityElementsHidden={speaking}>
+                {sendWord ? (
+                  <Press {...(held ? { onLongPress: heldOnly, ...menuAccess(held) } : {})} label={sendLabel} hint={sendHint} onPress={onSend} disabled={!sendEnabled} testID="send" hitSlop={0} style={[st.sendWord, sendWord === 'tight' ? st.sendTight : null, sendEnabled ? { backgroundColor: c.accent } : { borderWidth: HAIRLINE, borderColor: c['field-border'] }]}>
+                    <T style={[TYPE.section, st.sendText, { color: sendEnabled ? c['on-accent'] : c['ink-2'] }]}>{sendLabel}</T>
+                    {held ? <HeldMenu items={held} testID="send-menu" title={PHONE_WORK.copy.send.hold} /> : null}
                   </Press>
-                ))}
+                ) : <RoundButton icon="arrow-up" label={sendLabel} hint={sendHint} onPress={onSend} holdMenu={held} menuTitle={PHONE_WORK.copy.send.hold} testID="send" tone={hasText || sendEnabled ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
               </View>
-            </>
-          )}
-          {micSlot ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
-          {voice ? null : showStop ? <StopButton label={PHONE_REMOTE.app.stop} onPress={onStop} />
-            : hasText ? <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone="accent" disabled={!sendEnabled} /> : null}
+            ) : null}
+          </View>
         </View>
       </Lift>
     </ProbeLayer.Provider></View>
   );
 }
 
-/** Chips draw 32 pt tall; the slop above and below brings the touch area to 44 pt. */
-const CHIP_H = SPACE.xl + SPACE.sm;
-const CHIP_SLOP = (HIT - CHIP_H) / 2;
-/** A chip label this short is kept whole (a mode word); longer ones shrink with an ellipsis. */
-const SHORT_CHIP = 12;
-
+/** From the box's edge to its words, and to its round buttons. */
+const WORDS_IN = SPACE.lg;
+const BUTTONS_IN = SPACE.xs + HAIRLINE;
 const st = StyleSheet.create({
-  wrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm },
-  box: { paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
+  wrap: { paddingHorizontal: PHONE_GRID.edge, paddingTop: PHONE_GRID.gap },
   /** IDX-1354: 8 pt under the notice, so its Try again / Dismiss sit apart from Send and the mic below them. */
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
-  pillBox: { padding: SPACE.xs + SPACE.xs / 2 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT + SPACE.xs },
-  pillInput: { flex: 1, minWidth: 0 },
-  inputPill: { paddingHorizontal: SPACE.xs, minHeight: HIT },
-  input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6 + SPACE.md, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs / 2, paddingBottom: SPACE.xs },
-  /** IDX-1354: 8 pt between the round buttons and the chips (it was 4 pt: the mode chip sat 4 pt from the mic). */
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.xs },
-  chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, overflow: 'hidden' },
-  chip: { flexShrink: 1, height: CHIP_H, paddingHorizontal: SPACE.md, borderRadius: CHIP_H / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
-  chipText: { flexShrink: 1 },
-  keep: { flexShrink: 0 },
+  rest: { paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: BUTTONS_IN },
+  open: { paddingTop: SPACE.xs, paddingBottom: BUTTONS_IN, paddingHorizontal: BUTTONS_IN },
+  lines: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  text: { paddingHorizontal: SPACE.xs, backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 },
+  textOpen: { width: '100%' },
+  textLine: { paddingHorizontal: WORDS_IN - BUTTONS_IN, lineHeight: SPACE.xl },
+  words: { flex: 1, minWidth: 0, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginLeft: SPACE.sm },
+  wordsLine: { flex: 0, flexBasis: 'auto', width: '100%', marginLeft: 0, paddingHorizontal: WORDS_IN - BUTTONS_IN, flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: 0, marginBottom: SPACE.lg },
+  speaking: { minHeight: SPACE.xxl + SPACE.xl, justifyContent: 'center' },
+  unseen: { opacity: 0 },
+  atLeft: { position: 'absolute', top: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'center' },
+  right: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  rightOpen: { flexShrink: 1, marginLeft: 'auto', paddingLeft: SPACE.sm },
+  go: { flexShrink: 1 },
+  atRight: { position: 'absolute', top: 0, bottom: 0, right: 0 },
+  voice: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' },
+  sendWord: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center' },
+  sendTight: { paddingHorizontal: SPACE.md },
+  sendText: { textAlign: 'center' },
 });

@@ -5,6 +5,7 @@ import type { HostClient } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Fold, Input, toast, Tooltip } from '../ui';
+import { useSettingReveal } from './reveal';
 import { SettingRow, useHomeValue, useHostSettings } from './row';
 
 /** The part of every CLI check the path line needs. */
@@ -54,8 +55,8 @@ export interface CliPathHandle<C extends CheckLike = CheckLike> {
   checking: boolean;
   checkError: string | null;
   detecting: boolean;
-  editing: boolean;
-  setEditing(v: boolean): void;
+  /** A link or "Set path…" asked for this path: its card and field stay put for as long as the page is open. */
+  asked: boolean;
   setDraft(v: string | null): void;
   draft: string | null;
   save(path: string): Promise<void>;
@@ -72,7 +73,9 @@ export function useCliPath<C extends CheckLike>(spec: CliSpec<C>): CliPathHandle
   const check = useAsync(() => spec.check(client), [nonce, refresh]);
   const [draft, setDraft] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const wanted = useSettingReveal((s) => s.target?.key === spec.pathKey);
+  const [asked, setAsked] = useState(wanted);
+  if (wanted && !asked) setAsked(true);
   const saveSeq = useRef(0);
   const saved = typeof m.value === 'string' ? m.value : '';
   const value = draft ?? saved;
@@ -97,7 +100,7 @@ export function useCliPath<C extends CheckLike>(spec: CliSpec<C>): CliPathHandle
       setDetecting(false);
     }
   };
-  return { spec, value, ready: m.ready, check: check.data, checking: check.status === 'loading' && check.data === null, checkError: check.error, detecting, editing, setEditing, setDraft, draft, save, detect };
+  return { spec, value, ready: m.ready, check: check.data, checking: check.status === 'loading' && check.data === null, checkError: check.error, detecting, asked, setDraft, draft, save, detect };
 }
 
 /** The words under a path field: what will run, or why it cannot. */
@@ -123,7 +126,7 @@ export function CliPathLine<C extends CheckLike>({ cli }: { cli: CliPathHandle<C
   const warnLine = cli.check ? (spec.warn ? spec.warn(cli.check) : !cli.check.found) : false;
   // ticket 1183 r2: developer text (a path, where it came from, an env name) sits behind Details; only a problem or a quiet "not installed" line stays in view.
   const shown = found === true && !warnLine;
-  const quiet = !cli.editing && !cli.value && found === false && status === CLI_PATH.missingHere;
+  const quiet = !cli.asked && !cli.value && found === false && status === CLI_PATH.missingHere;
   return (
     <SettingRow k={spec.pathKey} help=""
       below={shown ? (
@@ -143,7 +146,7 @@ export function CliPathLine<C extends CheckLike>({ cli }: { cli: CliPathHandle<C
       {quiet ? null : (
         <Input size="sm" aria-label={label} placeholder="Automatic" spellCheck={false} maxLength={spec.maxLength} className="w-100"
           disabled={!cli.ready} value={cli.value} onChange={(e) => cli.setDraft(e.target.value)}
-          onBlur={() => { if (cli.draft !== null) void cli.save(cli.draft); if (!cli.value) cli.setEditing(false); }}
+          onBlur={() => { if (cli.draft !== null) void cli.save(cli.draft); }}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       )}
     </SettingRow>

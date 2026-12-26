@@ -6,7 +6,7 @@ import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { AsyncBoundary, Button, Dialog, DialogFooter, DropdownMenu, IconButton, SkeletonList, Switch, Textarea, toast } from '../ui';
 import { KeySwitchRow } from './KeySwitchRow';
-import { Section, SettingRow } from './row';
+import { OpenListRow, Section, SettingRow } from './row';
 
 type Override = { on?: boolean | undefined; text?: string | undefined };
 type Record_ = Record<string, Override>;
@@ -73,6 +73,7 @@ export function WorkingRules({ scope: scopeProp, onScope }: { scope?: string; on
         more={<span className="flex flex-col gap-2"><span className="block">{C.intro}</span>{scope === USER ? null : <span className="block">{C.projectHelp}</span>}<span className="flex items-center gap-2"><span>{C.scopeLabel}</span>{picker}</span></span>}
         menu={[{ kind: 'item', id: 'reset-all-rules', label: 'Reset all rules', disabled: !anyChanged, onSelect: () => setConfirmAll(true) }]}>
         <KeySwitchRow k="workingRulesEnabled" checked={d?.enabled ?? true} disabled={!d} onChange={(v) => void save((r) => r, { workingRulesEnabled: v })} before={<span aria-hidden className="size-control-xs shrink-0" />} />
+        <OpenListRow name="working-rules" label={C.eachRule} {...(d ? { help: C.rulesOn(rules.filter((r) => r.on).length, rules.length) } : {})} keys={['workingRules']}>
         <div data-setting-key="workingRules">
           <AsyncBoundary status={state.status} error={state.error} isEmpty={false} onRetry={state.retry} errorTitle="Working rules didn't load" empty={null}
             skeleton={<SkeletonList rows={4} label="Loading working rules" />}>
@@ -85,11 +86,12 @@ export function WorkingRules({ scope: scopeProp, onScope }: { scope?: string; on
               onReset={() => void save((rec) => { delete rec[r.id]; return rec; })} />)}
           </AsyncBoundary>
         </div>
+        </OpenListRow>
       </Section>
       <Dialog open={confirmAll} onOpenChange={setConfirmAll} title={C.resetAll} description={C.resetAllConfirm}>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setConfirmAll(false)}>Cancel</Button>
-          <Button onClick={() => { setConfirmAll(false); void save(() => ({})); }}>{C.resetAll}</Button>
+          <Button variant="primary" onClick={() => { setConfirmAll(false); void save(() => ({})); }}>{C.resetAll}</Button>
         </DialogFooter>
       </Dialog>
     </>

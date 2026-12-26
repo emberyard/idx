@@ -177,7 +177,7 @@ try {
   const say = async (t, reply) => { await host.call('terminal.write', { terminalId: chatTerm, data: `${t}\r` }); await screenHas(chatTerm, reply); };
   await say('first question', 'reply to: first question');
   const chatMenu = async (...labels) => {
-    await W.eval(`(() => { const b = [...document.querySelectorAll('button[aria-label="More chat actions"]')].filter((x) => x.offsetParent !== null).at(-1); if (b) b.click(); return !!b; })()`);
+    await W.eval(`(() => { const b = [...document.querySelectorAll('button[aria-label="Chat menu"]')].filter((x) => x.offsetParent !== null).at(-1); if (b) b.click(); return !!b; })()`);
     await until('chat menu', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
     for (const l of labels) {
       const ok = await W.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.startsWith(${JSON.stringify(l)})); if (i) i.click(); return !!i; })()`);
@@ -207,7 +207,7 @@ try {
   await until('clipboard (⌥⌘O)', async () => (await clip()).length >= 1, 10000).catch(() => null);
   check('⌥⌘O copies the whole session as Markdown', /first question[\s\S]*second question/.test((await lastClip()) ?? ''), await lastClip());
   check('the session toast says what was copied', (await toasts()).some((t) => /Copied session as Markdown/.test(t)));
-  await W.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await W.eval(`document.querySelector('button[aria-label="Chat menu"]').click()`);
   await until('chat menu again', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
   await sleep(200);
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim() === 'Copy')?.click()`);

@@ -21,7 +21,9 @@ function read<T>(prefix: string, key: string): T | null {
     const raw = storage()?.getItem(prefix + key);
     if (!raw) return null;
     const e = JSON.parse(raw) as Entry<T>;
-    if (typeof e?.at !== 'number' || Date.now() - e.at > LIFECYCLE.restoreMaxAgeMs) { storage()?.removeItem(prefix + key); return null; }
+    // ticket 1969: a draft is the person's own words and never expires; only scroll places do.
+    const stale = prefix !== LIFECYCLE.draftKeyPrefix && Date.now() - (e?.at ?? 0) > LIFECYCLE.restoreMaxAgeMs;
+    if (typeof e?.at !== 'number' || stale) { storage()?.removeItem(prefix + key); return null; }
     return e.v;
   } catch {
     return null;
@@ -89,13 +91,22 @@ export const draftMemory = {
     const d = read<SavedDraft>(LIFECYCLE.draftKeyPrefix, key);
     return d && typeof d.text === 'string' && Array.isArray(d.attachments) ? d : null;
   },
+  /** Was the saved draft written within `restoreMaxAgeMs`? null = there is none. An old draft is kept, but no longer counts as activity. */
+  recent(key: string): boolean | null {
+    if (draftMemory.get(key) === null) return null;
+    if (drafts.peek(key)) return true;
+    try {
+      const at = (JSON.parse(storage()?.getItem(LIFECYCLE.draftKeyPrefix + key) ?? 'null') as Entry<SavedDraft> | null)?.at;
+      return typeof at === 'number' && Date.now() - at <= LIFECYCLE.restoreMaxAgeMs;
+    } catch { return null; }
+  },
   /** `now` writes at once (switching chats, unmount); otherwise after the debounce. */
   set(key: string, d: SavedDraft, now = false): void { drafts.write(key, emptyDraft(d) ? null : d, now); },
   flush(): void { drafts.flush(); },
 };
 
 export const scrollMemory = {
-  /** Distance from the bottom (px) the reader left this chat at; null = at the bottom (following). */
+  /** From the view's top edge to the end (px) where the reader left this chat; null = at the bottom (following). */
   get(key: string): number | null {
     if (scrollCache.has(key)) return scrollCache.get(key) ?? null;
     const v = read<number>(LIFECYCLE.scrollKeyPrefix, key);
@@ -103,8 +114,8 @@ export const scrollMemory = {
     scrollCache.set(key, ok);
     return ok;
   },
-  set(key: string, fromBottom: number | null): void {
-    const v = fromBottom !== null && fromBottom > 0 ? Math.round(fromBottom) : null;
+  set(key: string, fromEnd: number | null): void {
+    const v = fromEnd !== null && fromEnd > 0 ? Math.round(fromEnd) : null;
     if (scrollCache.get(key) === v) return;
     scrollCache.set(key, v);
     scrolls.write(key, v);
@@ -112,9 +123,34 @@ export const scrollMemory = {
   flush(): void { scrolls.flush(); },
   };
 
+const tails = createWriter(LIFECYCLE.tailKeyPrefix, LIFECYCLE.draftSaveDebounceMs);
+const tailCache = new Map<string, number | null>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { tails.flush(); });
+  window.addEventListener('beforeunload', () => { tails.flush(); });
+}
+
+/** How many rows were mounted where a chat was left scrolled up (null = the usual tail). */
+export const tailMemory = {
+  get(key: string): number | null {
+    if (tailCache.has(key)) return tailCache.get(key) ?? null;
+    const v = read<number>(LIFECYCLE.tailKeyPrefix, key);
+    const ok = typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null;
+    tailCache.set(key, ok);
+    return ok;
+  },
+  set(key: string, rows: number | null): void {
+    if (tailCache.get(key) === rows) return;
+    tailCache.set(key, rows);
+    tails.write(key, rows);
+  },
+};
+
 /** Tests: forget everything pending or cached in this module (local storage is cleared by the test setup). */
 export function resetRestoreMemoryForTests(): void {
   drafts.discard();
   scrolls.discard();
   scrollCache.clear();
+  tails.discard();
+  tailCache.clear();
 }

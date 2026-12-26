@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { AGENT_UPDATES, CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
+import { AGENT_UPDATES, CHAT_PROCESSES, CLI_MARK, UNITS, WORDS } from '#config';
 import type { RunningProcess, RunningProcesses } from '../host/rpc';
 import { formatBytes, formatDuration } from '../lib/format';
-import { useClient } from '../store/context';
+import { RUN_WATCH } from '@idx/protocol/config-run-watch';
+import { useActions, useClient } from '../store/context';
 import { Button, toast } from '../ui';
 import { Card, Row } from './parts';
 import { RunWatchRows } from './RunWatchRows';
 import type { RunList } from '../host/rpc';
+import { useCatchUp } from '../store/resync';
 
 // ticket 712: the CLI names come from the one CLI_MARK table.
 const P = CLI_MARK.products;
@@ -27,12 +29,13 @@ export function budgetSentence(d: RunningProcesses): string {
 }
 
 /**
- * ticket 157 Settings ▸ Diagnostics ▸ Running now: each CLI process the app runs, with its chat, agent, memory (the CLI and its
+ * ticket 157, 1928: Settings ▸ This Mac ▸ Running now: each CLI process the app runs, with its chat, agent, memory (the CLI and its
  * children) and idle time, and a Stop that frees it (the conversation stays; the next message resumes it). The idle
- * stop setting moved to General. Refreshes while open.
+ * stop setting is the row above it. Refreshes while open.
  */
 export function RunningNow() {
   const client = useClient();
+  const actions = useActions();
   const [data, setData] = useState<RunningProcesses | null>(null);
   const [failed, setFailed] = useState(false);
   // ticket 1604: the host's one list of everything running. Null or Off = the process rows below stay as they were.
@@ -48,6 +51,7 @@ export function RunningNow() {
     const t = setTimeout(() => setTick((n) => n + 1), CHAT_PROCESSES.diagnosticsRefreshMs);
     return () => { live = false; clearTimeout(t); off(); };
   }, [client, tick]);
+  useCatchUp('running-now', () => setTick((n) => n + 1));
 
   const stop = async (p: RunningProcess) => {
     if (!p.sessionId || stoppingRef.current.has(p.sessionId)) return;
@@ -64,9 +68,11 @@ export function RunningNow() {
       setTick((n) => n + 1);
     }
   };
-  if (!data) return <p className="text-xs text-muted-foreground">{failed ? 'The background service did not answer.' : 'Reading…'}</p>;
+  if (!data) return <p className="text-xs text-muted-foreground">{failed ? `${WORDS.engine.name} did not answer.` : 'Reading…'}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="running-now">
+      {/* ticket 1792: the calm page for the programs chats started. */}
+      <Button look="text" variant="quiet" size="sm" data-testid="running-now-open-page" className="self-start" onClick={() => actions.openRunning()}>{RUN_WATCH.view.copy.diagnosticsLink}</Button>
       {run && run.enabled ? (
         <RunWatchRows list={run} now={Date.now()} rss={new Map(data.processes.flatMap((p) => (p.sessionId ? [[p.sessionId, p.rssBytes] as const] : [])))} onChanged={() => setTick((n) => n + 1)} />
       ) : null}

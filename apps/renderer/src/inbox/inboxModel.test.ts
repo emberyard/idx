@@ -2,7 +2,7 @@ import type { ChatResult } from '@idx/protocol/schemas';
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import type { WaitingChat } from '../store/needsYou';
-import { columnsFor, consequence, doneRows, firstSentence, needsKind, quietMs, riskTier, startOfLocalDay, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { doneRows, firstSentence, needsKind, quietMs, riskTier, startOfLocalDay, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 
 const NOW = Date.now();
 const MIN = 60_000;
@@ -22,11 +22,6 @@ describe('IDX-1163 Inbox model (pure)', () => {
     expect(riskTier(makePermission({ risk: { level: 'safe', reason: 'x' }, held: { reason: 'r', label: 'l', key: 'k' } }))).toBe('high');
     expect(riskTier(makePermission({ input: { command: ['rm', '-rf', '/'].join(' ') } }))).toBe('high');
   });
-  it('the consequence is the judge reason, or the Bypass held line', () => {
-    expect(consequence(makePermission({ risk: { level: 'caution', reason: 'Changes a file outside the project' } }))).toBe('Changes a file outside the project');
-    expect(consequence(makePermission({ held: { reason: 'it deletes', label: 'l', key: 'k' } }))).toMatch(/it deletes/);
-    expect(consequence(makePermission({}))).toBeNull();
-  });
   it('what a waiting chat asks: tool, edit, one question, several, plan, error, terminal prompt, or a request still loading', () => {
     const none = new Set<string>();
     expect(needsKind(wait({ requests: [makePermission({})] }), none)).toBe('tool');
@@ -42,10 +37,6 @@ describe('IDX-1163 Inbox model (pure)', () => {
     expect(needsKind(wait({ attention: item }), none)).toBe('loading');
     expect(needsKind(wait({ attention: item }), new Set(['s1']))).toBe('terminal');
     expect(needsKind(wait({}), none)).toBe('terminal');
-  });
-  it('one column at every width (IDX-1183: a 960 px column, Needs you then Working then Done today)', () => {
-    expect([1926, 1700, 1664, 1280, 1184, 800].map(columnsFor)).toEqual([1, 1, 1, 1, 1, 1]);
-    expect(columnsFor(null)).toBe(1);
   });
   it('Working is the chat status, oldest start first, never a waiting chat, archived or shell', () => {
     const sessions = {
@@ -135,7 +126,7 @@ describe('IDX-1163 Inbox model (pure)', () => {
     expect(t[0]).toMatchObject({ key: 'IDX-9', state: 'running' });
     expect(ticketRows(chats, { waiting: new Set(['a']), attention: [], now: NOW })[0]?.state).toBe('needs_you');
   });
-  it('J and K walk Needs you, then Working, then Done', () => {
-    expect(walkOrder(['a', 'b'], ['c'], ['d'])).toEqual(['n:a', 'n:b', 'w:c', 'd:d']);
+  it('J and K walk Needs you, To review, Working, then Done', () => {
+    expect(walkOrder(['a', 'b'], ['r'], ['c'], ['d'])).toEqual(['n:a', 'n:b', 'd:r', 'w:c', 'd:d']);
   });
 });

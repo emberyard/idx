@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { bindOutbox, sendQueue } from '../outbox';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { accountFor as coreAccountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, phoneTooLong, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
 import { BrandIcon } from '../parts/ui';
@@ -78,7 +79,8 @@ function NewChatV1({ projectId }: { projectId: string }) {
         made: made.current, key: firstSendKey([projectId, agent, account?.id, mode]),
         create: () => conn.call('session.create', { projectId, kind: agent, permissionMode: mode, ...bypassFlag(mode), ...(account ? { profileId: account.id } : {}) }),
         onMade: (m) => { made.current = m; upsertSession(m.session); },
-        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+        // Ticket 1920: the queue takes it (one id for every try); the chat shows it from there.
+        send: async (s) => { bindOutbox(conn); const r = sendQueue.add(s.id, { text: text.trim() }); if (!r.ok) throw new Error(r.message); },
       });
       made.current = null;
       go({ name: 'chat', id: session.id }, true);

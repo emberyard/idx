@@ -123,6 +123,9 @@ function costRepliesOf(messages: readonly { parts: readonly Part[] }[]): CostRep
   return replies;
 }
 
+/** The corrected copy of a message, kept while its costs stay the same: an unchanged row is the same object at every read. */
+const costCopies = new WeakMap<object, { parts: readonly Part[]; costs: ReadonlyArray<number | null>; copy: unknown }>();
+
 /** The messages with each usage part's cost corrected by the rule. Returns the same array when nothing changes. `agent` is the chat's agent (its session kind). */
 export function withCorrectedCosts<T extends { parts: readonly Part[] }>(messages: readonly T[], agent: string | undefined): readonly T[] {
   if (agent === undefined || !RUNNING_TOTAL_AGENTS.includes(agent)) return messages;
@@ -138,7 +141,13 @@ export function withCorrectedCosts<T extends { parts: readonly Part[] }>(message
       parts ??= [...m.parts];
       parts[k] = { ...p, costUsd: cost };
     });
-    if (parts) { out ??= [...messages]; out[i] = { ...m, parts }; }
+    if (!parts) return;
+    const costs = (parts as Part[]).flatMap((p) => (p.type === 'usage' ? [p.costUsd] : []));
+    const hit = costCopies.get(m);
+    const copy = hit && hit.parts === m.parts && hit.costs.length === costs.length && hit.costs.every((c, k) => c === costs[k]) ? hit.copy as T : { ...m, parts };
+    if (copy !== hit?.copy) costCopies.set(m, { parts: m.parts, costs, copy });
+    out ??= [...messages];
+    out[i] = copy;
   });
   return out ?? messages;
 }
@@ -212,6 +221,11 @@ export function chatClockLabel(ms: number, live: boolean): string {
   // "2m 0s" reads like a stopwatch. A whole minute is "2m".
   const time = measuredDuration(ms).replace(/ 0s$/, '');
   return live ? TURN_ACTUALS.measured.workingFor(time) : TURN_ACTUALS.measured.chip(time);
+}
+
+/** ticket 1832: the header's quiet time ("4h 23m"), no "Worked"; the full sentence is `chatClockLabel` in the hover. */
+export function chatClockShort(ms: number): string {
+  return measuredDuration(ms).replace(/ 0s$/, '');
 }
 
 /** 43s · 13m 53s · 1h 2m (the renderer's `formatDuration`, kept here so the host words a time the same way). */
@@ -288,21 +302,39 @@ const UNIT_MS: ReadonlyArray<readonly [RegExp, number]> = [
 const DURATION = /(?:(?:~|≈|about|around|roughly|approximately|approx\.?|under|up to)\s*)?(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/i;
 
 /**
- * IDX-693: the first "Expected …" line of a reply ("Expected: about 8 minutes of agent time", "**Expected this turn:** 3–4 min") and the
- * first duration in it. Only a line that starts with "Expected" counts, so "I expected 3 files" is never read as a time. Null when there
- * is none.
+ * IDX-693: the reply's "Expected: …" estimate line ("Expected: about 8 minutes of agent time", "**Expected this turn:** 3–4 min") and its
+ * duration. Null when there is none (see `findExpectation` for what counts).
  */
 export function parseExpectation(text: string): Expectation | null {
   return findExpectation(text)?.exp ?? null;
 }
 
+/** ticket 1925: the estimate's own label, with its colon ("Expected:", "Expected this turn:", "Expected time:"). */
+const LABEL = /^expected(?:\s+(?:this\s+(?:turn|reply)|time|duration))?\s*[:：]\s*/i;
+/** What may follow the time and still leave the line an estimate: nothing, punctuation, or "of agent time". */
+const AFTER = /^\s*(?:$|[,.;(—–]|of\s)/i;
+/** The estimate is said before starting, so it is looked for this many lines into a reply (and on its last line). */
+const EARLY_LINES = 5;
+
+/**
+ * ticket 1925: only a line that is nothing but the estimate, outside code, near the start or at the very end. "Expected: the page loads in
+ * under 2 seconds" or "Expected 10 min, took 40 min" are part of the answer and stay.
+ */
 function findExpectation(text: string): { index: number; exp: Expectation } | null {
   const lines = text.split('\n');
+  const last = lines.findLastIndex((l) => l.trim() !== '');
+  let fenced = false;
+  let said = 0;
   for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]!.replace(/^[\s>*_#-]+/, '');
-    if (!/^expected\b/i.test(line)) continue;
-    const m = DURATION.exec(line);
-    if (!m) continue;
+    if (/^\s*(?:```|~~~)/.test(lines[index]!)) { fenced = !fenced; said++; continue; }
+    if (lines[index]!.trim() !== '') said++;
+    if (fenced || (said > EARLY_LINES && index !== last)) continue;
+    const line = lines[index]!.replace(/\*\*|__/g, '').replace(/^[\s>*_#-]+/, '');
+    const label = LABEL.exec(line);
+    if (!label) continue;
+    const rest = line.slice(label[0].length);
+    const m = DURATION.exec(rest);
+    if (!m || m.index !== 0 || !AFTER.test(rest.slice(m[0].length)) || /\b(?:actual|actually|took)\b/i.test(rest)) continue;
     const unit = UNIT_MS.find(([re]) => re.test(m[3]!))?.[1] ?? 0;
     const a = Number(m[1]) * unit;
     const b = m[2] !== undefined ? Number(m[2]) * unit : a;

@@ -1,4 +1,5 @@
 import { agentAccountName, CHAT_INFO, LIMITS_TABLE, USAGE_STRIP, type AgentChoice } from '#config';
+import { useMessageFacts } from '../chat/useMessageFacts';
 import { useMemo, useState } from 'react';
 import { accountTag, agentNameOf } from '../accounts/shortName';
 import { planOf, useAccountMeta } from '../accounts/meta';
@@ -34,7 +35,9 @@ function AccountMark({ profile }: { profile: Profile }) {
 /** This chat's own usage: tokens read and written, replies and cost, as the CLI reported them per reply. A cost on a plan says what it is. Never 0 for "not reported". */
 function ChatUsage({ sessionId, cliName }: { sessionId: string; cliName: string }) {
   const now = useNow(0);
-  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now, s.sessions[sessionId]?.kind));
+  const messages = useMessageFacts(sessionId);
+  const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const totals = useMemo(() => chatTotals(messages, now, kind), [messages, now, kind]);
   const metered = useMetered(sessionId);
   const T = CHAT_INFO.usage;
   if (totals.turns === 0) return <Note>{T.none}</Note>;
@@ -57,7 +60,7 @@ function ChatUsage({ sessionId, cliName }: { sessionId: string; cliName: string 
 }
 
 /**
- * The limits of this chat's account first (every window of it visible, each bar filling with what is USED), then ONE "Show all" link for the
+ * The limits of this chat's account first (every window of it visible, each bar filling with what is LEFT), then ONE "Show all" link for the
  * other accounts. Every figure comes from the one limit view, so the rows, the bars and the message-box figure cannot disagree.
  */
 function Limits({ sessionId }: { sessionId: string }) {
@@ -84,7 +87,7 @@ function Limits({ sessionId }: { sessionId: string }) {
   const useFirst = useMemo(() => limitsUseFirst(groups), [groups]);
   const ownProfile = profiles.find((p) => p.id === profileId);
   const ownAccount = groups.flatMap((g) => g.accounts).find((a) => a.own);
-  const noticeLine = nearNotice && (ownAccount?.windows.length ?? 0) === 0 ? nearNotice.replace(/ · \d+% used\.?$/, '').replace(/[.!?]?$/, '.') : null;
+  const noticeLine = nearNotice && (ownAccount?.windows.length ?? 0) === 0 ? nearNotice.replace(/ · \d+% (used|left)\.?$/, '').replace(/[.!?]?$/, '.') : null;
   const otherCount = groups.reduce((n, g) => n + g.accounts.filter((a) => !a.own).length, 0);
   const U = CHAT_INFO.usageTab;
   const T = LIMITS_TABLE.copy;
@@ -155,6 +158,16 @@ function Limits({ sessionId }: { sessionId: string }) {
       ) : null}
     </section>
   );
+}
+
+/** ticket 2006: nothing for the Usage tab to show: no reply, and no limit reading or notice for the chat's account. */
+export function useUsageEmpty(sessionId: string): boolean {
+  const messages = useMessageFacts(sessionId);
+  const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
+  const read = useAccountMeta((s) => (profileId ? s.usage[profileId] !== undefined : false));
+  const notice = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES) !== null);
+  const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  return !read && !notice && chatTotals(messages, 0, kind).turns === 0;
 }
 
 export function UsageTab({ sessionId }: { sessionId: string }) {

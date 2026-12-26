@@ -1,9 +1,10 @@
-import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
-import { editsAutoAllowed } from '@idx/protocol/safe-path'
-import { CURSOR_CLI, type PermissionModeId } from '@idx/protocol/config'
+import { CURSOR_CLI, PERMISSION_MODE_IDS, type PermissionModeId } from '@idx/protocol/config'
 import { stripAnsi } from './cursor-cli.js'
-import type { FileChange, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
-import type { AcpModelInfo, AcpPermissionOption, AcpPermissionOutcome, AcpSessionMode, AcpToolCall, AcpToolCallContent } from '@idx/acp'
+import type { ModelOption, PermissionAnswer } from '@idx/protocol/driver'
+import {
+  autoApproves as harnessAutoApproves, permissionOutcome as harnessOutcome,
+  type AcpHarnessConfig, type AcpPermissionOption, type AcpPermissionOutcome, type AcpSessionMode, type AcpToolCall, type AcpToolCallContent,
+} from '@idx/acp'
 
 const INCLUDED = CURSOR_CLI.includedModelPatterns.map((p) => new RegExp(p, 'i'))
 /** The session `modes` ids Cursor documents (cursor.com/docs/cli/acp): real modes, not models. */
@@ -201,75 +202,41 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   if (name === 'Write' && diff) input.content = diff.newText
   if (name === 'Edit' && diff) { input.old_string = diff.oldText ?? ''; input.new_string = diff.newText }
   if (t.kind !== undefined) input.kind = t.kind
+  if (t.kind === 'move' && t.locations) input.paths = t.locations.map((l) => l.path) // source first: a move out of the chat folder reads as a delete
   if (t.rawInput !== undefined) input.raw = t.rawInput
   return { name, input }
 }
 
-export function toolOutput(content: AcpToolCallContent[] | undefined): string {
-  const out: string[] = []
-  for (const c of content ?? []) {
-    if (c.type === 'content' && typeof c.content.text === 'string') out.push(c.content.text)
-    if (c.type === 'diff') { const n = lineDelta(c.oldText ?? '', c.newText); out.push(`${c.path}: +${n.add} −${n.del}`) }
-  }
-  return out.join('\n')
-}
-
-const lines = (s: string): string[] => (s === '' ? [] : s.replace(/\n$/, '').split('\n'))
-export function lineDelta(oldText: string, newText: string): { add: number; del: number } {
-  const counts = new Map<string, number>()
-  for (const l of lines(oldText)) counts.set(l, (counts.get(l) ?? 0) + 1)
-  let add = 0
-  for (const l of lines(newText)) {
-    const c = counts.get(l) ?? 0
-    if (c > 0) counts.set(l, c - 1)
-    else add++
-  }
-  let del = 0
-  for (const c of counts.values()) del += c
-  return { add, del }
-}
-
-export { resolvedChangePath } from '@idx/protocol'
-
-export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
-  const out: FileChange[] = []
-  for (const c of t.content ?? []) {
-    if (c.type !== 'diff') continue
-    out.push({ path: resolvedChangePath(cwd, c.path), ...lineDelta(c.oldText ?? '', c.newText) })
-  }
-  return out
-}
-
-export function aggregateChanges(list: FileChange[]): FileChange[] {
-  const by = new Map<string, FileChange>()
-  for (const c of list) {
-    const prev = by.get(c.path)
-    by.set(c.path, prev ? { path: c.path, add: prev.add + c.add, del: prev.del + c.del } : { ...c })
-  }
-  return [...by.values()]
-}
+export { aggregateChanges, fileChanges, isEditKind, lineDelta, resolvedChangePath, toolOutput } from '@idx/acp'
 
 /**
- * IDX decision -> the ACP outcome. "Always" is held by IDX for the chat and answered "once" here: Cursor's own
- * `allow-always` writes into the user's Cursor permissions file, which IDX must never change.
+ * The CLI has no mode switch IDX relies on, so IDX answers for the mode itself (`idxAnswers`). Plan is Cursor's own mode and
+ * Smart Auto a launch flag (IDX-711), so a running chat hears when a change waits for a new start or a new chat.
  */
-export function permissionOutcome(options: AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
-  if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
-  // "Always" stays in IDX. Cursor's allow-always would edit the user's permissions file.
-  const chosen = pickPermissionOption(options, answer.decision === 'deny' ? 'deny' : 'allow')
-  return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
+export const CURSOR_MODES: AcpHarnessConfig['modes'] = {
+  via: 'none',
+  native: {},
+  idxAnswers: Object.fromEntries(PERMISSION_MODE_IDS.map((m) => [m, CURSOR_CLI.modes[m].approve])) as AcpHarnessConfig['modes']['idxAnswers'],
+  unavailable: Object.fromEntries(PERMISSION_MODE_IDS.flatMap((m) => { const d = CURSOR_CLI.modes[m].detail; return d === undefined ? [] : [[m, d]] })),
+  live: async ({ mode, before, offered, current, say, setMode }) => {
+    if ((mode === 'auto') !== (before === 'auto')) say(CURSOR_CLI.copy.autoNeedsRestart)
+    if ((mode === 'plan') === (before === 'plan')) return
+    // IDX-515: 2026.10.22 reports real modes (agent / plan / ask), so Plan switches live. 2026.01.23 has none: a new chat is needed.
+    const target = mode === 'plan' ? 'plan' : 'agent'
+    if (!offered.includes(target)) { say(CURSOR_CLI.copy.modeNeedsNewChat); return }
+    try {
+      await setMode(target)
+    } catch (e) {
+      say(`${CURSOR_CLI.copy.modeKept(current ?? before)} ${e instanceof Error ? e.message : String(e)}`)
+    }
+  },
 }
 
-export const isEditKind = (k: string | undefined): boolean => k === 'edit' || k === 'delete' || k === 'move'
+/** IDX decision -> the ACP outcome. "Always" is held by IDX for the chat and answered "once" (Cursor's own would write its permissions file). */
+export const permissionOutcome = (options: AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome => harnessOutcome({} as AcpHarnessConfig, options, answer)
 
-/**
- * Whether IDX answers a permission request itself under `mode`: the CLI has no mode switch, so IDX is the gate. IDX-1417: an
- * Edits-only answer covers an edit only when every path it names is inside the chat folder `cwd` and not sensitive.
- */
-export function autoApproves(mode: PermissionModeId, kind: string | undefined, cwd: string, paths: readonly string[]): boolean {
-  const a = CURSOR_CLI.modes[mode].approve
-  return a === 'all' || (a === 'edits' && isEditKind(kind) && editsAutoAllowed(cwd, paths))
-}
+/** Whether IDX answers a permission request itself under `mode` (IDX-1417: an edit only inside the chat folder and not sensitive). */
+export const autoApproves = (mode: PermissionModeId, kind: string | undefined, cwd: string, paths: readonly string[]): boolean => harnessAutoApproves({ modes: CURSOR_MODES } as AcpHarnessConfig, mode, kind, cwd, paths)
 
 /** Launch args for the mode (root flags go before `acp`) and the chat to resume. */
 export function launchArgs(mode: PermissionModeId, resumeId: string | undefined): string[] {

@@ -1,13 +1,18 @@
-import { CONTEXT_CHANGES, CONTEXT_REVIEW } from '#config';
+import { errorMessage } from '../lib/useAsync';
+import { CHAT_MEMORY, CONTEXT_CHANGES, CONTEXT_REVIEW } from '#config';
 import type { ContextReviewFlag, ContextSnapshot } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from './slot/Slot';
+import { toast } from '../ui/Toast';
 import { Button, Textarea } from '../ui';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 
 /**
  * Ticket 757 slice 2. A card above Send when a new compaction summary or a fork pack is about to be used.
- * ticket 818: information only. It never blocks sending. Approve and Dismiss only close the card. Edit writes a note (compaction) or back into the box (fork).
+ * ticket 818: information only. It never blocks sending. Approve and Dismiss only close the card, for good (ticket 1936). Edit writes a note (compaction,
+ * kept in the chat's memory record) or back into the box (fork).
  * In Bypass mode it is approved without asking and shows one quiet line.
  */
 
@@ -15,6 +20,24 @@ const flagLine = (f: ContextReviewFlag): string => {
   if (f.kind === 'newer-note') return CONTEXT_REVIEW.newerNote(f.detail);
   return CONTEXT_REVIEW.decisionAfter;
 };
+
+/** ticket 1936: which compaction summaries were closed, kept across reloads (the summary is carried into every later snapshot). */
+const SEEN_KEY = 'idx.contextReview.seen';
+const SEEN_MAX = 200;
+function digest(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return `${s.length}.${h.toString(36)}`;
+}
+function seenCards(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch { return []; }
+}
+function keepSeen(key: string): void {
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seenCards().filter((k) => k !== key), key].slice(-SEEN_MAX))); } catch { /* closed for this window only */ }
+}
 
 const shownText = (text: string): string => (
   text.length > CONTEXT_REVIEW.displayMax ? `${text.slice(0, CONTEXT_REVIEW.displayMax)}${CONTEXT_REVIEW.cut}` : text
@@ -101,7 +124,7 @@ export function ContextReviewAboveSend({
   const allowed = !!projectId && review.allows({ projectId }) && changes.allows({ projectId });
   const [snap, setSnap] = useState<ContextSnapshot | null>(null);
   const [flags, setFlags] = useState<ContextReviewFlag[]>([]);
-  const [done, setDone] = useState<Record<string, true>>({});
+  const [done, setDone] = useState<Record<string, true>>(() => Object.fromEntries(seenCards().map((k) => [k, true as const])));
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -115,7 +138,7 @@ export function ContextReviewAboveSend({
   }, [allowed, sessionId, client, refreshKey]);
 
   const summary = snap?.compactionSummary ?? null;
-  const compactKey = sessionId && summary ? `c:${sessionId}:${summary}` : null;
+  const compactKey = sessionId && summary ? `c:${sessionId}:${digest(summary)}` : null;
   const forkHere = !sessionId && !!fork && fork.via !== 'handoff' && fork.projectId === projectId && draftText.trim().length > 0;
   const forkKey = forkHere && fork ? `f:${fork.parentId}` : null;
   const openKey = allowed
@@ -142,18 +165,32 @@ export function ContextReviewAboveSend({
   const note = noteKey ? notes[noteKey] : undefined;
 
   if (!allowed) return null;
+  const close = (): void => {
+    if (!openKey) return;
+    if (compactKey === openKey) keepSeen(openKey);
+    setDone((d) => ({ ...d, [openKey]: true }));
+  };
   return (
     <>
+      {/* A compaction summary opens by itself, so it never ranks over a request or a blocker. A fork pack is the person's own doing. */}
       {!bypass && kind && openKey ? (
+        <SlotItem rank={kind === 'fork' ? 'opened' : 'quiet'} order={kind === 'fork' ? 3 : 2} line={CALM_SCREEN.slot.context}>
         <ContextReviewCard
           kind={kind}
           text={kind === 'compaction' ? (summary ?? '') : draftText}
           flags={flags}
-          onApprove={() => setDone((d) => ({ ...d, [openKey]: true }))}
-          onDismiss={() => setDone((d) => ({ ...d, [openKey]: true }))}
-          onSaveNote={(n) => { if (compactKey) setNotes((s) => ({ ...s, [compactKey]: n })); }}
+          onApprove={close}
+          onDismiss={close}
+          onSaveNote={(n) => {
+            const text = n.trim().slice(0, CHAT_MEMORY.appendMaxChars);
+            if (!compactKey || !sessionId || !text) return;
+            setNotes((s) => ({ ...s, [compactKey]: text }));
+            void client.call('context.append', { chatId: sessionId, entry: { kind: 'decision', text } })
+              .catch((e: unknown) => { setNotes((s) => ({ ...s, [compactKey]: '' })); toast({ title: CONTEXT_REVIEW.noteFailed, description: errorMessage(e), tone: 'error' }); });
+          }}
           onSavePack={(t) => setDraftText(t)}
         />
+        </SlotItem>
       ) : null}
       {note ? <p data-testid="context-review-note" className="mb-2 px-1 text-xs text-muted-foreground">{CONTEXT_REVIEW.noteLabel}: {note}</p> : null}
     </>

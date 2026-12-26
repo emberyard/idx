@@ -7,7 +7,7 @@ import { renderWithIdx } from '../test/render';
 import { usedModelEntries } from './usedModels';
 import { Transcript } from './Transcript';
 import { buildTimeline } from './timeline';
-import { modelsUsed, usageBriefLine, type Usage } from './usage';
+import { modelsUsed, type Usage } from './usage';
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
 afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
@@ -35,12 +35,9 @@ describe('ticket 187: a footer on every reply', () => {
     prompt(3), ...reply(3, [{ type: 'tool_use', id: 't3', name: 'Bash', input: { command: 'ls' } }], usage({ model: 'vendor-small-1' })), // tool-only turn: no prose
     prompt(4), ...reply(4, [textPart('four')], usage({ model: 'vendor-small-1' })),
   ];
-  it('does not render a token line under any reply; the work row title keeps the usage', () => {
+  it('does not render a token line under any reply', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
     expect(screen.queryByTestId('answer-usage')).toBeNull();
-    const worked = screen.getAllByRole('button', { name: /Worked|Thought/ });
-    expect(worked.some((b) => (b.getAttribute('aria-description') ?? '').includes('Vendor'))).toBe(true);
-    expect(worked.every((b) => !b.hasAttribute('title'))).toBe(true);
   });
   it('the timeline marks a tool-only turn\'s work row for a footer, and an answer with its usage even after a Thought', () => {
     const items = buildTimeline(msgs, false);
@@ -52,9 +49,6 @@ describe('ticket 187: a footer on every reply', () => {
   it('a turn read back from a terminal has no usage: no footer, never a wrong model', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state([prompt(1), ...reply(1, [textPart('from the terminal')])]));
     expect(screen.queryByTestId('answer-usage')).toBeNull();
-  });
-  it('brief line keeps the cost for a metered account', () => {
-    expect(usageBriefLine(usage({ costUsd: 0.02, totalCostUsd: 0.02 }), { metered: true })).toBe('35 out · 2s · ≈ $0.02');
   });
 });
 

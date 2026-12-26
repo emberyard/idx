@@ -1,4 +1,4 @@
-import { SENDING, SEND_MENU, sendingCopyFor } from '#config';
+import { SENDING, SEND_MENU, sendingCopyFor, WORDS } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makePermission, makeProfile, makeSession, textPart } from '../test/fixtures';
@@ -47,13 +47,13 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
   it('Enter sends a plain message (the host folds it into the turn)', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(box(), 'also the tests{Enter}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'also the tests', attachments: [] } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'also the tests', attachments: [], clientId: expect.any(String) } }]);
     expect(box()).toHaveValue('');
   });
   it('⌃↵ sends now (delivery "now"), once, with no stop and no confirm', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(box(), 'change of plan{Control>}{Enter}{/Control}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'change of plan', attachments: [], delivery: 'now' } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'change of plan', attachments: [], delivery: 'now', clientId: expect.any(String) } }]);
     expect(box()).toHaveValue('');
   });
   it('IDX-1579: exactly two round buttons (Send, Stop) while a reply runs; Send now sits in the Send menu (right-click) and does the same as ⌃↵', async () => {
@@ -96,17 +96,16 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
     const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: new RegExp(SENDING.names.sendNow) });
     expect(item).toHaveAttribute('aria-disabled', 'true');
   });
-  it('⌘↵ redirects: stops the turn, then sends with delivery "redirect"', async () => {
+  it('⌘↵ redirects: one send with delivery "redirect"', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
-    await user.type(box(), 'stop that{Meta>}{Enter}{/Meta}');
-    expect(calls(client.calls).map((c) => c.method)).toEqual(['session.interrupt', 'session.send']);
-    expect(calls(client.calls)[0]).toMatchObject({ params: { sessionId: 's1', redirect: true } });
-    expect(calls(client.calls)[1]).toMatchObject({ params: { delivery: 'redirect' } });
+    await user.type(box(), 'stop that{Meta>}{Enter}{Enter}{/Meta}');
+    expect(calls(client.calls).map((c) => c.method)).toEqual(['session.send']);
+    expect(calls(client.calls)[0]).toMatchObject({ params: { sessionId: 's1', delivery: 'redirect' } });
   });
   it('on an idle chat ⌃↵ is just Send: no delivery flag', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('idle') });
     await user.type(box(), 'hello{Control>}{Enter}{/Control}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hello', attachments: [] } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hello', attachments: [], clientId: expect.any(String) } }]);
   });
   it('ticket 663: a send the host refuses stays as a bubble marked not sent, with the reason (never lost, never two copies)', async () => {
     const { user, client, store } = renderWithIdx(<Composer />, { state: state('working') });
@@ -151,22 +150,12 @@ describe('IDX-505: Grok queues a message itself, and says Grok', () => {
 });
 
 describe('ticket 199: a message typed while an approval waits', () => {
-  it('Enter asks first and sends nothing; the text stays and the keyboard stays in the message box', async () => {
-    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', waiting()) });
-    await user.type(box(), 'use the cache folder{Enter}');
-    const bar = screen.getByTestId('send-choice');
-    expect(bar).toHaveTextContent(SENDING.blocked.approvalTitle);
-    expect(calls(client.calls)).toEqual([]);
-    expect(box()).toHaveValue('use the cache folder');
-    expect(box()).toHaveFocus();
-    expect(within(bar).getByRole('button', { name: /Send anyway/ })).toBeInTheDocument();
-    expect(within(bar).getByRole('button', { name: /Answer the card first/ })).toBeInTheDocument();
-    expect(within(bar).queryByRole('button', { name: SENDING.blocked.useAsAnswer })).toBeNull(); // not a question
-  });
-  it('Enter again is "Send anyway": a plain send, no approval is given, the card is untouched', async () => {
+  it('ticket 2032: the line under the words says what Return and Deny do; Return queues them once, no approval is given, the card is untouched', async () => {
     const { user, client, store } = renderWithIdx(<Composer />, { state: state('needs_you', waiting()) });
-    await user.type(box(), 'use the cache folder{Enter}{Enter}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'use the cache folder', attachments: [] } }]);
+    await user.type(box(), 'use the cache folder');
+    expect(document.querySelector('[data-return-note]')).toHaveTextContent(WORDS.box.returnAfterAnswer);
+    await user.keyboard('{Enter}');
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'use the cache folder', attachments: [], clientId: expect.any(String) } }]);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
     expect(store.getState().permissions.s1).toHaveLength(1);
     expect(screen.queryByTestId('send-choice')).toBeNull();
@@ -178,7 +167,7 @@ describe('ticket 199: a message typed while an approval waits', () => {
     expect(screen.getByTestId('send-choice')).toHaveAttribute('data-mode', 'now');
     expect(calls(client.calls)).toEqual([]);
     await user.keyboard('{Control>}{Enter}{/Control}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'skip it', attachments: [], delivery: 'now' } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'skip it', attachments: [], delivery: 'now', clientId: expect.any(String) } }]);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
   });
   it('Esc is "Answer the card first": the bar closes, the text stays, the card takes the keyboard', async () => {
@@ -189,7 +178,7 @@ describe('ticket 199: a message typed while an approval waits', () => {
       </>,
       { state: state('needs_you', waiting()) },
     );
-    await user.type(box(), 'wait{Enter}');
+    await user.type(box(), 'wait{Control>}{Enter}{/Control}');
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('send-choice')).toBeNull();
     expect(box()).toHaveValue('wait');
@@ -198,22 +187,21 @@ describe('ticket 199: a message typed while an approval waits', () => {
   });
   it('the bar goes away by itself once the card is answered, and the box has the keyboard back', async () => {
     const { user, store } = renderWithIdx(<Composer />, { state: state('needs_you', waiting()) });
-    await user.type(box(), 'wait{Enter}');
+    await user.type(box(), 'wait{Control>}{Enter}{/Control}');
     expect(screen.getByTestId('send-choice')).toBeInTheDocument();
     act(() => store.setState((s) => ({ permissions: { ...s.permissions, s1: [] }, sessions: { s1: { ...s.sessions.s1!, status: 'working' } } })));
     expect(screen.queryByTestId('send-choice')).toBeNull();
     expect(box()).toHaveValue('wait');
   });
-  it('the button "Send anyway" works with the mouse too, and the bar says nothing is approved', async () => {
+  it('the button "Send anyway" works with the mouse too', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', waiting()) });
-    await user.type(box(), 'mouse path{Enter}');
-    expect(screen.getByTestId('send-choice')).toHaveTextContent(SENDING.blocked.sendAnywayDetail);
+    await user.type(box(), 'mouse path{Control>}{Enter}{/Control}');
     await user.click(screen.getByRole('button', { name: /Send anyway/ }));
     expect(calls(client.calls)).toHaveLength(1);
   });
   it('typing never changes the card', async () => {
     const { user, store } = renderWithIdx(<Composer />, { state: state('needs_you', waiting()) });
-    await user.type(box(), 'x{Enter}{Enter}');
+    await user.type(box(), 'x{Enter}');
     expect(store.getState().permissions.s1![0]!.id).toBe('perm1');
   });
 });
@@ -237,19 +225,19 @@ describe('ticket 199: a message typed while a question waits', () => {
     await user.type(box(), 'hmm{Enter}');
     const bar = screen.getByTestId('send-choice');
     expect(bar).toHaveAttribute('data-mode', 'now');
-    expect(within(bar).getByRole('button', { name: new RegExp(SENDING.blocked.skipCard) })).toHaveAttribute('data-enter', 'true');
+    expect(within(bar).getByRole('button', { name: new RegExp(SENDING.blocked.dontAnswer) })).toHaveAttribute('data-enter', 'true');
     expect(calls(client.calls)).toEqual([]);
     await user.keyboard('{Enter}');
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hmm', attachments: [], delivery: 'now' } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hmm', attachments: [], delivery: 'now', clientId: expect.any(String) } }]);
   });
-  it('IDX-1407: the placeholder says the question can be skipped by typing (Claude)', () => {
+  it('IDX-1407: the placeholder is the plain one while a question waits (its card says where to type)', () => {
     renderWithIdx(<Composer />, { state: state('needs_you', question()) });
-    expect(box()).toHaveAttribute('placeholder', SENDING.waitingQuestionPlaceholder);
+    expect(box()).toHaveAttribute('placeholder', WORDS.box.message);
   });
   it('IDX-1407: a CLI that cannot skip a card (Cursor) keeps Send anyway on Enter: Enter Enter queues, never a refused Send now', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question(), 'cursor') });
-    expect(box()).toHaveAttribute('placeholder', SENDING.waitingPlaceholder);
+    expect(box()).toHaveAttribute('placeholder', WORDS.box.message);
     await user.type(box(), 'hmm{Enter}');
     expect(screen.getByTestId('send-choice')).toHaveAttribute('data-mode', 'queue');
     await user.keyboard('{Enter}');
@@ -257,11 +245,18 @@ describe('ticket 199: a message typed while a question waits', () => {
     expect(sends).toHaveLength(1);
     expect(JSON.stringify(sends[0])).not.toContain('"delivery":"now"');
   });
-  it('IDX-1407: with a question waiting, Send anyway is still there by mouse and only queues', async () => {
-    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+  it('ticket 2003: one question and typed words leave two choices; with several questions Send anyway is there by mouse and only queues', async () => {
+    const one = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+    await one.user.type(box(), 'later{Enter}');
+    const words = within(screen.getByTestId('send-choice')).getAllByRole('button').map((b) => b.getAttribute('data-choice'));
+    expect(words).toEqual(['use-as-answer', 'skip-card', 'answer-first']);
+    one.unmount();
+    const two = { permissions: { s1: [makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'A?', options: [] }, { question: 'B?', options: [] }] } })] } };
+    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', two) });
+    await user.clear(box());
     await user.type(box(), 'later{Enter}');
     await user.click(screen.getByRole('button', { name: new RegExp(SENDING.blocked.sendAnyway) }));
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'later', attachments: [] } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'later', attachments: [], clientId: expect.any(String) } }]);
   });
   it('with several questions the text cannot be "the answer": the button is not offered', async () => {
     const two = { permissions: { s1: [makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'A?', options: [] }, { question: 'B?', options: [] }] } })] } };

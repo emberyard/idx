@@ -35,7 +35,7 @@ export interface SettingEntry {
   block?: string;
   /** The whole page. */
   isPage?: true;
-  /** In the page's Advanced fold: opened when the row is chosen. */
+  /** Behind the page's More settings row: opened when the result is chosen. */
   fold?: boolean | string;
   /** Other names a person might type, space separated (never shown). */
   words?: string;
@@ -57,12 +57,12 @@ export interface SettingValues { prefs: Prefs; theme: ThemePreference; host: Hos
 const C = SETTINGS_SEARCH.copy;
 const THEME_LABELS: Record<string, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 /** Stored `null` means On for these. */
-const NULL_IS_ON = new Set(['rowLine', 'showRowModel', 'chatHeaderLabels']);
+const NULL_IS_ON = new Set(['rowLine', 'showRowModel']);
 /** Value words for the keys whose value is a choice, by home key. */
 const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   chatWidth: CHAT_WIDTH.labels, detailLevel: DETAIL_LEVEL.labels, chatSurface: OPEN_MODE.labels, linkMode: OPEN_LINKS.labels, fileOpen: FILE_OPEN.labels,
   theme: THEME_LABELS, keepAwake: KEEP_AWAKE.copy.modeLabels, smartTitles: { off: SMART_TITLES.copy.off, local: SMART_TITLES.copy.local, gemini: SMART_TITLES.copy.gemini },
-  chatOrder: CHAT_LIST.copy.orderChoices, shortcutHintMode: { normal: 'Once', relentless: 'Every time' },
+  chatOrder: CHAT_LIST.copy.orderChoices,
 };
 
 /** The current value of a key in words, or null while the host's settings have not arrived. */
@@ -72,7 +72,6 @@ function valueOf(key: string, c: SettingValues): string | null {
     return own && own !== 'auto' ? `${DISPLAY.labels[own]} (${DISPLAY.copy.thisWindow.toLowerCase()})` : DISPLAY.labels[c.prefs.displaySize];
   }
   if (key === 'newChatCli') return c.prefs.newChatCli === 'last' ? 'Last used' : String(c.prefs.newChatCli);
-  if (key === 'cliMarkColour') return c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour';
   const slot = slotOf(key);
   let raw: unknown;
   if (slot.store === 'theme') raw = c.theme;
@@ -100,6 +99,7 @@ const WORDS: Readonly<Record<string, string>> = {
   theme: 'theme dark mode light mode colour scheme color scheme appearance night',
   chatWidth: 'reading width narrow wide column', detailLevel: 'verbosity steps tool calls summary everything',
   notifyAttention: 'notifications alerts approval banner', notifyFinished: 'notifications alerts done complete', notifySound: 'audio chime beep noise',
+  quickEntryKey: 'global shortcut hotkey anywhere spotlight launcher panel start chat from any app',
   keepAwake: 'sleep power caffeinate battery', editor: 'editor vscode cursor zed xcode', linkMode: 'browser safari chrome built-in urls',
   newChatCli: 'default cli agent claude gemini grok cursor antigravity kimi opencode deepseek',
   rememberModeChoice: 'permission mode default bypass run without asking ask accept edits plan trust', approvalBypassHeld: 'bypass run without asking hold ask money secrets force push delete',
@@ -109,12 +109,12 @@ const WORDS: Readonly<Record<string, string>> = {
   stopWithSingleEsc: 'interrupt escape cancel', usageTracking: 'usage ledger tokens cost time record', usageArchiveCapGb: 'archive size limit chat files gb disk', usageSignals: 'anonymous usage counts telemetry analytics privacy do not track', recallIndex: 'recall history other clis past chats',
   recallTools: 'recall history memory', sandboxCleanupDays: 'cleanup tidy sandboxes archive', tidyEmptyChats: 'blank cleanup archive',
   mcpReadTools: 'mcp server bridge tools control', jira: 'atlassian tickets', workingRulesEnabled: 'rules pack instructions', intelFilesEnabled: 'claude.md agents.md intel',
-  'action:backupNow': 'backup copy safety', 'action:removeAllData': 'uninstall delete everything', 'action:rebuildIndexes': 'search index rebuild',
+  'action:backupNow': 'backup copy safety', 'action:hideStoredPasswords': 'mask redact secret token key security privacy', 'action:removeAllData': 'uninstall delete everything', 'action:rebuildIndexes': 'search index rebuild',
   'action:forgetCliMemory': 'forget last model mode effort account remembered cli', 'action:detectAll': 'find clis path binary',
 };
 /**
  * ticket 1441: every stored page, named from the ONE Settings list (`SETTINGS_LOOK` + `SETTINGS_PAGES`). A page shown under another row's title
- * (Keyboard shortcuts under Appearance, Diagnostics under About and updates) keeps its own name; every other page is named by its row.
+ * (Keyboard shortcuts under Appearance, About and updates under Data) keeps its own name; every other page is named by its row.
  */
 export const PAGE_LIST: readonly { id: SettingsSection; label: string; icon: string; look: LookId }[] = (Object.keys(SETTINGS_PAGES) as SettingsSection[]).map((id) => ({
   id, label: settingsPageLabel(id), icon: lookById(SETTINGS_PAGES[id].look).icon, look: SETTINGS_PAGES[id].look,
@@ -135,12 +135,12 @@ function pageEntries(): SettingEntry[] {
 function placeEntries(): SettingEntry[] {
   const P = (id: string, title: string, words: string, route: SettingsRoute, name: string): SettingEntry => ({ id: `place:${id}`, page: 'general', title, words, place: { route, name } });
   return [
-    P('activity', 'Activity', 'usage limits quota plan cost spend tokens scheduled', { view: 'activity' }, 'Activity'),
+    P('activity', 'Usage', 'activity usage limits quota plan cost spend tokens scheduled', { view: 'activity' }, 'Usage'),
     P('activity-time', 'Time', 'time ledger where did my time go worklog hours week focus', { view: 'activity', region: 'time' }, 'Activity'),
-    P('archived', 'Archived', 'archive archived restore delete projects chats sandboxes', { view: 'projects', tab: 'archived' }, 'Projects › Archived'),
-    P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'projects', tab: 'past' }, 'Projects › Past chats'),
+    P('archived', 'Archived', 'archive archived restore delete projects chats scratch folders sandboxes', { view: 'chats', filter: 'archived' }, 'All chats › Archived'),
+    P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'chats', filter: 'outside' }, 'All chats › Outside'),
     // ticket 1268: the voice card (desktop dictation and phone voice notes) has no home key of its own: found by its section on both pages.
-    { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
+    { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, fold: true, words: DICTATION.copy.searchWords, sometimes: true },
     { id: 'section:voice-notes', page: 'phone', title: VOICE_NOTES.copy.settings.title, section: 'Voice notes', words: DICTATION.copy.searchWords, sometimes: true },
     // ticket 1356: Settings ▸ Phone rows (no home keys; found by their section). Shown only while phone access is on; the last three in Advanced.
     // ticket 1362: finding follows phone access; its off-switch is in Advanced ▸ Home Wi-Fi.
@@ -184,13 +184,13 @@ export const settingEntries = (): readonly SettingEntry[] => (all ??= [...pageEn
 /** The icon name of the entry's Settings page (as in the Settings nav). */
 export const iconNameOf = (e: SettingEntry): string => (e.place ? 'ArrowUpRight' : lookById(e.lens ?? lookForHome(e.page, e.section)).icon);
 
-/** The breadcrumb of an entry: the entry, then the section, then Advanced when it is folded away. A place says where it opens. */
+/** The breadcrumb of an entry: the entry, then the section, then More settings when it is behind it. A place says where it opens. */
 export function whereOf(e: SettingEntry): string {
   if (e.place) return SETTINGS_NAV.copy.placeResult(e.place.name);
   const id = e.lens ?? (e.isPage ? null : lookForHome(e.page, e.section));
   const page = id ? lookById(id).label : pageLabel(e.page);
   if (e.isPage) return e.id.startsWith('page:') ? page : '';
-  const parts = [page, ...(e.section && e.section !== page ? [e.section] : []), ...(e.fold ? [SETTINGS_NAV.copy.advanced] : [])];
+  const parts = [page, ...(e.section && e.section !== page ? [e.section] : []), ...(e.fold ? [SETTINGS_NAV.copy.moreSettings] : [])];
   return parts.join(' › ');
 }
 

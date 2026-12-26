@@ -1,6 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, COMPACT_ROW, CROSS_ORG_NOTE, WORKFLOW_ROWS } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLEARED_ROW, CLI_MARKUP, COMPACT_ROW, CROSS_ORG_NOTE, WORKFLOW_ROWS, WRITES_LOST } from '@idx/protocol/config';
 import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape, WorkflowFactsShape } from '@idx/protocol/driver';
 import { mergeWorkflow, workflowFromInput, workflowFromResult } from './workflow.js';
 
@@ -16,7 +16,9 @@ export type ActivityEvent =
   | { kind: 'notice'; id: string; part: NoticePartShape; deferred?: boolean }
   | { kind: 'activity'; activity: ActivityShape }
   /** A compaction finished (the context meter is stale). */
-  | { kind: 'compacted' };
+  | { kind: 'compacted' }
+  /** IDX-1886: the CLI said the turn is still going (a tool's heartbeat or a helper's retry). Nothing is stored. */
+  | { kind: 'alive' };
 
 type Obj = Record<string, unknown>;
 /** IDX-1404: how many recent calls' sentences are kept to name the tasks they start (a task starts right after its call). */
@@ -99,6 +101,8 @@ export class ActivityMapper {
   /** IDX-1404: tool call id → the agent's own sentence for it (newest `PURPOSES_KEPT`). */
   readonly #purposes = new Map<string, string>();
   readonly #wfPending = new Map<string, WorkflowFactsShape>();
+  /** IDX-1886: a retrying helper, by the Agent call it runs under: its task and the line it had before. */
+  readonly #retrying = new Map<string, { taskId: string; summary: string | undefined }>();
   /** IDX-342: tasks whose line is model-written; a later step description never overwrites it (a new summary replaces it). */
   readonly #modelLine = new Set<string>();
   #activity: ActivityShape['kind'] = 'none';
@@ -118,6 +122,8 @@ export class ActivityMapper {
   handle(msg: SDKMessage): ActivityEvent[] | undefined {
     const m = msg as unknown as Obj;
     if (m.type === 'rate_limit_event') return this.#rateLimit(m);
+    if (m.type === 'tool_progress') return this.#toolProgress(m);
+    if (m.type === 'conversation_reset') return this.#cleared(m);
     if (m.type !== 'system') return undefined;
     switch (m.subtype) {
       case 'task_started': return this.#taskStarted(m);
@@ -125,6 +131,7 @@ export class ActivityMapper {
       case 'task_updated': return this.#taskUpdated(m);
       case 'task_notification': return this.#taskNotification(m);
       case 'background_tasks_changed': return this.#backgroundLevel(m);
+      case 'session_writes_lost': return this.#writesLost(m);
       case 'compact_boundary': return this.#compacted(m);
       case 'status': return this.#status(m);
       case 'api_retry': return this.#retry(m);
@@ -188,6 +195,49 @@ export class ActivityMapper {
     }
   }
 
+  /**
+   * IDX-1886: a heartbeat every 30 s of a tool that runs in front, and a helper's API retries. The real call is `parent_tool_use_id`
+   * (the frame's own id is made up). A retry is said on the helper's task row; the next frame without one puts its line back.
+   */
+  #toolProgress(m: Obj): ActivityEvent[] {
+    const out: ActivityEvent[] = [{ kind: 'alive' }];
+    const parent = str(m.parent_tool_use_id) ?? str(m.tool_use_id);
+    if (!parent) return out;
+    const retry = isObj(m.subagent_retry) ? m.subagent_retry : undefined;
+    if (retry) {
+      const id = str(retry.agent_id);
+      const task = id ? this.#tasks.get(id) : undefined;
+      if (!task) return out;
+      if (!this.#retrying.has(parent)) this.#retrying.set(parent, { taskId: task.taskId, summary: task.summary });
+      out.push(this.#put({ ...task, summary: AGENT_ACTIVITY.retryLine(int(retry.attempt) ?? 1, int(retry.max_retries) ?? 1) }));
+    } else if (m.heartbeat !== true) {
+      const was = this.#retrying.get(parent);
+      this.#retrying.delete(parent);
+      const task = was ? this.#tasks.get(was.taskId) : undefined;
+      if (was && task && task.status === 'running') out.push(this.#put({ ...task, summary: was.summary }));
+    }
+    return out;
+  }
+
+  /**
+   * IDX-1886: `/clear` (or another reset) started a new conversation. A divider says so. The id to resume is the one on the
+   * `system/init` that follows: `new_conversation_id` is not a session the CLI can open, so it only keys the row.
+   */
+  #cleared(m: Obj): ActivityEvent[] {
+    return [{ kind: 'notice', id: `cleared:${this.#scope}:${str(m.new_conversation_id) ?? str(m.uuid) ?? this.#now()}`, part: {
+      type: 'notice', kind: 'info', tone: 'info', title: CLEARED_ROW.title, detail: CLEARED_ROW.detail, cleared: true,
+    } }];
+  }
+
+  /** IDX-1886: one row per chat and cause, however often the CLI says it while the disk stays full. */
+  #writesLost(m: Obj): ActivityEvent[] {
+    const code = str(m.error_code) ?? 'ENOSPC';
+    const transcript = !Array.isArray(m.lost) || m.lost.includes('transcript');
+    return [{ kind: 'notice', id: `writes-lost:${this.#scope}:${code}:${transcript ? 'transcript' : 'config'}`, part: {
+      type: 'notice', kind: 'info', tone: 'error', title: WRITES_LOST.title(code, transcript), detail: WRITES_LOST.detail(transcript),
+    } }];
+  }
+
   /** Model output resumed: a retry or compaction line has run its course. */
   clearActivity(): ActivityEvent[] {
     if (this.#activity === 'none') return [];
@@ -210,6 +260,12 @@ export class ActivityMapper {
   #put(part: TaskPartShape): ActivityEvent {
     this.#tasks.set(part.taskId, part);
     return { kind: 'task', part };
+  }
+
+  /** ticket 1921: what a task (a sub-agent's id is its task id) is doing, in the words of its row. */
+  taskName(id: string): string | undefined {
+    const t = this.#tasks.get(id);
+    return (t?.purpose ?? t?.description) || undefined;
   }
 
   #task(m: Obj): TaskPartShape | undefined {
@@ -313,6 +369,17 @@ export class ActivityMapper {
     })];
   }
 
+  /** IDX-1886: what a background `Bash` or a `Monitor` call answered with, joined to the task row it started. */
+  startFacts(toolName: string | undefined, data: unknown): ActivityEvent[] {
+    if (!isObj(data) || (toolName !== 'Bash' && toolName !== 'Monitor')) return [];
+    const id = str(toolName === 'Bash' ? data.backgroundTaskId : data.taskId);
+    const known = id ? this.#tasks.get(id) : undefined;
+    if (!known) return [];
+    if (toolName === 'Monitor') return [this.#put({ ...known, monitor: true, ...(data.persistent === true ? { persistent: true } : {}) })];
+    const outputFile = str(data.backgroundOutputPath);
+    return outputFile ? [this.#put({ ...known, outputFile })] : [];
+  }
+
   #taskNotification(m: Obj): ActivityEvent[] {
     const t = this.#task(m);
     if (!t || m.skip_transcript === true) return [];
@@ -338,6 +405,9 @@ export class ActivityMapper {
         // IDX-926: the row carries the whole reply (up to BACKGROUND_REPLY.maxChars), not the 240-character card summary.
         ...(part.description || summary ? { detail: summary ? clip(summary, BACKGROUND_REPLY.maxChars) : part.description } : {}),
         tone: status === 'failed' ? 'error' : 'info',
+        // IDX-1886: said by fields, so the chat does not have to read the CLI's sentence.
+        ...(m.reason === 'worker_restart' || m.reason === 'unfinished_at_resume' ? { orphan: true } : {}),
+        ...(part.taskType === 'local_agent' ? { agent: true } : {}),
       } });
     }
     return out;

@@ -9,7 +9,6 @@ import { DEFAULT_NAV, effectiveChatSort, navFromSaved } from '../store/nav';
 import { createIdxStore } from '../store/store';
 import { chatSections } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { ChatListSettings } from '../settings/ChatListSettings';
 import { Sidebar } from './Sidebar';
 import { visibleChatIds } from './chatOrder';
 import { resetKept } from './listKeep';
@@ -138,18 +137,6 @@ describe('IDX-563 sidebar chat list', () => {
     expect(visibleChatIds(store.getState(), 'p1', now + 9500)[0]).toBe('c19');
   });
 
-  it('ticket 653: Settings ▸ Chat order sets the default for every window (Newest created / Latest activity, Reset); a window menu choice still wins', async () => {
-    usePrefs.getState().update({ chatOrder: null });
-    const view = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
-    await view.user.click(screen.getByRole('radio', { name: CHAT_LIST.copy.orderChoices.created }));
-    expect(usePrefs.getState().chatOrder).toBe('created');
-    expect(effectiveChatSort(view.store.getState().nav, 'p1', usePrefs.getState().chatOrder)).toBe('created');
-    act(() => view.store.setState((st) => ({ nav: { ...st.nav, chatSort: 'turn' } })));
-    expect(effectiveChatSort(view.store.getState().nav, 'p1', usePrefs.getState().chatOrder)).toBe('recent');
-    const reset = within(screen.getByRole('radiogroup', { name: CHAT_LIST.copy.orderLabel }).parentElement!).getByRole('button', { name: CHAT_LIST.copy.reset });
-    await view.user.click(reset);
-    expect(usePrefs.getState().chatOrder).toBeNull();
-  });
 
   it('the Open projects menu offers Newest first and Recent for chats (IDX-1650: no Manual), and Archive chats not used for; a choice is remembered in nav', async () => {
     const other = makeProject({ id: 'p2', name: 'web', kind: 'repo', path: '/code/web' });
@@ -163,23 +150,6 @@ describe('IDX-563 sidebar chat list', () => {
     expect(store.getState().nav.chatSort).toBe('created');
   });
 
-  it('Settings ▸ Sidebar chats: the cap changes the list, blank or Reset puts the default back', async () => {
-    usePrefs.getState().update({ chatListPerProject: null });
-    const view = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
-    const input = screen.getByRole('textbox', { name: CHAT_LIST.copy.perProjectLabel });
-    await view.user.clear(input);
-    await view.user.type(input, '6{Enter}');
-    expect(usePrefs.getState().chatListPerProject).toBe(6);
-    expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
-    await view.user.clear(input);
-    await view.user.type(input, '1{Enter}'); // below the minimum: refused, nothing changes
-    expect(usePrefs.getState().chatListPerProject).toBe(6);
-    expect(screen.getByRole('alert')).toHaveTextContent(CHAT_LIST.copy.invalid(CHAT_LIST.limits.perProject.min, CHAT_LIST.limits.perProject.max));
-    const reset = within(input.closest('div')!.parentElement!).getByRole('button', { name: CHAT_LIST.copy.reset });
-    await view.user.click(reset);
-    expect(usePrefs.getState().chatListPerProject).toBeNull();
-    expect(rows()).toHaveLength(CHAT_LIST.perProject);
-  });
 
   it('IDX-1650: moveManual for chats stores the order but never sets a chat sort (it used to switch the window to Manual); the order survives a relaunch', () => {
     const store = createIdxStore('w1', state());
@@ -206,15 +176,12 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
     chat(3, 0, { lastActivityAt: now - 10 * 3_600_000, lastEventAt: now - 3 * DAY_MS }),
     chat(4, 0, { lastActivityAt: now - 3_600_000 }),
   ].map((c) => [c.id, c]));
-  const ageOf = (id: string) => new Date(document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] [data-row-age-rest]`)!.getAttribute('datetime')!).getTime();
+  /** ticket 2030: the age is in the row's hover text, no longer drawn. */
+  const ageOf = (id: string) => document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] button [data-row-title]`)!.getAttribute('aria-description');
 
-  it('each row shows its activity time and the rows read newest to oldest top-down', () => {
-    const s = mixed();
-    renderWithIdx(<Sidebar />, { state: state(s) });
+  it('the rows read newest to oldest top-down, by activity time', () => {
+    renderWithIdx(<Sidebar />, { state: state(mixed()) });
     expect(rows()).toEqual(['c1', 'c4', 'c3', 'c0', 'c2']);
-    expect(rows().map(ageOf)).toEqual(rows().map((id) => s[id]!.lastActivityAt));
-    const shown = rows().map(ageOf);
-    expect([...shown].sort((a, b) => b - a)).toEqual(shown);
   });
 
   it('clicking a row does not move it or change any label', async () => {
@@ -228,11 +195,11 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
 });
 
 describe('Recents rows carry the agent mark (IDX-1259)', () => {
-  it('a chat with no project shows the mark of its agent in its slot after the title', () => {
+  it('a chat with no project shows the mark of its agent in the leading slot', () => {
     const q = makeProject({ id: 'q1', name: 'Plan the trip', kind: 'sandbox', path: '/tmp/q1' });
     const s = makeSession({ id: 'qs', projectId: 'q1', kind: 'grok', title: 'Plan the trip', lastEventAt: now });
     renderWithIdx(<Sidebar />, { state: { ...ready, projects: { p1: project, q1: q }, sessions: { qs: s }, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     const row = document.querySelector('[data-quick-chat="q1"]')!;
-    expect(row.querySelector('[data-agent-slot] [data-cli-mark="grok"]')).not.toBeNull();
+    expect(row.querySelector('[data-row-leading] [data-cli-mark="grok"]')).not.toBeNull();
   });
 });

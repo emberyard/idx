@@ -1,5 +1,4 @@
 import { MCP } from '#config';
-import { LEAD } from '@idx/protocol/config-lead';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useIdx } from '../store/context';
@@ -11,7 +10,7 @@ import { JiraCard } from './JiraCard';
 import { McpServers } from './McpServers';
 import { PageActions } from './pages/headSlot';
 import { PastChatsToolsCard } from './RecallToolsRow';
-import { NumberRow, Section, Sections } from './row';
+import { Section, Sections } from './row';
 import { ToolboxCard } from './Toolbox';
 
 /**
@@ -35,9 +34,6 @@ export function Connections() {
       <JiraCard />
       <CliBridge />
       <ToolboxCard />
-      <Section name={LEAD.workersTitle} title={LEAD.workersTitle}>
-        <NumberRow k="workersAtOnce" min={LEAD.capMin} max={LEAD.capMax} />
-      </Section>
       <PastChatsToolsCard />
     </Sections>
   );

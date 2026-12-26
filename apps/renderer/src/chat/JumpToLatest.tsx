@@ -4,19 +4,39 @@ import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { createPinWriter } from './pinWriter';
+import { slide, slideOffset, slideY, windowResizing } from '../lib/flip';
 
-const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
+/** ticket 1975: the thread shows an old part of a long chat (it says so on its scroller): its end is not the chat's end. */
+const moreBelow = (el: HTMLElement) => el.dataset.moreBelow === '1';
+const nearBottom = (el: HTMLElement) => !moreBelow(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
+const logs = (el: HTMLElement) => el.querySelectorAll<HTMLElement>('[role=log]');
+/** ticket 2016: where the last few rows sit on screen (layout only, a running slide taken off), newest first. */
+type Mark = readonly { row: Element; top: number }[];
+const layoutTop = (row: Element) => row.getBoundingClientRect().top - slideY(row.closest('[role=log]'));
+const markRows = (el: HTMLElement): Mark => Array.from(logs(el)[0]?.children ?? []).slice(-6).reverse()
+  .filter((row) => row.getBoundingClientRect().height > 0).map((row) => ({ row, top: layoutTop(row) }));
+/** How far up the words really went since the mark: the newest row that is still there says so (rows may have left with the same change). */
+const movedSince = (mark: Mark): number => {
+  const kept = mark.find((m) => m.row.isConnected && m.row.getBoundingClientRect().height > 0);
+  return kept ? kept.top - layoutTop(kept.row) : 0;
+};
+/** The words start `by` px from where they now sit (plus whatever a running glide still has to go) and travel there; a short way takes less time. */
+const glide = (el: HTMLElement, by: number) => {
+  if (document.documentElement.dataset.resizing || windowResizing() || Math.abs(by) < 2) return;
+  for (const log of logs(el)) slide(log, { y: by + slideY(log) }, { ms: Math.abs(by) < RENDERER.threadGlideShortPx ? 'fast' : 'base', curve: 'drawer' });
+};
 
 /**
  * Keeps the transcript pinned to the newest output while the reader is at the bottom. Scrolling up
- * stops following; `showJump` is then true while a turn runs or once something new lands below.
+ * stops following; `showJump` is then true once the reader is away from the end (`away`), and also while a turn runs or once something
+ * new lands below.
  * `content` (fixed length) changes whenever the transcript grows; `resetKey` (the session) starts at the bottom again.
  * `olderOnly` is true for a change that only prepended older history (scroll-up paging): nothing new is below,
  * so it never counts as unseen output.
  */
 /**
- * Polish A: where each chat was left. `get(key)` = px from the bottom (null = at the bottom, following); `set` is called
- * as the reader scrolls. `ready` = the chat's first page is in, so a saved position can be applied once.
+ * Polish A: where each chat was left. `get(key)` = px from the top edge of the view to the end (null = at the bottom, following), so the
+ * "Latest" band or a taller message box does not move the place (ticket 1975); `set` is called as the reader scrolls. `ready` = the chat's first page is in, so a saved position can be applied once.
  */
 export interface ScrollMemory { get(key: string): number | null; set(key: string, fromBottom: number | null): void }
 
@@ -41,6 +61,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const observer = useRef<ResizeObserver | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(false);
+  /** ticket 2023: more than a nudge away from the end (the pill shows, whether or not anything runs). */
+  const [far, setFar] = useState(false);
 
   /**
    * ticket 1606: the ONE writer of the bottom pin (`pinWriter.ts`). Every trigger asks;  it writes at once, never when already at
@@ -50,23 +72,31 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const pinning = useRef(false);
   const writer = useRef<ReturnType<typeof createPinWriter> | null>(null);
   const writerEl = useRef<HTMLElement | null>(null);
+  /** ticket 2016: the rows as last seen, so a glide starts where the words were. Null when that is no longer known. */
+  const mark = useRef<Mark | null>(null);
+  /** ticket 2016: a card arrived while the pin was waiting for the reader: the words glide when it is written, not before. */
+  const glideOnWrite = useRef(false);
   const pinWriter = useCallback((el: HTMLElement) => {
     if (writer.current && writerEl.current === el) return writer.current;
     writer.current?.dispose();
     writerEl.current = el;
     let seenHeight = 0;
+    let gliding = 0;
     writer.current = createPinWriter({
-      distance: () => { seenHeight = el.scrollHeight; return seenHeight - el.clientHeight - el.scrollTop; },
+      // A glide still running is not content: pinning to it would chase the words and undo the glide.
+      distance: () => { gliding = Math.max(0, ...Array.from(logs(el), slideOffset)); seenHeight = el.scrollHeight - gliding; return seenHeight - el.clientHeight - el.scrollTop; },
       write: () => {
+        const from = el.scrollTop;
         pinning.current = true;
-        el.scrollTop = seenHeight;
+        el.scrollTop = gliding > 0 ? seenHeight - el.clientHeight : seenHeight;
         lastTop.current = el.scrollTop;
-        lastHeight.current = seenHeight;
+        lastHeight.current = el.scrollHeight;
         pinning.current = false;
+        if (glideOnWrite.current) { glideOnWrite.current = false; glide(el, el.scrollTop - from); }
       },
       now: () => performance.now(),
       // ticket 1690: the reader scrolled up while this pin waited: never pull them back down.
-      wanted: () => following.current,
+      wanted: () => following.current && !moreBelow(el),
       later: (fn, ms) => { const id = window.setTimeout(fn, ms); return () => window.clearTimeout(id); },
     }, RENDERER.pinQuietMs);
     return writer.current;
@@ -110,8 +140,14 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    /** The reader's own hand: a wheel, touch, key or press moments ago, or a press still held. */
+    let lastInput = Number.NEGATIVE_INFINITY;
+    let held = false;
+    const readerMoving = () => held || performance.now() - lastInput < RENDERER.readerInputMs;
     const onScroll = () => {
       if (pinning.current) return;
+      // The reader's own scroll moved the rows (a box change still waiting for its glide keeps the old mark).
+      if (Math.abs(el.scrollTop - lastTop.current) > 1 && el.clientHeight === room) mark.current = markRows(el);
       const top = el.scrollTop;
       const height = el.scrollHeight;
       const scrolledUp = top < lastTop.current - 1;
@@ -127,12 +163,17 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       const pulledByLayout = scrolledUp && (atEnd || (heightDrop > 1 && Math.abs(topDrop - heightDrop) <= 1));
       lastTop.current = top;
       lastHeight.current = height;
+      setFar(!nearBottom(el));
       const mem = memRef.current;
       const key = keyRef.current;
       if (mem && typeof key === 'string' && restoreTo.current === null) {
-        mem.store.set(key, nearBottom(el) ? null : height - el.clientHeight - top);
+        mem.store.set(key, nearBottom(el) ? null : height - top);
       }
+      if (moreBelow(el)) { following.current = false; setAtBottom(false); setUnseen(true); captureSoon(); return; }
       if (pulledByLayout) return;
+      // ticket 2023: rows that leave and come back in one frame (a reply starting) clamp the scroller and then grow it, so neither rule above
+      // fits. This close to the end, with no hand on the wheel, a key or the scroll bar, it was the layout: keep following.
+      if (scrolledUp && heightDrop > 1 && following.current && nearBottom(el) && !readerMoving()) { pin(el); return; }
       if (following.current && !scrolledUp) { pin(el); setAtBottom(true); setUnseen(false); return; }
       if (scrolledUp) { following.current = false; setAtBottom(false); captureSoon(); return; }
       if (nearBottom(el)) {
@@ -166,9 +207,13 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     const captureSoon = () => { if (!anchorFrame) anchorFrame = requestAnimationFrame(capture); };
     el.addEventListener('scroll', onScroll, { passive: true });
     // The reader moving the view (the pin waits for them to stop).
-    const onInput = () => pinWriter(el).input();
+    const onInput = (e: Event) => { lastInput = performance.now(); if (e.type === 'pointerdown') held = true; pinWriter(el).input(); };
     const inputs = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
     for (const t of inputs) el.addEventListener(t, onInput, { passive: true });
+    // A drag of the scroll bar can last; its release is not always sent, so a pointer that moves with no button down ends it too.
+    const onRelease = (e: PointerEvent) => { if (held && (e.type !== 'pointermove' || e.buttons === 0)) { held = false; lastInput = performance.now(); } };
+    const releases = ['pointerup', 'pointercancel', 'pointermove'] as const;
+    for (const t of releases) window.addEventListener(t, onRelease, { passive: true });
     // Off the transcript: flipping its block size must not change the chat's scroll height.
     const probe = document.createElement('div');
     probe.dataset.pinProbe = '';
@@ -183,10 +228,29 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     late?.observe(probe);
     if (following.current && workingRef.current) armProbe();
     let width = el.clientWidth;
+    let room = el.clientHeight;
+    mark.current = null;
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-      if (document.visibilityState === 'hidden') return;
-      if (following.current) { pin(el); return; }
+      if (document.visibilityState === 'hidden') { mark.current = null; return; }
+      // ticket 2016: a card, a bar or the message box changed the thread's room: the words glide from where they were to where they are.
+      const shift = room - el.clientHeight;
+      room = el.clientHeight;
+      if (following.current) {
+        const before = mark.current;
+        pin(el);
+        if (before && room > 0 && Math.abs(shift) >= RENDERER.threadGlideMinPx) {
+          // Already at the end: the words are in their new place, so glide now. Otherwise the pin is waiting and glides when it writes.
+          if (el.scrollHeight - Math.max(0, ...Array.from(logs(el), slideOffset)) - el.clientHeight - el.scrollTop <= 1) {
+            // Only the way the room went, and about as far: words that mostly arrived (a send, a long reply) just appear.
+            const by = movedSince(before);
+            if (by * shift > 0 && Math.abs(by) <= 2 * Math.abs(shift)) glide(el, by);
+          } else glideOnWrite.current = true;
+        }
+        mark.current = markRows(el);
+        return;
+      }
+      glideOnWrite.current = false;
       const w = el.clientWidth;
       if (w === width) return;
       width = w;
@@ -202,6 +266,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     return () => {
       el.removeEventListener('scroll', onScroll);
       for (const t of inputs) el.removeEventListener(t, onInput);
+      for (const t of releases) window.removeEventListener(t, onRelease);
       writer.current?.dispose(); writer.current = null; writerEl.current = null;
       if (anchorFrame) cancelAnimationFrame(anchorFrame);
       ro?.disconnect();
@@ -218,6 +283,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     restoreTo.current = saved;
     following.current = saved === null;
     setAtBottom(saved === null);
+    setFar(saved !== null);
     setUnseen(false);
   }, [resetKey]);
 
@@ -229,11 +295,12 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     // Polish A: put the reader back where they left this chat, once its first page is laid out.
     if (restoreTo.current !== null) {
       if (!memRef.current?.ready) return;
-      const fromBottom = restoreTo.current;
+      const fromEnd = restoreTo.current;
       restoreTo.current = null;
-      el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - fromBottom);
+      el.scrollTop = Math.max(0, el.scrollHeight - fromEnd);
       lastTop.current = el.scrollTop;
       if (nearBottom(el)) { following.current = true; setAtBottom(true); }
+      setFar(!nearBottom(el));
       return;
     }
     if (following.current) pinSoon(el);
@@ -252,6 +319,9 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const jump = useCallback(() => {
     const el = ref.current;
     if (!el) return;
+    // ticket 1975: the newest rows first; the thread ends at the bottom itself once they are in.
+    if (moreBelow(el)) el.dispatchEvent(new CustomEvent(RENDERER.showLatestEvent));
+    mark.current = null;
     pinNow(el);
     following.current = true;
     setAtBottom(true);
@@ -261,7 +331,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   // A chat switch starts the count again (the new chat's own total is its baseline).
   const countKey = useRef(resetKey);
   if (countKey.current !== resetKey) { countKey.current = resetKey; seenArrivals.current = arrivals; }
-  return { showJump: !atBottom && (working || unseen), jump, newCount: atBottom ? 0 : Math.max(0, arrivals - seenArrivals.current) };
+  const away = !atBottom && far;
+  return { showJump: away || (!atBottom && (working || unseen)), away, jump, newCount: atBottom ? 0 : Math.max(0, arrivals - seenArrivals.current) };
 }
 
 /**

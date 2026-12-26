@@ -50,3 +50,11 @@ describe('provider marks (IDX-1674)', () => {
     expect(PROVIDER_MARK_COPY.label(null, 'Orb 1')).toBe('Orb 1');
   });
 });
+
+describe('ticket 1857: a provider with a note in brackets still names its company', () => {
+  it('"Ollama (local)" is Ollama for a model whose family nobody knows', async () => {
+    const { resolveProviderMark } = await import('../src/provider-marks.js');
+    expect(resolveProviderMark({ provider: 'Ollama (local)', model: 'lfm2.5-24b-a2b' })).toMatchObject({ company: 'Ollama', known: true });
+    expect(resolveProviderMark({ provider: 'Self-hosted AWS (4x RTX PRO 6000)', model: 'deepseek-v4.1-flash' })).toMatchObject({ company: 'DeepSeek' });
+  });
+});

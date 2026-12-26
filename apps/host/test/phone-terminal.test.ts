@@ -1,3 +1,4 @@
+import { pausedMessages } from './session-env.js';
 import type { SessionStoreFns } from '@idx/adapter-claude';
 import { CHAT_SYNC, PHONE_REMOTE } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
@@ -162,7 +163,7 @@ describe('IDX-1662 phone to a Claude terminal chat', () => {
     await sessions.send(id, phone);
     await sessions.returnToChat(id);
     expect(typed()).toEqual([]);
-    expect(sessions.takeReturned(id)[0]?.messages[0]).toMatchObject({ text: 'from the phone', reason: CHAT_SYNC.phoneTerminal.notReturned });
+    expect(pausedMessages(sessions, id)[0]?.messages[0]).toMatchObject({ text: 'from the phone', reason: CHAT_SYNC.phoneTerminal.notReturned });
   });
 
   it('a Gemini chat in a terminal (no reliable idle signal) is still refused, naming the agent', async () => {

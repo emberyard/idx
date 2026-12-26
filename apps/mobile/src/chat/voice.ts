@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { File } from 'expo-file-system';
 import { VOICE_NOTES, type VoicePhase } from '@idx/protocol/config-voice';
+import { voiceHints } from '@idx/protocol/voice-words';
 import { sendVoiceNote, voiceErrorWords, type VoiceCall } from '@idx/phone-core';
+import { flushDrafts } from '../drafts';
+import { dropKept, fileSafe, openStoreOf, readKept, readKeptBytes, writeKept, writeKeptBytes } from '../phoneStore';
+import { useApp } from '../store';
 
 /**
  * IDX-1247: voice notes in the iPhone app. Apple's speech recognition (expo-speech-recognition, SFSpeechRecognizer) runs ON the
@@ -109,6 +113,8 @@ export interface VoiceState {
   phase: VoicePhase;
   ms: number;
   levels: number[];
+  /** Ticket 2013: what the iPhone has heard so far, while recording. */
+  heard: string;
   holding: boolean;
   cancelArmed: boolean;
   error: string | null;
@@ -120,7 +126,7 @@ export interface VoiceState {
   /** Why the Mac could not write the note down when this iPhone did instead (plain words), else null. */
   why: string | null;
 }
-const IDLE: VoiceState = { phase: 'idle', ms: 0, levels: [], holding: false, cancelArmed: false, error: null, canRetry: false, where: null, wrote: null, why: null };
+const IDLE: VoiceState = { phase: 'idle', ms: 0, levels: [], heard: '', holding: false, cancelArmed: false, error: null, canRetry: false, where: null, wrote: null, why: null };
 /** Simulator fixture shots only (src/shots.tsx): the state the next message box starts in. Microphone input cannot be simulated. */
 let preview: VoiceState | null = null;
 export function previewVoice(s: Partial<VoiceState> | null): void { preview = s ? { ...IDLE, ...s } : null; }
@@ -129,6 +135,52 @@ export const LEVEL_BARS = 28;
 export const smooth = (prev: number | undefined, next: number): number => (prev === undefined ? next : prev * 0.45 + next * 0.55);
 /** expo-speech-recognition's volume is -2 … 10 (below 0 is silence). */
 export const levelOf = (v: number): number => Math.max(0, Math.min(1, v / 10));
+
+/**
+ * Ticket 1899: a recording that is not written down yet waits, by chat, so Back does not lose it. Ticket 2013: it is on this phone's disk too
+ * (the paired Mac's own folder), so closing the app does not lose it. It is deleted once it is written down or thrown away.
+ */
+type Kept = { note: { bytes: Uint8Array; durationMs: number }; error: string };
+/** What the disk could not take. */
+const held = new Map<string, Kept>();
+useApp.subscribe((s, prev) => { if (s.conn === 'unpaired' && prev.conn !== 'unpaired') held.clear(); });
+const soundFile = (key: string): string => `voice/${fileSafe(key)}.wav`;
+const factsFile = (key: string): string => `voice/${fileSafe(key)}.json`;
+const heldKey = (key: string): string => `${openStoreOf() ?? ''}|${key}`;
+function keepNote(key: string, k: Kept): void {
+  try {
+    writeKeptBytes(soundFile(key), k.note.bytes);
+    writeKept(factsFile(key), JSON.stringify({ durationMs: k.note.durationMs, error: k.error }));
+    held.delete(heldKey(key));
+  } catch { held.set(heldKey(key), k); }
+}
+function keptNote(key: string): Kept | undefined {
+  const here = held.get(heldKey(key));
+  if (here) return here;
+  try {
+    const facts = JSON.parse(readKept(factsFile(key)) ?? 'null') as { durationMs?: unknown; error?: unknown } | null;
+    const bytes = facts ? readKeptBytes(soundFile(key)) : null;
+    return facts && bytes && typeof facts.durationMs === 'number' && typeof facts.error === 'string' ? { note: { bytes, durationMs: facts.durationMs }, error: facts.error } : undefined;
+  } catch { return undefined; }
+}
+function dropNote(key: string): void {
+  held.delete(heldKey(key));
+  dropKept(factsFile(key));
+  dropKept(`${factsFile(key)}.tmp`);
+  dropKept(soundFile(key));
+  dropKept(`${soundFile(key)}.tmp`);
+}
+
+/** A note still being written down, by `keep`: its screen may be gone, with another one open on the same place. */
+const writing = new Set<string>();
+const writingSubs = new Set<() => void>();
+function setWriting(key: string | undefined, on: boolean): void {
+  if (!key || writing.has(key) === on) return;
+  if (on) writing.add(key); else writing.delete(key);
+  for (const fn of writingSubs) fn();
+}
+const onWriting = (fn: () => void) => { writingSubs.add(fn); return () => { writingSubs.delete(fn); }; };
+export const useWriting = (key: string): boolean => useSyncExternalStore(onWriting, () => writing.has(key));
 
 export type ReadFile = (uri: string) => Promise<{ bytes: Uint8Array; remove: () => void }>;
 const readFile: ReadFile = async (uri) => {
@@ -143,10 +195,12 @@ const dropFile = (uri: string | null): void => { if (!uri) return; try { const f
  */
 export function useVoiceNote(o: {
   speech: SpeechApi | null; call: VoiceCall; macReady: () => Promise<{ ready: boolean; message?: string | undefined }>;
-  onText: (text: string) => void; lang?: string | undefined; now?: (() => number) | undefined; read?: ReadFile | undefined;
+  /** `left` = the screen that recorded is gone: the words are kept, never sent. */ onText: (text: string, left: boolean) => void;
+  /** Where a failed recording waits (the chat's id), so it is still there when the screen is opened again. */ keep?: string | undefined; lang?: string | undefined; now?: (() => number) | undefined; read?: ReadFile | undefined;
 }) {
   const now = o.now ?? (() => Date.now());
-  const [st, setSt] = useState<VoiceState>(() => preview ?? IDLE);
+  const [waiting] = useState(() => (o.keep && !writing.has(o.keep) ? keptNote(o.keep) : undefined));
+  const [st, setSt] = useState<VoiceState>(() => preview ?? (waiting ? { ...IDLE, phase: 'error', error: waiting.error, canRetry: true } : IDLE));
   const cb = useRef(o);
   cb.current = o;
   const began = useRef(0);
@@ -154,18 +208,23 @@ export function useVoiceNote(o: {
   const uri = useRef<string | null>(null);
   const live = useRef(false);
   const cancelled = useRef(false);
-  const last = useRef<{ bytes: Uint8Array; durationMs: number } | null>(null);
+  const last = useRef<{ bytes: Uint8Array; durationMs: number } | null>(waiting?.note ?? null);
+  const starting = useRef(false);
+  const gone = useRef(false);
+  const forget = () => { if (cb.current.keep) dropNote(cb.current.keep); };
+  /** The recording is safe on disk before anything is asked of the Mac. */
+  const keep = (note: { bytes: Uint8Array; durationMs: number }, error: string = VOICE_NOTES.copy.notWritten) => { last.current = note; if (cb.current.keep) keepNote(cb.current.keep, { note, error }); };
   const subsRef = useRef<Array<{ remove(): void }>>([]);
   const settle = useRef<(() => void) | null>(null);
 
   const detach = () => { for (const s of subsRef.current) s.remove(); subsRef.current = []; };
-  useEffect(() => () => { detach(); if (live.current) { try { cb.current.speech?.abort(); } catch { /* ended */ } } dropFile(uri.current); }, []);
-
   const fail = (e: unknown) => {
     const w = voiceErrorWords(e);
-    const keep = (w.kind === 'unreachable' || w.kind === 'failed' || w.kind === 'mac') && last.current !== null;
-    if (!keep) last.current = null;
-    setSt((s) => ({ ...s, phase: 'error', holding: false, cancelArmed: false, error: w.text, canRetry: keep }));
+    const again = (w.kind === 'unreachable' || w.kind === 'failed' || w.kind === 'mac') && last.current !== null;
+    // Any other failure leaves the copy on disk: only a written note or the person's own Dismiss removes it.
+    if (again) keep(last.current!, w.text);
+    else last.current = null;
+    setSt((s) => ({ ...s, phase: 'error', holding: false, cancelArmed: false, error: w.text, canRetry: again }));
   };
 
   const wroteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -175,7 +234,10 @@ export function useVoiceNote(o: {
     setSt({ ...IDLE, wrote: who, why });
     if (wroteTimer.current) clearTimeout(wroteTimer.current);
     wroteTimer.current = setTimeout(() => setSt((s) => (s.wrote ? { ...s, wrote: null } : s)), WROTE_MS);
-    cb.current.onText(text);
+    cb.current.onText(text, gone.current);
+    // The words are saved before the recording goes.
+    flushDrafts();
+    forget();
   };
   const macCall = (note: { bytes: Uint8Array; durationMs: number }) => sendVoiceNote(cb.current.call, { bytes: note.bytes, mime: 'audio/wav', durationMs: note.durationMs, lang: cb.current.lang ?? localeList()[0], langs: localeList() });
 
@@ -184,7 +246,7 @@ export function useVoiceNote(o: {
     try {
       const ready = await cb.current.macReady();
       // The iPhone already heard nothing; a Mac that cannot help either leaves "no speech heard" as the honest answer.
-      if (!ready.ready) { last.current = null; setSt((s) => ({ ...s, phase: 'error', error: E.noSpeech, canRetry: false })); return; }
+      if (!ready.ready) { last.current = null; forget(); setSt((s) => ({ ...s, phase: 'error', error: E.noSpeech, canRetry: false })); return; }
       const { text } = await macCall(note);
       if (cancelled.current) return;
       last.current = null;
@@ -196,6 +258,11 @@ export function useVoiceNote(o: {
 
   /** The session ended (Done, release, 5 minutes, or the recognizer stopped on its own). */
   const ended = async (code: string | null) => {
+    const key = cb.current.keep;
+    setWriting(key, true);
+    try { await writeDown(code); } finally { setWriting(key, false); }
+  };
+  const writeDown = async (code: string | null) => {
     live.current = false;
     detach();
     settle.current?.();
@@ -221,9 +288,10 @@ export function useVoiceNote(o: {
       try { const r = await cb.current.macReady(); ready = r.ready; notReady = r.message ?? null; } catch { ready = false; }
       if (cancelled.current) return;
       if (ready) {
-        last.current = { bytes, durationMs };
+        const note = { bytes, durationMs };
+        keep(note);
         try {
-          const { text } = await macCall(last.current);
+          const { text } = await macCall(note);
           if (cancelled.current) return;
           last.current = null;
           wrote(text, 'mac');
@@ -236,32 +304,47 @@ export function useVoiceNote(o: {
       if (said) { wrote(said, 'phone', notReady); return; }
     }
     if (said) { wrote(said, 'phone'); return; }
-    if (!long) { setSt(IDLE); return; }
+    // It never began (another app holds the microphone, no input): said, or a tap on the mic looks like it does nothing.
+    if (!long) { setSt(code && code !== 'aborted' && code !== 'no-speech' ? { ...IDLE, phase: 'error', error: E.failed } : IDLE); return; }
     if (!bytes) { setSt((s) => ({ ...s, phase: 'error', holding: false, error: E.noSpeech, canRetry: false })); return; }
     // Nothing was written down on the iPhone: let the Mac try the same recording.
-    last.current = { bytes, durationMs };
-    await viaMac(last.current);
+    keep({ bytes, durationMs });
+    await viaMac({ bytes, durationMs });
   };
 
+  // Back while recording: the note is finished and its words go to the draft. Before recording began, nothing starts.
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      if (starting.current) { cancelled.current = true; return; }
+      if (live.current) { setWriting(cb.current.keep, true); try { cb.current.speech?.stop(); } catch { void ended(null); } }
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const begin = useCallback(async (holding: boolean) => {
-    if (live.current || st.phase === 'working') return;
+    if (live.current || starting.current || st.phase === 'working') return;
     const speech = cb.current.speech;
     cancelled.current = false;
     heard.current = '';
     last.current = null;
+    forget();
     setSt({ ...IDLE, phase: 'recording', holding, where: 'phone' });
     if (!speech) {
       // No speech module in this build: nothing to record with here.
       setSt((s) => ({ ...s, phase: 'error', holding: false, error: E.micMissing, canRetry: false }));
       return;
     }
+    starting.current = true;
     try {
       const perm = await speech.requestPermissionsAsync();
+      // Cancel or Back while the question was up.
+      if (cancelled.current) return;
       if (!perm.granted) { fail(Object.assign(new Error('denied'), { name: 'PermissionDenied' })); return; }
       const onDevice = speech.supportsOnDeviceRecognition();
       let code: string | null = null;
       subsRef.current = [
-        speech.addListener('result', ((e: { results?: Array<{ transcript?: string }> }) => { const t = e.results?.[0]?.transcript; if (typeof t === 'string') heard.current = t; }) as (e: never) => void),
+        speech.addListener('result', ((e: { results?: Array<{ transcript?: string }> }) => { const t = e.results?.[0]?.transcript; if (typeof t === 'string') { heard.current = t; setSt((s) => (s.phase === 'recording' ? { ...s, heard: t } : s)); } }) as (e: never) => void),
         speech.addListener('volumechange', ((e: { value: number }) => setSt((s) => (s.phase === 'recording' ? { ...s, levels: [...s.levels, smooth(s.levels[s.levels.length - 1], levelOf(e.value))].slice(-LEVEL_BARS) } : s))) as (e: never) => void),
         speech.addListener('audiostart', ((e: { uri: string | null }) => { if (e.uri) uri.current = e.uri; }) as (e: never) => void),
         speech.addListener('audioend', ((e: { uri: string | null }) => { if (e.uri) uri.current = e.uri; }) as (e: never) => void),
@@ -274,6 +357,8 @@ export function useVoiceNote(o: {
         lang: cb.current.lang ?? localeList()[0] ?? 'en-US', interimResults: true, continuous: true, addsPunctuation: true,
         // On the iPhone when it can (free, private, offline); otherwise Apple's own service, with the Mac as the fallback.
         requiresOnDeviceRecognition: onDevice,
+        // Project names as hints, only when the audio stays on this iPhone: they are not sent to anyone.
+        ...(onDevice ? { contextualStrings: voiceHints(useApp.getState().projects) } : {}),
         recordingOptions: { persist: true, outputEncoding: 'pcmFormatInt16', outputSampleRate: 16000 },
         volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
         iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth'], mode: 'measurement' },
@@ -282,10 +367,14 @@ export function useVoiceNote(o: {
       live.current = false;
       detach();
       fail(e);
+    } finally {
+      starting.current = false;
     }
   }, [st.phase]);
 
   const finish = useCallback(() => {
+    // Let go before recording began (the permission question took the finger): go on as after a tap, with Cancel and Done.
+    if (starting.current) { setSt((s) => (s.phase === 'recording' ? { ...s, holding: false, cancelArmed: false } : s)); return; }
     if (!live.current) return;
     setSt((s) => ({ ...s, phase: 'working', holding: false, cancelArmed: false }));
     try { cb.current.speech?.stop(); } catch { void ended(null); }
@@ -294,6 +383,8 @@ export function useVoiceNote(o: {
   const cancel = useCallback(() => {
     cancelled.current = true;
     last.current = null;
+    forget();
+    setWriting(cb.current.keep, false);
     if (live.current) { try { cb.current.speech?.abort(); } catch { /* ended */ } }
     // The aborted session's own end event is not waited for: its listeners go now, and its WAV copy is deleted.
     live.current = false;
@@ -320,8 +411,14 @@ export function useVoiceNote(o: {
     arm: (armed: boolean) => setSt((s) => (s.holding && s.cancelArmed !== armed ? { ...s, cancelArmed: armed } : s)),
     /** A short press: keep recording until Done (tap mode). */
     tapped: () => setSt((s) => (s.holding ? { ...s, holding: false, cancelArmed: false } : s)),
-    retry: () => { if (last.current) { cancelled.current = false; void viaMac(last.current); } },
-    dismiss: () => { last.current = null; setSt(IDLE); },
+    retry: () => {
+      if (!last.current) return;
+      const key = cb.current.keep;
+      cancelled.current = false;
+      setWriting(key, true);
+      void viaMac(last.current).finally(() => setWriting(key, false));
+    },
+    dismiss: () => { last.current = null; forget(); setSt(IDLE); },
     clearWrote: () => setSt((s) => (s.wrote ? { ...s, wrote: null } : s)),
   };
 }

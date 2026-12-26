@@ -6,25 +6,22 @@
  * "This week" and "<model>" ("Up to 50% of your weekly limit"). "session" is a banned word in IDX copy, so the five-hour window keeps
  * the name "5-hour window", which is also how Anthropic's help pages describe it ("five-hour limit").
  */
+const REACHED = 'Limit reached';
+
 export const LIMIT_VIEW = {
-  /**
-   * IDX-1549: a plan-limit bar FILLS with what is USED (left to right, like the context meter) and the words beside it give BOTH figures
-   * ("20% used · 80% left", `copy.figure`). Where room is tight (a chip, a one-line sentence) the words keep "80% left" (`copy.short`):
-   * what a person needs to decide. Change the words here and every surface follows.
-   */
   /** A reset closer than this reads as a duration ("in 2 h 5 min"); further out it is a clock time with the day ("Fri 03:30"). */
   durationUnderMs: 3 * 60 * 60 * 1000,
   /** A reset further out than this also names the date ("Fri 4 Dec 03:30"): a weekday alone would be ambiguous. */
   dateAfterMs: 6 * 24 * 60 * 60 * 1000,
   /**
    * THE one visual rule of a plan-limit bar (`limitBar` in limit-view.ts), the same on the desktop and both phone apps. The bar fills with
-   * what is USED, left to right (a progress bar, like the context meter); the words beside it say both ("20% used · 80% left").
+   * what is LEFT and empties as the plan is used, so it and the words beside it ("80% left", `copy.figure`) say one thing (ticket 2026,
+   * the owner's decision of 25 Dec 2026). The context meter is the other kind: it fills up.
    * - OK: more than `lowLeftPercent` left. Ink fill, ink figure, no state word.
    * - Low: `lowLeftPercent` or less left (the same line as `ACCOUNTS.usage.warnAtPercent`, 80 used; a test keeps them equal), or the
    *   agent's own warning. Amber fill and figure, one word (`copy.low`).
-   * - Reached: the agent's own verdict, or a reading of a full window (100 used, nothing left). A full red fill with a red outline, the
-   *   figure in red, then the reset. The figure is "Limit reached" only on the verdict; a full reading with no verdict says "100% used ·
-   *   0% left" (a stored 100 can be a rounded 99.6 the agent still serves, IDX-364). Whether a chat is blocked is still decided only by
+   * - Reached: the agent's own verdict, or a reading of a full window (nothing left). An empty track with a red outline, the
+   *   figure in red, then the reset. The figure is "Limit reached" only on the verdict; a full reading with no verdict says "0% left" (a stored 100 can be a rounded 99.6 the agent still serves, IDX-364). Whether a chat is blocked is still decided only by
    *   the verdict (`limitReached`).
    * - Not reported: no bar at all, the words.
    * Exactly one state word per row; the figure of a reached row is that word.
@@ -63,19 +60,19 @@ export const LIMIT_VIEW = {
         groupWeek: (group: string): string => `${group} \u00b7 Week`,
       },
     },
-    /** A share USED, beside a bar: both figures, "81% used · 19% left". The word is always beside the number. */
-    figure: (usedPct: number): string => `${usedPct}% used · ${Math.max(0, 100 - usedPct)}% left`,
-    /** Where room is tight (a chip, a sentence): what is left, "19% left". */
-    short: (usedPct: number): string => `${Math.max(0, 100 - usedPct)}% left`,
-    reached: 'Limit reached',
+    /** ticket 2019: every limit says what is LEFT, in one way, on every surface: "19% left". The word is always beside the number. */
+    figure: (usedPct: number): string => `${Math.max(0, 100 - usedPct)}% left`,
+    reached: REACHED,
+    /** ticket 2048: THE one way a limit is said outside a table, on every surface of both apps: the window, then what is left ("5-hour 14% left"; "5-hour: limit reached"). Only the agent's refusal has the colon form: a full reading with no refusal is a figure like any other ("5-hour 0% left"). */
+    named: (window: string, figure: string): string => (figure === REACHED ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
     /** The one state word of a Low row (amber). A Reached row's figure is `reached`; an OK row has no word. */
     low: 'Running low',
     notReported: 'Not reported',
     /**
-     * The even-pace mark on a "used" bar: where the fill would end now if the window were used evenly. Fill past the mark = used
-     * faster than even; short of it = slower.
+     * The even-pace mark: where the fill would end now if the window were used evenly. A fill that ends short of the mark = used faster
+     * than even; past it = slower.
      */
-    paceMark: (usedAtPace: number): string => `Even pace mark: at an even pace about ${usedAtPace}% would be used by now. A fill past this mark means faster than even.`,
+    paceMark: (leftAtPace: number): string => `Even pace mark: at an even pace about ${leftAtPace}% would be left now. A fill that ends before this mark means faster than even.`,
     resets: (when: string): string => `Resets ${when}`,
     resetsUnknown: 'Reset time not reported',
     inMinutes: (mins: number): string => `in ${Math.max(1, mins)} min`,
@@ -119,8 +116,7 @@ export const CONTEXT_METER = {
 
 /**
  * ticket 1562: how Details and the message box show plan limits across accounts. The logic is `limit-table.ts`; this file holds only the
- * numbers and the words. Bars fill with what is USED (`LIMIT_VIEW.bar`) and the words beside them say both shares; the message-box figure
- * says what is LEFT. Time left is days and hours ("2d 5h", "5h 10m"); the date is only in hover text. Amber and red are the limit states of
+ * numbers and the words. Bars fill with what is LEFT (`LIMIT_VIEW.bar`) and every figure says what is LEFT. Time left is days and hours ("2d 5h", "5h 10m"); the date is only in hover text. Amber and red are the limit states of
  * `LIMIT_VIEW.bar`; unknown is "Not reported", never 0.
  */
 export const LIMITS_TABLE = {
@@ -151,7 +147,7 @@ export const LIMITS_TABLE = {
     useBefore: 'Use before it resets',
     /** The list at the top of the block. */
     useFirstTitle: 'Use first',
-    useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} \u00b7 ${leftPercent}% left \u00b7 resets in ${when}`,
+    useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} ${leftPercent}% left \u00b7 resets in ${when}`,
     notReported: 'Not reported',
     payPerUse: 'Pay per use',
     /** ticket 1754: ONE figure convention on every surface: the window, what is LEFT, then the reset as a clock day ("Week 1% left \u00b7 resets Thu 03:10"). */

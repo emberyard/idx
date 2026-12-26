@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { IconButton, Reveal } from '../ui';
 import { FoldChevron, useFold } from '../ui/Fold';
 import { useFindHidden } from '../ui/findReveal';
-import { CodeFoldMinContext, codeFoldId, codeFolds, codeLineCount, codePreview } from './codeFold';
+import { CodeFoldMinContext, codeFoldId, codeFolds, codeKeepsRow, codeLineCount, codePreview } from './codeFold';
 import { useFoldDefault } from './detailLevel';
 import { RunButtons, RunConfirm, useRunShell } from './RunShell';
 import { useCodeLinks } from './codeLinks';
@@ -111,6 +111,10 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   const body = useRef<HTMLDivElement>(null);
   // ticket 634: paths and URLs in a block of an answer are links (a file preview's own code never is).
   const codeLinks = useCodeLinks(body, html, foldLong);
+  // ticket 2031: in an answer the language sits inside the block and the buttons come over it on hover. A file preview keeps its row.
+  const bare = foldLong && !codeKeepsRow(lang, code);
+  const label = [lang, foldable ? CODE_FOLD.copy.lines(total) : ''].filter(Boolean).join(' · ');
+  const pad = bare ? 'px-3 py-2' : 'px-3 pt-1 pb-3';
   // ticket 317: a path:line link from a terminal lands on that line (marked with a token tint, centred).
   useEffect(() => {
     const root = body.current;
@@ -122,11 +126,11 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div ref={root} data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
-      {/* ticket 1339: a slim header strip in the flow (language left, actions right), so the actions never sit on the end of a long first line. */}
-      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border pl-3 pr-1 type-code">
-        <span className="mr-auto min-w-0 truncate text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
-        <Reveal className="flex items-center gap-0.5">
+    <div ref={root} data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className={cn('group/code relative overflow-hidden rounded-md bg-well text-well-foreground', foldLong && 'border border-separator')}>
+      {/* ticket 1339: the language and the actions never sit on a long first line: there they have a strip in the flow. Ticket 1899: no rule under it, and no word when the block names no language. */}
+      <div data-code-header className={cn('flex items-center type-caption', bare ? 'absolute top-2 right-3 layer-raised h-4' : 'h-control-sm gap-0.5 pl-3 pr-1')}>
+        <span className={cn('min-w-0 truncate text-well-muted', !bare && 'mr-auto')}>{label}</span>
+        <Reveal className={cn('flex items-center gap-0.5', bare && 'absolute top-1/2 -right-2 -translate-y-1/2 rounded-md bg-well')}>
         {run ? <RunButtons run={run} /> : null}
         {wrapProp === undefined ? (
           <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="quiet"
@@ -143,10 +147,10 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       </div>
       {run?.confirming ? <RunConfirm run={run} /> : null}
       {html ? (
-        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined} data-hscroll-fade={(wrapProp === false) || undefined}
+        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className={cn('code-html code-scroll type-code', pad)} data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined} data-hscroll-fade={(wrapProp === false) || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
+        <pre {...(foldable ? fold.panelProps : {})} className={cn('code-scroll type-code', pad)} data-wrap={wrap || undefined}><code>{shown}</code></pre>
       )}
       {codeLinks.menuEl}
       {foldable ? (

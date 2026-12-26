@@ -12,14 +12,10 @@ import { SessionHeader } from '../chat/SessionHeader';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { CommandPalette } from '../palette/CommandPalette';
 import { SettingsView } from '../settings/SettingsView';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
 import { openFolds } from '../test/openFolds';
 import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 const profiles = [
   makeProfile({ id: 'personal' }),
@@ -87,16 +83,16 @@ describe('agent identity mark (IDX-474)', () => {
     expect(document.querySelector('[data-cli-mark="dsh"]')).not.toBeNull();
   });
 
-  it('the default agent is unmarked: a Claude-only list is unchanged', () => {
+  it('ticket 2052 (owner): the usual agent has its mark too, in every list', () => {
     renderWithIdx(<CliMark session={makeSession({ profileId: 'personal', kind: 'claude' })} />, { state: { profiles } });
-    expect(document.querySelector('[data-cli-mark]')).toBeNull();
+    expect(document.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
   });
 
-  it('follows the Settings default: with Cursor as default, Claude is the marked one', () => {
+  it('whatever the default agent is, every chat keeps its mark', () => {
     usePrefs.setState({ defaultProfileId: 'cur' });
     try {
       renderWithIdx(<><CliMark session={makeSession({ id: 'a', profileId: 'personal', kind: 'claude' })} /><CliMark session={makeSession({ id: 'b', profileId: 'cur', kind: 'cursor' })} /></>, { state: { profiles } });
-      expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(1);
+      expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(2);
       expect(screen.getByRole('img', { name: /^Runs on Claude/ })).toBeInTheDocument();
     } finally { usePrefs.setState({ defaultProfileId: null }); }
   });
@@ -108,14 +104,14 @@ describe('agent mark in every list (IDX-474)', () => {
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
   const title = 'A very long chat title that must be cut with an ellipsis long before the mark or the time ever lose their room in the row';
 
-  it('sidebar row: the mark first in its slot (ticket 1756), the title still truncates, the time is still there', () => {
+  it('sidebar row: the mark leads the row (ticket 2053), the whole title is there', () => {
     renderWithIdx(<SessionRow session={makeSession({ title, profileId: 'grk', kind: 'grok', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) }).closest('[data-chat-row]') as HTMLElement;
-    const mark = row.querySelector<HTMLElement>('[data-row-leading] [data-agent-slot] [data-cli-mark="grok"]')!;
+    const mark = row.querySelector<HTMLElement>('[data-row-leading] [data-cli-mark="grok"]')!;
     expect(tipOf(mark)).toMatch(/^Runs on Grok Build/);
     expect(mark.className).toContain('shrink-0');
     const titleEl = row.querySelector('[data-row-title]')!;
-    expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(mark.compareDocumentPosition(titleEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).toHaveTextContent(title);
   });
 
@@ -221,7 +217,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { ro.restore(); }
   });
 
-  it('IDX-1191: the in-bar header packs its icons at gap-1, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
+  it('IDX-1191: the in-bar header spaces its parts at gap-2, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
     expect(usePrefs.getState().cliMarkColour).toBeNull();
     const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
     try {
@@ -230,17 +226,16 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
         { state: { profiles, models, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) }, sessions: { s1 } } },
       );
       const row = document.querySelector('[data-in-bar="true"]') as HTMLElement;
-      expect(row.className.split(/\s+/)).toContain('gap-1');
-      expect(row.className.split(/\s+/)).not.toContain('gap-2');
+      expect(row.className.split(/\s+/)).toContain('gap-2');
       const tray = [...row.querySelectorAll('span')].find((el) => el.className.includes('[&:not(:has(*))]:hidden'));
       expect(tray).toBeTruthy();
       expect(tray!.className).toContain('gap-0.5');
       expect(within(row).queryByRole('img', { name: /^Runs on / })).toBeNull();
       // ticket 1570: the Chat | Terminal switch is in the bar (two icons), no empty slot.
       expect(row.querySelector('[data-testid="chat-cli-slot"]')).toBeNull();
-      for (const btn of [screen.getByRole('button', { name: 'More chat actions' })]) {
-        expect(btn).toHaveAttribute('data-size', 'md');
-        expect(btn.className).toContain('size-control');
+      for (const btn of [screen.getByRole('button', { name: 'Chat menu' })]) {
+        expect(btn).toHaveAttribute('data-size', 'sm');
+        expect(btn.className).toContain('size-control-sm');
         expect(btn.className).toContain('[&_svg]:size-icon');
         expect(btn.className).not.toContain('size-icon-sm');
         expect(btn.querySelector('svg')!.getAttribute('class') ?? '').not.toContain('size-icon-sm');
@@ -248,7 +243,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { useHeaderSlot.setState({ el: null, claimed: false }); }
   });
 
-  it('⌘K: only a chat on a non-default agent carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
+  it('⌘K: every chat carries its agent\'s mark, in one column (ticket 2052)', () => {
     renderWithIdx(<CommandPalette />, {
       state: {
         profiles, paletteOpen: true, activeProjectId: 'p1',
@@ -262,10 +257,10 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     const grok = options.find((o) => o.textContent?.includes('Grok work'))!;
     const claude = options.find((o) => o.textContent?.includes('Claude work'))!;
     expect(within(grok).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
-    expect(within(claude).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(0);
+    expect(within(claude).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
     expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
     expect(grok.querySelector('[data-palette-agent] [data-cli-mark]')).not.toBeNull();
-    expect(claude.querySelector('[data-palette-agent]')).not.toBeNull(); // the empty cell keeps the column
+    expect(claude.querySelector('[data-palette-agent] [data-cli-mark="claude"]')).not.toBeNull();
   });
 
   it('Settings ▸ Appearance ▸ agent marks: preview of every mark, Colour / Monochrome sets the pref', async () => {

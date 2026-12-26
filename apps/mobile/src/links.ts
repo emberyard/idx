@@ -1,9 +1,8 @@
 import { Linking } from 'react-native';
 import { pairTargetFromTyped, parsePairingUrl, type PairTarget } from '@idx/phone-core';
 import { compareVersions } from '@idx/protocol/config-compat';
-import type { Attention } from '@idx/protocol/schemas';
 import { APP_VERSION } from './appInfo';
-import { go, useApp, type Route } from './store';
+import { go, type Route } from './store';
 
 /**
  * A link that should open the pairing screen.
@@ -52,42 +51,6 @@ export function applyLink(raw: string): boolean {
   if (!route) return false;
   go(route);
   return true;
-}
-
-/** The one chat that is waiting, when there is exactly one. */
-export function singleWaitingId(attention: readonly Pick<Attention, 'kind' | 'sessionId'>[]): string | null {
-  const ids = [...new Set(attention.filter((a) => a.kind === 'permission').map((a) => a.sessionId))];
-  return ids.length === 1 ? ids[0]! : null;
-}
-
-/** Set when the reader pops back to the Inbox, so the same chat is not pushed again until the next foreground. */
-let skipAutoId: string | null = null;
-
-export function noteLeftChat(id: string): void {
-  skipAutoId = id;
-}
-
-export function clearAutoSkip(): void {
-  skipAutoId = null;
-}
-
-/**
- * IDX-1185 PH-06: on launch or foreground, one waiting request opens that chat.
- * Back from that chat stays on the Inbox until the app is foregrounded again.
- */
-export function openSingleWait(): boolean {
-  const id = singleWaitingId(useApp.getState().attention);
-  if (!id || skipAutoId === id) return false;
-  if (useApp.getState().route.name !== 'inbox') return false;
-  go({ name: 'chat', id });
-  return true;
-}
-
-/** Keep a row whose title matches the Inbox search. An empty query keeps every row. */
-export function narrowInbox<T extends { session: { title?: string | null } }>(rows: readonly T[], q: string): T[] {
-  const needle = q.trim().toLowerCase();
-  if (!needle) return [...rows];
-  return rows.filter((r) => (r.session.title ?? '').toLowerCase().includes(needle));
 }
 
 /** Which update screen: a Mac older than this app is the Mac's update, even if the protocol verdict says otherwise. */

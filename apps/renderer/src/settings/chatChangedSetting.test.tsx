@@ -13,7 +13,7 @@ import { SettingsView } from './SettingsView';
 describe('ticket 1747: settings.changed reaches the window', () => {
   it('an open Settings row takes the new value from the event, without a reload', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }) } as never);
-    renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
+    renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'mac' } });
     expect(await screen.findByRole('button', { name: `${KEEP_AWAKE.copy.label}: On power adapter only` })).toBeInTheDocument();
     act(() => { client.emit('settings.changed', { keys: ['keepAwake'], settings: { sandboxCleanupDays: 14, keepAwake: 'never' } as HostSettings }); });
     expect(await screen.findByRole('button', { name: `${KEEP_AWAKE.copy.label}: Never` })).toBeInTheDocument();

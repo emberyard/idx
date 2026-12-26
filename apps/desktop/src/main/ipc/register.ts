@@ -1,10 +1,12 @@
+import type { ClipboardFileResult } from '../shell/clipboard-file';
 import { BrowserWindow, screen, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
-import type { BridgeBootstrap, EditorChoice, EditorId, MarkdownRead, PathInfo, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
+import type { BridgeBootstrap, EditorChoice, EditorId, FileStamp, MarkdownRead, PathInfo, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
 import { DISPLAY, resolveSearchTemplate, resolveStartUrl, type NightlyAction, type NightlyInfo } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
-import type { DevServer, StopDevServerResult } from '../../shared/bridge';
+import type { DevServer, QuickTarget, StopDevServerResult } from '../../shared/bridge';
+import { QUICK_ENTRY, type QuickKeyState } from '@idx/protocol/config-quick-entry';
 import type { ReportsStore } from '../browser/reports';
 import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
@@ -28,7 +30,7 @@ export interface IpcDeps {
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
-  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'selectionOf' | 'annotate' | 'still' | 'list' | 'setPrefs' | 'clearRecent'>;
+  browser: Pick<BrowserManager, 'openTab' | 'openViewer' | 'isViewer' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'selectionOf' | 'annotate' | 'still' | 'list' | 'setPrefs' | 'clearRecent'>;
   /** IDX-65: the view window a browser tab is popped out into (host view rows), if any. */
   browserViewWindow?(tabId: string): Promise<string | undefined>;
   /** IDX-65: verified dev servers of a project (cached scan). */
@@ -40,7 +42,7 @@ export interface IpcDeps {
   /** IDX-65 "Open in Chrome" (`open -a`), falling back to the default browser. */
   openInChrome?(url: string): Promise<void>;
   captureFullTab?(tabId: string): Promise<string | null>;
-  updater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'>;
+  updater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> & { arm(on: boolean): void };
   showProjectMenu(windowId: string, projectId: string): void;
   /**
    * IDX-104: "New chat in this project" asked from another window: the window holding the project starts it. `fresh` =
@@ -54,7 +56,13 @@ export interface IpcDeps {
   openExternal(url: string): Promise<void>;
   /** IDX-314: local notification at a time (absent in tests that predate it). */
   /** IDX-636: a window's Needs you list for the Dock badge. */
-  attention?: { report(windowId: string, sessionIds: readonly string[]): void };
+  attention?: { report(windowId: string, sessionIds: readonly string[]): void; looked?(): void };
+  /** ticket 1908 Quick entry (absent in tests that predate it). */
+  quick?: {
+    summon(): void; state(): QuickKeyState;
+    /** From its own page only. */
+    hide(): void; open(t: QuickTarget): void; passClicks(on: boolean): void; notStarted(): void;
+  };
   reminders?: { set(r: { key: string; at: number; title: string; body: string; projectId?: string | undefined; sessionId?: string | undefined }): boolean; cancel(key: string): void };
   pickFolder(windowId: string, opts?: PickFolderOptions): Promise<string | null>;
   /** ticket 304: save text the user chose a place for (Desktop first); never overwrites without the dialog's own confirmation. */
@@ -65,11 +73,14 @@ export interface IpcDeps {
   /** IDX-45: validate attachment paths; images Claude would refuse come back as a re-encoded copy. */
   prepareAttachments(paths: readonly string[]): Promise<PreparedAttachment[]>;
   revealInFinder(absPath: string): void;
+  copyFileToClipboard(absPath: string, as: 'image' | 'file'): Promise<ClipboardFileResult>;
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** IDX-634: stat only (file / folder / nothing) for chat path links. */
   pathInfo(paths: readonly string[]): Promise<(PathInfo | null)[]>;
   /** IDX-917: a markdown note's text (outside the projects), or null. */
   readMarkdown(absPath: string): Promise<MarkdownRead | null>;
+  /** IDX-1899: the change time and size of the file the person has open (null: gone). */
+  viewFile(absPath: string): Promise<FileStamp | null>;
   /** ticket 1247 r2: a PDF's first page as a data URL (Quick Look), or null. */
   fileThumbnail(absPath: string): Promise<string | null>;
   listEditors(): Promise<EditorId[]>;
@@ -86,6 +97,8 @@ export interface IpcDeps {
   dataRemoval?: DataRemoval;
   /** IDX-549: the Recovery screen's exits and Settings > Restore… (absent in tests that predate it). */
   recovery?: { run(action: RecoveryRun, name?: string): Promise<RecoveryResult>; restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> };
+  /** ticket 2023: restart a background service that does not answer (absent in tests that predate it). */
+  restartSilentHost?: () => Promise<boolean>;
   /** IDX-708: Install previous version (absent in tests that predate it). */
   rollback?: Pick<import('../updater/rollback').RollbackController, 'info' | 'install' | 'openDmg' | 'restoreAndQuit'>;
   /** IDX-1113: the Nightly app only. */
@@ -164,6 +177,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     // v0.1.6: a new front project (a new chat, Home) takes the page off screen even if the panel's hide never comes.
     const front = d.windows.getState(id);
     if (front) d.browser.onWindowFront(id, front.activeProjectId);
+    d.attention?.looked?.(); // IDX-1883: the chat in front no longer needs its notice
   });
   handle(IPC.windowMoveProject, (e, [projectId, to, opts]) => { who(e); return d.windows.moveProject(projectId, to, opts?.unlock === true ? { unlock: true } : {}); });
   handle(IPC.windowMoveToDisplay, (e, [projectId]) => d.windows.moveToOtherDisplay(projectId, who(e)));
@@ -221,6 +235,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   safeOn(IPC.dragEnd, (e) => { d.drag.end(who(e)); });
 
   handle(IPC.browserOpen, (e, [projectId, url]) => { own(e, projectId); return d.browser.openTab(projectId, url); });
+  handle(IPC.browserOpenViewer, (e, [projectId, url]) => { own(e, projectId); return d.browser.openViewer(projectId, url); });
   handle(IPC.browserList, async (e, [projectId]) => {
     const windowId = who(e);
     // The project's window, or a view window showing one of its tabs.
@@ -253,7 +268,9 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserConsole, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.consoleOf(tabId); });
   handle(IPC.browserSetTabPanel, async (e, [tabId, rect]) => {
     const windowId = who(e);
-    if (rect !== null) {
+    // IDX-1899: the file viewer's page sits in the project's own window.
+    if (rect !== null && d.browser.isViewer(tabId)) await ownTab(e, tabId);
+    else if (rect !== null) {
       // Only the view window the host placed this tab in may show it there.
       if (!d.browserViewWindow || (await d.browserViewWindow(tabId)) !== windowId) throw new Error(`browser tab ${tabId} is not popped out into this window`);
     }
@@ -276,6 +293,16 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserReports, (e, [projectId]) => { own(e, projectId); return d.reports ? d.reports.list(projectId) : []; });
   handle(IPC.browserRemoveReport, (e, [projectId, path]) => { own(e, projectId); d.reports?.remove(projectId, path); });
 
+  const quick = d.quick;
+  if (quick) {
+    const panel = (e: SenderEvent): void => { if (who(e) !== QUICK_ENTRY.windowId) throw new Error('only the Quick entry panel may do this'); };
+    handle(IPC.quickSummon, (e) => { who(e); quick.summon(); });
+    handle(IPC.quickKeyState, (e) => { who(e); return quick.state(); });
+    handle(IPC.quickHide, (e) => { panel(e); quick.hide(); });
+    handle(IPC.quickOpen, (e, [t]) => { panel(e); quick.open(t); });
+    handle(IPC.quickPassClicks, (e, [on]) => { panel(e); quick.passClicks(on); });
+    handle(IPC.quickNotStarted, (e) => { panel(e); quick.notStarted(); });
+  }
   handle(IPC.reminderSet, (e, [r]) => { who(e); return d.reminders ? d.reminders.set(r) : false; });
   handle(IPC.reminderCancel, (e, [key]) => { who(e); d.reminders?.cancel(key); });
   handle(IPC.attentionReport, (e, [ids]) => { d.attention?.report(who(e), ids); });
@@ -291,8 +318,10 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.saveClipboardImage, (e) => { who(e); return d.saveClipboardImage(); });
   handle(IPC.prepareAttachments, (e, [paths]) => { who(e); return d.prepareAttachments(paths); });
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
+  handle(IPC.copyFileToClipboard, (e, [absPath, as]) => { who(e); return d.copyFileToClipboard(absPath, as); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.readMarkdown, (e, [absPath]) => { who(e); return d.readMarkdown(absPath); });
+  handle(IPC.viewFile, (e, [absPath]) => { who(e); return d.viewFile(absPath); });
   handle(IPC.fileThumbnail, (e, [absPath]) => { who(e); return d.fileThumbnail(absPath); });
   handle(IPC.pathInfo, (e, [paths]) => { who(e); return d.pathInfo(paths); });
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
@@ -306,6 +335,8 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   }
   const removal = async (): Promise<DataRemoval> =>
     d.dataRemoval ?? (await import('../uninstall/electron-data-removal')).electronDataRemoval(d.log);
+  const restartSilent = d.restartSilentHost;
+  if (restartSilent) handle(IPC.hostRestartSilent, (e) => { who(e); return restartSilent(); });
   const recovery = d.recovery;
   if (recovery) {
     handle(IPC.recoveryRun, (e, [action, name]) => { who(e); return recovery.run(action, name); });
@@ -316,6 +347,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   // A check from About / Retry is the user's: it runs even when an update is ready, and answers in the status (no dialog).
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check({ manual: true, quiet: true }); });
   handle(IPC.updateInstall, (e, args) => { who(e); return d.updater.install(args[0]?.confirmed === true ? { confirmed: true } : undefined); });
+  handle(IPC.updateArm, (e, args) => { who(e); d.updater.arm(args[0]); });
   handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
   const nightly = d.nightly;

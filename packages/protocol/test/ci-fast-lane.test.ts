@@ -25,7 +25,7 @@ describe('related tests plan (IDX-1207)', () => {
   const tests = {
     'apps/renderer/src/chat/Row.test.tsx': "import { Row } from './Row';",
     'apps/renderer/src/lib/tokenGuard.test.ts': "import { readFileSync } from 'node:fs';",
-    'apps/renderer/src/guide/InAppGuide.test.tsx': "const ktPath = join(root, 'docs/KT.md'); readFileSync(ktPath)",
+    'apps/renderer/src/settings/knowledgeTransfer.test.tsx': "const ktPath = join(root, 'docs/KT.md'); readFileSync(ktPath)",
     'apps/renderer/src/ui/kitGuard.test.ts': 'scan()',
     'apps/host/test/push.test.ts': "import { x } from '../../../scripts/live/fake-push.mjs';",
     'apps/host/test/plain.test.ts': "import { y } from '../src/y';",
@@ -54,7 +54,7 @@ describe('related tests plan (IDX-1207)', () => {
     const got = plan(['docs/KT.md', 'packages/protocol/changelog.d/IDX-9.json', 'scripts/live/fake-push.mjs'], []);
     expect(got.map((x: any) => [x.dir, x.always])).toEqual([
       ['apps/host', ['test/push.test.ts']],
-      ['apps/renderer', ['src/guide/InAppGuide.test.tsx']],
+      ['apps/renderer', ['src/settings/knowledgeTransfer.test.tsx']],
       ['packages/protocol', ['test/changelog-fragments.test.ts']],
     ]);
     expect(plan(['docs/OTHER.md'], [])).toEqual([]);

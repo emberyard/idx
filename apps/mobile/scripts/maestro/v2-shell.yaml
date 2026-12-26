@@ -1,39 +1,20 @@
-# Ticket 1375: the app opens on the Inbox (title, search, Usage, Settings, the Mac line; New chat bar at the foot). Fixture scene: home.
+# Ticket 1942: three tabs, Chats, Inbox, Settings. testID only. Fixture scene: home.
 appId: dev.emberyard.idx.phone
 ---
+- launchApp
+- tapOn:
+    id: "tab-inbox"
 - assertVisible:
     id: "screen-inbox"
 - assertVisible:
     id: "new-chat"
 - tapOn:
-    id: "inbox-search"
+    id: "tab-chats"
 - assertVisible:
-    id: "inbox-filter"
+    id: "screen-chats"
+- assertVisible:
+    id: "new-chat"
 - tapOn:
-    id: "inbox-search"
-- assertNotVisible:
-    id: "tab-bar"
-- scrollUntilVisible:
-    element:
-      id: "open-results"
-- tapOn:
-    id: "open-results"
+    id: "tab-settings"
 - assertVisible:
-    id: "screen-results"
-- tapOn:
-    id: "bar-back"
-- scrollUntilVisible:
-    element:
-      id: "home-projects"
-- tapOn:
-    id: "home-projects"
-- assertVisible:
-    id: "screen-projects"
-- assertVisible:
-    id: "projects-filter"
-- swipe:
-    direction: RIGHT
-    from:
-      point: "2%,50%"
-- assertVisible:
-    id: "screen-inbox"
+    id: "screen-settings"

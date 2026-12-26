@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
-import { openModelTray, trayRows } from '../test/modelTray';
+import { openModelTray, trayRows, findModelWord } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
@@ -43,30 +43,30 @@ function render(agent: 'claude' | 'gemini' | 'grok' | 'cursor', phase: 'draft' |
 
 describe('IDX-789: the model chip does not say Auto (that word is the permission mode)', () => {
   // A started chat never says "Default model": it names the model, or the agent when its default is not reported yet (IDX-1259). A draft keeps the plain words.
-  const chipName = { claude: 'Model: Fam A 5.5', gemini: 'Model: Gemini', grok: 'Model: Grok', cursor: 'Model: composer-2.5' } as const;
-  const startedName = { ...chipName, gemini: 'Model: Gemini', grok: 'Model: Grok' } as const;
+  const chipName = { claude: 'Model: Fam A 5.5', gemini: 'Model: model list not read yet', grok: 'Model: model list not read yet', cursor: 'Model: composer-2.5' } as const;
+  const startedName = { ...chipName, gemini: 'Model: model list not read yet', grok: 'Model: model list not read yet' } as const;
   for (const agent of ['claude', 'gemini', 'grok', 'cursor'] as const) {
     for (const phase of ['draft', 'started'] as const) {
       it(`${phase} ${agent}`, async () => {
         render(agent, phase);
-        expect(await screen.findByRole('button', { name: (phase === 'started' ? startedName : chipName)[agent] })).toBeInTheDocument();
+        expect(await findModelWord((phase === 'started' ? startedName : chipName)[agent].slice('Model: '.length))).toBeInTheDocument();
       });
     }
   }
   it('Grok: the draft chip (no list yet) and the started chip say the agent, never "Default model"', async () => {
     const { unmount } = render('grok', 'draft', { list: false });
-    expect(await screen.findByRole('button', { name: 'Model: Grok' })).toBeInTheDocument();
+    expect(await findModelWord('model list not read yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Model: default' })).toBeNull();
     unmount();
     render('grok', 'started');
-    expect(await screen.findByRole('button', { name: 'Model: Grok' })).toBeInTheDocument();
+    expect(await findModelWord('model list not read yet')).toBeInTheDocument();
   });
   it('Cursor: a started chat on the model the default resolved to names that model; a real pick shows its name', async () => {
     const { unmount } = render('cursor', 'started', { model: 'composer-2.5' });
-    expect(await screen.findByRole('button', { name: 'Model: composer-2.5' })).toBeInTheDocument();
+    expect(await findModelWord('composer-2.5')).toBeInTheDocument();
     unmount();
     render('cursor', 'started', { model: 'gpt-5.3-codex-high' });
-    expect(await screen.findByRole('button', { name: 'Model: gpt-5.3-codex-high' })).toBeInTheDocument();
+    expect(await findModelWord('gpt-5.3-codex-high')).toBeInTheDocument();
   });
   it('Cursor with no included model listed reads plain "Auto" (never claims included)', async () => {
     const menu = buildModelMenu([bill('gpt-5.3-codex-high')], 'cursor');
@@ -126,7 +126,7 @@ describe('IDX-470: mode copy per agent', () => {
     usePrefs.setState({ moreModesInMenu: true }); // ticket 1406: Auto is listed only with Settings ▸ Trust ▸ Advanced on
     const { user } = render('grok', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'More modes' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     usePrefs.setState({ moreModesInMenu: false });
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
     expect(auto).toHaveTextContent(GROK_CLI.modeCopy.auto!);
@@ -135,8 +135,9 @@ describe('IDX-470: mode copy per agent', () => {
   it('the Cursor mode menu says IDX handles Edits only and Run without asking', async () => {
     const { user } = render('cursor', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Edits only/ })).toHaveTextContent(CURSOR_CLI.modeCopy['accept-edits']!);
     // ticket 1406: Run without asking reads the one short line for every CLI.
     expect(screen.getByRole('menuitemcheckbox', { name: /^Run without asking/ })).toHaveTextContent(MODE_MENU.lines.bypass);
+    await user.click(screen.getByRole('menuitem', { name: 'More' })); // ticket 1953: Allow edits is under More
+    expect(await screen.findByRole('menuitemcheckbox', { name: /^Allow edits/ })).toHaveTextContent(CURSOR_CLI.modeCopy['accept-edits']!);
   });
 });

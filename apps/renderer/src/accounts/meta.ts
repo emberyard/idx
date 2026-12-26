@@ -1,4 +1,5 @@
-import { ACCOUNT_REFUSED, ACCOUNTS, LIMIT_VIEW, usageLimitLabel } from '#config';
+import { registerSource } from '../store/resync';
+import { ACCOUNT_REFUSED, ACCOUNTS, AGENT_CHOICE_LABEL, LIMIT_VIEW, usageLimitLabel } from '#config';
 import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed, limitWindowIdentity } from '@idx/protocol/limit-view';
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -15,13 +16,15 @@ import { kindInfo } from '../store/profiles';
 interface AccountMetaState {
   details: Record<string, AccountDetails>;
   usage: Record<string, AccountUsage>;
+  /** ticket 1864: the last sign-in check of each account. */
+  status: Record<string, AccountStatus>;
   loaded: boolean;
 }
-export const useAccountMeta = create<AccountMetaState>(() => ({ details: {}, usage: {}, loaded: false }));
+export const useAccountMeta = create<AccountMetaState>(() => ({ details: {}, usage: {}, status: {}, loaded: false }));
 
 export function rememberStatus(st: AccountStatus | undefined): void {
-  if (!st?.details) return;
-  useAccountMeta.setState((s) => ({ details: { ...s.details, [st.id]: st.details! } }));
+  if (!st) return;
+  useAccountMeta.setState((s) => ({ status: { ...s.status, [st.id]: st }, ...(st.details ? { details: { ...s.details, [st.id]: st.details } } : {}) }));
 }
 
 const subscribed = new WeakSet<object>();
@@ -33,16 +36,27 @@ const subscribed = new WeakSet<object>();
 export function startAccountMetaFeed(client: Pick<HostClient, 'call' | 'on'>): () => void {
   if (subscribed.has(client)) return () => undefined;
   subscribed.add(client);
-  void Promise.all([
-    client.call('account.details', {}).catch(() => []),
-    client.call('account.usage', {}).catch(() => []),
-  ]).then(([details, usage]) => useAccountMeta.setState((s) => ({
-    details: { ...Object.fromEntries((Array.isArray(details) ? details : []).map((d) => [d.accountId, d.details])), ...s.details },
-    usage: { ...Object.fromEntries((Array.isArray(usage) ? usage : []).map((u) => [u.accountId, u])), ...s.usage },
-    loaded: true,
-  })));
+  const load = async (current: () => boolean, soft: boolean): Promise<void> => {
+    const read = <T,>(call: Promise<T>): Promise<T | []> => (soft ? call.catch(() => [] as []) : call);
+    const [details, usage, status] = await Promise.all([
+      read(client.call('account.details', {})),
+      read(client.call('account.usage', {})),
+      read(client.call('account.lastStatus', {})),
+    ]);
+    if (!current()) return;
+    // At boot an event that already landed wins; after a reconnect the host's answer does (it is the newer one).
+    const merge = <T,>(had: T, got: T): T => (soft ? { ...got, ...had } : { ...had, ...got });
+    useAccountMeta.setState((s) => ({
+      status: merge(s.status, Object.fromEntries((Array.isArray(status) ? status : []).map((x) => [x.id, x]))),
+      details: merge(s.details, Object.fromEntries((Array.isArray(details) ? details : []).map((d) => [d.accountId, d.details]))),
+      usage: merge(s.usage, Object.fromEntries((Array.isArray(usage) ? usage : []).map((u) => [u.accountId, u]))),
+      loaded: true,
+    }));
+  };
+  void load(() => true, true);
+  const offSync = registerSource('account-meta', (current) => load(current, false));
   const off = client.on('account.usage', (u) => useAccountMeta.setState((s) => ({ usage: { ...s.usage, [u.accountId]: u } })));
-  return () => { subscribed.delete(client); off(); };
+  return () => { subscribed.delete(client); off(); offSync(); };
 }
 
 /** For settings pages that may render without the app's hydrate (tests): starts the feed when nothing has. */
@@ -68,7 +82,7 @@ export const shortEmail = (e: string): string => {
 
 /** The auto label from what the CLI reports: "Claude · Max · rah…@x.com" / "Gemini · Google work sign-in · my-proj". */
 export function autoLabel(account: Pick<Profile, 'provider' | 'kind'>, d: AccountDetails | undefined): string {
-  const provider = account.provider === 'gemini' ? 'Gemini' : account.provider === 'cursor' ? 'Cursor' : account.provider === 'kimi' ? 'Kimi' : account.provider === 'opencode' ? 'OpenCode' : 'Claude';
+  const provider = AGENT_CHOICE_LABEL[kindInfo(account).agent];
   if (!d) return kindInfo(account).label;
   const who = d.email ? shortEmail(d.email) : d.endpoint ?? d.project ?? d.organization;
   return [provider, d.plan, who, d.endpoint && d.project ? d.project : undefined].filter(Boolean).join(' · ');

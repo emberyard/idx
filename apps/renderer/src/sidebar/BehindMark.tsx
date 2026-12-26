@@ -14,7 +14,7 @@ export function BehindMark({ sessionId }: { sessionId: string }) {
   return (
     <Tooltip bare label={tip}>
       <span data-behind-mark={c.running} role="img" aria-label={tip} data-reveal-out
-        className="inline-flex shrink-0 items-center gap-1 pl-2 text-xs tabular-nums text-sidebar-subtle-foreground">
+        className="inline-flex max-w-full shrink-0 items-center justify-end gap-0.5 text-xs tabular-nums text-sidebar-subtle-foreground">
         <Layers aria-hidden className="size-icon-sm" />{c.running}
       </span>
     </Tooltip>

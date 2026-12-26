@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { SECRETS } from '@idx/protocol/config';
@@ -14,7 +17,7 @@ const rawEnv = (id: string): Record<string, unknown> =>
 describe('ProfileService', () => {
   it('seeds every built-in tool, all with an empty env and no model', () => {
     env = makeTestEnv();
-    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps), { home: env.root, env: {} });
     expect(profiles.list()).toEqual([
       { id: 'antigravity', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'codex', label: 'Codex', provider: 'codex', env: {}, kind: 'codex-default', config: {}, metered: false, consentedProjects: [] },
@@ -26,6 +29,39 @@ describe('ProfileService', () => {
       { id: 'opencode', label: 'OpenCode', provider: 'opencode', env: {}, kind: 'opencode-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'personal', label: 'Personal', provider: 'claude', env: {}, kind: 'claude-default', config: {}, metered: false, consentedProjects: [] },
     ]);
+  });
+
+  describe('IDX-1821: the built-in Gemini account is billed when the CLI signs in with a key or Vertex', () => {
+    const homes: string[] = [];
+    afterEach(() => { for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true }); });
+    const metered = (settings: string | undefined, hostEnv: Record<string, string> = {}): boolean => {
+      env = makeTestEnv();
+      const home = mkdtempSync(join(tmpdir(), 'idx-gem-home-'));
+      homes.push(home);
+      if (settings !== undefined) { mkdirSync(join(home, '.gemini')); writeFileSync(join(home, '.gemini', 'settings.json'), settings); }
+      const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps), { home, env: hostEnv });
+      const fromList = profiles.list().find((p) => p.id === 'gemini')!.metered === true;
+      expect(profiles.isMetered('gemini')).toBe(fromList);
+      return fromList;
+    };
+    const auth = (t: string): string => JSON.stringify({ security: { auth: { selectedType: t } } });
+
+    it('an API key or Vertex is billed per token; a Google sign-in is a plan', () => {
+      expect(metered(auth('gemini-api-key'))).toBe(true);
+      expect(metered(auth('vertex-ai'))).toBe(true);
+      expect(metered(auth('oauth-personal'))).toBe(false);
+    });
+    it('anything unknown or unreadable is billed (worst case)', () => {
+      expect(metered(auth('something-new'))).toBe(true);
+      expect(metered('{ not json')).toBe(true);
+    });
+    it('no setting: a credential variable in the host env means billed, none means not', () => {
+      expect(metered(undefined, { GEMINI_API_KEY: 'x' })).toBe(true);
+      expect(metered('{}', { GOOGLE_GENAI_USE_VERTEXAI: 'true' })).toBe(true);
+      expect(metered(undefined)).toBe(false);
+      // a plain sign-in setting wins over a stray variable
+      expect(metered(auth('oauth-personal'), { GEMINI_API_KEY: 'x' })).toBe(false);
+    });
   });
 
   it('IDX-1447: the old Codex, Kimi and OpenCode switches keep the account listed, marked off', () => {

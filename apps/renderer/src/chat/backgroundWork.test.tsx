@@ -5,7 +5,8 @@ import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
-import { BackgroundList } from './BackgroundCalm';
+import { OverviewTab } from '../info/OverviewTab';
+import { WorkTab } from '../info/WorkTab';
 import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork, stuckVerdict } from './jobs';
 import type { TaskPart } from './timeline';
 import { tipOf } from '../test/tooltip';
@@ -19,9 +20,9 @@ const state = (tasks: TaskPart[], extra = [use('toolu_A', 'Upload the raw files'
   messages: { s1: [...extra, ...tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system' as const, parts: [t], ts: i + 2 }))] },
 });
 
-/* IDX-1552: the thread says one line (BackgroundWork); the rows live in the Details list (BackgroundList). Both are rendered, as the window does. */
+/* IDX-1552: the thread says one line (BackgroundWork); the rows live in Details: a background task in Overview, the rest in Helpers. Both are rendered, as the window does. */
 function Both() {
-  return <div data-testid="bgboth"><BackgroundWork sessionId="s1" /><BackgroundList sessionId="s1" /></div>;
+  return <div data-testid="bgboth"><BackgroundWork sessionId="s1" /><OverviewTab sessionId="s1" projectId="p1" goTo={() => {}} /><WorkTab sessionId="s1" projectId="p1" /></div>;
 }
 /** The rows are in the Details list: nothing to open. */
 async function openJobs(_user: unknown): Promise<HTMLElement> {
@@ -33,7 +34,7 @@ describe('ticket 393: Background work', () => {
     const msgs = state([task()]).messages.s1;
     expect(jobTitle(task(), msgs)).toBe('Upload the raw files');
     expect(jobTitle(task({ toolUseId: 'nope', description: 'ffmpeg -i a.mov \\\n  b.mp4' }), msgs)).toBe('ffmpeg -i a.mov \\');
-    expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background job');
+    expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background task');
   });
   it('IDX-1404: the starting call is not loaded (older than the newest page): the sentence kept on the task names the row, never "ls $D" / "done"', async () => {
     const BG = 'D="$HOME/x/map"; while true; do ls $D | wc -l; sleep 60; done';
@@ -50,10 +51,10 @@ describe('ticket 393: Background work', () => {
   it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
     const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
     // ticket 1605: a file-writing fragment or a trailing echo never names a job.
-    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('Background job');
+    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('Background task');
     expect(named('cd /Users/someone/work && python3 /Users/someone/work/pull2.py')).toBe('pull2 · someone');
     expect(named('export A=1; python3 ~/scripts/run.py --all')).toBe('run · all');
-    expect(named('make build && echo "a && b"')).toBe('Background job');
+    expect(named('make build && echo "a && b"')).toBe('Background task');
     expect(named('Upload the raw files')).toBe('Upload the raw files');
     expect(named('cd /a/b')).toBe('cd b');
   });
@@ -107,7 +108,6 @@ describe('ticket 393: Background work', () => {
     expect(enc).not.toHaveTextContent('No output reported yet');
     expect(within(enc).queryByRole('meter')).toBeNull(); // never a made-up bar
     expect(within(enc).getByRole('button', { name: 'View log' })).toBeInTheDocument();
-    expect(up.querySelector('[data-bg-state]')).toHaveTextContent('Running');
     // ticket 756: Stop is words, away from View log, and it asks. Escape, Cancel and Enter keep the job running.
     const stopBtn = within(up).getByRole('button', { name: /Stop Upload the raw files/ });
     // "Stop", no ellipsis: it still asks first.
@@ -190,7 +190,7 @@ describe('ticket 393: Background work', () => {
     const x = screen.getByTestId('bgboth').querySelector('[data-bg-job="detached-x-0"]') as HTMLElement;
     expect(x).toHaveAttribute('data-bg-detached');
     expect(x.querySelector('[data-bg-name]')).toHaveTextContent('pull2');
-    expect(tipOf(x.querySelector('[data-bg-name]')!)).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
+    expect(tipOf(x.querySelector('[data-bg-name]')!)).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a command/);
     expect(within(x).getByRole('button', { name: /Stop pull2/ })).toBeInTheDocument();
     const y = screen.getByTestId('bgboth').querySelector('[data-bg-job="detached-y-0"]') as HTMLElement;
     expect(within(y).queryByRole('button', { name: /Stop/ })).toBeNull();

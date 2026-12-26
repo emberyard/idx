@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Platform, useColorScheme, type TextStyle } from 'react-native';
+import { AccessibilityInfo, Easing, Platform, useColorScheme, type TextStyle } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
-import { ios, oklchToSrgb, radius, resolveToken, size, srgbToOklch, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
+import { PHONE_GRID, ios, movement, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
 
 /**
  * IDX-674: the one place the native app turns IDX design tokens (`@idx/tokens`) into what React Native paints: OKLCH colours
@@ -23,7 +23,7 @@ export type Role = (typeof ROLES)[number];
 export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim' | 'diff-add' | 'diff-del' | 'link' | 'on-attn' | 'attn-fill' | 'raised'
   /** Phone v2 (MOBILE-V2-SPEC 1): secondary and tertiary ink, the bubble, the hairline, the pressed overlay. */
   | 'ink-2' | 'ink-3' | 'bubble' | 'hairline' | 'pressed' | 'fill'
-  /** Layered surfaces (direction B, phone reading): `lift` is the composer, sheets, toasts and floating buttons; `rim` the one edge of a lifted thing; `highlight` its 1 pt top light. */
+  /** Layered surfaces: `lift` is the composer, sheets, toasts and floating buttons; `rim` the one edge of a lifted thing; `highlight` its 1 pt top light. */
   | 'lift' | 'rim' | 'highlight';
 export type Palette = Readonly<Record<Role | Derived, string>>;
 
@@ -38,107 +38,56 @@ export const toRgbaString = (c: Rgba): string => {
  * the readable text step of the steel blue, not the ring token `focus`.
  */
 export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
-  // IDX-1256 (after IDX-1259): the one accent is the steel blue, as on the Mac: Send, Allow, the selected item and focus. Nothing else.
-  light: { fill: 'accent-solid', text: 'accent-on', link: 'focus-text' },
-  // IDX-1113 look pass: in dark the main action is the warm ink pill with dark text (as in the phone drawing); blue is only the running spinner and links.
+  // Ticket 2047: a main button is ink in both themes, as on the Mac (blue is never a button fill); blue is only links.
+  light: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
   dark: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
 };
 
 /**
- * Phone v2: every grey is exactly neutral (chroma 0), as measured on the reference desktop app (MEASURED-REFERENCE-2026-11-21: all surfaces and text
- * chroma 0.000). The lightness still comes from the token, so the phone follows the desktop palette when it moves.
+ * Ticket 2045: every surface and every ink is a token of `@idx/tokens`, in dark and in light, so the iPhone and the Mac are one product and move together.
+ * The page is `background`, a card `card`, everything lifted (the message box, sheets, menus, toasts, the dock's buttons) `popover`, your bubble `message`.
+ * One ink for titles and text, one step under it, and the quiet one: the drawing has no fourth. A well is the Mac's desk (`sidebar`), one step under the
+ * page: it is the one token that reads as recessed on the page, on a card and on a sheet alike, in both themes.
  */
-const NEUTRAL: ReadonlySet<Role> = new Set<Role>(['background', 'foreground', 'foreground-strong', 'card', 'popover', 'muted', 'muted-foreground', 'subtle-foreground', 'border', 'input', 'field-border', 'secondary', 'hover', 'message', 'well', 'well-foreground', 'well-muted', 'well-border']);
-export const greyAt = (l: number, a = 1): Rgba => {
-  const [r, g, b] = oklchToSrgb(Math.min(1, Math.max(0, l)), 0, 0);
-  return { r, g, b, a };
-};
-const neutral = (c: Rgba): Rgba => greyAt(srgbToOklch(c).l, c.a);
-/** The OKLCH lightness of a token in a theme. */
-const tokenL = (theme: ThemeName, role: ColorRole): number => srgbToOklch(resolveToken(theme, role)).l;
-/**
- * Text levels between the page and the strongest ink: secondary about 0.72 and tertiary about 0.64 lightness in dark (the reference measures 0.70 and
- * 0.56; tertiary is lifted so ages and meta stay >= 4.5:1 on the raised surface too); light mirrors it.
- */
-/** Secondary one clear step under primary (desktop v4: .74 under .955); tertiary still >= 4.5:1 on the composer, the lightest surface it sits on. */
-export const INK_LEVEL: Readonly<Record<ThemeName, { ink2: number; ink3: number }>> = { dark: { ink2: tokenL('dark', 'muted-foreground'), ink3: 0.68 }, light: { ink2: 0.45, ink3: 0.48 } };
-/**
- * Layered surfaces (direction B, the values in the design notes; the shared tokens have not moved, so chroma stays 0 like the phone today).
- * The page is a darker desk; every lifted thing is a sheet one or two steps above it. Light is paper on a desk with raised pure white.
- * Lightness (OKLCH): desk = `background`, card = `card`/`raised` (grouped lists, the request card), lift = composer, sheets, toasts, jump and New chat buttons.
- */
-export const SURFACE_L: Readonly<Record<ThemeName, { desk: number; card: number; lift: number; menu: number; bubble: number; well: number }>> = {
-  // The phone's screen is the sheet (desktop direction B's sheet value), not the darker desk: the desk/sheet layering is desktop-only.
-  // IDX-1113: the desktop's dark tokens themselves (read from @idx/tokens, never retyped), so the phone's dark moves with the desktop: page = background,
-  // grouped lists and request cards = card, composer, sheets and menus = popover, your bubble = message, the code well = well.
-  dark: { desk: tokenL('dark', 'background'), card: tokenL('dark', 'card'), lift: tokenL('dark', 'popover'), menu: tokenL('dark', 'popover'), bubble: tokenL('dark', 'message'), well: tokenL('dark', 'well') },
-  light: { desk: 0.97, card: 1, lift: 1, menu: 1, bubble: 1, well: 0.925 },
-};
-/** Edge light: dark uses white at 4.5% (top highlight) and 3.5% (rim); light uses a faint dark rim and a bright top edge. */
-const EDGE = {
-  dark: { rim: { r: 1, g: 1, b: 1, a: 0.035 }, highlight: { r: 1, g: 1, b: 1, a: 0.045 } },
-  light: { rim: { r: 0, g: 0, b: 0, a: 0.07 }, highlight: { r: 1, g: 1, b: 1, a: 0.9 } },
-} as const;
-
-const hex = (h: string, a = 1): Rgba => ({ r: parseInt(h.slice(1, 3), 16) / BYTE, g: parseInt(h.slice(3, 5), 16) / BYTE, b: parseInt(h.slice(5, 7), 16) / BYTE, a });
-/**
- * IDX-1113 look pass: the phone's dark palette from the owner-approved drawing (design-v5 MOCK-PHONE): a near-black warm page, warm cards, three
- * ink strengths, glass at white 8%, hairlines at white 7%. The desktop's dark tokens are slightly lighter and neutral, so these are the phone's own values
- * (contrast tested in test/contrast.test.ts). Tertiary ink is one step lighter than the drawing (#8a867f, not #7d7972) so it clears 4.5:1 on every surface.
- */
-export const DARK_SPEC = {
-  page: '#0e0d0c', card: '#1a1918', lift: '#1c1b1a', sheet: '#151413', ink: '#eceae6', ink2: '#a9a59e', ink3: '#8a867f', onInk: '#141312', well: '#0b0a09',
-} as const;
+const SURFACES = {
+  background: 'background', card: 'card', raised: 'card', popover: 'popover', lift: 'popover', message: 'message', bubble: 'message', well: 'sidebar',
+  foreground: 'foreground', 'foreground-strong': 'foreground', 'ink-2': 'muted-foreground', 'ink-3': 'subtle-foreground',
+  separator: 'separator', hairline: 'separator', rim: 'separator', pressed: 'overlay-pressed',
+} as const satisfies Partial<Record<Role | Derived, ColorRole>>;
+/** The neutral fill of quiet buttons, chips, groups and tracks: it reads on the page and on a card alike. */
+const FILL: Readonly<Record<ThemeName, ColorRole>> = { dark: 'overlay-pressed', light: 'overlay-hover' };
+/** The 1 pt light on the top edge of a lifted thing. */
+const HIGHLIGHT = { dark: { r: 1, g: 1, b: 1, a: 0.045 }, light: { r: 1, g: 1, b: 1, a: 0.9 } } as const;
 
 const build = (name: ThemeName): Palette => {
-  const tok = (r: ColorRole): Rgba => (NEUTRAL.has(r as Role) ? neutral(resolveToken(name, r)) : resolveToken(name, r));
-  const roles = Object.fromEntries(ROLES.map((r) => [r, toRgbaString(tok(r))])) as Record<Role, string>;
-  const fill = resolveToken(name, ACCENT[name].fill);
-  const L = SURFACE_L[name];
-  const derived: Record<Derived, string> = {
-    accent: toRgbaString(fill),
-    'on-accent': toRgbaString(resolveToken(name, ACCENT[name].text)),
-    'accent-tint': toRgbaString(withAlpha(fill, ios.tintAlpha)),
-    separator: toRgbaString(withAlpha(tok('border'), ios.separatorAlpha)),
+  const tok = (r: ColorRole): string => toRgbaString(resolveToken(name, r));
+  const roles = Object.fromEntries(ROLES.map((r) => [r, tok(r)])) as Record<Role, string>;
+  const surfaces = Object.fromEntries(Object.entries(SURFACES).map(([k, r]) => [k, tok(r)])) as Record<keyof typeof SURFACES, string>;
+  const accent = resolveToken(name, ACCENT[name].fill);
+  const fill = tok(FILL[name]);
+  return {
+    ...roles,
+    ...surfaces,
+    accent: toRgbaString(accent),
+    'on-accent': tok(ACCENT[name].text),
+    'accent-tint': toRgbaString(withAlpha(accent, ios.tintAlpha)),
     // Black at alpha. Dark mode must dim, so this is not the text colour (near-white in dark).
     scrim: toRgbaString({ r: 0, g: 0, b: 0, a: name === 'dark' ? PHONE_CHAT_V2.scrimDark : PHONE_CHAT_V2.scrimLight }),
     'diff-add': toRgbaString(withAlpha(resolveToken(name, 'ok'), ios.tintAlpha)),
     'diff-del': toRgbaString(withAlpha(resolveToken(name, 'danger'), ios.tintAlpha)),
-    link: toRgbaString(resolveToken(name, ACCENT[name].link)),
+    link: tok(ACCENT[name].link),
     // Dark ink on the amber count badge in both themes (white on amber was 1.9:1).
     'on-attn': toRgbaString(resolveToken('dark', 'primary-foreground')),
     // The amber a badge is filled with: the light amber in both themes (the light theme's deeper amber gave dark ink only 4.4:1).
     'attn-fill': toRgbaString(resolveToken('dark', 'attn')),
-    // A card one step above `card` (the needs-you card, the Mac card): popover in both themes.
-    raised: toRgbaString(greyAt(L.card)),
-    lift: toRgbaString(greyAt(L.lift)),
-    rim: toRgbaString(EDGE[name].rim),
-    highlight: toRgbaString(EDGE[name].highlight),
-    'ink-2': toRgbaString(greyAt(INK_LEVEL[name].ink2)),
-    'ink-3': toRgbaString(greyAt(INK_LEVEL[name].ink3)),
-    bubble: toRgbaString(greyAt(L.bubble)),
-    // Hairlines: 10% of the strongest ink over whatever they sit on (the reference measures 7-8% white in dark).
-    hairline: toRgbaString(withAlpha(tok('foreground-strong'), name === 'dark' ? 0.09 : 0.1)),
-    pressed: toRgbaString(withAlpha(tok('foreground-strong'), 0.08)),
-    // The secondary button and quiet chips: a neutral fill that reads on the page and on a raised card alike.
-    fill: toRgbaString(withAlpha(tok('foreground-strong'), name === 'dark' ? 0.11 : 0.06)),
-  };
-  // Phone v2: the old secondary and tertiary text roles ARE the new levels, the old muted fill IS the neutral fill, and a separator IS a hairline, so
-  // every screen that still names the old roles already draws the v2 hierarchy.
-  // Layered: the page is the desk, a card is one step up, a menu one more, the code well is recessed with no outline (its border is clear).
-  const layered = { background: toRgbaString(greyAt(L.desk)), card: derived.raised, popover: toRgbaString(greyAt(L.menu)), message: derived.bubble, well: toRgbaString(greyAt(L.well)), 'well-border': toRgbaString(greyAt(L.well, 0)) };
-  const out = { ...roles, ...layered, ...derived, 'muted-foreground': derived['ink-2'], 'subtle-foreground': derived['ink-3'], muted: derived.fill, separator: derived.hairline };
-  if (name !== 'dark') return out;
-  const D = DARK_SPEC;
-  const rgba = (h: string, a = 1) => toRgbaString(hex(h, a));
-  const white = (a: number) => toRgbaString({ r: 1, g: 1, b: 1, a });
-  return {
-    ...out,
-    background: rgba(D.page), card: rgba(D.card), raised: rgba(D.card), popover: rgba(D.lift), lift: rgba(D.lift), message: white(0.07), bubble: white(0.07),
-    well: rgba(D.well), 'well-border': rgba(D.well, 0), 'well-foreground': rgba(D.ink2), 'well-muted': rgba(D.ink3),
-    foreground: rgba(D.ink), 'foreground-strong': rgba(D.ink), 'ink-2': rgba(D.ink2), 'ink-3': rgba(D.ink3), 'muted-foreground': rgba(D.ink2), 'subtle-foreground': rgba(D.ink3),
-    fill: white(0.08), muted: white(0.08), pressed: white(0.1), hairline: white(0.07), separator: white(0.07), rim: white(0.07),
-    accent: rgba(D.ink), 'on-accent': rgba(D.onInk), primary: rgba(D.ink), 'primary-foreground': rgba(D.onInk),
+    highlight: toRgbaString(HIGHLIGHT[name]),
+    fill,
+    // The older names for the same things.
+    muted: fill,
+    'muted-foreground': surfaces['ink-2'],
+    'subtle-foreground': surfaces['ink-3'],
+    // A well is recessed with no outline: its border is clear.
+    'well-border': toRgbaString(withAlpha(resolveToken(name, SURFACES.well), 0)),
   };
 };
 export const PALETTES: Readonly<Record<ThemeName, Palette>> = { light: build('light'), dark: build('dark') };
@@ -182,8 +131,11 @@ export const TYPE = {
 } as const satisfies Record<string, TextStyle>;
 export const SEMIBOLD: TextStyle = { fontWeight: ios.weight.semibold };
 export const MEDIUM: TextStyle = { fontWeight: ios.weight.medium };
-/** Durations (ms) from the tokens; `useReduceMotion()` says when to skip slides. */
-export const MOTION = ios.motion;
+/** The one set of movement, shared with the Mac (tokens); `useReduceMotion()` says when nothing may travel. */
+export const MOTION = movement;
+export const EASE = { arrive: Easing.bezier(...movement.arrive), leave: Easing.bezier(...movement.leave) } as const;
+/** How far something arriving travels. */
+export const RISE = movement.rise;
 export const MAX_SCALE = ios.maxFontScale;
 /** Large titles, tab labels, chips and badges: they grow less than body text so the frame around the content holds. */
 export const CHROME_SCALE = ios.chromeFontScale;
@@ -192,12 +144,12 @@ export const CODE_SCALE = ios.codeFontScale;
 export const HIT = step * 11;
 export const BIG = pt(ios.button);
 /**
- * Phone v2 radii: buttons and controls 12, cards and grouped lists 14, the code well 8, the composer and the bubble 20 (16 + one step), pills round.
+ * Phone v2 radii: buttons and controls 12, cards and grouped lists 16, the code well 8, the composer and the bubble 20 (16 + one step), pills round.
  */
 export const RADIUS = {
   card: pt(radius.dialog), control: pt(radius.lg), button: pt(radius.lg), bubble: 22, pill: 999, code: pt(radius.md), well: pt(radius.md),
-  /** IDX-1113 look pass (phone drawing): the floating composer pill 28, a sheet's top corners 30, a grouped card 20. */
-  composer: 28, sheet: 30, groupCard: 20,
+  /** The message box: half its height at rest, less once its text stands over its buttons. A sheet's top corners 28, a card or a group the grid's card radius (ticket 2028). */
+  composer: 29, composerOpen: 24, sheet: 28, groupCard: PHONE_GRID.card,
 } as const;
 const BLACK = toRgbaString({ r: 0, g: 0, b: 0, a: 1 });
 /**

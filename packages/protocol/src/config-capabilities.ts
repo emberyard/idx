@@ -3,7 +3,7 @@ import { APPROVAL_CONTROL } from './config-approval-control.js';
 import { CLI_FEATURES, LIMIT_CARD, REWIND, SEND_MODE, USAGE_READERS, sendingCopy } from './config.js';
 
 /**
- * IDX-1269: what works with each agent, in one table the app can show (Settings > Agents, "What works with each agent").
+ * IDX-1269: what works with each agent, in one table the app can show (Settings > Agents and accounts, "What works with each agent").
  * Every cell is read from the tables the app itself runs on (CLI_FEATURES, LIMIT_CARD, SEND_MODE, REWIND, USAGE_READERS) plus the
  * plan-usage readers listed below, so the table cannot drift from what the chat actually does. A test fails when any agent lacks a
  * capability without a plain reason. `app` = the agent has no such feature of its own and the app supplies an equivalent.
@@ -52,15 +52,15 @@ export const AGENT_FEATURES = {
     askClaude: 'Asks, except for commands your own Claude allow rules already permit; those run without a card, as in the Claude terminal.',
     askUnchecked: (name: string): string => `Not checked yet that ${name} asks before every command, so the app does not promise it.`,
     askNot: (name: string): string => `${name} runs commands without asking the app in this setup.`,
-    effortYes: 'Set in Chat options; the levels are the ones the agent lists.',
+    effortYes: 'Set at the foot of the model list; the agent lists the levels.',
     contextYes: 'Shown in the chat header after the first reply.',
     forkYes: 'Copies the chat into a new one with its full history.',
     forkApp: (name: string): string => `${name} cannot copy a chat itself, so Fork opens a new ${name} chat with a summary of this one in the message box.`,
     rewindYes: 'Puts files and the conversation back to that message.',
     rewindApp: (name: string, extra: string): string => `${name} cannot go back in a conversation. Reply snapshots put the project files back to any reply.${extra ? ` ${extra}` : ''}`,
-    limitYes: 'When the agent stops at a limit, the chat offers Switch agent or Continue when it resets.',
+    limitYes: 'When the agent stops at a limit, the chat offers another account or agent, or Continue when it resets.',
     limitNo: (name: string): string => `${name} does not report a limit the app can recognise, so a limit stop shows as a plain error.`,
-    planYes: 'Shown on Activity and in the usage bar.',
+    planYes: 'Shown on the Usage page and in the usage bar.',
     whileSteer: (name: string): string => `${name} reads it at its next step.`,
     whileQueue: (name: string): string => `${name} keeps it in its own queue and runs it next.`,
   },

@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { OPENCODE_CLI } from '@idx/protocol/config'
+import { ACP_TURN, OPENCODE_CLI } from '@idx/protocol/config'
 import type { DriverMessage, DriverPermission, IdxPermissionMode, SessionStatus } from '@idx/protocol/driver'
 import type { AcpHarnessDriver } from '@idx/acp'
 import { createOpenCodeDriver } from './opencode-driver.js'
-import { OPENCODE_HARNESS, classifyOpenCodeError, openCodeFailureText, parseOpenCodeVersion } from './opencode-config.js'
+import { OPENCODE_HARNESS, openCodeFailureText, parseOpenCodeVersion } from './opencode-config.js'
 import { probeOpenCodeCatalog } from './opencode-probe.js'
 
 // The fake speaks the bytes captured from the real opencode 2.2.5 (fixtures/README.txt).
@@ -27,10 +27,10 @@ function setup(env: Record<string, string> = {}) {
   const logFile = join(dir, 'log.jsonl')
   writeFileSync(logFile, '')
   const baseEnv = { ...process.env, FAKE_OPENCODE_LOG: logFile, ...env }
-  const make = () => {
-    const d = createOpenCodeDriver('s1', { opencodePath: () => FAKE, baseEnv, quietHintMs: 60_000 })
+  const make = (extra: { cancelGraceMs?: number } = {}) => {
+    const d = createOpenCodeDriver('s1', { opencodePath: () => FAKE, baseEnv, quietHintMs: 60_000, ...extra })
     drivers.push(d)
-    const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }> }
+    const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined; stop?: { kind: string } | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }> }
     d.events.on('message', (m) => ev.messages.push(m))
     d.events.on('status', (s) => ev.statuses.push(s))
     d.events.on('permission', (p) => ev.permissions.push(p))
@@ -217,13 +217,218 @@ describe('OpenCode driver against the fake opencode', () => {
     expect(ev.failures).toHaveLength(0)
   })
 
+  // IDX-1774: OpenCode takes one prompt per session; a second one while it is open is refused with "Session already has an active ACP prompt".
+  const busyText = /active ACP prompt/
+  it('IDX-1774: after a refusal, Retry gets an answer, not "already has an active ACP prompt"', async () => {
+    const s = setup({ FAKE_OPENCODE_STICKY: '1' }) // worst case: the refused prompt keeps OpenCode's slot until a cancel
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!refuse' })
+    await until('refused', () => d.status === 'error')
+    expect(ev.statuses.at(-1)?.stop?.kind).toBe('refusal')
+    await d.send({ text: 'again' })
+    await until('done', () => d.status === 'done')
+    expect(ev.failures.filter((f) => busyText.test(f.message))).toHaveLength(0)
+    expect(textOf(ev.messages)).toContain('Hello from fake OpenCode')
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(1) // OpenCode still held the slot: one cancel, one resend
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!refuse', 'again'])
+    expect(s.log().some((l) => l.event === 'cancel')).toBe(true)
+  })
+
+  it('IDX-1774: two sends at once (a double Retry) never put two prompts on OpenCode at the same time', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!refuse 50' })
+    await until('refused', () => d.status === 'error')
+    await Promise.all([d.send({ text: '!slow 150' }), d.send({ text: 'second' })])
+    await until('both answered', () => s.log().filter((l) => l.event === 'prompt').length === 3 && d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures.filter((f) => busyText.test(f.message))).toHaveLength(0)
+  })
+
+  it('IDX-1774: a Stop that ended the turn before OpenCode answered: the next message waits for that answer instead of failing', async () => {
+    const s = setup()
+    const { d, ev } = s.make({ cancelGraceMs: 30 })
+    await start(d)
+    await d.send({ text: '!slow 400' }) // ignores the cancel, like a CLI still draining
+    await until('working', () => d.status === 'working')
+    await d.interrupt()
+    await until('idle', () => d.status === 'idle')
+    await d.send({ text: 'next' })
+    await until('done', () => d.status === 'done' && s.log().filter((l) => l.event === 'prompt').length === 2)
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('IDX-1774: when OpenCode still says busy after one cancel and one resend, the chat says so in plain words', async () => {
+    const s = setup({ FAKE_OPENCODE_BUSY: '1' }) // every prompt is refused as busy, a cancel changes nothing
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: 'hi' })
+    await until('error', () => d.status === 'error')
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(2) // the first try and exactly one resend
+    expect(s.log().filter((l) => l.event === 'cancel')).toHaveLength(1)
+    expect(ev.failures.at(-1)!.message).toBe(ACP_TURN.copy.stillBusy('OpenCode'))
+  })
+
+  // IDX-1811: opencode 2.5.1 advertises `_meta.steering.supported` and takes `_session/steering` into the running turn.
+  it('IDX-1811: a message sent mid-turn is steered into the running turn, never a second prompt', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1' })
+    const { d, ev } = s.make()
+    await start(d)
+    expect(d.midTurnInput).toBe(true)
+    await d.send({ text: '!slow 300' })
+    await until('working', () => d.status === 'working')
+    const before = ev.messages.length
+    const sent = await d.send({ text: 'also check the tests' })
+    expect(sent.messageId).toBeTruthy()
+    // its row is on screen at once
+    expect(ev.messages.slice(before).some((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text === 'also check the tests'))).toBe(true)
+    await until('done', () => d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'prompt')).toHaveLength(1)
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(s.log().filter((l) => l.event === 'steer').map((l) => l.text)).toEqual(['also check the tests'])
+    expect(textOf(ev.messages)).toContain('Also read: also check the tests')
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('IDX-1811: when the CLI says no turn is running any more, the steered message goes as the next prompt (never lost, never twice)', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_NORUN: '1' })
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!slow 200' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'late one' })
+    await until('both prompts', () => s.log().filter((l) => l.event === 'prompt').length === 2 && d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'steer_no_turn')).toHaveLength(1)
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow 200', 'late one'])
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('IDX-1811: a refused steering request falls back to the next prompt, sent once', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_REFUSE: '1' })
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!slow 200' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'follow up' })
+    await until('both prompts', () => s.log().filter((l) => l.event === 'prompt').length === 2 && d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow 200', 'follow up'])
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('ticket 1869: the answer to a steered message is a new row below it, not text added to the row above', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1' })
+    const { d, ev } = s.make()
+    // What the chat holds: rows by id, in the order each first showed (the host stores by time, then arrival).
+    const order: string[] = []
+    const rows = new Map<string, { role: string; text: string }>()
+    const put = (id: string, role: string, text: string) => { if (!rows.has(id)) order.push(id); rows.set(id, { role, text }) }
+    d.events.on('delta', (x) => { if (x.kind === 'text') put(x.messageId, 'assistant', (rows.get(x.messageId)?.text ?? '') + x.text) })
+    d.events.on('message', (m) => put(m.id, m.role, m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')))
+    await start(d)
+    await d.send({ text: '!slow 300' })
+    await until('working', () => d.status === 'working')
+    // The report is being written when the person's message goes in.
+    d.events.once('delta', () => { void d.send({ text: 'do the tests pass?' }) })
+    await until('done', () => d.status === 'done')
+    const seen = order.map((id) => rows.get(id)!).filter((r) => r.role !== 'system' && r.text !== '')
+    const at = seen.findIndex((r) => r.text === 'do the tests pass?')
+    expect(seen.slice(at + 1).some((r) => r.role === 'assistant')).toBe(true)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it.each([
+    ['no turn running', { FAKE_OPENCODE_STEER_NORUN: '1' }],
+    ['refused', { FAKE_OPENCODE_STEER_REFUSE: '1' }],
+  ])('ticket 1869: a steered message the CLI did not take (%s) comes back after Stop and starts no new turn', async (_n, env) => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', ...env })
+    const { d } = s.make()
+    const back: Array<{ id: string; text: string }> = []
+    d.events.on('messageReturned', (m) => back.push(m))
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    const sent = await d.send({ text: 'never mind' })
+    await new Promise((r) => setTimeout(r, 200))
+    await d.interrupt()
+    await until('returned', () => back.length === 1)
+    await new Promise((r) => setTimeout(r, 200))
+    expect(back[0]).toMatchObject({ id: sent.messageId, text: 'never mind' })
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!hold'])
+  })
+
+  it('ticket 1869: an outcome IDX does not know counts as taken: nothing is handed back or sent again', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_UNKNOWN: '1' })
+    const { d } = s.make()
+    const back: unknown[] = []
+    d.events.on('messageReturned', (m) => back.push(m))
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'maybe read' })
+    await until('answered', () => s.log().some((l) => l.event === 'steer_unknown'))
+    await new Promise((r) => setTimeout(r, 100))
+    await d.interrupt()
+    await new Promise((r) => setTimeout(r, 300))
+    expect(back).toEqual([])
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!hold'])
+  })
+
+  it('ticket 1869: a redirect is not a Stop: what waited for the next turn still goes', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_NORUN: '1' })
+    const { d } = s.make()
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'and this' })
+    await new Promise((r) => setTimeout(r, 200))
+    await d.interrupt({ redirect: true })
+    await until('sent next', () => s.log().filter((l) => l.event === 'prompt').length === 2)
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!hold', 'and this'])
+  })
+
+  it('IDX-1811: a CLI without the steering flag (2.2.5) keeps midTurnInput false, so the host holds the message', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d)
+    expect(d.midTurnInput).toBe(false)
+  })
+
+  it('IDX-1856: a real 2.6.6 turn shows live: the thinking streams first, the command step shows while it runs, with its command', async () => {
+    const REPLAY = fileURLToPath(new URL('./fixtures/opencode-2.6.6-live-turn.jsonl', import.meta.url))
+    const s = setup({ FAKE_OPENCODE_REPLAY: REPLAY, FAKE_OPENCODE_REPLAY_SCALE: '0.2' })
+    const { d, ev } = s.make()
+    const t0 = { v: 0 }
+    const seen: Array<{ at: number; what: string }> = []
+    const mark = (what: string) => seen.push({ at: Date.now() - t0.v, what })
+    d.events.on('delta', (x) => mark(`delta:${x.kind}`))
+    d.events.on('message', (m) => { for (const p of m.parts) if (p.type === 'tool_use') mark(`tool_use:${String((p.input as { command?: unknown }).command ?? '')}`); else if (p.type === 'tool_result') mark('tool_result') })
+    await start(d, 'bypass')
+    t0.v = Date.now()
+    await d.send({ text: '!replay' })
+    await until('done', () => d.status === 'done')
+    const first = (w: string) => seen.find((x) => x.what.startsWith(w))
+    // Thinking arrives as it streams, long before the command ends (the capture ran the command for 5 s; scaled to 1 s here).
+    expect(first('delta:thinking')).toBeDefined()
+    expect(first('tool_use:')).toBeDefined()
+    expect(first('tool_use:sleep 5; echo hi')).toBeDefined() // the real command is on the step once OpenCode has it
+    expect(first('tool_result')!.at - first('tool_use:sleep')!.at).toBeGreaterThan(500)
+    expect(first('delta:thinking')!.at).toBeLessThan(first('tool_use:')!.at)
+    // The step never stays "waiting": the quiet hint did not fire during a turn that kept reporting.
+    expect(ev.statuses.some((st) => st.detail !== undefined && /not reported/.test(st.detail))).toBe(false)
+  })
+
   it('a crash mid-turn ends in an error with the update hint', async () => {
     const s = setup()
     const { d, ev } = s.make()
     await start(d)
     await d.send({ text: '!crash' })
     await until('error', () => d.status === 'error')
-    expect(ev.failures.at(-1)!.message).toContain('OpenCode CLI stopped unexpectedly')
+    expect(ev.failures.at(-1)!.message).toContain('OpenCode closed in the middle of the work')
   })
 })
 
@@ -248,13 +453,13 @@ describe('opencode-config', () => {
     expect(parseOpenCodeVersion('opencode: command not found')).toBeUndefined()
   })
   it('classifies errors', () => {
-    expect(classifyOpenCodeError('No API key found for provider anthropic')).toBe('not_signed_in')
-    expect(classifyOpenCodeError('429 too many requests')).toBe('rate_limit')
-    // IDX-1269: the real no-balance error of a paid provider (captured 21 Nov 2026) reaches the limit card.
-    expect(classifyOpenCodeError('Internal error: Payment Required: Insufficient USD or Diem balance to complete request.')).toBe('rate_limit')
-    expect(classifyOpenCodeError('getaddrinfo ENOTFOUND opencode.ai')).toBe('network')
-    expect(classifyOpenCodeError('boom')).toBeUndefined()
-    expect(openCodeFailureText('boom', 'opencode')).toEqual({ text: 'boom', cause: undefined })
+    expect(openCodeFailureText('No API key found for provider anthropic', 'opencode').cause).toBe('not_signed_in')
+    expect(openCodeFailureText('429 too many requests', 'opencode').cause).toBe('server_error')
+    // IDX-1269: the real no-balance error of a paid provider (captured 21 Nov 2026) names the balance.
+    expect(openCodeFailureText('Internal error: Payment Required: Insufficient USD or Diem balance to complete request.', 'opencode').cause).toBe('billing_error')
+    expect(openCodeFailureText('getaddrinfo ENOTFOUND opencode.ai', 'opencode').cause).toBe('network')
+    expect(openCodeFailureText('boom', 'opencode').cause).toBeUndefined()
+    expect(openCodeFailureText('boom', 'opencode')).toEqual({ text: 'OpenCode could not finish. It says: boom', cause: undefined })
   })
   it('reads usage from the captured prompt result and usage_update', () => {
     const res = JSON.parse(FIX('opencode-2.2.5-prompt-and-permission.jsonl').find((l) => l.includes('"stopReason":"end_turn"'))!.replace(/^< /, '')) as { result: Record<string, unknown> }

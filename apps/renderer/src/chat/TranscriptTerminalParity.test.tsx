@@ -1,5 +1,7 @@
-import { SENDING, sendingCopyFor } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { SENDING, sendingCopyFor, WORDS } from '#config';
+import { draftMemory } from '../store/restoreMemory';
+import { createFakeHost } from '../test/fakeHost';
+import { act, screen, within, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -17,7 +19,7 @@ const prompt = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [te
 const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('also run the tests')], ts: 2, queued: true });
 
 describe('ticket 63: queued bubbles', () => {
-  it('shows a muted "Queued" bubble with Edit and Cancel, below the running turn', () => {
+  it('shows a muted "Queued" bubble, below the running turn', () => {
     const later = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('still going')], ts: 3 });
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued, later]) });
     const log = screen.getByRole('log', { name: 'Transcript' });
@@ -25,9 +27,8 @@ describe('ticket 63: queued bubbles', () => {
     const running = screen.getByText('still going');
     expect(running.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(last).toHaveTextContent('also run the tests');
-    expect(within(last).getByText(sendingCopyFor('claude').state.sent)).toBeInTheDocument();
-    expect(within(last).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    expect(within(last).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(within(last).getByText(WORDS.work.queued)).toBeInTheDocument();
+    expect(within(last).getByRole('button', { name: SENDING.withdraw.takeBack })).toBeInTheDocument();
   });
   it('reads steps, then the live status line, then the queued message', () => {
     const later = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('still going')], ts: 3 });
@@ -40,16 +41,11 @@ describe('ticket 63: queued bubbles', () => {
     expect(steps.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(live.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it('Cancel withdraws it (session.cancelQueued) and the bubble goes', async () => {
-    const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued]) });
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(client.calls).toContainEqual({ method: 'session.cancelQueued', params: { sessionId: 's1', messageId: 'q1' } });
-    expect(screen.queryByText('also run the tests')).toBeNull();
-  });
-  it('Edit puts the text back into the composer draft for that chat', async () => {
-    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued]) });
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'also run the tests' });
+  it('the × takes it back: the text returns to the composer draft for that chat', async () => {
+    const client = createFakeHost({ 'session.cancelQueued': () => ({ cancelled: true }) } as never);
+    const { user } = renderWithIdx(<Transcript sessionId="s1" />, { client, state: state([prompt, queued]) });
+    await user.click(screen.getByRole('button', { name: SENDING.withdraw.takeBack }));
+    await waitFor(() => expect(draftMemory.get('s1')?.text).toBe('also run the tests')); // the box's own draft (no box mounted here)
     expect(screen.queryByText('also run the tests')).toBeNull();
   });
   it("delivered (same id without queued) replaces it in place, once", () => {

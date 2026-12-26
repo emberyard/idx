@@ -31,9 +31,10 @@ describe('step rows', () => {
     expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
     const out = container.querySelector('[data-step-output]') as HTMLElement;
     expect(out.className).toContain(STEP_GRID.body);
-    // What ran (the command once), Result, Last lines.
+    // What ran (the command once), then the last lines.
     expect(out.querySelector('[data-part="what-ran"] pre')?.textContent).toBe('pnpm test');
-    expect(out.querySelector('[data-step-result]')).toHaveTextContent('Passed');
+    expect(out.querySelector('[data-step-result]')).toBeNull(); // ticket 1899: the row's mark says it
+    expect(container.querySelector('[data-result-mark="passed"]')).not.toBeNull();
     expect(out.querySelector('[data-part="last-lines"] pre')?.textContent).toBe('ok');
   });
 
@@ -83,7 +84,7 @@ describe('step rows', () => {
     const workedBtn = container.querySelector<HTMLElement>('[data-work-head] button')!;
     if (workedBtn.getAttribute('aria-expanded') !== 'true') await user.click(workedBtn);
     const worked = container.querySelector('[data-work-row] [data-fold-chevron]');
-    expect(worked).toHaveAttribute('data-chevron-size', 'sm');
+    expect(worked).toHaveClass('size-icon-sm!'); // ticket 2031: the line's chevron is 14, in front of the words
     expect(container.querySelector('[data-steps]')?.className ?? '').toContain(STEP_GRID.indent);
     const time = container.querySelector('[data-work-time]') as Element;
     expect(container.querySelector('[data-work-label]')?.textContent).toMatch(/^Ran 1 command · changed 1 file · 1m 34s/);
@@ -136,7 +137,7 @@ describe('step rows', () => {
       </ProjectRootContext.Provider>,
     );
     const labels = [...container.querySelectorAll('[data-step-label]')].map((l) => l.textContent);
-    expect(labels).toEqual(['Downloaded opencode.zip, unzipped opencode.zip', 'Ran python3 setup.py', 'Ran a command']);
+    expect(labels).toEqual(['Downloaded opencode.zip, unzipped opencode.zip', 'Ran setup.py', 'Ran a command']);
     expect(container.textContent).not.toMatch(/cd \/tmp/);
   });
 });

@@ -43,11 +43,10 @@ export class MacPresence {
     return !l.sample.locked && !l.sample.asleep && l.sample.idleMs + age < Q.idleMs;
   }
 
-  /** IDX-957: the IDX window is in front right now (a fresh sample says so). Emails about chats stay quiet then. */
-  appFocused(): boolean {
+  /** ticket 1936: the person used this Mac (keyboard or pointer) after `ts`, by the newest sample. */
+  usedSince(ts: number): boolean {
     const l = this.last;
-    if (!l || this.now() - l.at > Q.staleMs) return false;
-    return l.sample.appFocused === true && !l.sample.locked && !l.sample.asleep;
+    return l !== null && !l.sample.locked && !l.sample.asleep && l.at - l.sample.idleMs > ts;
   }
 
   /** IDX-1356: the Mac app is running (desktop main reported within `withinMs`; it reports every 15 s while open). */

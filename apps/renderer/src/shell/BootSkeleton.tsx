@@ -33,14 +33,14 @@ export function BootSkeleton({ label, drag = false, children, className }: { lab
     <div role={label ? 'status' : undefined} aria-label={label} data-boot-skeleton className={cn('flex h-full bg-background', className)}>
       {docked ? (
         <div data-testid="boot-sidebar" className="flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar" style={{ width: layout.sidebar }}>
-          <div className={cn('h-topbar shrink-0', drag && 'app-drag')} />
+          <div className={cn('h-sheet-header shrink-0', drag && 'app-drag')} />
           <div aria-hidden className="flex flex-col gap-2 p-2">
             {[0, 1, 2].map((i) => <div key={i} className="h-control-sm rounded-md bg-overlay-hover" />)}
           </div>
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className={cn('h-topbar shrink-0 border-b border-border', drag && 'app-drag')} />
+        <div className={cn('h-sheet-header shrink-0 border-b border-border', drag && 'app-drag')} />
         <div className="flex flex-1 items-center justify-center">{children}</div>
       </div>
     </div>

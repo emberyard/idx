@@ -18,7 +18,7 @@ const agentOf = (p: Pick<Profile, 'kind' | 'provider'>): 'claude' | 'codex' | 'g
 
 /** One line per usage window: "This week 21% used, resets Mon 12:00", stamped "as last reported 9:12". */
 export function usageLines(usage: AccountUsage | undefined, now: number): string[] {
-  return limitView(usage, now).windows.filter((w) => w.used !== undefined).map((w) => ACCOUNTS.info.usageLine(w.name, limitFigureText(w, true), w.reset ?? null, w.age ?? null));
+  return limitView(usage, now).windows.filter((w) => w.used !== undefined).map((w) => ACCOUNTS.info.usageLine(w.name, limitFigureText(w), w.reset ?? null, w.age ?? null));
 }
 
 /**
@@ -80,7 +80,7 @@ export function headroom(account: Pick<Profile, 'kind' | 'provider'>, usage: Acc
   // The window that binds first, named: a nearly full 5-hour window is not hidden behind a roomy week.
   const w = limitView(usage, now).tightest;
   if (!w || w.left === undefined) return ACCOUNTS.info.glance.notReported;
-  return ACCOUNTS.info.glance.left(w.left, w.name);
+  return ACCOUNTS.info.glance.left(w.left, w.short);
 }
 
 /**

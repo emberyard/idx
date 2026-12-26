@@ -12,7 +12,7 @@ import { APPROVAL_FLOW } from './config-approval-card.js';
 import { PHONE_NATIVE } from './config-phone-native.js';
 import { PHONE_V2 } from './config-phone-v2.js';
 import { PHONE_WEB } from './config-phone-web.js';
-import { ATTENTION_STATE, CHAT_PILL, PHONE_REMOTE } from './config.js';
+import { ATTENTION_STATE, CHAT_PILL, PHONE_REMOTE, PUT_AWAY } from './config.js';
 
 const app = PHONE_REMOTE.app;
 const newChat = PHONE_REMOTE.v2.newChat;
@@ -63,6 +63,15 @@ export const PHONE_WORDS = {
     tryAgain: PHONE_NATIVE.mac.retry,
     askFix: PHONE_WEB.copy.runError.askFix,
     pairAgain: PHONE_NATIVE.mac.pairAgain,
+  },
+  /** Ticket 1943: hide a chat until it replies (never called Archive: an archived chat does not come back by itself), for the iPhone app. */
+  later: {
+    action: PHONE_V2.copy.later,
+    back: 'Show now',
+    row: (n: number): string => `Later \u00b7 ${n}`,
+    untilReply: PUT_AWAY.copy.untilReply,
+    undo: PHONE_V2.copy.undoLater,
+    failed: PHONE_V2.copy.laterFailed,
   },
   /** Words the phones must not say (`phone.json` vocabulary): use the word in `PHONE_WORDS` instead. The parity tests fail on a literal copy. */
   drop: ['Not now', 'Running', 'Stopped with an error', 'Asked for you', 'Start chat'],

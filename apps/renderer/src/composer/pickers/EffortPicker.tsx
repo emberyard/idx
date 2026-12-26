@@ -1,48 +1,34 @@
-import { CHAT_OPTIONS } from '#config';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import type { EffortId } from '../../host/rpc';
-import { cn } from '../../lib/cn';
 import { useActions } from '../../store/context';
-import { Row } from '../../ui';
+import { Segmented, Tooltip } from '../../ui';
 import { effortControl, effortLabel, useChatOptionsState } from '../ChatOptionsPickers';
 
 /**
- * ticket 1707: the Effort picker. Its levels are the chosen model's own (CLI_FEATURES / the model's list, never invented), with Default
- * first. A model or harness without levels shows the same rows dimmed, with the reason under them.
+ * ticket 1707, 1953: effort, at the foot of the model list. Its levels are the chosen model's own (CLI_FEATURES / the model's list, never
+ * invented), with Default first. A model or agent without levels says why in one line.
  */
 const K = COMPOSER_PICKERS.copy;
 
-export function useEffortWord(): { word: string; dimmed: boolean; reason: string | null; modelName: string | null } {
+/** The level the message box names beside the model: only one that was set, never "Default". */
+export function useEffortWord(): string | null {
   const { cli, model, options, loaded } = useChatOptionsState();
   const control = effortControl(cli, model, loaded);
-  const modelName = model?.displayName ?? null;
-  if (control.kind !== 'menu') return { word: effortLabel(undefined), dimmed: true, reason: control.kind === 'dimmed' ? control.reason : K.noEffort, modelName };
-  const shown = control.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
-  return { word: effortLabel(shown), dimmed: false, reason: null, modelName };
+  return control.kind === 'menu' && control.levels.some((l) => l.id === options.effort) ? effortLabel(options.effort) : null;
 }
 
-export function EffortList({ onDone }: { onDone: () => void }) {
+export function EffortRow() {
   const actions = useActions();
   const { cli, model, options, loaded } = useChatOptionsState();
   const control = effortControl(cli, model, loaded);
-  const levels = control.kind === 'menu' ? control.levels : CHAT_OPTIONS.effortLevels;
-  const on = control.kind === 'menu';
-  const shown = on && control.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
-  const reason = control.kind === 'dimmed' ? control.reason : control.kind === 'none' ? K.noEffort : null;
-  const set = (id: EffortId | null) => { void actions.setChatOptions({ effort: id }); onDone(); };
-  const radio = (checked: boolean) => <span aria-hidden className={cn('size-3 shrink-0 rounded-full border border-border', checked && on && 'border-4 border-foreground')} />;
+  if (control.kind !== 'menu') return <p data-effort-picker data-dimmed className="px-2.5 py-1.5 type-meta text-subtle-foreground">{control.kind === 'dimmed' ? control.reason : K.noEffort}</p>;
+  const shown = control.levels.find((l) => l.id === options.effort)?.id ?? 'default';
   return (
-    <div data-effort-picker data-dimmed={!on || undefined} className="flex min-w-0 flex-col py-1 text-foreground">
-      <p className="px-3 pb-0.5 pt-1.5 type-meta text-muted-foreground">{model?.displayName ? K.effortFor(model.displayName) : K.effort}</p>
-      <div role="radiogroup" aria-label={K.effort} className="flex flex-col">
-        <Row variant="selectable" size="sm" title={K.effortDefault} disabled={!on} selected={on && shown === undefined} onClick={() => set(null)} leading={radio(shown === undefined)}
-          controlProps={{ role: 'radio', 'aria-checked': on && shown === undefined, 'data-effort': 'default' }} />
-        {levels.map((l) => (
-          <Row key={l.id} variant="selectable" size="sm" title={l.label} disabled={!on} selected={shown === l.id} onClick={() => set(l.id)} leading={radio(shown === l.id)}
-            controlProps={{ role: 'radio', 'aria-checked': shown === l.id, 'data-effort': l.id }} />
-        ))}
-      </div>
-      <p data-effort-note className="px-3 pb-1 pt-1 type-caption text-subtle-foreground">{reason ?? K.levelsFromModel}</p>
+    <div data-effort-picker className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1.5">
+      <Tooltip label={model?.displayName ? K.effortFor(model.displayName) : K.effort}><p className="type-ui text-foreground"><span aria-hidden>{K.effort}</span><span className="sr-only">{model?.displayName ? K.effortFor(model.displayName) : K.effort}</span></p></Tooltip>
+      <Segmented<EffortId | 'default'> size="xs" label={K.effort} value={shown}
+        onValueChange={(v) => void actions.setChatOptions({ effort: v === 'default' ? null : v })}
+        options={[{ value: 'default', label: K.effortDefault, testId: 'effort-default' }, ...control.levels.map((l) => ({ value: l.id, label: l.label, testId: `effort-${l.id}` }))]} />
     </div>
   );
 }

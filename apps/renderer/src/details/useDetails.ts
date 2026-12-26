@@ -1,3 +1,4 @@
+import { paneKey, useFilesView } from '../panes/paneStore';
 import { DETAILS } from '#config';
 import { useCallback } from 'react';
 import type { Actions } from '../store/actions';
@@ -5,7 +6,9 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { detailsMemory, useChatDetails } from './detailsMemory';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { useSubagentBoard } from '../subagents/boardStore';
+import { useMemoryShown } from './memoryShown';
 import { showAgentRun } from '../agentruns/agentsMemory';
+import { type FocusAsk, focusAsk, moveFocus } from '../ui/focusPolicy';
 
 /** The chip that opened the item showing now: Esc in the panel goes back to it (design 4.3). Module state: one panel per window. */
 let opener: { chat: string; ref: ItemRef } | null = null;
@@ -18,10 +21,10 @@ const chipOf = (o: { chat: string; ref: ItemRef }): HTMLElement | null =>
  * (the item's key) it waits for THAT tab to be in front: right after an open the strip has not re-rendered yet, so the header on the page is
  * still the previous item's tab, which can leave the strip a moment later and drop focus on the page.
  */
-export function focusDetailsHeader(tries: number = DETAILS.focusRetries, want?: string): void {
+export function focusDetailsHeader(tries: number = DETAILS.focusRetries, want?: string, asked: FocusAsk = focusAsk()): void {
   const el = document.querySelector<HTMLElement>('[data-details-header]');
-  if (el && (want == null || el.dataset['tabId'] === want)) { el.focus({ preventScroll: true }); return; }
-  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1, want));
+  if (el && (want == null || el.dataset['tabId'] === want)) { moveFocus(el, asked); return; }
+  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1, want, asked));
 }
 
 /**
@@ -33,9 +36,17 @@ export function showInDetails(actions: Pick<Actions, 'openPanel'>, chat: string,
   if (ref.kind === 'agent') { showAgentRun(actions, chat, ref.id); return; }
   opener = { chat, ref };
   useSubagentBoard.getState().set(false); // ticket 704: an item opened on purpose replaces the board
+  useMemoryShown.getState().set(null); // and a view about the chat
   detailsMemory.open(chat, ref);
   actions.openPanel('details');
-  if (by === 'keyboard') focusDetailsHeader(DETAILS.focusRetries, itemKey(ref));
+  if (by === 'keyboard') { if (ref.kind === 'file') focusFile(ref.id); else focusDetailsHeader(DETAILS.focusRetries, itemKey(ref)); }
+}
+
+/** ticket 1899: a file opened by key: the focus goes to the file itself, so the arrows step through the answer's files at once ([ and ], W and Esc work there too). */
+function focusFile(path: string, tries: number = DETAILS.focusRetries, asked: FocusAsk = focusAsk()): void {
+  const el = document.querySelector<HTMLElement>('[data-details-body] [data-testid="file-view"]');
+  if (el?.dataset['path'] === path) { moveFocus(el, asked); return; }
+  if (tries > 0) requestAnimationFrame(() => focusFile(path, tries - 1, asked));
 }
 
 /**
@@ -47,7 +58,9 @@ export function useDetails(chat: string | null) {
   const actions = useActions();
   const store = useIdxStore();
   const details = useChatDetails(chat);
-  const showing = useIdx((s) => s.rightPanel.open && s.rightPanel.tab === 'details');
+  const onFiles = useIdx((s) => s.rightPanel.open && s.rightPanel.tab === 'files');
+  const view = useFilesView(useIdx(paneKey));
+  const showing = onFiles && view === 'opened';
 
   const open = useCallback((ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse') => {
     if (!chat) return;

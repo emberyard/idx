@@ -8,6 +8,8 @@ import type { ContextChangesView } from '../host/rpc';
  */
 export function ContextChangesSection({ view, cliName, variant }: { view: ContextChangesView; cliName: string; variant: 'popover' | 'details' }) {
   if (!view.current) return null;
+  // ticket 2006: the Details side says nothing when there is nothing to compare: no "Not reported" line over an empty view.
+  if (variant === 'details' && (view.current.slices === null || !view.diff?.hasPrevious)) return null;
   const phrases = contextChangePhrases(view.current, view.diff, cliName);
   if (variant === 'details') {
     return (

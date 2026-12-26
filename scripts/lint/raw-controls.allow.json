@@ -6,24 +6,6 @@
     "reason": "Account choice rows carry brand art and a full-width hit target. Radio would force the 16 px disc and restyle the wizard."
   },
   {
-    "path": "apps/renderer/src/accounts/PlanUsageChip.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The usage chip is the popover anchor. Its box is the chip, not a Button."
-  },
-  {
-    "path": "apps/renderer/src/activity/ScheduledRegion.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The schedule row opens the chat. It is a two-line list row, not a labelled Button."
-  },
-  {
-    "path": "apps/renderer/src/browse/Browser.tsx",
-    "what": "button",
-    "count": 2,
-    "reason": "Project and chat rows are full-width list hits with their own keyboard. The search box is SearchField."
-  },
-  {
     "path": "apps/renderer/src/chat/CodeBlock.tsx",
     "what": "button",
     "count": 1,
@@ -72,12 +54,6 @@
     "reason": "The step header uses the kit fold button props so the chevron, time and actions stay one row."
   },
   {
-    "path": "apps/renderer/src/chat/TranscriptRow.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The queue handle is a drag grip, not a command."
-  },
-  {
     "path": "apps/renderer/src/composer/AttachmentStrip.tsx",
     "what": "button",
     "count": 2,
@@ -96,22 +72,16 @@
     "reason": "Wraps a chip that must stay a chip when it is dimmed. The element is the chip root."
   },
   {
+    "path": "apps/renderer/src/details/viewer/FilmStrip.tsx",
+    "what": "button",
+    "count": 1,
+    "reason": "A picture thumbnail: the whole button is the image. A kit Button would restyle the box."
+  },
+  {
     "path": "apps/renderer/src/details/FilePreviews.tsx",
     "what": "button",
     "count": 3,
     "reason": "Column sort, a short 'show more' in a JSON value, and a tree row. Each is a line in a preview, not a Button."
-  },
-  {
-    "path": "apps/renderer/src/newchat/ChatSuggestions.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Suggestion rows fill the width of the new-chat list."
-  },
-  {
-    "path": "apps/renderer/src/newchat/InRow.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Project target rows are radio choices with a folder mark. The kit Radio disc would replace that mark."
   },
   {
     "path": "apps/renderer/src/panel/BrowserViewConsole.tsx",
@@ -152,8 +122,8 @@
   {
     "path": "apps/renderer/src/projects/ProjectsTable.tsx",
     "what": "button",
-    "count": 2,
-    "reason": "A project table row and the empty-state row. They span the table columns."
+    "count": 1,
+    "reason": "A project list row: the name and its count line are one control."
   },
   {
     "path": "apps/renderer/src/recall/PastChatViewer.tsx",
@@ -192,18 +162,6 @@
     "reason": "A comment reference inside a sentence. TextLink underlines it; this one is a chip."
   },
   {
-    "path": "apps/renderer/src/settings/parts.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The advanced section toggle sits in a settings row beside its value."
-  },
-  {
-    "path": "apps/renderer/src/shell/ProjectStrip.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Project tabs in the top strip carry close and drag. Tabs does not."
-  },
-  {
     "path": "apps/renderer/src/terminal/TerminalView.tsx",
     "what": "button",
     "count": 3,
@@ -214,17 +172,5 @@
     "what": "button",
     "count": 3,
     "reason": "The usage bar, the quiet fold and the other-accounts row are meters, not Buttons."
-  },
-  {
-    "path": "apps/renderer/src/usage/UsageStrip.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The usage strip is the popover anchor along the window edge."
-  },
-  {
-    "path": "apps/renderer/src/usage/SidebarUsage.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The sidebar footer's usage preview is a meter (mark, account, percent and bar on two lines) that opens the usage popover, not a Button."
   }
 ]

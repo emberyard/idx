@@ -1,11 +1,12 @@
-import { ACCOUNT_REFUSED, LIMIT_REACHED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { ACCOUNT_REFUSED, ACCOUNTS, LIMIT_REACHED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
-import { limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
+import { accountSignedOut, limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
 import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
-import { ChevronDown, Laptop } from 'lucide-react';
+import { Check, ChevronDown, Laptop } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { accountTag, agentNameOf } from '../../accounts/shortName';
-import { whenText } from '../../accounts/limit';
+import { limitMessages, whenText } from '../../accounts/limit';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { accountRefusal, planOf, useAccountMeta } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
@@ -14,19 +15,20 @@ import type { Profile } from '../../host/rpc';
 import { cn } from '../../lib/cn';
 import { useNow } from '../../lib/useNow';
 import { useChatSessionId } from '../../store/chatScope';
-import { useActions, useIdx, useIdxStore } from '../../store/context';
+import { startSignIn } from '../../accounts/signin';
+import { useActions, useClient, useIdx, useIdxStore } from '../../store/context';
 import { chatCli, consentedIn, kindInfo } from '../../store/profiles';
 import { useCliReadiness } from '../../home/cliReadinessStore';
-import { Button, LimitMeter, limitTextTone, Popover, Row, Tooltip } from '../../ui';
+import { Button, LimitMeter, limitTextTone, Popover, Row, TextLink, Tooltip } from '../../ui';
 import { CliMark } from '../../ui/CliMark';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
-import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSwitch, switchAccount, type SwitchAccount } from './switcherModel';
+import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSwitch, reachSaid, switchAccount, type SwitchAccount } from './switcherModel';
 
 /**
  * ticket 1573: the account control, its own chip left of the model chip. It shows the agent mark, the account's name and what is left
  * ("Main · 74% left"), amber near a limit and red at it (the Limits block's own rule, ticket 1562). Its menu lists every account grouped
- * by agent, higher plans first, each with a thin bar that fills with what is USED and the words "N% left · resets in 4d 2h". Choosing
+ * by agent, higher plans first, each with a thin bar that fills with what is LEFT and the words "N% left · resets in 4d 2h". Choosing
  * one follows the one rule: a new chat switches at once; a started chat asks first (ticket 288) and only accounts of its own agent are offered.
  * Hidden when the chat's agent has one account.
  */
@@ -36,11 +38,11 @@ const MENU_MARGIN = 8;
 const T = LIMITS_TABLE.copy;
 
 /** The mark of an account: the agent's own mark (an added agent keeps its two letters). */
-export function AccountMark({ profile }: { profile: Profile }) {
+export function AccountMark({ profile, className }: { profile: Profile; className?: string | undefined }) {
   const agent = kindInfo(profile).agent;
   if (agent === 'acp') return <span aria-hidden data-agent-mark className="inline-grid size-icon-sm shrink-0 place-items-center type-caption">{(profile.config?.acpMark || 'Aa').slice(0, 2)}</span>;
   const choice = brandIconForAccountKind(profile.kind ?? profile.provider) as AgentChoice | null;
-  return choice ? <CliMark agent={choice} always surface="panel" bare /> : <span aria-hidden className="size-icon-sm shrink-0" />;
+  return choice ? <CliMark agent={choice} always surface="panel" bare {...(className ? { className } : {})} /> : <span aria-hidden className="size-icon-sm shrink-0" />;
 }
 
 interface Entry {
@@ -59,8 +61,12 @@ interface Entry {
   cap?: string | undefined;
   low: boolean;
   reached: boolean;
+  /** ticket 1820: a reached row says when it resets (or that no time was reported). */
+  reachedText?: string | undefined;
   /** Ticket 1649: the CLI's own words when it refused this account. */
   refusal: string | undefined;
+  /** ticket 1864 */
+  signedOut?: boolean;
 }
 interface Group { key: string; name: string; local: boolean; mark: Profile; entries: Entry[] }
 
@@ -76,12 +82,13 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
   const projectId = useIdx((s) => s.activeProjectId);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
+  const status = useAccountMeta((s) => s.status);
   const notReady = useCliReadiness((r) => r.notSetUp);
   const { profile, cli } = chatCli(profiles, session, draftProfileId);
   const now = useNow(USAGE_STRIP.tickMs);
   // ticket 1340: an account the chat's own limit notice says is used up is shown as reached, as the limit bar says, whatever the last report still shows.
   const sessionsAll = useIdx((s) => s.sessions);
-  const messagesAll = useIdx((s) => s.messages);
+  const messagesAll = useIdx((s) => limitMessages(s.messages));
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   const modelCaps = useMemo(() => accountModelCaps(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   const [askMetered, setAskMetered] = useState<Profile | null>(null);
@@ -100,11 +107,12 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
       const useFirst = (view?.windows ?? []).some((w) => windowUseFirst(w, now));
       const refusal = accountRefusal(usage[p.id]);
       if (refusal !== undefined) return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: undefined, resetIn: undefined, bar: undefined, useFirst: false, note: undefined, low: false, reached: false, refusal };
+      if (accountSignedOut(status[p.id], usage[p.id])) return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: undefined, resetIn: undefined, bar: undefined, useFirst: false, note: undefined, low: false, reached: false, refusal: undefined, signedOut: true };
       const reach = reaches[p.id] ?? null;
       const note = row.left !== undefined || reach ? undefined : capabilitiesOf(p).billing === 'per-token' ? T.payPerUse : isLocalAccount(p) ? C.localMeta : T.notReported;
       // ticket 1672: the row is the all-models figure (model '' binds no per-model window); a model's own cap is the quiet note.
       const cap = modelCaps[p.id];
-      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, windowShort: row.windowShort ?? row.window, resetDate: row.resetDate, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
+      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, windowShort: row.windowShort ?? row.window, resetDate: row.resetDate, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach || row.reached ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, reachedText: reach ? MODEL_SWITCHER.copy.limit.limited(reach.resetsAt !== undefined ? whenText(reach.resetsAt, now) : row.resetDate ?? null, reachSaid(reach)) : tight?.reached ? MODEL_SWITCHER.copy.limit.limited(row.resetDate ?? null, LIMIT_VIEW.copy.named(tight.short, LIMIT_VIEW.copy.reached)) : undefined, refusal: undefined };
     };
     const by = new Map<string, Group>();
     for (const p of pool) {
@@ -126,7 +134,7 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
       });
     }
     return order;
-  }, [profiles, profile, chatId, cli, usage, details, now, reaches, modelCaps, ownAgentOnly]);
+  }, [profiles, profile, chatId, cli, usage, details, status, now, reaches, modelCaps, ownAgentOnly]);
   const asSwitch = (p: Profile): SwitchAccount => switchAccount(p, usage[p.id], now, () => '');
   /** Follows the one rule: a new chat switches at once (metered accounts ask once); a started chat asks first (ticket 288). */
   const choose = (p: Profile) => {
@@ -144,13 +152,17 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
         onConfirm={() => { const m = askMetered; setAskMetered(null); if (m) void actions.confirmMetered(m.id).then((ok) => { if (ok) actions.setDraftProfile(m.id); }); }} />
     </>
   );
-  return { chatId, profile, profiles, cli, groups, usage, reaches, now, choose, dialogs };
+  return { chatId, profile, profiles, cli, groups, usage, status, reaches, now, choose, dialogs };
 }
 export type AccountChoices = ReturnType<typeof useAccountChoices>;
 
 /** ticket 1707: the account list (grouped by agent, plan, bar, what is left and the reset), shared by the chip's menu and the Account picker. */
 export function AccountList({ choices, onPicked, heading, footer }: { choices: AccountChoices; onPicked: () => void; heading?: ((g: { name: string }) => ReactNode) | undefined; footer?: ReactNode }) {
   const { groups, profile } = choices;
+  const client = useClient();
+  const actions = useActions();
+  /** ticket 1864: the Sign in of Settings ▸ Agents and accounts, started from here. */
+  const signIn = (p: Profile) => { onPicked(); actions.openSettings('profiles'); startSignIn(client, p); };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
@@ -169,21 +181,24 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
           </div>
           {g.entries.map((a) => {
             const inUse = a.profile.id === profile.id;
-            const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? C.reached : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
+            const figure = a.signedOut ? C.signedOut : a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reachedText !== undefined ? a.reachedText : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
             const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
             return (
-              <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
-                leading={<span aria-hidden className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span>}
+              <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '', ...(a.signedOut ? { className: 'type-ui text-muted-foreground' } : {}) }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
+                trailing={inUse ? <Check aria-hidden data-selection-mark className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
                 meta={a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : undefined}
                 note={<span className="flex min-w-0 flex-col gap-1 pb-1">
                   {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-                    <Tooltip label={a.left !== undefined && !a.reached && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
+                    <Tooltip label={a.left !== undefined && a.reachedText === undefined && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
                     {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
-                    {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
+                    {choices.chatId !== null && !inUse && !a.signedOut ? <span data-account-moves className="type-meta text-subtle-foreground">{C.movesChat}</span> : null}
+                    {a.useFirst && !a.reached ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
                   </span>
                 </span>}
-                controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }} />
+                controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }}>
+                {a.signedOut && kindInfo(a.profile).signIn ? <TextLink data-testid="account-sign-in" data-account={a.profile.id} className="px-3 pb-1" aria-label={`${ACCOUNTS.copy.signIn} ${a.name}`} onClick={() => signIn(a.profile)}>{ACCOUNTS.copy.signIn}</TextLink> : null}
+              </Row>
             );
           })}
         </div>
@@ -195,7 +210,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
 
 export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: React.RefObject<HTMLButtonElement | null> }) {
   const choices = useAccountChoices();
-  const { chatId, profile, profiles, usage, reaches } = choices;
+  const { chatId, profile, profiles, usage, status, reaches } = choices;
   const [open, setOpen] = useState(false);
   const own = useRef<HTMLButtonElement>(null);
   const ref = anchorRef ?? own;
@@ -204,20 +219,21 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
 
   if (!profile || !show) return null;
   const name = accountTag(profile, profiles) ?? agentNameOf(profile);
-  const ownRefusal = accountRefusal(usage[profile.id]);
-  const ownReach = ownRefusal === undefined ? reaches[profile.id] ?? null : null;
-  const tone = ownRefusal !== undefined || ownReach || limit?.reached ? 'reached' : limit?.low ? 'near' : null;
-  const aria = C.chipAria(name, ownRefusal !== undefined ? `${ACCOUNT_REFUSED.short}: ${ownRefusal}` : ownReach ? C.reached : limit ? limit.text : null);
+  const ownOut = accountSignedOut(status[profile.id], usage[profile.id]);
+  const ownRefusal = ownOut ? undefined : accountRefusal(usage[profile.id]);
+  const ownReach = ownOut || ownRefusal !== undefined ? null : reaches[profile.id] ?? null;
+  const tone = ownOut ? null : ownRefusal !== undefined || ownReach || limit?.reached ? 'reached' : limit?.low ? 'near' : null;
+  const aria = C.chipAria(name, ownOut ? C.signedOut : ownRefusal !== undefined ? `${ACCOUNT_REFUSED.short}: ${ownRefusal}` : ownReach ? C.reached : limit ? limit.text : null);
   const menuStyle = { width: `min(calc(100vw - ${2 * MENU_MARGIN}px), ${MODEL_SWITCHER.accountMenuPx}px)` };
   return (
     <>
-      <Tooltip label={ownRefusal !== undefined ? ACCOUNT_REFUSED.hover(name, ownRefusal) : limit ? `${name} · ${limit.hover}` : name} className="min-w-0 shrink">
+      <Tooltip label={ownOut ? `${name} · ${C.signedOut}` : ownRefusal !== undefined ? ACCOUNT_REFUSED.hover(name, ownRefusal) : limit ? `${name} · ${limit.hover}` : name} className="min-w-0 shrink">
         <Button look="text" ref={ref} variant="ghost" size="sm" data-picker="account" data-account-chip data-low={tone === 'near' || undefined} data-reached={tone === 'reached' || undefined}
           aria-label={aria} aria-haspopup="menu" aria-expanded={open} data-scope={scope} onClick={() => setOpen((o) => !o)}
           className="min-w-0 shrink gap-2 border-0 text-muted-foreground shadow-none">
           <AccountMark profile={profile} />
           <span data-picker-label className="min-w-8 max-w-32 shrink truncate whitespace-nowrap font-medium text-foreground">{name}</span>
-          {ownRefusal !== undefined ? <span data-account-figure data-account-refused className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{ACCOUNT_REFUSED.short}</span> : ownReach ? <span data-account-figure className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{C.reached}</span> : limit ? (
+          {ownOut ? <span data-account-figure data-account-signed-out className="shrink-0 whitespace-nowrap text-muted-foreground">{C.signedOut}</span> : ownRefusal !== undefined ? <span data-account-figure data-account-refused className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{ACCOUNT_REFUSED.short}</span> : ownReach ? <span data-account-figure className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{C.reached}</span> : limit ? (
             <span data-account-figure className={cn('shrink-0 whitespace-nowrap tabular-nums', tone ? limitTextTone(tone) : 'text-muted-foreground')}>
               <span data-account-window>{`${limit.windowShort} `}</span>{`${limit.left}%`}<span data-picker-extra>{` left${limit.resetDate ? ` · ${limit.resetDate}` : ''}`}</span>
             </span>

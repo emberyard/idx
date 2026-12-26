@@ -1,4 +1,4 @@
-import { ClaudeDriver, probeClaudeAccount, probeClaudeModels, probeClaudeUsage, type SaveImage } from '@idx/adapter-claude';
+import { ClaudeDriver, claudeTitleCall, probeClaudeAccount, probeClaudeModels, probeClaudeUsage, type SaveImage } from '@idx/adapter-claude';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { probeGeminiCatalog } from '@idx/adapter-gemini';
@@ -11,7 +11,7 @@ import { toModelInfo } from './sessions/model-cache.js';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
-import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
+import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES, SMART_TITLES } from '@idx/protocol/config';
 import { LIMIT_SIM } from '@idx/protocol/config-limit-continue';
 import type { SessionKind } from '@idx/protocol/schemas';
 import { MODELS } from '@idx/protocol/config';
@@ -80,6 +80,27 @@ export function defaultAccountProbe(
     claudeExecutable: exe, cwd: ctx.cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
     clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
   })); };
+}
+
+/**
+ * IDX-1763: one small tool-less Claude call for a chat title, through the person's own signed-in CLI, in an empty scratch folder under the data root.
+ * Absent under the fake driver (no real call from a dev or live run).
+ */
+export function defaultTitleCall(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { ensureClaude: () => Promise<string>; dataRoot: string },
+): ((input: string) => Promise<string | null>) | undefined {
+  if (env[ENV_FAKE_DRIVER] === '1') return undefined;
+  const cfg = claudeDriverConfig({ env });
+  return async (prompt) => {
+    const exe = await ctx.ensureClaude();
+    const cwd = join(ctx.dataRoot, SMART_TITLES.claudeScratchDir);
+    await mkdir(cwd, { recursive: true });
+    return claudeTitleCall({
+      claudeExecutable: exe, cwd, baseEnv: { ...env }, clientApp: cfg.clientApp, model: SMART_TITLES.claudeModel,
+      system: SMART_TITLES.claudeSystem, prompt, maxChars: SMART_TITLES.claudeMaxChars, timeoutMs: SMART_TITLES.requestTimeoutMs,
+    });
+  };
 }
 
 /**

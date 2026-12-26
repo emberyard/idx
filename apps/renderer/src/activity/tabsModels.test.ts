@@ -78,12 +78,12 @@ describe('ticket 1602: the Limits table', () => {
     expect(stateOf(w({ percent: undefined }), NOW)).toBe('notReported');
     expect(stateOf(null, NOW)).toBe('notReported');
   });
-  it('grouped by agent, the agent with the highest plan first, inside it higher plans first then the fuller window; unused accounts fold', () => {
+  it('grouped by agent in the account order given; unused accounts fold', () => {
     const row = (id: string, agent: string, planRank: number, used: number, unused = false): LimitsRow => ({ id, label: id, plan: null, agent, planRank, kind: 'plan', main: w({ percent: used }), others: [], state: 'ok', unused, failure: undefined });
     const rows = [row('a', 'Gemini', 3, 10), row('b', 'Claude', 1, 10), row('c', 'Claude', 0, 5), row('d', 'Claude', 1, 80, true)];
     const g = groupByAgent(rows);
-    expect(g.map((x) => x.agent)).toEqual(['Claude', 'Gemini']);
-    expect(g[0]!.rows.map((x) => x.id)).toEqual(['c', 'd', 'b']);
+    expect(g.map((x) => x.agent)).toEqual(['Gemini', 'Claude']);
+    expect(g[1]!.rows.map((x) => x.id)).toEqual(['b', 'c', 'd']);
     expect(visibleRows(rows, false)).toMatchObject({ folded: 1 });
     expect(visibleRows(rows, false).rows.map((x) => x.id)).not.toContain('d');
     expect(visibleRows(rows, true).folded).toBe(0);

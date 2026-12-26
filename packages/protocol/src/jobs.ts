@@ -275,7 +275,7 @@ export interface DetachedJob {
   command: string;
   /** Where its output goes (`> file`, `>> file`, `&> file`), as written; absent for /dev/null or no redirection. */
   logPath?: string | undefined;
-  /** The pid the call printed (`echo $!`, `[1] 123`, `PID: 123`), when it did. */
+  /** The pid the call printed for it (`[1] 123`, `PID: 123`, or a bare number when the command echoes `$!`), when it did. Never 0 or 1. */
   pid?: number | undefined;
   /** The folder a `cd` earlier in the same command moved to (as written); relative paths of the job start there. */
   dir?: string | undefined;
@@ -313,8 +313,15 @@ export function detectDetached(command: string, output = ''): DetachedJob[] {
       }
     }
   }
-  // A pid printed by the call: `echo $!` gives a bare number line; shells with job control print `[1] 123`.
-  const pids = [...output.matchAll(/^\s*(?:\[\d+\]\s+)?(\d{2,7})\s*$/gm), ...output.matchAll(/\bpid[:= ]+(\d{2,7})\b/gi)].map((m) => Number(m[1]));
+  // A pid printed by the call: shells with job control print `[1] 123`; `echo $!` gives a bare number line. IDX-1861: a bare number is a pid
+  // only when the command echoes `$!` (or a variable holding it): `lsof -t` and `curl -w '%{http_code}'` print bare numbers too.
+  const body = dropHeredocs(command);
+  const echoed = ['!', '\\{!\\}', ...[...pidVars].flatMap((v) => [`${v}\\b`, `\\{${v}\\}`])];
+  const echoesPid = new RegExp(`\\b(?:echo|printf)\\b[^\\n;&|]*\\$(?:${echoed.join('|')})`).test(body);
+  const pids = [
+    ...[...output.matchAll(/^\s*(\[\d+\][+-]?\s+)?(\d{2,7})\s*$/gm)].filter((m) => m[1] !== undefined || echoesPid).map((m) => Number(m[2])),
+    ...[...output.matchAll(/\bpid[:= ]+(\d{2,7})\b/gi)].map((m) => Number(m[1])),
+  ].filter((n) => n > 1);
   const out: DetachedJob[] = [];
   pieces.forEach(({ piece, dir: at }, i) => {
     if (killed.has(i)) return;

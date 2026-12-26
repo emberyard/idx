@@ -47,9 +47,9 @@ describe('Home (IDX-25)', () => {
     await screen.findByRole('img', { name: 'paste-1.png' });
     await user.type(box, 'build a todo app{Enter}');
     await waitFor(() => expect(client.calls.some((c) => c.method === 'session.send')).toBe(true));
-    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toEqual({ permissionMode: 'accept-edits', asPicked: true, firstPrompt: 'build a todo app', profileId: 'personal', model: 'opus' });
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toEqual({ permissionMode: 'accept-edits', asPicked: true, firstPrompt: 'build a todo app', profileId: 'personal', model: 'opus', clientId: expect.any(String) });
     expect(client.calls.find((c) => c.method === 'session.send')?.params).toEqual({
-      sessionId: 'sq', text: 'build a todo app', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }],
+      sessionId: 'sq', text: 'build a todo app', clientId: expect.any(String), attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }],
     });
     expect(store.getState().activeProjectId).toBe('c1');
     expect(store.getState().windowProjectIds).toContain('c1');

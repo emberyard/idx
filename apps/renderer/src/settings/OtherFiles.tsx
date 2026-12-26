@@ -5,6 +5,8 @@ import { ShieldQuestion, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { create } from 'zustand';
 import type { OtherFileAsk, OtherFileChange } from '../host/rpc';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -85,7 +87,7 @@ function AskAnswers({ ask, answer }: { ask: OtherFileAsk; answer: (a: OtherFileA
     <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
       <Button size="sm" variant="ghost" data-other-file-choice="never" onClick={() => answer(ask, 'never')}>{C.never}</Button>
       {isImport(ask) ? null : <Button size="sm" variant="secondary" data-other-file-choice="always" onClick={() => answer(ask, 'always')}>{C.always}</Button>}
-      <Button size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{isImport(ask) ? C.importAdd : C.once}</Button>
+      <Button variant="primary" size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{isImport(ask) ? C.importAdd : C.once}</Button>
     </div>
   );
 }
@@ -109,6 +111,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
   const cli = QUIET_FILES.cliName[ask.cli];
   const name = project?.name ?? ask.projectId;
   return (
+    <SlotItem rank="request" order={3} line={CALM_SCREEN.slot.files}>
     <div className={cn('mx-auto w-full px-gutter pb-2', width)}>
       <KitCard size="sm" role="region" aria-labelledby={titleId} data-other-file-ask={ask.cli} data-other-file-inline="" className="flex min-w-0 flex-col gap-2 type-meta">
         <div className="flex min-w-0 items-center gap-2">
@@ -125,6 +128,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
         {open ? <div id={detailId}><AskDetail ask={ask} cli={cli} name={name} /></div> : null}
       </KitCard>
     </div>
+    </SlotItem>
   );
 }
 

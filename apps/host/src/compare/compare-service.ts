@@ -8,6 +8,7 @@ import type { CompareCleanupResult, CompareLane, CompareListResult, CompareRun, 
 import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
 import { projectCanBeCopied } from '../worktree/can-copy.js';
+import { keepUnheld } from '../worktree/keep-files.js';
 import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
 import { gitGuard, guardArgs, levelFor } from '../git/safe-git.js';
 import { SHIP_HOST } from '@idx/protocol/config-review';
@@ -63,11 +64,13 @@ export interface CompareDeps {
   };
   /** The same bring-in and copy removal a worker uses. Branch deletion stays here (that path refuses it). */
   copies?: {
-    bringIn(sessionId: string, leadFolder: string): Promise<OrchBringIn>;
+    bringIn(sessionId: string, leadFolder: string, opts?: { asUncommitted?: boolean }): Promise<OrchBringIn>;
     remove(sessionId: string): Promise<{ undoId: string; branch: string }>;
   } | undefined;
   git?: Git | undefined;
   shell?: Shell | undefined;
+  /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
+  roomFor?: (() => number) | undefined;
   /** Changed notice for the renderer (a lane's session moved or a run changed). */
   changed?: ((runId: string) => void) | undefined;
 }
@@ -301,6 +304,7 @@ export class CompareService {
         ms: m && m.turns > 0 ? m.ms : null, costUsd: m?.costUsd ?? null, outTokens: m?.outTokens ?? null,
         risks: riskNotes(diff),
         queued, halted,
+        ...(queued && this.slotsUsed() < T.caps.lanesAtOnce && (this.d.roomFor?.() ?? 1) <= 0 ? { waitingRoom: true } : {}),
         summary: summaryOf(answer),
         previewUrl: cmds.dev && row.port ? `http://127.0.0.1:${row.port}` : null,
       });
@@ -346,14 +350,16 @@ export class CompareService {
    * The kept answer is added to the chat that started the try. The other runs are stopped and their copies removed.
    * Their branches stay, so unsaved work is not lost. The try itself stays, showing the kept run.
    */
-  async keep(id: string, n: number): Promise<CompareRun> {
+  async keep(id: string, n: number, asUncommitted?: boolean): Promise<CompareRun> {
     const run = this.runRow(id);
     this.requireLab(run.project_id);
     const lane = this.lane(id, n);
     if (run.kept_lane !== null && run.kept_lane !== n) throw err('Another run is already kept.');
     if (lane.worktree && this.d.copies) {
       const project = this.d.projects.get(run.project_id);
-      const brought = await this.d.copies.bringIn(lane.session_id, project.path);
+      const brought = await this.d.copies.bringIn(lane.session_id, project.path, asUncommitted ? { asUncommitted: true } : undefined);
+      // A protected branch: nothing changed, and the page offers to apply the files as unsaved work instead.
+      if (!brought.ok && brought.offerUncommitted) return { ...(await this.get(id)), applyOffer: { n, message: brought.message } };
       if (!brought.ok) throw err(brought.message);
       this.setFlag(this.bringKey(id), brought.message);
       const gone = !existsSync(lane.worktree);
@@ -516,7 +522,14 @@ export class CompareService {
       const dirty = (await this.git(c.dir, ['status', '--porcelain'])).trim();
       if (dirty) await this.git(c.dir, ['commit', '--no-verify', '-m', T.wipMessage]);
     } catch (e) { throw err(`Could not save the work in this copy, so it was not removed: ${(e as Error).message}`); }
-    await this.git(projectPath, ['worktree', 'remove', '--force', c.dir]);
+    // ticket 1968: ignored files are kept first, and the removal is never forced.
+    const putBack = await keepUnheld(this.git, this.d.root, c.dir).catch((e: unknown) => { throw err((e as Error).message); });
+    try {
+      await this.git(projectPath, ['worktree', 'remove', c.dir]);
+    } catch (e) {
+      putBack();
+      throw e;
+    }
   }
 
   /** Roll back copies made by a start that failed half-way (nothing of the person's is in them yet). */
@@ -665,7 +678,7 @@ export class CompareService {
     const launchRoom = Math.max(0, T.caps.lanesAtOnce - live - this.heldLaunch);
     const queueRoom = Math.max(0, T.caps.queueMax - waiting - this.heldQueue);
     if (total > launchRoom + queueRoom) throw err(T.copy.capFull(live + this.heldLaunch, waiting + this.heldQueue));
-    const launch = Math.min(total, launchRoom);
+    const launch = Math.min(total, launchRoom, this.d.roomFor?.() ?? total);
     this.heldLaunch += launch;
     this.heldQueue += total - launch;
     return { launch };
@@ -684,13 +697,20 @@ export class CompareService {
     } catch { return { dev: null, test: null }; }
   }
 
-  private async pump(): Promise<void> {
+  /** ticket 1919: the lanes running or claimed now, for the machine-wide count. */
+  runningAgents(): Array<string | null> {
+    this.liveSlots(); // drops the ones that have ended
+    return [...this.running, ...Array.from({ length: this.heldLaunch }, () => null)];
+  }
+
+  /** Start waiting lanes if there is room now (called when room may have opened). */
+  async pump(): Promise<void> {
     if (this.pumping) { this.pumpAgain = true; return; }
     this.pumping = true;
     try {
       do {
         this.pumpAgain = false;
-        while (this.slotsUsed() < T.caps.lanesAtOnce) {
+        while (this.slotsUsed() < T.caps.lanesAtOnce && (this.d.roomFor?.() ?? 1) > 0) {
           const next = this.oldestQueued();
           if (!next) break;
           this.clearFlag(this.qKey(next.run_id, next.n));
@@ -733,17 +753,15 @@ export class CompareService {
     try { await this.git(projectPath, ['branch', '-D', branch]); return true; } catch { return false; }
   }
 
-  private async listTryBranches(projectPath: string): Promise<string[]> {
-    try {
-      const out = await this.git(projectPath, ['branch', '--list', `${T.branch.prefix}*`]);
-      return out.split('\n').map((l) => l.replace(/^[* ]+/, '').trim()).filter((b) => b.startsWith(T.branch.prefix));
-    } catch { return []; }
+  /** `-d`: git refuses when the branch holds work that is nowhere else, so an automatic clean-up never loses any. */
+  private async deleteMergedBranch(projectPath: string, branch: string): Promise<boolean> {
+    try { await this.git(projectPath, ['branch', '-d', branch]); return true; } catch { return false; }
   }
 
   /**
-   * Newest `keepRuns` tries stay. Older ones are archived and lose their copies and branches, except a kept lane's branch
-   * (that may be the only copy of the work). Clean up also deletes discarded-lane branches of any age.
-   * A working or waiting lane is never touched. Orphan `idx/try-*` branches with no lane row are deleted.
+   * Newest `keepRuns` tries stay. Older ones are archived and lose their copies; a branch goes only when its work is already merged.
+   * Clean up does the same for discarded lanes of any age. A working or waiting lane is never touched, and neither is a branch with no
+   * lane row here (the other install may have made it).
    */
   private async sweep(aggressive: boolean): Promise<CompareCleanupResult> {
     const runs = this.d.db.prepare('SELECT * FROM compare_runs ORDER BY created_at DESC').all() as RunRow[];
@@ -785,14 +803,10 @@ export class CompareService {
           this.d.db.prepare('UPDATE compare_lanes SET worktree = NULL WHERE run_id = ? AND n = ?').run(run.id, lane.n);
         }
         this.clearFlag(this.qKey(run.id, lane.n));
-        if (lane.branch && await this.deleteBranch(project.path, lane.branch)) out.branches++;
+        if (lane.branch && await this.deleteMergedBranch(project.path, lane.branch)) out.branches++;
       }
     }
-    const known = new Set((this.d.db.prepare('SELECT branch FROM compare_lanes WHERE branch IS NOT NULL').all() as { branch: string }[]).map((r) => r.branch));
     for (const path of paths) {
-      for (const b of await this.listTryBranches(path)) {
-        if (!known.has(b) && await this.deleteBranch(path, b)) out.branches++;
-      }
       await this.git(path, ['worktree', 'prune']).catch(() => undefined);
     }
     return out;

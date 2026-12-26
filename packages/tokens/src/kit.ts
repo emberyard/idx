@@ -154,8 +154,8 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
   FoldToggle: spec({ variants: ['default'], states: ['rest', 'hover', 'focus', 'open'], tokens: ['muted-foreground', 'foreground', 'focus'], radius: 'md', motion: 'fast', role: 'button', minTarget: T(28), surfaces: D }),
   FoldHeader: spec({ variants: ['default'], states: ['rest', 'hover', 'focus', 'open'], tokens: ['muted-foreground', 'foreground', 'focus'], radius: 'md', motion: 'fast', role: 'button', minTarget: T(28), surfaces: D }),
   Segmented: spec({ variants: ['text'], sizes: { desktop: { sm: 28, xs: 28 }, phone: { regular: 36 } }, states: hoverStates, roles: segRoles('text'), ink: segInk('text'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'radiogroup', minTarget: T(24), surfaces: ALL }),
-  Tabs: spec({ props: ['testId', 'onClose'], variants: ['segmented', 'underline'], sizes: { desktop: { xs: 28, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline'), ink: segInk('segmented', 'underline'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: ALL }),
-  Row: spec({ props: ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData', 'trailingOverlay'],
+  Tabs: spec({ props: ['testId', 'onClose'], variants: ['segmented', 'underline', 'pill'], sizes: { desktop: { xs: 28, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline', 'pill'), ink: segInk('segmented', 'underline', 'pill'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: DPW }),
+  Row: spec({ props: ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData', 'trailingOverlay', 'oneBox', 'editor'],
     variants: ['list', 'setting', 'selectable', 'nav'], sizes: { desktop: { sm: 28, md: 32, lg: 40 }, phone: { md: 56, lg: 64 } }, states: [...hoverStates, 'loading'],
     roles: ROW_ROLES, ink: ROW_INK, tokens: [...overlay, 'foreground', 'foreground-strong', 'muted-foreground', 'focus'], radius: 'md', motion: 'fast', role: null, minTarget: T(28), surfaces: ALL,
   }),
@@ -187,7 +187,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     roles: { plain: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' }, sortable: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' } },
     ink: { plain: { rest: 'foreground' }, sortable: { rest: 'foreground', sorted: 'foreground-strong' } }, tokens: ['border', 'background', 'muted-foreground', 'foreground', 'foreground-strong', ...overlay, 'focus'], radius: 'md', motion: null, role: null, minTarget: T(28), surfaces: D,
   }),
-  DropdownMenu: spec({ variants: ['menu', 'sections'], sizes: { desktop: { md: 32 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: MENU_ROLES, ink: MENU_INK, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'menu', minTarget: T(32), surfaces: D }),
+  DropdownMenu: spec({ variants: ['menu', 'sections'], sizes: { desktop: { md: 28 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: MENU_ROLES, ink: MENU_INK, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'menu', minTarget: T(28), surfaces: D }),
   Listbox: spec({ variants: ['picker'], sizes: { desktop: { md: 32 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: { picker: MENU_ROLES.menu }, ink: { picker: MENU_INK.menu }, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'listbox', minTarget: T(32), surfaces: D }),
   Popover: spec({ variants: ['anchored'], states: ['open'], roles: { anchored: { open: 'popover' } }, ink: { anchored: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground', 'border'], radius: 'lg', motion: 'base', role: 'dialog', minTarget: T(24), surfaces: D }),
   Dialog: spec({ variants: ['confirm', 'form', 'danger'], sizes: { desktop: { md: 480, wide: 720 } }, states: ['open'], roles: { confirm: { open: 'popover' }, form: { open: 'popover' }, danger: { open: 'popover' } }, ink: { confirm: { open: 'foreground' }, form: { open: 'foreground' }, danger: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground', 'border', 'backdrop'], radius: 'xl', motion: 'base', role: 'dialog', minTarget: T(24), surfaces: D }),
@@ -230,12 +230,15 @@ export const kitFor = (surface: KitSurface): readonly KitName[] => KIT_NAMES.fil
 /** What a surface exports from its kit index: the variant and size tables the components themselves use. */
 export type KitImplEntry = { variants: readonly string[]; sizes: Readonly<Record<string, number>> };
 export type KitImpl = Partial<Record<KitName, KitImplEntry>>;
+/** Variants only the Mac draws. The web phone's Tabs is its bottom bar, which has no pill. */
+const DESKTOP_ONLY_VARIANTS: Partial<Record<KitName, readonly string[]>> = { Tabs: ['pill'] };
+
 /** The expected manifest of a surface, read from `KIT` (desktop CSS px or phone pt). */
 export function expectedImpl(surface: KitSurface): KitImpl {
   const out: Record<string, KitImplEntry> = {};
   for (const n of kitFor(surface)) {
     const s = KIT[n];
-    out[n] = { variants: s.variants, sizes: surface === 'desktop' ? (s.sizes.desktop ?? {}) : (s.sizes.phone ?? {}) };
+    out[n] = { variants: surface === 'desktop' ? s.variants : s.variants.filter((v) => !DESKTOP_ONLY_VARIANTS[n]?.includes(v)), sizes: surface === 'desktop' ? (s.sizes.desktop ?? {}) : (s.sizes.phone ?? {}) };
   }
   return out;
 }

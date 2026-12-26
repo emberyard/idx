@@ -5,38 +5,56 @@
  * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 
-/** Dated list prices, USD per 1M tokens. First row whose `match` fits the model id AND whose `from` is on or before the reply's day wins (latest `from` first). */
-export interface ListPrice { match: string; name: string; from: string; in: number; out: number; cacheWrite5m: number; cacheRead: number; cacheWrite1h?: number }
+/**
+ * Dated list prices, USD per 1M tokens. The rows whose `match` fits the model id, latest `from` on or before the reply's day first. `over` is
+ * the higher price of a model for one request whose whole prompt (input + cache read + cache write) is above `prompt` tokens.
+ */
+export interface Rates { in: number; out: number; cacheWrite5m: number; cacheRead: number; cacheWrite1h?: number }
+export interface ListPrice extends Rates { match: string; name: string; from: string; over?: Rates & { prompt: number } }
+
+/** After a model number: not another version part (`-5`), but a dated id (`-20260101`) is the same model. */
+const END = '(?!\\d|-\\d(?!\\d))';
 
 export const USAGE_PRICES = {
-  /** Read live from the vendor's pricing page on this date (the research audit of 2 Dec 2026). Update the rows and this date together. */
-  version: '2026-12-02',
-  checked: '2026-12-02',
+  /**
+   * Read from the vendor's pricing page on this date. Update the rows and both dates together: the host then prices the stored replies again by
+   * itself (`apps/host/src/usage/reprice.ts`). `node scripts/check-prices.mjs` compares these rows with the page.
+   */
+  version: '2026-12-25',
+  checked: '2026-12-25',
   source: 'https://platform.claude.com/docs/en/about-claude/pricing',
   perTokens: 1_000_000,
   /**
-   * `from` is the first day the row is known to hold. The pricing page shows current prices only, so every row starts at 2025-01-01 (no reply
-   * can be older than its model); when a vendor changes a price, add a newer row with its own `from` and keep the old one. A reply older than
-   * every row of its model gets NO estimate (null), never a guess. `cacheWrite1h` is left out where the page did not give it: a reply that
-   * wrote 1-hour cache is then priced at the 5-minute rate and flagged `floor`.
-   * Claude Haiku 5.5 is the price for prompts up to 100k tokens (the page's tier); longer prompts are slightly higher, flagged nowhere (tiny).
+   * `from` is the first day the row is known to hold. The pricing page shows current prices only, so a model's first row starts at 2025-01-01
+   * (no reply can be older than its model); when a vendor CHANGES a price, add a newer row with its own `from` and keep the old one, so older
+   * days keep the older price. A reply older than every row of its model gets NO estimate (null), never a guess. A model with no row is priced
+   * like the newest model of its family and flagged `family_estimate`: keep each family newest first. Fast mode is not recorded per reply, so
+   * every reply is priced at the standard speed.
    */
   rows: [
-    { match: '^claude-fable-5-2', name: 'Claude Fable 5.2', from: '2025-01-01', in: 8, out: 40, cacheWrite5m: 10, cacheRead: 0.2 },
-    { match: '^claude-fable-5-1', name: 'Claude Fable 5.1', from: '2025-01-01', in: 10, out: 50, cacheWrite5m: 12.5, cacheRead: 0.25 },
-    { match: '^claude-fable-5(?![-\\d])', name: 'Claude Fable 5', from: '2025-01-01', in: 10, out: 50, cacheWrite5m: 12.5, cacheRead: 1 },
-    { match: '^claude-opus-5-5', name: 'Claude Opus 5.5', from: '2025-01-01', in: 4, out: 20, cacheWrite5m: 5, cacheRead: 0.2 },
-    { match: '^claude-opus-5(?![-\\d])', name: 'Claude Opus 5', from: '2025-01-01', in: 5, out: 25, cacheWrite5m: 6.25, cacheRead: 0.5 },
-    { match: '^claude-opus-4-[5-8]', name: 'Claude Opus 4.5 to 4.8', from: '2025-01-01', in: 5, out: 25, cacheWrite5m: 6.25, cacheRead: 0.5 },
-    { match: '^claude-sonnet-5-5', name: 'Claude Sonnet 5.5', from: '2025-01-01', in: 2, out: 10, cacheWrite5m: 2.5, cacheRead: 0.1 },
-    { match: '^claude-sonnet-5(?![-\\d])', name: 'Claude Sonnet 5', from: '2025-01-01', in: 2, out: 10, cacheWrite5m: 2.5, cacheRead: 0.2 },
-    { match: '^claude-sonnet-4-[56]', name: 'Claude Sonnet 4.5 and 4.6', from: '2025-01-01', in: 3, out: 15, cacheWrite5m: 3.75, cacheRead: 0.3 },
-    { match: '^claude-haiku-5-5', name: 'Claude Haiku 5.5 (prompts up to 100k)', from: '2025-01-01', in: 0.1, out: 0.5, cacheWrite5m: 0.125, cacheRead: 0.01 },
-    { match: '^claude-haiku-4-5', name: 'Claude Haiku 4.5', from: '2025-01-01', in: 1, out: 5, cacheWrite5m: 1.25, cacheRead: 0.1 },
+    { match: '^claude-fable-5-2', name: 'Claude Fable 5.2', from: '2025-01-01', in: 8, out: 40, cacheWrite5m: 10, cacheWrite1h: 16, cacheRead: 0.2 },
+    { match: '^claude-fable-5-1', name: 'Claude Fable 5.1', from: '2025-01-01', in: 10, out: 50, cacheWrite5m: 12.5, cacheWrite1h: 20, cacheRead: 0.25 },
+    { match: `^claude-fable-5${END}`, name: 'Claude Fable 5', from: '2025-01-01', in: 10, out: 50, cacheWrite5m: 12.5, cacheWrite1h: 20, cacheRead: 1 },
+    { match: '^claude-mythos-5-2', name: 'Claude Mythos 5.2', from: '2025-01-01', in: 8, out: 40, cacheWrite5m: 10, cacheWrite1h: 16, cacheRead: 0.2 },
+    { match: '^claude-mythos-5-1', name: 'Claude Mythos 5.1', from: '2025-01-01', in: 10, out: 50, cacheWrite5m: 12.5, cacheWrite1h: 20, cacheRead: 0.25 },
+    { match: `^claude-mythos-5${END}`, name: 'Claude Mythos 5', from: '2025-01-01', in: 10, out: 50, cacheWrite5m: 12.5, cacheWrite1h: 20, cacheRead: 1 },
+    { match: '^claude-opus-5-6', name: 'Claude Opus 5.6', from: '2025-01-01', in: 4, out: 20, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2 },
+    { match: '^claude-opus-5-5', name: 'Claude Opus 5.5', from: '2025-01-01', in: 4, out: 20, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2 },
+    { match: `^claude-opus-5${END}`, name: 'Claude Opus 5', from: '2025-01-01', in: 5, out: 25, cacheWrite5m: 6.25, cacheWrite1h: 10, cacheRead: 0.5 },
+    { match: '^claude-opus-4-[5-8]', name: 'Claude Opus 4.5 to 4.8', from: '2025-01-01', in: 5, out: 25, cacheWrite5m: 6.25, cacheWrite1h: 10, cacheRead: 0.5 },
+    { match: '^claude-opus-4-1', name: 'Claude Opus 4.1', from: '2025-01-01', in: 15, out: 75, cacheWrite5m: 18.75, cacheWrite1h: 30, cacheRead: 1.5 },
+    { match: `^claude-opus-4${END}`, name: 'Claude Opus 4', from: '2025-01-01', in: 15, out: 75, cacheWrite5m: 18.75, cacheWrite1h: 30, cacheRead: 1.5 },
+    { match: '^claude-sonnet-5-6', name: 'Claude Sonnet 5.6', from: '2025-01-01', in: 2, out: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 },
+    { match: '^claude-sonnet-5-5', name: 'Claude Sonnet 5.5', from: '2025-01-01', in: 2, out: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 },
+    { match: `^claude-sonnet-5${END}`, name: 'Claude Sonnet 5', from: '2025-01-01', in: 2, out: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.2 },
+    { match: '^claude-sonnet-4-[56]', name: 'Claude Sonnet 4.5 and 4.6', from: '2025-01-01', in: 3, out: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 },
+    { match: `^claude-sonnet-4${END}`, name: 'Claude Sonnet 4', from: '2025-01-01', in: 3, out: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 },
+    { match: '^claude-haiku-5-5', name: 'Claude Haiku 5.5', from: '2025-01-01', in: 0.1, out: 0.5, cacheWrite5m: 0.125, cacheWrite1h: 0.2, cacheRead: 0.01, over: { prompt: 100_000, in: 0.5, out: 2.5, cacheWrite5m: 0.625, cacheWrite1h: 1, cacheRead: 0.05 } },
+    { match: '^claude-haiku-4-5', name: 'Claude Haiku 4.5', from: '2025-01-01', in: 1, out: 5, cacheWrite5m: 1.25, cacheWrite1h: 2, cacheRead: 0.1 },
   ] as readonly ListPrice[],
 } as const;
 
-export type PriceFlag = 'unknown_model' | 'before_price_date' | 'floor' | 'not_reported';
+export type PriceFlag = 'unknown_model' | 'before_price_date' | 'floor' | 'not_reported' | 'family_estimate';
 
 export const USAGE_LEDGER_STORE = {
   /** Where a row came from: `app` = a chat the app ran; `file` = read from an agent's saved chat file. */
@@ -68,6 +86,8 @@ export const USAGE_LEDGER_STORE = {
     /** First pass after the host started; then every `everyMs`. Never at host start itself. */
     firstMs: 90_000,
     everyMs: 30 * 60_000,
+    /** Ticket 1986: a chat in its terminal is read this long after its files were written. */
+    terminalAfterMs: 10_000,
     /** Files read per pass (the rest wait for the next pass; a backfill needs several). */
     filesPerPass: 4000,
     /** Lines over this many bytes are skipped and counted (`linesTooLong`), never kept in memory. */
@@ -93,6 +113,7 @@ export const USAGE_LEDGER_STORE = {
     unknownModel: 'No price on file for this model: no estimate is shown.',
     beforePriceDate: 'This reply is older than the price on file: no estimate is shown.',
     floor: 'Wrote 1-hour cache, priced at the 5-minute rate: a floor.',
+    familyEstimate: 'No price on file for this model yet: an estimate at the price of the newest model like it.',
   },
 } as const;
 
@@ -100,26 +121,36 @@ export type UsageSourceKind = (typeof USAGE_LEDGER_STORE.sources)[number];
 export type UsageLedgerGroupBy = (typeof USAGE_LEDGER_STORE.groupBy)[number];
 
 /** Parts of one reply, as an agent reports them. `undefined` / null = not reported (never 0). */
-export interface PriceInput { model: string | null | undefined; day: string; in: number | null | undefined; out: number | null | undefined; cacheWrite: number | null | undefined; cacheWrite1h: number | null | undefined; cacheRead: number | null | undefined }
+export interface PriceInput { model: string | null | undefined; day: string; in: number | null | undefined; out: number | null | undefined; cacheWrite: number | null | undefined; cacheWrite1h: number | null | undefined; cacheRead: number | null | undefined; /** The figures are a whole turn's, not one request's: the long-prompt price is never applied to them. */ wholeTurn?: boolean | undefined }
 export interface PriceResult { micros: number | null; version: string | null; flag: PriceFlag | null }
 
+/** The rows that price a model: its own, else those of the newest model of the same family (`guessed`). Empty = an unknown family. */
+export function priceRowsFor(model: string | null | undefined): { rows: readonly ListPrice[]; guessed: boolean } {
+  if (!model) return { rows: [], guessed: false };
+  const own = USAGE_PRICES.rows.filter((r) => new RegExp(r.match).test(model));
+  if (own.length > 0) return { rows: own, guessed: false };
+  const family = /^claude-(?:\d[\d-]*-)?(opus|sonnet|haiku|fable|mythos)(?![a-z])/.exec(model)?.[1];
+  const newest = family === undefined ? undefined : USAGE_PRICES.rows.find((r) => r.match.startsWith(`^claude-${family}-`));
+  return newest ? { rows: USAGE_PRICES.rows.filter((r) => r.match === newest.match), guessed: true } : { rows: [], guessed: false };
+}
+
 /**
- * The list-price estimate of one reply, in millionths of a dollar, from the dated table. No model, an unknown model, a reply older than the
+ * The list-price estimate of one reply, in millionths of a dollar, from the dated table. No model, an unknown family, a reply older than the
  * row's `from`, or a reply that reported no token figure at all gives `micros: null` and a flag; a figure that was not reported adds nothing
  * (it is not priced as 0 and not guessed). An estimate, never a bill.
  */
 export function estimateMicros(p: PriceInput): PriceResult {
   const none = (flag: PriceFlag): PriceResult => ({ micros: null, version: USAGE_PRICES.version, flag });
-  if (!p.model) return none('unknown_model');
-  const hits = USAGE_PRICES.rows.filter((r) => new RegExp(r.match).test(p.model!));
-  if (hits.length === 0) return none('unknown_model');
-  const row = hits.filter((r) => r.from <= p.day).sort((a, b) => (a.from < b.from ? 1 : -1))[0];
+  const hits = priceRowsFor(p.model);
+  if (hits.rows.length === 0) return none('unknown_model');
+  const row = hits.rows.filter((r) => r.from <= p.day).sort((a, b) => (a.from < b.from ? 1 : -1))[0];
   if (!row) return none('before_price_date');
   if (p.in == null && p.out == null && p.cacheWrite == null && p.cacheRead == null) return none('not_reported');
   const w1h = Math.max(0, p.cacheWrite1h ?? 0);
   const w = Math.max(0, p.cacheWrite ?? 0);
   const w5m = Math.max(0, w - w1h);
-  const price1h = row.cacheWrite1h;
-  const usd = ((p.in ?? 0) * row.in + (p.out ?? 0) * row.out + w5m * row.cacheWrite5m + w1h * (price1h ?? row.cacheWrite5m) + (p.cacheRead ?? 0) * row.cacheRead) / USAGE_PRICES.perTokens;
-  return { micros: Math.round(usd * 1e6), version: USAGE_PRICES.version, flag: w1h > 0 && price1h === undefined ? 'floor' : null };
+  const rates: Rates = row.over && !p.wholeTurn && (p.in ?? 0) + w + (p.cacheRead ?? 0) > row.over.prompt ? row.over : row;
+  const usd = ((p.in ?? 0) * rates.in + (p.out ?? 0) * rates.out + w5m * rates.cacheWrite5m + w1h * (rates.cacheWrite1h ?? rates.cacheWrite5m) + (p.cacheRead ?? 0) * rates.cacheRead) / USAGE_PRICES.perTokens;
+  const flag: PriceFlag | null = hits.guessed ? 'family_estimate' : w1h > 0 && rates.cacheWrite1h === undefined ? 'floor' : null;
+  return { micros: Math.round(usd * 1e6), version: USAGE_PRICES.version, flag };
 }

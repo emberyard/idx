@@ -1,5 +1,6 @@
+import { forPeople } from '../lib/plainError';
 import { limitBar, limitFigureText, limitReached, limitUsed } from '@idx/protocol/limit-view';
-import { ACCOUNTS, ANTIGRAVITY, UNITS, type AccountKindId } from '#config';
+import { ACCOUNTS, ANTIGRAVITY, CLI_MARK, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { DollarSign } from 'lucide-react';
@@ -54,11 +55,11 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
   const plan = rows.filter((w) => rank(w.id, w.resetsAt) < 2);
   const pots = rows.filter((w) => rank(w.id, w.resetsAt) === 2);
   return (
-    // ticket 82: one grid for all rows (name | bar | % | resets), so every bar starts and ends at the same x whatever
-    // the reset text says. Each row is `display: contents` and keeps its data attribute for tests.
-    <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
+    // ticket 82: one grid for all rows (name | bar | left | resets), so every bar starts and ends at the same x whatever
+    // the reset text says. ticket 2019: the reset is never cut: its column is as wide as the longest one, and a narrow box gives it its own line. Each row is `display: contents` and keeps its data attribute for tests.
+    <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_minmax(var(--idx-size-meter-reset),max-content)]', className)}>
       {plan.map((w) => {
-        // The one bar rule (fill = what is used; ink, amber when low, red when reached), one state word, then the reset.
+        // The one bar rule (fill = what is left; ink, amber when low, red when reached), one state word, then the reset.
         const bar = limitBar({ percent: w.percent, reached: limitReached(w, now), warning: w.status === 'allowed_warning' });
         const reset = resetText(w.resetsAt, now);
         const info = windowInfo(w.id, w.resetsAt);
@@ -68,7 +69,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
             <Tooltip bare label={info.tooltip}><span className="truncate">{name}</span></Tooltip>
             <LimitMeter bar={bar} label={`${name} usage`} />
             <span data-limit-figure className={cn('text-right tabular-nums font-medium', limitTextTone(bar.state))}>{bar.figure}</span>
-            <span className="hidden truncate sm:inline">{bar.word ? <span className={cn('font-medium', limitTextTone(bar.state))}>{`${bar.word}${reset ? ' \u00b7 ' : ''}`}</span> : null}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
+            <span data-limit-reset className="col-span-full sm:col-span-1">{bar.word ? <span className={cn('font-medium', limitTextTone(bar.state))}>{`${bar.word}${reset ? ' \u00b7 ' : ''}`}</span> : null}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
           </div>
         );
       })}
@@ -114,29 +115,29 @@ export function detailWithout(detail: string | undefined, omit: string | undefin
 }
 /** Ticket 274: what a check that could not say signed in / signed out is called. */
 const PROBLEM_LABEL: Record<NonNullable<AccountStatus['problem']>, string> = {
-  'timed-out': 'Timed out', 'cli-missing': 'Claude not found', error: 'Check failed', 'no-answer': 'No answer',
+  'timed-out': 'Timed out', 'cli-missing': ACCOUNTS.copy.cliMissing(CLI_MARK.names.claude), error: 'Check failed', 'no-answer': 'No answer',
 };
-export const stateLabel = (s: AccountStatus): string => (s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state]);
+/** ticket 1807.1: `agent` names whose CLI is missing; without it the old default (Claude) reads. */
+export const stateLabel = (s: AccountStatus, agent?: AgentChoice): string =>
+  s.problem === 'cli-missing' && agent ? ACCOUNTS.copy.cliMissing(CLI_MARK.names[agent]) : s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state];
 /** "12:03" today, "Mon 12:03" before, from epoch ms. */
 export function clockText(at: number, now = Date.now()): string {
   const d = new Date(at);
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
 }
-/** "in 0.3 s" style duration for a check. */
-const tookText = (ms: number): string => `${(ms / UNITS.secondMs).toFixed(ms < UNITS.secondMs ? 1 : 0)} s`;
-export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean }) {
+export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false, agent, wrap = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean; agent?: AgentChoice; /** Never cut: the line takes a second one (the accounts table). */ wrap?: boolean }) {
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
-  if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
+  if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status, agent).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
   const usageUnknown = status.detail === ANTIGRAVITY.copy.unknownCheck;
-  const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status);
-  const detail = usageUnknown || hideDetail ? '' : detailWithout(status.detail, omit);
-  const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
+  const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status, agent);
+  const detail = usageUnknown || hideDetail ? '' : forPeople(detailWithout(status.detail, omit));
+  const when = `checked ${clockText(status.checkedAt)}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-muted-foreground' : STATE_TONE[status.state])} />
-      <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''}${usageUnknown ? '' : ` · ${when}`}`}>{label}{detail ? ` · ${detail}` : ''}{compact || usageUnknown ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
+      <span className={cn('min-w-0', wrap ? '[overflow-wrap:anywhere]' : 'truncate')} title={`${label}${status.detail ? ` · ${status.detail}` : ''}${usageUnknown ? '' : ` · ${when}`}`}>{label}{detail ? ` · ${detail}` : ''}{compact || usageUnknown ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
     </span>
   );
 }
@@ -152,7 +153,7 @@ export function MeteredConfirm({ account, open, onCancel, onConfirm }: { account
       </div>
       <div className="flex justify-end gap-2 p-4">
         <Button ref={cancel} variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button onClick={onConfirm}>{ACCOUNTS.copy.meteredConfirm}</Button>
+        <Button variant="primary" onClick={onConfirm}>{ACCOUNTS.copy.meteredConfirm}</Button>
       </div>
     </Dialog>
   );

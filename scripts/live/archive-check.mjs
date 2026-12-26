@@ -92,7 +92,7 @@ try {
   check('the host lists the three chats', before.length === 3, before);
   // The chat is opened through the store and archived from its header menu (the sidebar row menu is not reachable any more).
   await liveNav.chat(C, 'chat-b', { projectId: alpha.id });
-  await click(byText('button', '^More chat actions$'));
+  await click(byText('button', '^Chat menu$'));
   await until('chat menu', () => C.eval(`!!${byText('[role=menuitem]', '^Archive(\\s|$)')}`), 4000);
   await click(byText('[role=menuitem]', '^Archive(\\s|$)'));
   const toast = await until('archive toast', async () => (await toasts()).find((t) => /Archived “Second chat”/.test(t)), 5000).catch(() => null);

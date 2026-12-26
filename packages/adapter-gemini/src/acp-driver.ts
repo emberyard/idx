@@ -4,11 +4,10 @@ import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join } from 'node:path'
-import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
+import { resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
 import { buildBundle } from '@idx/protocol/send-bundle'
-import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS, refusalMessage, safeModelId } from '@idx/protocol/config'
+import { ACP_TURN, CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS, refusalMessage, safeModelId } from '@idx/protocol/config'
 import { agentPathInside } from '@idx/protocol/safe-path'
-import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -16,7 +15,7 @@ import type {
 } from '@idx/protocol/driver'
 import { acpMcpServers } from '@idx/protocol/driver'
 import type { DriverStop } from '@idx/protocol/driver'
-import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
+import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '@idx/acp'
 import { AcpTerminals, type AcpTerminal, type TerminalSpawn } from './acp-terminals.js'
 import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, planFileText, presentTool, toolOutput } from './acp-map.js'
 import type {
@@ -47,6 +46,8 @@ export interface GeminiAcpDeps {
   quietHintMs?: number | undefined
   /** Overrides `ACP_TURN.cancelGraceMs` in tests. */
   cancelGraceMs?: number | undefined
+  /** Overrides `ACP_TURN.settleWaitMs` in tests. */
+  settleWaitMs?: number | undefined
   /** File writes the agent routes through the client (ACP fs/write_text_file); injectable for tests. */
   writeTextFile?: ((path: string, content: string) => Promise<void>) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -85,6 +86,8 @@ interface Turn {
   /** ticket 269: files written this turn (path to new text): the plan Gemini wrote before exit_plan_mode comes from here. */
   written: Map<string, string>
   interrupted: boolean
+  /** The person's own Stop ended it (a redirect also interrupts, and writes no "Stopped" row). */
+  stopped?: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
@@ -94,7 +97,7 @@ interface Turn {
    */
   ambient?: { silent: boolean; timer: ReturnType<typeof setTimeout> | undefined; resolve: () => void } | undefined
 }
-interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; resolve(o: AcpPermissionOutcome): void }
 
 /**
  * IDX-38: Gemini CLI over the Agent Client Protocol (`gemini --acp`). Implements the shared SessionDriver contract,
@@ -124,6 +127,8 @@ export class GeminiAcpDriver implements SessionDriver {
   #commands: CommandInfo[] = []
   #version = ''
   #turn: Turn | null = null
+  /** Settles when the last `session/prompt` is answered, also after the turn was ended here; null once it has. */
+  #inflight: Promise<void> | null = null
   #permissions = new Map<string, PendingPermission>()
   #replaying = false
   #replayTimer: ReturnType<typeof setTimeout> | undefined
@@ -138,10 +143,8 @@ export class GeminiAcpDriver implements SessionDriver {
   /** IDX-238: the tools of the turn that just ended, so a late `tool_call_update` still finds its call. */
   #prevTools = new Map<string, AcpToolCall>()
   /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
-  /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
-  #alwaysAllowed = new AlwaysAllowMemory()
   #shipHold: ((tool: string, input: unknown) => string | null) | undefined
-  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from an auto-approve rule. */
   setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
   #shipHeld(tool: string, input: unknown): boolean {
     if (!this.#shipHold) return false
@@ -181,8 +184,18 @@ export class GeminiAcpDriver implements SessionDriver {
     const conn = this.#require()
     if (this.#turn?.ambient) this.#endAmbient(this.#turn) // IDX-238: the CLI's own reply gives way to the person's message
     if (this.#turn) {
-      if (input.redirect === true) await this.interrupt()
+      if (input.redirect === true) await this.interrupt({ redirect: true })
       await this.#turn?.done
+    }
+    // A turn ended on this side (Stop, then the cancel grace ran out) may still be open on the CLI: wait for its answer first, or its
+    // late text lands in this reply.
+    if (this.#inflight) {
+      conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+      let t: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([this.#inflight, new Promise<void>((r) => { t = setTimeout(r, this.#d.settleWaitMs ?? ACP_TURN.settleWaitMs); t.unref?.() })])
+      if (t) clearTimeout(t)
+      this.#inflight = null
+      if (this.#turn?.ambient) this.#endAmbient(this.#turn)
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
@@ -204,17 +217,19 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
+    const open: Promise<void> = conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
-    ).finally(finish)
+    ).finally(() => { if (this.#inflight === open) this.#inflight = null; finish() })
+    this.#inflight = open
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     if (!turn || !this.#conn) return
     turn.interrupted = true
+    if (opts?.redirect !== true) turn.stopped = true
     this.#cancelPermissions()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
     this.#armEnd(turn, this.#d.cancelGraceMs ?? ACP_TURN.cancelGraceMs)
@@ -224,7 +239,6 @@ export class GeminiAcpDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.remember(p.tool, p.command)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -281,6 +295,7 @@ export class GeminiAcpDriver implements SessionDriver {
     if (!conn) return
     this.#stopping = true
     this.#cancelPermissions()
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#teardown()
     conn.kill('SIGTERM')
     const t = setTimeout(() => conn.kill('SIGKILL'), GEMINI_CLI.killGraceMs)
@@ -345,7 +360,7 @@ export class GeminiAcpDriver implements SessionDriver {
       request: (m, p) => this.#onRequest(m, p),
       notification: (m, p) => this.#onNotification(m, p),
       exit: (x) => this.#onExit(conn, x),
-    })
+    }, 'gemini --acp')
     this.#conn = conn
     this.#openConn = conn
     const ms = this.#handshakeMs()
@@ -509,7 +524,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+    if (!this.#shipHeld(name, input) && (this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
       // IDX-1417: emulated Accept edits (untrusted folder) covers edits inside the chat folder only, like the other ACP drivers.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
@@ -520,7 +535,7 @@ export class GeminiAcpDriver implements SessionDriver {
       allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, tool, command, resolve })
+      this.#permissions.set(id, { options: req.options, resolve })
       this.events.emit('permission', permission)
       // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
       if (this.#permissions.has(id)) this.#setStatus('needs_you')
@@ -749,7 +764,7 @@ export class GeminiAcpDriver implements SessionDriver {
         ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}), ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}), ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
       })
     }
-    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (err === undefined && (turn.stopped === true || (!turn.interrupted && result?.stopReason === 'cancelled'))) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (turn.ambient?.silent) return // a late update for an old tool: the chat never turned Working for it, so nothing to settle
@@ -818,6 +833,7 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#endReplay()
     this.#conn = null
     this.#turn = null
+    this.#inflight = null
   }
 
   #require(): AcpConnection {

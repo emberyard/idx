@@ -6,12 +6,14 @@ import { renderWithIdx } from '../test/render';
 import { ActivityPage } from './ActivityPage';
 
 describe('IDX-1183 round 2: Activity', () => {
-  it('R2-54 (ticket 1602): Activity fills the page and holds its content in three tabs, Usage, Limits, Time, in that order', async () => {
+  it('R2-54 (ticket 1602): Activity fills the page and holds the limits, then everything else behind History (ticket 2048; ticket 1950: no tabs)', async () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({}), state: { view: 'activity' } });
     const column = await screen.findByTestId('activity-column');
-    expect(column.style.maxWidth).toBe('');
-    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Usage', 'Limits', 'Time']);
-    expect(column.querySelectorAll('[role=tabpanel]')).toHaveLength(1);
+    // ticket 1806: one page column width on every page.
+    expect(column).toHaveAttribute('data-page-column');
+    expect(column.style.maxWidth).toBe('960px');
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect([...column.children].map((x) => x.getAttribute('aria-label'))).toEqual(['Limits', 'History']);
   });
 
   it('R2-56: a failed refresh is a quiet note with when it last worked and Retry, not a red line', () => {

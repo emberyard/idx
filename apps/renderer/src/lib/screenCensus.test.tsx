@@ -22,7 +22,7 @@ const BASELINE: Record<string, Counts> = {
   inbox: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
   'settings-general': { hues: 2, sizes: 6, /* ticket 1617: the fold toggles use the caption size (12), the one the sidebar section toggles already use */  weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
   activity: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
-  projects: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 2, filled: 1, animations: 1 },
+  projects: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 2, /* ticket 2030: the drawing fills Add project and the picked project's New chat */ filled: 2, animations: 1 },
   'commit-sheet': { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
 };
 
@@ -42,7 +42,8 @@ function census(root: HTMLElement): Counts {
   for (const el of root.querySelectorAll<HTMLElement>('*')) {
     const cls = el.className?.toString?.() ?? '';
     for (const m of cls.match(new RegExp(HUE, 'g')) ?? []) hues.add(m.replace(/^(text|bg|border|fill|stroke)-/, ''));
-    for (const m of cls.match(new RegExp(SIZE, 'g')) ?? []) sizes.add(m);
+    // `text-sm` is the same token as `type-ui` (packages/tokens: sm -> ui): one size, counted once.
+    for (const m of cls.match(new RegExp(SIZE, 'g')) ?? []) sizes.add(m === 'text-sm' ? 'type-ui' : m);
     for (const m of cls.match(new RegExp(WEIGHT, 'g')) ?? []) weights.add(m);
     for (const m of cls.match(new RegExp(RADIUS, 'g')) ?? []) radii.add(m);
     if (el.getAttribute('data-variant') === 'primary' && el.getAttribute('data-kit') === 'button') filled += 1;

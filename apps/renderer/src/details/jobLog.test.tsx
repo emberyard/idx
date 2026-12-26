@@ -38,13 +38,13 @@ beforeEach(() => { resetDetailsMemoryForTests(); vi.mocked(getPreloadMock().open
 
 describe('IDX-1410: View log opens the log inside IDX', () => {
   it('a running background row: View log opens the job in Details and hands nothing to another app', async () => {
-    const { user, store } = renderWithIdx(<BackgroundBoth />, { state: state([task()]) });
+    const { user, store } = renderWithIdx(<BackgroundBoth overview />, { state: state([task()]) });
     const strip = await openStrip(user);
     const row = strip.querySelector('[data-bg-job="b85740z0m"]') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: BACKGROUND_WORK.viewLog }));
     expect(getPreloadMock().openInEditor).not.toHaveBeenCalled();
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'job', id: 'b85740z0m' });
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
   });
 
   it('a failed background row: View log opens the job in Details too', async () => {

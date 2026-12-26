@@ -53,7 +53,7 @@ function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; o
         ) : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onDone(false)}>{C.cancel}</Button>
-          <Button ref={go} data-auto-park-go disabled={loaded === null} onClick={() => { usePrefs.getState().update({ autoParkConfirmed: true }); onDone(true); }}>{C.confirm}</Button>
+          <Button variant="primary" ref={go} data-auto-park-go disabled={loaded === null} onClick={() => { usePrefs.getState().update({ autoParkConfirmed: true }); onDone(true); }}>{C.confirm}</Button>
         </div>
       </div>
     </Dialog>

@@ -1,4 +1,5 @@
-import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LATENCY } from '#config';
+import { errorMessage } from '../lib/useAsync';
+import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LATENCY, plainChatText } from '#config';
 import { plainStop } from '../lib/plainError';
 import { Orbit } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +24,7 @@ function useKeptDraft(): { text: string; attachments: number } | null {
   const key = useIdx((s) => s.activeProjectId ?? '');
   const parked = useIdx((s) => s.composerDrafts[key]);
   const saved = draftMemory.get(key);
-  const text = decodeBox(parked ?? saved?.text ?? '').text.trim();
+  const text = plainChatText(decodeBox(parked ?? saved?.text ?? '').text).trim();
   const attachments = saved?.attachments.length ?? 0;
   return text === '' && attachments === 0 ? null : { text, attachments };
 }
@@ -63,7 +64,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
   const resume = () => {
     setBusy(true);
     setResumeError(null);
-    client.call('session.resume', { sessionId }).catch((e: unknown) => setResumeError(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false));
+    client.call('session.resume', { sessionId }).catch((e: unknown) => setResumeError(errorMessage(e))).finally(() => setBusy(false));
   };
   const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
   // ticket 531: a failed start or resume is the shared failure screen (Retry, Choose another CLI, Back, Copy details), never only a toast.
@@ -128,14 +129,14 @@ export function AntigravityStart() {
   return (
     <div data-testid="antigravity-start" data-starting={busy || undefined} className={cn('mx-auto flex w-full flex-col px-gutter text-left', width)}>
       {/* The box keeps the look of the message box; its one action opens the terminal. The draft stays in it. */}
-      <ContextStrip sessionId={null} />
       <div className="composer-surface flex flex-col">
-        <p data-testid="antigravity-kept-draft" className={cn('min-h-[calc(var(--idx-size-spacing)*19.5)] break-words ps-6 pe-3.5 pt-5 text-read', draftText ? 'text-foreground' : 'text-composer-placeholder')}>
+        <p data-testid="antigravity-kept-draft" className={cn('min-h-[calc(var(--idx-size-spacing)*10.5)] break-words ps-5.5 pe-3.5 pt-4 text-read', draftText ? 'text-foreground' : 'text-composer-placeholder')}>
           {draftText ? draftText.slice(0, CLI_SWITCH.antigravityDraft.previewChars) : COMPOSER.placeholderNew}
         </p>
         {/* ticket 1707: the same row as the message box: +, Mode, the four picker words, the mic; "Open in terminal" stands where Send is. */}
         <StartToolbar onOpen={start} busy={busy} />
       </div>
+      <div className="pt-2"><ContextStrip view={false} /></div>
       {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}
       {busy ? <p role="status" className="px-6 pt-2 type-meta text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}
       <p className="px-6 pt-2 type-meta text-muted-foreground">

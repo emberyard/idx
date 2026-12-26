@@ -49,13 +49,9 @@ describe('ticket 404 live usage stays off the working line', () => {
     expect(liveStatus(input(running, { status: 'error' }))!.kind).toBe('working');
     expect(liveStatus(input(running, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stillWorking);
   });
-  it('the stopped line uses the idle mark, not a spinner', () => {
+  it('ticket 1803: a failed chat shows no "Failed - waiting for you" line (the header pill and the failure card say it once)', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={[]} slot="after" />, { state: { connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', status: 'error' }) }, messages: { s1: msgs } } });
-    const line = screen.getByTestId('live-status');
-    expect(line).toHaveAttribute('data-kind', 'stopped');
-    expect(line.querySelector('[data-glyph-shape="loader"]')).toBeNull();
-    expect(line).toHaveTextContent(LIVE_STATUS.copy.stoppedWaiting);
-    expect(screen.queryByTestId('live-status')).toBe(line);
+    expect(screen.queryByTestId('live-status')).toBeNull();
   });
   it('the line follows the store: shown from the host event, gone when the chat stops working', () => {
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, liveUsage: { s1: { inputTokens: 900, outputTokens: 12 } } } });
@@ -92,7 +88,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
   it('ticket 394: the line says how many jobs run in the background behind the step', () => {
     const job = (id: string): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', parts: [task({ taskId: id, description: id })], ts: T });
     const s = liveStatus(input([prompt, job('j1'), job('j2'), use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000)]))!;
-    expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 running in Background work');
+    expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 running in Background tasks');
   });
   it('a queued follow-up does not hide that the reply is still being written', () => {
     const reply = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Here is')], ts: T + 1 });
@@ -266,16 +262,16 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     const step = use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000);
     const msgs = [prompt, job, step];
     const view = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
-    expect(screen.getByTestId('live-status').textContent).toMatch(/Background work/);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/Background task/);
     const doneJob = makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ taskId: 'j1', status: 'completed' })], ts: T });
     act(() => { view.store.setState((s) => ({ messages: { ...s.messages, s1: [prompt, doneJob, step] } })); });
-    expect(screen.getByTestId('live-status').textContent ?? '').not.toMatch(/Background work/);
+    expect(screen.getByTestId('live-status').textContent ?? '').not.toMatch(/Background task/);
   });
   it('ticket 839 a note does not restart the quiet clock, and the next output clears it', () => {
     noteSignals([{ sessionId: 's9', type: 'status', status: 'working' }], T);
     noteSignals([{ sessionId: 's9', type: 'activity', activity: { kind: 'note', text: 'Still waiting' } } as never], T + 20_000);
     expect(lastSignal('s9')).toBe(T);
-    const st = { activity: { s9: { kind: 'note' as const, text: 'Still waiting' } }, messages: {}, seenMidTurn: {} };
+    const st = { activity: { s9: { kind: 'note' as const, text: 'Still waiting' } }, messages: {} };
     const after = applySessionEvent(st as never, { sessionId: 's9', type: 'delta', messageId: 'm', kind: 'text', text: 'x' } as never) as { activity?: Record<string, unknown> };
     expect(after.activity?.s9).toBeUndefined();
   });
@@ -305,7 +301,8 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
       { state: state('working', msgs) },
     );
     // v5: the running line is the one place that names the step; the work row does not.
-    expect(screen.getByTestId('live-status').textContent).toMatch(/^Running a command/);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working/);
+    expect(document.querySelectorAll('[data-command-name]')).toHaveLength(1);
   });
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });
@@ -327,13 +324,17 @@ describe('the running step shows once', () => {
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
     expect(document.querySelector('[data-live-step]')).toBeNull();
-    expect(screen.getByTestId('live-status').querySelector('[data-live-text]')).toHaveTextContent(SENTENCE);
+    // ticket 2031: the head says only the state word; the step is on its hover and in what is read out.
+    expect(screen.getByTestId('live-status').querySelector('[data-live-text]')?.textContent).toBe('Working');
+    expect(screen.getByTestId('live-status').querySelector('[role=status]')).toHaveTextContent(SENTENCE);
     expect(screen.getByTestId('live-status').querySelector('[data-live-clock]')?.textContent).toMatch(/\d+s/);
   });
   it('open steps: the step row lists it as history; the running line is still the one place that says it is running', () => {
     run();
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
+    const inner = document.querySelector<HTMLElement>('[data-work-head] button[aria-expanded="false"]');
+    if (inner) act(() => { inner.click(); }); // ticket 1895: a run still going keeps its own fold
     expect(count()).toBe(1);
     expect(document.querySelector('[data-live-step]')).toBeNull();
     expect(screen.getByTestId('live-status').textContent).toContain(SENTENCE);
@@ -392,14 +393,15 @@ describe('ticket 1656: a running command is told apart from a silent agent', () 
   const msgs = [prompt, use('b1', 'Bash', { command: CMD }, T + 1000)];
   const state = { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' as SessionStatus, kind: 'opencode' }) }, messages: { s1: msgs } };
 
-  it('an open command says "Running a command" with its time, never "No activity", never the raw command, and drops the CLI quiet note', () => {
+  it('a command that takes a while has its own row under "Working" with the time in the head (ticket 2047), never "No activity", and drops the CLI quiet note', () => {
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 1000);
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state });
     act(() => { store.setState((st) => applySessionEvent(st, { sessionId: 's1', type: 'activity', activity: { kind: 'note', text: 'OpenCode has not reported a step for a while; it may still be thinking.' } } as never)); });
     act(() => { vi.advanceTimersByTime(144_000); });
     const line = screen.getByTestId('live-status');
-    expect(line.querySelector('[data-live-text]')?.textContent).toBe('Running a command');
-    expect(line.querySelector('[data-live-clock]')?.textContent).toBe('2m 33s');
+    expect(line.querySelector('[data-live-text]')?.textContent).toBe('Working');
+    expect(document.querySelector('[data-running-command] [data-command-name]')).toHaveTextContent(CMD.slice(0, 20));
+    expect(line.querySelector('[data-live-clock]')?.textContent).toBe('2m 34s'); // the reply's clock
     expect(line).not.toHaveAttribute('data-stalled');
     expect(line.textContent).not.toMatch(/No activity|has not reported|curl|Bash/);
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.keepWaiting })).toBeNull();
@@ -419,5 +421,33 @@ describe('ticket 1656: a running command is told apart from a silent agent', () 
     expect(liveStatusText(described, 'normal', T + 43_000)).toBe('Fetch the release \u00b7 42s');
     const note = liveStatus(input(msgs, { activity: { kind: 'note', text: 'quiet' } as Activity }))!;
     expect(note.note).toBeUndefined();
+  });
+});
+
+describe('IDX-1856 a message sent while a command runs', () => {
+  const sleepUse = use('b1', 'Bash', { command: 'sleep 99' }, T + 1000);
+  const mid = makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('hey?')], ts: T + 50_000 });
+  it('still shows the running command, not "Sent · waiting for the model" (the step belongs to the turn that is working)', () => {
+    const msgs = [prompt, sleepUse, mid];
+    const items = buildTimeline(msgs, true);
+    const s = liveStatus(input(msgs, { items }))!;
+    expect(s.kind).toBe('tool');
+    expect(s.label).toBe(LIVE_STATUS.copy.runningCommand);
+    const step = items.flatMap((it) => (it.kind === 'work' ? it.entries : [])).find((e) => e.kind === 'tool');
+    expect(items.find((it) => it.kind === 'work' && it.entries.includes(step!))).toMatchObject({ live: true });
+  });
+  it('the command\'s result goes back to its own step: no orphan result, the step ends', () => {
+    const msgs = [prompt, sleepUse, mid, result('b1', T + 60_000)];
+    const items = buildTimeline(msgs, true);
+    const calls = items.flatMap((it) => (it.kind === 'work' ? it.entries : [])).flatMap((e) => (e.kind === 'tool' ? [e.call] : []));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.output).toBe('ok');
+    expect(liveStatus(input(msgs, { items }))!.kind).toBe('sent');
+  });
+  it('a step that never got a result in an earlier, finished turn is not running now', () => {
+    const done = makeMessage({ id: 'w1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }], ts: T + 5000 });
+    const next = makeMessage({ id: 'u3', sessionId: 's1', role: 'user', parts: [textPart('again')], ts: T + 9000 });
+    const msgs = [prompt, sleepUse, done, next];
+    expect(liveStatus(input(msgs))!.kind).toBe('sent');
   });
 });

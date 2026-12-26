@@ -3,7 +3,7 @@ import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Ellipsis, Lock, Plus, Shield, ShieldAlert, UserRound } from 'lucide-react';
+import { ChevronDown, Ellipsis, Lock, Plus, ShieldAlert, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
@@ -90,9 +90,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const starAgent: string = account ? kindInfo(account).agent : provider;
   const pinned = usePrefs((p) => p.starredModels[starAgent]) ?? NO_STARS;
   const recentExtra = usePrefs((p) => p.recentModelIds);
-  const sessions = useIdx((s) => s.sessions);
-  const messages = useIdx((s) => s.messages);
-  const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
+  // ticket 1975: read once, not on every streamed word of any chat.
+  const stats = useMemo(() => tallyModelUse(store.getState().sessions, store.getState().messages, projectId), [store, projectId]);
   const pin = (id: string) => toggleStar(starAgent, id);
   const remember = (id: string) => {
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
@@ -285,9 +284,9 @@ export function ModePicker() {
   const chatAgent = antigravity ? 'antigravity' as const : codex ? 'codex' as const : memoryAgent;
   const agent = memoryAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
+  void rememberOn;
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
   const source = !hasChat && !antigravity ? resolveMode(projectId, agent).source : null;
-  void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const seen = usePrefs((p) => p.runWithoutAskingSeen);
   const moreInMenu = usePrefs((p) => p.moreModesInMenu);
@@ -301,6 +300,7 @@ export function ModePicker() {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
   const info = { ...permissionModeInfo(mode), description: describe(mode) };
+  const ModeGlyph = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // The first time this install turns the mode on, the confirm stays inside this menu. After that it applies at once.
@@ -334,8 +334,10 @@ export function ModePicker() {
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;
   // ticket 1406: Auto and Don't ask are in the menu only with the Advanced switch on; a chat already on one shows that row, checked, with the note.
-  const extra = moreInMenu ? PERMISSION_MODES.filter((m) => isExtra(m.id) && offered(m.id)).map(modeRow) : [];
-  const current = !moreInMenu && isExtra(mode) ? PERMISSION_MODES.filter((m) => m.id === mode).map(modeRow) : [];
+  const isSecond = (id: string) => (MODE_MENU.second as readonly string[]).includes(id);
+  const extra = PERMISSION_MODES.filter((m) => m.id !== mode && (isSecond(m.id) || (moreInMenu && isExtra(m.id))) && offered(m.id)).map(modeRow);
+  // A chat already on a mode under More shows it, checked, in the main list.
+  const current = PERMISSION_MODES.filter((m) => m.id === mode && (isSecond(m.id) || (!moreInMenu && isExtra(m.id)))).map(modeRow);
   return (
     <>
       <DropdownMenu label="Permissions · this chat" side="top"
@@ -362,8 +364,9 @@ export function ModePicker() {
         trigger={(p) => (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
           <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" size="sm" look="text" data-picker="mode" data-mode-caution={mode === 'bypass' || undefined} className={chipFor('mode')}>
-            {/* v5: a shield for every mode; Run without asking wears the alert shield (ink, never amber or red: the colour rule), and its sentence is the tooltip. */}
-            {mode === 'bypass' ? <ShieldAlert aria-hidden data-mode-caution-glyph /> : <Shield aria-hidden data-mode-glyph />}
+            {/* The mode is a word; only Run without asking always wears a glyph (ink, never amber or red: the colour rule). Where the row is too
+                narrow for the word, the mode's own glyph stands for it (styles.css), so the chip is never empty. Its sentence is the tooltip. */}
+            {mode === 'bypass' ? <ShieldAlert aria-hidden data-mode-caution-glyph /> : <ModeGlyph aria-hidden data-mode-glyph />}
             <ChipLabel>{info.label}</ChipLabel>
           </Button>
           </Tooltip>
@@ -521,6 +524,3 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     </>
   );
 }
-
-/** Kept for the surfaces and tests that still import the old name (ticket 472 renamed the control). */
-export const ProfilePicker = CliPicker;

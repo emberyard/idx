@@ -21,6 +21,7 @@ export const HANDOVER = {
     resumed: 'Continuing the earlier conversation with this agent. Only what was said since then is quoted below.',
     fresh: 'The earlier conversation could not be resumed, so this starts a new one. The conversation so far is quoted below.',
     startFailed: 'The earlier conversation could not be resumed, and a new one could not be started.',
+    noRestart: (chat: string) => `Continued in “${chat}”. This chat will not restart by itself at the reset.`,
     pictureSent: (name: string) => `Picture attached with this message: ${name}.`,
     pictureGone: (name: string) => `A picture named ${name} is no longer on this Mac, so it was not sent.`,
     fileSent: (name: string) => `File attached with this message: ${name}.`,

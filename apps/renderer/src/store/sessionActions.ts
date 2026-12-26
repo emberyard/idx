@@ -1,5 +1,6 @@
-import { INTERRUPT, RESTART_RESUME } from '#config';
+import { MCP, INTERRUPT, RESTART_RESUME } from '#config';
 import { useMemo } from 'react';
+import { retryCheck } from '../chat/RetryAsk';
 import type { AttachmentRef, HostClient, Session } from '../host/rpc';
 import { toast } from '../ui/Toast';
 import type { Actions } from './actions';
@@ -61,6 +62,12 @@ export interface SessionActions {
   dismissRestart(sessionId: string): Promise<void>;
 }
 
+/** Ticket 1774: the chats with a Retry on its way to the host, per store (every Retry button of a window shares it). */
+const retrying = new WeakMap<IdxStore, Set<string>>();
+
+/** ticket 2014: ends the wait each chat's Stop press started. */
+const stopWaits = new Map<string, () => void>();
+
 type Delegates = Pick<Actions, 'renameSession' | 'forkSession' | 'archiveSession' | 'setPinned' | 'withdrawQueued'>;
 
 /**
@@ -89,23 +96,51 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
     async retryPrompt(sessionId, promptId) {
       if (get().sessions[sessionId]?.status === 'working') return false;
       const prompt = get().messages[sessionId]?.find((m) => m.id === promptId && m.role === 'user');
-      if (!prompt) return false;
+      // Ticket 1797: a message still in the queue was never read; sending it again would make a second copy (the Stop hands queued ones back).
+      if (!prompt || prompt.queued === true) return false;
       const text = prompt.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+      // Ticket 1774: one resend per click burst. A Retry already on its way, or the same words already waiting in the queue, is not sent again
+      // (five clicks used to queue the message five times).
+      const inFlight = retrying.get(store) ?? new Set<string>();
+      retrying.set(store, inFlight);
+      if (inFlight.has(sessionId)) return false;
+      const textOf = (m: { parts: Array<{ type: string; text?: string }> }) => m.parts.flatMap((p) => (p.type === 'text' && p.text !== undefined ? [p.text] : [])).join('\n');
+      if (get().messages[sessionId]?.some((m) => m.queued === true && !m.paused && m.role === 'user' && textOf(m) === text)) return false;
       const attachments: AttachmentRef[] = prompt.parts.flatMap((p) => (p.type === 'image' ? [{ path: p.path, kind: 'image' as const }] : []));
-      return client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
+      inFlight.add(sessionId);
+      const send = (): Promise<boolean> => client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
         toast({ title: "Couldn't retry", description: e instanceof Error ? e.message : String(e), tone: 'error', sessionId });
         return false;
       });
+      // ticket 1934: asked here, so every Retry (the reply, the menus, the cards) asks the same way.
+      const check = retryCheck(client, store, sessionId, promptId);
+      const sent = check === null ? send() : check().then((go) => (go && get().sessions[sessionId]?.status !== 'working' ? send() : false));
+      return sent.finally(() => { inFlight.delete(sessionId); });
     },
     async stopTurn(sessionId) {
       // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn. Always through the host:
       // a message queued a moment ago may not have reached this window yet, and it must not run after a Stop either.
-      const r = await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
-        toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
-        return null;
-      });
-      const back = (r?.returned ?? []).map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).filter((t) => t.trim().length > 0);
-      if (back.length > 0) store.setState((s) => ({ composerPut: { key: sessionId, text: back.join('\n'), nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+      // ticket 2014: the CLI may take a while to end the turn, so the press is shown now, until it ends. A second press keeps the
+      // wait as it is: starting over took "Still stopping…" and Stop chat away from someone pressing again and again.
+      // ticket 2017: asking to stop twice changes nothing, so the message itself carries Try again.
+      const stop = async (): Promise<void> => {
+        if (!stopWaits.has(sessionId)) {
+          const done = (): void => {
+            clearTimeout(timer); off(); stopWaits.delete(sessionId);
+            store.setState((s) => { const { [sessionId]: _, ...stopping } = s.stopping; return { stopping }; });
+          };
+          const show = (v: 'asked' | 'slow'): void => store.setState((s) => ({ stopping: { ...s.stopping, [sessionId]: v } }));
+          show('asked');
+          const off = store.subscribe((s) => { if (s.sessions[sessionId]?.status !== 'working') done(); });
+          const timer = setTimeout(() => show('slow'), INTERRUPT.stoppingSlowMs);
+          stopWaits.set(sessionId, done);
+        }
+        await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
+          stopWaits.get(sessionId)?.();
+          toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error', action: { label: MCP.copy.tryAgain, onClick: () => void stop() } });
+        });
+      };
+      await stop();
     },
     async sendQueuedNow(sessionId) {
       const r = await client.call('session.takeQueued', { sessionId, then: 'redirect' }).catch((e: unknown) => {

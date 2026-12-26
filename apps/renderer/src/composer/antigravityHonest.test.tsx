@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { openModelTray, trayRows } from '../test/modelTray';
+import { openModelTray, trayRows, MODEL_WORD, findModelWord } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 
@@ -43,14 +43,14 @@ describe('Antigravity is honest about its models', () => {
     renderWithIdx(<div><Transcript sessionId="s1" /><Composer /></div>, { client: host(), state: st });
     const note = await screen.findByText(/is not available on this account/);
     expect(note.textContent).toBe(MODELS.substituted('Gemini 4 Neon', 'Gemini 3.8 Flash · High'));
-    expect(await screen.findByRole('button', { name: 'Model: Gemini 3.8 Flash · High' })).toBeInTheDocument();
+    expect(await findModelWord('Gemini 3.8 Flash · High')).toBeInTheDocument();
   });
 
   it('a started chat with no model on the record and no account default: the chip says Antigravity, never blank, and the mode chip has its words', async () => {
     const st = { ...base, activeSessionByProject: { p1: 's1' }, live: { s1: true as const }, messages: { s1: [] }, messagesLoad: { s1: { status: 'ready' as const, error: null } },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', status: 'idle', permissionMode: 'ask' }) } } as never;
     renderWithIdx(<Composer />, { client: host(), state: st });
-    const chip = await screen.findByRole('button', { name: /^Model: / });
+    const chip = await screen.findByRole('button', { name: MODEL_WORD });
     expect(chip.querySelector('[data-picker-label]')!.textContent).toBe('Antigravity');
     expect(screen.getByRole('button', { name: /^Mode: / })).toHaveTextContent(/Ask first/);
   });

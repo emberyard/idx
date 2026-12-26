@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_CHOICE_LABEL, AGENT_UPDATES, CLI_CHIP, CLI_READINESS, FIRST_RUN, TERMINAL_START } from '#config';
 import { classifyStartFailure, START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
+import { failureClassOf } from '@idx/protocol/config-incidents';
 import { useSignInCheck } from '../chat/StopErrorCard';
 import { copyText } from '../lib/clipboard';
 import { ModelPicker } from '../composer/Pickers';
@@ -20,6 +21,7 @@ import { StartFailureView, type FailureExit } from './StartFailureView';
 const C = START_FAILURE.copy;
 
 /** The command to install a CLI (the one table the first-run card reads; it only ever shows it, never runs it). */
+const needsNodeOf = (cli: string): string | null => (FIRST_RUN.needsNode as Readonly<Record<string, string | undefined>>)[cli] ?? null;
 const installCommandOf = (cli: string): string | null => (FIRST_RUN.install as Readonly<Record<string, string | undefined>>)[cli] ?? null;
 
 /**
@@ -58,7 +60,15 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const projectId = session?.projectId ?? activeProjectId;
   // A start that never made a chat is keyed by its account, so New chat still avoids it.
   const failureKey = sessionId ?? (profile ? `draft:${profile.id}` : null);
-  useEffect(() => { if (failureKey && profile) noteStartFailure({ sessionId: failureKey, profileId: profile.id, projectId: projectId ?? activeProjectId, kind }); }, [failureKey, profile?.id, projectId, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (failureKey && profile && kind !== 'ended') noteStartFailure({ sessionId: failureKey, profileId: profile.id, projectId: projectId ?? activeProjectId, kind }); }, [failureKey, profile?.id, projectId, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ticket 1853: the code names what happened (a class the app knows), not the screen's catch-all; an unconfirmed sign-in claim keeps its own word.
+  const incidentKind = classified === 'not-signed-in' && kind === 'unknown' ? 'auth-unconfirmed' : failureClassOf({ message, kind });
+  // ticket 1846: every failure screen shown is one incident row (the reason kind is the code; the message is never sent).
+  useEffect(() => {
+    if (kind === 'ended') return // ticket 1862: it did start
+    void client.call('incidents.record', { kind: 'start-failure', code: `${surface}.${incidentKind}`, ...(sessionId ? { sessionId } : {}), ...(projectId ? { projectId } : {}) }).catch(() => undefined);
+  }, [sessionId, kind, surface]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Back: the newest other chat of this project that did not fail, else the Projects page.
   const hideRev = useTryHideRev();
@@ -90,11 +100,12 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
       </>
     );
   } else if (info.fix === 'install') {
-    fix = { label: C.setPath, onClick: () => actions.openSettings('profiles') };
+    fix = { label: C.setPath, onClick: () => actions.openSettings('profiles', { reveal: { key: `${cli}Path` } }) };
     fixBody = (
       <>
         <span>{info.fixHint}</span>
         {install ? <code className="select-all rounded-md bg-muted px-2 py-1 font-mono text-foreground">{install}</code> : null}
+        {needsNodeOf(cli) ? <span data-testid="start-failure-needs-node">{needsNodeOf(cli)}</span> : null}
         {install ? <Button size="sm" variant="secondary" data-testid="start-failure-copy-install" onClick={() => void copyText(install, 'Install command')}>{C.installCopy}</Button> : null}
         <span>{CLI_READINESS.neverAuto}</span>
       </>
@@ -105,6 +116,9 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
     fixBody = <><span>{steps}</span><span>{CLI_READINESS.neverAuto}</span></>;
   } else if (info.fix === 'trust') {
     fixBody = <><span>{info.fixHint}</span><span>{TERMINAL_START.copy.trustNote}</span></>;
+  } else if (info.fix === 'continue-sign-in' && sessionId) {
+    fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.continueOnSignIn(sessionId).finally(() => setBusy(false)); } };
+    fixBody = <span>{info.fixHint}</span>;
   } else if (info.fix === 'project-folder' && sessionId) {
     // Never runs in the shared folder by itself: only this click starts the chat there (this chat only).
     fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.startInProjectFolder(sessionId).catch(() => undefined).finally(() => setBusy(false)); } };
@@ -160,7 +174,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   ) : null;
 
   return (
-    <StartFailureView kind={kind} copy={checked} message={message} cliName={cliName} retry={{ label: C.retry, onClick: onRetry, busy: retrying }} fix={fix} fixBody={fixBody}
+    <StartFailureView kind={kind} copy={checked} message={message} cliName={cliName} retry={{ label: kind === 'ended' ? C.restart : C.retry, onClick: onRetry, busy: retrying }} fix={fix} fixBody={fixBody}
       switchTo={switchTo} chooseCli={chooseCli} back={back}
       extra={sessionId ? <Button size="sm" variant="quiet" data-testid="start-failure-remove" onClick={() => actions.archiveSession(sessionId)}>{C.removeChat}</Button> : null} />
   );

@@ -10,7 +10,7 @@ import { leafRows, placeMenu, projectPaletteRows, runProjectRow } from './placeM
 
 const actions = () => ({
   archivedCount: () => 3, newChatInProject: vi.fn(), openProjectWindow: vi.fn(), bringProjectHere: vi.fn(), pinProject: vi.fn(), openTerminalIn: vi.fn(),
-  openNow: vi.fn(), putAwayFinished: vi.fn(), openImport: vi.fn(), openArchive: vi.fn(), keepProject: vi.fn(), closeProject: vi.fn(), archiveProject: vi.fn(), discardProject: vi.fn(),
+  closeAllOpen: vi.fn(), putAwayFinished: vi.fn(), openImport: vi.fn(), openArchive: vi.fn(), keepProject: vi.fn(), closeProject: vi.fn(), archiveProject: vi.fn(), discardProject: vi.fn(),
 }) as never;
 const folder = makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/r/site' });
 const sandbox = makeProject({ id: 'p2', name: 'sb', kind: 'sandbox', quick: false, path: '/sb' });
@@ -31,7 +31,7 @@ describe('ticket 639: the project menu on the one menu model', () => {
       expect(labels(m)).toEqual([
         'Open in new window', 'Bring here', 'Move to window',
         'Pin project', 'Rename project…', 'Open terminal here', 'Open in', 'Project settings', 'More',
-        'Close project', p === folder ? 'Archive project' : 'Discard sandbox',
+        'Close project', p === folder ? 'Archive project' : 'Discard scratch folder',
       ]);
     }
   });
@@ -45,7 +45,7 @@ describe('ticket 639: the project menu on the one menu model', () => {
   it('settings of the project under Project settings ▸; rare rows under More ▸ (a row that cannot move is left out)', () => {
     const m = placeMenu(sandbox, actions(), everything);
     expect(labels(findMenuEntry(m, 'project-settings')!.submenu!)).toEqual(['Project colour…', 'New chats start with…', 'New chats here', 'Setup command…', 'Trust…']);
-    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Open now…', 'Background agents…', 'Archive finished chats', 'Chats started elsewhere…', 'Archive of this sandbox (3)', 'Move in list']);
+    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Close all', 'Background agents…', 'Archive finished chats', 'Chats started elsewhere…', 'Archived chats (3)', 'Move in list']);
     expect(labels(findMenuEntry(m, 'move-group')!.submenu!)).toEqual(['Move down']);
   });
   it('New Grok chats use… appears once Grok has listed its models; Model ▸ and Effort ▸ each have one Follow Settings', () => {
@@ -76,15 +76,15 @@ describe('ticket 639: the project menu on the one menu model', () => {
   });
   it('⌘K lists the same rows with the same words (no settings choices, no rename)', () => {
     expect(projectPaletteRows(folder, actions(), { elsewhere: false, windows: [] }).map((r) => r.label))
-      .toEqual(['Open in new window', 'Pin project', 'Open terminal here', 'Open now…', 'Chats started elsewhere…', 'Archive of this project (3)', 'Close project', 'Archive project']);
+      .toEqual(['Open in new window', 'Pin project', 'Open terminal here', 'Close all', 'Chats started elsewhere…', 'Archived chats (3)', 'Close project', 'Archive project']);
   });
-  it('ticket 598: Open now… and Archive finished chats sit under More ▸ (the top level stays short) and run the project\'s actions', () => {
-    const a = actions() as unknown as { openNow: ReturnType<typeof vi.fn>; putAwayFinished: ReturnType<typeof vi.fn> };
+  it('ticket 598: Close all and Archive finished chats sit under More ▸ (the top level stays short) and run the project\'s actions', () => {
+    const a = actions() as unknown as { closeAllOpen: ReturnType<typeof vi.fn>; putAwayFinished: ReturnType<typeof vi.fn> };
     const m = placeMenu(folder, a as never, everything);
-    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(expect.arrayContaining(['Open now…', 'Archive finished chats']));
-    expect(labels(m)).not.toContain('Open now…');
-    runProjectRow(folder, 'open-now', a as never, { elsewhere: false, windows: [] });
-    expect(a.openNow).toHaveBeenCalledWith('p1');
+    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(expect.arrayContaining(['Close all', 'Archive finished chats']));
+    expect(labels(m)).not.toContain('Close all');
+    runProjectRow(folder, 'close-all', a as never, { elsewhere: false, windows: [] });
+    expect(a.closeAllOpen).toHaveBeenCalledWith('p1');
     leafRows(m).find((r) => r.id === 'put-away-finished')!.onSelect();
     expect(a.putAwayFinished).toHaveBeenCalledWith('p1');
   });

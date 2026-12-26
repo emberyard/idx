@@ -5,10 +5,16 @@ import { useSyncExternalStore } from 'react';
  * commit this window made (so the card never says "committed" for a commit it cannot account for), a turn that was undone, and the files
  * the Changes view reverted. Plain external store (no change to the app store). Nothing here is sent anywhere.
  */
+import type { GitStatus } from '@idx/protocol/schemas';
+
 export type SheetKind = 'commit' | 'ship' | 'fix' | 'rerun';
 
 export interface ShipUi {
   sheet: SheetKind | null;
+  /** ticket 1940: the result block (its turn's message id) whose button opened the sheet; null = the newest block draws it. */
+  sheetAt: string | null;
+  /** The last `git.status` read for this chat: an older result block offers Commit when it lists one of that reply's files. */
+  git: GitStatus | null;
   checksOpen: boolean;
   /** The commit made from this window; checked against `git.status` before it is shown. */
   committed: { sha: string; branch: string } | null;
@@ -28,7 +34,7 @@ export interface ShipUi {
   nonce: number;
 }
 
-const EMPTY: ShipUi = { sheet: null, checksOpen: false, committed: null, committedPaths: null, undone: {}, reverted: {}, fixSentAt: null, fixSeenRunning: false, planNonce: 0, notice: null, nonce: 0 };
+const EMPTY: ShipUi = { sheet: null, sheetAt: null, git: null, checksOpen: false, committed: null, committedPaths: null, undone: {}, reverted: {}, fixSentAt: null, fixSeenRunning: false, planNonce: 0, notice: null, nonce: 0 };
 let all: Readonly<Record<string, ShipUi>> = {};
 const subs = new Set<() => void>();
 const mounted = new Map<string, number>();
@@ -44,7 +50,8 @@ export function useShipUi(sessionId: string): ShipUi {
   return useSyncExternalStore(subscribe, () => all[sessionId] ?? EMPTY, () => EMPTY);
 }
 
-export const openSheet = (sessionId: string, sheet: SheetKind): void => set(sessionId, (s) => ({ ...s, sheet, notice: null }));
+export const openSheet = (sessionId: string, sheet: SheetKind, at: string | null = null): void => set(sessionId, (s) => ({ ...s, sheet, sheetAt: at, notice: null }));
+export const noteGit = (sessionId: string, git: GitStatus | null): void => set(sessionId, (s) => (JSON.stringify(s.git) === JSON.stringify(git) ? s : { ...s, git }));
 export const replan = (sessionId: string, notice: string): void => set(sessionId, (s) => ({ ...s, planNonce: s.planNonce + 1, notice }));
 export const closeSheet = (sessionId: string): void => set(sessionId, (s) => (s.sheet === null ? s : { ...s, sheet: null }));
 export const setChecksOpen = (sessionId: string, open: boolean): void => set(sessionId, (s) => ({ ...s, checksOpen: open }));
@@ -79,5 +86,16 @@ export function useHasShipBar(sessionId: string): boolean {
   return useSyncExternalStore(subscribe, () => (mounted.get(sessionId) ?? 0) > 0, () => false);
 }
 
+/** The chat header is saying this chat's branch in words, so the Changes row need not (a popped-out window has no header). */
+const named = new Map<string, number>();
+export function registerHeaderBranch(sessionId: string): () => void {
+  named.set(sessionId, (named.get(sessionId) ?? 0) + 1);
+  subs.forEach((s) => s());
+  return () => { named.set(sessionId, Math.max(0, (named.get(sessionId) ?? 1) - 1)); subs.forEach((s) => s()); };
+}
+export function useHasHeaderBranch(sessionId: string): boolean {
+  return useSyncExternalStore(subscribe, () => (named.get(sessionId) ?? 0) > 0, () => false);
+}
+
 /** Tests only. */
-export function resetShipStore(): void { all = {}; mounted.clear(); subs.forEach((s) => s()); }
+export function resetShipStore(): void { all = {}; mounted.clear(); named.clear(); subs.forEach((s) => s()); }

@@ -13,8 +13,8 @@ function read(): Record<string, ChatOptions> {
   }
 }
 
-/** ticket 499: Grok keeps its own memory (`<project>#grok`, effort only): a Claude level such as Max is not a Grok level. */
-const keyFor = (projectId: string, provider?: string): string => (provider === 'grok' ? `${projectId}#grok` : projectId);
+/** ticket 499, ticket 1917: every CLI keeps its own memory (`<project>#<cli>`; Claude the plain key): one CLI's level is not another's. */
+const keyFor = (projectId: string, provider?: string): string => (provider === undefined || provider === 'claude' ? projectId : `${projectId}#${provider}`);
 
 export const chatOptionsForProject = (projectId: string | null, provider?: string): ChatOptions | undefined => {
   if (provider === 'grok') {
@@ -28,9 +28,9 @@ export const chatOptionsForProject = (projectId: string | null, provider?: strin
   }
   // ticket 1720: the options (effort, fast mode, output style) last used on ANY chat; an empty record = Default was chosen last.
   const all = read();
-  const anyUse = all[LAST_USED.anyProjectKey];
+  const anyUse = all[keyFor(LAST_USED.anyProjectKey, provider)];
   if (anyUse !== undefined) return Object.keys(anyUse).length > 0 ? anyUse : undefined;
-  const o = projectId ? all[projectId] : undefined;
+  const o = projectId ? all[keyFor(projectId, provider)] : undefined;
   return o && Object.keys(o).length > 0 ? o : undefined;
 };
 
@@ -38,8 +38,9 @@ export const chatOptionsForProject = (projectId: string | null, provider?: strin
 export function forgetChatOptions(provider?: string): void {
   try {
     const all = read();
+    const own = keyFor('', provider);
     for (const key of Object.keys(all)) {
-      if (provider === 'grok' ? key.endsWith('#grok') : !key.includes('#')) delete all[key];
+      if (own ? key.endsWith(own) : !key.includes('#')) delete all[key];
     }
     localStorage.setItem(CHAT_OPTIONS.prefsStorageKey, JSON.stringify(all));
   } catch { /* storage unavailable */ }
@@ -49,7 +50,9 @@ export function forgetChatOptions(provider?: string): void {
 export function rememberChatOptions(projectId: string | null, options: ChatOptions, provider?: string): void {
   try {
     const all = read();
-    const kept: ChatOptions = provider === 'grok' ? (options.effort === undefined ? {} : { effort: options.effort }) : options;
+    // ticket 2009: the summarise point belongs to one chat, so a new chat never inherits it.
+    const { autoCompactWindow: _own, ...shared } = options;
+    const kept: ChatOptions = provider === 'grok' ? (options.effort === undefined ? {} : { effort: options.effort }) : shared;
     // ticket 827: also kept for the CLI as a whole (so a new chat in any project starts on it; ticket 1720: all options, an empty record when Default was chosen).
     const anyKey = keyFor(LAST_USED.anyProjectKey, provider);
     all[anyKey] = provider === 'grok' ? (kept.effort === undefined ? {} : { effort: kept.effort }) : { ...kept };

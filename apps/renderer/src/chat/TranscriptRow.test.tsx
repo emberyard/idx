@@ -31,7 +31,7 @@ describe('Transcript rows', () => {
     expect(renders).toEqual(['Streaming']);
   });
 
-  it('a streaming reply re-parses only its last (growing) block; finished blocks are not re-rendered', () => {
+  it('a streaming reply re-parses only its last (growing) block; finished blocks are not re-rendered', async () => {
     const messages = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 1 }),
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('# Plan\n\nStep one is done.\n\nStep tw')], ts: 2 }),
@@ -48,10 +48,13 @@ describe('Transcript rows', () => {
       act(() => { store.setState(applySessionEvent(store.getState(), { sessionId: 's1', type: 'delta', messageId: 'a1', kind: 'text', text: t })); });
     }
     expect(renders).toEqual(['Step two is', 'Step two is running']);
-    // the turn ends: one full parse of the whole reply
+    // the turn ends: the whole reply is parsed once as one answer. The answer's fold view is loaded by the test setup before this file's mock, so
+    // it is read from the page.
     renders.length = 0;
     act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })); });
-    expect(renders).toEqual(['# Plan\n\nStep one is done.\n\nStep two is running']);
+    expect(await screen.findByRole('heading', { name: 'Plan' })).toBeInTheDocument();
+    expect(document.querySelector('[data-answer]')).toHaveTextContent('Step two is running');
+    expect(document.querySelector('[data-streaming]')).toBeNull();
   });
 
   it('settled rows do not re-render on the clock tick', () => {
@@ -104,7 +107,7 @@ describe('Transcript rows', () => {
     expect(bubble).toHaveClass('text-pretty');
     expect(bubble.parentElement).toHaveClass('max-w-bubble-max');
     expect(bubble.parentElement!.parentElement).toHaveAttribute('data-user-row');
-    expect(screen.getByTestId('prompt-menu')).toHaveClass('absolute');
+    expect(screen.getByTestId('prompt-menu').closest('[data-prompt-actions]')).toHaveClass('absolute');
     expect(bubble).toContainElement(screen.getByTestId('prompt-menu'));
   });
 });

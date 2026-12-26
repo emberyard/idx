@@ -1,4 +1,6 @@
+import { REVIEW } from '@idx/protocol/config-review';
 import { cleanup, screen, within } from '@testing-library/react';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { describe, expect, it, vi } from 'vitest';
 import { HISTORY, START_OVER, WORK_ROW } from '#config';
 import { createFakeHost } from '../test/fakeHost';
@@ -35,10 +37,12 @@ describe('Transcript', () => {
   it('empty session', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } } });
     // IDX-1259 (#1146): the greeting is for a new chat only; an opened chat with nothing in it says so quietly, centred.
-    const status = screen.getByRole('status');
+    // ticket 1803: the kit EmptyState (page) with a hint; the message box is the action.
+    const status = screen.getByTestId('no-messages-empty');
+    expect(status).toHaveAttribute('data-kit', 'empty-state');
+    expect(status).toHaveAttribute('data-variant', 'page');
     expect(status).toHaveTextContent(START_OVER.copy.noMessagesYet);
-    expect(status).toHaveClass('text-center');
-    expect(status.className).not.toMatch(/text-left/);
+    expect(status).toHaveTextContent(START_OVER.copy.noMessagesHint);
     expect(screen.queryByText(START_OVER.copy.emptyChatTitle)).toBeNull();
   });
   it('populated: bubble, folded work, prose, changed files → Open diff', async () => {
@@ -57,14 +61,16 @@ describe('Transcript', () => {
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
     // The finished turn's work row is no longer a fold button (one-line step rows); its steps are tested in their own files.
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    // IDX-1150: the work row's open-changes button (WORK_ROW.openDiff, "Open changes" since #1149) is a 24px target. The words stay text-xs; the hit area is the control height (a minimum, so larger text grows it, IDX-1196).
-    const workDiff = screen.getAllByRole('button', { name: WORK_ROW.openDiff }).find((b) => b.closest('[data-work-row]'));
-    expect(workDiff).toHaveClass('min-h-control-sm');
-    const changed = screen.getByRole('region', { name: 'Changed files' });
-    expect(changed.closest('[data-fold]')).toBeNull();
-    await user.click(within(changed).getByRole('button', { name: WORK_ROW.openDiff }));
-    expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    // ticket 2031: the words open the list of files, and a file's row (a 24px target or more, IDX-1150) opens its changes.
+    await user.click(screen.getByTestId('turn-end-head'));
+    const open = within(screen.getByTestId('result-block')).getByRole('button', { name: `${REVIEW.copy.openDiff}: greet.js` });
+    expect(open).toHaveClass('min-h-control-sm');
+    // ticket 1798: the changed files are a chip on the answer's action row, not a card.
+    expect(screen.queryByTestId('turn-end-card')).toBeNull();
+    await user.click(open);
+    expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2', path: 'greet.js' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Changes is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('changes');
   });
   it('hides Open diff when the host holds no snapshots for that turn', () => {
     const messages = [
@@ -85,26 +91,27 @@ describe('answer actions', () => {
     ...base, sessions: { s1: { ...session, status, providerSessionId: 'prov-1', ...extra } },
     messages: { s1: finished }, messagesLoad: { s1: { status: 'ready' as const, error: null } },
   });
-  it('a finished answer has Copy (markdown), Retry and a More menu holding Fork, all keyboard reachable', async () => {
+  it('a finished answer has Copy (markdown) and a More menu holding Retry and Fork, all keyboard reachable', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: ready() });
     const row = screen.getByRole('group', { name: 'Answer actions' });
     await user.click(within(row).getByRole('button', { name: 'Copy answer' }));
     expect(await navigator.clipboard.readText()).toBe('Added **it**.');
-    within(row).getByRole('button', { name: 'Retry' }).focus();
-    await user.keyboard('{Enter}');
+    await user.click(within(row).getByRole('button', { name: 'More answer actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Retry' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'add farewell', attachments: [] } });
     (client.handlers as Record<string, () => unknown>)['session.fork'] = () => ({ ...session, id: 's2', title: 'fork' });
     await user.click(within(row).getByRole('button', { name: 'More answer actions' }));
     await user.click(screen.getByRole('menuitem', { name: /Fork chat/ }));
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });
   });
-  it('no actions on a streaming answer; Retry waits while a turn runs', () => {
+  it('no actions on a streaming answer; Retry waits while a turn runs', async () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: ready('working') });
     expect(screen.queryByRole('group', { name: 'Answer actions' })).toBeNull();
     const two = [...finished, makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('more')], ts: 3 })];
     cleanup();
-    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready('working'), messages: { s1: two } } });
-    expect(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'Retry' })).toBeDisabled();
+    const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready('working'), messages: { s1: two } } });
+    await user.click(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'More answer actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Retry' })).toHaveAttribute('aria-disabled', 'true');
   });
   it('Fork is disabled until the session has provider history', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready(), sessions: { s1: session } } });

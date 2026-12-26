@@ -1,4 +1,5 @@
 import { RestartSheet } from '../shell/RestartSheet';
+import { showBrowserHere } from './browserShow';
 import { HOST_WINDOW, OBSERVABILITY } from '#config';
 import { LogViewer } from '../settings/LogViewer';
 import { TrafficInset } from '../lib/useTrafficInset';
@@ -8,8 +9,14 @@ import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
+import { AttachDeliveryEngine } from '../attachments/AttachDeliveryEngine';
+import { ViewAskEngine } from '../attachments/viewAsk';
+import { SidebarFoldEngine } from '../sidebar/SidebarFoldEngine';
+import { BackgroundEngines } from './BackgroundEngines';
+import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
+import { warmHighlighter } from '../chat/highlight';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
 import { bindHostClient, endpointOf, forgetHost, notifyHostSwitch, onHostSwitch, stickTo, stuckHost, useHostUi } from '../host/hostSession';
@@ -18,14 +25,15 @@ import { openPane } from '../panes/paneLayout';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import type { HostClient } from '../host/rpc';
 import { PastChatViewer } from '../recall/PastChatViewer';
+import { ArchivedChat } from '../browse/ArchivedChat';
 import { CommandPalette } from '../palette/CommandPalette';
 import { RememberDialog } from '../memory/RememberDialog';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
-import { InAppGuide } from '../guide/InAppGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
-import { CloseProjectDialog } from '../shell/closeProjectConfirm';
+import { RetryAsk } from '../chat/RetryAsk';
+import { CloseProjectDialog, MoveProjectDialog } from '../shell/closeProjectConfirm';
 /**
  * The window keeps its drag strip and traffic-light inset. The service failure fills the rest with one next step, tries again by itself
  * (a visible countdown, "Try again" now), offers the logs (ticket 1419: readable here, main reads them, never a folder in Finder), and lists the chats this window last saw so the work is still in sight.
@@ -59,7 +67,7 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
         <EmptyState centered icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}
           action={<div className="flex flex-col items-center gap-2">
             <div className="flex items-center gap-2">
-              <Button onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
+              <Button variant="primary" onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
               <Button variant="secondary" aria-expanded={logsOpen} data-testid="host-down-show-logs" onClick={() => setLogsOpen((o) => !o)}>{logsOpen ? OBSERVABILITY.viewer.copy.hide : HOST_WINDOW.showLogs}</Button>
             </div>
             <p role="status" data-host-down-countdown className="text-meta text-muted-foreground tabular-nums">{trying ? HOST_WINDOW.trying : HOST_WINDOW.nextTry(left)}</p>
@@ -84,6 +92,24 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
   );
 }
 
+/** ticket 1926: a window set to another machine, with that machine off: never a "Starting" that does not end. */
+function HostUnreachable({ label, onRetry, onThisMac }: { label: string; onRetry: () => void; onThisMac: () => void }) {
+  return (
+    <div data-testid="host-unreachable" className="flex h-full min-h-0 flex-col bg-background">
+      <div className="app-drag traffic-row flex shrink-0 items-center border-b border-border">
+        <TrafficInset />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-6">
+        <EmptyState centered icon={PlugZap} title={REMOTE_HOST.copy.unreachableTitle(label)} description={REMOTE_HOST.copy.unreachable}
+          action={<div className="flex items-center gap-2">
+            <Button variant="primary" onClick={onRetry}>{REMOTE_HOST.copy.tryAgain}</Button>
+            <Button variant="secondary" onClick={onThisMac}>{REMOTE_HOST.copy.useThisMac}</Button>
+          </div>} />
+      </div>
+    </div>
+  );
+}
+
 /** Stays on screen from the first failure until the service answers, so the retry countdown is not reset by the brief "Starting" state of each attempt. */
 function useHostDown(status: string): { show: boolean; trying: boolean } {
   const [seen, setSeen] = useState(false);
@@ -91,39 +117,40 @@ function useHostDown(status: string): { show: boolean; trying: boolean } {
   return { show: status === 'error' || (seen && status !== 'ready'), trying: status !== 'error' };
 }
 
-const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
-const MemoryPage = lazy(() => import('../memory/MemoryPage').then((m) => ({ default: m.MemoryPage })));
-const ScheduledPage = lazy(() => import('../schedules/ScheduledPage').then((m) => ({ default: m.ScheduledPage })));
+const ActivityPage = lazy(activityChunk.page((m) => m.ActivityPage));
+const MemoryPage = lazy(memoryChunk.page((m) => m.MemoryPage));
+const RunningOnMac = lazy(runningChunk.page((m) => m.RunningOnMac));
+const ScheduledPage = lazy(scheduledChunk.page((m) => m.ScheduledPage));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
-const OutputsPage = lazy(() => import('../browse/OutputsPage').then((m) => ({ default: m.OutputsPage })));
-const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
+const OutputsPage = lazy(outputsChunk.page((m) => m.OutputsPage));
+const TilesView = lazy(tilesChunk.page((m) => m.TilesView));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
-import { AgentsPane } from '../agentruns/AgentsPane';
 import { DetailsView } from '../details/DetailsView';
 import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
 import { DetailsColumn, PanesFollowChat, RightPanel } from '../panel/RightPanel';
 import { PaneViewsContext, type PaneViews } from '../panes/paneViews';
-import { AppShell } from '../shell/AppShell';
+import { AppShell, useShell } from '../shell/AppShell';
+import { cn } from '../lib/cn';
 import { TopBar } from '../shell/TopBar';
 import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { hydrate, loadSessions, refresh } from '../store/hydrate';
+import { hydrate, loadSessions } from '../store/hydrate';
 import { acceptWindowPush, adoptFromMain } from '../store/adoptEcho';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
 import { markedWindowTitle } from '../lib/devMarker';
 import { useNeedsYouSurfaces } from './useNeedsYouSurfaces';
 import { useMarkSeen } from './useMarkSeen';
+import { useReviewHold } from '../work/useReviewHold';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
 import { FirstRunSetup } from '../setup/FirstRunSetup';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
 import { CloseManyDialog } from '../openNow/closeMany';
-import { OpenNowDialog } from '../openNow/OpenNowDialog';
 import { BgAgentsDialog } from '../bgagents/BgAgentsDialog';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
@@ -134,7 +161,6 @@ import { Button, EmptyState, Fold, ToastViewport } from '../ui';
 import { Truncate } from '../ui/Truncate';
 import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
-import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
 import { SignalsNotice } from '../shell/SignalsNotice';
 import { ChatChangedSetting } from '../settings/ChatChangedSetting';
 import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
@@ -153,7 +179,7 @@ import { MasterWorkPanel } from '../master/MasterWorkPanel';
 import { AppMasterWorkPanel } from '../master/AppMasterWorkPanel';
 import { useMasterHere } from '../master/useMaster';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
-import { useReconnectNotice } from './useReconnectNotice';
+import { EngineWatch } from './EngineLine';
 import { productName } from '../lib/productName';
 
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
@@ -165,10 +191,11 @@ import { LookRoot } from '../look/look';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
-import { allChatsChunk, LazyAllChatsPage, LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView, settingsChunk } from './lazySurfaces';
+import { activityChunk, allChatsChunk, memoryChunk, outputsChunk, preloadRest, runningChunk, scheduledChunk, tilesChunk, LazyAllChatsPage, LazyBrowserView, LazyDiffView, LazySettingsShell, LazySettingsSidebar, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView, settingsChunk } from './lazySurfaces';
 import { LazyFallback } from '../ui/LazyFallback';
 import { CloneDialog } from '../shell/CloneDialog';
 import { HostsDialog } from '../shell/HostsDialog';
+import { keepWalk, landOn } from '../work/review';
 
 function useHydration() {
   const client = useClient();
@@ -185,16 +212,6 @@ function useHydration() {
     forgetHost(store);
     setNonce((n) => n + 1);
   }), [store]);
-  // After a reconnect (host restart or socket drop) quietly re-sync; the boot skeleton is not shown again.
-  const connection = useIdx((s) => s.connection);
-  const wasClosed = useRef(false);
-  useEffect(() => {
-    if (connection === 'closed') wasClosed.current = true;
-    else if (connection === 'open' && wasClosed.current) {
-      wasClosed.current = false;
-      void refresh(client, store);
-    }
-  }, [connection, client, store]);
   return () => setNonce((n) => n + 1);
 }
 
@@ -205,6 +222,10 @@ function useDesktopSignals() {
   const store = useIdxStore();
   useEffect(() => {
     const offFocus = preload().onFocusSession(({ projectId, sessionId }) => {
+      // ticket 1936: an unread finished reply opened from a notification, the Dock or the menu bar lands at its start. No review walk:
+      // that starts only from the Inbox (ticket 1931).
+      // ticket 1960: it keeps the walk's count and the results put off with Skip.
+      if (store.getState().attention.some((a) => a.sessionId === sessionId && a.kind === 'done' && !a.seen)) { keepWalk(sessionId); landOn(sessionId); }
       void actions.openProject(projectId);
       actions.selectSession(projectId, sessionId);
     });
@@ -218,15 +239,12 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
+    // ticket 1948: only a link the person clicked in a viewed file asks for this; an agent driving the browser never opens the panel.
     const offBrowser = preload().onBrowserShow(({ projectId }) => {
-      void (async () => {
-        if (store.getState().activeProjectId !== projectId) {
-          try { await actions.openProject(projectId); } catch { /* the pane still opens for the project that is up */ }
-        }
-        const key = paneKey(store.getState());
-        if (key) usePaneStore.getState().set(key, openPane(usePaneStore.getState().get(key), 'browser', { cols: 1, rows: 1 }));
-        actions.openPanel('browser');
-      })();
+      if (!showBrowserHere(store.getState().activeProjectId, projectId)) return;
+      const key = paneKey(store.getState());
+      if (key) usePaneStore.getState().set(key, openPane(usePaneStore.getState().get(key), 'browser', { cols: 1, rows: 1 }));
+      actions.openPanel('browser');
     });
     // ticket 165: a move or Bring Here targeted this locked window; and the lock map follows the windows.
     const offUnlock = preload().onUnlockPrompt(({ projectId }) => { actions.askUnlock(projectId); });
@@ -248,6 +266,19 @@ function ViewRoot() {
 /** A key or menu command pressed while the window was still "Starting…". */
 type Queued = { id: ShortcutId; index?: number };
 
+/** ticket 2036: Settings puts its section list in the docked sidebar's place; the sidebar stays mounted under it, so its scroll and folds keep. */
+function SidebarOrSettings() {
+  const settings = useIdx((s) => s.view === 'settings');
+  const { wide } = useShell();
+  const covered = settings && wide;
+  return (
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div className={cn('flex min-h-0 min-w-0 flex-1', covered && 'invisible')} inert={covered ? true : undefined}><Sidebar /></div>
+      {settings && wide ? <Suspense fallback={null}><LazySettingsSidebar /></Suspense> : null}
+    </div>
+  );
+}
+
 function Root({ queued }: { queued?: Queued[] | undefined }) {
   const retry = useHydration();
   useGlobalShortcuts();
@@ -255,11 +286,11 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useObservability();
   useIdleArchiveNotice();
   useMarkSeen();
+  useReviewHold(); // ticket 1903: the finished result in front stays in To review while it is in front
   useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
-  // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
-  const needsYou = useNeedsYouSurfaces();
-  const title = useIdx((s) => windowTitle(s, productName(), needsYou.length));
+  useNeedsYouSurfaces(); // ticket 636: the Dock badge
+  const title = useIdx((s) => windowTitle(s, productName()));
   const shownTitle = markedWindowTitle(title);
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…
@@ -272,8 +303,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     // ticket 1349: then, one idle turn at a time, the Settings and All chats chunks: their first open took ~330 ms (measured; every later open
     // ~25 ms). A preloaded page then opens without suspending (lazySurfaces `preloadable`).
     // Tests skip the two pages (the real modules are heavy and no test opens them through this path).
-    const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload(); })); };
-    ric(() => { void preloadMarkdown().then(() => ric(pages)); });
+    const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload().then(() => preloadRest(ric)); })); };
+    ric(() => { void preloadMarkdown().then(() => { ric(pages); if (import.meta.env.MODE !== 'test') void warmHighlighter(ric).catch(() => undefined); }); });
   }, [boot.status]);
   // The browser chunk starts in the same turn the panel is told to open, before this render mounts the lazy view.
   const store = useIdxStore();
@@ -292,7 +323,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   }, [boot.status, queued]);
   const remoteHost = useHostUi((s) => s.remote);
   const connection = useIdx((s) => s.connection);
-  const reconnecting = useReconnectNotice(connection);
+  const hostClient = useClient();
   const view = useIdx((s) => s.view);
   const projectId = useIdx((s) => s.activeProjectId);
   const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
@@ -319,8 +350,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <PaneViewsContext.Provider value={paneViews}>
       <AppShell
         topBar={<TopBar />}
-        sidebar={<Sidebar />}
-        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}</>}
+        sidebar={<SidebarOrSettings />}
+        main={<>{shown === 'projects' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'running' ? <Suspense fallback={<LazyFallback />}><RunningOnMac /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}</>}
         overlay={view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}
         // A page that is not a chat (Activity, Home, Projects, All chats, Archive…) has no panel or Details column; the stored open/closed state and tab are untouched, so they are back with the chat.
         panel={projectId && hasChatPanel(shown) && view !== 'settings' ? (
@@ -336,29 +367,31 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         ) : null}
       />
       </PaneViewsContext.Provider>
-      {reconnecting ? (
-        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 layer-toast -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
-          Reconnecting to the host…
-        </div>
-      ) : null}
+      <EngineWatch client={hostClient} connection={connection} />
       <CommandPalette />
       <RestartSheet />
       <RememberDialog />
       <PastChatViewer />
+      <ArchivedChat />
       <StartedElsewhere />
       <Lessons />
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
-      <InAppGuide />
       <StopChatDialogs />
       <SnoozePicker />
       <ForkToCli />
+      <RetryAsk />
       <CloseProjectDialog />
+      <MoveProjectDialog />
       <YantraPickerHost />
       <CompareDialogHost />
+      <AttachTargetDialog />
+      <AttachDeliveryEngine />
+      <ViewAskEngine />
+      <SidebarFoldEngine />
+      <BackgroundEngines />
       <ProjectTrustDialog />
-      <OpenNowDialog />
       <BgAgentsDialog />
       <CloseManyDialog />
       <PermissionsWatcher />
@@ -372,7 +405,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ChatChangedSetting />
       <WorktreeDialogs />
       <WhatsNewCard />
-      <CapabilitiesNotice />
       <SignalsNotice />
       {/* ticket 1356: a phone on this Wi-Fi asks to pair; shown over any page until answered, expired or gone. */}
       <PhoneFindPrompt />
@@ -491,7 +523,6 @@ const paneViews: PaneViews = (projectId) => ({
   diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
   terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
   details: <DetailsView projectId={projectId} />,
-  agents: <AgentsPane projectId={projectId} />,
   work: <MasterWorkPanel projectId={projectId} fill />, // ticket 1587: the work list as a tab, shown only where the Work column does not fit
   info: <ChatInfoView />,
 });
@@ -506,6 +537,17 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
     if (client || endpoint || hostsApi) return undefined;
     return preload().onHost((h) => setEndpoint(endpointOf(h)));
   }, [client, endpoint, hostsApi]);
+  // ticket 1926: the machine this window is set to could not be reached: say so, with a way on.
+  const [unreachable, setUnreachable] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const useThisMac = (): void => {
+    void hostsApi?.use(null).then((choice) => {
+      stickTo(null);
+      useHostUi.getState().apply({ label: choice.label, remote: false, hostId: null });
+      setUnreachable(null);
+      setEndpoint(endpointOf(choice));
+    }, () => undefined); // this Mac's service is not up either: the button stays
+  };
   useEffect(() => {
     if (client || !hostsApi || endpoint) return undefined;
     let cancelled = false;
@@ -516,7 +558,8 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
       if (cur.remote && cur.hostId) {
         stickTo(cur.hostId);
         const choice = await hostsApi.use(cur.hostId).catch(() => null);
-        if (cancelled || !choice) return;
+        if (cancelled) return;
+        if (!choice) { setUnreachable(cur.label); return; }
         useHostUi.getState().apply({ label: choice.label, remote: choice.remote, hostId: choice.hostId });
         setEndpoint(endpointOf(choice));
         return;
@@ -528,12 +571,13 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
       setEndpoint({ port: preload().hostPort, token: preload().hostToken });
     })();
     return () => { cancelled = true; off(); };
-  }, [client, endpoint, hostsApi]);
+  }, [client, endpoint, hostsApi, attempt]);
   // ticket 549: the host refused idx.db (damaged, empty, newer…): the Recovery screen replaces everything until the person has acted.
   const [recovery, setRecovery] = useState<RecoveryReport | null>(() => (client ? null : preload().recovery.current));
   useEffect(() => (client ? undefined : preload().recovery.onChange(setRecovery)), [client]);
   if (recovery) return <RecoveryScreen report={recovery} />;
   if (client) return <Wired client={client} store={store} />;
+  if (!endpoint && unreachable !== null) return <HostUnreachable label={unreachable} onRetry={() => { setUnreachable(null); setAttempt((n) => n + 1); }} onThisMac={useThisMac} />;
   if (!endpoint) return <Starting queue={queued} />;
   return <Connected endpoint={endpoint} connect={connect} store={store} queued={queued} />;
 }

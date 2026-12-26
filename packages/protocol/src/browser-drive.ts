@@ -42,7 +42,7 @@ export const browserDriveTool = {
     op: op.describe('open, back, forward, reload, read, click or type.'),
     url: z.string().min(1).max(PANES_DRIVE.urlMax).optional().describe('Address to open. http is added when it is missing.'),
     projectId: ProjectId.optional().describe("A project id. Empty means this chat's project."),
-    tabId: z.string().min(1).max(PANES_DRIVE.tabMax).optional().describe('A tab from an earlier answer. Empty means the tab in front.'),
+    tabId: z.string().min(1).max(PANES_DRIVE.tabMax).optional().describe('A tab from an earlier answer. Empty means the page you opened last; the tab in front only if you opened none.'),
     selector: z.string().min(1).max(PANES_DRIVE.selectorMax).optional().describe('CSS selector for click or type.'),
     text: z.string().max(PANES_DRIVE.textMax).optional().describe('Text to put in the field. Replaces what is there.'),
   }).strict(),

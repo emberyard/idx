@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import type { HostClient } from '../../host/rpc';
 import type { DictationState } from './controller';
+import { useCatchUp } from '../../store/resync';
 
 /**
  * What the Mac would turn speech into text with right now (for the mic's tooltip). Read when a mic is first pointed at, again after a
@@ -31,6 +32,7 @@ export function useVoiceStatus(client: HostClient, wanted: boolean): VoiceStatus
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [client, wanted]);
+  useCatchUp('voice-status', () => { if (wanted) refreshVoiceStatus(client, true); });
   return useSyncExternalStore(
     (f) => { subs.add(f); return () => { subs.delete(f); }; },
     () => (cached?.client === client ? cached.status : null),

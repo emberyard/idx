@@ -1,3 +1,4 @@
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import type { SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, FileChange, Part, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
@@ -18,8 +19,15 @@ export function classify(
   // IDX-947: an expired sign-in has a clear next step; it wins over whatever else the failed turn said.
   if (s.assistantError === 'authentication_failed') return { status: 'error', attention: 'error', detail: CLAUDE_REPORTED.signInExpired };
   if (result.subtype !== 'success') return { status: 'error', attention: 'error', detail: result.errors.join('\n') || result.subtype };
-  if (result.is_error || s.assistantError !== undefined) {
-    return { status: 'error', attention: 'error', detail: s.assistantError ?? result.result };
+  // ticket 1865: the refusal's own words are what the chat needs to offer its one exit, never the error code beside them.
+  // Only on a failed turn, or when the refusal is the whole reply: an answer that merely mentions these words is an ordinary answer.
+  const failed = result.is_error || s.assistantError !== undefined;
+  // An interrupted turn (Send now) can end with no text at all, whatever the type says.
+  const said = typeof result.result === 'string' ? result.result.trim() : '';
+  if (failed ? SIGN_IN_SWITCH.refused.test(said) : SIGN_IN_SWITCH.row.test(said)) return { status: 'error', attention: 'error', detail: result.result };
+  if (failed) {
+    // ticket 1899: the CLI's own words ("API Error: 529 Overloaded…") say what went wrong and whether it passes; the bare code ("server_error") says neither.
+    return { status: 'error', attention: 'error', detail: result.is_error && said !== '' ? said : s.assistantError ?? result.result };
   }
   return { status: 'done', attention: 'done' };
 }

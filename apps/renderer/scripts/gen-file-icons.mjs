@@ -1,0 +1,88 @@
+/**
+ * ticket 1794: copies the FULL Material Icon Theme (MIT, https://github.com/material-extensions/vscode-material-icon-theme) icon set that its
+ * manifest names, and writes the name -> icon tables src/lib/fileIconMap.generated.ts. Not part of the build: run it by hand.
+ * The theme version lives in ONE place, the `material-icon-theme` devDependency of this package. A version bump:
+ *   edit that number in apps/renderer/package.json, `pnpm install`, `pnpm --dir apps/renderer gen:file-icons`,
+ *   then set the same number in apps/desktop/src/notices/roots.ts and run `pnpm --filter @idx/desktop notices`.
+ * Nothing is drawn or invented here: a name the upstream manifest does not list gets the generic icon at lookup time.
+ */
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const src = process.argv[2] ?? dirname(createRequire(join(here, '../package.json')).resolve('material-icon-theme/package.json'));
+const outDir = join(here, '../src/assets/file-icons/material');
+const mapFile = join(here, '../src/lib/fileIconMap.generated.ts');
+const theme = JSON.parse(readFileSync(join(src, 'dist/material-icons.json'), 'utf8'));
+const pkg = JSON.parse(readFileSync(join(src, 'package.json'), 'utf8'));
+const defs = theme.iconDefinitions;
+const openOf = (n) => (n.endsWith('_light') ? `${n.slice(0, -6)}-open_light` : `${n}-open`);
+const fail = (m) => { console.error(`gen-file-icons: ${m}`); process.exit(1); };
+
+const lowerKeys = (m, what) => {
+  const out = {};
+  for (const [k, v] of Object.entries(m ?? {})) {
+    const l = k.toLowerCase();
+    if (out[l] && out[l] !== v) fail(`${what}: "${k}" collides after lower-casing`);
+    out[l] = v;
+  }
+  return out;
+};
+const sorted = (m) => Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
+// A folder name comes in five spellings (`x`, `.x`, `_x`, `-x`, `__x__`). When every base has all five with the same icon, only the
+// base is stored and the lookup strips the wrapper; any name that does not fit stays listed as it is.
+const WRAP = /^(?:__(.+)__|[._-](.+))$/;
+function foldFolders(m) {
+  const names = lowerKeys(m, 'folder');
+  const variantsOf = (b) => [`.${b}`, `_${b}`, `-${b}`, `__${b}__`];
+  const wrapped = [];
+  const drop = new Set();
+  for (const b of Object.keys(names)) {
+    if (WRAP.test(b) && names[(WRAP.exec(b)[1] ?? WRAP.exec(b)[2])] === names[b]) continue; // itself a variant of another base
+    const vs = variantsOf(b);
+    if (vs.every((v) => names[v] === names[b])) { wrapped.push(b); vs.forEach((v) => drop.add(v)); }
+  }
+  const rest = Object.fromEntries(Object.entries(names).filter(([k]) => !drop.has(k)));
+  return { names: sorted(rest), wrapped: wrapped.sort() };
+}
+
+const dark = { files: lowerKeys(theme.fileNames, 'fileNames'), exts: lowerKeys(theme.fileExtensions, 'fileExtensions'), folders: foldFolders(theme.folderNames) };
+const lt = theme.light ?? {};
+const light = { files: lowerKeys(lt.fileNames, 'light fileNames'), exts: lowerKeys(lt.fileExtensions, 'light fileExtensions'), folders: foldFolders(lt.folderNames) };
+
+// Open folder icon = closed icon + "-open" (a light one: "-open" before "_light") for every mapping upstream lists; check it, never assume it.
+for (const [what, closed, open] of [['dark', theme.folderNames, theme.folderNamesExpanded], ['light', lt.folderNames, lt.folderNamesExpanded]]) {
+  for (const [k, v] of Object.entries(closed ?? {})) if (open?.[k] !== openOf(v)) fail(`${what} folder "${k}": open icon is ${open?.[k]}, expected ${openOf(v)}`);
+}
+
+const used = new Set([theme.file, theme.folder, theme.folderExpanded]);
+for (const t of [dark, light]) {
+  for (const v of [...Object.values(t.files), ...Object.values(t.exts)]) used.add(v);
+  for (const v of Object.values(t.folders.names)) { used.add(v); used.add(openOf(v)); }
+  for (const b of t.folders.wrapped) { const v = (t === dark ? theme.folderNames : lt.folderNames)[b] ?? (t === dark ? theme.folderNames : lt.folderNames)[b.toLowerCase()]; if (v) { used.add(v); used.add(openOf(v)); } }
+}
+const file = (n) => {
+  const d = defs[n];
+  if (!d) fail(`manifest names icon "${n}" with no definition`);
+  const p = join(src, 'dist', d.iconPath);
+  if (!existsSync(p)) fail(`icon file for "${n}" missing: ${p}`);
+  return p;
+};
+
+rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+for (const n of [...used].sort()) copyFileSync(file(n), join(outDir, `${n}.svg`));
+copyFileSync(join(src, 'LICENSE'), join(outDir, 'LICENSE.txt'));
+
+const body = (name, v) => `export const ${name}: ${Array.isArray(v) ? 'readonly string[]' : 'Readonly<Record<string, string>>'} = ${JSON.stringify(v, null, 1).replace(/\n\s*/g, ' ')};\n`;
+writeFileSync(mapFile, `// Generated by apps/renderer/scripts/gen-file-icons.mjs from material-icon-theme ${pkg.version} (MIT). Do not edit by hand.\n`
+  + body('FILE_NAMES', sorted(dark.files)) + body('FILE_EXTENSIONS', sorted(dark.exts))
+  + body('FOLDER_NAMES', dark.folders.names) + body('FOLDER_NAMES_WRAPPED', dark.folders.wrapped)
+  + body('LIGHT_FILE_NAMES', sorted(light.files)) + body('LIGHT_FILE_EXTENSIONS', sorted(light.exts))
+  + body('LIGHT_FOLDER_NAMES', light.folders.names) + body('LIGHT_FOLDER_NAMES_WRAPPED', light.folders.wrapped)
+  + `export const FILE_ICON_THEME = { name: 'material-icon-theme', version: '${pkg.version}', licence: 'MIT', icons: ${used.size}, generic: { file: '${theme.file}', folder: '${theme.folder}', folderOpen: '${theme.folderExpanded}' } } as const;\n`);
+const count = (o) => Object.keys(o).length;
+console.log(`material-icon-theme ${pkg.version}: icons ${used.size} (svg files ${readdirSync(outDir).length - 1}); names ${count(dark.files)} (+${count(light.files)} light); extensions ${count(dark.exts)} (+${count(light.exts)} light); folders ${count(dark.folders.names)}+${dark.folders.wrapped.length} wrapped (+${count(light.folders.names)}+${light.folders.wrapped.length} light)`);

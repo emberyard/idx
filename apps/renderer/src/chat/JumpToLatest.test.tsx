@@ -89,14 +89,14 @@ describe('Jump to latest', () => {
     await nextFrame();
     expect(el.scrollTop).toBe(2400);
   });
-  it('idle and scrolled up: no pill until something new arrives below', async () => {
+  it('idle and scrolled up: the pill shows at once, and stays when something new arrives below (ticket 2023)', async () => {
     const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
     const el = scroller();
     const geo = { scroll: 2000, client: 500 };
     fakeGeometry(el, geo);
     scrollTo(el, 1500); // parked at the bottom, as after mount
     scrollTo(el, 200); // the reader scrolls up
-    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
     geo.scroll = 2300;
     act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('u2', 'user', 'next')] } })));
     await nextFrame();
@@ -244,6 +244,19 @@ describe('Jump to latest', () => {
     } finally { ro.restore(); }
   });
 
+  it('rows that leave and come back in one frame move the page, with no hand on it: it keeps following (ticket 2023)', () => {
+    renderWithIdx(<ChatView />, { state: state('working') });
+    const el = scroller();
+    const geo = { scroll: 2000, client: 500 };
+    fakeGeometry(el, geo);
+    scrollTo(el, 1500);
+    // The rows went from 2000 to 1900 (the browser clamps to 1400) and back up to 1932 before the scroll event.
+    geo.scroll = 1932;
+    scrollTo(el, 1400);
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    expect(el.scrollTop).toBeGreaterThanOrEqual(1432);
+  });
+
   it('a small real upward scroll while the height changes is not treated as layout, and is not yanked back', () => {
     const ro = installResizeObserver();
     try {
@@ -254,13 +267,23 @@ describe('Jump to latest', () => {
       scrollTo(el, 1500);
       // Height drops 30px (a row above left) and the reader also moved 8px. Those are not the same delta.
       geo.scroll = 1970;
+      fireEvent.wheel(el); // the reader's hand
       scrollTo(el, 1462);
       expect(el.scrollTop).toBe(1462);
       geo.scroll = 2100;
       ro.resizeAll(800);
       expect(el.scrollTop).toBe(1462);
       expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
-      // The matching drop (rows above leaving, no reader) keeps following and does not jump.
+    } finally { ro.restore(); }
+  });
+
+  it('the matching drop (rows above leaving, no reader) keeps following and does not jump', () => {
+    const ro = installResizeObserver();
+    try {
+      renderWithIdx(<ChatView />, { state: state('working') });
+      const el = scroller();
+      const geo = { scroll: 2100, client: 500 };
+      fakeGeometry(el, geo);
       scrollTo(el, 1600);
       geo.scroll = 2060;
       scrollTo(el, 1560);
@@ -361,7 +384,7 @@ describe('scroll position per chat (Polish A)', () => {
     act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
     await nextFrame();
     expect(el.scrollTop).toBe(1200);
-    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeInTheDocument(); // ticket 2023: away from the end
     act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
     await nextFrame();
     expect(el.scrollTop).toBe(3000);

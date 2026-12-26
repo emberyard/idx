@@ -52,6 +52,16 @@ describe('IDX-1421 a request that ran in Run without asking', () => {
     expect(row.querySelector('[data-safety-note]')?.textContent).toBe(`Run without asking \u00b7 possible match: ${BYPASS_HELD.categories['app-data'].label} \u00b7 Reads IDX's own database`);
     expect(row.querySelector('[data-bypass-undo]')?.textContent).toBe(`${BYPASS_HELD.copy.undoLabel}: Restore the file from a backup.`);
   });
+  it('IDX-1856: the note is closed under Expand all and is on hover; a row never turns into a wall of notes', async () => {
+    const { foldIdsOf } = await import('./detailLevel');
+    const item = { kind: 'notice' as const, id: 'n9', part: { ...ranPart, detail: 'sqlite3 -readonly "$DB" "select 1"' } };
+    expect(foldIdsOf([item])).toEqual([]);
+    const { container, user } = renderWithIdx(<ApprovalRow part={ranPart} id="n9" />);
+    const row = container.querySelector('[data-approval-row]')!;
+    expect(row.querySelector('[data-safety-note]')).toBeNull();
+    await user.hover(screen.getByRole('button'));
+    expect((await screen.findByRole('tooltip')).textContent).toContain('possible match');
+  });
   it('ticket 1651: a plain `cat` that ran never carries "Send a secret off this Mac" on its line', () => {
     const secret = { ...ranPart, bypassRan: { kinds: ['secret'], undo: '' } };
     const { container } = renderWithIdx(<ApprovalRow part={{ ...secret, approval: { ...secret.approval, command: 'cat notes.txt' } }} id="n5" />);

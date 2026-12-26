@@ -56,8 +56,10 @@ describe('pending allow survives leaving the chat', () => {
     await act(async () => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
     expect(answers()).toEqual([]);
     act(() => { usePhone.setState({ conn: 'online' }); });
-    fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.allow));
-    fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.runNow));
+    // Ticket 1961: the dropped Allow says it did not go; nothing is sent until the person presses Try again.
+    await act(async () => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
+    expect(answers()).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByTestId('answer-retry')); });
     await act(async () => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
     expect(answers()).toHaveLength(1);
   });
@@ -88,10 +90,25 @@ describe('one approval card and deny with a note', () => {
     vi.useRealTimers();
     const user = userEvent.setup();
     render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={perm('r1', 'safe')} /></ConnContext.Provider>);
-    fireEvent.contextMenu(screen.getByTestId(APPROVAL_TEST_IDS.deny));
+    fireEvent.click(screen.getByTestId('deny-with-note'));
     await user.type(screen.getByTestId(APPROVAL_TEST_IDS.denyNote), 'use the other file');
     await user.click(screen.getByTestId('deny-note-send'));
     expect(answers()[0]?.[1]).toMatchObject({ decision: 'deny', message: denyNoteMessage('use the other file') });
+  });
+});
+
+describe('W-07 deny with a note', () => {
+  it('a plain press and release on Deny is one plain Deny, a long press never opens a note, and the note has its own button', async () => {
+    vi.useFakeTimers();
+    render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={perm('r1', 'safe')} /></ConnContext.Provider>);
+    const deny = screen.getByTestId(APPROVAL_TEST_IDS.deny);
+    fireEvent.pointerDown(deny);
+    await act(async () => { vi.advanceTimersByTime(600); });
+    expect(screen.queryByTestId('deny-note-sheet')).toBeNull();
+    await act(async () => { fireEvent.click(deny); });
+    expect(answers().map((a) => a[1].decision)).toEqual(['deny']);
+    expect(answers()[0]?.[1].message).toBeUndefined();
+    vi.useRealTimers();
   });
 });
 

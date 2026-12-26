@@ -7,8 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
 import { Check, Copy } from 'lucide-react';
-import { Button, Dialog, Fold, IconButton, Segmented } from '../ui';
-import { markCapabilitiesSeen } from '../settings/pages/capabilities';
+import { Button, Dialog, Fold, IconButton, Segmented, Tooltip } from '../ui';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
 const C = FIRST_RUN.copy;
@@ -47,7 +46,7 @@ function InstallLine({ command, name }: { command: string; name: string }) {
   };
   return (
     <span data-install-command className="flex min-w-0 items-center gap-1 rounded-md bg-overlay-hover py-0.5 pl-2 pr-0.5">
-      <code className="min-w-0 flex-1 truncate type-code text-foreground" title={`${C.installRun} ${command}`}>{command}</code>
+      <Tooltip bare label={`${C.installRun} ${command}`}><code className="min-w-0 flex-1 truncate type-code text-foreground">{command}</code></Tooltip>
       <IconButton label={`${copied ? C.copied : C.copy}: ${name}`} size="xs" variant="quiet" data-copied={copied || undefined} onClick={copy}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}</IconButton>
     </span>
   );
@@ -64,6 +63,7 @@ function CliRow({ c }: { c: FirstRunCli }) {
       </span>
       {note ? <span className="text-muted-foreground">{note}</span> : null}
       {c.state === 'missing' && FIRST_RUN.install[c.id] ? <InstallLine command={FIRST_RUN.install[c.id]!} name={AGENT_CHOICE_LABEL[c.id]} /> : null}
+      {c.state === 'missing' && FIRST_RUN.needsNode[c.id] ? <span data-needs-node className="text-muted-foreground">{FIRST_RUN.needsNode[c.id]}</span> : null}
     </li>
   );
 }
@@ -82,9 +82,11 @@ export function FirstRunSetup() {
   const check = useCallback(() => { setList(null); void readChecks(client.call).then((c) => setList(cliStates(c))); }, [client]);
   useEffect(() => { if (pending) check(); }, [pending, check]);
   const ready = useMemo(() => (list ? readyClis(list) : []), [list]);
-  // Installed CLIs (ready, signed out, old build) are listed; the rest (not installed, or a check that failed) wait behind one row.
-  const present = useMemo(() => (list ?? []).filter((c) => c.state !== 'missing' && c.state !== 'unknown'), [list]);
-  const missing = useMemo(() => (list ?? []).filter((c) => c.state === 'missing' || c.state === 'unknown'), [list]);
+  // Installed CLIs are listed, also one found whose sign-in could not be checked (ticket 1958: it has a version). The rest (not installed, or no
+  // answer at all) wait behind one row.
+  const aside = (c: FirstRunCli): boolean => c.state === 'missing' || (c.state === 'unknown' && !c.version);
+  const present = useMemo(() => (list ?? []).filter((c) => !aside(c)), [list]);
+  const missing = useMemo(() => (list ?? []).filter(aside), [list]);
   if (!pending) return null;
   // ticket 1438: what the default picker shows; a stored choice that is not a ready agent (the stock "Last used") reads as the first ready one.
   const startWith: StartCliId | undefined = (ready as readonly StartCliId[]).includes(choice) ? choice : ready[0];
@@ -94,14 +96,14 @@ export function FirstRunSetup() {
   };
   const pick = (id: StartCliId): void => usePrefs.getState().update({ newChatCli: id });
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.title} description={C.intro} initialFocusRef={skip}>
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.title} description={C.intro} initialFocusRef={skip} unasked>
       <div className="flex flex-col gap-4 p-4 type-ui" data-first-run>
         <section aria-label={C.cliHeading} className="flex flex-col gap-1">
           <h3 className="group-label text-muted-foreground">{C.cliHeading}</h3>
           {list === null ? <p className="text-muted-foreground">{C.checking}</p> : (
             <>
               {present.length > 0 ? <ul className="flex flex-col">{present.map((c) => <CliRow key={c.id} c={c} />)}</ul> : null}
-              {ready.length === 0 ? <p data-none-ready className="text-muted-foreground">{C.noneReady}</p> : null}
+              {ready.length === 0 && !present.some((c) => c.state === 'unknown') ? <p data-none-ready className="text-muted-foreground">{C.noneReady}</p> : null}
               {missing.length > 0 ? (
                 <Fold defaultOpen={present.length === 0} label={C.addAnother(missing.length)} data-testid="first-run-missing">
                   <ul className="flex flex-col pt-1">{missing.map((c) => <CliRow key={c.id} c={c} />)}</ul>
@@ -122,12 +124,12 @@ export function FirstRunSetup() {
         {/* ticket 1437: the card is one short screen. Switches, imports and extra accounts are one link away, not 40 rows here. */}
         <p data-first-run-more className="text-muted-foreground">
           {C.moreHint}{' '}
-          <Button size="sm" variant="quiet" onClick={() => { markCapabilitiesSeen(); close(); actions.openSettings('capabilities'); }}>{C.moreInSettings}</Button>
+          <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('capabilities'); }}>{C.moreInSettings}</Button>
         </p>
         {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); ticket 1183: the only filled button. */}
         <div className="-mx-4 -mb-4 flex justify-end gap-2 px-4 py-3">
           <Button ref={skip} variant="quiet" onClick={close}>{C.skip}</Button>
-          <Button data-first-run-open-folder onClick={() => { close(); void actions.addFolder(); }}>{C.openFolder}</Button>
+          <Button variant="primary" data-first-run-open-folder onClick={() => { close(); void actions.addFolder(); }}>{C.openFolder}</Button>
         </div>
       </div>
     </Dialog>

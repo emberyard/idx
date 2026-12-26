@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { useRef, useState } from 'react';
 import { DATA_PAGE } from '#config';
 import { WORKTREE_TASK, byteText } from '@idx/protocol/config-worktree';
@@ -29,12 +30,12 @@ export function ChatCopies() {
   const saveDays = (): void => {
     const n = Number(keepDays);
     if (!Number.isFinite(n)) return;
-    void client.call('worktree.keepSet', { days: Math.min(K.maxDays, Math.max(K.minDays, Math.floor(n))) }).then((r) => setDays(String(r.days)), (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    void client.call('worktree.keepSet', { days: Math.min(K.maxDays, Math.max(K.minDays, Math.floor(n))) }).then((r) => setDays(String(r.days)), (e: unknown) => setError(errorMessage(e)));
   };
   const remove = (): void => {
     if (!removeId) return;
     const id = removeId;
-    void client.call('worktree.remove', { id }).then(() => { setRemoveId(null); list.retry(); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    void client.call('worktree.remove', { id }).then(() => { setRemoveId(null); list.retry(); }, (e: unknown) => setError(errorMessage(e)));
   };
   const go = () => {
     if (!ask || goingRef.current) return;
@@ -45,7 +46,7 @@ export function ChatCopies() {
       setFreed((m) => ({ ...m, [target.sessionId]: r.freed }));
       setAsk(null);
       list.retry();
-    }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => { goingRef.current = false; setGoing(false); });
+    }).catch((e: unknown) => setError(errorMessage(e))).finally(() => { goingRef.current = false; setGoing(false); });
   };
   return (
     <>
@@ -94,7 +95,7 @@ export function ChatCopies() {
             <ul data-reclaim-paths className="type-code">{ask.paths.map((p) => <li key={p}>{p}</li>)}</ul>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setAsk(null)}>{C.cancel}</Button>
-              <Button data-reclaim-go disabled={going} onClick={go}>{C.reclaimConfirm}</Button>
+              <Button variant="primary" data-reclaim-go disabled={going} onClick={go}>{C.reclaimConfirm}</Button>
             </div>
           </div>
         </Dialog>

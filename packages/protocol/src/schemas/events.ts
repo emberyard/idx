@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, HostSettings, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, StopInfo, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, HostSettings, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, SecretsStatus, Session, SessionStatus, StopInfo, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
@@ -11,7 +11,7 @@ import { AgentUpdatesState } from './agent-updates.js';
 import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
-import { SupervisorFlag } from '../supervisor.js';
+import { SupervisorFlag, SupervisorStuck } from '../supervisor.js';
 import { RunFlag } from '../run-watch.js';
 import { PrEvent } from './review.js';
 import { BrowserDriveEvent } from '../browser-drive.js';
@@ -28,8 +28,6 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session'), session: Session }),
   /** IDX-63: a queued message was withdrawn (cancelled or taken back to edit) before Claude saw it. */
   z.object({ type: z.literal('message_removed'), messageId: Id }),
-  /** IDX-199: a queued message never reached the agent (its CLI went away): it is handed back to the message box, not dropped. */
-  z.object({ type: z.literal('message_returned'), message: ReturnedMessage }),
   /** IDX-63: phone access (Remote Control) of the chat changed. */
   z.object({ type: z.literal('phone'), phone: PhoneState }),
   /**
@@ -39,6 +37,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live'), live: z.boolean(), why: z.string().optional() }),
   /** IDX-62: transient activity of a working chat (retrying, compacting); never persisted. */
   z.object({ type: z.literal('activity'), activity: Activity }),
+  /** IDX-1886: the CLI says the chat's turn is still going (a long tool's heartbeat). Never persisted, nothing to draw. */
+  z.object({ type: z.literal('alive') }),
   /** IDX-404: tokens the CLI has reported so far for the running turn; never persisted, cleared when the chat stops working. */
   z.object({ type: z.literal('turn_usage'), usage: LiveUsage }),
   /** IDX-401: the CLI's predicted next messages for the turn that just ended (Labs: Next-step chips); never persisted, an empty list clears. */
@@ -47,10 +47,12 @@ export const SessionEvent = z.discriminatedUnion('type', [
 export type SessionEvent = z.infer<typeof SessionEvent>;
 
 /** IDX-699 */
-export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), mode: z.enum(KEEP_AWAKE.modes), held: z.number().int().nonnegative().optional(), phone: z.boolean().optional() });
+export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), waiting: z.number().int().nonnegative().optional(), mode: z.enum(KEEP_AWAKE.modes), held: z.number().int().nonnegative().optional(), phone: z.boolean().optional() });
 
 export const events = {
   'session.event': z.object({ sessionId: Id, event: SessionEvent }),
+  /** ticket 1899: saved messages were changed in place (Hide passwords in stored chats): a window reads the chats it holds again. */
+  'chats.rewritten': z.object({}),
   /** `offset` = absolute stream offset of `data`, so a reattaching window drops what its replay already showed. */
   'terminal.data': z.object({ terminalId: Id, offset: z.number().int().nonnegative(), data: z.string() }),
   /** `closed` = a client called terminal.close (exitCode null): every other window attached to it drops the view. */
@@ -62,6 +64,13 @@ export const events = {
   /** IDX addition: a `claude` started in this terminal wrote its session id. */
   'terminal.claudeSession': z.object({ terminalId: Id, providerSessionId: Id }),
   'attention.changed': z.object({ items: z.array(Attention) }),
+  /**
+   * IDX-1883: a chat finished what the person asked (at most one per message they sent, after its helpers and jobs ended). `body` is the
+   * reply's first sentence, for the Mac's notice only (never sent to a phone). `tookMs` = since that message.
+   */
+  'chat.finished': z.object({ sessionId: Id, projectId: ProjectId, body: z.string(), tookMs: z.number().nonnegative() }),
+  /** Ticket 1916: a scheduled run did not end well (did not run, skipped, stopped, paused). `body` carries the reason, for the Mac only. */
+  'schedules.notice': z.object({ scheduleId: Id, projectId: ProjectId, sessionId: Id.nullable(), alert: z.enum(['failed', 'skipped', 'stopped', 'paused']), title: z.string(), body: z.string() }),
   /** IDX-1166: a chat's pull request or its checks changed (pushed by the host's poller; windows and phones never poll). */
   pr: PrEvent,
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
@@ -72,12 +81,19 @@ export const events = {
   'chatAgents.changed': z.object({ items: z.array(ChatAgentProc) }),
   /** IDX-897: the chats set to continue at their limit reset changed (armed, sent, stopped, cancelled). */
   'limitResume.changed': z.object({ items: z.array(LimitResume) }),
+  'passingRetry.changed': z.object({ items: z.array(z.object({ sessionId: z.string(), at: z.number() })) }),
   /** Ticket 1382: after a launch, the chats that carried on by themselves (one notice per launch). */
+  /** IDX-1765: the list of chats the restart cut off changed (a new restart, a row settled or dismissed); a window that shows it reads `restart.cutOff` again. */
+  'restart.cutOffChanged': z.object({ at: z.number() }),
   'restart.carriedOn': z.object({ sessionIds: z.array(Id), at: z.number() }),
   /** IDX-1113: the agent updates changed (found, running, done, failed). */
   'agentUpdates.changed': z.object({ state: AgentUpdatesState }),
   /** IDX-1446: memory pressure is critical and the agents running fill the limit; another one is starting (once per cooldown). */
   'memory.low': z.object({ agents: z.number().int().nonnegative(), maxLive: z.number().int().positive() }),
+  /** ticket 1867: free disk space is under a threshold (sent again at each check while it stays low; a window shows it once). */
+  'disk.low': z.object({ level: z.enum(['low', 'very-low']), freeBytes: z.number().nonnegative(), appBytes: z.number().nonnegative().nullable(), parts: z.array(z.object({ label: z.string(), bytes: z.number().nonnegative() })) }),
+  /** ticket 1933: the copies of agents' chat files reached their size limit (sent after each pass; a window shows it once per limit). */
+  'usage.archiveFull': z.object({ line: z.string(), capBytes: z.number().positive() }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
   'health.notice': HealthNotice,
   /** IDX-729: a main chat's children changed (state, queue, result). */
@@ -111,6 +127,7 @@ export const events = {
   'profiles.changed': z.object({ profiles: z.array(Profile) }),
   /** ticket 506: the Supervisor raised a new flag on a working chat (the app shows one attention note). */
   'supervisor.flag': SupervisorFlag,
+  'supervisor.stuck': SupervisorStuck,
   /** IDX-1604: the running list changed (debounced); a window that shows it reads `running.list` again. */
   'running.changed': z.object({ at: z.number() }),
   /** IDX-1604: a new no-owner or token-cap flag (the only two that reach the person). */
@@ -120,7 +137,13 @@ export const events = {
   /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */
   'phone.changed': PhoneRemoteStatus,
   /** IDX-932: a CLI asked to show this chat (or project) on the Mac; desktop main opens it like a notification click. */
-  'ui.openChat': z.object({ projectId: ProjectId, sessionId: Id.optional() }),
+  'ui.openChat': z.object({ projectId: ProjectId, sessionId: Id.optional(), /** ticket 1879: answered by `ui.openChatResult`. */ requestId: Id.optional() }),
+  /** Ticket 1791: a chat's idx_sidebar_projects_fold: every window folds (open false) or unfolds (open true) its sidebar project rows, all or only `projectIds`. */
+  'ui.sidebarProjectsFold': z.object({ open: z.boolean(), projectIds: z.array(ProjectId).max(500).optional() }),
+  /** IDX-1764: a CLI put pictures or files in this chat's message box (never sent); every window adds them to that chat's draft. */
+  'ui.chatAttach': z.object({ projectId: ProjectId, sessionId: Id, paths: z.array(z.string().min(1)).min(1).max(20) }),
+  /** ticket 1962: a chat's files were copied or written again; an open Outputs page reads the list again. */
+  'outputs.changed': z.object({ at: z.number() }),
   /** The host asks the app to open or drive this project's browser. */
   'browser.drive': BrowserDriveEvent,
 } as const satisfies Record<string, z.ZodType>;

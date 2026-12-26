@@ -69,6 +69,9 @@ export interface TaskPartShape {
   exitUnknown?: boolean | undefined;
   /** IDX-237: see TaskPart.workflow. */
   workflow?: WorkflowFactsShape | undefined;
+  /** IDX-1886: see TaskPart.monitor / persistent. */
+  monitor?: boolean | undefined;
+  persistent?: boolean | undefined;
 }
 export interface WorkflowFactsShape {
   name?: string | undefined;
@@ -81,6 +84,12 @@ export interface NoticePartShape {
   type: 'notice';
   kind: 'task_done' | 'compact' | 'hook' | 'limit' | 'info' | 'stopped';
   title: string;
+  /** IDX-1886: see NoticePart.cleared / orphan / agent. */
+  cleared?: boolean | undefined;
+  /** IDX-1888: see NoticePart.goal. */
+  goal?: { state: 'set' | 'progress' | 'met' | 'failed' | 'cleared'; condition: string; reason?: string | undefined } | undefined;
+  orphan?: boolean | undefined;
+  agent?: boolean | undefined;
   detail?: string | undefined;
   tone?: 'info' | 'warning' | 'error' | undefined;
   taskId?: string | undefined;
@@ -125,6 +134,8 @@ export interface DriverMessage {
   queuePosition?: number | undefined;
   /** IDX-62: a subagent's own step; the Agent tool call it runs under. */
   parentToolUseId?: string | undefined;
+  /** IDX-1886: the CLI's own fields say this reply is not a usage limit, so its words are never read as one. Not stored. */
+  limitRuledOut?: boolean | undefined;
 }
 
 export type PermissionResolution = 'allow' | 'deny' | 'always' | 'cancelled';
@@ -162,6 +173,8 @@ export interface DriverPermission {
   isQuestion: boolean;
   /** IDX-1736 (Claude Auto mode): the mode's own safety check did not run for this call; only the person answers it (no timer, no "always"). */
   autoModeUnchecked?: boolean | undefined;
+  /** ticket 1921: the helper (sub-agent) that asks, by its own task line. Absent = the chat's main agent, or a CLI that does not say. */
+  worker?: string | undefined;
 }
 
 export type PermissionAnswer =
@@ -197,7 +210,7 @@ export interface InitInfo {
 }
 /** ticket 202: a chat's Claude-only knobs (SDK effort, fast mode, output style); absent = the CLI's own default. */
 export type EffortId = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-export interface ChatOptions { effort?: EffortId | undefined; fastMode?: boolean | undefined; outputStyle?: string | undefined; /** IDX-557: Grok context window in tokens (256000 or 500000). */ contextWindow?: 256000 | 500000 | undefined }
+export interface ChatOptions { effort?: EffortId | undefined; fastMode?: boolean | undefined; outputStyle?: string | undefined; /** IDX-557: Grok context window in tokens (256000 or 500000). */ contextWindow?: 256000 | 500000 | undefined; /** ticket 2009: Claude `autoCompactWindow`; applied at launch only. */ autoCompactWindow?: number | undefined }
 /** ticket 202: what the running CLI reports about those knobs (system/init + initializationResult). */
 export interface ChatOptionsInfo {
   outputStyle?: string | undefined;
@@ -275,12 +288,19 @@ export type DriverEvents = {
   bypassRan: [{ tool: string; input: unknown; toolUseId?: string | undefined; notices: ReadonlyArray<{ category: string; key: string; reason: string; ruleId: string }> }];
   /** IDX-63: a queued user message was withdrawn before delivery (cancel/edit, pause); the host drops it. */
   messageRemoved: [{ id: string }];
+  /**
+   * Ticket 1869: a steered message the agent never took, because the person stopped the turn. The host pauses it in the chat. `maybeRead`
+   * (ticket 1956): the CLI had it and nothing proves the agent did or did not read it. Optional: only drivers that steer emit it.
+   */
+  messageReturned: [{ id: string; text: string; images: string[]; maybeRead?: boolean | undefined }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */
   activity: [ActivityShape];
   /** IDX-404: tokens reported so far for the running turn (Claude: the API's message_start / message_delta usage). Optional: a CLI that streams none never emits it. */
   turnUsage: [LiveUsage];
   /** IDX-1595: one model reply's own usage as the CLI streams it (Claude: every `assistant` message, main thread or helper). Optional; a message streams on several lines, so the same `messageId` repeats and the last, largest figure wins in the ledger. */
   apiUsage: [ApiUsage];
+  /** IDX-1886: the CLI says a turn is still going (a long tool's heartbeat, a helper's retry). Optional. */
+  alive: [];
   /** IDX-78: the CLI's own usage report (Claude `rate_limit_event.rate_limit_info`, passed as received). Optional. */
   usage: [unknown];
   /** IDX-78: the CLI's account (Claude SDK `accountInfo()`: email, organization, subscriptionType…; never a token). Optional. */
@@ -300,7 +320,12 @@ export interface ApiUsage {
   helperId?: string | undefined;
 }
 
+/** ticket 1919: what an app-started worker does not load: the person's plugins and these of their MCP servers. */
+export interface LeanLaunch { plugins: readonly string[]; mcpServers: readonly string[] }
+
 export interface StartOptions {
+  /** ticket 1919 (Claude): set for a worker only. */
+  lean?: LeanLaunch | undefined;
   cwd: string;
   mode: IdxPermissionMode;
   model?: string | undefined;
@@ -393,6 +418,11 @@ export interface SessionDriver {
   readonly status: SessionStatus;
   readonly providerSessionId: string | undefined;
   /**
+   * ticket 1915: the CLI process is up. A failed turn leaves `status` 'error' with the process still running: settings still reach it, and it
+   * is counted and idle-stopped like any other. Absent = up unless `status` is 'error'.
+   */
+  readonly running?: boolean | undefined;
+  /**
    * IDX-199: the agent takes a message while a turn runs (Claude: the CLI folds it in at the next step). False/absent = it cannot
    * (Gemini ACP 0.64: a second `session/prompt` aborts the running one), so IDX holds the message until the turn ends.
    */
@@ -418,7 +448,8 @@ export interface SessionDriver {
   start(opts: StartOptions): Promise<void>;
   resume(opts: ResumeOptions): Promise<void>;
   send(input: SendInput): Promise<{ messageId: string }>;
-  interrupt(): Promise<void>;
+  /** `redirect` (ticket 1869): the turn is cut so another message can follow; it is not the person's Stop. */
+  interrupt(opts?: { redirect?: boolean }): Promise<void>;
   answerPermission(permissionId: string, answer: PermissionAnswer): void;
   setModel(model: string | undefined): Promise<void>;
   setMode(mode: IdxPermissionMode): Promise<void>;
@@ -429,8 +460,18 @@ export interface SessionDriver {
   stop(): Promise<void>;
 }
 
+/** ticket 1887: one earlier side question and its answer, sent with a follow-up. */
+export interface SideExchange { question: string; response: string }
+/** `answer` null = the CLI gave none. `synthetic` = the CLI's own note instead of a model answer (an API error, a tool it would have called). */
+export interface SideAnswer { answer: string | null; synthetic: boolean }
+
 export interface ClaudeSessionDriver extends SessionDriver {
   readonly kind: 'claude';
+  /**
+   * ticket 1887: answer a question about this chat without adding to it or touching the running turn (the CLI's `side_question`).
+   * On the running process when there is one; else on a throwaway fork of what `stopped()` names, which saves nothing.
+   */
+  sideQuestion(input: { question: string; history: readonly SideExchange[]; signal: AbortSignal; stopped?: (() => Promise<ResumeOptions>) | undefined }): Promise<SideAnswer>;
   pause(): Promise<HandoffInfo>;
   rewindFiles(checkpointId: string, opts?: { dryRun?: boolean | undefined }): Promise<RewindOutcome>;
   supportedModels(): Promise<ModelOption[]>;
@@ -444,6 +485,8 @@ export interface ClaudeSessionDriver extends SessionDriver {
   contextMap(): Promise<ContextMap | null>;
   /** IDX-239: what the running CLI loaded (memory files, hooks, skills, agents, commands). Null when no process runs; on demand only. */
   cliLoaded(): Promise<CliLoaded | null>;
+  /** IDX-747: the plan-limit report of the running CLI (no turn, no new process). undefined when none runs or the SDK has no such call. */
+  planUsage?(): Promise<unknown>;
   /** ticket 202: change effort / fast mode / output style of the running CLI (SDK applyFlagSettings: session only, no file written). `null` clears one back to the CLI default. */
   setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
   /** ticket 202: what the CLI reports about them; empty until it has started. */
@@ -473,3 +516,10 @@ export interface ClaudeSessionDriver extends SessionDriver {
 /** How the host instantiates drivers; adapters are registered by kind. */
 export type DriverFactory = (sessionId: string) => SessionDriver;
 export type DriverRegistry = Partial<Record<SessionDriver['kind'], DriverFactory>>;
+
+/**
+ * A message that runs as a slash command (`/compact`, `/plugin:cmd`): it starts with `/` and its first word holds no second `/`, so a
+ * pasted path (`/Users/...`) is an ordinary message. Shared by the Claude driver (a command goes alone) and the host (which then hands
+ * it nothing hidden, so nothing is marked as delivered).
+ */
+export const isSlashCommand = (text: string): boolean => /^\/[^\s/]*(?:\s|$)/.test(text.trimStart());

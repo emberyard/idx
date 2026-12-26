@@ -1,10 +1,10 @@
 import { MODELS, MODEL_SWITCHER, geminiPermissionModes, permissionModeInfo } from '#config';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Profile } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
-import { openModelTray, pickAgent, trayRow, trayRows } from '../test/modelTray';
+import { openModelTray, pickAgent, trayRow, trayRows, MODEL_WORD } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
@@ -49,7 +49,7 @@ const keyAccount = makeProfile({ id: 'gk', label: 'AI Studio key', provider: 'ge
 describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
   it('lists friendly names in tier order with the raw id in the row tooltip', async () => {
     const { user } = setup(keyAccount);
-    const rows = trayRows(await openModelTray(user, 'Model: Gemini')).map((e) => e.textContent ?? '');
+    const rows = trayRows(await openModelTray(user, 'Model: model list not read yet')).map((e) => e.textContent ?? '');
     expect(rows.slice(1)).toEqual([
       'Gemini 3.1 Pro · Preview', 'Gemini 2.5 Pro', 'Gemini 3.8 Flash', 'Gemini 3 Flash · Preview', 'Gemini 3.5 Flash-Lite',
       ...MODELS.early.gemini.map((e) => e.name), // IDX-153: built-in early models follow the CLI's list
@@ -66,7 +66,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
 
   it('a typed id is checked, saved on the account and picked exactly like a listed model', async () => {
     const { user, client, store } = setup(keyAccount);
-    await openModelTray(user, 'Model: Gemini');
+    await openModelTray(user, 'Model: model list not read yet');
     await user.click(screen.getByRole('button', { name: MODELS.custom.menuItem }));
     const dialog = await screen.findByRole('dialog', { name: MODELS.custom.dialogTitle });
     expect(within(dialog).getByTestId('custom-model-note')).toHaveTextContent(MODELS.custom.note.apiKey);
@@ -79,7 +79,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     await user.type(input, '  my-new-model-x  ');
     await user.click(within(dialog).getByTestId('custom-model-save'));
     expect(client.calls).toContainEqual({ method: 'account.update', params: { id: 'gk', config: { models: 'my-new-model-x' } } });
-    expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'my-new-model-x' } });
+    expect(client.calls.filter((c) => c.method === 'session.setModel').at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'my-new-model-x' } });
     expect(savedCustomModels(store.getState().profiles.find((p) => p.id === 'gk'))).toEqual(['my-new-model-x']);
     // It stays in the menu, under Custom, for this account.
     expect(trayRow(await openModelTray(user), /my-new-model-x/)).toBeInTheDocument();
@@ -112,7 +112,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
 
   it('IDX-153: the built-in early model carries the Early tag and is picked like a listed one', async () => {
     const { user, client } = setup(keyAccount);
-    const tray = await openModelTray(user, 'Model: Gemini');
+    const tray = await openModelTray(user, 'Model: model list not read yet');
     const early = MODELS.early.gemini[0]!;
     const row = trayRow(tray, new RegExp(early.name));
     expect(row).toHaveTextContent(MODELS.early.tag);
@@ -124,7 +124,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
   it('IDX-153: a custom entry has a remove (x) in the menu; it is saved off the account and gone', async () => {
     const withCustom = { ...keyAccount, config: { models: 'my-new-model-x, other-y' } };
     const { user, client } = setup(withCustom);
-    const tray = await openModelTray(user, 'Model: Gemini');
+    const tray = await openModelTray(user, 'Model: model list not read yet');
     expect(trayRow(tray, /other-y/)).toBeInTheDocument();
     // ticket 1266: the highlighted custom row offers Remove beside its options.
     await user.hover(trayRow(tray, /my-new-model-x/));
@@ -147,7 +147,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
       draft: { model: null, mode: 'ask' as const, profileId: 'personal' },
     } });
     // v5: one chip holds the agent's mark and the model's name; in a started chat it is marked fixed (another agent continues the chat from the panel).
-    expect(await screen.findByRole('button', { name: /^Model: / })).toHaveAttribute('data-locked', 'true');
+    expect(await screen.findByRole('button', { name: MODEL_WORD })).toHaveAttribute('data-locked', 'true');
   });
 
   it('Claude chats get no custom id item', async () => {
@@ -208,8 +208,9 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(within(within(gtray).getByRole('group', { name: 'Gemini' })).queryByRole('option', { name: /Fam A/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/after start|once a chat starts/i);
     await user.keyboard('{Escape}');
+    act(() => usePrefs.getState().update({ defaultMode: 'ask' })); // ticket 1877: the mode chip shows when the mode is not the usual one
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
-    expect(modeLabels()).toEqual(geminiPermissionModes(['default', 'autoEdit', 'yolo', 'plan']).map((id) => permissionModeInfo(id).label));
+    expect(modeLabels().sort()).toEqual([...geminiPermissionModes(['default', 'autoEdit', 'yolo', 'plan']).map((id) => permissionModeInfo(id).label)].sort());
     expect(modeLabels()).not.toContain(permissionModeInfo('auto').label);
     await user.keyboard('{Escape}');
     // And back to Claude: Claude's list and every mode.
@@ -218,14 +219,17 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(await within(ctray).findByRole('option', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
     expect(within(within(ctray).getByRole('group', { name: 'Claude' })).queryByRole('option', { name: /Gemini 3\.1/ })).toBeNull();
     await user.keyboard('{Escape}');
+    act(() => usePrefs.getState().update({ defaultMode: 'bypass' }));
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
-    expect(modeLabels()).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
-    expect(screen.queryByRole('menuitem', { name: 'More modes' })).toBeNull(); // ticket 1406: four modes, no More modes by default
+    expect(modeLabels()).toEqual(['Ask first', 'Plan only', 'Run without asking']); // ticket 1953: Allow edits is under More
+    expect(screen.queryByRole('menuitem', { name: 'More modes' })).toBeNull(); // ticket 1406: no More modes by default
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
+    expect(modeLabels()).toEqual(['Ask first', 'Plan only', 'Run without asking', 'Allow edits']); // ticket 2044: More opens beside the menu; four modes in all: Auto and Don't ask are not listed
   });
 
   it('plan is offered only when the agent reports it', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(() => ({ models: GEM_LIST, source: 'acp' as const, modes: ['default', 'autoEdit', 'yolo'] })), state: draftState('gemini') });
-    await screen.findByRole('button', { name: /^Model: / });
+    await screen.findByRole('button', { name: MODEL_WORD });
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Mode:/ })).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
     await vi.waitFor(() => expect(modeLabels()).not.toContain(permissionModeInfo('plan').label));

@@ -10,10 +10,20 @@ import { ABOUT, COMPOSER, LAYOUT, NEEDS_YOU, RENDERER_DEV_PORT } from './config.
 // (idxPathsFromRoot) live in config.ts; only desktop-specific values are here.
 
 export const HOST_START_TIMEOUT_MS = 15_000;
+/**
+ * IDX-1890: a start on a loaded Mac can take far longer than one start timeout. A host that is still alive gets this many further waits
+ * (2 minutes in all) before it is replaced: killing it only starts the same slow start again.
+ */
+export const HOST_START_EXTRA_WAITS = 7;
 export const HOST_LOCK_POLL_MS = 100;
 export const HOST_PING_INTERVAL_MS = 5_000;
 export const HOST_PING_TIMEOUT_MS = 3_000;
 export const HOST_PING_MAX_MISSES = 3;
+/**
+ * IDX-1861: a host whose own stall watch said lately that its event loop is blocked is busy, not dead: it is killed only after this long
+ * without an answered ping. A host with no stall report is killed after `HOST_PING_MAX_MISSES`. Either way one last ping is tried first.
+ */
+export const HOST_STALLED_KILL_MS = 60_000;
 export const HOST_RESTART_BASE_MS = 500;
 export const HOST_RESTART_MAX_MS = 30_000;
 export const HOST_STABLE_RESET_MS = 60_000;
@@ -51,11 +61,11 @@ export const TOP_BAR_HEIGHT_PX = 44;
  * Ticket 1576: the native window buttons (red, yellow, green) in window points. They are drawn by macOS and never scale with the page's
  * Display size zoom, so everything about them is computed from here, by main (where they go) and by the page (what it leaves clear).
  * `x` is the left edge of the red button; `width` runs to the right edge of the green one; `height` is the button; `gapAfter` is the clear
- * space the first control keeps after the green button; `rowCssPx` is the header row every window kind draws them in (the `chat-header`
- * size token, a test ties the two); `rowTopCssPx` is the gap above it (the sheet gap, `--sheet-gap`: the work sheet floats that far below the
- * window top, so every row that holds the buttons starts there, the sidebar band and the full-window views included).
+ * space the first control keeps after the green button; `rowCssPx` is the height of the row every window kind draws them in
+ * (`.traffic-row`, six sheet gaps; a test ties the two) and `rowTopCssPx` the space above it, so their centre line is 24 px from the window's
+ * top (ticket 2029).
  */
-export const TRAFFIC_LIGHTS = { x: 16, width: 54, height: 14, gapAfter: 12, rowCssPx: 46, rowTopCssPx: 8 } as const;
+export const TRAFFIC_LIGHTS = { x: 16, width: 54, height: 14, gapAfter: 12, rowCssPx: 48, rowTopCssPx: 0 } as const;
 
 export interface TrafficGeometry {
   /** Width in CSS px the page leaves at the left of the row; 0 where there are no buttons (native full screen). */
@@ -97,6 +107,14 @@ export const DRAG_DROP_GRACE_MS = 150;
 export const UPDATE_CHECK_DELAY_MS = 5_000;
 export const UPDATE_PERIODIC_CHECK_MS = 4 * 60 * 60 * 1000;
 export const UPDATE_INSTALL_DELAY_MS = 3_000;
+/** IDX-1958: "When they finish" holds while a window is in front and the person typed or clicked in the last this many seconds. */
+export const UPDATE_ARMED_QUIET_S = 60;
+/** ticket 1926: the installer's own fetch and check of the update, while everything still runs. Generous: a failure here costs nothing. */
+export const UPDATE_STAGE_TIMEOUT_MS = 10 * 60_000;
+/** ticket 1926: the app is still here this long after asking to install, with its engine stopped: start it again. */
+export const UPDATE_INSTALL_QUIT_TIMEOUT_MS = 60_000;
+/** ticket 1926: reads of the saved windows at start; after they fail, another every `laterMs`. Nothing is saved until one succeeds. */
+export const RESTORE_READ = { tries: 3, waitMs: 1_000, laterMs: 15_000 } as const;
 /** IDX-56: the published blockmap of a just-downloaded update (seeds the differential cache, see updater/diff-cache.ts). */
 export const UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS = 60_000;
 export const UPDATE_GITHUB_RELEASES_BASE = 'https://github.com';
@@ -133,8 +151,8 @@ export const DOCK_MENU = {
     allWaiting: NEEDS_YOU.dockAll,
     pinned: 'Pinned',
     recent: 'Recent',
-    newChat: 'New Chat',
-    newSandbox: 'New Sandbox',
+    newChat: 'New Chat With No Project',
+    newSandbox: 'New Scratch Folder',
     search: 'Search…',
     newWindow: 'New Window',
     yantra: 'Add Projects from Yantra…',
@@ -183,7 +201,13 @@ export const BROWSER_EMIT_COALESCE_MS = 60;
  * (Claude Code plugin workers such as the claude-mem viewer on :37701) are never a project's dev server.
  */
 export const DEV_SERVER = {
+  /** While a window shows the list. */
   scanIntervalMs: 3_000,
+  /** With no window showing it. */
+  idleScanIntervalMs: 30_000,
+  /** A listener that does not answer HTTP is asked again after this, doubling up to the max. */
+  probeRetryMs: 3_000,
+  probeRetryMaxMs: 60_000,
   execTimeoutMs: 2_500,
   probeTimeoutMs: 2_000,
   maxAncestors: 4,
@@ -303,7 +327,7 @@ export const UPDATE_NOTICE = {
  * guard as ⌘Q (quit-guard.ts); only the wording differs.
  */
 export const UPDATE_RESTART_GUARD = {
-  detail: 'Restarting stops them midway. Each one is saved first and marked "Interrupted by restart"; press Continue on it after the restart (or turn on Settings > Chats > After a restart).',
+  detail: 'Restarting stops them midway. Each one is saved first and marked "Interrupted by restart"; press Continue on it after the restart (or turn on Settings > Chats > Carry on by itself).',
   confirmButton: 'Restart now',
 } as const;
 
@@ -322,22 +346,27 @@ export const UPDATE_RESTART_SHEET = {
   checking: 'Checking chats\u2026',
   /** IDX-1597: one word for the act, everywhere: Restart. */
   title: (name: string): string => `Restart ${name} now?`,
-  lead: 'What stopping costs, chat by chat:',
   /** Titles listed in the sheet; the rest are counted. */
   maxListed: 5,
   /** What a restart does to one chat. A working chat is cut mid-step; it is resumed by itself only while "carry on after a restart" is on. */
-  stateWorking: (carryOn: boolean): string => (carryOn ? 'mid-step: will be cut and resumed' : 'mid-step: will be cut'),
-  stateWaiting: 'waiting on you: nothing lost',
+  /** ticket 1926: the host's own answer per chat (`restart.preview`); no answer promises nothing. */
+  stateWorking: (after: 'carries' | 'tab' | 'stops'): string => ({ carries: 'Continues by itself after', tab: 'Continues when you open its tab', stops: 'Stops mid-step' })[after],
+  /** ticket 1926: a command in a terminal tab or behind "!": the restart ends it. */
+  stateCommand: 'Running in a terminal \u00b7 stops',
+  stateWaiting: 'Still waits for you after',
+  /** IDX-1885: a chat that only holds a scheduled job: it cannot fire until the chat's agent runs again. */
+  stateScheduled: 'Its scheduled job will not run until this chat starts again',
   /** IDX-1644: an idle chat with helpers or background jobs still running: they are cut. */
   stateHelpers: (helpers: number, jobs: number): string => {
-    return `${helpersJobsWords(helpers, jobs)}: will be cut`;
+    return `${helpersJobsWords(helpers, jobs)} ${helpers + jobs === 1 ? 'stops' : 'stop'}`;
   },
   more: (n: number) => `and ${n} more`,
+  /** IDX-1958: a schedule made in the app that is due soon; it is one row. */
+  stateDue: 'Scheduled and due soon. It waits for the app to reopen.',
   /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
-  jobsStop: (n: number): string => (n === 1 ? '1 background job will stop' : `${n} background jobs will stop`),
-  /** One sentence about what happens after. */
-  afterOn: 'Chats continue by themselves after the restart.',
-  afterOff: 'After the restart, press Continue on each chat.',
+  jobsStop: (n: number): string => (n === 1 ? '1 background task will stop' : `${n} background tasks will stop`),
+  /** Only when a chat is cut mid-step and does not go on by itself (the row says it otherwise). */
+  afterOff: 'The ones that stop mid-step wait for you.',
   restartNow: 'Restart now',
   restartAnyway: 'Restart anyway',
   retry: 'Retry',
@@ -358,6 +387,11 @@ export const UPDATE_READY = {
   nothing: 'Nothing is running.',
   restartNow: 'Restart now',
   whenFinish: 'When they finish',
+  /** IDX-1958: the wish is held and nothing is left to wait for: the person is typing. */
+  quiet: 'Restarts at the next quiet moment.',
+  /** IDX-1958: what a held restart still waits for, named. Restart now lists all of it. */
+  held: (what: readonly string[]): string => `Waiting for ${what[0]}${what.length > 1 ? ` and ${what.length - 1} more` : ''}.`,
+  cannotCheck: 'Could not check what is running. Trying again.',
   /** IDX-1735: folds the card away; the footer icon brings it back. */
   later: 'Later',
   /** IDX-1735: local-storage key holding the build the person put off (this window's prefs). */
@@ -373,6 +407,8 @@ export const UPDATE_READY = {
   },
   /** IDX-1644: the running list has not answered (or failed): never read as "nothing is running". */
   unknown: 'Checking what is running\u2026',
+  /** ticket 1926: commands in terminal tabs and behind "!". */
+  commands: (n: number): string => (n === 1 ? '1 terminal command will stop' : `${n} terminal commands will stop`),
   restarting: 'Restarting\u2026',
 } as const;
 
@@ -391,10 +427,20 @@ export const HELP_MENU = {
 
 /** IDX-41: ⌘Q while chats are mid-turn asks first (quitting stops the host, which ends those turns). */
 export const QUIT_GUARD = {
+  /** ticket 1863: how long a confirmed "Restart to update" lets the quit it causes go through without asking again. */
+  installConsentMs: 2 * 60_000,
   /** How long quit waits for the host to list the chats. No answer is never "quit": the user is asked (ticket 385). */
   checkTimeoutMs: 5_000,
   stateWorking: 'working',
   stateWaiting: 'waiting for you',
+  /** IDX-1885: a chat that only holds a scheduled job. */
+  stateScheduled: 'waiting for a scheduled job',
+  /** IDX-1958: a quit with nothing working, but a schedule made in the app is due soon. */
+  dueMessage: 'A scheduled job is due soon.',
+  dueDetail: 'It runs only while the app is open.',
+  dueRow: (title: string): string => `${title} (scheduled, due soon)`,
+  /** IDX-1958: a terminal or "!" command a held restart waits for; a long one is cut to `commandMax` characters. */
+  commandRow: (command: string): string => `${command.length > 40 ? `${command.slice(0, 40)}\u2026` : command} (terminal command)`,
   unknownMessage: 'IDX could not check whether chats are running.',
   unknownDetail: 'A chat may be working or waiting for you. Quitting stops it midway.',
   /** IDX-1644: a chat that is idle but still has helpers or background jobs running; a quit or restart cuts them. */
@@ -404,10 +450,9 @@ export const QUIT_GUARD = {
   /** Titles listed in the dialog; the rest are counted. */
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
-  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > After a restart).',
-  /** IDX-1604: what a quit or restart does NOT stop: detached jobs and agents that run on their own, listed under the chats that will stop. */
-  keepsRunningHeader: 'These keep running (IDX does not stop them):',
-  keepsRunningMore: (n: number): string => `and ${n} more`,
+  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > Carry on by itself).',
+  /** IDX-1604: what a quit or restart does NOT stop: detached jobs and agents that run on their own, one line, never a list (ticket 1911): nothing happens to them. */
+  keepsRunning: (n: number): string => (n === 1 ? '1 other program your chats started keeps running.' : `${n} other programs your chats started keep running.`),
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */
   snapshotTimeoutMs: 3_000,
   quitButton: 'Quit Anyway',

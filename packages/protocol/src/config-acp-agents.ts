@@ -6,10 +6,10 @@
  */
 
 export const ACP_USAGE = {
-  gemini: 'Gemini reports the tokens of each reply (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside Gemini itself, and IDX does not call Google with a saved login.',
-  opencode: 'OpenCode reports tokens and a cost for each reply (`usage_update`), not a plan window. There is no plan-limit reading to show.',
-  dsh: 'DeepSeek Harness reports context used after a reply, not a plan window. No plan endpoint is documented, and usage bytes were not captured.',
-  acp: 'An added agent has no shared plan window. When it sends usage_update (used and size) or a prompt usage block, those tokens are kept on that reply. Otherwise usage is not reported.',
+  gemini: 'Gemini reports the tokens of each reply, not a plan window.',
+  opencode: 'OpenCode reports tokens and a cost for each reply, not a plan window.',
+  dsh: 'DeepSeek Harness reports context used after a reply, not a plan window.',
+  acp: 'An added agent has no shared plan window. Tokens show only when the agent sends them.',
 } as const
 
 /** Why a plan window is not shown. Undefined when this kind is not one of the three that report no plan. */
@@ -39,7 +39,7 @@ export const ACP_ISOLATION = {
   codex: 'CODEX_HOME is this account\'s own folder. Sign in with codex login in a terminal, with that folder set.',
   kimi: 'KIMI_CODE_HOME is this account\'s own folder. Sign in with kimi login in a terminal, with that folder set.',
   grok: 'GROK_HOME is this account\'s own folder. Run grok once in a terminal to sign in.',
-  cursor: 'CURSOR_CONFIG_DIR is this account\'s config folder. Sign-in may still be the Keychain login Cursor uses for every account, so usage can be the same reading.',
+  cursor: 'CURSOR_CONFIG_DIR is this account\'s config folder. Sign-in may still be the Keychain sign-in Cursor uses for every account, so usage can be the same reading.',
   opencode: 'OPENCODE_CONFIG_DIR is an extra directory. It does not replace the sign-in OpenCode already uses. Sign in with opencode login in a terminal.',
   dsh: 'No separate settings folder is documented, so IDX keeps one account.',
   acp: 'An extra account gets its own home folder, plus XDG_CONFIG_HOME and XDG_DATA_HOME inside it.',

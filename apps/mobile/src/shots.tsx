@@ -5,29 +5,31 @@ import { LogBox, Settings, Text, View } from 'react-native';
 LogBox.ignoreAllLogs();
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
+import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
 import { useShotFind, useShotFocus, useShotMenu, useShotSheet } from './shotFixture';
 import { finderOverride, type MacFinder } from './find/finder';
 import { deviceSecurityOverride, type DeviceSecurity } from './secure/device';
 import { NewChatScreen } from './screens/NewChat';
-import { ResultDetailScreen } from './screens/ResultDetail';
-import { ResultsScreen } from './screens/Results';
-import { InboxV2 } from './screens/InboxV2';
+import { WorkScreen } from './screens/Work';
 import { ChatV2 } from './screens/ChatV2';
 import { PairScreen } from './screens/Pair';
-import { ProjectDetail } from './screens/ProjectDetail';
-import { ProjectsScreen } from './screens/Projects';
+import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
-import { UsageScreen } from './screens/Usage';
 import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
 import { pickers } from './chat/attach';
+import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
+import { CHAT_SCENES } from './shots-chat';
+import { REQUEST_SCENES } from './shots-request';
+import { Under, WORK_SCENES } from './shots-work';
+import { bareOptions, chatsOptions, pushedOptions, workOptions } from './nav';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
 import { setCutReporting } from './truncation';
@@ -106,9 +108,10 @@ const P_LOW = perm('pl', 'n1', { title: 'Run the tests', input: { command: 'pnpm
 const P_MED = perm('pm', 'n2', { title: 'Run the resize script on every image', input: { command: 'node scripts/resize.mjs --all --out public/img --quality 82' }, risk: { level: 'caution', reason: 'Writes new files into public/img.' } as never, allowAlways: true });
 const P_SER = perm('ps', 'n3', { title: 'Reset the branch and delete build folders', input: { command: SERIOUS_CMD }, risk: { level: 'serious', reason: 'Deletes ./build, ./dist and untracked files, and throws away local changes.' } as never });
 const P_Q = perm('pq', 'n4', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box', description: 'Same as the phone' }, { label: 'Keep the old centre crop' }] }] } });
+const P_EDIT = perm('pe', 'n1', { tool: 'Edit', displayName: 'Edit', input: { file_path: 'src/images/crop.ts' }, risk: { level: 'caution', reason: 'Changes a file.' } as never, allowAlways: true, suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] as never });
 const P_PLAN = perm('pp', 'n5', { tool: 'ExitPlanMode', title: 'Plan', input: { plan: '1. Move the crop into one helper.\n2. Use it for the hero and the OG image.\n3. Add a picture test at 375, 402 and 440 points.\n4. Update the changelog.' } });
 
-type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[] };
+type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[]; snoozes?: Snooze[] };
 const base = (): Data => {
   const sessions = [
     ses('n1', 'p', 'claude', L('Run the mobile tests after the tab bar fix', `${'Run the mobile tests after the tab bar fix'} and then check every screen size on the small phone before the release goes out`), 'needs_you', 2 * min),
@@ -247,7 +250,7 @@ const chatMessages = (id: string): Message[] => {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }], ts: now - 3 * hour },
       { id: 'a', sessionId: id, role: 'assistant', ts: now - 2 * hour, parts: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'pnpm -r test --reporter=verbose' } }, { type: 'text', text: 'Three tests fail in `gateway.test.ts`. The token is read before the pairing record loads. I will move the read behind `await store.ready()`.' }] },
-      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
+      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: `${Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n')}\n\n      Tests  3 failed | 409 passed (412)`, isError: true }] },
     ] as Message[];
   }
   return [
@@ -262,7 +265,7 @@ const chatMessages = (id: string): Message[] => {
 };
 
 const result: ChatResult = {
-  sessionId: 'd1', projectId: 'p', replyId: 'r', summaryId: 'sum', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
+  sessionId: 'd1', projectId: 'p', replyId: 'a', summaryId: 's', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
   files: { count: 2, add: 10, del: 3, list: [{ path: L('src/components/hero/Hero.tsx', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.tsx'), add: 6, del: 2 }, { path: L('src/components/hero/crop.test.ts', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.test.ts'), add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
   detail: {
     happened: ['The hero crop now keeps faces inside the frame on a phone.', 'A table of viewports is in the reply.'],
@@ -293,7 +296,9 @@ let waitingSeed: Record<string, Permission> = {};
 const conn = {
   call: async (method: string, params: { id?: string } = {}) => {
     if (method === 'session.messages') return { messages: chatMessages(params.id ?? 'd1'), pendingPermissions: pendingFor[params.id ?? ''] ?? (waitingSeed[params.id ?? ''] ? [waitingSeed[params.id ?? '']!] : []) };
-    if (method === 'session.result') return result;
+    if (method === 'session.result') return params.id === 'd3' ? { ...result, outcome: 'failed', detail: { ...result.detail!, checks: [{ id: 'tests', label: 'Tests', ok: false }] } } : result;
+    if (method === 'phone.usage') return useApp.getState().usage;
+    if (method === 'account.usage') return useApp.getState().accountUsage;
     if (method === 'pr.checks') { const r = prFor[(params as { sessionId?: string }).sessionId ?? '']; return r ?? null; }
     if (method === 'pr.status') return null;
     if (method === 'pr.failureReport') return { text: 'The pull request checks failed. PR #894.', failing: 2 };
@@ -338,9 +343,12 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
-/** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
-const tabbed = (node: React.ReactNode) => node;
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
+/** The Inbox under its header. */
+const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
+const projectPage = (node: React.ReactNode) => <Under options={bareOptions()} pushed>{node}</Under>;
+const chatsPage = (node: React.ReactNode) => <Under options={chatsOptions()}>{node}</Under>;
+const page = (title: string, node: React.ReactNode) => <Under options={pushedOptions(title)} pushed>{node}</Under>;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
 /**
  * Pictures build only: while mounted, counts presented JS frames each second (requestAnimationFrame) and posts the count, the longest gap
@@ -377,32 +385,37 @@ function PerfProbe() {
   return null;
 }
 export const SCENES: Record<string, SceneDef> = {
-  inbox: { data: base, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-many': { data: many, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-empty': { data: () => EMPTY, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-loading': { data: () => EMPTY, net: 'connecting', loaded: false, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-offline': { data: () => EMPTY, net: 'offline', loaded: false, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<InboxV2 conn={conn} />) },
+  inbox: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-many': { data: many, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-empty': { data: () => EMPTY, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-loading': { data: () => EMPTY, net: 'connecting', loaded: false, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-offline': { data: () => EMPTY, net: 'offline', loaded: false, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-cached': { data: base, net: 'offline', screen: () => inbox(<WorkScreen conn={conn} />) },
+  'inbox-unpaired': { data: base, net: 'unpaired', screen: () => inbox(<WorkScreen conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
   'ship-changed': { data: base, screen: chat('sh1') },
-  'ship-failing': { data: base, pr: { sh1: PR_FAILING }, screen: chat('sh1') },
-  'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
-  'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
-  'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
-  'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'ship-failing': { data: base, pr: { sh1: PR_FAILING }, page: 'root', screen: chat('sh1') },
+  'ship-running': { data: base, pr: { sh1: PR_RUNNING }, page: 'root', screen: chat('sh1') },
+  'ship-passing': { data: base, pr: { sh1: PR_PASSING }, page: 'root', screen: chat('sh1') },
+  'ship-changes': { data: base, screen: () => page(PHONE_REMOTE.app.changesTitle, <ChangesScreen conn={conn} id="d1" summaryId="sum" />) },
+  'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => inbox(<WorkScreen conn={conn} />) },
   /** Nothing waits on you, so the Done rows are on the first screen; three chats carry a pull request in different states. */
-  'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => inbox(<WorkScreen conn={conn} />) },
   'chat-low': { data: base, pending: { n1: [P_LOW] }, screen: chat('n1') },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
-  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
+  /** Ticket 2020: Always allow on an edit says that it lets every file change through, deletes too. */
+  'chat-edit': { data: base, pending: { n1: [P_EDIT] }, screen: chat('n1') },
   'chat-details-sheet': { data: base, page: 'root', screen: chat('d1') },
+  /** Ticket 2051: the Mac is away: the low plan limit is the last known one, and quiet. */
+  'chat-details-away': { data: base, net: 'offline', page: 'root', screen: chat('d1') },
   'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },
+  'chat-mode-sheet': { data: base, page: 'mode', screen: chat('d1') },
+  'chat-limits-sheet': { data: base, page: 'limits', screen: chat('d1') },
+  /** ticket 2000: the Mac's last reading is old: the figure at the top says how old. */
+  'chat-limit-old': { data: base, usageAgeMs: 2 * hour, screen: chat('d1') },
   'new-mode-sheet': { data: base, newPicker: 'mode', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'new-project-sheet': { data: base, newPicker: 'project', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
-  'chat-mode-sheet': { data: base, modeSheet: true, screen: chat('d1') },
-  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
@@ -410,14 +423,19 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-keyboard': { data: base, focus: true, screen: chat('d1') },
   /** IDX-1343: the medium decision card (with Always allow) and the keyboard up: the card must stay clear of the message box. */
   'chat-medium-keyboard': { data: base, pending: { n2: [P_MED] }, focus: true, screen: chat('n2') },
+  /** Ticket 2020: a High request and the keyboard up: the command and its Review stay on screen. */
+  'chat-serious-keyboard': { data: base, pending: { n3: [P_SER] }, focus: true, screen: chat('n3') },
   'new-keyboard': { data: base, focus: true, screen: () => <NewChatScreen conn={conn} autoFocus /> },
+  /** ticket 2000: Run without asking with the keyboard up: the mode word in the message box is red. */
+  'chat-bypass-keyboard': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd1' ? { ...x, permissionMode: 'bypass' as const } : x)) }; }, focus: true, screen: chat('d1') },
   'chat-running-many': { data: base, screen: chat('r2') },
-  'chat-error': { data: base, screen: chat('d3') },
+  /** Ticket 2050: Claude Code crashed. The words are in the order its driver stores them: the exit first, the program's own output after it. */
+  'chat-error': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd3' ? { ...x, kind: 'claude' as const, model: 'opus', profileId: 'acct', lastError: 'Claude Code process exited with code 1. stderr: Error: ENOSPC: no space left on device, write\n    at writeSync (node:fs:918:3)\n    at append (cli.js:118:9)' } : x)) }; }, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
-  'inbox-edge': { data: edge, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'inbox-edge': { data: edge, screen: () => inbox(<WorkScreen conn={conn} />) },
   'chat-edge': { data: edge, screen: chat('e3') },
   'chat-edge-approval': { data: edge, pending: { e1: [edge().waiting.e1!] }, screen: chat('e1') },
-  'projects-edge': { data: edge, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
+  'chats-edge': { data: edge, tab: 'chats', screen: () => chatsPage(<ChatsScreen conn={conn} />) },
   'chat-image': { data: base, screen: chat('d2') },
   'chat-long': { data: base, screen: () => <><ChatV2 key="lg" id="lg" conn={conn} /><PerfProbe /></> },
   // IDX-1247: voice-note states in the message box (the recorder is a preview state: a simulator has no microphone to record).
@@ -429,14 +447,12 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   /** Ticket 1375: the app's root is the Inbox again (all three sections), and the same with nothing needing you. The first-time welcome is `inbox-empty`. */
-  home: { data: base, screen: () => <InboxV2 conn={conn} /> },
-  'home-quiet': { data: quiet, screen: () => <InboxV2 conn={conn} /> },
-  projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
-  project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
-  results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
-  result: { data: base, screen: () => <ResultDetailScreen conn={conn} id="d1" /> },
-  usage: { data: base, screen: () => <UsageScreen conn={conn} /> },
-  settings: { data: base, screen: () => <SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /> },
+  home: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
+  'home-quiet': { data: quiet, screen: () => inbox(<WorkScreen conn={conn} />) },
+  chats: { data: base, tab: 'chats', screen: () => chatsPage(<ChatsScreen conn={conn} />) },
+  project: { data: base, tab: 'chats', screen: () => projectPage(<ProjectScreen projectId="p" conn={conn} />) },
+  results: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
+  settings: { data: base, screen: () => <Under options={pushedOptions(PHONE_REMOTE.v2.settings.title)}><SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /></Under> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
   /** IDX-1356: the Mac found on this Wi-Fi, with Connect (made-up Mac), and the number to compare after the tap. */
   'pair-find': { data: () => EMPTY, find: true, screen: () => <PairScreen /> },
@@ -444,6 +460,10 @@ export const SCENES: Record<string, SceneDef> = {
   'pair-find-looking': { data: () => EMPTY, find: 'none', screen: () => <PairScreen /> },
   gallery: { data: base, screen: () => <Gallery /> },
   update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
+  ...ANSWER_SCENES,
+  ...WORK_SCENES,
+  ...CHAT_SCENES,
+  ...REQUEST_SCENES,
 };
 
 const SHOT_MAC = { key: 'Studio Mac', name: 'Studio Mac', id: '3f9c2a7be41d8065' };
@@ -467,8 +487,8 @@ export function seed(id: string): void {
   pendingFor = sc.pending ?? {};
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
-  useShotSheet.setState({ sheet: sc.sheet ?? null });
-  useShotMenu.setState({ modeSheet: !!sc.modeSheet, page: sc.page ?? null, newPicker: sc.newPicker ?? null });
+  useShotSheet.setState({ always: false, confirm: null });
+  useShotMenu.setState({ page: sc.page ?? null, newPicker: sc.newPicker ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
   // IDX-1356: pictures never browse the real Wi-Fi. A find scene shows one made-up Mac; every other scene has no finder (as before).
   finderOverride.current = sc.find === 'none' ? SHOT_FINDER_NONE : sc.find ? SHOT_FINDER : null;
@@ -477,12 +497,15 @@ export function seed(id: string): void {
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;
+  const readAt = now - (sc.usageAgeMs ?? 0);
   useApp.setState({
     hosts: id === 'pair' || id.startsWith('pair-') ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'The studio desktop in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
+    // ticket 2000: the chat's own account limits (the same made-up 81% of the week as `usage` below).
+    accountUsage: loaded ? [{ accountId: 'acct', updatedAt: readAt, windows: [{ id: 'five_hour', percent: 42, at: readAt, resetsAt: now + 2 * hour }, { id: 'seven_day', percent: 81, at: readAt, resetsAt: now + 50 * hour }] }] : null,
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
-    attention: loaded ? d.attention : [], snoozes: [], waiting: loaded ? d.waiting : {}, inboxNote: null,
+    attention: loaded ? d.attention : [], snoozes: loaded ? d.snoozes ?? [] : [], waiting: loaded ? d.waiting : {}, inboxNote: null,
     chats: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, { messages: chatMessages(x.id), pending: pendingFor[x.id] ?? [], streaming: x.id === 'r1' ? { live: 'The footer links now stack under 600 points. Running the footer tests to check nothing else moved' } : {}, loaded: true }])) : {},
     usage: { enabled: true, accounts: [
       { label: L('Claude · Personal', 'Claude · Personal account for the long-running agency work'), provider: 'claude', windows: [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 81 }] },

@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { SIDE_QUESTION } from '../config-side-question.js';
 import { DRAFT_EDIT, OBSERVABILITY, SEND_LATENCY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { OUTPUT_KINDS } from '../config-search.js';
-import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
+import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageHelperRow, UsageStatus } from '../observability.js';
+import { INCIDENTS } from '../config-incidents.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
-import { RunList } from '../run-watch.js';
+import { RunList, RunResources } from '../run-watch.js';
 import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { SIGNAL_FEATURES } from '../config-signals.js';
@@ -13,12 +15,13 @@ import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSumm
 import {
   RunningProcesses, ReleaseResult, RunningVersion, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, CodexSafety, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
+import { phoneOutputMethods } from './phone-output.js';
 import { toolboxMethods } from './toolbox.js';
 import { memoryMethods } from './app-memory.js';
 import { scheduleMethods } from './schedules.js';
@@ -58,6 +61,14 @@ import { WORKTREE_TASK } from '../config-worktree.js';
 import { UsageLedgerActivity, UsageLedgerActivityParams, UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from './usage-ledger.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
+/** IDX-1846: one incident row (ids, times and a short code only). */
+export const IncidentRow = z.object({
+  id: z.number().int(), kind: z.enum(INCIDENTS.kinds), code: z.string(), count: z.number().int(),
+  firstTs: z.number(), lastTs: z.number(), appVersion: z.string().nullable(),
+  sessionId: z.string().nullable(), projectId: z.string().nullable(),
+});
+export type IncidentRow = z.infer<typeof IncidentRow>;
+
 export const SessionSearchHit = z.object({
   sessionId: Id,
   projectId: ProjectId,
@@ -82,10 +93,12 @@ export const SessionSearchHit = z.object({
   source: z.enum(['chat', 'memory', 'output']).optional(),
   outputId: Id.optional(),
   memoryId: Id.optional(),
+  /** ticket 1933: no message had every word; this one has most of them. */
+  close: z.boolean().optional(),
   /** A title when the chat itself is not loaded (a past chat, a memory note, a file). */
   title: z.string().optional(),
   /** A past chat that is not held here. Open it read-only at `seq`. */
-  past: z.object({ id: Id, seq: z.number().int().nonnegative() }).optional(),
+  past: z.object({ id: Id, seq: z.number().int().nonnegative(), /** ticket 1946: the chat's folder and when it was last used; only with `perChat`. */ folder: z.string().optional(), usedAt: Timestamp.optional() }).optional(),
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
 
@@ -111,6 +124,10 @@ export const OutputPreview = z.object({
   missing: z.boolean().optional(),
   sourceGone: z.boolean(),
   note: z.string().optional(),
+  /** ticket 1918: only the start of the file is in `text`. */
+  cut: z.boolean().optional(),
+  /** ticket 1918: the message of the chat that made the file. */
+  madeBy: z.object({ messageId: Id, ts: z.number() }).optional(),
 });
 export type OutputPreview = z.output<typeof OutputPreview>;
 
@@ -176,6 +193,8 @@ export const SnapshotPlan = z.object({
   files: z.array(z.object({
     path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean(),
     status: z.enum(['ready', 'changed']), changedBy: SnapshotChangedBy.optional(),
+    /** ticket 1918: not written by this chat's own edit tools in the turn (a command, another chat or you): left unticked. */
+    unsure: z.boolean().optional(),
   })),
   /** On disk but not snapshotted (too big, ignored): left as they are. */
   skipped: z.array(z.string()),
@@ -229,8 +248,23 @@ export interface MethodSpec {
 }
 
 const Empty = z.object({});
+/** IDX-1765: one row of the list of chats a restart cut off. `outcome` is read from the chat now (carried = it carried on by itself and stays listed until dismissed). */
+export const RestartCutOffItem = z.object({
+  sessionId: Id, was: z.enum(['working', 'waiting']),
+  outcome: z.enum(['carried', 'asking', 'pending', 'held']), held: z.string().optional(),
+  /** Helpers and background jobs of that chat the restart cut off (names only; a job whose exit is unknown reads Ended, never Done). */
+  tasks: z.array(z.object({ name: z.string(), kind: z.enum(['helper', 'job']) })).optional(),
+});
+export const RestartCutOff = z.object({ at: z.number().nullable(), items: z.array(RestartCutOffItem) });
+export type RestartCutOff = z.infer<typeof RestartCutOff>;
 
 /** IDX-549: one backup of idx.db (a file in the backups folder). */
+/** Ticket 1909: one pass of Hide passwords in stored chats. `found` = places holding something; `hidden` = places changed so far. Counts only, never a text. */
+export const HideStoredState = z.object({
+  state: z.enum(['idle', 'counting', 'counted', 'hiding', 'done', 'stopped', 'failed']),
+  looked: z.number().int().nonnegative(), total: z.number().int().nonnegative(), found: z.number().int().nonnegative(), hidden: z.number().int().nonnegative(),
+});
+export type HideStoredState = z.infer<typeof HideStoredState>;
 export const BackupInfoSchema = z.object({
   name: z.string(), bytes: z.number().int().nonnegative(), createdAt: z.number(),
   reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'maintenance', 'unknown']),
@@ -244,6 +278,8 @@ export const DbBackupStatus = z.object({
   totalBytes: z.number().int().nonnegative().optional(),
   appSchema: z.number().int().nonnegative().optional(),
   maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
+  /** ticket 1867: the last daily backup failed (cleared by the next good one). */
+  dailyFailed: z.object({ at: z.number(), message: z.string() }).nullable().optional(),
 });
 export type DbBackupStatus = z.output<typeof DbBackupStatus>;
 const ById = z.object({ id: Id });
@@ -278,6 +314,8 @@ export const TerminalOpenResult = z.object({
   cols: Cols,
   rows: Rows,
   reattached: z.boolean(),
+  /** ticket 1862: names the output stream `replayEnd` counts in; the same value after a reconnect = same stream, continue from there. */
+  streamId: z.string().optional(),
   /**
    * IDX-69: this terminal was restored after a relaunch: its saved output (dimmed, then a divider) is in `replay` and a
    * fresh shell runs in the saved folder. `launch` is what the tab ran before; it is never re-run automatically
@@ -290,14 +328,29 @@ export const FilesTreeParams = z.object({
 });
 /** `limit` says why a listing stopped short (IDX-512): the entry cap, or the time box on a huge folder. */
 export const FilesTreeResult = z.object({ root: z.string(), dir: z.string(), entries: z.array(FileEntry), truncated: z.boolean(), limit: z.enum(['entries', 'time']).optional() });
-export const FilesReadParams = z.object({ root: Id, path: Id, as: z.enum(['text', 'base64']).default('text') });
+/** `maxBytes` (ticket 1781): how much of a text file to return from its start (Load more asks for more); absent = the whole file up to the read cap, else the first part. */
+export const FilesReadParams = z.object({ root: Id, path: Id, as: z.enum(['text', 'base64']).default('text'), maxBytes: z.number().int().positive().optional() });
 export const FilesReadResult = z.object({
   path: z.string(),
   size: z.number().int().nonnegative(),
   kind: z.enum(['text', 'binary', 'too_large']),
   encoding: z.enum(['utf8', 'base64']).optional(),
   content: z.string().optional(),
+  /** Ticket 1781: how the text was stored (content is always a string); and, when only the start was read, how many bytes of `size` it covers. */
+  charset: z.enum(['utf8', 'utf16le', 'utf16be', 'latin1']).optional(),
+  shownBytes: z.number().int().nonnegative().optional(),
 });
+/**
+ * Ticket 1788: a picture Chromium cannot draw (HEIC, HEIF, TIFF, JPEG 2000) as a PNG made by the Mac's `sips` in the host. The answer is a data URL
+ * (the scratch file is gone by then) or one plain reason; it never throws for a file that cannot be converted.
+ */
+export const FILES_CONVERT_FAILURES = ['unsupported', 'unavailable', 'too-large', 'timeout', 'failed', 'not-found'] as const;
+export const FilesConvertImageParams = z.object({ root: Id, path: Id });
+export const FilesConvertImageResult = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), dataUrl: z.string() }),
+  z.object({ ok: z.literal(false), reason: z.enum(FILES_CONVERT_FAILURES) }),
+]);
+export type FilesConvertImageResult = z.infer<typeof FilesConvertImageResult>;
 /** `owner` = one Files view; its open folders (files.watchDirs) are dropped when it releases the root. */
 export const FilesWatchParams = z.object({ root: Id, on: z.boolean(), owner: Id.optional() });
 export const FilesWatchDirsParams = z.object({ root: Id, owner: Id, dirs: z.array(z.string().max(4096)).max(5000) });
@@ -309,6 +362,11 @@ export const FilesWatchState = z.object({
   fallback: z.enum(['budget', 'emfile']).nullable().optional(),
 });
 export type FilesWatchState = z.infer<typeof FilesWatchState>;
+/** Ticket 1783: git state per file. `known: false` = not a repository, git missing, or it took too long: the tree shows nothing (never a guess). Paths are project-relative; a folder's dot is worked out by the window. */
+export const GitState = z.enum(['conflict', 'deleted', 'modified', 'renamed', 'added', 'untracked']);
+export const FilesGitStatusParams = z.object({ root: Id });
+export const FilesGitStatusResult = z.object({ known: z.boolean(), files: z.record(z.string(), GitState), truncated: z.boolean().optional() });
+export type FilesGitStatusResult = z.infer<typeof FilesGitStatusResult>;
 export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
 
 const ProtocolRange = z.object({ current: z.number().int(), min: z.number().int() });
@@ -529,7 +587,7 @@ export const methods = {
   'compare.start': { params: CompareStartParams, result: CompareRun },
   'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },
   'compare.runTests': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
-  'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive(), asUncommitted: z.boolean().optional() }), result: CompareRun },
   'compare.discard': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   /** One lane, while it is still going. A queued lane keeps the note until it starts. */
   'compare.steer': { params: z.object({ id: z.string(), n: z.number().int().positive(), text: z.string().min(1) }), result: CompareRun },
@@ -600,6 +658,8 @@ export const methods = {
   'session.create': {
     params: z.object({
       projectId: ProjectId,
+      /** ticket 1925: the first message's `clientId`: asked again with it, the chat made for it is returned. */
+      clientId: z.string().uuid().optional(),
       kind: SessionKind,
       profileId: Id.optional(),
       title: z.string().optional(),
@@ -640,6 +700,7 @@ export const methods = {
       permissionMode: PermissionMode.optional(),
       chatOptions: ChatOptions.optional(),
       asPicked: z.boolean().optional(),
+      replaces: z.boolean().optional(),
     }).strict(),
     result: z.object({
       session: Session,
@@ -652,7 +713,7 @@ export const methods = {
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after). Only a naming hint: no length cap here, the window passes `nameHintOf` and the host cuts it again (a long hint never fails a start).
-    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
+    params: z.object({ profileId: Id.optional(), clientId: z.string().uuid().optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -672,7 +733,7 @@ export const methods = {
   /** IDX-625: undo a snapshot restore (puts back the files saved just before it). */
   'session.snapshotUndo': { params: z.object({ id: Id, messageId: Id, undoId: z.string().regex(/^[0-9a-f]{40,64}$/) }), result: SnapshotRestoreResult },
   // FS-9: blank text (only spaces) with no picture is refused here, so a phone or tool caller cannot send what the window refuses.
-  'session.send': { params: z.object({ id: Id, input: UserInput.refine((i) => i.text.trim() !== '' || (i.images?.length ?? 0) > 0, { message: SEND_LATENCY.copy.blank }) }), result: z.object({ messageId: Id }) },
+  'session.send': { params: z.object({ id: Id, input: UserInput.refine((i) => i.text.trim() !== '' || (i.images?.length ?? 0) > 0 || i.resume === true, { message: SEND_LATENCY.copy.blank }) }), /* ticket 1867: `saved: false` = the agent has it, but its row could not be written */ result: z.object({ messageId: Id, saved: z.literal(false).optional() }) },
   /** IDX-357: run a command typed after `!` in the message box (this Mac, the project folder). Only ever called by the user's Enter in shell mode. */
   'session.runShell': { params: z.object({ id: Id, command: z.string().min(1).max(SHELL_MODE.commandMaxChars) }), result: z.object({ messageId: Id }) },
   /** IDX-358: Ctrl+G: write the draft to a file in the app's data folder to edit it elsewhere. `id` names it for the calls below (never a path). */
@@ -682,7 +743,8 @@ export const methods = {
   'draft.editDiscard': { params: z.object({ id: z.string() }), result: Ok },
   /** IDX-357: stop a running `!` command (its whole process group). */
   'session.stopShell': { params: z.object({ id: Id, messageId: Id }), result: Ok },
-  'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },
+  /** `everything` = background agents stop too (the phone, a coordinator); the Mac's own Stop leaves them, each with its own Stop. */
+  'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional(), everything: z.boolean().optional() }), result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
   /**
    * IDX-422: Continue on a chat marked "Interrupted by restart". Clears the mark first (so the note can only be sent once), then
@@ -692,8 +754,18 @@ export const methods = {
   'session.continueAfterRestart': { params: ById, result: z.object({ sent: z.boolean(), typed: z.enum(['now', 'later', 'no']).optional() }) },
   /** Ticket 1382: the chats that carried on by themselves after this launch (null = none, or the notice was already shown). */
   'session.restartCarriedOn': { params: Empty, result: z.object({ sessionIds: z.array(Id), at: z.number() }).nullable() },
+  /** IDX-1765: the main chats the last restart cut off and what happened to each (read only). */
+  'restart.cutOff': { params: Empty, result: RestartCutOff },
+  /** ticket 1926: what a restart now would do: each working chat (`carries` by itself, `tab` when its terminal tab is shown, `stops`), and the terminal and `!` commands it ends. */
+  'restart.preview': { params: Empty, result: z.object({ chats: z.array(z.object({ sessionId: Id, after: z.enum(['carries', 'tab', 'stops']) })), commands: z.array(z.object({ id: Id, command: z.string(), projectId: Id })) }) },
+  /** IDX-1765: remove one row (or, with no id, the whole list) from that list. Stored; nothing is sent to any chat. */
+  'restart.cutOffDismiss': { params: z.object({ sessionId: Id.optional() }), result: Ok },
   /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
   'session.dismissRestart': { params: ById, result: Ok },
+  /** Ticket 1977: terminal conversations of the chat's folder that no chat holds; `offer` = the chat's own looks wrong. Read only. */
+  'session.terminalConversations': { params: ById, result: z.object({ offer: z.boolean(), current: Id.optional(), items: z.array(z.object({ id: Id, startedAt: z.number(), words: z.string(), bytes: z.number() })) }) },
+  /** Ticket 1977: the person's pick from that list: the chat continues it and shows its history. */
+  'session.useConversation': { params: ById.extend({ providerSessionId: Id.optional() }), result: Session },
   /** IDX-422: write the run-state snapshot now (called before quit / restart-to-update): marks every working or waiting chat. Returns how many. */
   'runstate.snapshot': { params: Empty, result: z.object({ marked: z.number().int().nonnegative() }) },
   /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */
@@ -708,20 +780,22 @@ export const methods = {
   'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
   /** IDX-375: the CLI has no conversation for this chat; give the same chat a fresh provider session id. */
   'session.startOver': { params: ById, result: Session },
+  /** ticket 1865: the CLI refused this chat's sign-in and the person chose to continue: resume once with the permission, send the unsent message once. */
+  'session.continueOnSignIn': { params: ById, result: z.object({ session: Session, resent: z.boolean() }) },
   /** FS-12: this chat's own copy could not be made; the person chose to start it in the project folder instead (this chat only). */
   'session.startInFolder': { params: ById, result: Session },
-  /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
-  'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
+  /** ticket 1878: Undo of Remove on a paused message. `restored: false` = it was sent since, or this host no longer has it. */
+  'session.restorePaused': { params: z.object({ id: Id, messageId: Id }), result: z.object({ restored: z.boolean() }) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
   /** IDX-689: Send now on one message already queued with Send. `now`: it goes as Send now (`messageId` = its id now); `read`: the agent took it meanwhile. */
   'session.promoteQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ state: z.enum(['now', 'read']), messageId: Id }) },
   /**
    * IDX-665: take back every message still queued for the chat, in order. `redirect` (Esc): sent again at once as ONE message that replaces the
-   * running turn (never labelled a stop). `stop` (Stop confirmed): the turn stops and the messages come back (`returned`) for the message box.
+   * running turn (never labelled a stop). `stop` (Stop confirmed): the turn stops and the messages stay in the chat, paused (ticket 1878).
    */
   'session.takeQueued': {
     params: z.object({ id: Id, then: z.enum(['redirect', 'stop']) }),
-    result: z.object({ count: z.number().int(), returned: z.array(z.object({ text: z.string(), images: z.array(z.string()) })) }),
+    result: z.object({ count: z.number().int() }),
   },
   /** ticket 340: the user put the queued messages of a chat in a new order (`order` = the wanted order, ids as shown). `order` back = the queue as it is now (ids change for messages the agent holds); `read` = taken by the agent meanwhile. */
   'session.reorderQueued': { params: z.object({ id: Id, order: z.array(Id) }), result: z.object({ order: z.array(Id), read: z.array(Id) }) },
@@ -764,6 +838,8 @@ export const methods = {
     params: z.object({ deviceId: Id, action: z.enum(['setMode', 'create', 'quickStart', 'answer']), target: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/) }),
     result: z.object({ id: z.string(), message: z.string(), actionText: z.string(), expiresAtSec: z.number().int(), macId: z.string() }),
   },
+  /** Ticket 1819: the calling phone asks the Mac to remove its own device row (the guard sets `deviceId` to the caller). Answers before the socket is closed. */
+  'phone.forgetSelf': { params: z.object({ deviceId: Id }), result: z.object({ ok: z.literal(true) }) },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {
     params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),
@@ -782,6 +858,16 @@ export const methods = {
   'phone.alerts.fcm.get': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
   'phone.alerts.fcm.subscribe': { params: z.object({ deviceId: Id, subscription: PhoneFcmSubscription }), result: PhoneFcmAlerts },
   'phone.alerts.fcm.unsubscribe': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
+  /** ticket 1887: a side question about one Claude chat. Nothing is added to the chat. A new one for the same chat cancels the one before. */
+  'session.sideAsk': {
+    params: z.object({
+      id: Id, requestId: Id, question: z.string().min(1).max(SIDE_QUESTION.maxQuestionChars),
+      history: z.array(z.object({ question: z.string().max(SIDE_QUESTION.maxQuestionChars), response: z.string().max(SIDE_QUESTION.maxAnswerChars) })).max(SIDE_QUESTION.maxHistory),
+    }),
+    /** `cancelled` = stopped by `session.sideCancel` or a newer question. */
+    result: z.object({ answer: z.string().nullable(), synthetic: z.boolean(), cancelled: z.boolean() }),
+  },
+  'session.sideCancel': { params: z.object({ id: Id, requestId: Id }), result: z.object({ ok: z.literal(true) }) },
   /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */
@@ -886,13 +972,13 @@ export const methods = {
   },
   /** ticket 202: change a chat's effort / fast mode / output style; `null` goes back to the CLI default. Applied to the running CLI, kept on the chat. */
   'session.setChatOptions': {
-    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional() }),
+    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional(), autoCompactWindow: ChatOptions.shape.autoCompactWindow.unwrap().nullable().optional() }),
     result: Session,
   },
   /** ticket 202: what the chat's CLI reports: styles, fast-mode state and why not. Empty until the CLI has started. */
   'session.chatOptionsInfo': {
     params: ById,
-    result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional() }),
+    result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional(), summariseWaits: z.enum(['phone', 'task', 'scheduled']).optional() }),
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
   /** IDX-1113: `phoneName` is set by the phone gateway when a phone turns Run without asking on (the chat gets one line saying so). */
@@ -922,7 +1008,7 @@ export const methods = {
   /** IDX additions (subsystem D): `/` menu, model picker, per-turn diff. */
   'session.commands': {
     /** IDX-45: no project (Home) → the last list seen anywhere. */
-    params: z.object({ projectId: ProjectId.optional(), sessionId: Id.optional() }),
+    params: z.object({ projectId: ProjectId.optional(), sessionId: Id.optional(), /** ticket 1925: a draft's CLI; only Claude has the cached list. */ kind: SessionKind.optional() }),
     result: z.array(SlashCommand),
   },
   'session.models': {
@@ -937,6 +1023,8 @@ export const methods = {
   'session.revert': {
     params: z.object({
       sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional(),
+      /** ticket 1918: `FileDiff.nowHash` of the diff on screen. */
+      nowHash: z.string().optional(),
       /** IDX-1166: `turn` (default) = against the turn's copies; `commit` = against HEAD in the chat's folder (`messageId` is then ignored: pass the latest turn's). */
       scope: z.enum(['turn', 'commit']).optional(),
       /** IDX-1166: the hunk's `FileDiff.hunkHashes` entry; refused (Conflict) when the diff changed since the owner saw it. */
@@ -1024,18 +1112,29 @@ export const methods = {
       limit: z.number().int().positive().max(SEARCH.maxLimit).optional(),
       /** Explicit filters win over the same prefix typed in `query`. All optional, so an older caller still parses. */
       projectId: ProjectId.optional(),
+      /** ticket 1936: one chat only (⌘F on a long chat: its messages that are not on screen). */
+      sessionId: Id.optional(),
       agent: z.string().trim().min(1).max(40).optional(),
       accountId: Id.optional(),
       since: z.number().int().nonnegative().optional(),
       until: z.number().int().nonnegative().optional(),
       hasFiles: z.boolean().optional(),
       needsYou: z.boolean().optional(),
+      /** ticket 1941: All chats. One hit per chat, chats only, up to `SEARCH.perChatLimit`. Mac windows only (the phone guard drops it). */
+      perChat: z.boolean().optional(),
+      /** ticket 1941: only these projects (All chats of the chats with no project). Mac windows only. */
+      projectIds: z.array(ProjectId).optional(),
     }),
     result: z.array(SessionSearchHit),
   },
+  /** ticket 2004: ⌘F on a long chat: how often `query` occurs in each stored message of one chat, oldest first. Mac windows only. */
+  'session.find': {
+    params: z.object({ sessionId: Id, query: z.string().trim().min(SEARCH.minQueryChars).max(SEARCH.maxQueryChars) }),
+    result: z.array(z.object({ messageId: Id, ts: Timestamp, n: z.number().int().positive() })),
+  },
   /** Files a chat wrote (reports, pictures, pages, documents), including the copy kept after the original is removed. */
   'output.list': {
-    params: z.object({ projectId: ProjectId.optional() }),
+    params: z.object({ projectId: ProjectId.optional(), query: z.string().max(200).optional() }),
     result: z.array(OutputFile),
   },
   'output.preview': {
@@ -1077,11 +1176,19 @@ export const methods = {
   'files.watch': { params: FilesWatchParams, result: FilesWatchState },
   /** IDX-512: the folders this view has open (project-relative); the host watches the root level plus these, within FILES.watchDirBudget. */
   'files.watchDirs': { params: FilesWatchDirsParams, result: FilesWatchState },
+  /** Ticket 1788: a HEIC / TIFF picture as a PNG (the Mac's own sips, a scratch file that is deleted at once). */
+  'files.convertImage': { params: FilesConvertImageParams, result: FilesConvertImageResult },
+  /** Ticket 1783: `git status` of the project (read only, cached by the host); the tree's colours and letters. */
+  'files.gitStatus': { params: FilesGitStatusParams, result: FilesGitStatusResult },
   /** IDX addition: Open in Finder / Cursor (spec §9). */
   'files.reveal': { params: FilesRevealParams, result: Ok },
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+  /** ticket 1879: give a quiet chat its New reply mark again. Refused (nothing changes) for a chat that works or waits on the person. */
+  /** ticket 1918: the finished reply was in front of the person: the unread mark goes, the result stays to review. */
+  'attention.seen': { params: z.object({ sessionId: Id }), result: Ok },
+  'attention.markUnread': { params: z.object({ sessionId: Id }), result: Ok },
   /** IDX-729 (Labs ▸ Orchestration): child chats under a main chat. `board` is read-only; `delegate` starts or queues one child (or asks first); `stop` ends one child; `collect` returns the stored result. */
   'orchestration.board': { params: z.object({ mainId: Id }), result: OrchBoard },
   'orchestration.delegate': { params: OrchDelegateParams, result: OrchDelegateResult },
@@ -1094,7 +1201,7 @@ export const methods = {
   /** Stop every worker of this chat that has not finished. Does not start the next queued one. */
   'orchestration.stopAll': { params: z.object({ mainId: Id }), result: Ok },
   /** Start the same task again, as a new worker. */
-  'orchestration.rerun': { params: z.object({ childId: Id }), result: OrchDelegateResult },
+  'orchestration.rerun': { params: z.object({ childId: Id, confirmQuota: z.boolean().optional(), allowMetered: z.boolean().optional() }), result: OrchDelegateResult },
   /** The per-chat switch. On lets this chat start workers. */
   'orchestration.setLead': { params: z.object({ mainId: Id, on: z.boolean() }), result: z.object({ on: z.boolean() }).strict() },
   /** Workers that are queued or already need you, newest first. Read-only. */
@@ -1117,6 +1224,9 @@ export const methods = {
   'limitResume.list': { params: Empty, result: z.array(LimitResume) },
   'limitResume.arm': { params: LimitResumeArmParams, result: LimitResume },
   'limitResume.clear': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-1899: chats the host will carry on after a passing error (in memory only), and Cancel. `passingRetry.changed` follows every change. */
+  'passingRetry.list': { params: Empty, result: z.array(z.object({ sessionId: Id, at: Timestamp })) },
+  'passingRetry.cancel': { params: z.object({ sessionId: Id }), result: Ok },
   /**
    * IDX-1113: the update centre's agent rows. `get` answers from what the host last looked up (`fresh` looks again); `run` starts the agents'
    * own updates one after the other and answers at once with the state (`agentUpdates.changed` follows every step). Nothing runs without `run`.
@@ -1255,6 +1365,11 @@ export const methods = {
   'db.status': { params: Empty, result: DbBackupStatus },
   /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */
   'db.backupNow': { params: Empty, result: z.object({ backup: BackupInfoSchema }) },
+  /** Ticket 1909: Settings > Data > Hide passwords in stored chats: count first, then hide what was counted. Never started by the app or a chat. */
+  'hideStored.status': { params: Empty, result: HideStoredState },
+  'hideStored.count': { params: Empty, result: HideStoredState },
+  'hideStored.apply': { params: Empty, result: HideStoredState },
+  'hideStored.stop': { params: Empty, result: HideStoredState },
   /** IDX-549: how many backups to keep; null = Reset to the default. */
   'db.setBackupKeep': { params: z.object({
     keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable(),
@@ -1278,6 +1393,15 @@ export const methods = {
   'signals.feature': { params: z.object({ id: z.enum(SIGNAL_FEATURES) }), result: Ok },
   /** Ticket 1583: today's document as it would be sent (null when the counts are off or nothing is counted yet), so Settings can show it. */
   'signals.pending': { params: z.object({}), result: z.object({ on: z.boolean(), doc: SIGNALS_DOC.nullable() }) },
+  /** IDX-1846: the incident record (what went wrong), read-only list and one write for the windows. A code is checked, never free text. */
+  'incidents.list': {
+    params: z.object({ projectId: z.string().min(1).max(128).optional(), kind: z.enum(INCIDENTS.kinds).optional(), since: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(INCIDENTS.list.maxRows).optional() }),
+    result: z.object({ on: z.boolean(), total: z.number().int(), incidents: z.array(IncidentRow) }),
+  },
+  'incidents.record': {
+    params: z.object({ kind: z.enum(INCIDENTS.kinds), code: z.string().max(INCIDENTS.codeMaxChars), sessionId: z.string().min(1).max(128).optional(), projectId: z.string().min(1).max(128).optional() }),
+    result: Ok,
+  },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {
     params: z.object({
@@ -1320,10 +1444,11 @@ export const methods = {
   'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
   /** IDX-747: read plan usage again now, for one account or all (omit `accountId`). Returns one row per account asked; a failure keeps the old figures. */
-  'usage.recheck': { params: z.object({ accountId: Id.optional() }), result: z.array(UsageRecheckRow) },
+  'usage.recheck': { params: z.object({ accountId: Id.optional(), reason: z.literal('details').optional() }), result: z.array(UsageRecheckRow) },
   /** IDX-747: stored readings, oldest first (history for pace and trends). */
   'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
   /** IDX-747 P4: chats' use of accounts since a time (tokens and cost from the usage ledger, share of the weekly window split from the readings). */
+  'usage.helpers': { params: z.object({ chatId: Id }), result: z.array(UsageHelperRow) },
   'usage.eaters': { params: z.object({ sinceMs: Timestamp, accountId: Id.optional() }), result: UsageEaters },
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative(), /** IDX-1595: the per-reply ledger, one JSON line per reply, beside the file above. */ messagesPath: z.string().optional(), messageRows: z.number().int().nonnegative().optional() }) },
   /** IDX-1595: what replies used (tokens by kind, list-price estimate) over a time range, grouped by agent, account, model, project, work item, day or month. Read only, bounded. */
@@ -1341,17 +1466,21 @@ export const methods = {
   /** IDX-972: the same rows (no row limit) written as CSV or JSON to the Downloads folder; the first lines say the filter and what the numbers cover. */
   'usage.activityExport': { params: ActivityExportParams, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** ticket 1165 (wave 4): the jobs (/loop, CronCreate, ScheduleWakeup) waiting in the running chats' CLIs, soonest first. Read from each chat's own tool calls; nothing is guessed. */
-  'schedule.list': { params: Empty, result: ScheduleListResult },
+  'schedule.list': { params: z.object({ sessionId: Id.optional() }), result: ScheduleListResult },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
   /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */
   'time.summary': { params: TimeSummaryParams, result: TimeSummary },
   /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
   /** ticket 506: the Supervisor's current flags per working chat, looked at now. */
+  /** "Wait" on a silent chat: not called silent again for `SUPERVISOR.waitMs`. */
+  'supervisor.wait': { params: z.object({ sessionId: Id }), result: Ok },
   'supervisor.list': { params: Empty, result: SupervisorList },
   /** IDX-1604: Run watch. ONE list of everything the app started that runs now, with the five rules' flags. Bounded; never scans more than what is live. */
   'running.list': { params: Empty, result: RunList },
   /** IDX-1604: stop one listed thing (a chat's program, a helper, a Worker, a job). The id is a `running.list` id. */
+  /** ticket 1792: processor, memory and listening ports of the listed jobs' known pids (read-only; one `ps` and one `lsof` on those pids). */
+  'running.resources': { params: Empty, result: RunResources },
   'running.stop': { params: z.object({ id: z.string().min(1).max(300) }).strict(), result: z.object({ stopped: z.boolean() }) },
   /** IDX-1604: remove a stale record (a `leftover` row). Removes only the record; logged. */
   'running.clear': { params: z.object({ id: z.string().min(1).max(300) }).strict(), result: z.object({ cleared: z.boolean() }) },
@@ -1396,6 +1525,8 @@ export const methods = {
         behind: z.number().int().nonnegative().nullable(),
         /** This chat's own copy (made here, or a Try it N ways copy), so it can be removed. */
         copy: z.boolean(),
+        /** ticket 1925: the folder of this chat's own copy, where it runs. */
+        folder: z.string().optional(),
       })),
     }),
   },
@@ -1476,6 +1607,7 @@ export const methods = {
   ...voiceMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
+  ...phoneOutputMethods,
   /** One Toolbox for every agent: tool servers, skills, commands and plugins. */
   ...toolboxMethods,
   /** One memory for every agent. The app keeps it. A chat is handed it with no extra step. */
@@ -1488,6 +1620,8 @@ export const methods = {
   ...masterMethods,
   ...asksMethods,
   /** The app reports what a browser drive did. */
+  /** ticket 1879: what the app did with a `ui.openChat`: switched to it, or left the person alone and put a notice up. */
+  'ui.openChatResult': { params: z.object({ requestId: Id, outcome: z.enum(['opened', 'noticed']) }), result: Ok },
   'browser.driveResult': { params: BrowserDriveResultParams, result: Ok },
 } as const satisfies Record<string, MethodSpec>;
 

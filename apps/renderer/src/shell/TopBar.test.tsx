@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { CHAT_ACTIONS, TOP_BAR } from '#config';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -37,7 +37,7 @@ it('IDX-1160: a single chat draws its header INTO the bar: one banner, the title
   const bar = screen.getByRole('banner');
   expect(screen.getAllByRole('banner')).toHaveLength(1);
   expect(within(bar).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
-  expect(within(bar).getByRole('button', { name: 'More chat actions' })).toBeInTheDocument();
+  expect(within(bar).getByRole('button', { name: 'Chat menu' })).toBeInTheDocument();
   // The bar's own menu steps aside: one more menu.
   expect(screen.queryByTestId('topbar-more')).toBeNull();
 });
@@ -45,14 +45,14 @@ it('IDX-1160: a single chat draws its header INTO the bar: one banner, the title
 it('IDX-1183 (R2A2, overrules IDX-1160): the chat\'s one ⋯ menu holds CHAT actions only: search, open a project, tiles and the window menu are not in it (the search icon, ⌘K and their keys keep them)', async () => {
   mockMatchMedia(() => true);
   const { user } = renderWithIdx(ui, { state: { ...base, windowProjectIds: ['p1', 'p2'], projects: { ...base.projects, p2: makeProject({ id: 'p2', name: 'other', kind: 'repo' }) } } });
-  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+  await user.click(screen.getByRole('button', { name: 'Chat menu' }));
   expect(await screen.findByRole('menuitem', { name: /^Rename/ })).toBeInTheDocument();
   for (const global of [/^Search/, /Open a project as a tab/, /New window/, /tiles|Tiles|board/i, /Keeping this Mac awake/]) expect(screen.queryByRole('menuitem', { name: global })).toBeNull();
 });
 
 it('IDX-1160: Settings and Home have no chat: the bar names no page of its own and keeps its own more menu', async () => {
   mockMatchMedia(() => true);
-  const { user, unmount } = renderWithIdx(<TopBar />, { state: { ...base, view: 'settings' } });
+  const { user, unmount } = renderWithIdx(<TopBar />, { state: { ...base, view: 'settings', sidebarOpen: false } }); // ticket 1899: Search is in this menu only while the sidebar is hidden
   expect(screen.queryByTestId('topbar-title')).toBeNull(); // the title belongs in the dialog, not over the page behind it
   expect(screen.queryByTestId('topbar-project')).toBeNull();
   await user.click(screen.getByTestId('topbar-more'));
@@ -76,12 +76,15 @@ it('IDX-1207: with a project in front and no chat yet, ⋯ offers New chat in te
   expect(store.getState().draft.surface).toBe('terminal');
 });
 
-it('IDX-1207, IDX-1476: a started Claude chat\'s ⋯ menu offers Show terminal at its top level with its own key (⌥⌘.)', async () => {
+it('IDX-1207, IDX-1899: a started Claude chat offers its terminal as the header\'s Chat | Terminal switch with its own key (⌥⌘.), not again in ⋯', async () => {
   mockMatchMedia(() => true);
   const { user } = renderWithIdx(ui, { state: base });
-  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-  const item = await screen.findByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.showTerminal.label}`) });
-  expect(item.querySelector('kbd')?.textContent).toBe('⌘⌥.');
+  await user.click(screen.getByRole('button', { name: 'Chat menu' }));
+  await screen.findByRole('menuitem', { name: /^All actions/ });
+  expect(screen.queryByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.showTerminal.label}`) })).toBeNull();
+  await user.keyboard('{Escape}');
+  await user.hover(screen.getByTestId('chat-cli-toggle'));
+  await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('⌘⌥.'));
 });
 
 const claude = makeProfile();

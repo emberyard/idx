@@ -3,13 +3,14 @@ import { existsSync, rmSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
-import { matchExpression } from '@idx/protocol/config';
+import { SEARCH, matchExpression } from '@idx/protocol/config';
 import { RECALL, RECALL_CLIS, recallWords, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
 import { LIBRARY } from '@idx/protocol/config-search';
 import type { RecallFolder, RecallFoldersParams, RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
 import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, listFolderFiles, listWholeChats, type ChatFile, type LineMeta, type LineOut, type RecallFs, type RecallHomes, type Said } from './sources.js';
+import { section } from '../health/loop-watch.js';
 import { isProbeFolder } from './probe-folders.js';
 
 /**
@@ -29,6 +30,21 @@ interface ChatRow {
   started: number; updated: number; n: number; agent: number; group_key: string;
 }
 
+const HOT_SLICE_MS = 20;
+const COUNT_SLICE = 1000;
+const COUNTED = "n > 0 AND agent = 0 AND folder != ''";
+type CountRow = { folder: string; cli: RecallCli; native_id: string; updated: number };
+type FolderCounts = Map<string, { folder: string; chats: number; lastActivityAt: number }>;
+
+/** One saved chat into its folder's count; a chat the app itself holds is not a chat from a terminal. */
+function countChat(by: FolderCounts, r: CountRow, held?: (cli: RecallCli, nativeId: string) => boolean): void {
+  if (held?.(r.cli, r.native_id)) return;
+  const f = by.get(r.folder) ?? { folder: r.folder, chats: 0, lastActivityAt: 0 };
+  f.chats += 1;
+  f.lastActivityAt = Math.max(f.lastActivityAt, r.updated);
+  by.set(r.folder, f);
+}
+
 export interface PassResult { files: number; read: number; bytes: number; skippedLines: number; unreadable: Array<{ cli: RecallCli; reason: string }> }
 
 /** One matching line, with the lines on either side. `search` still folds to one row per chat; this does not. */
@@ -41,6 +57,8 @@ export interface RecallLine {
   seq: number;
   role: 'user' | 'assistant';
   ts: number;
+  /** ticket 1946: when the chat was last used. */
+  usedAt: number;
   snippet: string;
   matches: Array<[number, number]>;
   matchStart: number;
@@ -52,17 +70,21 @@ export interface RecallLine {
 export interface SearchLinesArgs {
   query: string;
   limit: number;
+  /** ticket 1933: an FTS MATCH to use in place of the every-word one (close matches). */
+  match?: string | undefined;
   clis?: readonly string[] | undefined;
   folders?: readonly string[] | undefined;
   since?: number | undefined;
   until?: number | undefined;
   /** Set and empty: nothing matches. Omit: every chat is eligible. */
   allow?: ReadonlyArray<{ cli: string; nativeId: string }> | undefined;
+  /** ticket 1941: one line of every matching chat, up to `SEARCH.perChatLimit`, without the lines around it. */
+  perChat?: boolean | undefined;
 }
 
 interface LineRow {
   chat: number; seq: number; role: string; ts: number; cli: RecallCli; native_id: string; folder: string;
-  title: string; custom_title: string; first_prompt: string; snip: string;
+  title: string; custom_title: string; first_prompt: string; updated: number; snip: string;
 }
 
 const SCHEMA = `
@@ -231,13 +253,17 @@ export class RecallIndex {
       todo.push({ cli: r.cli, path: r.path, format: r.cli === 'antigravity' ? 'claude' : (r.cli as ChatFile['format']), whole: r.cli === 'gemini' && r.path.endsWith('.json'), size: st.size, mtimeMs: st.mtimeMs, ino: st.ino,
         nativeId: r.nativeId, folder: r.folder, agent: r.agent === 1, ...(r.cli === 'grok' ? { sideFile: join(dirname(r.path), RECALL.stores.grok.summary) } : {}) });
     }
+    const known = this.db.prepare('SELECT size, mtime, ino FROM files WHERE path = ?');
+    let sliceAt = performance.now();
     for (const folder of folders) {
       if (this.stopped) return out;
       for (const f of await listFolderFiles(h, folder)) {
+        // Ticket 1998: a folder can hold thousands of chat files: the thread is given back between them.
+        if (performance.now() - sliceAt >= HOT_SLICE_MS) { await new Promise<void>((r) => { setImmediate(r); }); sliceAt = performance.now(); if (this.stopped) return out; }
         if (seen.has(f.path)) continue;
         seen.add(f.path);
         out.files++;
-        const row = this.db.prepare('SELECT size, mtime, ino FROM files WHERE path = ?').get(f.path) as Pick<FileRow, 'size' | 'mtime' | 'ino'> | undefined;
+        const row = known.get(f.path) as Pick<FileRow, 'size' | 'mtime' | 'ino'> | undefined;
         if (!row || row.size !== f.size || row.mtime !== f.mtimeMs || row.ino !== f.ino) todo.push(f);
       }
     }
@@ -490,12 +516,13 @@ export class RecallIndex {
    * `allow` empty means no row can match; omit it to search every chat.
    */
   searchLines(p: SearchLinesArgs): RecallLine[] {
-    const match = matchExpression(p.query);
+    const match = p.match ?? matchExpression(p.query);
     if (!match) return [];
     if (p.allow && p.allow.length === 0) return [];
-    const limit = Math.max(1, Math.min(p.limit, 100));
-    const where: string[] = ['msg_fts MATCH @match'];
-    const args: Record<string, string | number> = { match, tokens: LIBRARY.lines.snippetTokens, limit };
+    const limit = Math.max(1, Math.min(p.limit, p.perChat ? SEARCH.perChatLimit : 100));
+    // ticket 1933: a sub-agent's own transcript is not something the person said or was told.
+    const where: string[] = ['msg_fts MATCH @match', 'c.agent = 0'];
+    const args: Record<string, string | number> = { match, cap: RECALL.search.candidateRows };
     if (p.clis && p.clis.length === 1) { where.push('c.cli = @cli'); args.cli = p.clis[0]!; }
     else if (p.clis && p.clis.length > 1) {
       where.push(`c.cli IN (${p.clis.map((_, i) => `@cli${i}`).join(', ')})`);
@@ -523,11 +550,28 @@ export class RecallIndex {
     }
     let rows: LineRow[];
     try {
-      rows = this.db.prepare(`SELECT m.chat AS chat, m.seq AS seq, m.role AS role, m.ts AS ts, c.cli AS cli, c.native_id AS native_id, c.folder AS folder,
-          c.title AS title, c.custom_title AS custom_title, c.first_prompt AS first_prompt,
+      // ticket 1933: ranked first, then at most `hitsPerChat` lines of each chat, so one long chat cannot take every row.
+      const from = `FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat WHERE ${where.join(' AND ')}`;
+      const { cap, ...filters } = args;
+      const ranked = (p.perChat
+        ? this.db.prepare(`WITH r AS MATERIALIZED (SELECT m.id AS id, m.chat AS chat, bm25(msg_fts) AS score ${from})
+            SELECT id, chat, min(score) AS score FROM r GROUP BY chat ORDER BY score LIMIT @limit`).all({ ...filters, limit })
+        : this.db.prepare(`SELECT m.id AS id, m.chat AS chat ${from} ORDER BY bm25(msg_fts) LIMIT @cap`).all({ ...filters, cap: cap! })) as { id: number; chat: number }[];
+      const per = new Map<number, number>();
+      const picked: number[] = [];
+      for (const x of ranked) {
+        const n = per.get(x.chat) ?? 0;
+        if (n >= SEARCH.hitsPerChat) continue;
+        per.set(x.chat, n + 1);
+        picked.push(x.id);
+        if (picked.length >= limit) break;
+      }
+      const one = this.db.prepare(`SELECT m.chat AS chat, m.seq AS seq, m.role AS role, m.ts AS ts, c.cli AS cli, c.native_id AS native_id, c.folder AS folder,
+          c.title AS title, c.custom_title AS custom_title, c.first_prompt AS first_prompt, c.updated AS updated,
           snippet(msg_fts, 0, char(1), char(2), '…', @tokens) AS snip
         FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
-        WHERE ${where.join(' AND ')} ORDER BY bm25(msg_fts) LIMIT @limit`).all(args) as LineRow[];
+        WHERE msg_fts MATCH @match AND msg_fts.rowid = CAST(@id AS INTEGER)`);
+      rows = picked.map((id) => one.get({ match, tokens: LIBRARY.lines.snippetTokens, id }) as LineRow);
     } catch { return []; }
     const neigh = this.db.prepare('SELECT text FROM msg WHERE chat = ? AND seq = ?');
     const out: RecallLine[] = [];
@@ -535,12 +579,12 @@ export class RecallIndex {
       const marked = marks(scrubSecrets(r.snip));
       const first = marked.matches[0] ?? (marked.snippet.length > 0 ? [0, 1] as [number, number] : undefined);
       if (!first || first[1] <= 0) continue;
-      const before = neigh.get(r.chat, r.seq - 1) as { text: string } | undefined;
-      const after = neigh.get(r.chat, r.seq + 1) as { text: string } | undefined;
+      const before = p.perChat ? undefined : neigh.get(r.chat, r.seq - 1) as { text: string } | undefined;
+      const after = p.perChat ? undefined : neigh.get(r.chat, r.seq + 1) as { text: string } | undefined;
       out.push({
         chatId: String(r.chat), cli: r.cli, nativeId: r.native_id, folder: r.folder,
         title: chatTitle({ custom_title: r.custom_title, title: r.title, first_prompt: r.first_prompt }),
-        seq: r.seq, role: r.role === 'user' ? 'user' : 'assistant', ts: r.ts,
+        seq: r.seq, role: r.role === 'user' ? 'user' : 'assistant', ts: r.ts, usedAt: r.updated,
         snippet: marked.snippet, matches: marked.matches.length > 0 ? marked.matches : [first], matchStart: first[0], matchLength: first[1],
         before: before ? oneLine(scrubSecrets(before.text), LIBRARY.lines.contextChars) : '',
         after: after ? oneLine(scrubSecrets(after.text), LIBRARY.lines.contextChars) : '',
@@ -593,10 +637,29 @@ export class RecallIndex {
     }));
   }
 
-  /** IDX-1555: chats and the newest time per folder, in one grouped read of this index (own chats only; no store is read). */
-  folderCounts(): Array<{ folder: string; chats: number; lastActivityAt: number }> {
-    const rows = this.db.prepare("SELECT folder, COUNT(*) AS chats, MAX(updated) AS last FROM chats WHERE n > 0 AND agent = 0 AND folder != '' GROUP BY folder").all() as Array<{ folder: string; chats: number; last: number }>;
-    return rows.map((r) => ({ folder: r.folder, chats: r.chats, lastActivityAt: r.last }));
+  /** IDX-1555: chats and the newest time per folder, in one read of this index (own chats only; no store is read). */
+  folderCounts(held?: (cli: RecallCli, nativeId: string) => boolean): Array<{ folder: string; chats: number; lastActivityAt: number }> {
+    const by: FolderCounts = new Map();
+    for (const r of this.db.prepare(`SELECT folder, cli, native_id, updated FROM chats WHERE ${COUNTED}`).all() as CountRow[]) countChat(by, r, held);
+    return [...by.values()];
+  }
+
+  /** The same, with the host's thread given back between slices of chats (ticket 2007). null = the index was closed meanwhile. */
+  async folderCountsSliced(held?: (cli: RecallCli, nativeId: string) => boolean): Promise<Array<{ folder: string; chats: number; lastActivityAt: number }> | null> {
+    const by: FolderCounts = new Map();
+    const top = (this.db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM chats').get() as { m: number }).m;
+    const part = this.db.prepare(`SELECT folder, cli, native_id, updated FROM chats WHERE id > ? AND id <= ? AND ${COUNTED} ORDER BY id`);
+    for (let lo = 0; lo < top; lo += COUNT_SLICE) {
+      if (lo > 0) await new Promise<void>((r) => { setImmediate(r); });
+      if (!this.db.open) return null;
+      section('past chats: count by folder', () => { for (const r of part.all(lo, lo + COUNT_SLICE) as CountRow[]) countChat(by, r, held); });
+    }
+    return [...by.values()];
+  }
+
+  lastPassAt(): number | null {
+    const v = this.db.prepare("SELECT v FROM meta WHERE k = 'lastPassAt'").get() as { v: string } | undefined;
+    return v ? Number(v.v) : null;
   }
 
   /** IDX-1405: names the app account whose folder holds a chat file (set by the service; absent = no account folders). */

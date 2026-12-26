@@ -1,11 +1,15 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { type ReactNode } from 'react';
+import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { MenuView, type MenuAction } from '@react-native-menu/menu';
 import { tapHaptic } from '../haptic';
 import { HAIRLINE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Icon, T, type IconName } from './base';
+import { SF_SYMBOL } from './symbols';
 import { Sheet } from './Sheet';
+import { Loader } from './Surfaces';
 import { useProbe } from '../probe';
 import { BrandMark } from '../BrandMark';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 
 export interface MenuItem {
   id: string; title: string; onPress: () => void;
@@ -18,8 +22,12 @@ export interface MenuItem {
   detail?: string;
   /** The current choice: a check at the end, and "selected" for VoiceOver. */
   selected?: boolean;
+  /** Picked and on its way: a small turning ring where the check goes. Sheet rows only. */
+  busy?: boolean;
   /** Red words (a remove). The confirm that follows is the caller's. */
   destructive?: boolean;
+  /** Amber words: a choice to be careful with (Run without asking). Sheet rows only. */
+  warn?: boolean;
   disabled?: boolean;
   /** Defaults to `menu-<id>`. */
   testID?: string;
@@ -28,35 +36,34 @@ export interface MenuItem {
 /** One menu row: 52 pt (44 pt minimum target), icon, title (and detail), a check when it is the current choice. */
 export function MenuRow({ item, first, onPick }: { item: MenuItem; first: boolean; onPick: (id: string) => void }) {
   const { c } = useTheme();
-  const ink = item.destructive ? c['danger-text'] : c['foreground-strong'];
+  const ink = item.destructive ? c['danger-text'] : item.warn ? c['attn-text'] : c['foreground-strong'];
   const probe = useProbe('target', item.testID ?? `menu-${item.id}`, item.title, { row: true, danger: !!item.destructive });
   return (
     <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={item.detail ? `${item.title}, ${item.detail}` : item.title}
-      accessibilityState={{ selected: !!item.selected, disabled: !!item.disabled }} disabled={item.disabled}
+      accessibilityState={{ selected: !!item.selected, disabled: !!item.disabled, busy: !!item.busy }} disabled={item.disabled}
       onPress={() => onPick(item.id)} testID={item.testID ?? `menu-${item.id}`}
       style={({ pressed }) => [st.row, pressed ? { backgroundColor: c.hover } : null, item.disabled ? st.off : null]}>
       {!first ? <View style={[st.line, { backgroundColor: c.separator }, item.icon ? st.lineInset : null]} /> : null}
-      {item.icon ? <Icon name={item.icon} color={item.destructive ? c['danger-text'] : c.foreground} size={SPACE.lg + SPACE.xs} /> : null}
+      {item.icon ? <Icon name={item.icon} color={item.destructive ? c['danger-text'] : item.warn ? c['attn-text'] : c.foreground} size={SPACE.lg + SPACE.xs} /> : null}
       {item.mark ? <BrandMark id={item.mark} size={16} mono={c['muted-foreground']} {...(item.markLabel ? { label: item.markLabel } : {})} /> : null}
       <View style={st.text}>
         <T style={[TYPE.body, MEDIUM, { color: ink }]} numberOfLines={2}>{item.title}</T>
         {item.detail ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={3}>{item.detail}</T> : null}
       </View>
-      {item.selected ? <Icon name="check" color={c.accent} size={SPACE.lg} /> : null}
+      {item.busy ? <Loader size="tiny" /> : item.selected ? <Icon name="check" color={c.accent} size={SPACE.lg} /> : null}
     </Pressable>
   );
 }
 
 /**
- * The one menu on the phone: a bottom sheet at the medium detent (it hugs a short list; a long one grows to large), a title, then the
- * choices as rows in one raised group. Row actions, the model and mode pickers and the More menus all use it, so a menu always looks,
- * moves and reads the same. Picking a row closes the sheet first, then runs the action.
+ * A long picker (a project, a model, a mode): a bottom sheet with its title, then the choices as selectable rows in one raised group, a check on
+ * the current one. Picking a row closes the sheet first, then runs the action. A list of commands is never a sheet: see `PressMenu`.
  */
 export function MenuSheet({ visible, onClose, title, items, testID, footer, children }: {
-  visible: boolean; onClose: () => void; title?: string; items: readonly MenuItem[]; testID: string;
+  visible: boolean; onClose: () => void; title: string; items: readonly MenuItem[]; testID: string;
   /** A note under the list (what Bypass means). */
   footer?: ReactNode;
-  /** Content above the rows (a confirm that replaces the list). */
+  /** Content above the rows (a search field). */
   children?: ReactNode;
 }) {
   const { c } = useTheme();
@@ -70,8 +77,7 @@ export function MenuSheet({ visible, onClose, title, items, testID, footer, chil
     item.onPress();
   };
   return (
-    <Sheet visible={visible} onClose={onClose} detent="medium" testID={testID} {...(title ? { label: title } : {})}>
-      {title ? <T style={[TYPE.headline, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={2}>{title}</T> : null}
+    <Sheet visible={visible} onClose={onClose} detent="medium" testID={testID} title={title}>
       {children}
       {items.length > 0 ? (
         <View style={[st.group, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`${testID}-items`}>
@@ -83,63 +89,89 @@ export function MenuSheet({ visible, onClose, title, items, testID, footer, chil
   );
 }
 
-/**
- * IDX-1113: the long-press target of a `manual` ContextMenu: it wraps one piece of text (a paragraph, a list, a heading) and calls `onMenu`. Never wrap a
- * table or a code block in it: a long-press Pressable around a sideways scroll swallowed the scroll.
+/** The system menu's entries for these items. Pure, so a test can read it without a native view. */
+export function itemActions(items: readonly MenuItem[]): MenuAction[] {
+  return items.map((item) => ({
+    id: item.id, title: item.title,
+    ...(item.detail ? { subtitle: item.detail } : {}),
+    ...(item.icon ? { image: SF_SYMBOL[item.icon] } : {}),
+    ...(item.selected ? { state: 'on' as const } : {}),
+    ...(item.destructive || item.disabled ? { attributes: { ...(item.destructive ? { destructive: true } : {}), ...(item.disabled ? { disabled: true } : {}) } } : {}),
+  }));
+}
+
+/** A held control still gets this, so the press it sits on does not also fire when the finger lifts. */
+export const heldOnly = (): void => undefined;
+
+/** The commands of a target as VoiceOver actions on it, so nothing needs the long press. */
+export function menuAccess(items: readonly MenuItem[]) {
+  return {
+    accessibilityActions: items.map((m) => ({ name: m.id, label: m.title })),
+    onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const m = items.find((x) => x.id === e.nativeEvent.actionName); if (m && !m.disabled) m.onPress(); },
+  };
+}
+
+/*
+ * The system's own menu is a native button that takes every touch on what it covers: a control inside it never hears a tap. So it is used two ways
+ * only. `PressMenu` wraps something that only draws, and a tap opens it. `HeldMenu` lies empty inside a control, and a long press opens it.
  */
-export function MenuArea({ onMenu, children, testID = 'msg-agent-text' }: { onMenu: () => void; children: ReactNode; testID?: string }) {
+type Slop = { top: number; bottom: number; left: number; right: number };
+interface NativeProps { items: readonly MenuItem[]; children: ReactNode; testID: string; title?: string | undefined; longPress?: boolean; style?: StyleProp<ViewStyle>; hitSlop?: Slop | undefined }
+
+function SystemMenu({ items, children, testID, title, longPress, style, hitSlop }: NativeProps) {
   return (
-    <Pressable testID={testID} delayLongPress={400} onLongPress={onMenu} accessibilityActions={[{ name: 'longpress' }]} onAccessibilityAction={onMenu}>
+    <MenuView testID={testID} actions={itemActions(items)} shouldOpenOnLongPress={!!longPress} {...(title ? { title } : {})} {...(style ? { style } : {})} {...(hitSlop ? { hitSlop } : {})}
+      onPressAction={({ nativeEvent }) => { const item = items.find((x) => x.id === nativeEvent.event); if (!item || item.disabled) return; tapHaptic(); item.onPress(); }}>
+      {children}
+    </MenuView>
+  );
+}
+
+/**
+ * The commands of a "..." or "+": a tap opens them. The child only draws (nothing in it can be pressed).
+ * With no items the child stands as it is (in a `View` when the wrapper carries layout).
+ */
+export function PressMenu({ items, children, testID, title, style }: Pick<NativeProps, 'items' | 'children' | 'testID' | 'title' | 'style'>) {
+  if (items.length === 0) return style ? <View style={style}>{children}</View> : <>{children}</>;
+  return <SystemMenu items={items} testID={testID} title={title} style={style}>{children}</SystemMenu>;
+}
+
+/**
+ * The long-press commands of a control (a row, Send): the LAST child of its `Pressable`, filling it. A tap on it still reaches the control around it.
+ * The control sets `onLongPress={heldOnly}` and `menuAccess(items)`; nothing else pressable may lie under this.
+ */
+export function HeldMenu({ items, testID, title, hitSlop }: Pick<NativeProps, 'items' | 'testID' | 'title' | 'hitSlop'>) {
+  if (items.length === 0) return null;
+  return (
+    <SystemMenu items={items} longPress testID={testID} title={title} style={StyleSheet.absoluteFill} hitSlop={hitSlop}>
+      <View style={StyleSheet.absoluteFill} />
+    </SystemMenu>
+  );
+}
+
+/**
+ * Commands for text (a paragraph, or a path inside it), where a system menu would take the taps of its links: the system's own action sheet.
+ */
+export function commandSheet(title: string | undefined, items: readonly Pick<MenuItem, 'id' | 'title' | 'onPress'>[]): void {
+  const cancel = PHONE_WEB.copy.chatMenu.cancel;
+  tapHaptic();
+  if (Platform.OS !== 'ios') { Alert.alert(title ?? '', undefined, [...items.map((i) => ({ text: i.title, onPress: i.onPress })), { text: cancel, style: 'cancel' as const }]); return; }
+  ActionSheetIOS.showActionSheetWithOptions({ ...(title ? { title } : {}), options: [...items.map((i) => i.title), cancel], cancelButtonIndex: items.length }, (at) => items[at]?.onPress());
+}
+
+/**
+ * IDX-1113: the long-press commands of one piece of text (a paragraph, a list, a heading). Never wrap a table or a code block in it: a long press
+ * around a sideways scroll swallowed the scroll.
+ */
+export function MenuArea({ items, children, testID = 'msg-agent-text' }: { items: readonly MenuItem[]; children: ReactNode; testID?: string }) {
+  return (
+    <Pressable testID={testID} onLongPress={() => commandSheet(undefined, items)} {...menuAccess(items)}>
       {children}
     </Pressable>
   );
 }
 
-/**
- * A menu on a press target. `longPress` (a chat row, a message) or `tap` (a visible More button) opens the menu sheet. Tests press the
- * rows by `menu-<id>` after the long press, the same as before.
- */
-export function ContextMenu({ items, children, testID, triggerTestID, style, opensOn = 'longPress', accessibilityHint, title }: {
-  items: readonly MenuItem[]; children: ReactNode | ((open: () => void) => ReactNode); testID?: string; triggerTestID?: string; style?: StyleProp<ViewStyle>;
-  /** `tap`: a visible menu button (More). `longPress`: a message row that also taps for other things. `manual` (IDX-1113): the children get `open` and wrap only what should open the menu, so a table or a code block inside the row keeps its own touches (a long-press Pressable around the whole row swallowed the sideways scroll of a table). */
-  opensOn?: 'tap' | 'longPress' | 'manual'; accessibilityHint?: string; title?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const tap = opensOn === 'tap';
-  const show = () => { tapHaptic(); setOpen(true); };
-  const body = typeof children === 'function' ? children(show) : children;
-  if (items.length === 0) return <Pressable testID={triggerTestID} style={style}>{body}</Pressable>;
-  // VoiceOver: every menu choice is also a custom action on the target, so nothing needs the long press.
-  const actions = items.map((item) => ({ name: item.id, label: item.title }));
-  const onAction = (e: { nativeEvent: { actionName: string } }) => {
-    if (e.nativeEvent.actionName === 'longpress') { show(); return; }
-    items.find((item) => item.id === e.nativeEvent.actionName)?.onPress();
-  };
-  if (opensOn === 'manual') {
-    return (
-      <View testID={testID ?? triggerTestID} style={style}>
-        {body}
-        <MenuSheet visible={open} onClose={() => setOpen(false)} items={items} testID={`${testID ?? triggerTestID ?? 'menu'}-sheet`} {...(title ? { title } : {})} />
-      </View>
-    );
-  }
-  return (
-    <View testID={testID}>
-      {tap ? (
-        typeof children === 'function'
-          ? <View testID={triggerTestID} style={style}>{body}</View>
-          : <Pressable testID={triggerTestID} style={({ pressed }) => [style, pressed ? { opacity: 0.6 } : null]} onPress={show} accessibilityRole="button" {...(accessibilityHint ? { accessibilityHint } : {})}>{body}</Pressable>
-      ) : (
-        <Pressable testID={triggerTestID} style={style} delayLongPress={400} onLongPress={show} {...(accessibilityHint ? { accessibilityHint } : {})}
-          accessibilityActions={[{ name: 'longpress' }, ...actions]} onAccessibilityAction={onAction}>{body}</Pressable>
-      )}
-      <MenuSheet visible={open} onClose={() => setOpen(false)} items={items} testID={`${testID ?? triggerTestID ?? 'menu'}-sheet`} {...(title ? { title } : {})} />
-    </View>
-  );
-}
-
 const st = StyleSheet.create({
-  title: { paddingHorizontal: SPACE.xs },
   group: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: SPACE.xxl + SPACE.lg + SPACE.xs, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   line: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },

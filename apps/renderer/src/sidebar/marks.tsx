@@ -1,16 +1,18 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
+import { useMediaQuery } from '../lib/useMediaQuery';
+import { TITLE_WRAP_BELOW } from './geometry';
 import { SquareTerminal, X } from 'lucide-react';
-import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN } from '#config';
-import type { WaitReason } from './nextUp';
+import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN, WORDS } from '#config';
 import type { Session } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { agentOfSession, CliMark } from '../ui/CliMark';
+import { usePrefs } from '../theme/prefs';
 import { STATUS_RULE } from '@idx/tokens';
 import { cn } from '../lib/cn';
-import { StatusGlyph, TextLink, Tooltip, Truncate, type GlyphKind } from '../ui';
+import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
 import { formatAge, plainWhen } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { CHAT_PILL, permissionModeInfo, SIDEBAR_FIND } from '#config';
+import { permissionModeInfo, SIDEBAR_FIND } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -31,16 +33,6 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
         {formatAge(now - at)}
       </time>
     </Tooltip>
-  );
-}
-
-/**
- * ticket 1496 (H1): the same age, drawn at rest at a row's right edge (it leaves while the row is hovered, where `Age` and the actions take its
- * place). Plain text, no tooltip of its own: the row's hover text carries the exact time. Settings ▸ Chat list ▸ Time on chat rows.
- */
-export function RestAge({ at, now }: { at: number; now: number }) {
-  return (
-    <time data-row-age-rest dateTime={new Date(at).toISOString()} aria-hidden className="type-caption text-sidebar-subtle-foreground tabular-nums">{formatAge(Math.max(0, now - at))}</time>
   );
 }
 
@@ -118,11 +110,12 @@ export function ChatMark({ kind, label, title, quiet, hollow = false, className 
  * Design v5: the ONE state mark at the right of a chat row, and nothing else at rest. Running = a 12 px ring turning in the accent; needs you = a 7 px amber
  * dot with a soft halo; failed = a red dot. Every other state (idle, done, a new reply, stopped) draws nothing. The label is the plain state word (hover text and screen readers).
  */
-export type RowMarkKind = 'running' | 'needs' | 'failed';
+export type RowMarkKind = 'running' | 'needs' | 'failed' | 'unread';
 export function rowMarkKind(kind: GlyphKind): RowMarkKind | null {
   if (kind === 'working' || kind === 'running') return 'running';
   if (kind === 'error') return 'failed';
-  if (kind === 'idle' || kind === 'done' || kind === 'unread') return null;
+  if (kind === 'unread') return 'unread';
+  if (kind === 'idle' || kind === 'done') return null;
   return 'needs';
 }
 /** Design v5: a folded project's one mark, from what is inside it: needs you beats failed beats working; nothing otherwise. */
@@ -132,34 +125,20 @@ export function projectMarkKind({ waiting, failed, working }: { waiting: number;
 export function RowMark({ kind, label, quiet = false, title, reason }: { kind: RowMarkKind; label: string; quiet?: boolean | undefined; title?: string | undefined; reason?: string | undefined }) {
   if (kind === 'running') {
     return (
-      <svg role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} viewBox="0 0 16 16" fill="none"
-        className={cn('size-icon-status shrink-0', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader')}>
-        {title ? <title>{title}</title> : null}
-        <circle cx="8" cy="8" r="6.5" strokeWidth="1.5" className="stroke-foreground/15" />
-        <path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5" strokeWidth="1.5" strokeLinecap="round" className="stroke-accent-text" />
-      </svg>
+      <span role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} {...(title ? { title } : {})}
+        className={cn('inline-block size-2.5 shrink-0 rounded-full sidebar-ring border-sidebar-muted-foreground border-t-transparent', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader-list')} />
     );
   }
+  if (kind === 'unread') return <span role="img" aria-label={label} data-row-mark-kind="unread" {...(title ? { title } : {})} className="inline-flex size-icon-status shrink-0 items-center justify-center"><span aria-hidden className="size-2 rounded-full bg-foreground" /></span>;
   // ticket 1748: a waiting chat wears a 14 px filled triangle, a failed one a cross: a shape plus the reason word at the row's right edge, never colour alone. No dot, no halo.
   const failed = kind === 'failed';
   return (
-    <span role="img" aria-label={label} data-row-mark-kind={kind} data-row-mark-shape={failed ? 'cross' : 'triangle'} {...(reason ? { 'data-row-reason': reason } : {})} {...(title ? { title } : {})} className={cn('inline-flex size-3.5 shrink-0 items-center justify-center', failed ? 'text-danger' : 'text-attn')}>
+    <span role="img" aria-label={label} data-row-mark-kind={kind} data-row-mark-shape={failed ? 'cross' : 'triangle'} {...(reason ? { 'data-row-reason': reason } : {})} {...(title ? { title } : {})} className={cn('inline-flex size-icon-status shrink-0 items-center justify-center', failed ? 'text-danger' : 'text-attn')}>
       {failed
-        ? <X aria-hidden strokeWidth={2} className="size-3.5" />
-        : <svg aria-hidden viewBox="0 0 24 24" className="size-3.5"><polygon points="12,2 22,21 2,21" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>}
+        ? <X aria-hidden strokeWidth={2} className="size-icon-status" />
+        : <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status"><polygon points="12,2 22,21 2,21" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>}
     </span>
   );
-}
-
-/** ticket 1748: "1 of N" on the Next up line, in the amber ink of a wait. */
-export function WaitCounter({ text }: { text: string }) {
-  return <span data-testid="next-up-counter" className="shrink-0 whitespace-nowrap type-caption tabular-nums text-attn-text">{text}</span>;
-}
-
-/** ticket 1748: the reason word at a waiting row's right edge (Approve, Question, Plan, Failed), amber or red ink, in the place the time takes when nothing waits. */
-export function ReasonWord({ reason, rest = true, className }: { reason: WaitReason; /** At a row's right edge the word leaves while the row is hovered (the time and the actions take its place). */ rest?: boolean; className?: string }) {
-  const failed = reason === 'error';
-  return <span data-row-reason={reason} {...(rest ? { 'data-reveal-out': '' } : {})} className={cn('inline-flex shrink-0 whitespace-nowrap type-caption', rest && 'pl-2', failed ? 'text-danger-text' : 'text-attn-text', className)}>{SIDEBAR_COLUMN.nextUp.reason[reason]}</span>;
 }
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */
@@ -185,26 +164,52 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
   return <span data-state-word={w.word} className={cn('shrink-0 whitespace-nowrap text-xs', always ? 'inline' : 'hidden @3xs:inline', w.tone)}>{w.word}</span>;
 }
 
-/** The leading slot of a chat row (control class): the 16 px agent slot and an 8 px gap, so every title starts 24 px in. */
-export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
-
 /**
- * The agent the chat runs on now: 14 px, always shown (the default agent too, ticket 1746: it tells chats apart); ticket 1756: in a chat row it is the FIRST thing, in its own fixed slot at the left, in company colours (Settings can make it monochrome). A terminal-only chat has no agent and
- * shows the terminal icon in the same slot. Quiet at rest, full strength on a hovered or selected row.
+ * The agent the chat runs on, 14 px, in company colours (Settings can make it monochrome). ticket 2052 (owner): every row has it, the person's
+ * usual agent too: many agents share one list. Only the Settings switch, turned off by hand, takes it away.
+ * A terminal-only chat has no agent and shows the terminal icon. Quiet at rest, full strength on a hovered or selected row.
  */
 export function RowAgentMark({ session }: { session: Session }) {
   const cls = 'size-3.5 opacity-80 transition-quick group-hover/row:opacity-100 in-data-[selected]:opacity-100';
+  const profiles = useIdx((st) => st.profiles);
+  if (usePrefs((p) => p.sidebarItems.cliMark) === false) return null;
   // Decorative to a screen reader: the row's own description already names the agent, and the mark must not prefix the chat's name.
   if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
-  const profiles = useIdx((st) => st.profiles);
   // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
   const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
-  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+  return <span aria-hidden className="inline-flex empty:hidden"><CliMark session={session} {...(own ? { agent: own } : {})} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
 }
 
 
-/** ticket 1756: the agent slot at the left of a chat row: one fixed 16 px box, so every title starts on one edge (empty when the agent mark is off or the chat has none). */
-export function AgentSlot({ session, on = true }: { session: Session | undefined; on?: boolean }) {
-  return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center">{session && on ? <RowAgentMark session={session} /> : null}</span>;
+/** The same rule for a list row that has no chat behind it (a chat started outside the app). */
+export function ListAgentMark({ agent }: { agent: AgentChoice }) {
+  return usePrefs((p) => p.sidebarItems.cliMark) === false ? null : <CliMark agent={agent} />;
 }
 
+/** The leading slot of a row that shows the agent there (tries, the Inbox's lines): a 16 px mark and an 8 px gap. */
+export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
+
+/** One fixed 16 px agent box, so every title after it starts on one edge (empty only with the marks switched off). */
+export function AgentSlot({ session }: { session: Session | undefined }) {
+  return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center [&_svg]:size-icon-status!">{session ? <RowAgentMark session={session} /> : null}</span>;
+}
+
+/** ticket 2030: how many lines a sidebar name may take before it ends in "…". */
+export function useTitleLines(): 2 | 3 {
+  return useMediaQuery(`(min-width: ${TITLE_WRAP_BELOW}px)`) ? 2 : 3;
+}
+
+/** ticket 2053: "Needs you", "2 need you" (amber) or "Failed" (red) at a row's right edge; `title` says why on hover. */
+export function StateText({ kind, text, title }: { kind: 'needs' | 'failed'; text: string; title?: string | undefined }) {
+  const word = <span data-row-mark-kind={kind} {...(kind === 'needs' ? { 'data-needs-word': '' } : {})} className={cn('sidebar-state', kind === 'failed' ? 'text-danger-text' : 'text-attn-text')}>{text}</span>;
+  return title ? <Tooltip bare label={title}>{word}</Tooltip> : word;
+}
+/**
+ * ticket 2053: the right edge of a chat row has one job: what the chat needs or does, else when it last did something. Needs you and Failed are words, a working
+ * chat the ring, a new reply the dot; `children` is the time.
+ */
+export function RowState({ kind, label, quiet, title, children }: { kind: RowMarkKind | null; label: string; quiet?: boolean | undefined; title?: string | undefined; children?: ReactNode }) {
+  if (kind === null) return <>{children}</>;
+  if (kind === 'running' || kind === 'unread') return <span data-row-mark className="inline-flex"><RowMark kind={kind} label={label} quiet={quiet} title={title} /></span>;
+  return <span data-row-mark className="inline-flex"><StateText kind={kind} title={title} text={kind === 'failed' ? WORDS.state.failed : WORDS.state.needs} /></span>;
+}

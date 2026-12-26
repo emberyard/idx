@@ -58,7 +58,7 @@ export function registeredSuiteNames() {
 const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'motion', 'climark'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
-const CHAT_VIEW = ['transcript', 'transcriptscroll', 'loaders', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn', 'latency'];
+const CHAT_VIEW = ['transcript', 'transcriptscroll', 'chatscroll', 'loaders', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn', 'latency'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'newchatpicks', 'switchcarry', 'menus', 'latency', 'modelmenu'];
 const SESSIONS = ['bgjobs', 'bgsurvive', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'snapshots', 'undoturn', 'restart', 'switchcarry', 'newchatpicks'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
@@ -75,7 +75,6 @@ export const ROWS = [
       'scripts/live/suite-runner.mjs', 'scripts/live/batch-affected.mjs', 'scripts/live/batch-affected.test.mjs', 'scripts/live/suite-runner.test.mjs',
       '.gitignore', '.nvmrc', '.editorconfig'] },
   { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts', 'packages/protocol/changelog.d/**'], note: 'changelog text and per-PR fragments feed What\'s new' },
-  { id: 'guide', suites: ['guide'], note: 'IDX-205 Help > Guide and the handover page', globs: ['packages/protocol/src/config-guide.ts', 'apps/renderer/src/guide/**', 'scripts/live/guide-check.mjs'] },
 
   // ---- shared core: full ----
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },
@@ -109,6 +108,8 @@ export const ROWS = [
     globs: ['apps/renderer/src/subagents/**', 'scripts/live/subagents-check.mjs', 'scripts/live/fake-claude-subagents.mjs'] },
   { id: 'background-jobs', suites: ['bgjobs', 'bgsurvive', 'gaps', 'status'], note: 'IDX-398/399/403/566 detached jobs, job output tail, the Background work card',
     globs: ['packages/protocol/src/jobs.ts', 'apps/host/src/sessions/background-jobs.ts', 'apps/host/src/sessions/job-ledger.ts', 'scripts/live/bgsurvive.mjs', 'apps/renderer/src/chat/BackgroundWork.tsx', 'apps/renderer/src/chat/jobs.ts', 'scripts/live/bgjobs-check.mjs', 'scripts/live/fake-claude-bgjobs.mjs'] },
+  { id: 'engine-stays', suites: ['enginestays', 'restart'], note: 'IDX-1838 the engine and its chats keep running while the app relaunches',
+    globs: ['apps/desktop/src/main/engine/**', 'apps/host/src/lifecycle/**', 'packages/protocol/src/config-engine.ts', 'packages/protocol/src/wire-fit.ts', 'scripts/live/engine-stays.mjs'] },
   { id: 'scheduled-work', suites: ['lifecycle', 'status'], note: 'IDX-235 scheduled jobs (CronCreate, ScheduleWakeup): the idle-stop guard and the Scheduled work list', globs: ['packages/protocol/src/scheduled.ts', 'apps/renderer/src/chat/ScheduledWork.tsx'] },
   { id: 'approval-card', suites: ['approvalcard', 'approvals', 'stopped'], note: 'IDX-660 tool approval card: steps, tags, Always allow scope', globs: ['packages/protocol/src/command-steps.ts', 'packages/protocol/src/config-approval-card.ts', 'apps/renderer/src/chat/PermissionCard.tsx', 'apps/renderer/src/chat/CommandSteps.tsx'] },
   { id: 'project-cards', suites: ['projectcards', 'consistency'], note: 'IDX-706 the what-is-this project cards: words, thresholds, card schema and the harness', globs: ['packages/protocol/src/config-project-cards.ts', 'packages/protocol/src/schemas/project-card.ts', 'scripts/live/project-cards-check.mjs'] },
@@ -223,8 +224,8 @@ export const ROWS = [
   { id: 'frecency', suites: ['frecency', 'consistency', 'menus'], note: 'IDX-539 Labs > Frecency: recording, ⌘K and In: row order, Off restores, Forget', globs: ['apps/host/src/frecency/**', 'apps/renderer/src/store/frecency.ts', 'apps/renderer/src/sidebar/FrecencyEngine.tsx', 'apps/renderer/src/palette/palette.ts', 'packages/protocol/src/config-frecency.ts', 'scripts/live/frecency-check.mjs'] },
   { id: 'lessons', suites: ['lessons', 'consistency', 'menus'], note: 'IDX-522 Lessons ledger: Labs switch, host search / add / dispute, Save as lesson, ⌘K Lessons…', globs: ['apps/host/src/lessons/**', 'apps/renderer/src/lessons/**', 'scripts/live/lessons-check.mjs'] },
   { id: 'snooze', suites: ['snooze', 'sidebar', 'consistency', 'menus', 'phone'], note: 'IDX-698 Snooze: the host service, the Snooze menu rows, the picker and the N snoozed fold', globs: ['apps/host/src/snooze/**', 'apps/renderer/src/chat/SnoozePicker.tsx', 'apps/renderer/src/lib/snoozeTime.ts', 'apps/renderer/src/store/useSnooze.ts'] },
-  { id: 'r-supervisor', suites: ['observer'], globs: ['apps/host/src/supervisor/**', 'packages/protocol/src/supervisor.ts', 'packages/protocol/src/config-supervisor.ts', 'apps/renderer/src/settings/SupervisorCard.tsx', 'apps/renderer/src/sidebar/SupervisorEngine.tsx'] },
-  { id: 'r-sidebar', suites: ['sidebar', 'calm', 'turn', 'observer', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat', 'rollup', 'activitysort', 'snooze', 'projectcards'], globs: ['apps/renderer/src/sidebar/**'] },
+  { id: 'r-supervisor', suites: ['approvals'], globs: ['apps/host/src/supervisor/**', 'packages/protocol/src/supervisor.ts', 'packages/protocol/src/config-supervisor.ts', 'apps/renderer/src/settings/SupervisorCard.tsx', 'apps/renderer/src/sidebar/SupervisorEngine.tsx'] },
+  { id: 'r-sidebar', suites: ['sidebar', 'calm', 'turn', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat', 'rollup', 'activitysort', 'snooze', 'projectcards'], globs: ['apps/renderer/src/sidebar/**'] },
   { id: 'r-startfailure', suites: ['startfail', 'startfault', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },
   // IDX-556: anything that floats over the app decides whether the native browser page is frozen.

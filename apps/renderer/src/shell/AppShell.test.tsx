@@ -24,7 +24,7 @@ const ui = (
 it('lays out banner, sidebar, main and the panel when open', async () => {
   mockMatchMedia(() => true);
   const { user, store, client } = renderWithIdx(ui, { state: { rightPanel: { open: true, tab: 'files' } } });
-  expect(screen.getByRole('banner')).toHaveClass('h-chat-header');
+  expect(screen.getByRole('banner')).toHaveClass('h-sheet-header');
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
   expect(screen.getByRole('main')).toHaveTextContent('chat');
   expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveTextContent('panel');
@@ -34,6 +34,9 @@ it('lays out banner, sidebar, main and the panel when open', async () => {
   rtlAct(() => createActions(client, store).togglePanel());
   expect(store.getState().rightPanel.open).toBe(false);
   expect(screen.queryByRole('complementary')).toBeNull();
+  // ticket 1899: with the sidebar on screen Search is its own row, so the bar has no ⋯; with the sidebar hidden the ⋯ menu offers it.
+  expect(screen.queryByTestId('topbar-more')).toBeNull();
+  rtlAct(() => { store.setState({ sidebarOpen: false }); });
   await user.click(screen.getByTestId('topbar-more'));
   await user.click(await screen.findByRole('menuitem', { name: /^Search/ }));
   expect(store.getState().paletteOpen).toBe(true);
@@ -44,8 +47,8 @@ it('IDX-1183 (R2A2, R2-22): under 1100px the sidebar is an icon rail (never hidd
   const { user } = renderWithIdx(ui, { state: { windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/x/site' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
   const rail = screen.getByRole('navigation', { name: 'Sidebar (icons)' });
   expect(rail.getBoundingClientRect().width || 56).toBeLessThanOrEqual(56);
-  for (const name of ['New chat', /^Home/, 'Projects', 'Activity', 'site', 'Settings']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
-  expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Home icon
+  for (const name of ['New chat', /^Inbox/, 'Projects', 'Usage', 'site', 'Settings']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
+  expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Inbox icon
   expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
   expect(within(rail).queryByRole('button', { name: /sidebar/i })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
@@ -65,7 +68,7 @@ it('with the sidebar hidden the top bar has no New chat door (the key and the pa
   const { user, client, store } = renderWithIdx(ui);
   expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
-  await user.click(screen.getByRole('button', { name: /More:/ }));
+  await user.click(screen.getByTestId('topbar-more'));
   expect(screen.queryByRole('menuitem', { name: 'New chat' })).toBeNull();
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();
@@ -99,7 +102,7 @@ it('maximizes the right panel over the chat column and restores it (audit Later)
   expect(panel()).toHaveAttribute('data-maximized', 'true');
 });
 
-it('IDX-1331: a window with room for the chat alone, but not for the chat, Details and a pane, puts the panel away once and stays up (it used to open and close it forever and blank the app); a wide window brings it back', async () => {
+it('IDX-1331: a window with room for the chat alone, but not for the chat, Details and a pane, shows one right column and stays up (ticket 1331: it must never open and close forever); a wide window shows both again', async () => {
   mockMatchMedia(() => true);
   const { usePaneStore } = await import('../panes/paneStore');
   usePaneStore.setState({ byChat: { 'project:p1': { columns: [
@@ -107,18 +110,21 @@ it('IDX-1331: a window with room for the chat alone, but not for the chat, Detai
     { id: 'b', size: 0.6, stacks: [{ id: 'sb', size: 1, tabs: ['browser'], active: 'browser' }] },
   ] } } });
   const shell = <AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details column</div>} />;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1920 });
   const { store } = renderWithIdx(shell, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'browser' } } });
   expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
   expect(screen.getByText('details column')).toBeInTheDocument();
   // 1200 wide: the chat fits beside the sidebar, but not beside Details (300) and the smallest pane (320) as well.
   const resize = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); rtlAct(() => { window.dispatchEvent(new Event('resize')); }); };
   expect(() => resize(1200)).not.toThrow();
-  expect(store.getState().rightPanel.open).toBe(false);
+  expect(store.getState().rightPanel.open).toBe(true);
+  expect(screen.queryByText('details column')).toBeNull();
   expect(screen.getByRole('main')).toHaveTextContent('chat');
   expect(screen.getByRole('main')).not.toHaveAttribute('hidden');
-  resize(1440);
+  resize(1920);
   expect(store.getState().rightPanel.open).toBe(true);
   expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+  expect(screen.getByText('details column')).toBeInTheDocument();
 });
 
 it('an expanded panel: the sidebar stays, Esc brings the split back at the width it had, a key a terminal owns or a field already used does not', async () => {

@@ -1,3 +1,4 @@
+import { plainText } from '../lib/plainError';
 import { FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DATA_PAGE, SETTINGS_NAV } from '#config';
@@ -100,6 +101,7 @@ export function BackupsSection({ status }: { status: BackupStatus }) {
       <SettingRow k="action:backupNow" label={C.backupNow} help={s ? (newest ? C.last(backupAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : undefined} more={C.cardIntro}>
         <Button size="sm" variant="secondary" loading={busy} disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{C.backupNow}</Button>
       </SettingRow>
+      {s?.dailyFailed ? <p data-testid="backup-daily-failed" role="status" className="type-caption text-muted-foreground">{C.dailyFailed(formatAge(Date.now() - s.dailyFailed.at), plainText(s.dailyFailed.message))}</p> : null}
       {s && s.totalBytes !== undefined && all.length > 0 ? (
         <SettingRow label={C.folderLabel} help={C.total(all.length, formatBytes(s.totalBytes))}>
           <Button size="sm" variant="secondary" data-testid="backups-total" onClick={() => void preload().revealInFinder(s.dir)}>{C.openFolder}</Button>

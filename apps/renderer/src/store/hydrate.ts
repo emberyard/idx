@@ -1,3 +1,5 @@
+import { showArchiveFull, showDiskNotice } from '../obs/diskNotice';
+import { removeOutgoing } from './outgoing';
 import { showHealthNotice } from '../obs/healthNotice';
 import { showLowMemoryNotice } from '../obs/lowMemoryNotice';
 import { showCarriedOn } from '../chat/restartNotice';
@@ -5,9 +7,9 @@ import { startAccountMetaFeed } from '../accounts/meta';
 import { startUiPrefsFeed } from './uiPrefs';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
-import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, SEARCH } from '#config';
+import { type Current, registerSource, registerTasks, runResync, type SyncTask, watchConnection } from './resync';
+import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, RESYNC, SEARCH, SENDING } from '#config';
 import { toast } from '../ui/Toast';
-import { draftMemory } from './restoreMemory';
 import { foldMemory } from './foldMemory';
 import { detailsMemory } from '../details/detailsMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
@@ -17,8 +19,9 @@ import { DEFAULT_SIZES } from '../shell/layout';
 import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
 import { agentChoiceOf, isUnavailable, newChatAccount, profileForProject, sortProfiles } from './profiles';
-import { createSessionEventQueue } from './eventQueue';
-import { acceptTileDelta } from './tileStream';
+import { createSessionEventQueue, flushSessionEvents } from './eventQueue';
+import { acceptTileDelta, takeRepaintable } from './tileStream';
+import { isTryLane } from '../compare/tryHide';
 import { useTilesStore } from './tiles';
 import { noteSignals } from './liveSignal';
 import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
@@ -27,7 +30,9 @@ import { migratePickerHidden } from './agentSwitch';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
 import { setTryRuns } from '../compare/tryHide';
-import { closesOnArchive, isQuickChat, selectActiveSessionId, windowPlaces } from './selectors';
+import { chatsShown, rowsInUse, startHistoryTrim } from './trimHistory';
+import { cursorOf, waits } from './reduce';
+import { closesOnArchive, isQuickChat, poppedSession, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
 /**
@@ -81,20 +86,61 @@ export async function loadAllSessions(client: HostClient, store: IdxStore): Prom
   }
 }
 
+async function loadTryRuns(client: HostClient): Promise<void> {
+  const listed = await client.call('compare.list', { includeArchived: true });
+  setTryRuns(listed.runs.map((row) => ({
+    id: row.id, projectId: row.projectId, task: row.task, lanes: row.lanes, laneSessionIds: row.laneSessionIds ?? [],
+    archived: row.archived === true, keptLane: row.keptLane, needsYou: row.needsYou === true,
+  })));
+}
+
+type Cursor = NonNullable<History['cursor']>;
+/**
+ * ticket 1917: rows events left in the store that are older than a full newest page (an old task row updated): kept, they would sit above
+ * the page with everything between them missing. Their own page brings them.
+ */
+export function withoutStrays(live: readonly Message[], page: readonly Message[]): readonly Message[] {
+  const floor = cursorOf(page);
+  if (!floor || page.length < HISTORY.pageSize) return live;
+  const listed = new Set(page.map((m) => m.id));
+  return live.filter((m) => listed.has(m.id) || waits(m) || m.ts >= floor.ts);
+}
+
+/** The old object when nothing in it changed, so an unchanged row or chat does not render again. */
+const same = <T,>(old: T | undefined, next: T): T => (old !== undefined && JSON.stringify(old) === JSON.stringify(next) ? old : next);
+/** `rec` with `value` under `key`, or `rec` itself when that changes nothing, so its subscribers are not run. */
+function put<T>(rec: Readonly<Record<string, T>>, key: string, value: T): Record<string, T> {
+  const next = same(rec[key], value);
+  return next === rec[key] ? (rec as Record<string, T>) : { ...rec, [key]: next };
+}
+
 /** First (newest) history page: bottom-first, `HISTORY.pageSize` messages plus the unresolved permissions. */
 export async function loadMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<void> {
   const set = store.setState;
   // ticket 1690: a refresh of a chat already on screen keeps it ready (no loading flash, no scroll reset); a failed refresh keeps what is shown.
   const wasReady = store.getState().messagesLoad[sessionId]?.status === 'ready';
   if (!wasReady) set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: LOADING } }));
+  // ticket 1868: queued rows the host had stored before this request; one the page no longer lists is gone (handed back, or read).
+  const queuedBefore = new Set((store.getState().messages[sessionId] ?? []).filter((m) => m.queued === true).map((m) => m.id));
   try {
     const { messages, pendingPermissions } = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
-    set((s) => ({
-      messages: { ...s.messages, [sessionId]: mergePage(messages, s.messages[sessionId] ?? []) },
-      permissions: { ...s.permissions, [sessionId]: pendingPermissions.filter((p) => !p.resolvedAs) },
-      messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
-      history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false } },
-    }));
+    flushSessionEvents();
+    set((s) => {
+      const held = s.messages[sessionId] ?? [];
+      const floor = cursorOf(messages);
+      // A refresh of a chat scrolled further back keeps its place, as long as the new page still joins what is held.
+      // ticket 1975: also when a second first-page read lands after another one and after an older page: starting over from its cursor
+      // read the same page twice, and the empty second answer said "nothing older" for good.
+      const ready = wasReady || s.messagesLoad[sessionId]?.status === 'ready';
+      const prior = ready ? s.history[sessionId]?.cursor : undefined;
+      const keep = prior && floor && prior.ts < floor.ts && messages.some((m) => held.some((h) => h.id === m.id)) ? prior : undefined;
+      return {
+        messages: { ...s.messages, [sessionId]: mergePage(messages, ready ? held : withoutStrays(held, messages), queuedBefore) },
+        permissions: put(s.permissions, sessionId, pendingPermissions.filter((p) => !p.resolvedAs)),
+        messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
+        history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: ready && (s.history[sessionId]?.loadingOlder ?? false), cursor: keep ?? floor } },
+      };
+    });
   } catch (e) {
     if (wasReady) return;
     set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: failed(e) } }));
@@ -109,9 +155,12 @@ export async function loadUntilMessage(client: HostClient, store: IdxStore, sess
   const has = () => (store.getState().messages[sessionId] ?? []).some((m) => m.id === messageId);
   if (store.getState().messagesLoad[sessionId]?.status !== 'ready') await loadMessages(client, store, sessionId);
   for (let i = 0; i < SEARCH.revealMaxPages && !has(); i++) {
+    // ticket 1975: the thread may be reading a page itself (scrolling up, or just opened): wait for it, or the jump gives up as "too far back".
+    while (store.getState().history[sessionId]?.loadingOlder) await new Promise((r) => setTimeout(r, 30));
+    if (has()) break;
     const oldest = store.getState().messages[sessionId]?.[0];
     if (!oldest || oldest.ts < ts || !store.getState().history[sessionId]?.hasMore) break;
-    if ((await loadOlderMessages(client, store, sessionId)) === 0) break;
+    if ((await loadOlderMessages(client, store, sessionId, SEARCH.revealPageSize)) === 0) break;
   }
   return has();
 }
@@ -129,7 +178,7 @@ function partText(m: Message, kind: 'text' | 'thinking'): string {
  * Page ∪ live rows, in time order. Live keeps a shared id only when its text is a strict extension of the page text,
  * or its thinking is and its text is at least as long. Otherwise the page row stays (host metadata on a settled message).
  */
-export function mergePage(page: readonly Message[], live: readonly Message[]): Message[] {
+export function mergePage(page: readonly Message[], live: readonly Message[], queuedBefore: ReadonlySet<string> = new Set()): Message[] {
   if (live.length === 0) return [...page];
   const liveById = new Map(live.map((m) => [m.id, m]));
   const pageIds = new Set(page.map((m) => m.id));
@@ -144,8 +193,203 @@ export function mergePage(page: readonly Message[], live: readonly Message[]): M
     const thinkExtends = liveThink.startsWith(pageThink) && liveThink.length > pageThink.length && liveText.length >= pageText.length;
     return textExtends || thinkExtends ? fresh : row;
   });
-  const extra = live.filter((m) => !pageIds.has(m.id));
+  const extra = live.filter((m) => !pageIds.has(m.id) && !(m.queued === true && queuedBefore.has(m.id)));
   return extra.length === 0 ? merged : [...merged, ...extra].sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * ticket 1876: a chat this window holds, read again after a reconnect. The answer is the truth for its time range (it carries what is still
+ * being written and what is still queued), so a row the window had that it no longer lists is gone. Older rows already scrolled to stay, so the
+ * reader is not moved; when more than a page arrived meanwhile, older pages are read until the two join.
+ * `known` = the rows the chat held when events were first lost (before any that came after the reconnect): the join is with those, so rows that
+ * arrived since cannot hide a hole. Kept until this chat has been read.
+ */
+export async function catchUpChat(client: HostClient, store: IdxStore, sessionId: string, current: Current, known: ReadonlySet<string>): Promise<void> {
+  const set = store.setState;
+  flushSessionEvents();
+  const before = store.getState().messages[sessionId] ?? [];
+  const wasReady = store.getState().messagesLoad[sessionId]?.status === 'ready';
+  const held = new Set(before.map((m) => m.id));
+  try {
+    const first = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
+    let rows = first.messages;
+    let whole = rows.length < HISTORY.pageSize;
+    let joined = whole || rows.some((m) => known.has(m.id));
+    for (let i = 0; wasReady && !joined && known.size > 0 && i < RESYNC.gapPages && current(); i++) {
+      const head = rows[0]!;
+      const { messages: older } = await client.call('session.messages', { sessionId, beforeTs: head.ts, beforeId: head.id, limit: HISTORY.pageSize });
+      rows = [...older, ...rows];
+      whole = older.length < HISTORY.pageSize;
+      joined = whole || older.some((m) => known.has(m.id));
+    }
+    if (!current()) return;
+    flushSessionEvents();
+    set((s) => {
+      const now = s.messages[sessionId] ?? [];
+      const byId = new Map(now.map((m) => [m.id, m]));
+      const listed = new Set(rows.map((m) => m.id));
+      const oldest = rows[0]?.ts ?? 0;
+      const olderKept = now.filter((m) => !listed.has(m.id) && held.has(m.id) && !whole && joined && m.ts <= oldest);
+      const unheld = now.filter((m) => !listed.has(m.id) && !held.has(m.id));
+      const arrived = olderKept.length > 0 || whole ? unheld : withoutStrays(unheld, rows);
+      const answer = mergePage(rows, rows.flatMap((m) => byId.get(m.id) ?? [])).map((m) => same(byId.get(m.id), m));
+      const next = [...olderKept, ...answer, ...arrived].sort((a, b) => a.ts - b.ts);
+      const unchanged = next.length === now.length && next.every((m, i) => m === now[i]);
+      const cards = first.pendingPermissions.filter((p) => !p.resolvedAs);
+      const history = olderKept.length > 0 ? s.history[sessionId] : undefined;
+      return {
+        messages: unchanged ? s.messages : { ...s.messages, [sessionId]: next },
+        permissions: put(s.permissions, sessionId, cards),
+        messagesLoad: put(s.messagesLoad, sessionId, READY),
+        history: put(s.history, sessionId, history ?? { hasMore: !whole, loadingOlder: false, cursor: cursorOf(rows) }),
+      };
+    });
+  } catch (e) {
+    if (!wasReady && current()) set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: failed(e) } }));
+    throw e;
+  }
+}
+
+/** The chats this window has on screen: each tab's chat in front, and its columns. */
+function chatsOnScreen(s: IdxState): Set<string> {
+  const out = new Set<string>();
+  for (const pid of new Set([...s.windowProjectIds, s.activeProjectId])) {
+    if (!pid) continue;
+    for (const id of [s.activeSessionByProject[pid], ...(s.columns[pid]?.slots ?? [])]) if (id) out.add(id);
+  }
+  return out;
+}
+
+/** Per store: the chats still to be read, with the rows each held before the first event after the loss. */
+const unread = new WeakMap<IdxStore, Map<string, ReadonlySet<string>>>();
+
+/**
+ * A quiet chat nobody is looking at is not read again: its rows are dropped, so opening it reads it. The same test as the history trim
+ * (on screen, or in use); tiles and the runs of a try draw chats that are not in front, so theirs stay.
+ */
+function dropQuietChats(store: IdxStore): void {
+  const s = store.getState();
+  if (s.view === 'tiles') return;
+  const shown = new Set([...chatsShown(s), ...chatsOnScreen(s)]);
+  // Only a chat that is fully read: one still loading, or whose load failed, is read again as before.
+  const quiet = Object.keys(s.messagesLoad).filter((id) => s.messagesLoad[id]!.status === 'ready' && !s.history[id]?.loadingOlder && !shown.has(id) && !isTryLane(id) && !rowsInUse(s, id));
+  if (quiet.length === 0) return;
+  const without = <T,>(rec: Readonly<Record<string, T>>): Record<string, T> => {
+    const next: Record<string, T> = { ...rec };
+    for (const id of quiet) delete next[id];
+    return next;
+  };
+  for (const id of quiet) unread.get(store)?.delete(id);
+  store.setState((st) => ({ messages: without(st.messages), messagesLoad: without(st.messagesLoad), history: without(st.history), permissions: without(st.permissions) }));
+}
+
+/** One task per chat this window still holds: the one in front first, then those on screen, then the rest. */
+function chatTasks(client: HostClient, store: IdxStore): SyncTask[] {
+  dropQuietChats(store);
+  const s = store.getState();
+  const onScreen = chatsOnScreen(s);
+  const front = selectActiveSessionId(s);
+  const opened = new Set([...Object.keys(s.messagesLoad), ...(front ? [front] : [])]);
+  // Rows that events left for a chat never opened are dropped: opening it reads them.
+  const leftovers = Object.keys(s.messages).filter((id) => !opened.has(id) && !onScreen.has(id));
+  if (leftovers.length > 0) store.setState((st) => ({ messages: Object.fromEntries(Object.entries(st.messages).filter(([id]) => !leftovers.includes(id))) }));
+  const rank = (id: string) => () => {
+    const now = store.getState();
+    return id === selectActiveSessionId(now) ? RESYNC.priority.front : chatsOnScreen(now).has(id) ? RESYNC.priority.onScreen : RESYNC.priority.chats;
+  };
+  // Taken now, as the connection comes back: nothing has arrived since.
+  const marks = unread.get(store) ?? new Map<string, ReadonlySet<string>>();
+  unread.set(store, marks);
+  for (const id of opened) if (!marks.has(id)) marks.set(id, new Set((s.messages[id] ?? []).filter((m) => m.queued !== true).map((m) => m.id)));
+  const tasks: SyncTask[] = [...opened].map((id) => ({
+    priority: rank(id),
+    run: async (current) => {
+      await catchUpChat(client, store, id, current, marks.get(id) ?? new Set());
+      if (current()) marks.delete(id);
+    },
+  }));
+  // A card held for a chat that was never opened (Home answers it in place): only the card is read.
+  for (const id of Object.keys(s.permissions)) {
+    if (opened.has(id)) continue;
+    tasks.push({
+      priority: rank(id),
+      run: async (current) => {
+        const { pendingPermissions } = await client.call('session.messages', { sessionId: id, limit: 1 });
+        if (current()) store.setState((st) => ({ permissions: { ...st.permissions, [id]: pendingPermissions.filter((p) => !p.resolvedAs) } }));
+      },
+    });
+  }
+  return tasks;
+}
+
+/**
+ * The chat list. A chat the host no longer lists was archived or deleted meanwhile; it is marked archived, which every list already hides.
+ * Activity and the running token count are only ever told by events, so a chat that stopped working drops them.
+ */
+async function catchUpSessions(client: HostClient, store: IdxStore, current: Current): Promise<void> {
+  const before = store.getState().sessions;
+  const list = await client.call('session.list', {});
+  if (!current()) return;
+  store.setState((s) => {
+    const listed = new Set(list.map((x) => x.id));
+    const sessions = { ...s.sessions };
+    for (const x of list) sessions[x.id] = same(s.sessions[x.id], x);
+    for (const [id, x] of Object.entries(s.sessions)) if (!listed.has(id) && !x.archived && before[id] === x) sessions[id] = { ...x, archived: true };
+    const working = <T,>(rec: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(rec).filter(([id]) => sessions[id]?.status === 'working'));
+    return {
+      sessions,
+      sessionsLoad: { ...s.sessionsLoad, ...Object.fromEntries(s.windowProjectIds.map((id) => [id, READY])) },
+      ...(s.recentLoad.status === 'idle' ? {} : { recentLoad: READY }),
+      activity: working(s.activity),
+      liveUsage: working(s.liveUsage),
+      nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([id]) => sessions[id]?.status !== 'working')),
+    };
+  });
+}
+
+/**
+ * Everything the store took from the host, read again after a reconnect (`store/resync`). Each answer is applied as soon as it lands, so a
+ * held answer never overwrites a newer event. Returns the unregister calls.
+ */
+export function storeSources(client: HostClient, store: IdxStore): Array<() => void> {
+  const set = store.setState;
+  const read = <T,>(name: string, call: () => Promise<T>, apply: (value: T) => void) => registerSource(name, async (current) => {
+    const value = await call();
+    if (current()) apply(value);
+  });
+  return [
+    registerTasks('chats', () => chatTasks(client, store)),
+    registerSource('sessions', (current) => catchUpSessions(client, store, current)),
+    read('projects', () => client.call('project.list', {}), (list) => set((s) => {
+      const projects = Object.fromEntries(list.map((p) => [p.id, same(s.projects[p.id], p)]));
+      const windowProjectIds = s.windowProjectIds.filter((id) => projects[id]);
+      const gone = windowProjectIds.length !== s.windowProjectIds.length;
+      return { projects, ...(gone ? { windowProjectIds, ...(s.activeProjectId && !projects[s.activeProjectId] ? { activeProjectId: windowProjectIds[0] ?? null } : {}) } : {}) };
+    })),
+    read('attention', () => client.call('attention.list', {}), (attention) => set((s) => ({ attention: same(s.attention, attention) }))),
+    read('profiles', () => client.call('profile.list', {}), (list) => set((s) => profilesPatch(s, list))),
+    read('snoozes', () => client.call('snooze.list', {}), (list) => set({ snoozes: snoozeMap(list) })),
+    read('limit-resume', () => client.call('limitResume.list', {}), (list) => set({ resumeAt: Object.fromEntries(list.map((x) => [x.sessionId, x])) })),
+    read('passing-retry', () => client.call('passingRetry.list', {}), (list) => { if (Array.isArray(list)) set({ retryAt: Object.fromEntries(list.map((x) => [x.sessionId, x.at])) }); }),
+    read('live-chats', () => client.call('session.liveIds', {}), (ids) => { if (Array.isArray(ids)) set({ live: Object.fromEntries(ids.map((id) => [id, true as const])), liveKnown: true }); }),
+    read('chat-agents', () => client.call('chatAgents.list', {}), (items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
+    // Who has what open.
+    registerSource('windows', async (current) => {
+      const windows = await client.call('window.list', {});
+      const views = await client.call('view.list', {});
+      if (!current()) return;
+      set({ openByWindow: Object.fromEntries(windows.filter((w) => w.kind !== 'view').map((w) => [w.id, [...w.projectIds]])), views: Object.fromEntries(views.map((v) => [v.id, v])) });
+    }),
+    registerSource('compare-runs', () => loadTryRuns(client)),
+    registerSource('claude-defaults', () => syncClaudeDefaults(client, store)),
+    registerTasks('phone-access', () => Object.keys(store.getState().phone).map((id) => ({
+      priority: () => RESYNC.priority.views,
+      run: async (current) => {
+        const phone = await client.call('session.phoneState', { sessionId: id });
+        if (current() && phone) set((s) => ({ phone: { ...s.phone, [id]: phone } }));
+      },
+    }))),
+  ];
 }
 
 /** Prepend older rows. If that page's newest ts is past the current head, stable-sort by ts only (never by id). */
@@ -159,15 +403,16 @@ function concatByTs(older: readonly Message[], current: readonly Message[]): Mes
  * The page before the oldest loaded message, prepended. No-op while one is in flight or once a short page
  * said there is nothing older, so scroll events can call it freely.
  */
-export async function loadOlderMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<number> {
+export async function loadOlderMessages(client: HostClient, store: IdxStore, sessionId: string, size: number = HISTORY.pageSize): Promise<number> {
   const s0 = store.getState();
   const h = s0.history[sessionId];
-  const oldest = s0.messages[sessionId]?.[0];
-  if (!h || !h.hasMore || h.loadingOlder || !oldest) return 0;
+  const from = h?.cursor ?? cursorOf(s0.messages[sessionId] ?? []);
+  if (!h || !h.hasMore || h.loadingOlder || !from) return 0;
   const setHistory = (next: History) => store.setState((s) => ({ history: { ...s.history, [sessionId]: next } }));
-  setHistory({ hasMore: true, loadingOlder: true });
+  setHistory({ hasMore: true, loadingOlder: true, cursor: from });
   try {
-    const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: oldest.ts, beforeId: oldest.id, limit: HISTORY.pageSize });
+    const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: from.ts, beforeId: from.id, limit: size });
+    const next = cursorOf(page);
     let added = 0;
     store.setState((s) => {
       const current = s.messages[sessionId] ?? [];
@@ -175,13 +420,14 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
       const older = page.filter((m) => !have.has(m.id));
       added = older.length;
       return {
-        messages: { ...s.messages, [sessionId]: concatByTs(older, current) },
-        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize && older.length > 0, loadingOlder: false } },
+        // ticket 1975: an empty last page changes nothing: the same list, or a reader further up is offered "Latest" with nothing new.
+        messages: older.length === 0 ? s.messages : { ...s.messages, [sessionId]: concatByTs(older, current) },
+        history: { ...s.history, [sessionId]: { hasMore: page.length >= size && older.length > 0, loadingOlder: false, cursor: next ?? from } },
       };
     });
     return added;
   } catch {
-    setHistory({ hasMore: true, loadingOlder: false });
+    setHistory({ hasMore: true, loadingOlder: false, cursor: from });
     return 0;
   }
 }
@@ -192,16 +438,18 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
  */
 export async function fullHistory(client: HostClient, store: IdxStore, sessionId: string): Promise<Message[]> {
   const loaded = store.getState().messages[sessionId] ?? [];
-  if (store.getState().history[sessionId]?.hasMore === false) return [...loaded];
+  const h = store.getState().history[sessionId];
+  if (h?.hasMore === false) return [...loaded];
   let older: Message[] = [];
-  let cursor = loaded[0];
+  // Rows of a chat never read by page are only what events left: read it from the newest.
+  let cursor: Cursor | undefined = h ? h.cursor ?? cursorOf(loaded) : undefined;
   for (;;) {
     const { messages: page } = await client.call('session.messages', {
       sessionId, limit: HISTORY.exportPageSize, ...(cursor ? { beforeTs: cursor.ts, beforeId: cursor.id } : {}),
     });
     older = [...page, ...older];
     if (page.length < HISTORY.exportPageSize || !page[0]) break;
-    cursor = page[0];
+    cursor = { ts: page[0].ts, id: page[0].id };
   }
   const have = new Set(loaded.map((m) => m.id));
   return concatByTs(older.filter((m) => !have.has(m.id)), loaded);
@@ -237,39 +485,6 @@ export function noteAutoStops(batch: readonly SessionEvent[]): void {
   toast({ title: CHAT_STOP.copy.tipTitle, description: CHAT_STOP.copy.tipDetail });
 }
 
-/**
- * ticket 199: a message that never reached the agent (its CLI went away, the app closed, it refused) is never lost: the host keeps it
- * until a window asks, then it goes back into that chat's message box (before anything typed since) with a note saying why.
- */
-export async function takeReturned(client: HostClient, store: IdxStore, sessionId?: string): Promise<void> {
-  try {
-    const groups = await client.call('session.takeReturned', sessionId ? { sessionId } : {});
-    const activeProjectId = store.getState().activeProjectId;
-    const activeSessionId = activeProjectId ? store.getState().activeSessionByProject[activeProjectId] : null;
-    let last: { sessionId: string; text: string } | null = null;
-    let active: { sessionId: string; text: string } | null = null;
-    for (const g of groups) {
-      if (g.messages.length === 0) continue;
-      const text = g.messages.map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).join('\n\n');
-      // Written down first (the host has already forgotten it): a chat that is not open, or a window that closes, still finds it.
-      const saved = draftMemory.get(g.sessionId);
-      const parked = store.getState().composerDrafts[g.sessionId];
-      const before = parked ?? saved?.text ?? '';
-      // "check" inside "please check the logs" is still a new message. Skip only an exact copy, or one already prepended.
-      if (!(before === text || before.startsWith(`${text}\n`))) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
-      const put = { sessionId: g.sessionId, text };
-      last = put;
-      if (g.sessionId === activeSessionId) active = put;
-      const reason = g.messages[0]!.reason;
-      toast({ title: g.messages.length === 1 ? "A message didn't reach the agent" : `${g.messages.length} messages didn't reach the agent`, description: reason, tone: 'warning' });
-    }
-    const chosen = active ?? last;
-    if (chosen) store.setState((s) => ({ composerPut: { key: chosen.sessionId, text: chosen.text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
-  } catch {
-    // The host is unreachable right now; the messages stay there for the next ask.
-  }
-}
-
 /** ticket 698: the host's snooze list by chat id. */
 const snoozeMap = (items: readonly Snooze[]): Record<string, Snooze> => Object.fromEntries(items.map((x) => [x.sessionId, x]));
 /** ticket 1399: the host's list grouped by chat. */
@@ -281,22 +496,45 @@ export const chatAgentsMap = (items: readonly ChatAgentProc[]): Record<string, C
 
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
-  const openActive = (): void => set((s) => ({ view: 'chats', chatsFor: null, chatsNoProject: false, chatsStartFilter: 'needsYou', chatsOpened: s.chatsOpened + 1 }));
+  const openActive = (): void => set((s) => ({ view: 'chats', chatsFor: null, chatsNoProject: false, chatsStartFilter: null, chatsStartQuery: '', chatsOpened: s.chatsOpened + 1 }));
   foldMemory.sweep();
   detailsMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
-  const events = createSessionEventQueue((batch) => { noteSignals(batch); set(applySessionEvents(get(), batch)); noteAutoStops(batch); });
+  // Archived lists are read from the host again when something is archived or restored anywhere (another window, an agent, the phone).
+  const archiveMoved = (): void => set((s) => ({ archiveRev: s.archiveRev + 1 }));
+  const events = createSessionEventQueue((batch) => {
+    noteSignals(batch);
+    const before = get().sessions;
+    set(applySessionEvents(get(), batch));
+    const after = get().sessions;
+    if (after !== before && batch.some((ev) => !!before[ev.sessionId]?.archived !== !!after[ev.sessionId]?.archived)) archiveMoved();
+    noteAutoStops(batch);
+  });
+  // A tile that was not painting lost streamed text: read those chats again once they are painted. A chat never opened reads itself then.
+  const repaint = (): void => {
+    const s = get();
+    for (const id of takeRepaintable(s.view, useTilesStore.getState().layout, (sid) => get().sessions[sid]?.projectId ?? null)) {
+      if (get().messagesLoad[id]) void loadMessages(client, store, id);
+    }
+  };
   const offs = [
     () => events.dispose(),
+    store.subscribe((s, was) => { if (s.view !== was.view) repaint(); }),
+    useTilesStore.subscribe(repaint),
+    // ticket 1876: the only reconnect path. Every source below (and in the screens) registers with it.
+    watchConnection(client),
+    ...storeSources(client, store),
+    // ticket 1901: chats nobody looks at give their older rows back; not while one is still to be read after a reconnect.
+    startHistoryTrim(store, (id) => unread.get(store)?.has(id) === true),
     client.onStatus((connection) => set({ connection })),
     client.on('session.event', (ev) => {
       const here = get();
       const projectId = here.sessions[ev.sessionId]?.projectId ?? null;
       if (!acceptTileDelta(ev, here.view, useTilesStore.getState().layout, projectId)) return;
       events.push(ev);
-      // ticket 199: a message the agent never read comes back to the message box (the host keeps it until a window takes it).
-      if (ev.type === 'message_returned') void takeReturned(client, store, ev.sessionId);
     }),
+    // ticket 1899: saved messages changed in place: every chat held here is read again from its newest page, and none of its older rows stays.
+    client.on('chats.rewritten', () => { unread.set(store, new Map(Object.keys(get().messagesLoad).map((id) => [id, new Set<string>()]))); void runResync(); }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
     // ticket 1399: programs the chats started on their own (the host scans; windows never do).
@@ -304,10 +542,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // Ticket 1384: an agent found or gone on this Mac re-marks the account list.
     client.on('profiles.changed', ({ profiles }) => set((s) => profilesPatch(s, profiles))),
     client.on('limitResume.changed', ({ items }) => set({ resumeAt: Object.fromEntries(items.map((x) => [x.sessionId, x])) })),
+    client.on('passingRetry.changed', ({ items }) => set({ retryAt: Object.fromEntries(items.map((x) => [x.sessionId, x.at])) })),
     // Ticket 1382: chats that carried on by themselves after a launch: one notice, with the list of active chats behind it.
     client.on('restart.carriedOn', (c) => { if (get().windowKind !== 'view') showCarriedOn(c, openActive); }),
     // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
     client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
+    client.on('disk.low', (n) => showDiskNotice(n, () => set({ view: 'settings', settingsSection: 'data' }))), // ticket 1867
+    client.on('usage.archiveFull', (n) => showArchiveFull(n, () => set({ view: 'settings', settingsSection: 'data' }))), // ticket 1933
     client.on('memory.low', (n) => showLowMemoryNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))), // ticket 1446
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.
@@ -315,10 +556,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
         preload().closeThisWindow();
         return;
       }
+      const moved = get().projects[project.id]?.archived !== project.archived;
       set(applyProjectChanged(get(), project));
+      if (moved) archiveMoved();
     }),
     // ticket 108: deleted for good (Settings ▸ Archive ▸ Delete…): it leaves every list; its chats go with it.
     client.on('project.removed', ({ id }) => set((s) => {
+      const archiveRev = s.archiveRev + 1;
       const { [id]: _gone, ...projects } = s.projects;
       const gone = Object.values(s.sessions).filter((x) => x.projectId === id).map((x) => x.id);
       // ticket 245: the folds the user left in those chats go with them.
@@ -331,6 +575,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       const { [id]: _col, ...columns } = s.columns;
       const { [id]: _active, ...activeSessionByProject } = s.activeSessionByProject;
       return {
+        archiveRev,
         projects,
         sessions: Object.fromEntries(Object.entries(s.sessions).filter(([, x]) => x.projectId !== id)),
         windowProjectIds: s.windowProjectIds.filter((p) => p !== id),
@@ -384,7 +629,10 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });
   // ticket 1399: an older host has no such method: nothing is listed then.
+  void client.call('passingRetry.list', {}).then((list) => { if (Array.isArray(list)) set({ retryAt: Object.fromEntries(list.map((x) => [x.sessionId, x.at])) }); }, () => undefined);
   void client.call('chatAgents.list', {}).then((items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }, () => undefined);
+  // ticket 1905: news that arrives while the lists are on their way is newer than they are and goes on top (a project made meanwhile used to be missing).
+  const was = get();
   try {
     const [projects, windows, attention, rawProfiles, snoozes, resumeAt] = await Promise.all([
       client.call('project.list', {}),
@@ -400,22 +648,24 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const profiles = sortProfiles(rawProfiles);
     const me = windows.find((w) => w.id === get().windowId);
     // project.list omits archived projects (e.g. sandboxes the host's idle cleanup archived): drop them from the strip.
-    const known = new Set(projects.map((p) => p.id));
+    const came = get();
+    const newer = Object.fromEntries(Object.entries(came.projects).filter(([id, p]) => was.projects[id] !== p));
+    const known = new Set([...projects.map((p) => p.id), ...Object.values(newer).filter((p) => !p.archived).map((p) => p.id)]);
     // A window with projects restores them; one with none (or a fresh launch with nothing to restore) opens on Home.
     const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
     // null on a window with projects = it was on Home: it restores to Home with its tabs.
     const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
-    // ticket 1163: a main window opens on the Inbox (the restored tab stays selected in the sidebar). A project's own window and a pop-out keep opening on their chat.
-    const inboxLaunch = !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
+    // ticket 1931: a window opens where it was left, else on New chat; nothing that waits is opened for the person.
+    // Home is on its key; only a first start, with no project yet, opens on its welcome.
+    const inboxLaunch = projects.length === 0 && !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
     set({
-      projects: Object.fromEntries(projects.map((p) => [p.id, p])),
-      attention,
-      snoozes: snoozeMap(snoozes),
-      resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])),
+      projects: { ...Object.fromEntries(projects.map((p) => [p.id, p])), ...newer },
+      attention: came.attention !== was.attention ? came.attention : attention,
+      snoozes: came.snoozes !== was.snoozes ? came.snoozes : snoozeMap(snoozes),
+      resumeAt: came.resumeAt !== was.resumeAt ? came.resumeAt : Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])),
       profiles,
       windowProjectIds,
       activeProjectId,
-      // ticket 456 / ticket 727 / ticket 1163: a main window launches into the Inbox (Projects is one click or ⌘0 away); nothing persists a view.
       view: inboxLaunch ? 'home' : 'chat',
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       // An expanded panel comes back expanded after a reload or relaunch (only with the panel open).
@@ -445,13 +695,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // A restored chat needs markdown at once (else its rows render as plain text, then re-flow).
     if (front) { void preloadMarkdown(); void loadMessages(client, store, front); }
     await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), loadLive(client, store), defaults]);
-    try {
-      const listed = await client.call('compare.list', { includeArchived: true });
-      setTryRuns(listed.runs.map((row) => ({
-        id: row.id, projectId: row.projectId, task: row.task, lanes: row.lanes, laneSessionIds: row.laneSessionIds ?? [],
-        archived: row.archived === true, keptLane: row.keptLane, needsYou: row.needsYou === true,
-      })));
-    } catch { /* a failed list leaves the sidebar as it was; opening a try still records it */ }
+    try { await loadTryRuns(client); } catch { /* a failed list leaves the sidebar as it was; opening a try still records it */ }
     set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
     // ticket 110: strip-pinned quick chats become pinned sandbox projects (they keep their tab); every other quick chat that
@@ -474,8 +718,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       }
     }
     set({ boot: READY });
-    // ticket 199: messages typed before a crash or quit that never reached an agent are back in their chat's message box.
-    if (get().windowKind !== 'view') void takeReturned(client, store);
     // Ticket 1382: a window that opened after the carry-on pass still gets its one notice.
     if (get().windowKind !== 'view') void client.call('session.restartCarriedOn', {}).then((c) => showCarriedOn(c, openActive), () => undefined);
     // Ticket 1387: an agent hidden in the model picker before becomes switched off, once (an older host without the setting: nothing).
@@ -488,29 +730,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     set({ boot: failed(e) });
   }
   return () => offs.forEach((off) => off());
-}
-
-/** Quiet re-sync after a reconnect: same data as boot, without touching `boot`. Failures are left to the next event. */
-export async function refresh(client: HostClient, store: IdxStore): Promise<void> {
-  const { setState: set, getState: get } = store;
-  try {
-    const [projects, attention, profiles, snoozes, resumeAt] = await Promise.all([
-      client.call('project.list', {}),
-      client.call('attention.list', {}),
-      client.call('profile.list', {}),
-      client.call('snooze.list', {}).catch(() => [] as Snooze[]),
-      client.call('limitResume.list', {}).catch(() => [] as LimitResume[]),
-    ]);
-    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])), profiles: sortProfiles(profiles) });
-    await loadViews(client, store);
-    await loadLive(client, store);
-    await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));
-    const s = get();
-    const active = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] : null;
-    if (active) await loadMessages(client, store, active);
-  } catch {
-    // The connection dropped again; the next reconnect retries.
-  }
 }
 
 /**

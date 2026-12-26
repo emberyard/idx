@@ -8,7 +8,7 @@ import { REVIEW } from '@idx/protocol/config-review';
 import { SELF_KILL } from '@idx/protocol/config-self-kill';
 import { foldSelfKillNotices } from '@idx/protocol/self-kill';
 import { createSdkMcpServer, tool, type HookCallback, type Options, type PermissionMode } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatOptions, IdxPermissionMode, IdxServerSpec, PastChatTools } from '@idx/protocol/driver';
+import type { ChatOptions, IdxPermissionMode, IdxServerSpec, LeanLaunch, PastChatTools } from '@idx/protocol/driver';
 import { RECALL, RECALL_CLIS } from '@idx/protocol/config-recall';
 import { z } from 'zod';
 import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
@@ -60,6 +60,8 @@ export interface BuildOptionsInput {
   profileEnv: Record<string, string>;
   /** IDX-68: inherited vars removed before `profileEnv` applies. */
   envUnset?: readonly string[] | undefined;
+  /** ticket 1919: a worker's lighter launch (see `leanSettings`). */
+  lean?: LeanLaunch | undefined;
   /** IDX-287: shared MCP servers file (`--mcp-config`). */
   mcpConfig?: string | undefined;
   clientApp?: string | undefined;
@@ -104,6 +106,8 @@ export interface BuildOptionsInput {
   agentProgressSummaries?: boolean | undefined;
   /** IDX-1566: `--chrome` (Claude in Chrome tools). Read at chat start and resume; absent or false = no flag. */
   chrome?: boolean | undefined;
+  /** IDX-1888: told the chat's transcript file at each prompt, tool call and turn end (the goal's state is only there). */
+  onTranscript?: ((path: string) => void) | undefined;
   /** IDX-401: `promptSuggestions` (a predicted next message after each turn). Read at chat start; Labs ▸ Next-step chips. */
   promptSuggestions?: boolean | undefined;
   /** IDX-1736: `--allow-account-switch` (resume after the person moved the chat to another account). The driver sets it only for a CLI that has the flag. */
@@ -220,6 +224,17 @@ export function systemPromptFor(i: Pick<BuildOptionsInput, 'macAutomationAllowed
   return parts.length > 0 ? { type: 'preset', preset: 'claude_code', append: parts.join('\n\n') } : { type: 'preset', preset: 'claude_code' };
 }
 
+/**
+ * ticket 1919: flag settings for a worker (session only, no file written). `enabledPlugins: false` here outranks the user's own
+ * settings; a denied server is blocked wherever it is configured; claude.ai connectors are not fetched. Hooks in settings files
+ * stay on, and so do the callbacks IDX registers itself.
+ */
+const leanSettings = (lean: LeanLaunch) => ({
+  enabledPlugins: Object.fromEntries(lean.plugins.map((id) => [id, false])),
+  deniedMcpServers: lean.mcpServers.map((serverName) => ({ serverName })),
+  disableClaudeAiConnectors: true,
+});
+
 export function buildQueryOptions(i: BuildOptionsInput): Options {
   if (i.resume !== undefined && i.sessionId !== undefined && i.fork !== true) {
     throw new Error('sessionId cannot be combined with resume unless forkSession is set');
@@ -230,8 +245,8 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     systemPrompt: systemPromptFor(i),
     settingSources: ['user', 'project', 'local'],
     // Flag layer: outranks the user's global remoteControlAtStartup (see PHONE_ACCESS.startupOverride).
-    // ticket 202: fast mode and the output style ride the inline flag settings (session only, no file written).
-    settings: { ...PHONE_ACCESS.startupOverride, ...(i.chatOptions?.fastMode === undefined ? {} : { fastMode: i.chatOptions.fastMode }), ...(i.chatOptions?.outputStyle === undefined ? {} : { outputStyle: i.chatOptions.outputStyle }) },
+    // ticket 202: fast mode, the output style and (ticket 2009) the summarise point ride the inline flag settings (session only, no file written).
+    settings: { ...(i.lean ? leanSettings(i.lean) : {}), ...PHONE_ACCESS.startupOverride, ...(i.chatOptions?.fastMode === undefined ? {} : { fastMode: i.chatOptions.fastMode }), ...(i.chatOptions?.outputStyle === undefined ? {} : { outputStyle: i.chatOptions.outputStyle }), ...(i.chatOptions?.autoCompactWindow === undefined ? {} : { autoCompactWindow: i.chatOptions.autoCompactWindow }) },
     ...(i.chatOptions?.effort === undefined ? {} : { effort: i.chatOptions.effort }),
     includePartialMessages: true,
     // IDX-62: hook_* messages for every hook (not only SessionStart), so a hook that blocks a tool shows as a row.
@@ -255,6 +270,11 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // person) instead of being refused and ending the run with an error (0.3.337). It acts only in Auto mode, so it is set for every chat: a
     // chat switched to Auto mid-run has it too. Bypass and the other modes never run that check, so nothing changes for them.
     askWhenAutoModeCannotCheck: true,
+    // ticket 1921: IDX shows a Stop for each running task, so a Stop or a redirect of the turn leaves background agents running
+    // (without this the CLI kills them). A Stop that must end them too does it through `stopTask` in the host.
+    perTaskStopAffordance: true,
+    // ticket 1921: an option of a question may come with a small example (code, a layout), shown on the card in a monospace box.
+    toolConfig: { askUserQuestion: { previewFormat: 'markdown' } },
     // IDX-1736: today's delivery, written out. `settingsDelivery` unset is deprecated (0.3.345; its default is still 'argv'); the MCP default
     // moved to 'initialize' in 0.3.333, which needs Claude Code 2.1.326+ and IDX still supports older CLIs (HARNESS_VERIFIED.claudeCode.min).
     settingsDelivery: 'argv',
@@ -273,6 +293,12 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   }
   if (i.waitGuard !== false) options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [waitGuardHook(i.onWaitHeld)] });
   if (i.midRun !== undefined) options.hooks.Stop = [{ hooks: [midRunStopHook(i.midRun.tracker, i.midRun.onAsk)] }];
+  if (i.onTranscript !== undefined) {
+    const seen: HookCallback = async (input) => { i.onTranscript?.(input.transcript_path); return { continue: true }; };
+    options.hooks.PreToolUse?.push({ hooks: [seen] });
+    options.hooks.Stop = [...(options.hooks.Stop ?? []), { hooks: [seen] }];
+    options.hooks.UserPromptSubmit = [{ hooks: [seen] }];
+  }
   if (i.pastChats !== undefined) {
     options.mcpServers = { [RECALL.tools.serverName]: pastChatsServer(i.pastChats) };
     // Reading past chats is never asked about (each read already shows as its own line in the chat).

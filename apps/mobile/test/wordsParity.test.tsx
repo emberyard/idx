@@ -5,7 +5,7 @@ import type { Connection } from '@idx/phone-core';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission, Session } from '@idx/protocol/schemas';
 import { Approval } from '../src/chat/Approval';
-import { InboxV2 } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { SettingsScreen } from '../src/screens/Settings';
 import { useApp } from '../src/store';
 import { statusWord } from '../src/ui';
@@ -63,7 +63,9 @@ describe('native words parity', () => {
       const texts = visibleText();
       expect(dropped(texts)).toEqual([]);
       expect(texts).toContain(PHONE_WORDS.buttons.deny);
-      expect(texts).toContain(level === 'serious' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow);
+      // Allow says the outcome where the request does one known thing (ticket 2024).
+      if (level === 'serious') expect(texts).toContain(PHONE_WORDS.buttons.review);
+      else expect(texts.some((t) => t.startsWith(PHONE_WORDS.buttons.allow))).toBe(true);
     });
   }
 

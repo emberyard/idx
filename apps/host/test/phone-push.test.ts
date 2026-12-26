@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { ENV_PHONE_LOOPBACK_PAIRING, PHONE_REMOTE } from '@idx/protocol/config';
+import { ENV_PHONE_LOOPBACK_PAIRING, FINISH_NOTICE, PHONE_REMOTE } from '@idx/protocol/config';
 import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { checkPush, makeReceiver, subscriptionFor, type Receiver } from '../../../scripts/live/fake-push.mjs';
@@ -166,6 +166,7 @@ describe('phone alerts end to end', () => {
     refused = [];
     answer = 201;
     process.env[ENV_PHONE_LOOPBACK_PAIRING] = '1';
+    process.env[FINISH_NOTICE.envSettleMs] = '20';
     host = await startHost({
       dataDir, eagerResume: 0, log: () => undefined, phoneDir, phoneTailscale: tailscale,
       drivers: { claude: (sessionId) => { const d = new FakeDriver(sessionId, { autoReply: true, permissionPrefix: '!permission', holdPrefix: '!hold' }); fakes.set(sessionId, d); return d; } },
@@ -181,6 +182,7 @@ describe('phone alerts end to end', () => {
   });
   afterEach(async () => {
     delete process.env[ENV_PHONE_LOOPBACK_PAIRING];
+    delete process.env[FINISH_NOTICE.envSettleMs];
     for (const w of sockets.splice(0)) { try { w.terminate(); } catch { /* never opened */ } }
     desk?.close();
     await host?.close();
@@ -247,7 +249,7 @@ describe('phone alerts end to end', () => {
 
     const pending = (await desk!.call('session.messages', { id: s.id })).pendingPermissions[0]!;
     await desk!.call('session.answerPermission', { id: s.id, permissionId: pending.id, decision: 'allow' });
-    await waitFor(() => pushes.find((p) => p.payload.kind === 'finished'));
+    await waitFor(() => pushes.find((p) => p.payload.kind === 'finished'), 5000);
 
     // Stopped on the Mac: "Stopped". Stopped from the phone itself: no alert.
     await desk!.call('session.send', { id: s.id, input: { text: '!hold keep going' } });
@@ -315,6 +317,8 @@ describe('phone alerts end to end', () => {
     expect(push.bypassAlert(s.id, 'Ran in Bypass: Spend money')).toBe(false);
     await settle();
     expect(pushes.filter((p) => p.payload.kind === 'bypass')).toHaveLength(1);
+    // The "off" is still there when the stored row is read again (a kind the store does not know is stripped on read).
+    expect((await c.call('phone.alerts.get', { deviceId: id })).kinds.bypass).toBe(false);
   });
 
   it('IDX-747 P6: phone.usage lists every account, with Unknown (no windows) where nothing was reported, labels and no ids', async () => {
@@ -394,6 +398,18 @@ describe('phone alerts end to end', () => {
     await until(async () => (await statusOf(s.id)) === 'done');
     await settle();
     expect(pushes.length).toBe(count);
+  });
+
+  it('ticket 1819: a phone can remove only itself; another phone and its own row behave', async () => {
+    const port = await freePort();
+    await desk!.call('phone.configure', { enabled: true, port });
+    const a = await phone(port, 'Phone A');
+    const b = await phone(port, 'Phone B');
+    // The id in the params is replaced by the calling phone: A naming B removes A, never B.
+    expect(await a.c.call('phone.forgetSelf', { deviceId: b.id })).toEqual({ ok: true });
+    await until(async () => !(await desk!.call('phone.status', {})).devices.some((d) => d.id === a.id));
+    const left = (await desk!.call('phone.status', {})).devices.map((d) => d.id);
+    expect(left).toEqual([b.id]);
   });
 
   it('serves the service worker without pairing (it holds no data)', async () => {

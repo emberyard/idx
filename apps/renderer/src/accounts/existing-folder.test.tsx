@@ -7,6 +7,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
+import { pickFromAdd } from '../test/addMenu';
 
 const V = ACCOUNTS.validate.copy;
 const OK: FolderValidation = { path: '/h/.claude-work', ok: true, checks: [
@@ -28,7 +29,7 @@ function setup(validate: (p: { path: string }) => FolderValidation, accounts = [
   return { ...view, client };
 }
 const openExisting = async (user: ReturnType<typeof setup>['user']) => {
-  await user.click(await screen.findByRole('button', { name: 'Add account' }));
+  await pickFromAdd(user, 'Add account');
   const form = await screen.findByRole('form', { name: 'Add an account' });
   await user.click(within(form).getByRole('radio', { name: CLAUDE_SIGNINS.copy.sources.existing }));
   return form;
@@ -37,7 +38,7 @@ const openExisting = async (user: ReturnType<typeof setup>['user']) => {
 describe('ticket 281 Use an existing folder', () => {
   it('a new account has no free-text folder field and no Keychain-slot field; "Use an existing folder" is a choice next to the default', async () => {
     const { user } = setup(() => OK);
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const form = await screen.findByRole('form', { name: 'Add an account' });
     expect(within(form).getByRole('radio', { name: /New sign-in/ })).toHaveAttribute('aria-checked', 'true');
     expect(within(form).queryByLabelText(/Keychain slot/)).toBeNull();

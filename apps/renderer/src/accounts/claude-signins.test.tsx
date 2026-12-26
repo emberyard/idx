@@ -6,7 +6,8 @@ import { SettingsView } from '../settings/SettingsView';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { ClaudeSignInsFirstRun, nameFromPath, shortPath } from './ClaudeSignInsOnMac';
+import { nameFromPath, shortPath } from './ClaudeSignInsOnMac';
+import { pickFromAdd } from '../test/addMenu';
 
 /** IDX-1340: Add account › Claude subscription › "Use a sign-in already on this Mac". */
 const S = CLAUDE_SIGNINS.copy;
@@ -32,7 +33,7 @@ function setup(found = FOUND) {
   return { ...view, client };
 }
 const openOnMac = async (user: ReturnType<typeof setup>['user']) => {
-  await user.click(await screen.findByRole('button', { name: 'Add account' }));
+  await pickFromAdd(user, 'Add account');
   const form = await screen.findByRole('form', { name: 'Add an account' });
   return form;
 };
@@ -99,22 +100,4 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
     expect(shortPath('/Users/x/.claude-work', '/Users/x')).toBe('~/.claude-work');
   });
 
-  it('first-run shows the offer only when an unused sign-in exists, and one press adds it and checks it', async () => {
-    const used = createFakeHost({ 'account.claudeSignIns': (() => [FOUND[2]]) as never } as never);
-    const a = renderWithIdx(<ClaudeSignInsFirstRun enabled />, { client: used });
-    await waitFor(() => expect(used.calls.some((c) => c.method === 'account.claudeSignIns')).toBe(true));
-    expect(a.container.querySelector('[data-first-run-signins]')).toBeNull();
-    a.unmount();
-    const client = createFakeHost({
-      'account.claudeSignIns': (() => FOUND) as never,
-      'account.create': ((p: { label: string; kind: string }) => makeProfile({ id: 'new', label: p.label, kind: p.kind as never })) as never,
-      'account.status': ((p: { id: string }) => ({ id: p.id, state: 'not-signed-in', checkedAt: 1 })) as never,
-      'profile.list': (() => []) as never,
-    } as never);
-    const v = renderWithIdx(<ClaudeSignInsFirstRun enabled />, { client });
-    await v.user.click(await screen.findByRole('button', { name: S.addAs('work') }));
-    await waitFor(() => expect(screen.getByText(S.notSignedIn)).toBeInTheDocument());
-    expect(client.calls.find((c) => c.method === 'account.create')?.params).toEqual({ kind: 'claude-keychain', label: 'work', config: { secureStorageDir: '/h/.claude-work' } });
-    expect(screen.queryByText('~/.claude-old')).toBeNull();
-  });
 });

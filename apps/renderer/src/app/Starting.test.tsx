@@ -26,7 +26,8 @@ describe('window opens while the host boots (IDX-30)', () => {
     expect(connect).not.toHaveBeenCalled();
     act(() => wake?.({ port: 4100, token: 'tok' }));
     expect(connect).toHaveBeenCalledWith({ port: 4100, token: 'tok' });
-    expect(await screen.findByTestId('inbox-page')).toBeInTheDocument(); // IDX-1163: a main window opens on the Inbox
+    await screen.findByRole('navigation', { name: 'Sidebar' }); // ticket 1923: a window with projects opens on its chat, never on Home
+    expect(screen.queryByTestId('inbox-page')).toBeNull();
     expect(connect).toHaveBeenCalledTimes(1);
   });
 

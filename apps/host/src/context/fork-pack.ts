@@ -1,7 +1,8 @@
-import { CHAT_FORK, CHAT_MEMORY } from '@idx/protocol/config';
+import { CHAT_FORK, CHAT_MEMORY, RECAP } from '@idx/protocol/config';
 import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import type { ContextEntry, ForkPack, Message } from '@idx/protocol/schemas';
 import { cut } from './context-extract.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /*
  * IDX-460 A3: the hand-off pack for "Fork to another CLI". Pure. Built only from the chat's memory record (each line keeps its source
@@ -9,7 +10,7 @@ import { cut } from './context-extract.js';
  * the newest turns as fit in `budget` (oldest of those first). The record and the heading always fit before any turn is added.
  */
 
-const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [hideSecrets(p.text)] : [])).join('\n').trim();
 const PICS = CHAT_FORK.copy.pack.pictures;
 const len = (s: string): number => Array.from(s).length;
 
@@ -39,9 +40,43 @@ const NEXT_LINE = `\n${CHAT_FORK.copy.pack.next}\n`;
  * repeated hand-offs (A → B → C) quote each chat's own words, not the conversation it was handed.
  */
 export function askOf(text: string): string {
-  if (!text.startsWith(HEAD_LEAD) && !LEGACY_LEAD.test(text)) return text;
-  const at = text.lastIndexOf(NEXT_LINE);
-  return at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim();
+  return carriedFirst(text)?.ask ?? text;
+}
+const HANDOFF = RECAP.copy.handoff;
+const HANDOFF_NEXT = `\n${HANDOFF.next}\n`;
+/** The fixed words around the title in the pack heading and in the hand-off's "Earlier chat" line, from the one sentence each is written from. */
+const packTitle = (() => { const [a, b] = CHAT_FORK.copy.pack.heading('\u0000', '\u0001', '').split(/\u0001/); return { lead: a!.slice(a!.lastIndexOf('\u0000') + 1), tail: b!.slice(0, b!.indexOf(' ')) }; })();
+const handoffTitle = (() => { const [a, b] = HANDOFF.from('\u0000', '').split('\u0000'); return { lead: a!, tail: b!.slice(0, b!.indexOf(' ')) }; })();
+const between = (text: string, lead: string, tail: string): string | null => {
+  const at = text.indexOf(lead);
+  if (at < 0) return null;
+  const from = at + lead.length;
+  const end = text.indexOf(tail, from);
+  return end < 0 ? null : text.slice(from, end);
+};
+/**
+ * ticket 1816: a first message that starts with a carried conversation (a fork pack or a hand-off): the chat it came from (its title, when the
+ * heading names one) and what the person typed after it ('' when nothing). Null for any other message. The chat's title is made from `ask`,
+ * never from the carried words.
+ */
+export function carriedFirst(text: string): { parentTitle: string | null; ask: string } | null {
+  // ticket 1857: the hand-off pack travels as the composer's "Pasted text" chip, so the message is `<typed words>\n\nPasted text:\n```\n<pack>\n```.
+  const wrapped = /^([\s\S]*?)\n*Pasted text:\n(`{3,})\n([\s\S]*?)\n\2\s*$/.exec(text);
+  if (wrapped && !text.startsWith(HEAD_LEAD) && !text.startsWith(HANDOFF.heading)) {
+    const inner = carriedFirst(wrapped[3]!);
+    if (inner) return { parentTitle: inner.parentTitle, ask: [wrapped[1]!.trim(), inner.ask].filter(Boolean).join('\n') };
+  }
+  if (text.startsWith(HEAD_LEAD) || LEGACY_LEAD.test(text)) {
+    const title = between(text, packTitle.lead, packTitle.tail);
+    const at = text.lastIndexOf(NEXT_LINE);
+    return { parentTitle: title !== null && title.trim() !== '' ? title : null, ask: at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim() };
+  }
+  if (text.startsWith(HANDOFF.heading)) {
+    const title = between(text, handoffTitle.lead, handoffTitle.tail);
+    const at = text.lastIndexOf(HANDOFF_NEXT);
+    return { parentTitle: title !== null && title.trim() !== '' ? title : null, ask: at < 0 ? '' : text.slice(at + HANDOFF_NEXT.length).trim() };
+  }
+  return null;
 }
 /** The first wording of the heading (before 21 Nov 08:00): chats that already carry one are read the same way. */
 const LEGACY_LEAD = /^Hand-off from an? .+? chat \u201C/;
@@ -75,6 +110,8 @@ export interface PackInput {
   /** Picture and file lines, placed before the quoted turns. Paths of pictures that travel are not also called "not copied". */
   beforeNext?: readonly string[];
   handledPictures?: ReadonlySet<string>;
+  /** ticket 1918: how the chat's files stand now (`SessionService.fileState`). */
+  state?: readonly string[];
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -103,7 +140,8 @@ export function buildForkPack(p: PackInput): ForkPack {
   }
   const files = p.entries.some((e) => e.kind === 'file') ? [] : (p.files ?? []);
   const fileLine = files.length > 0 ? [P.files(files.slice(0, CHAT_FORK.filesMax), Math.max(0, files.length - CHAT_FORK.filesMax)), ''] : [];
-  let text = [...head, ...(lines.length ? [`## ${P.recorded}`, ...lines, ''] : []), ...fileLine].join('\n');
+  const state = p.state && p.state.length > 0 ? [...p.state, ''] : [];
+  let text = [...head, ...state, ...(lines.length ? [`## ${P.recorded}`, ...lines, ''] : []), ...fileLine].join('\n');
   if (len(text) > budget) text = cut(text, budget);
   const all = turnsOf(p.messages, p.handledPictures);
   // Room kept for the turns heading, the left-out count and "and N more" lines and the closing line, so the tail always fits once turns
@@ -153,5 +191,6 @@ export function buildForkPack(p: PackInput): ForkPack {
     const tail = `## ${P.turns}\n${omitBlock}${omitBlock && picked.length > 0 ? '\n' : ''}${picked.join('\n')}\n${P.next}`;
     text = len(text) + len(tail) <= budget ? `${text}${tail}` : text;
   } else text = `${text}${P.next}`;
+  text = hideSecrets(text); // ticket 1909: a hand-off goes to another agent
   return { chatId: p.chatId, text, chars: len(text), budget, entries, turns: picked.length, omittedTurns: omitted, transcriptPath: p.transcriptPath };
 }

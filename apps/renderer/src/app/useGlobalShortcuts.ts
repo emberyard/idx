@@ -1,3 +1,5 @@
+import { TAB_OF_VIEW } from '../panes/filesViews';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { useEffect, useRef } from 'react';
 import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
@@ -5,7 +7,7 @@ import { openReport } from '../obs/obs';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, UPDATE_RESTART_SHEET, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, UPDATE_RESTART_SHEET, WHATS_NEW } from '#config';
 import { VIEW_WINDOW } from '@idx/protocol/config-desktop';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
 import { useClosingHelp } from '../chat/stopChat';
@@ -14,20 +16,20 @@ import { requestRestart } from '../shell/restartSheetState';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
 import { adjacentStop, walkOrder } from '../sidebar/chatOrder';
-import { clamp, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from '../shell/layout';
+import { clamp, defaultPanelWidth, panelBounds, panePlacement, sidebarBounds, sidebarWidthFor } from '../shell/layout';
 import { waitingCount } from '../store/needsYou';
-import { selectActiveSessionId, stripOrder } from '../store/selectors';
+import { myViews, selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 import { focusedArea, focusedKind, notePane, paneKindOf, paneOf } from '../store/closeFocused';
 import { closeAllInFocusedStrip } from '../ui/tabClose';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
-import { openInAppGuide } from '../guide/guideStore';
 import { moveInList, reorderTargetNow } from '../sidebar/reorder';
 import { shownStripOrder } from '../sidebar/projectOrder';
 import { setHintAttentionProbe } from '../keys/hints';
 import type { ShortcutGuideGroup } from '#config';
 import type { IdxState } from '../store/store';
+import { readingNow, readingState } from '../store/reading';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { toast } from '../ui';
@@ -38,6 +40,7 @@ import { useHistoryStep } from '../chat/useHistoryNav';
 import { hasChatPanel, shownView } from './chatSurface';
 import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
 import { jumpSidebarSection } from '../sidebar/sectionJump';
+import { noteCommandPress } from '../ui/focusPolicy';
 
 /**
  * ticket 53 / ticket 633: the area ⌘W and ⌘T act on: the focused element's, else the last area focused or clicked (a click on
@@ -68,6 +71,9 @@ export function focusGroupNow(st: Pick<IdxState, 'rightPanel'>): ShortcutGuideGr
 const isEditable = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
 
+/** ticket 1962: the chat a Stop key ends: the one on screen. A popped-out changes window holds a chat it does not show. */
+const shownChatId = (s: IdxState): string | null => (s.windowKind === 'view' && myViews(s)[0]?.kind !== 'session' ? null : selectActiveSessionId(s));
+
 export function useGlobalShortcuts() {
   const actions = useActions();
   const requestStop = useRequestStop();
@@ -75,6 +81,11 @@ export function useGlobalShortcuts() {
   const store = useIdxStore();
   /** A page that is not a chat shows no panel, so a panel key there changes nothing (the stored open state stays as it was). */
   const panelHere = () => hasChatPanel(shownView(store.getState().view, store.getState().settingsReturn));
+  /** ticket 2035: a chat read beside the Inbox list is the chat on screen: the keys and menu rows that act on "this chat" act on it. */
+  const onScreen = (): { state: IdxState; actions: typeof actions } => {
+    const r = readingNow(store);
+    return r ? { state: readingState(store.getState(), r), actions: actions.reading(r) } : { state: store.getState(), actions };
+  };
   const makeChatOps = useChatActionOps({ confirm: (run) => run() });
   const historyStep = useHistoryStep();
   /**
@@ -91,7 +102,7 @@ export function useGlobalShortcuts() {
   };
   /** ticket 665: ⌘. / Stop Turn asks "Stop this turn?" for the active chat while its turn runs (a stray key never sends a host call). */
   const stopTurn = () => {
-    const id = selectActiveSessionId(store.getState());
+    const id = shownChatId(onScreen().state);
     if (id) askStop(id);
   };
   /** Previous/next project tab in strip order, wrapping at the ends. */
@@ -135,7 +146,7 @@ export function useGlobalShortcuts() {
     const w = window.innerWidth;
     const side = sidebarWidthFor(st.sizes.sidebar, w);
     if (part === 'sidebar') { if (st.sidebarOpen && w >= LAYOUT.sidebar.narrowBelow) actions.resize('sidebar', clamp(side + dir * LAYOUT.handleNudge, sidebarBounds())); return; }
-    if (!st.rightPanel.open || panelPlacement(w, st.sidebarOpen ? side : 0) !== 'dock') return;
+    if (!st.rightPanel.open || panePlacement(w, w < LAYOUT.sidebar.narrowBelow ? LAYOUT.sidebar.railWidth : st.sidebarOpen ? side : 0, false, true) !== 'dock') return;
     const b = panelBounds(w, st.sidebarOpen ? side : 0);
     actions.resize('panel', clamp((st.sizes.panel ?? defaultPanelWidth(w, st.sidebarOpen ? side : 0)) + dir * LAYOUT.handleNudge, b));
   };
@@ -158,10 +169,11 @@ export function useGlobalShortcuts() {
   useEffect(() => setHintAttentionProbe(() => waitingCount(store.getState()) > 0), [store]);
   // App menu ▸ About is not a key: it opens Settings ▸ About.
   useEffect(() => preload().onMenuCommand((c) => {
+    noteCommandPress();
     // ticket 529: Chat menu ▸ Retry last answer / Rewind… / Stop chat: the same action the other menus offer; dimmed there, here a quiet note with the reason.
     const chatRow = Object.entries(CHAT_ACTIONS).find(([, a]) => typeof a === 'object' && 'command' in a && a.command === c);
     if (chatRow) {
-      const st = store.getState();
+      const st = onScreen().state;
       const id = selectActiveSessionId(st);
       const facts = id ? chatFacts(st, id, { inFront: true, resume: null }) : null;
       const action = facts && id ? buildChatActions('menubar', facts, makeChatOps(id, { rename: () => undefined })).find((a) => a.id === chatRow[0]) : undefined;
@@ -185,11 +197,12 @@ export function useGlobalShortcuts() {
     // Ticket 530: View ▸ Right Panel ▸ Pop out panel runs the one registration the panel menu uses (nothing else pops a panel out).
     if (c === PANEL_MENU.popOutCommand) {
       const st = store.getState();
-      const run = st.rightPanel.open ? usePanelPopOut.getState().byTab[st.rightPanel.tab] : undefined;
+      // Files pops out what its view shows.
+      const shown = st.rightPanel.tab === 'files' ? TAB_OF_VIEW[filesViewOf(paneKey(st))] : st.rightPanel.tab;
+      const run = st.rightPanel.open ? usePanelPopOut.getState().byTab[shown] : undefined;
       if (run) run(); else toast({ title: PANEL_MENU.nothingToPopOut });
       return;
     }
-    if (c === GUIDE.menuCommand) { openInAppGuide(); return; }
     if (c === CHAT_STOP.closing.menuCommand) { useClosingHelp.getState().show(); return; }
     if (c === ABOUT.menuCommand) actions.openSettings('about');
     else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);
@@ -206,6 +219,7 @@ export function useGlobalShortcuts() {
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
     'attention.next': () => { actions.jumpToNextAttention(); focusWaitingCardSoon(); },
     'attention.prev': () => { actions.jumpToPrevAttention(); focusWaitingCardSoon(); },
+    'review.next': () => actions.reviewNext(),
     // A popped-out window is a pinned lens. Replacing its chat here is undone by the view staying in front, so the new chat goes to the project window.
     'chat.new': () => {
       const s = store.getState();
@@ -245,7 +259,7 @@ export function useGlobalShortcuts() {
     'project.open': () => void actions.addFolder(),
     'panel.toggle': () => { if (panelHere()) actions.togglePanel(); },
     'panel.maximize': () => { if (panelHere()) actions.toggleMaximizePanel(); },
-    'panel.files': () => { if (panelHere()) actions.openPanel('files'); },
+    'panel.files': () => { if (panelHere()) actions.openPanel('files', 'files'); },
     'panel.browser': () => { if (panelHere()) actions.openPanel('browser'); },
     'panel.diff': () => { if (panelHere()) actions.openPanel('diff'); },
     'panel.terminal': () => { if (panelHere()) actions.openPanel('terminal'); },
@@ -253,7 +267,7 @@ export function useGlobalShortcuts() {
     'panel.info': () => { if (panelHere()) actions.openPanel('info'); },
     'drawer.toggle': () => actions.toggleDrawer(),
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
-    'view.popOut': () => void actions.popOutChat(),
+    'view.popOut': () => void onScreen().actions.popOutChat(),
     'view.dockBack': () => void actions.dockBack(),
     // There is no sidebar in a popped-out window. Flipping the flag would lie about a control that is not on screen.
     'sidebar.toggle': () => { if (store.getState().windowKind === 'view') return; actions.toggleSidebar(); },
@@ -262,7 +276,7 @@ export function useGlobalShortcuts() {
     'view.zoomOut': () => stepDisplaySize(-1),
     'view.zoomReset': () => resetDisplaySize(),
     'turn.stop': stopTurn,
-    'composer.focus': () => actions.focusComposer(),
+    'composer.focus': () => onScreen().actions.focusComposer(),
     'project.prev': () => cycleProject(-1),
     'project.next': () => cycleProject(1),
     'project.quickSwitch': () => actions.setPaletteOpen(true, 'switch'),
@@ -271,7 +285,7 @@ export function useGlobalShortcuts() {
     'history.back': () => stepHistory(-1),
     'history.forward': () => stepHistory(1),
     'session.pin': () => { // ticket 1183 (UX-62): ⌥⌘P pins or unpins the chat in front
-      const st = store.getState();
+      const st = onScreen().state;
       const id = selectActiveSessionId(st);
       const s = id ? st.sessions[id] : undefined;
       if (id && s) void actions.setPinned(id, !s.pinned);
@@ -325,7 +339,7 @@ export function useGlobalShortcuts() {
       if (e.defaultPrevented || !hitShortcut(e, 'turn.stopAsk')) return;
       // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
       if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
-      const id = selectActiveSessionId(store.getState());
+      const id = shownChatId(store.getState()); // not the Inbox's reader: there Esc closes the reader (InboxPage)
       if (id) requestStop(id); // Ticket 1183: queued messages go together; with nothing queued, stop only when "Stop with a single Esc" is on
     };
     window.addEventListener('keydown', onKey);

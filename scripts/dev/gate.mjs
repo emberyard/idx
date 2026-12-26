@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// IDX-1897 (owner, 24 Dec 2026): quick code sanity only. By default this runs steps 1, 3 and 5 below: ticket key, typecheck, secret scan. No tests,
+// no look or wording rules. GATE_TESTS=1 (or --safety <name>) brings the tests back.
 // IDX-1275: the per-change merge gate for a branch into dev. GitHub Actions is off for good; this runs on our own Mac (the scratchpad
 // local-gate.sh calls it through the heavy-job slot, then squash-merges on PASS). It runs ONLY:
 //   1. the PR title has a ticket key (when --title is given),
@@ -251,6 +253,13 @@ async function main(argv) {
     // snapshot are). drift:fakes is daily.
     if (all.some((f) => f === 'README.md' || f === 'package.json' || f === 'apps/desktop/package.json')) await step('README version matches package.json', () => sh('node', [join(root, 'scripts/check-readme-version.mjs')], root));
   }
+  const verdict = () => {
+    if (logs.length) console.log(`\n${logs.join('\n')}`);
+    const failed = steps.filter((s) => !s.ok);
+    console.log(`\ngate: ${failed.length ? `FAILED (${failed.map((s) => s.name).join('; ')})` : 'PASSED'}`);
+    return failed.length ? 1 : 0;
+  };
+  if (!only && process.env.GATE_TESTS !== '1') { console.log('tests: not run (IDX-1897: code sanity only; GATE_TESTS=1 runs them)'); return verdict(); }
   console.log(`safety: ${safety.map((e) => e.name).join(', ') || '-'}`);
   const aliases = (dir) => { try { return JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')).imports ?? {}; } catch { return {}; } };
   // --safety <name> runs that entry alone; a change runs the ALWAYS set too.
@@ -274,10 +283,7 @@ async function main(argv) {
     });
   });
   for (const e of safety) for (const cmd of e.commands ?? []) await step(`safety ${e.name}: ${cmd.join(' ')}`, () => sh(cmd[0], cmd.slice(1), root));
-  if (logs.length) console.log(`\n${logs.join('\n')}`);
-  const failed = steps.filter((s) => !s.ok);
-  console.log(`\ngate: ${failed.length ? `FAILED (${failed.map((s) => s.name).join('; ')})` : 'PASSED'}`);
-  return failed.length ? 1 : 0;
+  return verdict();
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(await main(process.argv.slice(2)));

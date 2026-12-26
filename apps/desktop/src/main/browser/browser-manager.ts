@@ -1,5 +1,6 @@
 import { BROWSER, BROWSER_LOAD, cleanRecent, recentUrl } from '@idx/protocol/config';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
+import { VIEWER_PAGES_KEPT } from '@idx/protocol/config-viewer';
 import type { BrowserDriveEvent, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { annotateCallScript, annotatePageScript, type AnnotateTake } from '@idx/protocol/annotate-page';
 import type { BrowserCommand, BrowserLoadError, BrowserSnapshot, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
@@ -10,7 +11,7 @@ import { movedTabs } from './tab-order';
 import { classifyNetError } from './load-error';
 import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor, sanitizeAddressInput } from './url';
 import { clampViewRect } from './view-bounds';
-import { clickPageScript, parsePageAnswer, readPageScript, typePageScript } from './drive-page';
+import { actBefore, clickPageScript, parsePageAnswer, readPageScript, typePageScript } from './drive-page';
 
 export interface ViewHandle {
   /** IDX-1360 (L3-4): `byPage` = a restored tab a page navigated to (not the owner): loaded without the owner's rights. */
@@ -66,6 +67,8 @@ export interface ViewCallbacks {
   onLoadStart(): void;
   /** Ticket 524: the main frame failed to load (Chromium net error code, its name, the URL that failed). */
   onLoadFailed(code: number, description: string, url: string): void;
+  /** Ticket 1863: the page's own process died. */
+  onCrashed(): void;
   /** Ticket 524: the page finished loading and has nothing to show. */
   onBlank(url: string): void;
   /** The same address has something to show. Drops a blank error latched before the page had laid out. */
@@ -83,7 +86,8 @@ export interface SavedProject { tabs: SavedTab[]; activeId: string | null; recen
 export type SavedBrowser = Record<string, SavedProject>;
 
 export interface BrowserDeps {
-  createView(partition: string, cb: ViewCallbacks): ViewHandle;
+  /** `pdf`: the view may use Chromium's own PDF viewer (IDX-1899: the file viewer only). */
+  createView(partition: string, cb: ViewCallbacks, opts?: { pdf?: boolean }): ViewHandle;
   hostFor(windowId: string): ViewHost | undefined;
   /** `windowIds`: the project's window plus any view window a tab of it is popped out into. */
   emitTabs(e: BrowserTabsEvent, extraWindowIds: string[]): void;
@@ -100,6 +104,10 @@ export interface BrowserDeps {
   onKey?(projectId: string, tabId: string, action: BrowserKeyAction): void;
   /** A tab closed (a popped-out tab's view window and host row must go with it). */
   onTabClosed?(projectId: string, tabId: string): void;
+  /** ticket 1919: false = no window has this project open, so its pages are let go sooner (`release`). */
+  isProjectOpen?(projectId: string): boolean;
+  /** IDX-1899: a page in the file viewer opened a web link: the project's Browser comes up with it. */
+  showBrowser?(projectId: string): void;
   /** Coalesces bursty emits (console spam); default runs at once. */
   defer?(fn: () => void): void;
 }
@@ -134,6 +142,9 @@ interface Tab {
   /** IDX-1360 (L3-4): the address the owner last loaded in this tab ('' = none), and whether a page has since moved the tab elsewhere. */
   ownerUrl: string;
   byPage: boolean;
+  /** ticket 1919: when the page was last on screen (or made), and when an agent last drove it. */
+  seenAt: number;
+  drivenAt: number;
 }
 interface Placement { windowId: string; rect: Rect }
 
@@ -147,6 +158,8 @@ export class BrowserManager {
   private readonly popped = new Map<string, Placement>();
   private readonly attached = new Map<string, string>(); // tabId → windowId it is a child view of
   private readonly pendingEmit = new Set<string>();
+  /** IDX-1899: pages the file viewer shows. Real pages under the panel's own rules, never in a tab strip, never saved. Oldest first. */
+  private viewers: string[] = [];
 
   constructor(private readonly d: BrowserDeps) {
     this.searchTemplate = d.searchUrl;
@@ -173,7 +186,7 @@ export class BrowserManager {
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
     return {
       id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
-      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ownerUrl: '', byPage: false, ...s,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ownerUrl: '', byPage: false, seenAt: 0, drivenAt: 0, ...s,
     };
   }
 
@@ -182,14 +195,20 @@ export class BrowserManager {
   private startUrl = '';
   setPrefs(p: { searchUrl: string; startUrl: string }): void { this.searchTemplate = p.searchUrl; this.startUrl = p.startUrl; }
 
-  /** A new tab: on the start page unless given an address. */
-  openTab(projectId: string, input?: string): string {
+  /**
+   * ticket 1948: the page an agent opened last in each project (behind the person's own tab). Its reads, clicks and typing stay on it whatever
+   * the person picks; once it is closed they fail, never landing on the tab in front.
+   */
+  private readonly agentTab = new Map<string, string>();
+
+  /** A new tab: on the start page unless given an address. `front: false` opens it behind the tab the person is on. */
+  openTab(projectId: string, input?: string, front = true): string {
     partitionFor(projectId); // validates the id
     // IDX-657: an address this project already has open goes to that tab (a chat links the same report after every update);
     // a local file is read again, since an agent may have rewritten it. A new empty tab is always new.
     const same = input !== undefined && input.trim() !== '' && !hasBlockedScheme(input) ? this.tabWithUrl(projectId, normalizeAddress(input, this.searchTemplate, this.d.homeDir)) : null;
     if (same) {
-      this.activate(same.id);
+      if (front) this.activate(same.id);
       if (/^file:/i.test(same.url)) {
         // An error page is still that file: the next open reads it again (the file may exist now).
         if (same.view) same.view.reload();
@@ -202,10 +221,33 @@ export class BrowserManager {
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);
     if (input !== undefined && input.trim() !== '') this.navigate(id, input);
     else if (this.startUrl !== '') this.navigate(id, this.startUrl); // IDX-527: a new tab opens the start page setting (Chrome-like)
-    this.activate(id);
+    if (front) this.activate(id);
+    else { this.sync(projectId); this.emit(projectId); }
     this.persist();
     return id;
   }
+
+  /**
+   * IDX-1899: the page of one local file for the file viewer. A page kept from before (nothing shows it now) comes back as it was left; past
+   * `VIEWER_PAGES_KEPT` the ones used longest ago close. Only file: addresses; the page is placed with `setTabPanel` and closed with `closeTab`.
+   */
+  openViewer(projectId: string, input: string): string {
+    partitionFor(projectId);
+    const url = normalizeAddress(input, this.searchTemplate, this.d.homeDir);
+    if (!/^file:/i.test(url)) throw new Error('only a local file opens in the viewer');
+    const kept = this.viewers.find((v) => { const t = this.tabs.get(v); return t?.projectId === projectId && t.ownerUrl === url && !this.popped.has(v); });
+    const id = kept ?? this.d.newId();
+    this.viewers = [...this.viewers.filter((v) => v !== id), id];
+    if (!kept) this.tabs.set(id, this.blank(id, projectId));
+    const t = this.tabs.get(id)!;
+    // One that failed, or that a link took elsewhere, starts again at the file.
+    if (!kept || t.error || this.urlOf(t) !== url) this.navigate(id, url); else this.emit(projectId);
+    const idle = this.viewers.filter((v) => v !== id && !this.popped.has(v));
+    for (const old of idle.slice(0, Math.max(0, idle.length - VIEWER_PAGES_KEPT))) this.closeTab(old);
+    return id;
+  }
+
+  isViewer(tabId: string): boolean { return this.viewers.includes(tabId); }
 
   activate(tabId: string): void {
     const t = this.tabs.get(tabId);
@@ -235,6 +277,11 @@ export class BrowserManager {
     const wasPopped = this.popped.delete(tabId);
     t.view?.destroy();
     this.tabs.delete(tabId);
+    if (this.isViewer(tabId)) {
+      this.viewers = this.viewers.filter((v) => v !== tabId);
+      this.emit(t.projectId);
+      return;
+    }
     const ids = this.order.get(t.projectId) ?? [];
     const idx = ids.indexOf(tabId);
     const rest = ids.filter((x) => x !== tabId);
@@ -253,8 +300,14 @@ export class BrowserManager {
   }
 
   list(projectId: string): BrowserTab[] {
+    return this.rows(projectId, this.order.get(projectId) ?? []);
+  }
+
+  private viewersOf(projectId: string): string[] { return this.viewers.filter((v) => this.tabs.get(v)?.projectId === projectId); }
+
+  private rows(projectId: string, ids: readonly string[]): BrowserTab[] {
     const activeId = this.active.get(projectId);
-    return (this.order.get(projectId) ?? []).flatMap((id) => {
+    return ids.flatMap((id) => {
       const t = this.tabs.get(id);
       if (!t) return [];
       const v = t.view;
@@ -268,7 +321,8 @@ export class BrowserManager {
   }
 
   state(projectId: string): BrowserTabsEvent {
-    return { projectId, tabs: this.list(projectId), recent: [...(this.recent.get(projectId) ?? [])] };
+    const viewers = this.rows(projectId, this.viewersOf(projectId));
+    return { projectId, tabs: this.list(projectId), recent: [...(this.recent.get(projectId) ?? [])], ...(viewers.length > 0 ? { viewers } : {}) };
   }
 
   projectOf(tabId: string): string | undefined { return this.tabs.get(tabId)?.projectId; }
@@ -352,6 +406,7 @@ export class BrowserManager {
 
   /** Open, move or read a page in this project's browser. `ok: false` carries a sentence the person can read. */
   async drive(req: BrowserDriveEvent): Promise<BrowserDriveResult> {
+    const actBy = Date.now() + PANES_DRIVE.actByMs; // the host started its own, longer, clock just before this
     const fail = (error: string, extra?: { tabId?: string; url?: string }): BrowserDriveResult => ({
       id: req.id, ok: false, error: error.slice(0, PANES_DRIVE.errorMax),
       ...(extra?.tabId ? { tabId: extra.tabId } : {}),
@@ -361,40 +416,88 @@ export class BrowserManager {
       if (req.op === 'open') {
         if (!req.url) return fail(PANES_DRIVE.copy.needUrl);
         let id: string;
-        try { id = this.openTab(req.projectId, req.url); } catch { return fail(PANES_DRIVE.copy.noProject); }
+        // ticket 1948: the person's tab stays in front. A project with no tab and no panel on screen has nothing to replace.
+        try { id = this.openTab(req.projectId, req.url, !this.active.has(req.projectId) && !this.placement.has(req.projectId)); } catch { return fail(PANES_DRIVE.copy.noProject); }
         const t = this.tabs.get(id);
         if (!t) return fail(PANES_DRIVE.copy.noTab);
         if (t.error?.kind === 'blocked') return fail(PANES_DRIVE.copy.blocked, { tabId: id, url: t.error.url });
         if (t.error?.kind === 'unsupported') return fail(PANES_DRIVE.copy.unsupported, { tabId: id, url: t.error.url });
-        const view = t.view ?? this.ensureView(t);
-        await this.settle(view);
-        return this.told(req.id, t);
+        this.agentTab.set(req.projectId, id);
+        const view = this.drivenView(t);
+        return this.settled(req.id, t, await this.settle(view));
       }
       const t = this.tabFor(req.projectId, req.tabId);
       if (!t) return fail(PANES_DRIVE.copy.noTab);
       if (!t.view && t.url === '') return fail(PANES_DRIVE.copy.noPage);
       if (req.op === 'back' || req.op === 'forward' || req.op === 'reload') {
-        const view = this.ensureView(t);
+        const view = this.drivenView(t);
         if (req.op === 'back') { if (view.canGoBack()) view.goBack(); }
         else if (req.op === 'forward') { if (view.canGoForward()) view.goForward(); }
         else view.reload();
-        await this.settle(view);
-        return this.told(req.id, t);
+        return this.settled(req.id, t, await this.settle(view));
       }
       if ((req.op === 'click' || req.op === 'type') && !req.selector) return fail(PANES_DRIVE.copy.needSelector);
       if (req.op === 'type' && req.text === undefined) return fail(PANES_DRIVE.copy.needText);
-      const view = this.ensureView(t);
-      await this.settle(view);
-      const script = req.op === 'read' ? readPageScript() : req.op === 'click' ? clickPageScript(req.selector!) : typePageScript(req.selector!, req.text ?? '');
-      let raw: string;
-      try { raw = await view.run(script); } catch { return fail(PANES_DRIVE.copy.noAnswer, { tabId: t.id }); }
+      const view = this.drivenView(t);
+      const loaded = await this.settle(view);
+      const script = req.op === 'read' ? readPageScript() : actBefore(actBy, req.op === 'click' ? clickPageScript(req.selector!) : typePageScript(req.selector!, req.text ?? ''));
+      let raw: string | null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, actBy - Date.now())); });
+      try { raw = await Promise.race([view.run(script), late]); } catch { return fail(PANES_DRIVE.copy.noAnswer, { tabId: t.id }); } finally { clearTimeout(timer); }
+      // No answer by now is not "nothing happened": a click that opened a dialog cannot return. Only the page's own late answer says so.
+      if (raw === null) return fail(req.op !== 'read' ? PANES_DRIVE.copy.unsure : loaded ? PANES_DRIVE.copy.noAnswer : PANES_DRIVE.copy.stillLoading, { tabId: t.id });
       const parsed = parsePageAnswer(raw);
       const base = this.told(req.id, t);
       if (!parsed.ok) return { ...base, ok: false, error: parsed.error ?? PANES_DRIVE.copy.noAnswer };
-      return { ...base, ...(parsed.text ? { text: parsed.text } : {}) };
+      const text = [loaded ? '' : PANES_DRIVE.copy.stillLoading, parsed.text ?? ''].filter(Boolean).join('\n').slice(0, PANES_DRIVE.textMax);
+      return { ...base, ...(text ? { text } : {}) };
     } catch {
       return fail(PANES_DRIVE.copy.noAnswer);
     }
+  }
+
+  /** The tab's live page, loading its address when it has none yet. */
+  private liveView(t: Tab): ViewHandle {
+    const view = this.ensureView(t);
+    if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url, t.byPage ? { byPage: true } : undefined); }
+    return view;
+  }
+
+  private drivenView(t: Tab): ViewHandle {
+    t.drivenAt = Date.now();
+    const view = this.liveView(t);
+    // ticket 1948: a page never shown has no size of its own; give the agent a desktop window to read and click in.
+    if (!t.shown && !this.attached.has(t.id)) view.setBounds(BROWSER.driveViewport, null);
+    return view;
+  }
+
+  /**
+   * ticket 1919: a page nobody is looking at stops being a running process; the tab and its address stay, and it loads again when
+   * next shown. Lets go of pages of projects no window has open, of pages long off screen, and of the oldest beyond the cap.
+   * Never a page on screen or popped out, one with DevTools, or one an agent drove lately (its form and in-page state would go).
+   */
+  release(now = Date.now()): void {
+    const R = BROWSER.release;
+    const idle = [...this.tabs.values()]
+      .filter((t) => t.view && !this.attached.has(t.id) && !this.popped.has(t.id) && !t.devtools && !this.isViewer(t.id) && now - t.drivenAt >= R.agentHoldMs)
+      .sort((a, b) => a.seenAt - b.seenAt);
+    let over = idle.length - R.maxOffscreen;
+    const touched = new Set<string>();
+    for (const t of idle) {
+      const after = this.d.isProjectOpen?.(t.projectId) === false ? R.closedAfterMs : R.idleAfterMs;
+      if (over <= 0 && now - t.seenAt < after) continue;
+      over -= 1;
+      t.url = this.urlOf(t);
+      t.title = t.view!.title() || t.title;
+      t.view!.destroy();
+      t.view = null;
+      t.loaded = false;
+      t.find = null;
+      t.shown = null;
+      touched.add(t.projectId);
+    }
+    for (const projectId of touched) { this.emit(projectId); this.persist(); }
   }
 
   private tabFor(projectId: string, tabId?: string): Tab | undefined {
@@ -402,7 +505,7 @@ export class BrowserManager {
       const t = this.tabs.get(tabId);
       return t && t.projectId === projectId ? t : undefined;
     }
-    const id = this.active.get(projectId);
+    const id = this.agentTab.get(projectId) ?? this.active.get(projectId);
     return id ? this.tabs.get(id) : undefined;
   }
 
@@ -412,12 +515,18 @@ export class BrowserManager {
     return { id, ok: true, tabId: t.id, ...(url !== '' ? { url } : {}), ...(title !== '' ? { title } : {}) };
   }
 
-  private async settle(view: ViewHandle): Promise<void> {
+  private settled(id: string, t: Tab, loaded: boolean): BrowserDriveResult {
+    return { ...this.told(id, t), ...(loaded ? {} : { text: PANES_DRIVE.copy.stillLoading }) };
+  }
+
+  /** True once the page stopped loading; false when it was still loading at the limit. */
+  private async settle(view: ViewHandle): Promise<boolean> {
     const start = Date.now();
     while (view.loading()) {
-      if (Date.now() - start >= PANES_DRIVE.waitMs) return;
+      if (Date.now() - start >= PANES_DRIVE.settleMs) return false;
       await new Promise((resolve) => setTimeout(resolve, PANES_DRIVE.pollMs));
     }
+    return true;
   }
 
   /**
@@ -528,6 +637,10 @@ export class BrowserManager {
     for (const [pid, p] of [...this.placement]) {
       if (p.windowId === windowId && pid !== activeProjectId) { this.placement.delete(pid); this.sync(pid); }
     }
+    for (const v of this.viewers) {
+      const pid = this.projectOf(v);
+      if (pid && pid !== activeProjectId && this.popped.get(v)?.windowId === windowId) { this.popped.delete(v); this.sync(pid); }
+    }
   }
 
   /** Native views attached to a window right now (diagnostics and tests). */
@@ -555,7 +668,12 @@ export class BrowserManager {
 
   onWindowClosed(windowId: string): void {
     for (const [pid, p] of [...this.placement]) if (p.windowId === windowId) this.placement.delete(pid);
-    for (const [tabId, w] of [...this.attached]) if (w === windowId) this.attached.delete(tabId); // window gone, views went with it
+    for (const [tabId, w] of [...this.attached]) {
+      if (w !== windowId) continue;
+      this.attached.delete(tabId); // window gone, views went with it
+      const t = this.tabs.get(tabId);
+      if (t) t.seenAt = Date.now();
+    }
     const projects = new Set<string>();
     for (const [tabId, p] of [...this.popped]) {
       if (p.windowId !== windowId) continue;
@@ -568,12 +686,14 @@ export class BrowserManager {
 
   onProjectMoved(projectId: string): void {
     this.placement.delete(projectId);
+    for (const v of this.viewersOf(projectId)) this.popped.delete(v);
     this.sync(projectId);
   }
 
   destroyProject(projectId: string): void {
-    for (const id of [...(this.order.get(projectId) ?? [])]) this.closeTab(id);
+    for (const id of [...(this.order.get(projectId) ?? []), ...this.viewersOf(projectId)]) this.closeTab(id);
     this.order.delete(projectId);
+    this.agentTab.delete(projectId);
     this.placement.delete(projectId);
     this.recent.delete(projectId);
     this.persist();
@@ -619,7 +739,14 @@ export class BrowserManager {
     const view = this.d.createView(partitionFor(projectId), {
       onChange: () => { this.emit(projectId); this.persist(); },
       // Defence in depth: the native handler already filters, but a page may only ever open http(s) tabs.
-      onOpenUrl: (url) => { if (isPageOpenableUrl(url)) this.openTab(projectId, url); },
+      onOpenUrl: (url) => {
+        if (!isPageOpenableUrl(url)) return;
+        const viewer = this.isViewer(t.id);
+        // A page behind the person's own tab (an agent's) opens its links behind it too.
+        const id = this.openTab(projectId, url, viewer || this.active.get(projectId) === t.id);
+        if (this.agentTab.get(projectId) === t.id) this.agentTab.set(projectId, id);
+        if (viewer) this.d.showBrowser?.(projectId);
+      },
       onNavigated: (url) => { if (!/^chrome-error:/i.test(url)) this.noteVisit(t, url); },
       onLoadStart: () => { if (t.error) { t.error = null; this.sync(projectId); this.emit(projectId); } },
       onLoadFailed: (code, description, url) => {
@@ -627,6 +754,7 @@ export class BrowserManager {
         if (kind === null) return;
         this.setError(t, { kind, url: url.slice(0, BROWSER_LOAD.urlMaxChars), code, detail: description.slice(0, BROWSER_LOAD.detailMaxChars) });
       },
+      onCrashed: () => { this.setError(t, { kind: 'crashed', url: this.urlOf(t).slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); },
       onBlank: (url) => { if (!t.error) this.setError(t, { kind: 'blank', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); },
       onNotBlank: (url) => {
         const kept = url.slice(0, BROWSER_LOAD.urlMaxChars);
@@ -653,8 +781,9 @@ export class BrowserManager {
         this.sync(projectId);
         this.emit(projectId);
       },
-    });
+    }, this.isViewer(t.id) && /\.pdf(#|$)/i.test(t.url) ? { pdf: true } : undefined);
     t.view = view;
+    t.seenAt = Date.now();
     if (t.zoom !== 1) view.setZoom(t.zoom);
     if (t.throttle !== 'none') view.setThrottle(t.throttle);
     t.scale = -1;
@@ -672,7 +801,10 @@ export class BrowserManager {
       case 'back': this.back(t.id); return;
       case 'forward': this.forward(t.id); return;
       case 'newTab': this.openTab(t.projectId); return;
-      default: this.d.onKey?.(t.projectId, t.id, action);
+      default:
+        // The viewer has no address, device or tab row, and is not a window of its own.
+        if (this.isViewer(t.id) && action !== 'find' && action !== 'close' && action !== 'maximize' && action !== 'annotate') return;
+        this.d.onKey?.(t.projectId, t.id, action);
     }
   }
 
@@ -699,7 +831,7 @@ export class BrowserManager {
   private sync(projectId: string): void {
     const place = this.placement.get(projectId);
     const activeId = this.active.get(projectId);
-    for (const tabId of this.order.get(projectId) ?? []) {
+    for (const tabId of [...(this.order.get(projectId) ?? []), ...this.viewersOf(projectId)]) {
       const t = this.tabs.get(tabId);
       if (!t) continue;
       const pop = this.popped.get(tabId);
@@ -709,8 +841,7 @@ export class BrowserManager {
       const host = this.d.hostFor(where.windowId);
       const r = host ? clampViewRect(where.rect, host.contentSize(), this.d.topInset, host.zoomFactor()) : null;
       if (!host || !r) { this.detachTab(tabId); continue; }
-      const view = this.ensureView(t);
-      if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url, t.byPage ? { byPage: true } : undefined); } // a restored tab loads on first show
+      const view = this.liveView(t); // a restored (or let go) tab loads on first show
       const lay = tabLayout(r, t.device, t.devtools);
       if (t.scale !== lay.scale) { view.setDevice(t.device, lay.scale); t.scale = lay.scale; }
       if (this.attached.get(tabId) !== where.windowId) {
@@ -729,7 +860,7 @@ export class BrowserManager {
     const t = this.tabs.get(tabId);
     const host = this.d.hostFor(windowId);
     if (t?.view && host) host.detach(t.view);
-    if (t) t.shown = null;
+    if (t) { t.shown = null; t.seenAt = Date.now(); }
     this.attached.delete(tabId);
   }
 

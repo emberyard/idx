@@ -1,6 +1,6 @@
 import type { SessionStoreFns } from '@idx/adapter-claude';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CHAT_TITLE, DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
+import { CHAT_FORK, CHAT_TITLE, DEFAULT_SESSION_TITLE, RECAP } from '@idx/protocol/config';
 import { shortenAutoTitles } from '../src/projects/chat-titles.js';
 import { titleFromPrompt } from '../src/projects/sandbox.js';
 import { ProjectService } from '../src/projects/project-service.js';
@@ -150,5 +150,43 @@ describe('IDX-180 one-time migration of existing chats', () => {
     expect(projects.get(sandbox.id).name).toBe('Fix the thing where the sidebar shows long…');
     expect((db.prepare('SELECT COUNT(*) AS c FROM messages').get() as { c: number }).c).toBe(before.c);
     expect(shortenAutoTitles(db)).toEqual({ classified: 0, shortened: 0, projects: 0 });
+  });
+});
+
+describe('ticket 1816: a continued chat is named by what the person typed, not by the carried conversation', () => {
+  const pack = `${CHAT_FORK.copy.pack.heading('Claude', 'Plan the release', 'abc-123')}\n\n## ${CHAT_FORK.copy.pack.turns}\n${CHAT_FORK.copy.pack.me}: ship it\n${CHAT_FORK.copy.pack.reply}: done\n${CHAT_FORK.copy.pack.next}\n`;
+  const handoff = `${RECAP.copy.handoff.heading}\n\n${RECAP.copy.handoff.from('Fix the build', 'x-1')}\n\n${RECAP.copy.handoff.next}\n`;
+  const first = async (text: string) => {
+    const e = makeSessionEnv({ autoReply: true });
+    env = e;
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(s.id, { text });
+    return e.sessions.get(s.id);
+  };
+
+  it('a fork pack plus a typed message: the title comes from the typed words', async () => {
+    const s = await first(`${pack}\nAdd a retry to the upload step`);
+    expect(s.title).toBe('Add a retry to the upload step');
+    expect(s.title).not.toMatch(/Earlier part/);
+  });
+
+  it('ticket 1857: the pack sent as the Pasted text chip, with typed words: titled by the typed words', async () => {
+    const s = await first(`Add a retry to the upload step\n\nPasted text:\n\`\`\`\n${pack}\n\`\`\``);
+    expect(s.title).toBe('Add a retry to the upload step');
+  });
+
+  it('ticket 1857: the pack sent as the Pasted text chip, nothing typed: the parent title plus (continued)', async () => {
+    const s = await first(`Pasted text:\n\`\`\`\n${pack}\n\`\`\``);
+    expect(s.title).toBe('Plan the release (continued)');
+  });
+
+  it('a fork pack with nothing typed: the parent title plus (continued)', async () => {
+    const s = await first(pack);
+    expect(s.title).toBe('Plan the release (continued)');
+  });
+
+  it('a hand-off message is read the same way, typed words or not', async () => {
+    expect((await first(`${handoff}Now fix the lint errors`)).title).toBe('Now fix the lint errors');
+    expect((await first(handoff)).title).toBe('Fix the build (continued)');
   });
 });

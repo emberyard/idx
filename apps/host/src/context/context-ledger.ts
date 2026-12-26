@@ -5,6 +5,7 @@ import type { ContextAppendParams, ContextDetail, ContextEntry, ContextKind, Con
 import type { Db } from '../db/database.js';
 import { extractChatContext, type Observed } from './context-extract.js';
 import { buildForkPack } from './fork-pack.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /*
  * IDX-460 A1: the chat memory record, IDX's own copy of what a chat is about. Built only from rows the host already stores
@@ -200,7 +201,7 @@ export class ContextLedger {
     const id = randomUUID();
     this.d.db.prepare(`INSERT INTO context_entries (id, session_id, project_id, key, kind, text, detail, source_kind, source_id, source_message_id, source_role, source_ts, origin, pinned, deleted, written_at)
       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'user', ?, 0, ?)`).run(
-      id, p.chatId, session.projectId, `user:${id}`, p.entry.kind, p.entry.text, msg ? 'message' : 'user', msg ? msg.id : 'you', msg?.id ?? null, msg?.role ?? null,
+      id, p.chatId, session.projectId, `user:${id}`, p.entry.kind, hideSecrets(p.entry.text), msg ? 'message' : 'user', msg ? msg.id : 'you', msg?.id ?? null, msg?.role ?? null,
       msg?.ts ?? now, p.entry.pinned ? 1 : 0, now);
     this.d.changed(p.chatId, session.projectId);
     return this.get(id)!;
@@ -235,7 +236,7 @@ export class ContextLedger {
   // ---------- IDX-460 A3: Fork to another CLI ----------
 
   /** The hand-off pack of a chat (rebuilt first so it is current). Refused when the Labs switch does not allow the chat's project. */
-  pack(chatId: string, transcriptPath: string | null, files: readonly string[] = [], before?: string): ForkPack {
+  pack(chatId: string, transcriptPath: string | null, files: readonly string[] = [], before?: string, state: readonly string[] = []): ForkPack {
     const session = this.d.getSession(chatId);
     if (!session) throw new Error(`Unknown chat ${chatId}`);
     const memoryOn = this.d.allowed(session.projectId);
@@ -248,7 +249,7 @@ export class ContextLedger {
       // as a task list and made the next agent go investigating. The record stays in Details. IDX-1269: from an earlier message only
       // the turns before it are carried, and no file list.
       entries: [], messages: upTo(this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), before), transcriptPath,
-      budget: CHAT_FORK.budgetChars, files: before === undefined ? files : [], model: session.model ?? null,
+      budget: CHAT_FORK.budgetChars, state, files: before === undefined ? files : [], model: session.model ?? null,
     });
   }
 

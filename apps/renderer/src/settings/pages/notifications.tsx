@@ -2,11 +2,9 @@ import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { ATTENTION } from '#config';
 import { ChevronDown } from 'lucide-react';
 import { EmailRows } from '../EmailRows';
-import { WatchFailingRow, WatchStuckRow } from '../ObserverSettings';
-import { SpendDayMonthRows, SpendLimitRows } from '../SpendSettings';
+import { SpendRows } from '../SpendSettings';
 import { Button, DropdownMenu } from '../../ui';
 import { AdvancedFold, OpenListRow, Section, Sections, SettingRow, SwitchRow, useHomeValue, type Encoding } from '../row';
-import { advancedCount } from './count';
 
 const QUIET: Encoding<string> = {
   read: (raw) => (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 23 ? String(raw) : 'off'),
@@ -44,8 +42,8 @@ function QuietHoursRow({ disabled }: { disabled: boolean }) {
 }
 
 /**
- * Notifications (ticket 1165; ticket 1680: seven rows, the rest in Advanced): Notify when a chat needs me · finishes · Sound · Quiet hours · Quiet chats · Daily and monthly spend limit,
- * then Advanced: What notifies · Failing chats · Per-chat limit and what happens at the monthly limit · Email. Phone alerts are on Phone only.
+ * Notifications: Notify when a chat needs me · finishes · Sound · Quiet hours · spend limits (always in view), then behind More settings: what notifies · email.
+ * Phone alerts are on Phone only.
  */
 export function Notifications() {
   const C = ATTENTION.copy;
@@ -58,17 +56,14 @@ export function Notifications() {
         <SwitchRow k="notifyFinished" disabled={off} more={C.finishedHelp} />
         <SwitchRow k="notifySound" disabled={off} more={C.soundHelp} />
         <QuietHoursRow disabled={off} />
-        <WatchStuckRow />
-        <SpendDayMonthRows />
       </Section>
-      <AdvancedFold count={advancedCount('notifications')}>
+      <Section name="Spend alerts"><SpendRows /></Section>
+      <AdvancedFold>
         <Section name="What notifies">
-          <OpenListRow name="notify-kinds" label="What notifies" help="Approvals, questions, failures, limits and workers waiting." keys={KIND_KEYS}>
+          <OpenListRow name="notify-kinds" label="What notifies" help="Approvals, questions, failures, limits and helpers waiting." keys={KIND_KEYS}>
             {KIND_KEYS.map((k) => <SwitchRow key={k} k={k} disabled={off} />)}
           </OpenListRow>
         </Section>
-        <Section name="Watch alerts"><WatchFailingRow /></Section>
-        <Section name="Spend alerts"><SpendLimitRows /></Section>
         <Section name="Email">
           <EmailRows />
           <SwitchRow k="emailIncludeSaid" testId="email-include-said" />

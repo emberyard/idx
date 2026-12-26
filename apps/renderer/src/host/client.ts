@@ -1,10 +1,22 @@
-import { RENDERER } from '#config';
+import { paneOfTab } from '../panes/filesViews';
+import { PERF, RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RewindMode, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
 import { navFromSaved } from '../store/nav';
 import { historyFromSaved } from '../store/chatHistory';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+
+/** ticket 1834: the call failed because the host socket was down (a restart), not because the host refused it. */
+export const isConnectionClosed = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Closed;
+
+/** ticket 1915: no answer in time. The request may well have arrived. */
+export const isTimedOut = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Timeout;
+
+/** ticket 1899: ... and the request never left this window, so asking again cannot do it twice. */
+export const isUnsent = (e: unknown): boolean => isConnectionClosed(e) && (e as { data?: { unsent?: unknown } | null }).data?.unsent === true;
 
 /** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
 export const isClaudeNotFound = (e: unknown): boolean =>
@@ -76,6 +88,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => ({ id: t.id, ...(t.launch ? { launch: t.launch } : {}), ...(t.inChat ? { inChat: true } : {}) }))])) } : {}),
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
+    ...(l.otherView ? { otherView: true } : {}),
     ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
     ...(l.chatHistory ? { chatHistory: l.chatHistory } : {}),
     ...(l.dedicatedProjectId ? { dedicatedProjectId: l.dedicatedProjectId } : {}),
@@ -117,7 +130,7 @@ function drawerTerminalsFromWire(v: unknown): Record<string, string> | undefined
   return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''));
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
-  const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
+  const tab: PanelTab = paneOfTab(w?.rightPanel ?? w?.rightPanelTab ?? 'files'); // ticket 1930: an old Changes, Reports or Opened tab is Files now
   const pinned = Array.isArray(w?.pinnedChats) ? w.pinnedChats.filter((x): x is string => typeof x === 'string') : undefined;
   const fresh = !w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject' || k === 'windowRole' || k === 'displayId' || k === 'displayOriginX' || k === 'displayOriginY');
   return {
@@ -147,10 +160,10 @@ const MIME: Record<string, string> = {
 export const mimeFromPath = (path: string): string =>
   MIME[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
 
-interface WireFile { path: string; size: number; kind: 'text' | 'binary' | 'too_large'; encoding?: 'utf8' | 'base64'; content?: string }
+interface WireFile { path: string; size: number; kind: 'text' | 'binary' | 'too_large'; encoding?: 'utf8' | 'base64'; content?: string; shownBytes?: number }
 function fileFromWire(f: WireFile): FileContent {
   if (f.kind === 'too_large') return { kind: 'too_large', size: f.size };
-  if (f.kind === 'text' && f.encoding !== 'base64') return { kind: 'text', text: f.content ?? '' };
+  if (f.kind === 'text' && f.encoding !== 'base64') return { kind: 'text', text: f.content ?? '', ...(f.shownBytes !== undefined ? { partial: { shown: f.shownBytes, total: f.size } } : {}) };
   return { kind: 'binary', mime: mimeFromPath(f.path), size: f.size };
 }
 
@@ -185,7 +198,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
       // Strip CR/LF and encode `@` so a path cannot split into a second mention.
       const mention = (f: string) => `@${f.replace(/[\r\n]/g, '').replace(/@/g, '%40')}`;
       const text = files.length ? `${p.text}\n\n${files.map(mention).join('\n')}` : p.text;
-      return { id: p.sessionId, input: { text, ...(images.length ? { images } : {}), ...(p.delivery ? { delivery: p.delivery } : {}) } };
+      return { id: p.sessionId, input: { text, ...(images.length ? { images } : {}), ...(p.delivery ? { delivery: p.delivery } : {}), ...(p.clientId ? { clientId: p.clientId } : {}), ...(p.resume ? { resume: true } : {}) } };
     },
     result: ok,
   },
@@ -195,13 +208,16 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.stopShell': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }), result: ok },
   'session.returnToChat': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.continueAfterRestart': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.terminalConversations': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.useConversation': { params: (p: { sessionId: string; providerSessionId?: string }) => ({ id: p.sessionId, ...(p.providerSessionId ? { providerSessionId: p.providerSessionId } : {}) }) },
   'session.dismissRestart': { params: (p: { sessionId: string }) => ({ id: p.sessionId }), result: ok },
   'session.startOver': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.continueOnSignIn': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.startInFolder': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.transcript': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.keepChatBranch': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
-  'session.takeReturned': { params: (p: { sessionId?: string }) => (p.sessionId ? { id: p.sessionId } : {}) },
   'session.cancelQueued': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
+  'session.restorePaused': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.promoteQueued': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.takeQueued': { params: (p: { sessionId: string; then: 'redirect' | 'stop' }) => ({ id: p.sessionId, then: p.then }) },
   'session.reorderQueued': { params: (p: { sessionId: string; order: string[] }) => ({ id: p.sessionId, order: p.order }) },
@@ -219,7 +235,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
     }),
     result: ok,
   },
-  'session.setChatOptions': { params: (p: { sessionId: string; effort?: string | null; fastMode?: boolean | null; outputStyle?: string | null }) => ({ id: p.sessionId, ...(p.effort !== undefined ? { effort: p.effort } : {}), ...(p.fastMode !== undefined ? { fastMode: p.fastMode } : {}), ...(p.outputStyle !== undefined ? { outputStyle: p.outputStyle } : {}) }) },
+  'session.setChatOptions': { params: (p: { sessionId: string; effort?: string | null; fastMode?: boolean | null; outputStyle?: string | null; autoCompactWindow?: number | null }) => ({ id: p.sessionId, ...(p.effort !== undefined ? { effort: p.effort } : {}), ...(p.fastMode !== undefined ? { fastMode: p.fastMode } : {}), ...(p.outputStyle !== undefined ? { outputStyle: p.outputStyle } : {}), ...(p.autoCompactWindow !== undefined ? { autoCompactWindow: p.autoCompactWindow } : {}) }) },
   'session.chatOptionsInfo': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.setModel': { params: (p: { sessionId: string; model: string }) => ({ id: p.sessionId, model: p.model }), result: ok },
   'session.setMode': { params: (p: { sessionId: string; mode: string }) => ({ id: p.sessionId, mode: p.mode }), result: ok },
@@ -245,12 +261,14 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'files.scan': {
     method: 'files.tree',
     params: (p: { root: string; depth: number }) => ({ root: p.root, dir: '', depth: p.depth }),
-    result: (r: { entries: FileNode[]; truncated?: boolean }) => ({ entries: r.entries, truncated: r.truncated === true }),
+    result: (r: { entries: FileNode[]; truncated?: boolean; limit?: 'entries' | 'time' }) => ({ entries: r.entries, truncated: r.truncated === true, ...(r.limit ? { limit: r.limit } : {}) }),
   },
-  'files.read': { params: (p: { root: string; path: string }) => ({ root: p.root, path: p.path, as: 'text' }), result: (r: WireFile) => fileFromWire(r) },
+  'files.read': { params: (p: { root: string; path: string; maxBytes?: number }) => ({ root: p.root, path: p.path, as: 'text', ...(p.maxBytes !== undefined ? { maxBytes: p.maxBytes } : {}) }), result: (r: WireFile) => fileFromWire(r) },
   'files.watch': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'files.watchDirs': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'attention.dismiss': { result: ok },
+  'attention.seen': { result: ok },
+  'attention.markUnread': { result: ok },
   'window.list': { result: (r: WireWindow[]) => r.map(windowFromWire) },
 };
 
@@ -280,6 +298,49 @@ export const hostUrl = (port: number, token: string | null, address = '127.0.0.1
 export interface ReconnectingHostClient extends HostClient {
   /** Point at a new endpoint (host restarted, or another machine) and reconnect now. */
   setEndpoint(port: number, token: string | null, address?: string): void;
+  /** The person asked: try the dropped connection again at once instead of waiting for the next try. */
+  retryNow(): void;
+}
+
+/** ticket 2014: host news that redraws the window. Many chats ending together send a long run of it, one socket message each. */
+const NEWS: ReadonlySet<string> = new Set(['attention.changed', 'context.changed', 'running.changed', 'power.keepAwake', 'chatAgents.changed', 'snooze.changed']);
+
+/** Removes or re-points what held news is about, so the news before it goes first. */
+const AFTER_NEWS: ReadonlySet<string> = new Set(['project.removed', 'window.changed', 'view.changed']);
+
+/**
+ * The first piece of news goes through at once; what follows before the next frame is handed over together, so it is one redraw.
+ * Chat events keep their order: while anything is held, every `session.event` waits behind it. `flush` before a reply is read.
+ */
+function newsGate(): { pass(event: string, payload: unknown, run: () => void): void; flush(): void; drop(): void } {
+  let held: Array<() => void> | null = null;
+  let cancel = (): void => undefined;
+  // each on its own: one that throws is reported and never takes the news behind it along
+  const handOver = (q: Array<() => void>): void => { for (const run of q) { try { run(); } catch (e) { queueMicrotask(() => { throw e; }); } } };
+  const take = (): Array<() => void> => { const q = held ?? []; held = null; cancel(); return q; };
+  const open = (): void => {
+    held = [];
+    const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : null;
+    const timer = setTimeout(tick, PERF.deltaFlushFallbackMs);
+    cancel = () => { if (frame !== null) cancelAnimationFrame(frame); clearTimeout(timer); };
+  };
+  // a frame that had something to hand over holds the next one too: at most one redraw a frame while news keeps coming
+  function tick(): void { const q = take(); if (q.length === 0) return; open(); handOver(q); }
+  return {
+    pass(event, payload, run) {
+      // a window nobody sees draws no frames: nothing is held for one
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      if (hidden || AFTER_NEWS.has(event)) this.flush();
+      if (hidden) { run(); return; }
+      const type = event === 'session.event' ? (payload as { type?: string }).type : undefined;
+      const news = NEWS.has(event) || type === 'status' || type === 'session';
+      if (held && (news || (held.length > 0 && event === 'session.event'))) { held.push(run); return; }
+      run();
+      if (news && !held) open();
+    },
+    flush() { if (held?.length) handOver(take()); },
+    drop() { take(); },
+  };
 }
 
 export function createHostClient(opts: { port: number; token: string | null; address?: string }, deps: HostClientDeps = defaultDeps): ReconnectingHostClient {
@@ -296,14 +357,18 @@ export function createHostClient(opts: { port: number; token: string | null; add
   let generation = 0;
 
   const setStatus = (s: 'connecting' | 'open' | 'closed') => statusHandlers.forEach((h) => h(s));
+  const gate = newsGate();
   const subscribe = (event: string) => {
     const translate = EVENT_IN[event];
     rawSubs.set(event, raw.on(event, (p) => {
       const payload = translate ? translate(p as never) : p;
-      handlers.get(event)?.forEach((h) => h(payload));
+      gate.pass(event, payload, () => handlers.get(event)?.forEach((h) => h(payload)));
     }));
   };
+  /** The next try while the socket is down: `retryNow` runs it at once. */
+  let pending: (() => void) | undefined;
   const connect = () => {
+    pending = undefined;
     const mine = generation;
     rawSubs.forEach((u) => u());
     rawSubs.clear();
@@ -319,16 +384,18 @@ export function createHostClient(opts: { port: number; token: string | null; add
       if (mine !== generation) return;
       rawSubs.forEach((u) => u());
       rawSubs.clear();
+      gate.flush();
       setStatus('closed');
       if (disposed) return;
       clearTimeout(timer);
       const delay = Math.min(RENDERER.reconnect.maxMs, RENDERER.reconnect.baseMs * 2 ** attempt++);
-      timer = setTimeout(() => {
+      pending = () => {
         if (disposed || mine !== generation) return;
         setStatus('connecting');
         if (disposed || mine !== generation) return;
         connect();
-      }, delay);
+      };
+      timer = setTimeout(() => pending?.(), delay);
     });
   };
   connect();
@@ -338,6 +405,8 @@ export function createHostClient(opts: { port: number; token: string | null; add
       const t = T[method];
       const wireParams = t?.params ? t.params(params as never) : params;
       const result = await (options ? raw.call(t?.method ?? method, wireParams, options) : raw.call(t?.method ?? method, wireParams));
+      // what the host said before this answer is applied before the answer is read
+      gate.flush();
       return (t?.result ? t.result(result as never) : result) as never;
     },
     on(event, handler) {
@@ -359,18 +428,26 @@ export function createHostClient(opts: { port: number; token: string | null; add
       statusHandlers.add(handler);
       return () => { statusHandlers.delete(handler); };
     },
+    retryNow() {
+      if (!pending) return;
+      clearTimeout(timer);
+      pending();
+    },
     setEndpoint(port, token, address) {
       url = hostUrl(port, token, address);
       attempt = 0;
       generation += 1;
       clearTimeout(timer);
+      gate.flush();
       raw.close();
-      if (!disposed) connect();
+      // ticket 1862: the replaced socket's own close is ignored (generation), so say it here: a restarted host is a reconnect.
+      if (!disposed) { setStatus('closed'); connect(); }
     },
     close() {
       disposed = true;
       generation += 1;
       clearTimeout(timer);
+      gate.drop();
       setStatus('closed');
       raw.close();
     },
@@ -381,8 +458,9 @@ export function createHostClient(opts: { port: number; token: string | null; add
  * The protocol-client view subsystem E's terminal transport needs (`Pick<RpcClient, 'call' | 'on'>`).
  * Terminal methods/events have no translator here, so they pass through to the wire unchanged.
  */
-export function untypedClient(client: HostClient): Pick<RpcClient, 'call' | 'on'> {
+export function untypedClient(client: HostClient): Pick<RpcClient, 'call' | 'on'> & Pick<HostClient, 'onStatus'> {
   return {
+    onStatus: (cb) => client.onStatus(cb),
     call: ((method: string, params: unknown) => client.call(method as keyof RpcMap, params as never)) as RpcClient['call'],
     on: ((event: string, cb: (p: unknown) => void) => client.on(event as keyof EventMap, cb as never)) as RpcClient['on'],
   };

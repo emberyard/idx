@@ -4,6 +4,7 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
+import { PINNED_MARK } from '#config';
 
 // ticket 1744: every project row and chat row has the same right-hand slots at all times; hover changes opacity only, never layout.
 const now = Date.now();
@@ -43,19 +44,18 @@ describe('ticket 1744: fixed right-hand slots', () => {
       expect([...r.querySelectorAll('[data-row-trailing] [data-slot]')].map((s) => s.getAttribute('data-slot'))).toEqual(['more']);
       expect(r.querySelector('[data-slot="more"] button[aria-label="Chat actions"]')).not.toBeNull();
     }
-    expect(pinned.querySelector('[data-row-meta] [data-r2] [data-testid="row-pinned-mark"]')).not.toBeNull();
-    expect(plain.querySelector('[data-testid="row-pinned-mark"]')).toBeNull();
-    expect(pinned.querySelector('[data-row-meta] [data-row-end]')).not.toBeNull();
+    expect(pinned.querySelector(`[data-row-meta] [aria-label="${PINNED_MARK.label}"]`)).not.toBeNull();
+    expect(plain.querySelector(`[aria-label="${PINNED_MARK.label}"]`)).toBeNull();
   });
-  it('hover changes no layout: the row and its slots keep their classes, the age stays, no reveal hides it', async () => {
+  it('hover changes no layout: the row and its slots keep their classes, the chat count stays, no reveal hides it', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state });
     const row = projectRows()[1]!;
-    const snap = () => [row, ...row.querySelectorAll('[data-slot], [data-row-trailing], [data-row-body], [data-project-age], [data-row-end]')].map((e) => `${e.tagName}.${e.className}`).join('|');
+    const snap = () => [row, ...row.querySelectorAll('[data-slot], [data-row-trailing], [data-row-body], [data-row-meta], [data-project-count]')].map((e) => `${e.tagName}.${e.className}`).join('|');
     const before = snap();
     expect(row.querySelector('[data-row-body]')).not.toHaveAttribute('data-reveal-narrow');
     await user.hover(row.querySelector('[data-project-open]')!);
     expect(snap()).toBe(before);
-    expect(row.querySelector('[data-row-end]')!.closest('[data-reveal-out]')).toBeNull();
+    expect(row.querySelector('[data-project-count]')!.closest('[data-reveal-out]')).toBeNull();
     // the menu slot is opacity-only: it is a kit reveal inside the row's group, never display or width
     expect(row.querySelector('[data-slot="more"]')).toHaveAttribute('data-reveal');
     expect(screen.getAllByRole('button', { name: 'Project actions' }).length).toBe(projectRows().length);

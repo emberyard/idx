@@ -6,7 +6,6 @@ import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
-import { ProjectStrip } from '../shell/ProjectStrip';
 import { CloseProjectDialog, useCloseConfirm } from '../shell/closeProjectConfirm';
 import { stripProjectIds } from '../store/selectors';
 
@@ -24,6 +23,11 @@ const sessions = {
 };
 const state = { ...ready, projects, sessions, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' } };
 afterEach(() => useCloseConfirm.getState().close());
+const closeFromRow = async (user: ReturnType<typeof renderWithIdx>['user'], id: string) => {
+  const row = document.querySelector<HTMLElement>(`[data-project-row="${id}"]`)!;
+  await user.click(within(row).getByRole('button', { name: 'Project actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: /^Close project/ }));
+};
 const rowsOf = () => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-project-row]')].map((e) => e.getAttribute('data-project-row'));
 
 describe('ticket 415: the sidebar lists open projects only', () => {
@@ -33,19 +37,9 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(screen.getByRole('region', { name: 'Projects' })).toBeInTheDocument();
   });
 
-  it('the strip and the sidebar show the same set in the same order, in Recent and in Manual', () => {
-    const s = { ...state, windowProjectIds: ['p2', 'p3', 'p1'], activeProjectId: null };
-    const { store } = renderWithIdx(<><ProjectStrip /><Sidebar /></>, { state: s });
-    const tabs = () => screen.getAllByRole('tab').filter((t) => t.hasAttribute('data-strip-tab')).map((t) => t.getAttribute('data-strip-tab'));
-    expect(tabs()).toEqual(rowsOf());
-    act(() => store.getState().nav.projectSort === null && store.setState({ nav: { ...store.getState().nav, projectSort: 'manual', order: { projects: ['p1', 'p3'], chats: {} } } }));
-    expect(tabs()).toEqual(rowsOf());
-    expect(tabs()[0]).toBe('p1');
-  });
-
-  it('closing a tab removes the project from the sidebar at once and shows Closed <name> with Undo (8 s); Undo puts it back in place', async () => {
-    const { user, store } = renderWithIdx(<><ProjectStrip /><Sidebar /></>, { state: { ...state, windowProjectIds: ['p1', 'p2', 'p3'] } });
-    await user.click(screen.getByRole('button', { name: 'Close website' }));
+  it('closing a project removes it from the sidebar at once and shows Closed <name> with Undo (8 s); Undo puts it back in place', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p1', 'p2', 'p3'] } });
+    await closeFromRow(user, 'p2');
     expect(rowsOf()).toEqual(['p1', 'p3']);
     expect(stripProjectIds(store.getState().windowProjectIds, store.getState().projects)).toEqual(['p1', 'p3']);
     const t = useToasts.getState().items.find((i) => i.title === PROJECT_CLOSE.copy.toast('website'));
@@ -59,8 +53,8 @@ describe('ticket 415: the sidebar lists open projects only', () => {
 
   it('closing a project with a working or waiting chat asks once (listing the chats); nothing closes until confirmed, then Undo is offered', async () => {
     const busy = { ...sessions, c: { ...sessions.c, status: 'working' as const } };
-    const { user, store } = renderWithIdx(<><ProjectStrip /><Sidebar /><CloseProjectDialog /></>, { state: { ...state, sessions: busy, windowProjectIds: ['p1', 'p2'] } });
-    await user.click(screen.getByRole('button', { name: 'Close website' }));
+    const { user, store } = renderWithIdx(<><Sidebar /><CloseProjectDialog /></>, { state: { ...state, sessions: busy, windowProjectIds: ['p1', 'p2'] } });
+    await closeFromRow(user, 'p2');
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(useCloseConfirm.getState().pending).toEqual({ projectId: 'p2', chats: ['Hero copy'] });
     expect(await screen.findByTestId('close-project-confirm')).toHaveTextContent('Hero copy');
@@ -71,12 +65,12 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(useToasts.getState().items.some((i) => i.title === PROJECT_CLOSE.copy.toast('website') && i.action?.label === 'Undo')).toBe(true);
   });
 
-  it('design v5: a chat that needs you or works in a CLOSED project is not listed in the sidebar (the status strip and the Inbox count it; All chats lists it)', () => {
+  it('design v5: a chat that needs you or works in a CLOSED project is not listed in the sidebar (the Inbox counts it; All chats lists it)', () => {
     const working = { ...sessions, n: { ...sessions.n, status: 'working' as const } };
     renderWithIdx(<Sidebar />, { state: { ...state, sessions: working, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], windowProjectIds: ['p1'] } });
     expect(rowsOf()).toEqual(['p1']);
-    // ticket 1563: Needs you lists the waiting chat (its row reopens the project); the project list does not.
-    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('button').length).toBeGreaterThan(0);
+    // ticket 1931: the sidebar has no Needs you group of its own.
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
     expect(document.querySelector('[data-closed-running]')).toBeNull();
     expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
   });
@@ -88,8 +82,7 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(document.querySelector('[data-open-project]')).toBeNull();
     expect(document.querySelector('[data-all-projects]')).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects/ })).toBeNull();
-    await user.click(screen.getByTestId('projects-head-menu'));
-    await user.click(await screen.findByRole('menuitem', { name: /Projects/ }));
+    await user.click(screen.getByTestId('projects-page'));
     expect(store.getState().view).toBe('projects');
   });
 });

@@ -1,3 +1,4 @@
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { PHONE_REMOTE, PHONE_USAGE, PRODUCT_NAME } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhoneFcmAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
@@ -33,6 +34,8 @@ export interface PhonePushDeps {
   atMac?: (() => boolean) | undefined;
   /** IDX-747 P6: a chat hitting a usage limit alerts only while this says so (Labs ▸ Phone usage). Absent = never. */
   limitAlerts?: (() => boolean) | undefined;
+  /** ticket 1959: the account of a chat whose last turn a plan limit refused; undefined for any other chat. */
+  limitedAccount?: ((sessionId: string) => string | undefined) | undefined;
 }
 
 /** The alert kind an attention item means (a permission and a question both wait for an answer). */
@@ -199,6 +202,8 @@ export class PhonePush {
   observe(event: string, payload: unknown): void {
     try {
       if (event === 'attention.changed') this.onAttention((payload as { items: Attention[] }).items);
+      else if (event === 'chat.finished') this.alert('finished', (payload as { sessionId: string }).sessionId);
+      else if (event === 'schedules.notice') this.scheduleAlert(payload as { scheduleId: string; sessionId: string | null; alert: keyof typeof SCHEDULES.copy.alerts; title: string });
       else if (event === 'session.event') {
         const p = payload as { sessionId: string; event: SessionEvent };
         if (p.event.type === 'status') this.onStatus(p.sessionId, p.event.status);
@@ -207,6 +212,23 @@ export class PhonePush {
     } catch (err) {
       this.deps.log('phone alert failed', err);
     }
+  }
+
+  /**
+   * Ticket 1916: a scheduled run that did not end well, under the phone's "failed" switch. It may have no chat. The run's name and state
+   * only, never the error's words. At the Mac the Mac shows it.
+   */
+  private scheduleAlert(n: { scheduleId: string; sessionId: string | null; alert: keyof typeof SCHEDULES.copy.alerts; title: string }): void {
+    if (this.deps.atMac?.() === true) return;
+    const wants = this.deps.store.devices().filter((d) => {
+      const s = alertState(d.alerts);
+      return s.subscribed && s.enabled && s.kinds.failed;
+    });
+    const payload: AlertPayload = {
+      v: 1, kind: 'failed', title: PRODUCT_NAME, body: `${cut(n.title)} · ${SCHEDULES.copy.alerts[n.alert]}`,
+      url: n.sessionId ? P.chatUrl(n.sessionId) : '/', tag: `schedule:${n.scheduleId}`, ...(n.sessionId ? { sessionId: n.sessionId } : {}), badge: this.deps.badge(),
+    };
+    for (const d of wants) void this.deliver(d, payload, 'failed');
   }
 
   /** IDX-674 P0: alerts held while you were at the Mac (tests and Diagnostics). */
@@ -242,9 +264,19 @@ export class PhonePush {
       seen.add(item.sessionId);
       if (this.attention.get(item.sessionId) === item.kind) continue;
       this.attention.set(item.sessionId, item.kind);
-      this.alert(alertKindOf(item.kind), item.sessionId);
+      // IDX-1883: "finished" is not read from the unread mark: one alert per message the person sent, from `chat.finished`.
+      if (item.kind === 'done') continue;
+      const kind = alertKindOf(item.kind);
+      // ticket 1959: a turn a limit refused is the limit alert, not an error too.
+      const limit = kind === 'failed' && this.deps.limitAlerts?.() === true && this.deps.limitedAccount?.(item.sessionId) !== undefined;
+      this.alert(limit ? 'limit' : kind, item.sessionId);
     }
-    for (const id of [...this.attention.keys()]) if (!seen.has(id)) this.attention.delete(id);
+    for (const id of [...this.attention.keys()]) {
+      if (seen.has(id)) continue;
+      this.attention.delete(id);
+      // ticket 1921: the last request was dealt with: the next one is never swallowed by its cooldown.
+      for (const kind of ['approval', 'failed'] as const) this.lastSent.delete(`${id}:${kind}`);
+    }
   }
 
   /** IDX-747 P6: a `limit` notice with a rejected status is a chat that hit a usage limit (the alert never carries the CLI's words). */
@@ -294,11 +326,14 @@ export class PhonePush {
       this.held.set(key, { kind, sessionId, at: t, ...(line === undefined ? {} : { line }) });
       return wants.length > 0;
     }
-    if (t - (this.lastSent.get(key) ?? -Infinity) < P.cooldownMs) return false;
+    // ticket 1959: one limit is one alert, however many chats of the account it stops.
+    const account = kind === 'limit' ? this.deps.limitedAccount?.(sessionId) : undefined;
+    const sentKey = account === undefined ? key : `${account}:limit`;
+    if (t - (this.lastSent.get(sentKey) ?? -Infinity) < P.cooldownMs) return false;
     if (wants.length === 0) return false;
     const names = this.deps.describe(sessionId);
     if (!names) return false;
-    this.lastSent.set(key, t);
+    this.lastSent.set(sentKey, t);
     const payload: AlertPayload = {
       v: 1, kind, title: cut(names.project), body: `${cut(names.chat)} · ${cut(line ?? P.copy.state[kind])}`,
       url: P.chatUrl(sessionId), tag: `chat:${sessionId}`, sessionId, badge: this.deps.badge(),

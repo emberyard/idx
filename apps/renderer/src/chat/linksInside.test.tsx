@@ -1,4 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -41,7 +42,7 @@ beforeEach(() => {
   vi.mocked(pm().pathInfo).mockImplementation(async (paths: string[]) => paths.map((p) => { const a = abs(p); const k = DISK[a]; return k ? { abs: a, kind: k, ...(k === 'file' ? { size: 10 } : {}) } : null; }));
 });
 
-const answer = (text: string) => renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><Markdown text={text} /></ChatLinksProvider>, { client: createFakeHost({}) });
+const answer = (text: string) => renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><Markdown text={text} /></ChatLinksProvider>, { client: createFakeHost({}), state: { activeProjectId: 'p1' } });
 const sent = (text: string) => renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><SentText text={text} /></ChatLinksProvider>, { client: createFakeHost({}) });
 
 describe('IDX-1331 paths and addresses are shown as links, in full', () => {
@@ -102,7 +103,8 @@ describe('IDX-1331 a plain click opens inside the app', () => {
     await user.click(await screen.findByRole('link', { name: 'site/index.html' }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'file:///Users/sam/notes/site/index.html');
     // A local page is a report: the Reports tab comes to the front with it (the Browser tab would sit on an empty New tab).
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'reports' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Reports is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('reports');
     expect(pm().openInEditor).not.toHaveBeenCalled();
   });
 

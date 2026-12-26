@@ -1,3 +1,4 @@
+import { plainMcpRecord } from '@idx/protocol/job-failure';
 import { APPROVALS, PHONE_REMOTE, SIDEBAR_COLUMN } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
@@ -20,8 +21,8 @@ const AWAY: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ?
 const whenLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitChoice : AWAY_ANSWER.copy.afterChoice(m));
 
 /**
- * Settings ▸ Trust ▸ When I'm away: two different rules, each with its own visible row. One allows a safe tool request after a few seconds
- * (off by default); the other answers an agent question or plan while the person is away (off by default). Neither writes the other.
+ * Settings ▸ Safety: allow a safe request when nobody answers (cautious ones too while away, only with a wait set), and answer an agent's question
+ * while the person is away. All off by default; neither rule writes the other.
  */
 export function ApprovalRows() {
   const host = useHostSettings();
@@ -33,11 +34,11 @@ export function ApprovalRows() {
   const timeoutChoices: Choice<string>[] = [...TIMEOUT_CHOICES];
   if (typeof storedSec === 'number' && storedSec > 0 && !timeoutChoices.some((c) => c.value === String(storedSec))) timeoutChoices.push({ value: String(storedSec), label: C.timeoutChoice(storedSec) });
   return (
-    <Section name="When I’m away">
+    <>
       <SelectRow<string> k="approvalTimeoutSec" more={C.timeoutHelp} enc={TIMEOUT} options={timeoutChoices} />
+      <SwitchRow k="approvalCautionWhenAway" more={C.cautionHelp} disabled={!(typeof storedSec === 'number' && storedSec > APPROVALS.timeout.never)} />
       <SelectRow<string> k="approvalAwayMinutes" more={AWAY_ANSWER.copy.minutesHelp} enc={AWAY} options={awayChoices} />
-      <SwitchRow k="approvalCautionWhenAway" more={C.cautionHelp} />
-    </Section>
+    </>
   );
 }
 
@@ -45,7 +46,15 @@ const OUTCOME: Record<ApprovalEntry['outcome'], string> = {
   asked: 'Asked you', held: 'Needs you', 'allowed-away': 'Allowed (you were away)', 'allowed-timeout': 'Allowed (no answer)', 'allowed-bypass': 'Allowed by Run without asking', 'you-allowed': 'You allowed', 'you-denied': 'You denied', 'away-chose': AWAY_ANSWER.copy.diagnostics,
 };
 
-/** Settings ▸ Diagnostics ▸ Approvals: what the judge decided and why, with a one-click override per kind. */
+/** ticket 2006: never a tool's internal name: an app or server tool reads in words, its path or command kept after them. */
+const summaryWords = (e: ApprovalEntry): string => {
+  const words = plainMcpRecord(e.tool);
+  if (words === null) return e.summary === e.tool ? C.toolWords[e.tool] ?? e.summary : e.summary;
+  if (e.summary === e.tool) return words;
+  return `${words} ${e.summary.startsWith(`${e.tool} `) ? e.summary.slice(e.tool.length + 1) : e.summary}`;
+};
+
+/** Settings ▸ Diagnostics ▸ Approvals: what the judge decided and why, with a one-click override per kind (press again to take it back). */
 export function ApprovalsLog() {
   const client = useClient();
   const log = useAsync(() => client.call('approvals.log', {}), [client]);
@@ -58,12 +67,12 @@ export function ApprovalsLog() {
       {entries.slice(0, APPROVALS.logShown).map((e) => (
         <li key={e.id} data-setting-item={e.id} className="flex flex-col gap-1 border-b border-border/70 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
-            <Tooltip bare label={e.summary}><code className="min-w-0 flex-1 truncate text-xs">{e.summary}</code></Tooltip>
-            <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : e.via === 'sidebar' ? ` · ${SIDEBAR_COLUMN.action.copy.fromSidebar}` : ''}</span>
+            <Tooltip bare label={summaryWords(e)}><code className="min-w-0 flex-1 truncate text-xs">{summaryWords(e)}</code></Tooltip>
+            <span className="shrink-0 text-xs text-muted-foreground">{C.levelWords[e.level]} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : e.via === 'sidebar' ? ` · ${SIDEBAR_COLUMN.action.copy.fromSidebar}` : ''}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason} <span className="font-mono">({e.ruleId})</span></span>
-            <Button size="sm" variant="quiet" disabled={asked.has(e.ruleId)} onClick={() => toggle(e.ruleId, true)}>
+            <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason}</span>
+            <Button size="sm" variant="quiet" aria-pressed={asked.has(e.ruleId)} onClick={() => toggle(e.ruleId, !asked.has(e.ruleId))}>
               {asked.has(e.ruleId) ? C.askedAlready : C.alwaysAsk}
             </Button>
           </div>
@@ -71,7 +80,26 @@ export function ApprovalsLog() {
       ))}
     </ul>
   );
-  return <SettingRow k="approvalAlwaysAsk" below={list} />;
+  return <div className="px-4 py-2">{list}</div>;
+}
+
+/** The kinds the person said to be asked about every time, each with a way back. Nothing while there are none. */
+export function AlwaysAskList() {
+  const client = useClient();
+  const log = useAsync(() => client.call('approvals.log', {}), [client]);
+  const ids = log.data?.alwaysAsk ?? [];
+  if (ids.length === 0) return null;
+  return (
+    <Section name="You said always ask">
+      <div data-setting-key="approvalAlwaysAsk">
+        {ids.map((ruleId) => (
+          <SettingRow key={ruleId} label={log.data?.entries.find((e) => e.ruleId === ruleId)?.reason ?? BYPASS_HELD.categories[ruleId as HeldCategory]?.label ?? ruleId} attrs={{ 'data-always-ask': ruleId }}>
+            <Button size="sm" variant="secondary" onClick={() => { void client.call('approvals.alwaysAsk', { ruleId, on: false }).then(log.retry, () => {}); }}>{BYPASS_HELD.copy.remove}</Button>
+          </SettingRow>
+        ))}
+      </div>
+    </Section>
+  );
 }
 
 /**

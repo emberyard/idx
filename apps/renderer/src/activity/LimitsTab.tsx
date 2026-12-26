@@ -1,50 +1,59 @@
-import { USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACCOUNT_KIND_INFO, UNITS, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { creditOutlook } from '@idx/protocol/observability';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import type { UsageDailyRow } from '@idx/protocol/observability';
-import { RefreshCw } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import { cn } from '../lib/cn';
 import { formatUsd } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Input, LimitMeter, Skeleton, TextLink, Tooltip, Truncate, limitDotTone, limitTextTone } from '../ui';
-import { checkedHuman, newestCheck } from '../usage/barModel';
-import { stripAccounts, type StripWindow } from '../usage/stripModel';
+import { Button, Card as KitCard, Input, LimitMeter, Skeleton, TextLink, Tooltip, Truncate, limitTextTone } from '../ui';
+import { railProps } from '../ui/attentionVisual';
+import { accountKind } from '../accounts/parts';
+import { checkedHuman, isPlainWindow, limitColumns, newestCheck, resetParts } from '../usage/barModel';
+import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { useRecheck } from '../usage/UsageBar';
 import { spendOf } from '../usage/usagePageModel';
-import { limitUsed } from '@idx/protocol/limit-view';
-import { leftText, noLimitSentence, pausedChats, windowBar } from './limitsModel';
-import { groupByAgent, limitsRows, visibleRows, type LimitsRow, type StateWord } from './limitsTable';
+import { noLimitSentence, pausedChats, windowBar } from './limitsModel';
+import { groupByAgent, limitsRows, visibleRows, type LimitsRow } from './limitsTable';
 import { ResetHistory } from './ResetHistory';
 import { useLive } from './useLive';
 import { RefreshLine } from './RefreshLine';
 import { usePrefs } from '../theme/prefs';
+import { RetryIcon } from '../ui/icons';
 
 const AL = ACTIVITY_TABS.limits;
 const OLD = USAGE_ACTIVITY.page.copy.limits;
 /** Words of the balance editor come from the page's existing table; the table's own words from the tabs table. */
 const L = { ...AL, balance: OLD.balance, balanceLeft: OLD.balanceLeft, balanceInput: OLD.balanceInput, balanceSet: OLD.balanceSet, setBalance: OLD.setBalance, clearBalance: OLD.clearBalance, estimated: OLD.estimated, spentSince: OLD.spentSince } as const;
 const PL = USAGE_ACTIVITY.page.copy.limits;
-/** One grid for the head and every row, so the five columns line up. */
-const GRID = 'grid grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_5.5rem_minmax(0,1.2fr)_minmax(0,1fr)] items-center gap-x-4 @max-4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_5.5rem_minmax(0,1fr)] @max-4xl:[&>[data-col=others]]:hidden';
+/** One grid for the head and every row: account, the 5-hour window, the week. */
+const GRID = 'grid grid-cols-[minmax(0,1fr)_calc(var(--spacing)*65)_calc(var(--spacing)*65)] items-start gap-x-6 @max-3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] @max-3xl:gap-x-3';
 
-/** The state word wears the limit colour of its bar state (the one place limit colours come from); calm states stay quiet. */
-const stateTone = (s: StateWord): string => (s === 'low' ? limitTextTone('near') : s === 'reached' ? limitTextTone('reached') : 'text-muted-foreground');
+/** When a window refills: how long until then inside a day, else the day and time. Undefined = not reported or already past. */
+function resetWords(at: number | undefined, now: number): string | undefined {
+  const parts = resetParts(at, now);
+  if (at === undefined || !parts) return undefined;
+  const mins = Math.ceil((at - now) / UNITS.minuteMs);
+  return mins < UNITS.hoursPerDay * UNITS.minutesPerHour ? L.resetsIn(Math.floor(mins / UNITS.minutesPerHour), mins % UNITS.minutesPerHour) : L.resetsAt(parts.absolute);
+}
 
-function SmallBar({ w }: { w: StripWindow }) {
-  const bar = windowBar(w);
-  const used = limitUsed(w.percent);
-  const tip = `${w.label}: ${used === undefined ? L.state.notReported : L.used(used)}`;
+/** One window: what is left, the bar, when it refills. `named` says the window where the column head does not. */
+function Cell({ w, column, now, named = false, extra, className }: { w: StripWindow | null; column?: 'session' | 'weekly'; now: number; named?: boolean; extra?: string | undefined; className?: string }) {
+  const bar = w ? windowBar(w) : null;
+  if (!w || !bar || bar.state === 'unknown') return <span role="cell" data-col={column} className={cn('type-meta text-subtle-foreground', className)}>{L.state.notReported}</span>;
+  const meta = [named ? w.label : undefined, resetWords(w.resetsAt, now) ?? L.resetsUnknown].filter(Boolean).join(' · ');
   return (
-    <Tooltip label={tip}>
-      <span data-testid="limits-other-window" data-window={w.id} data-usage-window={w.id} className="flex min-w-0 shrink-0 items-center gap-2 type-caption text-muted-foreground" aria-label={tip}>
-        <span className="max-w-20 truncate">{w.short}</span>
-        <span className="flex w-14 items-center"><LimitMeter bar={bar} label={`${w.label} usage`} size="sm" /></span>
-        <span className="tabular-nums">{used === undefined ? '' : `${used}%`}</span>
+    <span role="cell" data-col={column} data-usage-window={w.id} className={cn('flex min-w-0 flex-col gap-1', className)}>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <span data-testid="limits-used" className={cn('type-ui font-medium tabular-nums', limitTextTone(bar.state === 'ok' ? 'ok' : bar.state))}>{bar.figure}</span>
+        {bar.word ? <span data-testid="limits-state" className={cn('type-caption', limitTextTone(bar.state))}>{bar.word}</span> : null}
+        {extra ? <span data-testid="limits-state" className="type-meta text-muted-foreground">{extra}</span> : null}
       </span>
-    </Tooltip>
+      <LimitMeter bar={bar} label={`${w.label} usage`} size="sm" attrs={{ 'data-testid': 'limits-meter' }} />
+      <span data-testid="limits-resets" className="type-meta tabular-nums text-subtle-foreground">{meta}</span>
+    </span>
   );
 }
 
@@ -99,45 +108,44 @@ function PausedLine({ id, now }: { id: string; now: number }) {
   );
 }
 
-function Row({ r, now, busy, onRecheck, spend }: { r: LimitsRow; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
-  const main = r.main;
-  const bar = main ? windowBar(main) : null;
-  const used = main ? limitUsed(main.percent) : undefined;
-  const resets = main?.resetsAt !== undefined && main.resetsAt > now ? leftText(main.resetsAt - now) : null;
+function Row({ r, account, plan, kind, now, busy, onRecheck, spend }: { r: LimitsRow; account: StripAccount | undefined; plan: string | null; /** What kind of account it is, in the name's hover. */ kind: string | null; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
+  const { session, weekly } = limitColumns(r.kind === 'plan' ? account : undefined);
+  // Every other window the agent reported (a model's own week, a group, a month): a low or reached one, or all of them when neither column
+  // has a figure, gets its own bar and reset under its name; a calm one is a line under the account.
+  const others = (account?.windows ?? []).filter((w) => w !== session && w !== weekly && !CREDIT_ROLES.has(w.role) && (w.percent !== undefined || w.reached));
+  const columns = session !== null || weekly !== null;
+  const drawn = others.filter((w) => !columns || windowBar(w).state !== 'ok');
+  const named = columns ? drawn : drawn.slice(1);
+  const lone = columns ? null : drawn[0] ?? null;
+  const rail = r.state === 'reached' ? 'failed' : r.state === 'low' ? 'needs' : undefined;
+  const title = r.label.startsWith(r.agent) ? r.label : `${r.agent} · ${r.label}`;
+  const whole = 'col-span-2 type-meta text-subtle-foreground';
   return (
-    <div role="row" data-testid="limits-row" data-account={r.id} data-state={r.state} data-kind={r.kind} className={cn(GRID, 'min-h-12 border-t border-border px-2 py-2 type-ui')}>
+    <div role="row" data-testid="limits-row" data-account={r.id} data-state={r.state} data-kind={r.kind} {...railProps(rail)} className={cn(GRID, 'min-h-18 border-t border-separator py-3', rail && '-ml-2 pl-2')}>
       <span role="cell" className="flex min-w-0 flex-col">
-        <span className="flex min-w-0 items-center gap-2"><Truncate text={r.label} className="min-w-0 font-medium" /></span>
-        {r.plan ? <Truncate text={r.plan} className="type-meta text-muted-foreground" data-testid="limits-plan" /> : null}
+        {/* ticket 2048: a name takes the lines it needs, so two accounts that start alike stay apart. */}
+        <Truncate data-testid="limits-agent" text={title} full={kind ? `${title} \u00b7 ${kind}` : undefined} lines={3} className="type-verb" />
+        {plan ? <Truncate text={plan} className="type-meta text-subtle-foreground" data-testid="limits-plan" /> : null}
+        {others.filter((w) => !drawn.includes(w)).map((w) => (
+          <span key={w.id} data-testid="limits-other-window" data-usage-window={w.id} className="type-meta text-muted-foreground">{[w.label, windowBar(w).figure, resetWords(w.resetsAt, now)].filter(Boolean).join(' · ')}</span>
+        ))}
       </span>
-      <span role="cell" data-col="window" data-usage-window={main?.id} className="flex min-w-0 flex-col gap-1">
-        {r.kind === 'metered' ? (spend === undefined ? <span className="type-meta text-muted-foreground">{L.state.notReported}</span> : spend === null ? <span className="type-meta text-muted-foreground">{L.state.notReported}</span> : <span className="tabular-nums">{L.metered(formatUsd(spend))}</span>)
-          : bar && bar.state !== 'unknown' ? (
-            <>
-              <span className="flex min-w-0 items-baseline gap-2">
-                <span data-testid="limits-used" className={cn('tabular-nums', limitTextTone(bar.state === 'ok' ? 'ok' : bar.state))}>{bar.state === 'reached' ? L.state.reached : L.used(used ?? 0)}</span>
-                <Truncate text={main!.label} className="min-w-0 type-meta text-muted-foreground" data-testid="limits-window-name" />
-              </span>
-              <LimitMeter bar={bar} label={`${main!.label} usage`} size="sm" attrs={{ 'data-testid': 'limits-meter' }} />
-            </>
-          ) : <span className="type-meta text-muted-foreground">{L.state.notReported}</span>}
-      </span>
-      <span role="cell" data-testid="limits-resets" className="tabular-nums text-muted-foreground">{resets ?? (main ? L.resetsUnknown : '')}</span>
-      <span role="cell" data-col="others" className="flex min-w-0 flex-wrap items-center gap-2">{r.others.map((w) => <SmallBar key={w.id} w={w} />)}</span>
-      <span role="cell" className="flex min-w-0 flex-wrap items-center gap-x-2" data-testid="limits-state">
-        {r.state === 'low' ? <span aria-hidden data-testid="limits-dot" className={cn('size-1.5 shrink-0 rounded-full', limitDotTone('near'))} /> : null}
-        {r.state === 'failed' ? (
-          <Tooltip bare label={r.failure ?? ''}><span className="flex flex-wrap items-baseline gap-x-2"><span className="text-muted-foreground">{L.state.failed}</span><span aria-hidden>·</span><Button size="sm" variant="ghost" disabled={busy} onClick={onRecheck}>{L.tryAgain}</Button></span></Tooltip>
-        ) : <span className={stateTone(r.state)}>{L.state[r.state]}</span>}
-      </span>
+      {r.kind === 'metered' ? <span role="cell" className={whole}>{spend === undefined || spend === null ? L.state.notReported : L.metered(formatUsd(spend))}</span>
+        : r.state === 'failed' ? (
+          <span role="cell" data-testid="limits-state" className={cn(whole, 'flex flex-wrap items-baseline gap-x-2')}>
+            <Tooltip bare label={r.failure ?? ''}><span>{L.state.failed}</span></Tooltip><span aria-hidden>·</span><Button size="sm" variant="ghost" disabled={busy} onClick={onRecheck}>{L.tryAgain}</Button>
+          </span>
+        ) : lone ? <Cell w={lone} now={now} named className="col-span-2" />
+          : !columns ? <span role="cell" data-testid="limits-state" className={whole}>{L.state.notReported}</span>
+            : <><Cell w={session} column="session" now={now} named={session !== null && !isPlainWindow(session)} /><Cell w={weekly} column="weekly" now={now} named={weekly !== null && !isPlainWindow(weekly)} extra={r.state === 'use' ? L.state.use : undefined} /></>}
+      {named.map((w) => <Cell key={w.id} w={w} now={now} named className="col-span-2 col-start-2" />)}
     </div>
   );
 }
 
 /**
- * ticket 1602: the Limits tab. One table: accounts grouped by agent (higher plans first), the tightest window as a bar that fills with what is used,
- * when it resets, the other windows as small bars in the same row, and the state in words. Accounts that used nothing this week are one line. Under
- * it, "Used before each reset" from the stored readings.
+ * ticket 1602: the limits, first on the Usage page. One table: accounts grouped by agent, in the order Settings lists them, the tightest window as a bar that fills with what is left,
+ * when it resets, the other windows as small bars in the same row, and the state in words. Accounts that used nothing this week are one line.
  */
 export function LimitsTab({ nonce }: { nonce: number }) {
   const client = useClient();
@@ -153,55 +161,76 @@ export function LimitsTab({ nonce }: { nonce: number }) {
   const plans = useMemo(() => Object.fromEntries(Object.entries(details).map(([id, d]) => [id, d?.plan])), [details]);
   const { rows, noLimit } = useMemo(() => limitsRows(accounts, profiles, plans, now), [accounts, profiles, plans, now]);
   const view = useMemo(() => visibleRows(rows, showAll), [rows, showAll]);
-  const groups = useMemo(() => groupByAgent(view.rows), [view.rows]);
+  const ordered = useMemo(() => { const at = (id: string): number => profiles.findIndex((p) => p.id === id); return groupByAgent([...view.rows].sort((a, b) => at(a.id) - at(b.id))).flatMap((g) => g.rows); }, [view.rows, profiles]);
   const metered = rows.some((r) => r.kind === 'metered');
   const daily = useLive<UsageDailyRow[]>(() => (metered ? client.call('usage.daily', { days: USAGE_PAGE.dailyDays }).catch(() => [] as UsageDailyRow[]) : Promise.resolve([] as UsageDailyRow[])), [client, metered, nonce]);
   const credit = usePrefs((s) => s.usageCredit);
   const spend = (id: string): number | null | undefined => (daily.data ? spendOf(daily.data, id, now, credit[id]?.since).month : undefined);
-  const checked = newestCheck(accounts);
-  const canCheck = accounts.some((a) => a.planWindows);
+  const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const kindName = (id: string): string | null => { const p = profiles.find((x) => x.id === id); return p ? ACCOUNT_KIND_INFO[accountKind(p)].label : null; };
+  const folded = visibleRows(rows, false).folded;
+  // ticket 2048: one short line for every account not drawn; Show all draws them and names the ones whose agent reports no plan limits.
+  const quiet = folded + noLimit.length;
+  const foot = quiet === 0 ? null : showAll ? (noLimit.length > 0 ? noLimitSentence(noLimit.map((a) => a.label)) : '') : `${L.unusedLine(quiet)}.`;
   return (
-    <div data-testid="activity-limits" className="@container flex min-w-0 flex-col gap-8">
+    <div data-testid="activity-limits" className="@container flex min-w-0 flex-col gap-4">
       <section aria-label={L.columns.account} className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          <span data-testid="limits-checked" className="type-meta text-muted-foreground">{checked === undefined ? L.neverChecked : checkedHuman(checked, now)}</span>
-          {canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : null}
-        </div>
         {!loaded && rows.length === 0 ? <div className="flex flex-col gap-2" aria-busy>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div> : rows.length === 0 ? (
           <p data-testid="limits-none" className="type-ui text-muted-foreground">{L.state.notReported}</p>
         ) : (
-          <div role="table" aria-label={L.columns.account} data-testid="limits-table" className="min-w-0">
-            <div role="row" className={cn(GRID, 'px-2 pb-1 type-meta font-medium text-muted-foreground')}>
-              <span role="columnheader">{L.columns.account}</span>
-              <span role="columnheader">{L.columns.window}</span>
-              <span role="columnheader">{L.columns.resets}</span>
-              <span role="columnheader" data-col="others">{L.columns.others}</span>
-              <span role="columnheader">{L.columns.state}</span>
+          <KitCard padded={false} className="px-4">
+            <div role="table" aria-label={L.columns.account} data-testid="limits-table" className="min-w-0">
+              <div role="row" className={cn(GRID, 'py-2 type-meta font-medium text-subtle-foreground')}>
+                <span role="columnheader">{L.columns.account}</span>
+                <span role="columnheader">{L.fiveHour}</span>
+                <span role="columnheader">{L.week}</span>
+              </div>
+              {ordered.map((r) => (
+                <Fragment key={r.id}>
+                  <Row r={r} account={byId.get(r.id)} plan={r.plan ?? (r.kind === 'metered' ? kindName(r.id) : null)} kind={kindName(r.id)} now={now} busy={busy === r.id || busy === 'all'} onRecheck={() => void run(r.id)} spend={spend(r.id)} />
+                  {r.kind === 'metered' ? <BalanceLine id={r.id} spend={daily.data ?? []} month={spend(r.id) ?? null} now={now} /> : null}
+                  {r.state === 'reached' ? <PausedLine id={r.id} now={now} /> : null}
+                </Fragment>
+              ))}
             </div>
-            {groups.map((g) => (
-              <Fragment key={g.agent}>
-                <div role="row" className="px-2 pt-4 pb-1"><h3 role="rowheader" data-testid="limits-agent" className="group-label text-muted-foreground">{g.agent} <span className="font-normal">· {L.accounts(g.rows.length)}</span></h3></div>
-                {g.rows.map((r) => (
-                  <Fragment key={r.id}>
-                    <Row r={r} now={now} busy={busy === r.id || busy === 'all'} onRecheck={() => void run(r.id)} spend={spend(r.id)} />
-                    {r.kind === 'metered' ? <BalanceLine id={r.id} spend={daily.data ?? []} month={spend(r.id) ?? null} now={now} /> : null}
-                    {r.state === 'reached' ? <PausedLine id={r.id} now={now} /> : null}
-                  </Fragment>
-                ))}
-              </Fragment>
-            ))}
-          </div>
+            {foot !== null ? (
+              <div data-testid="limits-unused" className="flex min-h-11 items-center gap-2 border-t border-separator">
+                <p className="min-w-0 flex-1 type-meta text-subtle-foreground">{foot}</p>
+                <Button size="sm" variant="quiet" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? L.hideUnused : L.showAll}</Button>
+              </div>
+            ) : null}
+          </KitCard>
         )}
-        {view.folded > 0 || showAll && rows.some((r) => r.unused) ? (
-          <p data-testid="limits-unused" className="flex flex-wrap items-center gap-2 type-meta text-muted-foreground">
-            <span>{L.unusedLine(rows.filter((r) => r.unused).length)}</span><span aria-hidden>·</span>
-            <Button size="sm" variant="ghost" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? L.hideUnused : L.showAll}</Button>
-          </p>
-        ) : null}
-        {noLimit.length > 0 ? <p data-testid="limits-no-plan" className="type-meta text-muted-foreground">{noLimitSentence(noLimit.map((a) => a.label))}</p> : null}
         <RefreshLine testId="limits-status" updating={false} failed={daily.failed} onRetry={daily.retry} />
       </section>
-      <ResetHistory nonce={nonce} accounts={accounts.map((a) => ({ id: a.id, label: a.label }))} now={now} />
     </div>
   );
+}
+
+/** ticket 2036: the page head's "Checked just now" and "Re-check all" for the plan limits. */
+export function LimitsHead({ busy, onRecheck }: { busy: boolean; onRecheck: () => void }) {
+  const client = useClient();
+  const profiles = useIdx((s) => s.profiles);
+  const usage = useAccountMeta((s) => s.usage);
+  const details = useAccountMeta((s) => s.details);
+  const now = useNow(USAGE_PAGE.tickMs);
+  useEffect(() => startAccountMetaFeed(client), [client]);
+  const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
+  const checked = newestCheck(accounts);
+  return (
+    <>
+      <span data-testid="limits-checked" className="type-meta text-subtle-foreground">{checked === undefined ? L.neverChecked : checkedHuman(checked, now)}</span>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={onRecheck}><RetryIcon aria-hidden />{busy ? L.rechecking : L.recheckAll}</Button>
+    </>
+  );
+}
+
+/** ticket 2036: what was left at each reset, under History. */
+export function ResetsLeft({ nonce }: { nonce: number }) {
+  const profiles = useIdx((s) => s.profiles);
+  const usage = useAccountMeta((s) => s.usage);
+  const details = useAccountMeta((s) => s.details);
+  const now = useNow(USAGE_PAGE.tickMs);
+  const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
+  return <ResetHistory nonce={nonce} accounts={accounts.map((a) => ({ id: a.id, label: a.label }))} now={now} />;
 }

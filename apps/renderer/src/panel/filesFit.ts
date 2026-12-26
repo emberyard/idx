@@ -26,7 +26,7 @@ export function rowNaturalWidth(row: HTMLElement, textWidth: TextWidth = canvasT
   let total = px(s.paddingLeft) + px(s.paddingRight) + px(s.columnGap) * Math.max(0, parts.length - 1);
   for (const part of parts) {
     if (part.dataset.kit === 'truncate') {
-      const w = textWidth(part.textContent ?? '', part);
+      const w = textWidth(part.dataset.fullName ?? part.textContent ?? '', part);
       if (w === null) return null;
       total += w;
     } else total += part.getBoundingClientRect().width;

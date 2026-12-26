@@ -1,3 +1,6 @@
+import { FailedLine } from '../ui/FailedLine';
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { LESSONS } from '#config';
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -10,6 +13,7 @@ import { Button, Card, Dialog, DialogFooter, IconButton, Input, Row, Textarea, t
 import { type ConflictChoice, ConflictCompare } from './ConflictCompare';
 import { EvidencePicker } from './EvidencePicker';
 import { type LessonDraft, useLessonsUi } from './lessonsUi';
+import { useResync } from '../store/resync';
 
 const C = LESSONS.copy;
 const L = LESSONS.limits;
@@ -62,7 +66,7 @@ function SaveForm({ draft, onClose }: { draft: LessonDraft; onClose: () => void 
       toast({ title: C.saved });
       onClose();
     } catch (err) {
-      toast({ title: err instanceof Error ? err.message : String(err) });
+      failToast(FAIL_TITLE.saveLesson, err);
       setBusy(false);
     }
   };
@@ -102,7 +106,7 @@ function SaveForm({ draft, onClose }: { draft: LessonDraft; onClose: () => void 
       <DialogFooter className="p-0">
         {conflicts !== null ? <Button variant="ghost" onClick={() => { setConflicts(null); setChoices({}); }}>{C.back}</Button> : null}
         <Button variant="ghost" onClick={onClose}>{C.cancel}</Button>
-        <Button type="submit" disabled={!ok || busy}>{busy && conflicts === null ? C.contradiction.checking : C.save}</Button>
+        <Button variant="primary" type="submit" disabled={!ok || busy}>{busy && conflicts === null ? C.contradiction.checking : C.save}</Button>
       </DialogFooter>
     </form>
   );
@@ -142,24 +146,26 @@ function LessonRows({ onClose }: { onClose: () => void }) {
   const activeSessionId = useIdx(selectActiveSessionId);
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<Lesson[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [rev, setRev] = useState(0);
   const [picking, setPicking] = useState<string | null>(null);
+  const sync = useResync('lessons');
   useEffect(() => {
     let live = true;
     const t = setTimeout(() => {
       client.call('lesson.search', { ...(query.trim() ? { query: query.trim() } : {}) }).then(
-        (r) => { if (live) setRows(r); },
-        (err: unknown) => { if (live) { setRows([]); toast({ title: err instanceof Error ? err.message : String(err) }); } },
+        (r) => { if (live) { setRows(r); setFailed(false); } },
+        () => { if (live) setFailed(true); },
       );
     }, LESSONS.limits.searchDebounceMs);
     return () => { live = false; clearTimeout(t); };
-  }, [client, query, rev]);
+  }, [client, query, rev, sync]);
   useEffect(() => client.on('lessons.changed', () => setRev((n) => n + 1)), [client]);
   const mark = (id: string, status: Lesson['status']) => void client.call('lesson.setStatus', { id, status }).then(() => setRev((n) => n + 1), () => undefined);
   const titleOf = (id: string | null) => rows?.find((r) => r.id === id)?.title ?? '';
   const attach = (r: Lesson, e: LessonEvidence) => {
     if (r.evidence.length >= L.evidence) return;
-    void client.call('lesson.update', { id: r.id, evidence: [...r.evidence, e] }).then(() => setRev((n) => n + 1), (err: unknown) => toast({ title: err instanceof Error ? err.message : String(err) }));
+    void client.call('lesson.update', { id: r.id, evidence: [...r.evidence, e] }).then(() => setRev((n) => n + 1), (err: unknown) => failToast(FAIL_TITLE.saveLesson, err));
   };
   const goBack = (e: LessonEvidence) => {
     const s = e.sessionId ? store.getState().sessions[e.sessionId] : undefined;
@@ -178,7 +184,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
       toast({ title: C.contextPut(out.ids.length) });
       onClose();
     } catch (err) {
-      toast({ title: err instanceof Error ? err.message : String(err) });
+      failToast(FAIL_TITLE.copyLessons, err);
     }
   };
   return (
@@ -187,6 +193,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
         <Input autoFocus aria-label={C.searchPlaceholder} placeholder={C.searchPlaceholder} value={query} maxLength={LESSONS.limits.queryChars} onChange={(e) => setQuery(e.target.value)} />
         <Tooltip label={C.copyContextTip}><Button variant="secondary" data-lessons-copy-context onClick={() => void copyContext()}>{C.copyContext}</Button></Tooltip>
       </div>
+      {failed ? <FailedLine text={FAIL_TITLE.lessons} onRetry={() => setRev((n) => n + 1)} /> : null}
       {rows === null ? null : rows.length === 0 ? <p className="text-sm text-muted-foreground">{query.trim() ? C.noMatch : C.empty}</p> : (
         <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto">
           {rows.map((r) => (

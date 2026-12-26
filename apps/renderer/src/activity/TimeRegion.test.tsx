@@ -8,14 +8,10 @@ import { ActivityPage } from './ActivityPage';
 import { agentWorkingMs } from './timeModel';
 import { formatDuration } from '../lib/format';
 import { timeLine } from '../chat/MeasuredChip';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
+import { beforeEach as beforeEachLayout } from 'vitest';
 import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => { setSimplerForTest(false); window.localStorage.setItem('idx.activity.tab', 'time'); });
-afterEachLayout(() => setSimplerForTest(null));
-
 const M = 60_000;
 const day = rangeOf('day', Date.now());
 let n = 0;
@@ -33,7 +29,7 @@ const rows = [
 ];
 const summary = (from: number, to: number) => summarizeSpans(rows.filter((r) => r.start < to && (r.end ?? Infinity) > from), { from, to, now: Math.min(to, day.from + 12 * 60 * M), since: day.from, enabled: true });
 const host = () => createFakeHost({ 'time.summary': (p) => summary(p.from, p.to), 'time.status': () => ({ enabled: true, rows: rows.length, since: '2026-10-31', idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 }) });
-const timeState = { state: { view: 'activity' as const } };
+const timeState = { state: { view: 'activity' as const, activityRegion: 'time' as const } };
 
 describe('Where did my time go (ticket 732)', () => {
   it('tiles for you / agents / waited / review, and not measured by cause, never as zero', async () => {
@@ -95,9 +91,9 @@ describe('Where did my time go (ticket 732)', () => {
     expect(screen.getByTestId('activity-time-before')).toHaveTextContent(TIME_LEDGER.copy.gapCause.before);
     // IDX-1183 r2: the period stepper lives in the page menu.
     const item = async (name: string) => { await user.click(screen.getByTestId('activity-menu')); return screen.findByRole('menuitem', { name }); };
-    expect(await item(USAGE_ACTIVITY.page.copy.stepForward)).toHaveAttribute('aria-disabled', 'true');
-    await user.click(await screen.findByRole('menuitem', { name: USAGE_ACTIVITY.page.copy.stepBack }));
-    await waitFor(async () => expect(await item(USAGE_ACTIVITY.page.copy.stepForward)).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(await item(USAGE_ACTIVITY.page.copy.stepForwardWeek)).toHaveAttribute('aria-disabled', 'true');
+    await user.click(await screen.findByRole('menuitem', { name: USAGE_ACTIVITY.page.copy.stepBackWeek }));
+    await waitFor(async () => expect(await item(USAGE_ACTIVITY.page.copy.stepForwardWeek)).not.toHaveAttribute('aria-disabled', 'true'));
     await user.keyboard('{Escape}');
     const calls = h.calls.filter((c) => c.method === 'time.summary').map((c) => c.params as { from: number; to: number });
     expect(calls.at(-1)!.to).toBeLessThan(calls[0]!.to);

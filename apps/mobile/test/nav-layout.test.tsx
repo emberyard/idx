@@ -7,11 +7,9 @@ import type { Connection } from '@idx/phone-core';
 import { CLI_MARK, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { CliMark } from '../src/ui';
-import { Sheet } from '../src/chat/Sheet';
+import { CliMark, Sheet } from '../src/kit';
 import { PairScreen } from '../src/screens/Pair';
 import { SettingsScreen } from '../src/screens/Settings';
-import { InboxV2 } from '../src/screens/InboxV2';
 import { back, go, useApp } from '../src/store';
 import { PALETTES, setThemeChoice, themeChoice } from '../src/theme';
 
@@ -33,7 +31,7 @@ const conn = { call: jest.fn(async (m: string) => (m === 'phone.alerts.get' ? { 
 beforeEach(() => {
   mockGranted = true;
   setThemeChoice('system');
-  useApp.setState({ conn: 'online', hosts: [{ origin: 'https://mac.example', deviceId: 'd', token: 'a'.repeat(64), label: 'Studio', pairedAt: 1 }], history: [], route: { name: 'inbox' }, tab: 'projects', v2: true, homeLoaded: true, compat: { source: 'hello', hostVersion: '0.1.70', protocol: { current: 4, min: 1 }, features: new Set(), phoneMin: null, phoneLatest: null, verdict: 'ok' } as never });
+  useApp.setState({ conn: 'online', hosts: [{ origin: 'https://mac.example', deviceId: 'd', token: 'a'.repeat(64), label: 'Studio', pairedAt: 1 }], history: [], route: { name: 'inbox' }, tab: 'chats', v2: true, homeLoaded: true, compat: { source: 'hello', hostVersion: '0.1.70', protocol: { current: 4, min: 1 }, features: new Set(), phoneMin: null, phoneLatest: null, verdict: 'ok' } as never });
 });
 
 describe('CLI marks', () => {
@@ -48,32 +46,21 @@ describe('CLI marks', () => {
 
 describe('back stack', () => {
   it('returns to Projects when a project was opened from Projects', () => {
-    useApp.setState({ tab: 'projects', route: { name: 'inbox' }, history: [] });
+    useApp.setState({ tab: 'chats', route: { name: 'inbox' }, history: [] });
     go({ name: 'project', id: 'p1' });
     go({ name: 'chat', id: 'c1' });
     back();
     expect(useApp.getState().route).toEqual({ name: 'project', id: 'p1' });
-    expect(useApp.getState().tab).toBe('projects');
+    expect(useApp.getState().tab).toBe('chats');
     back();
     expect(useApp.getState().route).toEqual({ name: 'inbox' });
-    expect(useApp.getState().tab).toBe('projects');
-  });
-});
-
-describe('large title', () => {
-  it('ticket 1375: the Inbox has its title, search, Usage and Settings at the top and the New chat bar at the foot', async () => {
-    // One chat, so this is not the first-time welcome (which has no bar).
-    useApp.setState({ conn: 'online', homeLoaded: true, attention: [], snoozes: [], projects: [{ id: 'p', name: 'P', path: '/p', lastOpenedAt: 1, archived: false } as never], sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'A', status: 'idle', archived: false, lastEventAt: 1 } as never } });
-    const view = await render(wrap(<InboxV2 />, 0));
-    expect(view.getByTestId('inbox-title')).toHaveTextContent('Inbox');
-    for (const id of ['inbox-search', 'home-usage', 'home-settings', 'new-chat']) expect(view.getByTestId(id)).toBeTruthy();
-    expect(view.queryByTestId('inbox-more')).toBeNull();
+    expect(useApp.getState().tab).toBe('chats');
   });
 });
 
 describe('sheet', () => {
   it('shows a grabber and scrolls its content', async () => {
-    const view = await render(wrap(<Sheet visible onClose={() => undefined} testID="demo-sheet"><></></Sheet>, 0));
+    const view = await render(wrap(<Sheet visible onClose={() => undefined} title="Demo" testID="demo-sheet"><></></Sheet>, 0));
     expect(view.getByTestId('demo-sheet-grab')).toBeTruthy();
     expect(view.getByTestId('demo-sheet-scroll')).toBeTruthy();
     expect(view.getByTestId('demo-sheet')).toBeTruthy();

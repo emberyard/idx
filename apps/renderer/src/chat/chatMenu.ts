@@ -1,4 +1,4 @@
-import { CHAT_MENU, type ChatActionId } from '#config';
+import { CHAT_MENU, type ChatActionId, keysFor } from '#config';
 import { Copy, Ellipsis, ListFilter } from 'lucide-react';
 import { type MenuEntry, oneLine } from '../ui';
 import { type ChatAction, chatMenuEntries } from './chatActions';
@@ -14,6 +14,8 @@ export interface ChatMenuExtras {
   copy?: MenuEntry[];
   /** More rows under More ▸ (header: background jobs, context, rules, MCP, phone, start over, open-as, closing help, Open in). */
   more?: MenuEntry[];
+  /** ticket 1949: Start fresh with notes stands in the ... menu itself, under This chat. */
+  notes?: MenuEntry[];
   /** Sidebar: Move to top / up / down. */
   order?: MenuEntry[];
   /** ticket 1166: Commit… and Open pull request… (`shipMenuEntries`), after the frequent rows. */
@@ -22,6 +24,8 @@ export interface ChatMenuExtras {
   extra?: MenuEntry[];
   /** Ticket 1183 (R3-28 header, R3-29 row): a short top. Everything else sits under More. */
   surface?: 'header' | 'sidebar';
+  /** ticket 2004: Find in chat (header only; the chat has to be on screen to be searched). */
+  find?: MenuEntry[];
   /** ticket 1600: the header's Panels group (Changes, Work, This Mac, Phone ...). */
   panels?: MenuEntry[];
   /** ticket 1600: the "All actions..." row opens the command palette on this chat's actions (the full list `buildFullChatMenu` makes). */
@@ -45,13 +49,13 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
 
 /**
  * ticket 1600: the header ... menu and the sidebar row menu. At most `CHAT_MENU.topRows` rows in three groups (This chat: Rename, Pin, Fork,
- * Copy (a submenu), Archive; View: Show terminal / Show chat, Pop out / Dock back; Work: Retry, Stop, Rewind), the header's Panels group, then ONE row, All actions...,
+ * Copy (a submenu), Archive; View: Show terminal / Show chat (sidebar row), Pop out / Dock back; Work: Stop, Rewind; Retry is the button under the answer and in All actions), the header's Panels group, then ONE row, All actions...,
  * that opens the command palette on this chat's actions. Rows that cannot work now are left out (`tidyChatMenu`), as before.
  */
 export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): MenuEntry[] {
   const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids)
     .map((e) => (e.kind === 'item' && e.destructive ? { ...e, destructive: false } : e));
-  const all: MenuEntry = { kind: 'item', id: 'all-actions', label: CHAT_MENU.allActions, icon: ListFilter, tooltip: CHAT_MENU.allActionsHint, onSelect: x.allActions ?? (() => undefined) };
+  const all: MenuEntry = { kind: 'item', id: 'all-actions', label: CHAT_MENU.allActions, icon: ListFilter, tooltip: CHAT_MENU.allActionsHint, ...(x.surface === 'header' ? { keys: keysFor('palette') } : {}), onSelect: x.allActions ?? (() => undefined) };
   // A group is drawn only when it has a row: its label never hangs over nothing.
   const group = (id: string, label: string, rows: MenuEntry[]): MenuEntry[] => {
     const kept = tidyChatMenu(rows);
@@ -61,9 +65,10 @@ export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtra
   const copyRows = [...chatMenuEntries(acts, ['copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'], x.markdown ? { copyMarkdown: x.markdown } : {}), ...(x.copy ?? [])];
   const copyGroup: MenuEntry[] = copyRows.length > 0 ? [{ kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copyRows, onSelect: () => undefined }] : [];
   return oneLine([
-    ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'fork'), ...copyGroup, ...pick('archive')]),
-    ...group('view', CHAT_MENU.groups.view, pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
-    ...group('work', CHAT_MENU.groups.work, pick(...(x.inFront ? (['retry'] as const) : []), 'dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
+    ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'markUnread', 'fork'), ...copyGroup, ...(x.notes ?? []), ...pick('later', 'bringBack', 'archive')]),
+    // ticket 1899: the header draws Chat | Terminal as its own switch, a hand's width from this menu, so only a sidebar row offers it here.
+    ...group('view', CHAT_MENU.groups.view, x.surface === 'header' ? [...(x.find ?? []), ...pick('popOut', 'dockBack', 'goToWindow')] : pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
+    ...group('work', CHAT_MENU.groups.work, pick('sideQuestion', 'dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
     ...group('panels', CHAT_MENU.panels, x.panels ?? []),
     sep('sep-all'),
     all,
@@ -77,10 +82,10 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   const copy = [...pick('copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'), ...(x.copy ?? [])];
   if (x.surface === 'header' || x.surface === 'sidebar') {
     // ticket 1476: Show terminal / Show chat (⌥⌘.) is a top row: under More ▸ the owner could not find how to run a chat in its terminal.
-    const more = [...pick('runShell'), ...(x.more ?? [])];
-    const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'showTerminal', 'showChat', 'archive', 'popOut');
+    const more = [...(x.notes ?? []), ...pick('runShell'), ...(x.more ?? [])];
+    const top = x.surface === 'header' ? pick('rename', 'pin', 'markUnread', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'markUnread', 'showTerminal', 'showChat', 'archive', 'popOut');
     const buried = tidyChatMenu([
-      ...pick('openColumn', 'useDefaultName', 'bringBack', ...(x.surface === 'sidebar' ? (['fork', 'forkTo', 'continueElsewhere'] as const) : (['forkTo', 'continueElsewhere'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
+      ...pick('sideQuestion', 'openColumn', 'useDefaultName', 'later', 'bringBack', ...(x.surface === 'sidebar' ? (['fork', 'forkTo', 'continueElsewhere'] as const) : (['forkTo', 'continueElsewhere'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
       ...(x.ship ?? []),
       ...(x.order ?? []),
       ...(x.extra ?? []),
@@ -96,13 +101,13 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   return oneLine(tidyChatMenu([
     ...pick('openColumn'),
     sep('sep-column'),
-    ...pick('rename', 'useDefaultName', 'pin', 'bringBack', 'fork', 'forkTo', 'continueElsewhere', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
+    ...pick('rename', 'useDefaultName', 'pin', 'markUnread', 'later', 'bringBack', 'sideQuestion', 'fork', 'forkTo', 'continueElsewhere', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
     ...(x.ship && x.ship.length > 0 ? [sep('sep-ship'), ...x.ship] : []),
     sep('sep-groups'),
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },
     ...(x.order && x.order.length > 0 ? [sep('sep-move'), ...x.order] : []),
     sep('sep-more'),
-    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])], onSelect: () => undefined },
+    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('showTerminal', 'showChat', 'runShell'), ...(x.notes ?? []), ...(x.more ?? [])], onSelect: () => undefined },
     ...(x.extra ?? []),
     sep('sep-end'),
     ...pick('dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []), 'archive'),

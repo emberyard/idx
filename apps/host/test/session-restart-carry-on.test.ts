@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PERF, RESTART_RESUME } from '@idx/protocol/config';
 import type { HostSettings, Message } from '@idx/protocol/schemas';
-import { makeSessionEnv, type SessionEnv } from './session-env.js';
+import { makeSessionEnv, type SessionEnv, pausedMessages } from './session-env.js';
 
 // Ticket 1382: chats that were working when the app stopped carry on by themselves after it is back (on by default, every permission
 // mode), with invisible limits: the note once, never a chat stopped by you, failed, stale, or caught in a crash loop; queued messages go after.
@@ -22,13 +22,17 @@ const notes = (): string[] => sends().filter((t) => t.startsWith(RESTART_RESUME.
 const restartRow = (id: string) => env.sessions.messages(id).messages.filter((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'restarted')).at(-1)?.parts[0];
 /** The next launch: the snapshot and settling, then the carry-on pass (its waits recorded instead of slept). */
 const waits: number[] = [];
-const launch = async (projects = new Set([env.projectId]), first: string[] = []) => {
+const launch = async (first: string[] = []) => {
   env.sessions.settleOrphans();
   (env.sessions.restart as unknown as { p: { sleep(ms: number): Promise<void> } }).p.sleep = async (ms) => { waits.push(ms); };
-  return env.sessions.restart.autoContinue(projects, { first });
+  return env.sessions.restart.autoContinue({ first });
 };
 
 const userRow = (sessionId: string, text: string, ts: number): Message => ({ id: `t-${ts}-${text.length}`, sessionId, role: 'user', ts: env.deps.now() + ts, parts: [{ type: 'text', text }] });
+
+/** What the agent's own record holds (ticket 1915: id, words, the time the CLI wrote it); null = not readable. */
+const record = (rows: Message[] | null) => vi.spyOn(env.sessions as unknown as { seenPrompts(id: string): Promise<unknown> }, 'seenPrompts')
+  .mockResolvedValue(rows && rows.map((m) => ({ id: m.id, text: (m.parts[0] as { text: string }).text, ts: m.ts })));
 
 async function quitMidTurn(text = '!hold build it') {
   const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
@@ -111,8 +115,8 @@ describe('ticket 1382: the note once', () => {
     const s = await quitMidTurn();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
-    const p1 = env.sessions.restart.autoContinue(new Set([env.projectId]));
-    const p2 = env.sessions.restart.autoContinue(new Set([env.projectId]));
+    const p1 = env.sessions.restart.autoContinue();
+    const p2 = env.sessions.restart.autoContinue();
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs);
     const manual = env.sessions.continueAfterRestart(s.id).catch(() => ({ sent: false }));
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueSpacingMs * 4);
@@ -210,7 +214,7 @@ describe('ticket 1382: limits', () => {
       live--;
       return { messageId: `m-${id}` };
     });
-    await launch(new Set([env.projectId]), [ids[0]!]);
+    await launch([ids[0]!]);
     spy.mockRestore();
     expect(order[0]).toBe(ids[0]); // the chat on screen first
     expect(order.slice(1)).toEqual([ids[2], ids[1]]); // then the most recent
@@ -223,7 +227,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
   it('Claude: a message queued during the reply goes after the carried-on reply, in order (its own transcript shows it was not read)', async () => {
     make({ autoReply: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
-    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: true, messages: [userRow(s.id, '!hold build it', 0)] });
+    record([userRow(s.id, '!hold build it', 0)]);
     await env.sessions.send(s.id, { text: '!hold build it' });
     await env.sessions.send(s.id, { text: 'then add tests' });
     await env.sessions.send(s.id, { text: 'and update the docs' });
@@ -232,9 +236,9 @@ describe('ticket 1382: queued messages survive the restart', () => {
     env.sessions.settleOrphans();
     // still shown as queued after the launch, nothing handed back to the box
     expect(env.sessions.messages(s.id).messages.filter((m) => m.queued).map((m) => (m.parts[0] as { text: string }).text)).toEqual(['then add tests', 'and update the docs']);
-    expect(env.sessions.takeReturned(s.id)).toEqual([]);
+    expect(pausedMessages(env.sessions, s.id)).toEqual([]);
     vi.useFakeTimers();
-    const p = env.sessions.restart.autoContinue(new Set([env.projectId]));
+    const p = env.sessions.restart.autoContinue();
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs + RESTART_RESUME.autoContinueSpacingMs * 4);
     await p;
     await vi.advanceTimersByTimeAsync(1_000);
@@ -254,7 +258,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
     await env.sessions.stopAll();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
-    const p = env.sessions.restart.autoContinue(new Set([env.projectId]));
+    const p = env.sessions.restart.autoContinue();
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs + RESTART_RESUME.autoContinueSpacingMs * 4);
     expect(await p).toEqual([s.id]);
     vi.useRealTimers();
@@ -272,7 +276,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
     await env.sessions.send(s.id, { text: 'then add tests' });
     await env.sessions.stopAll();
     expect(await launch()).toEqual([]);
-    expect(env.sessions.takeReturned(s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
+    expect(pausedMessages(env.sessions, s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
   });
 });
 
@@ -286,21 +290,21 @@ describe('review K-6: a queued message the agent already read is never sent twic
     return s;
   }
 
-  it('read by the agent (in its own transcript): dropped from the queue, not sent, not handed back', async () => {
+  it('read by the agent (in its own transcript): kept as sent, not sent again, not handed back', async () => {
     const s = await queuedAtCrash();
-    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: true, messages: [userRow(s.id, '!hold build it', 0), userRow(s.id, 'then add tests', 60_000)] });
+    record([userRow(s.id, '!hold build it', 0), userRow(s.id, 'then add tests', 60_000)]);
     expect(await launch()).toEqual([s.id]);
     expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1); // the one send before the crash, never a second
     expect(env.sessions.messages(s.id).messages.filter((m) => m.queued)).toHaveLength(0);
-    expect(env.sessions.takeReturned(s.id)).toEqual([]);
+    expect(pausedMessages(env.sessions, s.id)).toEqual([]);
   });
 
-  it('cannot tell (transcript not readable): that message goes back to the message box, not sent', async () => {
+  it('cannot tell (transcript not readable): that message is paused in the chat, not sent', async () => {
     const s = await queuedAtCrash();
-    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: false, messages: [] });
+    record(null);
     expect(await launch()).toEqual([s.id]);
     expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1);
-    expect(env.sessions.takeReturned(s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
+    expect(pausedMessages(env.sessions, s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
   });
 });
 

@@ -30,3 +30,18 @@ describe('IDX-235 scheduled work list', () => {
     expect(b.container.querySelector('[data-testid="scheduled-work"]')).toBeNull();
   });
 });
+
+describe('ticket 1480: a watch that stopped says why', () => {
+  it('a stopped CLI with a job still due shows the Stopped watching row with the reason, not the live list', () => {
+    const { container } = renderWithIdx(<ScheduledWork sessionId="s1" />, { state: state(false) });
+    const row = container.querySelector('[data-ended-watch]');
+    expect(row?.getAttribute('data-ended-watch')).toBe('cli_gone');
+    expect(row?.textContent).toContain(SCHEDULED_WORK.copy.ended.cli_gone);
+    expect(container.querySelector('[data-testid="scheduled-work"]')).toBeNull();
+  });
+  it('a running CLI with its job waiting shows no ended row', () => {
+    const { container } = renderWithIdx(<ScheduledWork sessionId="s1" />, { state: state(true) });
+    expect(container.querySelector('[data-ended-watch]')).toBeNull();
+  });
+});
+

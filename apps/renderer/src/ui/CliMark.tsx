@@ -22,7 +22,7 @@ export function agentOfSession(session: Pick<Session, 'kind' | 'profileId'>, pro
   return session.kind as AgentChoice;
 }
 
-/** The CLI the user's default account runs; their chats are the unmarked ones. */
+/** The CLI the user's default account runs; a mark drawn with `always={false}` leaves them out. */
 export function defaultAgent(profiles: readonly Profile[], defaultProfileId: string | null): AgentChoice {
   const p = profiles.find((x) => x.id === (defaultProfileId ?? DEFAULT_PROFILE_ID));
   if (!p) return CLI_MARK.fallbackDefault;
@@ -65,15 +65,14 @@ export type CliMarkSize = keyof typeof SIZE;
  * ticket 474 / ticket 712 / ticket 813: the ONE mark naming the CLI a chat runs on, used everywhere a chat is named (sidebar rows, Needs you, approvals
  * rail, Projects page, chat header and column headers, ⌘K, the chat browser). The company mark from the shared registry (the words still
  * carry the name; colour is never the only cue). Same place in every list, never shrinks (the title gives way). Ticket 837: drawn in the vendor's own colours by default;
- * Colour is the default (ticket 1190). Settings ▸ Appearance ▸ CLI marks ▸ Monochrome makes it follow the text colour. In a list it is left out for the default CLI unless `always`;
- * the chat header always shows it and follows the same colour preference as the sidebar. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
+ * Colour is the default (ticket 1190). Settings ▸ Appearance ▸ CLI marks ▸ Monochrome makes it follow the text colour. Every list and the chat header show it for every agent, the usual one too (ticket 2052), and the header follows the same colour preference as the sidebar. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
  */
-export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false, bare = false }: {
+export function CliMark({ session, agent: given, className, always = true, size = 'sm', surface = 'sidebar', words = false, bare = false }: {
   session?: MarkSession | undefined;
   /** A mark for a CLI with no chat behind it (the Settings preview): named by the product only. */
   agent?: AgentChoice;
   className?: string;
-  /** ticket 599: also mark the default CLI (a row or a header that names the CLI of every chat). */
+  /** ticket 2052 (owner): every chat names its agent, the usual one too: many agents share one list. `false` is for a place that must leave the usual one out. */
   always?: boolean;
   size?: CliMarkSize;
   surface?: CliMarkSurface;

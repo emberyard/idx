@@ -1,4 +1,4 @@
-import { AGE_LABELS, COMPACT_TIME, DAY_MS, LIST_CAPS, RENDERER, UNITS } from '#config';
+import { AGE_LABELS, COMPACT_TIME, DAY_MS, LIST_CAPS, RENDERER, UNITS, WORDS } from '#config';
 import { preload } from '../host/preload';
 
 export function formatDuration(ms: number): string {
@@ -85,6 +85,18 @@ export function formatAge(ms: number): string {
   return `${Math.floor(d / AGE_LABELS.yearDays)}y`;
 }
 
+/** An age on an Inbox row, the one short form of both devices (`WORDS.age`): "now", "4 min", "2 hr", "3 days". */
+export function ageWords(ms: number): string {
+  const m = Math.floor(Math.max(0, ms) / UNITS.minuteMs);
+  if (m < 1) return WORDS.age.now;
+  if (m < UNITS.minutesPerHour) return WORDS.age.minutes(m);
+  const h = Math.floor(m / UNITS.minutesPerHour);
+  return h < UNITS.hoursPerDay ? WORDS.age.hours(h) : WORDS.age.days(Math.floor(h / UNITS.hoursPerDay));
+}
+
+/** How long something has run: seconds under a minute ("23s"), then the age words. */
+export const ranWords = (ms: number): string => (ms < UNITS.minuteMs ? formatElapsed(ms) : ageWords(ms));
+
 const pad = (n: number): string => String(n).padStart(2, '0');
 const startOfDay = (ts: number): number => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
@@ -109,6 +121,17 @@ export function plainWhen(ts: number, now: number = Date.now()): string {
   if (/\d:\d\d$/.test(c)) return c;
   const d = new Date(ts);
   return `${c} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** ticket 2002: a moment still to come, in the same plain words: "Today 09:00", "Tomorrow 09:00", "Tue 09:00", "4 Nov 09:00". */
+export function plainNext(ts: number, now: number = Date.now()): string {
+  const d = new Date(ts);
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const days = Math.round((startOfDay(ts) - startOfDay(now)) / DAY_MS);
+  if (days <= 0) return `${COMPACT_TIME.today} ${hm}`;
+  if (days === 1) return `${COMPACT_TIME.tomorrow} ${hm}`;
+  if (days < LIST_CAPS.weekdayWithinDays) return `${COMPACT_TIME.weekdays[d.getDay()]} ${hm}`;
+  return `${d.getDate()} ${COMPACT_TIME.months[d.getMonth()]}${d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`} ${hm}`;
 }
 
 const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫', space: 'Space' };

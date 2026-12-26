@@ -29,7 +29,7 @@ function setup() {
     },
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
     browser: {
-      openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(), clearRecent: vi.fn(),
+      openViewer: vi.fn(() => 'v1'), isViewer: vi.fn(() => false), openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(), clearRecent: vi.fn(),
       back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
       state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
       setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []), selectionOf: vi.fn(async () => 'picked'), still: vi.fn(async () => null), annotate: vi.fn(async () => ({ alive: true, pick: null })),
@@ -37,7 +37,7 @@ function setup() {
     views: { popOut: vi.fn(async () => ({ ok: true as const, windowId: 'v1', existing: false })), dock: vi.fn(async () => undefined), dockWindow: vi.fn(async () => {}), focusView: vi.fn(async () => true) },
     browserViewWindow: vi.fn(async (tabId: string) => (tabId === 't2' ? 'w1' : undefined)),
     devServers: vi.fn(() => [{ url: 'http://localhost:5173', port: 5173, pid: 9, process: 'node' }]),
-    updater: { check: vi.fn(), install: vi.fn(async () => {}), skip: vi.fn(), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
+    updater: { check: vi.fn(), install: vi.fn(async () => {}), skip: vi.fn(), arm: vi.fn(), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
     showProjectMenu: vi.fn(),
     openExternal: vi.fn(async () => {}),
     pickFolder: vi.fn(async () => '/Users/r/code'),
@@ -46,8 +46,10 @@ function setup() {
     saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'),
     prepareAttachments: vi.fn(async (paths: readonly string[]) => paths.map((p) => ({ path: p, ok: true as const, kind: 'file' as const, sendPath: p, size: 1 }))),
     revealInFinder: vi.fn(),
+    copyFileToClipboard: vi.fn(async () => ({ ok: true as const })),
     openInEditor: vi.fn(async () => true),
     readMarkdown: vi.fn(async (p: string) => (p === '/n/a.md' ? { kind: 'text' as const, text: '# a' } : null)),
+    viewFile: vi.fn(async () => null),
     fileThumbnail: vi.fn(async (p: string) => (p === '/n/a.pdf' ? 'data:image/png;base64,AA' : null)),
     pathInfo: vi.fn(async (paths: readonly string[]) => paths.map((p) => (p === '/p/a.ts' ? { abs: p, kind: 'file' as const, size: 3 } : null))),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
@@ -293,6 +295,15 @@ describe('registerIpc', () => {
     call(IPC.bootstrap, e, 'x');
     expect(e.returnValue).toBeNull();
   });
+  it('IDX-1764 copyFileToClipboard: absolute path and image|file only, trusted window only', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.copyFileToClipboard, ev(), '/p/a.png', 'image')).toEqual({ ok: true });
+    expect(d.copyFileToClipboard).toHaveBeenCalledWith('/p/a.png', 'image');
+    expect(() => call(IPC.copyFileToClipboard, ev(), 'relative', 'file')).toThrow(/invalid arguments/);
+    expect(() => call(IPC.copyFileToClipboard, ev(), '/p/a.png', 'text')).toThrow(/invalid arguments/);
+    expect(() => call(IPC.copyFileToClipboard, ev('https://evil.dev/'), '/p/a.png', 'file')).toThrow(/untrusted/);
+  });
+
   it('saveClipboardImage: trusted window only, no arguments accepted', async () => {
     const { call, ev, d } = setup();
     expect(await call(IPC.saveClipboardImage, ev())).toBe('/data/screenshots/u.png');

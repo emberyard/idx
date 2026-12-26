@@ -1,7 +1,7 @@
 import { ACCOUNTS, CLI_MARK, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
 import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
-import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, planOf, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
 import { clockText, windowBar } from '../activity/limitsModel';
@@ -18,6 +18,7 @@ import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from
 import { IconButton, limitTextTone, Row, TextLink, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
+import { RetryIcon } from '../ui/icons';
 
 const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
@@ -111,7 +112,7 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
           <Bar w={w} className="w-9 flex-none" />
         </>
       )}
-      {compact ? null : <span data-state={itemBar.state} className={cn('shrink-0 tabular-nums', limitTextTone(itemBar.state))}>{itemBar.short}</span>}
+      {compact ? null : <span data-state={itemBar.state} className={cn('shrink-0 tabular-nums', limitTextTone(itemBar.state))}>{itemBar.figure}</span>}
       {/* ticket 1176 (W3): the sidebar footer keeps the name, the plan word, the ring and the percent on one line; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
       {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
       {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
@@ -214,7 +215,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
       <p className="col-span-full flex h-7 items-center justify-between gap-2">
         <span className="type-ui font-medium">{C.panelTitle}</span>
         <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>
-          {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
+          {busy ? <Loader className="size-icon-sm" /> : <RetryIcon aria-hidden className="size-icon-sm" />}
         </IconButton>
       </p>
       {bestName ? <p data-testid="usage-bar-best" className="col-span-full truncate text-muted-foreground">Best now: {bestName}</p> : null}

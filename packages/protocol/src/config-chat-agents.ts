@@ -21,8 +21,8 @@ export const CHAT_AGENTS = {
   /** Output of `ps -E` larger than this is not read (an environment per process). */
   psMaxBytes: 32_000_000,
   lsofTimeoutMs: 4_000,
-  /** At most this many programs are kept per scan (the rest are counted in the log, never listed). */
-  maxPrograms: 40,
+  /** At most this many programs are kept per scan (the rest are counted in the log, never listed). IDX-1912: was 40, which a real Mac passed, so the newest were missing. */
+  maxPrograms: 200,
   /** How far up the parent chain is walked (a loop guard). */
   maxDepth: 64,
   /** The worker's own status file in its working folder: IDX shows its last line. `DONE` as that line means finished. */
@@ -60,8 +60,8 @@ export const CHAT_AGENTS = {
     quiet: (min: number): string => `Quiet for ${min} min`,
     finished: 'Finished',
     ended: 'Ended',
-    /** The Details top line while the chat's own agents run and the chat itself is idle. */
-    count: (n: number): string => (n === 1 ? '1 agent working' : `${n} agents working`),
+    /** The Details top line while the chat's own helpers run and the chat itself is idle. */
+    count: (n: number): string => (n === 1 ? '1 helper working' : `${n} helpers working`),
     countText: 'Started by this chat. Each runs on its own.',
     /** Rows. */
     startedHere: 'Started by this chat',
@@ -77,7 +77,7 @@ export const CHAT_AGENTS = {
     hover: (program: string, folder: string | null): string => `${program}${folder ? ` · in ${folder}` : ''}\nStarted by this chat (it carries the chat's id).`,
     /** ticket 1505: an agent with no prompt in its command line is named by its CLI and folder, never by the bare folder (a worktree name is not a name). */
     /** A background job whose command gives no usable name. */
-    jobFallback: 'Background job',
+    jobFallback: 'Background task',
     inFolder: (cli: string, folder: string): string => `${cli} agent in ${folder}`,
   },
 } as const;

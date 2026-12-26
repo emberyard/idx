@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { APPROVALS } from '#config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,12 +12,13 @@ import { riskTier, type RiskTier } from './riskWord';
 /**
  * ticket 1163: the one answer flow behind every approval card. Friction scales with risk (the phone's rule):
  *   Low    press -> "Allowing in 5 s" (Undo / Send now) -> sent
- *   Medium press -> the whole command and "Allow this?" -> press again -> sent
+ *   Medium press -> a second step that names what it lets through -> press again, `armMs` later at the earliest -> sent
  *   High   press -> Review (the whole command, in red) -> HOLD 1.2 s -> sent. A press can never allow a High request.
- * Deny, and Always allow (never for High), are sent at once. `holdDone` is the ONLY way a High request is allowed and is called
- * only by the Hold button.
+ * Deny is sent at once. Always allow (never for High) opens a step that says what it covers and sends nothing (ticket 2032); `grantAlways`, the
+ * button of that step, is the ONLY way a rule is granted. `holdDone` is the ONLY way a High request is allowed and is called only by the Hold button.
  */
-export type FlowState = 'idle' | 'confirm' | 'review' | 'undo' | 'sent' | 'failed';
+export type FlowState = 'idle' | 'confirm' | 'review' | 'always' | 'undo' | 'sent' | 'failed';
+type LocalState = 'idle' | 'confirm' | 'review' | 'always';
 export type PressHow = 'pointer' | 'key';
 
 export interface AnswerFlow {
@@ -24,12 +26,18 @@ export interface AnswerFlow {
   tier: RiskTier;
   /** What was pressed (while `undo` / `sent`). */
   decision: PendingDecision | null;
-  press(decision: PendingDecision, extra?: PermissionAnswerExtra, how?: PressHow): void;
+  /** `delivered` runs once the host has this answer (the words that went with it can leave the message box). */
+  press(decision: PendingDecision, extra?: PermissionAnswerExtra, how?: PressHow, delivered?: () => void): void;
+  /** The button of the Always allow step. Ignored unless that step is open and armed, and for High risk. */
+  grantAlways(): void;
+  /** The step just opened: its Allow takes no press yet, by mouse or by key. */
+  arming: boolean;
   /** The Hold button finished its hold (High risk). Ignored unless Review is open. */
   holdDone(): void;
   undo(): void;
-  sendNow(): void;
-  /** Close an open confirm or review (Not now, Esc). Never answers. */
+  /** A key sends only `armMs` after the press it follows, so a double tap does not skip the Undo window. */
+  sendNow(how?: PressHow): void;
+  /** Close an open second step (Back, Esc). Never answers. */
   cancel(): void;
   error: string | null;
   /** A plain sentence the card shows (an Undo that came too late). */
@@ -38,6 +46,14 @@ export interface AnswerFlow {
   secondsLeft(now: number): number;
 }
 
+let reviewAsked: { id: string; at: number } | null = null;
+/**
+ * ticket 2035: Review pressed on an Inbox row: the card that opens for this request starts on its Review step. Nothing is sent; Allow is still the hold.
+ * It holds for a moment, not for one card: a card is drawn in the thread first and then on the message box.
+ */
+export const openOnReview = (id: string): void => { reviewAsked = { id, at: Date.now() }; };
+const askedNow = (id: string): boolean => reviewAsked?.id === id && Date.now() - reviewAsked.at < APPROVAL_FLOW.openOnReviewMs;
+
 export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFlow {
   const actions = useActions();
   const store = useIdxStore();
@@ -45,13 +61,14 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
   const entry = usePending((s) => s.entries[id]);
   const { stopped } = useStoppedChat(sessionId);
   const tier = riskTier(permission);
-  const [local, setLocal] = useState<'idle' | 'confirm' | 'review'>('idle');
+  const [local, setLocal] = useState<LocalState>(() => (tier === 'high' && askedNow(id) ? 'review' : 'idle'));
+  const [arming, setArming] = useState(false);
   const [lateNote, setLateNote] = useState<string | null>(null);
   const pressedNote = usePressedNotes((s) => s.notes[id] ?? null);
   const stage = useRef(0);
 
-  const sender = (decision: PendingDecision, extra?: PermissionAnswerExtra): Sender => ({
-    run: () => actions.answerPermission(sessionId, id, decision, via ? { ...extra, via } : extra),
+  const sender = (decision: PendingDecision, extra?: PermissionAnswerExtra, delivered?: () => void): Sender => ({
+    run: async () => { if (await actions.answerPermission(sessionId, id, decision, via ? { ...extra, via } : extra)) delivered?.(); },
     stillPending: () => (store.getState().permissions[sessionId] ?? []).some((p) => p.id === id),
     // A stopped chat resumes on this answer; the request may stay until it re-asks, so it is not checked.
     check: !stopped,
@@ -65,7 +82,12 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
   const stoppedRef = useRef(stopped);
   stoppedRef.current = stopped;
 
-  const go = useCallback((s: 'idle' | 'confirm' | 'review') => { stage.current = Date.now(); localRef.current = s; setLocal(s); }, []);
+  const go = useCallback((s: LocalState) => { stage.current = Date.now(); localRef.current = s; setLocal(s); setArming(s === 'confirm' || s === 'always'); }, []);
+  useEffect(() => {
+    if (!arming) return undefined;
+    const t = window.setTimeout(() => setArming(false), APPROVALS.armMs);
+    return () => window.clearTimeout(t);
+  }, [arming, local]);
 
   // Ticket 1183: leaving the card, switching chats, or the window blurring does not cancel a press. The request changing under the card does:
   // what was pressed is not this command, so nothing is sent.
@@ -78,14 +100,15 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
     if (localRef.current !== 'idle') go('idle');
   }, [inputKey, id, go]);
 
-  const press = (decision: PendingDecision, extra?: PermissionAnswerExtra, how: PressHow = 'pointer'): void => {
+  const press = (decision: PendingDecision, extra?: PermissionAnswerExtra, how: PressHow = 'pointer', delivered?: () => void): void => {
     const cur = entryRef.current;
-    const reArmed = how === 'pointer' || Date.now() - stage.current >= APPROVALS.armMs;
+    const settled = Date.now() - stage.current >= APPROVALS.armMs;
+    const reArmed = how === 'pointer' || settled;
     if (cur?.state === 'undo') {
       // The last press wins. Deny cancels the Allow that is still waiting, and only Deny is sent.
       if (decision === 'deny') {
         cancelUndo(id);
-        sendAnswer(id, sessionId, 'deny', sender('deny', extra));
+        sendAnswer(id, sessionId, 'deny', sender('deny', extra, delivered));
         return;
       }
       if (decision === 'allow' && reArmed) sendPendingNow(id);
@@ -95,17 +118,19 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
     if (cur?.state === 'failed') clearFailed(id);
     setLateNote(null);
     clearPressedNote(id);
-    if (decision === 'deny') { sendAnswer(id, sessionId, 'deny', sender('deny', extra)); return; }
+    if (decision === 'deny') { sendAnswer(id, sessionId, 'deny', sender('deny', extra, delivered)); return; }
     if (decision === 'always') {
-      if (tier === 'high') return;
-      sendAnswer(id, sessionId, 'always', sender('always', extra));
+      if (tier !== 'high' && localRef.current !== 'always') go('always');
       return;
     }
-    // decision === 'allow'
+    // decision === 'allow'. The Always allow step has its own button: an ordinary Allow never answers from there.
+    if (localRef.current === 'always') return;
     if (tier === 'high') { if (localRef.current !== 'review') go('review'); return; }
     if (tier === 'medium') {
       if (localRef.current !== 'confirm') { go('confirm'); return; }
-      if (!reArmed) return;
+      // ticket 2032: a double click is not two decisions, so the mouse waits like a key does.
+      if (!settled) return;
+      go('idle'); // one that fails starts at the first step again
       sendAnswer(id, sessionId, 'allow', sender('allow', extra));
       return;
     }
@@ -123,6 +148,15 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
     sendAnswer(id, sessionId, 'allow', sender('allow'));
   };
 
+  const grantAlways = (): void => {
+    if (tier === 'high' || localRef.current !== 'always' || Date.now() - stage.current < APPROVALS.armMs) return;
+    const cur = entryRef.current;
+    if (cur && cur.state !== 'failed') return;
+    if (cur) clearFailed(id);
+    go('idle');
+    sendAnswer(id, sessionId, 'always', sender('always'));
+  };
+
   const undo = (): void => {
     const r = cancelUndo(id);
     if (r === 'too-late') setLateNote(APPROVAL_FLOW.copy.tooLate);
@@ -134,10 +168,12 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
     tier,
     decision: entry?.decision ?? null,
     press,
+    grantAlways,
+    arming,
     holdDone,
     undo,
-    sendNow: () => sendPendingNow(id),
-    cancel: () => { if (localRef.current !== 'idle') go('idle'); },
+    sendNow: (how = 'pointer') => { if (how === 'pointer' || Date.now() - stage.current >= APPROVALS.armMs) sendPendingNow(id); },
+    cancel: () => { if (localRef.current === 'idle') return; reviewAsked = null; go('idle'); },
     error: entry?.error ?? null,
     note: lateNote ?? pressedNote,
     secondsLeft: (now) => (entry?.state === 'undo' ? Math.max(0, Math.ceil((entry.until - now) / APPROVALS.secondMs)) : 0),
@@ -177,7 +213,7 @@ export function useTierFlow(tier: RiskTier, run: () => Promise<unknown>, onError
     setError(null);
     run().then(
       () => { if (alive.current) go('done'); },
-      (e: unknown) => { if (alive.current) { setError(onError ? onError(e) : e instanceof Error ? e.message : String(e)); go('failed'); } },
+      (e: unknown) => { if (alive.current) { setError(onError ? onError(e) : errorMessage(e)); go('failed'); } },
     );
   };
   return {

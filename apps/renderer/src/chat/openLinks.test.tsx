@@ -1,4 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PathInfo } from '../host/preload';
@@ -38,7 +39,7 @@ function onDisk() {
   }));
 }
 const renderChat = (text: string) => renderWithIdx(
-  <ChatLinksProvider projectId="p1" root={SB}><Markdown text={text} /></ChatLinksProvider>, { client: createFakeHost({}) },
+  <ChatLinksProvider projectId="p1" root={SB}><Markdown text={text} /></ChatLinksProvider>, { client: createFakeHost({}), state: { activeProjectId: 'p1' } },
 );
 
 beforeEach(() => { clearExistsCache(); clearPathLookupCache(); onDisk(); });
@@ -50,7 +51,8 @@ describe('IDX-634 files and links in chat open in one predictable place', () => 
     const { user, store } = renderChat(`[Grok](${enc(`${SB}/design-bench/skill-test-2/grok.html`)})`);
     await user.click(await screen.findByRole('link', { name: 'Grok' }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', enc(`${SB}/design-bench/skill-test-2/grok.html`));
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'reports' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Reports is a view inside Files
+    expect(filesViewOf(paneKey(store.getState()))).toBe('reports');
   });
 
   it('(b) file:// URLs on their own lines of a fenced block are links, one per line', async () => {

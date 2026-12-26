@@ -1,19 +1,20 @@
+import { errorMessage } from '../lib/useAsync';
+import { CLI_MARK } from '#config';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
 import { plainError } from '../lib/plainError';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import type { ToolboxItemView, ToolboxStatus } from '@idx/protocol/schemas';
-import { TriangleAlert } from 'lucide-react';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
 import { agentHeld } from '@idx/protocol/config-default-on';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, Check, Fold, FoldToggle, Input, Notice, Switch, Textarea, Truncate } from '../ui';
+import { Button, Check, DropdownMenu, Fold, FoldToggle, Input, Notice, Switch, Textarea, Truncate } from '../ui';
 import { Section } from './row';
 
-const KINDS = ['server', 'skill', 'command', 'plugin'] as const;
-type Kind = (typeof KINDS)[number];
+type Kind = 'server' | 'skill' | 'command' | 'plugin';
 const TITLES: Record<Kind, string> = { server: TOOLBOX.copy.servers, skill: TOOLBOX.copy.skills, command: TOOLBOX.copy.commands, plugin: TOOLBOX.copy.plugins };
 const KIND_LABEL: Record<string, string> = { ...TITLES, memory: 'Memory' };
 const MORE: Record<Kind, string> = { server: TOOLBOX.copy.serversMore, skill: TOOLBOX.copy.skillsMore, command: TOOLBOX.copy.commandsMore, plugin: TOOLBOX.copy.pluginsMore };
@@ -40,35 +41,39 @@ export function ToolboxCard() {
     catch (err) { setFault(plainError(err)); return false; }
   };
 
+  const section = (kind: Kind): ReactNode => (
+    <Section name={TITLES[kind]} title={TITLES[kind]} more={kind === 'server' ? TOOLBOX.copy.intro : MORE[kind]}>
+        {kind === 'server' && status && lookHasRows(status) ? <Look status={status} busy={loaded.status === 'loading'} onScan={() => void run(client.call('toolbox.scan', {}))} onBring={(keys) => void run(client.call('toolbox.import', { keys }))} onTrustImported={() => void run(client.call('toolbox.trustImported', {}))} /> : null}
+        {status ? (
+          <Capped rows={status[kind === 'server' ? 'servers' : kind === 'skill' ? 'skills' : kind === 'command' ? 'commands' : 'plugins'].map((item) => (
+            <Item key={item.id} item={item} sessionId={sessionId} onSet={(patch) => void run(client.call('toolbox.set', patch))} onRemove={() => void run(client.call('toolbox.remove', { id: item.id }))} onCheck={() => void run(client.call('toolbox.probe', { id: item.id }))} onTrust={() => void run(client.call('toolbox.trust', { id: item.id }))} />
+          ))} />
+        ) : null}
+        {kind === 'server' && status ? <Asks status={status} onDecide={(id, decision) => void run(client.call('toolbox.secretDecide', { id, decision }))} /> : null}
+        {kind === 'server' && status ? <Activity status={status} /> : null}
+        {kind !== 'plugin' ? <Add kind={kind} projectId={projectId} onAdd={(input) => void run(client.call('toolbox.add', input))}
+          {...(kind === 'server' && status && !lookHasRows(status) ? { onLook: () => void run(client.call('toolbox.scan', {})), lookBusy: loaded.status === 'loading' } : {})} /> : null}
+        {kind === 'server' ? <Apply agentNote={status?.nextChat ?? ''} projectId={projectId} onPreview={(p) => client.call('toolbox.preview', p)} onApply={(p) => run(client.call('toolbox.apply', p))} /> : null}
+        {/* ticket 1327: the reference table is the last row of this card, closed; opened, one row per kind, each opening to one line per agent. */}
+        {kind === 'server' && status?.compat && status.compat.length > 0 ? (
+          <div data-toolbox-compat-all className="border-t border-border px-3">
+            <Fold headerClassName="min-h-10 gap-2" label={<><span className="shrink-0 text-foreground">{TOOLBOX_COMPAT.copy.compatTitle}</span><span className="min-w-0 truncate">{TOOLBOX_COMPAT.copy.compatAll(status.compat.length)}</span></>}>
+              {status.compat.map((row) => <Compat key={row.id} row={row} />)}
+            </Fold>
+          </div>
+        ) : null}
+    </Section>
+  );
   return (
     <>
       {fault ? <p role="alert" className="text-sm text-danger-text">{fault}</p> : null}
       {/* ticket 1350: a list that did not load says so once, with Try again, not the same line inside every card. */}
       {loaded.status === 'error' && !status ? <Notice variant="error" title={TOOLBOX.copy.loadFailed} action={<Button size="sm" variant="secondary" onClick={loaded.retry}>{TOOLBOX.copy.tryAgain}</Button>}>{loaded.error}</Notice> : null}
-      {/* ticket 1327: Plugins with nothing to list is not drawn (a heading over an empty card). */}
-      {KINDS.filter((kind) => kind !== 'plugin' || !status || status.plugins.length > 0).map((kind) => (
-        <Section key={kind} name={TITLES[kind]} title={TITLES[kind]} more={kind === 'server' ? TOOLBOX.copy.intro : MORE[kind]}>
-          {kind === 'server' && status && lookHasRows(status) ? <Look status={status} busy={loaded.status === 'loading'} onScan={() => void run(client.call('toolbox.scan', {}))} onBring={(keys) => void run(client.call('toolbox.import', { keys }))} onTrustImported={() => void run(client.call('toolbox.trustImported', {}))} /> : null}
-          {status ? (
-            <Capped rows={status[kind === 'server' ? 'servers' : kind === 'skill' ? 'skills' : kind === 'command' ? 'commands' : 'plugins'].map((item) => (
-              <Item key={item.id} item={item} sessionId={sessionId} onSet={(patch) => void run(client.call('toolbox.set', patch))} onRemove={() => void run(client.call('toolbox.remove', { id: item.id }))} onCheck={() => void run(client.call('toolbox.probe', { id: item.id }))} onTrust={() => void run(client.call('toolbox.trust', { id: item.id }))} />
-            ))} />
-          ) : null}
-          {kind === 'server' && status ? <Asks status={status} onDecide={(id, decision) => void run(client.call('toolbox.secretDecide', { id, decision }))} /> : null}
-          {kind === 'server' && status ? <Activity status={status} /> : null}
-          {kind !== 'plugin' ? <Add kind={kind} projectId={projectId} onAdd={(input) => void run(client.call('toolbox.add', input))}
-            {...(kind === 'server' && status && !lookHasRows(status) ? { lead: <Button size="sm" variant="secondary" disabled={loaded.status === 'loading'} onClick={() => void run(client.call('toolbox.scan', {}))}>{TOOLBOX.copy.look}</Button> } : {})} /> : null}
-          {kind === 'server' ? <Apply agentNote={status?.nextChat ?? ''} projectId={projectId} onPreview={(p) => client.call('toolbox.preview', p)} onApply={(p) => run(client.call('toolbox.apply', p))} /> : null}
-          {/* ticket 1327: the reference table is the last row of this card, closed; opened, one row per kind, each opening to one line per agent. */}
-          {kind === 'server' && status?.compat && status.compat.length > 0 ? (
-            <div data-toolbox-compat-all className="border-t border-border px-3">
-              <Fold headerClassName="min-h-10 gap-2" label={<><span className="shrink-0 text-foreground">{TOOLBOX_COMPAT.copy.compatTitle}</span><span className="min-w-0 truncate">{TOOLBOX_COMPAT.copy.compatAll(status.compat.length)}</span></>}>
-                {status.compat.map((row) => <Compat key={row.id} row={row} />)}
-              </Fold>
-            </div>
-          ) : null}
-        </Section>
-      ))}
+      {section('server')}
+      {/* ticket 1899: what was written once for every agent is one closed row; the count says whether there is anything in it. */}
+      <Fold id="toolbox-skills" label={TOOLBOX.copy.skillsFold(status ? status.skills.length + status.commands.length + status.plugins.length : 0)}>
+        <div className="flex flex-col gap-7 pt-2">{section('skill')}{section('command')}{!status || status.plugins.length > 0 ? section('plugin') : null}</div>
+      </Fold>
     </>
   );
 }
@@ -93,24 +98,6 @@ function Capped({ rows }: { rows: ReactNode[] }) {
         <FoldToggle open={all} controls={id} data-toolbox-show-all onToggle={() => setAll(!all)} className="h-10">{all ? TOOLBOX_COMPAT.copy.showFewer : TOOLBOX_COMPAT.copy.showAll(rows.length)}</FoldToggle>
       </div>
     </>
-  );
-}
-
-/** First run. Nothing is drawn when the scan finds nothing, and nothing is copied until the button. */
-export function BringIn() {
-  const client = useClient();
-  const [status, setStatus] = useState<ToolboxStatus | null>(null);
-  useEffect(() => {
-    let live = true;
-    void client.call('toolbox.scan', {}).then((next) => { if (live && next?.found) setStatus(next); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [client]);
-  if (!status || status.found.length === 0) return null;
-  const run = async (p: Promise<ToolboxStatus>) => { try { setStatus(await p); } catch { /* the page shows the sentence */ } };
-  return (
-    <div className="max-h-40 overflow-auto">
-      <Look status={status} busy={false} onScan={() => void run(client.call('toolbox.scan', {}))} onBring={(keys) => void run(client.call('toolbox.import', { keys }))} onTrustImported={() => void run(client.call('toolbox.trustImported', {}))} />
-    </div>
   );
 }
 
@@ -252,7 +239,7 @@ function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
   );
 }
 
-function Add({ kind, projectId, onAdd, lead }: { kind: 'server' | 'skill' | 'command'; projectId: string | null; /** A button drawn first in the row (ticket 1327: Look, when it has nothing to list). */ lead?: ReactNode; onAdd(input: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }): void }) {
+function Add({ kind, projectId, onAdd, onLook, lookBusy }: { kind: 'server' | 'skill' | 'command'; projectId: string | null; /** ticket 1807.3: Look joins the one Add menu when it has nothing to list. */ onLook?: () => void; lookBusy?: boolean; onAdd(input: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }): void }) {
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState(false);
   const [name, setName] = useState('');
@@ -266,9 +253,13 @@ function Add({ kind, projectId, onAdd, lead }: { kind: 'server' | 'skill' | 'com
   const label = kind === 'server' ? TOOLBOX.copy.addServer : kind === 'skill' ? TOOLBOX.copy.addSkill : TOOLBOX.copy.addCommand;
   if (!open) return (
     <div className="flex flex-wrap gap-2 px-3 py-2">
-      {lead}
-      <Button size="sm" variant="secondary" onClick={() => { setStore(false); setOpen(true); }}>{label}</Button>
-      {kind === 'server' ? <Button size="sm" variant="secondary" onClick={() => { setStore(true); setOpen(true); }}>{TOOLBOX_COMPAT.copy.addStore}</Button> : null}
+      <DropdownMenu label={TOOLBOX.copy.addMenu} align="start"
+        entries={[
+          { kind: 'item', id: 'add', label, onSelect: () => { setStore(false); setOpen(true); } },
+          ...(kind === 'server' ? [{ kind: 'item' as const, id: 'store', label: TOOLBOX_COMPAT.copy.addStore, onSelect: () => { setStore(true); setOpen(true); } }] : []),
+          ...(onLook ? [{ kind: 'item' as const, id: 'look', label: TOOLBOX.copy.look, disabled: Boolean(lookBusy), onSelect: onLook }] : []),
+        ]}
+        trigger={(p) => <Button {...p} size="sm" variant="secondary">{TOOLBOX.copy.addMenu}<ChevronDown aria-hidden /></Button>} />
     </div>
   );
   const save = () => {
@@ -324,21 +315,46 @@ function Apply({ projectId, agentNote, onPreview, onApply }: {
   onPreview(p: { agent: string; scope: 'user' | 'project'; projectId?: string }): Promise<{ agent: string; note: string; files: Array<{ file: string; action: string; reason?: string | undefined; added: string[] }> }>;
   onApply(p: { agent: string; scope: 'user' | 'project'; projectId?: string }): Promise<boolean>;
 }) {
-  const [note, setNote] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ agent: string; scope: 'user' | 'project'; projectId?: string } | null>(null);
+  /** ticket 1807.3: one row per agent: its status, one button (it shows what will be written first; the same row then offers Apply). */
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [done, setDone] = useState<Record<string, boolean>>({});
+  const [pending, setPending] = useState<Record<string, { agent: string; scope: 'user' | 'project'; projectId?: string }>>({});
   const ask = (agent: string) => {
     const scope = projectId ? 'project' as const : 'user' as const;
     const p = { agent, scope, ...(scope === 'project' && projectId ? { projectId } : {}) };
-    void onPreview(p).then((view) => { setPending(p); setNote(`${view.note}\n${view.files.map((f) => `${f.action} ${f.file}`).join('\n')}`.trim()); }).catch((err: unknown) => setNote(err instanceof Error ? err.message : String(err)));
+    void onPreview(p)
+      .then((view) => { setPending((o) => ({ ...o, [agent]: p })); setNotes((o) => ({ ...o, [agent]: `${view.note}\n${view.files.map((f) => `${f.action} ${f.file}`).join('\n')}`.trim() })); })
+      .catch((err: unknown) => setNotes((o) => ({ ...o, [agent]: errorMessage(err) })));
   };
+  const apply = (agent: string) => {
+    const p = pending[agent];
+    if (!p) return;
+    void onApply(p).then((ok) => {
+      if (!ok) return;
+      setDone((o) => ({ ...o, [agent]: true })); setNotes((o) => ({ ...o, [agent]: TOOLBOX.copy.applyDone })); setPending((o) => { const { [agent]: _gone, ...rest } = o; return rest; });
+    });
+  };
+  const agents = ['claude', 'gemini', 'codex'].filter((agent) => !agentHeld(agent));
   return (
-    <div className="flex flex-col gap-2 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 basis-64 type-meta text-muted-foreground">{agentNote}</p>
-        {['claude', 'gemini', 'codex'].filter((agent) => !agentHeld(agent)).map((agent) => <Button key={agent} size="sm" variant="secondary" onClick={() => ask(agent)}>{TOOLBOX.copy.previewTitle(agent === 'claude' ? 'Claude' : agent === 'gemini' ? 'Gemini' : 'Codex')}</Button>)}
-        {pending ? <Button size="sm" variant="primary" onClick={() => { void onApply(pending).then((ok) => { if (!ok) return; setNote(TOOLBOX.copy.applyDone); setPending(null); }); }}>{TOOLBOX.copy.apply}</Button> : null}
-      </div>
-      {note ? <p className="whitespace-pre-wrap text-sm text-muted-foreground">{note}</p> : null}
+    <div className="flex flex-col gap-1 px-3 py-2">
+      <p className="type-meta text-muted-foreground">{agentNote}</p>
+      <ul aria-label={TOOLBOX.copy.agentsList} className="flex flex-col">
+        {agents.map((agent) => {
+          const name = CLI_MARK.names[agent as keyof typeof CLI_MARK.names];
+          return (
+            <li key={agent} data-toolbox-agent={agent} className="flex flex-col gap-1 border-b border-border/70 py-1.5 last:border-b-0">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 type-ui text-foreground">{name}</span>
+                <span data-testid="toolbox-agent-status" className="type-meta text-muted-foreground">{done[agent] ? TOOLBOX.copy.statusApplied : TOOLBOX.copy.statusNotApplied}</span>
+                {pending[agent]
+                  ? <Button size="sm" variant="primary" aria-label={`${TOOLBOX.copy.apply} ${name}`} onClick={() => apply(agent)}>{TOOLBOX.copy.apply}</Button>
+                  : <Button size="sm" variant="secondary" aria-label={TOOLBOX.copy.previewTitle(name)} onClick={() => ask(agent)}>{TOOLBOX.copy.apply}</Button>}
+              </div>
+              {notes[agent] ? <p className="whitespace-pre-wrap type-meta text-muted-foreground">{notes[agent]}</p> : null}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

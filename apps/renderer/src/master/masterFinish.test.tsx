@@ -217,11 +217,14 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     ];
     const s = { ...state({ ...sessions(), m1: makeSession({ id: 'm1', projectId: P, role: 'master', title: 'Team Lead · site', providerSessionId: 'pm' }) }), activeSessionByProject: { [P]: 'm1' }, messages: { m1: messages }, messagesLoad: { m1: { status: 'ready' as const, error: null } }, live: { w1: true as const } };
     const first = renderWithIdx(<MasterChatContext.Provider value><Transcript sessionId="m1" /></MasterChatContext.Provider>, { client: createFakeHost({ ...listed }), state: s });
+    // ticket 1940: a finished reply's steps sit behind its one work line; the rows are under the step inside it.
+    fireEvent.click(document.querySelector('[data-turn-fold]')!);
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
     openMore();
     first.unmount();
     renderWithIdx(<MasterChatContext.Provider value={false}><Transcript sessionId="m1" /></MasterChatContext.Provider>, { client: createFakeHost({ ...listed }), state: s });
     await screen.findByText('Landing page counters is working.');
+    fireEvent.click(document.querySelector('[data-turn-fold]')!);
     expect(document.querySelector('[data-result-row]')).toBeNull();
   });
 });
@@ -387,7 +390,7 @@ describe('IDX-1587 finish: the Work column is not opt-in', () => {
     expect(client.calls.find((c) => c.method === 'work.counts')?.params).toMatchObject({ projectId: P, withChats: true });
     expect(document.querySelector('[data-work-head]')?.textContent).toBe('3 open');
     const chatRow = document.querySelector('[data-work-item="chat:c1"]')!;
-    expect(chatRow.textContent).toContain('3 helpers \u00b7 1 job');
+    expect(chatRow.textContent).toContain('3 helpers \u00b7 1 background task');
     expect(chatRow.querySelector('[data-work-priority]')).toBeNull();
     expect(document.querySelector('[data-work-item="i1"]')!.querySelector('[data-work-priority]')).not.toBeNull();
     const reply = document.querySelector('[data-work-item="chat:c2"]')!;
@@ -412,29 +415,29 @@ describe('IDX-1587 finish: narrow windows reach the work list as a tab of the ri
   it('below the Work column\'s minimum window width a master chat gets Work in the More menu (IDX-1570); it opens the Work pane', async () => {
     setWidth(MASTER_CHAT.master.panel.minWindow - 1);
     const { store, user } = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Work/ }));
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'work' });
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Work/ })).toHaveAttribute('aria-checked', 'true');
   });
   it('wide enough for the column, or in an ordinary chat, there is no Work row', async () => {
     setWidth(MASTER_CHAT.master.panel.minWindow);
     const wide = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
     expect(toggles()).not.toContain('Work');
-    await wide.user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await wide.user.click(screen.getByRole('button', { name: 'Chat menu' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Work/ })).toBeNull();
     wide.unmount();
     setWidth(MASTER_CHAT.master.panel.minWindow - 1);
     const ordinary = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'c1' } } });
-    await ordinary.user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await ordinary.user.click(screen.getByRole('button', { name: 'Chat menu' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Work/ })).toBeNull();
   });
   it('with the switch off there is no Work row', async () => {
     useLabsStore.setState({ snapshot: lab(false), load: 'ready' });
     setWidth(MASTER_CHAT.master.panel.minWindow - 1);
     const r = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
-    await r.user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await r.user.click(screen.getByRole('button', { name: 'Chat menu' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Work/ })).toBeNull();
   });
 });

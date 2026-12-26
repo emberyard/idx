@@ -1,3 +1,5 @@
+import { failToast } from '../ui/Toast';
+import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { SNAPSHOTS } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { useState } from 'react';
@@ -22,10 +24,12 @@ export function UndoTurn({ sessionId, messageId, onClose }: { sessionId: string;
   const working = useIdx((s) => { const st = s.sessions[sessionId]?.status; return st === 'working' || st === 'needs_you'; });
   const root = useIdx((s) => s.projects[s.sessions[sessionId]?.projectId ?? s.activeProjectId ?? '']?.path ?? '');
   const plan = useAsync(() => client.call('session.snapshotPlan', { sessionId, messageId }), [client, sessionId, messageId]);
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  // ticket 1918: a file the turn's own edit tools did not write starts unticked; a tick or untick flips it.
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
   const p = plan.data;
+  const left: ReadonlySet<string> = new Set((p?.files ?? []).filter((f) => flipped.has(f.path) !== (f.unsure === true)).map((f) => f.path));
   const chosen = (p?.files ?? []).filter((f) => f.status === 'ready' && !left.has(f.path)).map((f) => f.path);
-  const toggle = (path: string): void => setLeft((cur) => { const n = new Set(cur); if (!n.delete(path)) n.add(path); return n; });
+  const toggle = (path: string): void => setFlipped((cur) => { const n = new Set(cur); if (!n.delete(path)) n.add(path); return n; });
   if (plan.status === 'error') return <p role="alert" data-testid="undo-error" className="mt-2 text-sm text-error-foreground">{plan.error}</p>;
   if (!p) return <div data-testid="undo-loading" aria-busy className="mt-2 flex flex-col gap-1"><Skeleton className="h-4 w-1/2" /><p className="type-caption text-muted-foreground">{C.checking}</p></div>;
   if (!p.available || p.files.length === 0) {
@@ -36,7 +40,7 @@ export function UndoTurn({ sessionId, messageId, onClose }: { sessionId: string;
     if (r.files > 0) markUndone(sessionId, messageId, { files: r.files, undoId: r.undoId });
     toast({
       title: r.files > 0 ? C.restored(r.files) : C.refusedAll, tone: r.files > 0 ? 'success' : 'warning',
-      ...(r.files > 0 ? { action: { label: C.undo, onClick: () => { void client.call('session.snapshotUndo', { sessionId, messageId, undoId: r.undoId }).then(() => { markUndone(sessionId, messageId, null); }, (e: unknown) => toast({ title: errorMessage(e), tone: 'error' })); } } } : {}),
+      ...(r.files > 0 ? { action: { label: C.undo, onClick: () => { void client.call('session.snapshotUndo', { sessionId, messageId, undoId: r.undoId }).then(() => { markUndone(sessionId, messageId, null); }, (e: unknown) => failToast(FAIL_TITLE.putBack, e)); } } } : {}),
     });
   };
   return (
@@ -46,7 +50,7 @@ export function UndoTurn({ sessionId, messageId, onClose }: { sessionId: string;
       onConfirm={restore} onNotNow={onClose} onDone={() => { onClose(); refreshShip(sessionId); }} describeError={errorMessage}>
       <ul data-testid="undo-files" className="mt-3 flex max-h-60 flex-col overflow-y-auto type-code">
         {p.files.map((f) => {
-          const reason = changedReason(f);
+          const reason = changedReason(f) ?? (f.unsure ? C.unsure : null);
           const off = left.has(f.path);
           return (
             <li key={f.path} data-testid="undo-file" data-status={f.status} className="flex min-w-0 flex-col">

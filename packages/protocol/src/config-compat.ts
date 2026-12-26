@@ -70,7 +70,23 @@ export const PHONE_COMPAT = {
     // Ticket 1382: Continue on a chat a restart cut off, from the phone. An older Mac refuses it; the phone says it could not continue.
     // IDX-1592: the chat menu (Rename, Pin, Bring back). An older Mac refuses them; the phone says so and changes nothing.
     { id: 'chat.menu', since: '0.1.98', methods: ['session.rename', 'session.setPinned', 'session.unarchive'] },
+    // Ticket 1819: Forget this Mac also removes the phone on the Mac. An older Mac does not list it; the phone then says only this phone was cleared.
+    { id: 'phone.forgetSelf', since: '0.1.101', methods: ['phone.forgetSelf'] },
     { id: 'restart.continue', since: '0.1.94', methods: ['session.continueAfterRestart'] },
+    // IDX-1530: the chat sheet asks for a fresh reading of its Claude account. An older Mac does not list it; the sheet shows the figures it has, with their age.
+    { id: 'usage.fresh', since: '0.1.101', methods: ['usage.recheck'] },
+    // IDX-1689: change the model of a started chat from the phone. An older Mac refuses the call; the phone shows the model as text.
+    { id: 'chat.model', since: '0.1.102', methods: ['session.setModel'] },
+    // Ticket 1874: `session.send` takes the sender's `clientId`, so a send repeated after a dropped socket is one message. An older Mac drops the field.
+    { id: 'send.clientId', since: '0.1.102', methods: [] },
+    // Ticket 1920: Resume of a paused message takes its words and pictures from the Mac's own copy. An older Mac would send the words alone.
+    { id: 'paused.pictures', since: '0.1.102', methods: [] },
+    // IDX-1899: a phone that lists this gets the end of long tool outputs and asks for the rest on tap. An older Mac sends whole outputs, an older phone gets them.
+    { id: 'output.tail', since: '0.1.102', methods: ['session.toolOutput'] },
+    // Ticket 1904: which chat works for which lead. An older Mac does not list it; every chat is then a chat of its own.
+    { id: 'orchestration.links', since: '0.1.102', methods: ['orchestration.links'] },
+    // ticket 1918: looking at a finished reply only clears its unread mark. An older Mac does not list it; the phone then leaves the mark.
+    { id: 'attention.seen', since: '0.1.103', methods: ['attention.seen'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

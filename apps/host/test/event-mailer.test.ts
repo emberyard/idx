@@ -9,7 +9,7 @@ const EV = EMAIL.events;
 const MIN = 60_000;
 
 /** IDX-957: chat finished / failed, usage limit and release emails. A fake transport: no real email is ever sent. */
-function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?: boolean; version?: string; seen?: string } = {}) {
+function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?: boolean; version?: string; seen?: string; kind?: string } = {}) {
   let now = Date.UTC(2026, 10, 5, 6, 0, 0);
   let focused = opts.focused ?? false;
   const settings: Partial<HostSettings> = { bypassNoticeEmail: 'me@example.com', ...over };
@@ -27,21 +27,23 @@ function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?
     transport: async (_k, mail) => { mails.push(mail); return 200; },
   });
   const m = new EventMailer({
-    now: () => now, log: (x) => logs.push(x), mail: notifier, focused: () => focused, version: opts.version ?? '0.1.75',
+    now: () => now, log: (x) => logs.push(x), mail: notifier, atMac: () => focused, attention: () => ({ kind: opts.kind ?? 'done', since: now }), version: opts.version ?? '0.1.75',
     settings: { get: () => settings as HostSettings },
     releaseSeen: { get: () => seen, set: (v) => { seen = v; } },
     accountOf: () => 'Claude Max',
     timers: { set: (fn, ms) => { const id = ++ids; timers.push({ at: now + ms, fn, id }); return id; }, clear: (t) => { const i = timers.findIndex((x) => x.id === t); if (i >= 0) timers.splice(i, 1); } },
   });
   const status = (sid: string, s: string) => m.observe('session.event', { sessionId: sid, event: { type: 'status', status: s } });
-  const run = (sid: string, end: 'done' | 'error', ranMs = 5 * MIN) => { status(sid, 'working'); now += ranMs; status(sid, end); };
+  // IDX-1883: "finished" comes from the host's one owed notice; a failure still from the chat's status.
+  const finished = (sid: string, tookMs = 5 * MIN) => m.observe('chat.finished', { sessionId: sid, projectId: 'p', body: 'All done.', tookMs });
+  const run = (sid: string, end: 'done' | 'error', ranMs = 5 * MIN) => { status(sid, 'working'); now += ranMs; status(sid, end); if (end === 'done') finished(sid, ranMs); };
   const advance = async (ms: number) => {
     now += ms;
     for (let t = timers.find((x) => x.at <= now); t; t = timers.find((x) => x.at <= now)) { timers.splice(timers.indexOf(t), 1); t.fn(); }
     await Promise.resolve();
     await notifier.idle();
   };
-  return { m, mails, logs, settings, seen: () => seen, status, run, advance, setFocused: (f: boolean) => { focused = f; }, tick: (ms: number) => { now += ms; }, notifier };
+  return { now: () => now, m, mails, logs, settings, seen: () => seen, status, run, advance, setFocused: (f: boolean) => { focused = f; }, tick: (ms: number) => { now += ms; }, notifier };
 }
 
 describe('IDX-957 event emails', () => {
@@ -75,6 +77,13 @@ describe('IDX-957 event emails', () => {
     expect(mails[0]!.headers?.['X-IDX-Email']).toBe('chat-digest');
   });
 
+  it('IDX-1883: turns the chat ends by itself are not emails; only the owed notice is', async () => {
+    const { mails, status, advance, tick } = setup();
+    for (let i = 0; i < 14; i++) { status('s1', 'working'); tick(3 * MIN); status('s1', 'done'); }
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(0);
+  });
+
   it('short chats are not news', async () => {
     const { mails, run, advance } = setup();
     run('s1', 'done', EV.minRunMs - 1_000);
@@ -82,11 +91,15 @@ describe('IDX-957 event emails', () => {
     expect(mails).toHaveLength(0);
   });
 
-  it('is quiet while the app is in front, at queue time and at send time', async () => {
+  it('is held while the person is at the Mac, at queue time and at send time, and sent when they step away', async () => {
     const a = setup({}, { focused: true });
     a.run('s1', 'done');
     await a.advance(EV.batchMs);
     expect(a.mails).toHaveLength(0);
+    a.setFocused(false);
+    a.m.releaseHeld();
+    await a.advance(EV.batchMs);
+    expect(a.mails).toHaveLength(1);
     const b = setup();
     b.run('s1', 'done');
     b.setFocused(true);
@@ -182,5 +195,26 @@ describe('IDX-957 event emails', () => {
     await off.m.checkRelease();
     expect(off.mails).toHaveLength(0);
     expect(off.seen()).toBe(latest);
+  });
+});
+
+describe('IDX-1957 a question that waits while you are away', () => {
+  it('one asked again inside the per-chat gap is emailed when the gap ends, not dropped', async () => {
+    const { m, mails, advance, now } = setup({}, { kind: 'question' });
+    const ask = () => m.observe('attention.changed', { items: [{ sessionId: 's1', kind: 'question', since: now() }] });
+    const answer = () => m.observe('attention.changed', { items: [] });
+    ask();
+    await advance(EV.waitingMs);
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(1);
+    answer();
+    await advance(10 * MIN);
+    ask();
+    await advance(EV.waitingMs);
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(1);
+    await advance(EV.perChatGapMs);
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(2);
   });
 });

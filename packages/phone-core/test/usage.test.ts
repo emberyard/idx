@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { AccountUsage, Profile } from '@idx/protocol/schemas';
-import { chatLimitGauge, chatLimitView, chatLimitWindows, usageGlance, usageTopLine, usageView } from '../src/usage.ts';
+import { chatLimitGauge, chatLimitView, chatLimitWindows, freshReadAccount, usageGlance, usageTopLine, usageView } from '../src/usage.ts';
 
 const NOW = new Date(2026, 10, 26, 18, 47).getTime();
 const acct = (label: string, windows: Array<{ id: string; percent?: number; resetsAt?: number; status?: 'allowed' | 'allowed_warning' | 'rejected' }>, reportedAt?: number) => ({ label, provider: 'claude', windows, ...(reportedAt !== undefined ? { reportedAt } : {}) });
@@ -25,7 +25,7 @@ describe('usageView (IDX-747 P6, IDX-1529: through the desktop limit view)', () 
       acct('Out', [{ id: 'seven_day', percent: 40, status: 'rejected', resetsAt: NOW + 3_600_000 }], NOW),
     ] }, NOW);
     expect(v.map((a) => [a.label, a.state])).toEqual([['Full', 'limited'], ['Out', 'limited']]);
-    expect(v.flatMap((a) => a.windows.map((w) => [w.bar.state, w.bar.left, w.bar.figure, w.bar.word]))).toEqual([['reached', 0, '100% used · 0% left', undefined], ['reached', 0, 'Limit reached', undefined]]); // only the verdict says "Limit reached"
+    expect(v.flatMap((a) => a.windows.map((w) => [w.bar.state, w.bar.left, w.bar.figure, w.bar.word]))).toEqual([['reached', 0, '0% left', undefined], ['reached', 0, 'Limit reached', undefined]]); // only the verdict says "Limit reached"
   });
 
   it('a window past its reset shows nothing; the hidden overage windows never show', () => {
@@ -44,7 +44,8 @@ describe('usageView (IDX-747 P6, IDX-1529: through the desktop limit view)', () 
 
   it('with the full reading, an old window says its own age even when another window is fresh', () => {
     const u = { enabled: true, accounts: [acct('Personal', [{ id: 'seven_day', percent: 81 }, { id: 'five_hour', percent: 12 }], NOW)] };
-    const full: AccountUsage[] = [{ accountId: 'p1', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 81, at: NOW - 40 * 60_000 }, { id: 'five_hour', percent: 12, at: NOW }] }];
+    // A reading with no reset time that is this old says nothing (ticket 1864), so these carry one.
+    const full: AccountUsage[] = [{ accountId: 'p1', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 81, at: NOW - 40 * 60_000, resetsAt: NOW + 86_400_000 }, { id: 'five_hour', percent: 12, at: NOW }] }];
     const [a] = usageView(u, NOW, { profiles: [profile('p1', 'Personal')], usage: full });
     expect(a!.windows.find((w) => w.id === 'seven_day')!.age).toBe('as of 40 min ago');
     expect(a!.windows.find((w) => w.id === 'five_hour')!.age).toBeNull();
@@ -82,7 +83,7 @@ describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () 
   });
 
   it('the row gauge is the chat\'s own account, only near or at its limit', () => {
-    expect(chatLimitGauge({ profileId: 'p1' }, usage, NOW)).toMatchObject({ state: 'near', used: 95, left: 5, figure: '95% used · 5% left', short: '5% left', word: 'Running low', pace: undefined });
+    expect(chatLimitGauge({ profileId: 'p1' }, usage, NOW)).toMatchObject({ state: 'near', left: 5, figure: '5% left', word: 'Running low', pace: undefined });
     expect(chatLimitGauge({ profileId: 'p2', model: 'claude-sonnet-5' }, usage, NOW)).toBeUndefined();
     expect(chatLimitGauge({ profileId: 'nope' }, usage, NOW)).toBeUndefined();
     expect(chatLimitGauge({ profileId: 'p1' }, null, NOW)).toBeUndefined();
@@ -96,12 +97,12 @@ describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () 
 
 describe('the bar of every window (IDX-1534)', () => {
   const bars = (percent: number | undefined) => usageView({ enabled: true, accounts: [acct('A', [{ id: 'seven_day', ...(percent === undefined ? {} : { percent }) }], NOW)] }, NOW)[0]!.windows[0]?.bar;
-  it('91% used: amber, fill 91, "Running low", figure "91% used · 9% left"; no pace tick on a phone', () => {
-    expect(bars(91)).toEqual({ state: 'near', used: 91, left: 9, figure: '91% used · 9% left', short: '9% left', word: 'Running low', pace: undefined });
+  it('91% used: amber, fill 9, "Running low", figure "9% left"; no pace tick on a phone', () => {
+    expect(bars(91)).toEqual({ state: 'near', left: 9, figure: '9% left', word: 'Running low', pace: undefined });
   });
   it('55% left is calm: ink, no word; 100% left is a full bar', () => {
-    expect(bars(45)).toMatchObject({ state: 'ok', used: 45, left: 55, word: undefined });
-    expect(bars(0)).toMatchObject({ state: 'ok', used: 0, left: 100 });
+    expect(bars(45)).toMatchObject({ state: 'ok', left: 55, word: undefined });
+    expect(bars(0)).toMatchObject({ state: 'ok', left: 100 });
   });
   it('every window of an account gets its own bar, the 5-hour and the week', () => {
     const v = usageView({ enabled: true, accounts: [acct('A', [{ id: 'five_hour', percent: 12 }, { id: 'seven_day', percent: 88 }], NOW)] }, NOW)[0]!;
@@ -109,5 +110,23 @@ describe('the bar of every window (IDX-1534)', () => {
   });
   it('a reading with no share is not a window: no bar and no 0%', () => {
     expect(bars(undefined)).toBeUndefined();
+  });
+});
+
+describe('freshReadAccount (IDX-1530: the chat sheet opens)', () => {
+  const T = 1_800_000_000_000;
+  const claude = { id: 'c1', label: 'Work', provider: 'claude', env: {} } as const;
+  const use = (at: number) => [{ accountId: 'c1', updatedAt: at, windows: [{ id: 'seven_day', percent: 40, at }] }] as never;
+  it('an old reading of a Claude account asks for one read; a fresh one asks for none', () => {
+    expect(freshReadAccount({ profileId: 'c1' }, [claude], use(T - 61_000), true, T)).toBe('c1');
+    expect(freshReadAccount({ profileId: 'c1' }, [claude], use(T - 30_000), true, T)).toBeNull();
+    expect(freshReadAccount({ profileId: 'c1' }, [claude], [], true, T)).toBe('c1');
+  });
+  it('never for an agent that is off or missing, another agent, a Mac without the feature, or a chat with no account', () => {
+    expect(freshReadAccount({ profileId: 'c1' }, [{ ...claude, off: true }] as never, use(0), true, T)).toBeNull();
+    expect(freshReadAccount({ profileId: 'c1' }, [{ ...claude, available: false }] as never, use(0), true, T)).toBeNull();
+    expect(freshReadAccount({ profileId: 'g1' }, [{ id: 'g1', label: 'G', provider: 'gemini', env: {} }] as const, use(0), true, T)).toBeNull();
+    expect(freshReadAccount({ profileId: 'c1' }, [claude], use(0), false, T)).toBeNull();
+    expect(freshReadAccount({}, [claude], use(0), true, T)).toBeNull();
   });
 });

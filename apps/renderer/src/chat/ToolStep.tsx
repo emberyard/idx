@@ -1,15 +1,18 @@
+import { FINDINGS } from '@idx/protocol/config-findings';
 import { plainMcpStep } from '@idx/protocol/job-failure';
 import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER, STEP_ROWS } from '#config';
 import { tuned } from '../theme/prefs';
-import { Check, Code, Copy, FilePen, FileText, Globe, ImageOff, type LucideIcon, PanelRight, Search, SquareTerminal, Wrench } from 'lucide-react';
+import { Code, FilePen, FileText, Globe, ImageOff, type LucideIcon, PanelRight, Search, SquareTerminal, Wrench } from 'lucide-react';
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold, Well } from '../ui';
 import { commandTitle } from './commandTitle';
+import { findingPlace, readFindings } from './findings';
+import { FindingsList } from './FindingsList';
 import { liveOutputNote, outputTail } from './liveOutput';
 import { commandHint, markedExitCode, stepResult, type StepResult } from './stepResult';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -18,18 +21,19 @@ import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
 import { diffCounts } from '../panel/diff';
-import { fileParts, projectRelative } from './paths';
+import { projectRelative } from './paths';
 import { STEP_GRID } from './stepGrid';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { IMAGE_LOAD_FAILED } from './ImageChip';
 import type { ToolCall } from './timeline';
+import { useIdxOr } from '../store/context';
 
 import {
-  bashExit, bashHeadline, bashOutput, bashTitle, bashWellText, failureReason, reasonInWellHead, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
+  bashExit, bashHeadline, bashOutput, bashTitle, failureReason, reasonInLastLines, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
-import { useFoldDefault } from './detailLevel';
+import { QuietFailuresContext, useFoldDefault } from './detailLevel';
 import { followToolDefault, useFollow } from './follow';
 import { isHookDenied, parseHookDenial } from './hookBlock';
 import { OpenChip, useMaybeChat } from '../details/OpenChip';
@@ -93,7 +97,7 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
   const omitted = full && text.length > RENDERER.toolOutputMaxChars ? text.length - RENDERER.toolOutputMaxChars : 0;
   // ticket 1718: the part of a long output behind Show more is not in the page; find counts it and opens it for a match there.
   const outRef = useRef<HTMLDivElement>(null);
-  useFindHidden(outRef, cut && !full && !(chipFor && chat && refOfCall(chipFor)?.kind === 'output'), () => (fromEnd ? text.slice(0, Math.max(0, text.length - head.length)) : text.slice(head.length)), () => setFull(true));
+  useFindHidden(outRef, cut && !full, () => (fromEnd ? text.slice(0, Math.max(0, text.length - head.length)) : text.slice(head.length)), () => setFull(true));
   return (
     <div ref={outRef} data-output data-error={error || undefined} className="min-w-0">
       {label ? <p className="mb-1 text-xs text-muted-foreground">{label}</p> : null}
@@ -104,14 +108,10 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
           {omitted > 0 ? <p className="text-xs text-muted-foreground">… {plural(omitted, 'more character', 'more characters')} not shown</p> : null}
         </div>
       ) : (
-        <pre className={cn(
-          // ticket 1175 (polish X1): the output is a well by class (the global dark rule that painted every pre black is gone): 12 px of text inset, radius md.
-          'rounded-md bg-well px-3 py-2 whitespace-pre-wrap wrap-anywhere type-code',
-          error ? 'border border-well-border text-error-foreground' : 'text-muted-foreground',
-        )}>
+        <Well as="pre" className={cn('whitespace-pre-wrap wrap-anywhere', error ? 'text-error-foreground' : 'text-muted-foreground')}>
           <Linkified text={shown} />
           {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
-        </pre>
+        </Well>
       )}
       {cut && chipFor && chat && refOfCall(chipFor)?.kind === 'output' ? <OutputChip call={chipFor} /> : cut ? (
         <Button size="sm" variant="quiet" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
@@ -157,8 +157,16 @@ export function isEditSentence(name: string, input: unknown): boolean {
 export function EditDiff({ name, input, panel }: { name: string; input: unknown; /** ticket 1161: where a new file's diff continues; the preview ends in an "Open in panel" button instead of "Show more". */ panel?: ItemRef | null }) {
   const [full, setFull] = useState(false);
   const lines = useMemo(() => editLines(name, input), [name, input]);
-  if (lines === null) return <KeyValueView input={input} />;
+  const inChat = useMaybeChat() !== null;
   const sentence = isEditSentence(name, input);
+  // ticket 1161: a new file (a Write) is all additions, so a long one is a slab. It shows a short preview and the rest opens in the panel.
+  const newFile = (name === 'Write' || name === 'NotebookEdit') && panel != null && inChat;
+  const shown = lines === null ? [] : full || sentence ? lines : lines.slice(0, newFile ? RENDERER.newFileDiffPreviewLines : tuned('toolDiffLines'));
+  const hidden = lines === null ? 0 : lines.length - shown.length;
+  // ticket 1996: the lines past the preview are not in the page; find counts them and shows them all for a match there.
+  const diffRef = useRef<HTMLDivElement>(null);
+  useFindHidden(diffRef, hidden > 0, () => (lines ?? []).slice(shown.length).map((l) => l.text).join('\n'), () => setFull(true));
+  if (lines === null) return <KeyValueView input={input} />;
   if (sentence) {
     return (
       <p data-edit-sentence className="type-code-inline">
@@ -170,16 +178,11 @@ export function EditDiff({ name, input, panel }: { name: string; input: unknown;
       </p>
     );
   }
-  // ticket 1161: a new file (a Write) is all additions, so a long one is a slab. It shows a short preview and the rest opens in the panel.
-  const inChat = useMaybeChat() !== null;
-  const newFile = (name === 'Write' || name === 'NotebookEdit') && panel != null && inChat;
-  const shown = full ? lines : lines.slice(0, newFile ? RENDERER.newFileDiffPreviewLines : tuned('toolDiffLines'));
-  const hidden = lines.length - shown.length;
   return (
-    <div data-edit-diff data-new-file={newFile || undefined} className="min-w-0">
-      <div className="overflow-x-auto overflow-y-hidden rounded-md border border-well-border bg-well py-1 type-code text-well-foreground">
+    <div ref={diffRef} data-edit-diff data-new-file={newFile || undefined} className="min-w-0">
+      <Well flush className="overflow-x-auto overflow-y-hidden py-1">
         <UnifiedLines lines={shown} numbers={false} />
-      </div>
+      </Well>
       {newFile && hidden > 0 && panel ? (
         <div className="mt-1 flex items-center gap-2">
           <OpenChip item={panel} label={DETAILS.copy.openInPanel}><PanelRight aria-hidden />{DETAILS.copy.openInPanel}</OpenChip>
@@ -231,7 +234,7 @@ function StepFact({ call }: { call: ToolCall }) {
     return n ? <span data-count className="shrink-0 text-xs text-muted-foreground tabular-nums">{n}</span> : null;
   }
   if (name === 'WebSearch') {
-    const n = searchLinks(output).length;
+    const n = searchLinks(output, call.data).length;
     return n > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(n, 'result')}</span> : null;
   }
   if (EDIT_TOOLS.includes(name)) {
@@ -259,25 +262,7 @@ export function deniedReason(output: string): string | null {
   return at < 0 ? null : t.slice(at + PERMISSION_ANSWER.denyReasonPrefix.length).trim();
 }
 
-/** ticket 392: a Bash command behind a "Command" fold with Copy; closed until asked for. */
-export function CommandSection({ command }: { command: string }) {
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copy = () => { void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false)); };
-  return (
-    <div data-reveal-group="" data-command-section className="group/cmd min-w-0">
-      <div className="flex items-center gap-1">
-        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className={cn('justify-start font-normal text-muted-foreground min-w-0', STEP_GRID.button)}>
-          <FoldChevron open={open} className={STEP_GRID.chevron} /><span>{QUIET_WORK.commandLabel}</span>
-        </Button>
-        <Button data-reveal="" size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="transition-quick">
-          {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
-        </Button>
-      </div>
-      {open ? <div className={STEP_GRID.body}><OutputBlock text={`$ ${command}`} lines={QUIET_WORK.commandPreviewLines} /></div> : null}
-    </div>
-  );
-}
+const deniedLine = (reason: string): string => (reason ? `You denied this: ${reason}` : 'You denied this.');
 
 /** ticket 1599: the one mark of a finished command: calm tick (passed), red cross (failed), hollow ring (result not known). Never a tick for "not known". */
 export function ResultMark({ result, className }: { result: StepResult; className?: string }) {
@@ -290,13 +275,16 @@ export function ResultMark({ result, className }: { result: StepResult; classNam
  * ticket 1599: an opened command step or job in three labelled parts: What ran (the command, once, as plain preformatted text: it never goes
  * through the Markdown renderer), Result (passed, failed with its exit code, or not known) and Last lines (the tail of what it printed).
  */
-export function StepParts({ command, result, code, reason, output, chipFor, unknownWhy = false }: { command: string | null; result: StepResult; code: number | null; reason?: string | null | undefined; output: string; chipFor?: ToolCall | undefined; unknownWhy?: boolean }) {
+export function StepParts({ command, result, code, reason, output, chipFor, unknownWhy = false, underHead = false }: { /** ticket 1895: the row above already says the result and its reason: what it printed comes first, then the command, each once. */ underHead?: boolean; command: string | null; result: StepResult; code: number | null; reason?: string | null | undefined; output: string; chipFor?: ToolCall | undefined; unknownWhy?: boolean }) {
   const resultText = result === 'passed' ? STEP_ROWS.result.passed : result === 'failed' ? STEP_ROWS.result.failed(code) : STEP_ROWS.result.unknown;
   const tail = output.trim() === '' ? '' : output.trimEnd();
   const label = 'mb-1 text-xs text-muted-foreground';
+  const ran = command ? <div data-part="what-ran"><OutputBlock label={STEP_ROWS.parts.whatRan} text={command} lines={QUIET_WORK.commandPreviewLines} /></div> : null;
+  const printed = tail.trim() !== '' ? <div data-part="last-lines"><OutputBlock label={STEP_ROWS.parts.lastLines} text={tail} fromEnd error={result === 'failed'} {...(chipFor ? { chipFor } : {})} lines={QUIET_WORK.stepWellLines} /></div> : null;
+  if (underHead && result !== 'unknown') return <div data-step-parts className="flex min-w-0 flex-col gap-2">{result === 'failed' ? <>{printed}{ran}</> : <>{ran}{printed}</>}</div>;
   return (
     <div data-step-parts className="flex min-w-0 flex-col gap-2">
-      {command ? <div data-part="what-ran"><OutputBlock label={STEP_ROWS.parts.whatRan} text={command} lines={QUIET_WORK.commandPreviewLines} /></div> : null}
+      {ran}
       <div data-part="result">
         <p className={label}>{STEP_ROWS.parts.result}</p>
         <p data-step-result={result} className={cn('type-ui', result === 'failed' ? 'text-danger-text' : 'text-foreground')}>
@@ -304,7 +292,7 @@ export function StepParts({ command, result, code, reason, output, chipFor, unkn
           {result === 'unknown' && unknownWhy ? <span className="text-muted-foreground">{` \u00b7 ${STEP_ROWS.result.unknownWhy}`}</span> : null}
         </p>
       </div>
-      {tail.trim() !== '' ? <div data-part="last-lines"><OutputBlock label={STEP_ROWS.parts.lastLines} text={tail} fromEnd error={result === 'failed'} {...(chipFor ? { chipFor } : {})} lines={QUIET_WORK.stepWellLines} /></div> : null}
+      {printed}
     </div>
   );
 }
@@ -318,6 +306,40 @@ export function bashStepResult(call: Pick<ToolCall, 'input' | 'output' | 'isErro
   const result = exit === null && call.isError ? 'failed' : stepResult({ exitCode: exit, text: bashOutput(call.output) });
   return { result, code: result === 'failed' ? code : null };
 }
+
+/** The text `ToolDetail` draws for a call, piece by piece (its long parts register their own rest with Find). Keep the two in step. */
+function drawnWords(call: ToolCall): string[] {
+  const { name, input } = call;
+  const output = call.output ?? '';
+  const err = call.isError && call.output !== null;
+  const unrun = err ? toolUseError(output) : null;
+  if (unrun !== null) return [unrun];
+  if (err && isHookDenied(call)) return [parseHookDenial(output)?.message ?? ''];
+  const denied = err ? deniedReason(output) : null;
+  const result = denied !== null ? deniedLine(denied) : output;
+  if (name === 'Bash') return [(str(input, 'command') ?? '').trim(), bashOutput(call.output)];
+  if (EDIT_TOOLS.includes(name)) {
+    const given = editLines(name, input)?.map((l) => l.text) ?? keyValues(input).map((r) => r.value);
+    return [...given, err ? result : ''];
+  }
+  if (name === 'WebFetch') return [str(input, 'prompt') ?? '', result];
+  if (name === 'ExitPlanMode') return [str(input, 'plan') ?? '', err ? result : ''];
+  if (name === 'TodoWrite') return todos(input).map((t) => t.content);
+  if (name === 'WebSearch' && !err) {
+    const links = searchLinks(call.output, call.data).slice(0, RENDERER.toolSearchLinksShown);
+    if (links.length > 0) return links.flatMap((l) => [l.title, hostOf(l.url)]);
+  }
+  const findings = name === FINDINGS.tool && !err ? readFindings(input) : null;
+  if (findings) return findings.flatMap((f) => [f.title, findingPlace(f), f.failure]);
+  if (name === 'Read' || name === 'WebSearch' || SEARCH_TOOLS.includes(name)) return [result];
+  return [...keyValues(input).map((r) => r.value), result];
+}
+
+/**
+ * ticket 1962: the words of a step that Find counts while the step is closed: what opening it draws (a command, the lines of an edit, other
+ * arguments, what it printed), so every counted match can be shown. A thing the person knows ran is found even though it is not on screen.
+ */
+export const foundText = (call: ToolCall): string => drawnWords(call).filter(Boolean).join('\n');
 
 /** What opens under a step. */
 export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatus }) {
@@ -342,7 +364,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   // ticket 271: when the pictures are shown as thumbnails, the "[image]" placeholder lines are not text worth showing.
   const shownOutput = output !== null && call.images && call.images.length > 0 ? output.replace(/^\[image\]$/gm, '').trim() : output;
   const result = denied !== null
-    ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
+    ? <p data-denied className="text-xs text-error-foreground">{deniedLine(denied)}</p>
     : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} {...(err ? { label: 'Error' } : {})} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
   if (name === 'Bash') {
     const out = bashOutput(output);
@@ -356,12 +378,12 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     }
     const { result, code } = bashStepResult(call);
     // ticket 1599: What ran (once), Result, Last lines. No fold inside the open step.
-    return <StepParts command={(str(input, 'command') ?? '').trim() || null} result={result} code={code} reason={result === 'failed' ? failureReason(output) : null} output={out} chipFor={call} unknownWhy={isBackgroundBash(input)} />;
+    return <StepParts underHead command={(str(input, 'command') ?? '').trim() || null} result={result} code={code} reason={result === 'failed' ? failureReason(output) : null} output={out} chipFor={call} unknownWhy={isBackgroundBash(input)} />;
   }
   if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} panel={refOfCall(call)} />{err ? result : null}</div>;
   if (name === 'Read') return result ?? (call.images && call.images.length > 0 ? null : <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>);
   if (name === 'WebSearch') {
-    const links = searchLinks(output).slice(0, RENDERER.toolSearchLinksShown);
+    const links = searchLinks(output, call.data).slice(0, RENDERER.toolSearchLinksShown);
     return links.length > 0 && !err ? (
       <ul className="flex flex-col gap-1 text-sm">
         {links.map((l) => (
@@ -389,6 +411,8 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       </ul>
     );
   }
+  const findings = name === FINDINGS.tool && !err ? readFindings(input) : null;
+  if (findings) return <FindingsList findings={findings} />;
   const path = str(input, 'path');
   if (SEARCH_TOOLS.includes(name)) return result ?? (path ? <p className="text-xs text-muted-foreground">in {rel(path)}</p> : null);
   // MCP, Agent, AskUserQuestion and anything else: arguments as key/value, then the result.
@@ -515,17 +539,22 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // ticket 1161: one line per step (verb, target, +N −M). An edit's lines, even a two-line one, wait behind the click (they open by default only at Everything).
   const levelOpen = useFoldDefault('tool', { failed: failedStep });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
-  const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
+  // ticket 1877: a failed step kept in view beside a closed turn is one line, so the level's own "failed opens" does not apply there.
+  const quietFailure = useContext(QuietFailuresContext) && failedStep;
+  const followed = followToolDefault(useFollow(), call.id, levelOpen);
+  const fold = useFold(call.id, quietFailure ? followed && levelOpen : failedStep || followed);
   // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
   // A running shell command opens to its tail or to the plain note; any other running step with nothing to show stays closed.
   const open = fold.open && !(status === 'running' && call.name !== 'Bash' && (call.output === null || call.output.trim() === ''));
   // ticket 1718: a closed step's output is not in the page; find counts it from the stored result and opens this step for a match in it.
   const stepRef = useRef<HTMLDivElement>(null);
-  useFindHidden(stepRef, !open && call.output !== null && call.output.trim() !== '', () => call.output ?? '', () => { if (!fold.open) fold.toggle(); });
+  useFindHidden(stepRef, !open && foundText(call).trim() !== '', () => foundText(call), () => { if (!fold.open) fold.toggle(); });
   const rel = useRel();
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   const running = status === 'running';
+  // ticket 1925: the step the approval card asks about has not run: it says it waits, with no running clock.
+  const waiting = useIdxOr((s) => running && Object.values(s.permissions).some((list) => list.some((p) => p.toolUseId === call.id)), false);
   const verbs = running ? QUIET_WORK.stepVerbNow : QUIET_WORK.stepVerb;
   const verb = verbs[call.name as keyof typeof verbs] ?? toolTitle(call.name, call.input);
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
@@ -552,18 +581,18 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {running ? <Icon aria-label="Running" role="img" data-running className={cn(STEP_GRID.icon, 'text-foreground')} />
         : plainBash ? <ResultMark result={bashResult.result} />
         : <Icon aria-hidden data-step-icon className={cn(STEP_GRID.icon, failed ? 'text-error-foreground' : 'text-muted-foreground')} />}
-      {plainBash ? <><span data-step-label className="type-ui min-w-0 shrink truncate text-foreground">{plainName}</span>{hint ? <span data-tool-summary className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}{bgUnknown ? <span data-result-words className="shrink-0 text-xs text-muted-foreground">{STEP_ROWS.marks.unknown.toLowerCase()}</span> : null}</> : null}
-      {plainBash ? null : <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : verb}</span>}
+      {plainBash ? <><span data-step-label className="type-ui min-w-0 shrink truncate text-muted-foreground group-hover/step:text-foreground">{plainName}</span>{hint ? <span data-tool-summary className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}{bgUnknown ? <span data-result-words className="shrink-0 text-xs text-muted-foreground">{STEP_ROWS.marks.unknown.toLowerCase()}</span> : null}</> : null}
+      {plainBash ? null : <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : waiting ? QUIET_WORK.stepWaiting : verb}</span>}
       {plainBash ? null : unrun ? <span data-tool-summary className="type-ui min-w-0 truncate text-muted-foreground">{retriedText}</span>
-        : detail.path ? <span data-tool-summary className="flex min-w-0"><TruncatePath path={detail.text} className="type-code min-w-0 text-foreground" /></span>
-        : detail.mono ? <span data-tool-summary title={detail.full} className="type-code min-w-0 truncate text-foreground">{detail.text}</span>
-          : <span data-tool-summary title={detail.full} className="type-ui min-w-0 truncate text-foreground">{detail.text}</span>}
+        : detail.path ? <span data-tool-summary className="flex min-w-0"><TruncatePath path={detail.text} className="type-code min-w-0 text-muted-foreground group-hover/step:text-foreground" /></span>
+        : detail.mono ? <span data-tool-summary title={detail.full} className="type-code min-w-0 truncate text-muted-foreground group-hover/step:text-foreground">{detail.text}</span>
+          : <span data-tool-summary title={detail.full} className="type-ui min-w-0 truncate text-muted-foreground group-hover/step:text-foreground">{detail.text}</span>}
       {plainBash ? (bashResult.result === 'failed' ? <span data-failed className="shrink-0 text-xs text-danger-text">{STEP_ROWS.result.failed(bashResult.code)}</span> : null) : <StepFact call={call} />}
       {!plainBash && failed && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
       <Reveal shown={open} className={STEP_GRID.icon}><FoldChevron open={open} className="text-muted-foreground" /></Reveal>
       {/* A live row passes now 0, so the step keeps its own clock (StepClock) and a running tool still shows its time. */}
-      <StepClock call={call} status={status} now={now} />
+      {waiting ? null : <StepClock call={call} status={status} now={now} />}
     </>
   );
   const headButton = <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm min-w-0 flex-1 rounded-md', STEP_GRID.row)}>{head}</button>;
@@ -581,8 +610,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         ) : null}
       </div>
       {/* Closed, a failed step says why in one line; open, its well shows the output. ticket 1499: a failed step opens by itself, and when its
-          well's first lines are all script (the error sits behind Show more), the reason line stays so the error is on screen once. */}
-      {reason && (!open || !reasonInWellHead(bashWellText(call.input, call.output), reason, QUIET_WORK.stepWellLines, RENDERER.toolOutputPreviewChars)) ? <Truncate text={reason} data-failure-reason className={cn('mb-1 block text-xs text-error-foreground', STEP_GRID.body)} /> : null}
+          last lines do not hold the error, the reason line stays so the error is on screen once. */}
+      {reason && (!open || !reasonInLastLines(bashOutput(call.output), reason, QUIET_WORK.stepWellLines, RENDERER.toolOutputPreviewChars)) ? <Truncate text={reason} data-failure-reason className={cn('mb-1 block text-xs text-error-foreground', STEP_GRID.body)} /> : null}
       <ToolImages call={call} />
       {/* What the step opens starts on the label column: a command and its output in one well, a diff, a list of links. */}
       <Disclosure open={open}><div {...fold.panelProps} data-step-output className={cn('mb-1 mt-0.5 min-w-0', STEP_GRID.body)}><ToolDetail call={call} status={status} /></div></Disclosure>

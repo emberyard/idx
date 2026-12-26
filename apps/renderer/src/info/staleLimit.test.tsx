@@ -20,7 +20,8 @@ const state = (messages: ReturnType<typeof makeMessage>[], profiles = [makeProfi
 });
 const refusal = (ts: number, extra: Record<string, unknown> = {}, id = 'lim') => makeMessage({ id, sessionId: 's1', role: 'system', ts, parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', limitStatus: 'rejected', tone: 'warning', ...extra }] as never });
 const reply = (ts: number, text = 'Done, everything is merged.', extra: Record<string, unknown> = {}) => makeMessage({ id: `r${ts}`, sessionId: 's1', role: 'assistant', ts, parts: [{ type: 'text', text }] as never, ...extra });
-const status = () => section('Status').querySelector('[data-info-status-word]')?.textContent;
+// A chat with nothing to say shows no Status block at all (IDX-1899), so "Ready" is the block being absent.
+const status = () => screen.queryByRole('region', { name: 'Status' })?.querySelector('[data-info-status-word]')?.textContent ?? 'Ready';
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); act(() => useAccountMeta.setState({ usage: {}, details: {}, loaded: true })); });
 
@@ -87,7 +88,7 @@ describe('IDX-1541: other accounts after a reset', () => {
     const figure = (id: string) => document.querySelector(`[data-limits-account="${id}"] [data-limit-value]`)?.textContent;
     // A reading past its reset, or a full one with no reset read long ago, is "Not reported" (still listed); a current one still counts.
     expect(['afterReset', 'oldFull'].map((id) => document.querySelector(`[data-limits-account="${id}"] [data-limits-note]`)?.textContent)).toEqual(['Not reported', 'Not reported']);
-    expect([figure('current'), figure('room')]).toEqual(['Limit reached', '30% used \u00b7 70% left']);
+    expect([figure('current'), figure('room')]).toEqual(['Limit reached', '70% left']);
   });
 });
 

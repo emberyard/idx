@@ -1,5 +1,7 @@
-import type { AcpPermissionOption, AcpPromptResult, AcpSessionUpdate } from '../types.js'
-import type { EffortId, IdxPermissionMode, SessionDriver } from '@idx/protocol/driver'
+import type { AcpPermissionOption, AcpPromptResult, AcpSessionUpdate, AcpToolCall } from '../types.js'
+import type { HarnessSetup, RawSetup } from './map.js'
+import type { AgentCall, ChildEvent, ChildRef } from './children.js'
+import type { DriverMessage, DriverPermission, EffortId, IdxPermissionMode, PermissionAnswer, SessionDriver } from '@idx/protocol/driver'
 
 /**
  * IDX-968: the shape of one ACP harness. A new ACP CLI (Kimi, OpenCode, DeepSeek Harness, ...) is a value of this type plus a few
@@ -21,8 +23,55 @@ export interface HarnessUsage {
   costUsd?: number | undefined
 }
 
+/** ticket 1906: what the CLI says about itself in the middle of a turn. `running` = it goes on again after a retry. */
+export type HarnessNote =
+  | { kind: 'retry'; attempt: number; delayMs: number; error?: string | undefined }
+  | { kind: 'running' }
+  | { kind: 'compacting' }
+  | { kind: 'compacted'; title: string; failed?: string | undefined }
+
+/** What an error carried besides its words (`data` of the JSON-RPC error). */
+export interface HarnessErrorInfo { errorName?: string | undefined; status?: number | undefined }
+
 /** How a model is switched on a running session, in the order to try. */
-export type HarnessModelMethod = 'session/set_config_option' | 'session/set_model'
+export type HarnessModelMethod = 'session/set_config_option' | 'session/set_model' | 'session/set_mode'
+
+/** IDX-1966: a CLI that must never run on a model nobody picked unless it is allowed (Cursor: its router and per-token models). */
+export interface HarnessModelPolicy {
+  /** A row that means "no pick": the driver chooses. */
+  none(id: string): boolean
+  /** A model that may run without anyone picking it. Picking another one says `copy.picked`. */
+  allowed(m: { id: string; name?: string | undefined }): boolean
+  /** The allowed model to switch to when the running one is not. */
+  preferred(models: ReadonlyArray<{ id: string; name?: string | undefined }>): string | undefined
+  copy: {
+    /** The CLI listed no models. */
+    unknownList: string
+    switched(name: string): string
+    /** No allowed model exists: every send is refused with this. */
+    blocked(current: string): string
+    picked: string
+  }
+}
+
+/** IDX-1966: what a CLI's own requests and notifications may do in the chat. */
+export interface HarnessHost {
+  sessionId: string
+  newId(): string
+  now(): number
+  /** Start time of the running turn; undefined with no turn. */
+  turnStartedAt(): number | undefined
+  /** A turn runs and was not stopped: only then can a card be shown. */
+  turnOpen(): boolean
+  emit(message: DriverMessage): void
+  /** Shows a card only the person answers. Stop, or the chat going away, settles it with `cancelled`. */
+  ask(q: {
+    permission: Omit<DriverPermission, 'sessionId'>
+    attention?: 'question' | undefined
+    answer(a: PermissionAnswer): { result: unknown; resolvedAs: 'allow' | 'deny' | 'cancelled' | 'always' }
+    cancelled: unknown
+  }): Promise<unknown>
+}
 
 export interface AcpHarnessConfig {
   /** The chat kind this driver registers as (`SessionDriver.kind`). */
@@ -52,8 +101,14 @@ export interface AcpHarnessConfig {
    * offer Send now, show a resume button, and so on. Defaults are the cautious value.
    */
   capabilities: {
-    /** `session/prompt` while a turn runs: 'cancels' = the CLI aborts the running turn (IDX holds the message), 'queues' = the CLI queues it itself. */
-    midTurn: 'cancels' | 'queues'
+    /**
+     * `session/prompt` while a turn runs: 'cancels' = the CLI aborts the running turn (IDX holds the message), 'queues' = the CLI queues it itself,
+     * 'steers' (IDX-1811) = the CLI takes a message into the running turn through `steeringMethod`, read at its next step; used only when the
+     * CLI's `initialize` answer says `_meta.steering.supported` (an older version falls back to IDX holding the message).
+     */
+    midTurn: 'cancels' | 'queues' | 'steers'
+    /** The request that injects a message into the running turn (params `{ sessionId, prompt }`, answer `{ outcome: 'injected' | 'promptRequired' }`). Needed with 'steers'. */
+    steeringMethod?: string
     /** `session/cancel` ends the turn and keeps the chat. */
     interrupt: boolean
     /** How a chat comes back: `session/load` (the CLI says `loadSession`), a launch flag, or not at all. */
@@ -76,6 +131,15 @@ export interface AcpHarnessConfig {
     describe?(m: { id: string; name: string; description: string }): string
     /** A model the picker must not offer (a router row). Default: none hidden. */
     hidden?(id: string): boolean
+    /**
+     * ticket 1906: the full list may arrive after `session/new` (this many ms at most). A chat's own model that is not listed yet is waited for, then asked
+     * for anyway: the CLI decides. If it says no, the start fails with that reason; the chat never runs on another model without a word.
+     */
+    lateListMs?: number
+    /** Whether this id names a real model (not the agent's own default). Needed with `lateListMs`. */
+    named?(id: string): boolean
+    /** IDX-1966: which models may run by themselves. */
+    policy?: HarnessModelPolicy | undefined
   }
 
   /** Mode mapping: the IDX modes are IDX's; this says what each one does on this CLI. */
@@ -94,6 +158,8 @@ export interface AcpHarnessConfig {
     idxAnswers: Record<IdxPermissionMode, 'none' | 'edits' | 'all'>
     /** One plain line per mode that has no equivalent; shown in the status line and the dimmed menu row. */
     unavailable?: Partial<Record<IdxPermissionMode, string>>
+    /** IDX-1966: the person changed the mode of a running chat and `via` alone does not say what happens. */
+    live?(ctx: { mode: IdxPermissionMode; before: IdxPermissionMode; offered: readonly string[]; current: string | undefined; say(detail: string): void; setMode(id: string): Promise<void> }): Promise<void>
   }
 
   /** Options in a permission request -> the one IDX picks for allow/deny. Default: ACP kinds `allow_once`, `reject_once`. */
@@ -102,6 +168,8 @@ export interface AcpHarnessConfig {
     deny?(options: readonly AcpPermissionOption[]): AcpPermissionOption | undefined
     /** True when "always" must NOT be forwarded to the CLI (it would write the CLI's own allow list). Default true: IDX remembers it for the chat. */
     keepAlwaysInIdx?: boolean
+    /** IDX-1966: auto-approve only on the kind the request itself names, not one an earlier update gave the step. */
+    kindFromRequest?: boolean
   }
 
   /**
@@ -127,12 +195,14 @@ export interface AcpHarnessConfig {
     updateHint(version: string | undefined): string
     /** A turn that ended `end_turn` with no text and no tool: say so instead of showing an empty reply. */
     emptyTurn?: string
+    /** ticket 1906: the process went away in the middle of a turn, in plain words. Absent = the shared line. */
+    exited?(code: string): string
     /** Pictures stayed on the message but were not sent. Absent = one named file, or the shared sentence for several. */
     imagesLeftOut?: string
   }
 
   /** Classify an error message into a short cause (`not_signed_in`, `network`, ...) and the text to show. Absent = show the message. */
-  classifyError?(message: string, bin: string): { text: string; cause: string | undefined }
+  classifyError?(message: string, bin: string, info?: HarnessErrorInfo): { text: string; cause: string | undefined; /** The provider's content filter: shown as a refusal, never retried. */ refused?: boolean | undefined }
   /** IDX-1269: the command of a permission request whose tool call carries it only as text. Absent = the tool call's own input. */
   permissionCommand?(toolCall: { title?: string | undefined; content?: unknown }): string | undefined
   /** Reply text that is really an account block (Cursor's "Please sign in to continue"). Absent = none. */
@@ -142,6 +212,34 @@ export interface AcpHarnessConfig {
    * Levels are what the CLI listed; IDX offers only those.
    */
   effort?: { configId: string; levels: readonly EffortId[] } | undefined
+  // ---- IDX-1966: what only some CLIs do. Absent = the shared behaviour. ----
+  /** Reads `session/new` for a CLI the shared reader would get wrong. With it, `config_option_update` is left alone. */
+  setup?(raw: RawSetup): HarnessSetup
+  /** The CLI's own methods (`cursor/*`). `request` returns undefined for a method it does not know; `notification` returns true when handled. */
+  extensions?: {
+    request?(method: string, params: Record<string, unknown>, host: HarnessHost): Promise<unknown> | undefined
+    notification?(method: string, params: Record<string, unknown>, host: HarnessHost): boolean
+  } | undefined
+  // ---- ticket 1906: what only some CLIs do. Absent = the driver behaves as it always did. ----
+  /** A failed chat stays failed when its process is stopped (idle, quit): its reason and its way on are still there after a restart, and nothing carries it on. */
+  keepsFailure?: boolean | undefined
+  /** Extra `clientCapabilities` in `initialize`. With `elicitation.form` the CLI's questions arrive as `elicitation/create` and show as question cards. */
+  clientCapabilities?: Record<string, unknown> | undefined
+  /** The step as the chat should show it. With this set, a step whose input arrives later than its call is shown again with it. */
+  present?(t: AcpToolCall, shown: { name: string; input: Record<string, unknown> }): { name: string; input: Record<string, unknown> }
+  /** A `session/update` that is the CLI's own note: trying again after a provider error, making room in the conversation. */
+  note?(u: AcpSessionUpdate & Record<string, unknown>, now: number): HarnessNote | undefined
+  /** Sub-agents: which call starts one, and which updates or notifications are theirs. */
+  children?: {
+    call(t: AcpToolCall): AgentCall | undefined
+    ofUpdate(u: AcpSessionUpdate & Record<string, unknown>): ChildRef | undefined
+    ofNotification(method: string, params: Record<string, unknown>): ChildEvent | undefined
+  } | undefined
+  /**
+   * The CLI goes on by itself after a turn (a sub-agent or a background command came back) and streams with no prompt open. Nothing says when it is
+   * done, so the turn ends after this much silence: `afterTextMs` after words, `afterStepMs` after a step or a thought.
+   */
+  wakes?: { afterTextMs: number; afterStepMs: number } | undefined
   /** Stored on the chat as `<prefix><acp session id>` so a resume is not handed to another CLI. Stripped before `session/load`. */
   sessionPrefix?: string | undefined
   /** The ACP session id is also the id used to resume. False = the CLI says another id in `session/new` (rare). Default true. */

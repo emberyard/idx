@@ -1,12 +1,11 @@
 import { effectiveChatSort } from '../store/nav';
 import { chatListLimits } from './ChatListTail';
 import type { IdxState } from '../store/store';
-import { chatSections, focusedProjectId, projectChats, selectActiveSessionId } from '../store/selectors';
+import { chatSections, type ChatRow, focusedProjectId, isQuickChat, poppedSession, projectChats, selectActiveSessionId, sidebarChats } from '../store/selectors';
 import { settledNow } from './settled';
 import { sectionIndex } from './sections';
 import { applyManualOrder } from './manualOrder';
 import { usePrefs } from '../theme/prefs';
-import { waitingChats } from '../store/needsYou';
 import { sortByTurn, turnRanks } from './turnSort';
 import { keepListed } from './listKeep';
 import { orderedActive } from './useChatOrder';
@@ -38,6 +37,53 @@ export function visibleChatIds(st: IdxState, projectId: string, now: number): st
   return [...applyManualOrder(sections.pinned.map((x) => x.id), manual), ...ordered];
 }
 
+/** The chats with no project in the order the sidebar's Chats list draws them: pinned first, the rest by the chosen sort; your own sections aside. */
+export function orderQuickRows(byActivity: readonly ChatRow[], sort: string, manual: readonly string[] | undefined, sectioned: { has(id: string): boolean }): ChatRow[] {
+  const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
+  const by = new Map(all.map((r) => [r.project.id, r]));
+  const pinnedIds = new Set(all.filter((r) => r.project.pinned).map((r) => r.project.id));
+  const ordered = applyManualOrder(all.map((r) => r.project.id), manual?.filter((id) => pinnedIds.has(id))).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
+  // ticket 1728: a pinned chat with no project is first in Chats (its pin mark shows on the row); the rest keep the sort.
+  const pin = (r: ChatRow) => r.project.pinned || r.session?.pinned === true;
+  // ticket 1923: a chat moved into your own section is listed there only.
+  const elsewhere = (r: ChatRow) => r.session !== undefined && sectioned.has(r.session.id);
+  return [...ordered.filter(pin), ...ordered.filter((r) => !pin(r))].filter((r) => !elsewhere(r));
+}
+
+/**
+ * ticket 2005: where to go when the chat in front is archived, as when a tab closes: the next chat in its list, else the one before.
+ * The list is the project's rows, or (a chat with no project) the Chats list. Ask BEFORE the chat is hidden. null = nowhere to go.
+ */
+export function archiveNeighbour(st: IdxState, sessionId: string, now: number): WalkStop | null {
+  const session = st.sessions[sessionId];
+  // A popped-out chat's window shows that one chat: it closes with it, and nothing else opens.
+  if (!session || st.windowKind === 'view') return null;
+  let order: WalkStop[];
+  if (isQuickChat(st.projects[session.projectId])) {
+    // A project's own window stays on its project.
+    if (focusedProjectId(st)) return null;
+    const sort = effectiveChatSort(st.nav, 'quick', usePrefs.getState().chatOrder);
+    const rows = orderQuickRows(sidebarChats(st), sort, st.nav.order.chats.quick, sectionIndex(usePrefs.getState().chatSections));
+    const idle = idleCheckNow(st, 'quick', now).idle;
+    const parked = usePrefs.getState().parked;
+    order = rows.flatMap((r) => {
+      const x = r.session;
+      if (!x) return [];
+      // Only rows the list shows: not put away, and not left out as idle.
+      if (x.id !== sessionId && (st.snoozes[x.id] !== undefined || parked[x.id] !== undefined || (!x.pinned && !r.project.pinned && idle(x)))) return [];
+      return [{ projectId: r.project.id, sessionId: x.id }];
+    });
+  } else {
+    order = visibleChatIds(st, session.projectId, now).map((id) => ({ projectId: session.projectId, sessionId: id }));
+  }
+  const at = order.findIndex((o) => o.sessionId === sessionId);
+  if (at < 0) return null;
+  // Never pull another window forward.
+  const here = (o: WalkStop): boolean => !st.pendingArchive[o.sessionId] && poppedSession(st, o.projectId, o.sessionId) === null
+    && !Object.entries(st.openByWindow).some(([window, ids]) => window !== st.windowId && ids.includes(o.projectId));
+  return order.slice(at + 1).find(here) ?? order.slice(0, at).reverse().find(here) ?? null;
+}
+
 /** The chat before / after `current` in that order, wrapping at the ends; none in front = the first / last. null = no chats. */
 export function adjacentChat(order: readonly string[], current: string | null, dir: 1 | -1): string | null {
   if (order.length === 0) return null;
@@ -46,20 +92,12 @@ export function adjacentChat(order: readonly string[], current: string | null, d
   return order[(at + dir + order.length) % order.length] ?? null;
 }
 
-/** One stop of the walk: a chat and its project (the Needs you group holds chats of every project). */
+/** One stop of the walk: a chat and its project. */
 export interface WalkStop { projectId: string; sessionId: string }
 
-/**
- * ticket 1183 (R2A2): the chats ⌥⌘↑ / ⌥⌘↓ walk, in the order the sidebar shows them: the Needs you group first (every project, oldest wait first), then the
- * rows of the project in front. A waiting chat is listed once (in the group), so it appears once here; no chat the sidebar shows is skipped.
- */
+/** The chats ⌥⌘↑ / ⌥⌘↓ walk: the rows of the project in front, in the order the sidebar shows them. */
 export function walkOrder(st: IdxState, projectId: string | null, now: number): WalkStop[] {
-  const waiting = waitingChats(st);
-  const group: WalkStop[] = waiting.map((w) => ({ projectId: w.projectId, sessionId: w.sessionId }));
-  // ticket 1728: a pinned chat is first in its own project's rows (no separate Pinned group any more).
-  const inGroup = new Set(waiting.map((w) => w.sessionId));
-  const rows: WalkStop[] = projectId ? visibleChatIds(st, projectId, now).filter((sessionId) => !inGroup.has(sessionId)).map((sessionId) => ({ projectId, sessionId })) : [];
-  return [...group, ...rows];
+  return projectId ? visibleChatIds(st, projectId, now).map((sessionId) => ({ projectId, sessionId })) : [];
 }
 
 /** The stop before / after the chat in front in a walk; wraps; none in front = the first / last. */

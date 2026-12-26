@@ -1,6 +1,10 @@
 import { MASTER_HANDOFF } from '@idx/protocol/config-master';
 import { useMemo } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
+import { useSwapGuard } from '../chat/cardFocus';
 import { PermissionCard } from '../chat/PermissionCard';
+import type { Permission } from '../host/rpc';
 import { usePendingRequests } from '../inbox/usePendingRequests';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -23,20 +27,34 @@ export function MasterWorkerAsks({ sessionId, projectId }: { sessionId: string; 
   const mine = useMemo(() => needs.filter((e) => leadIdOf(e.sessionId) === sessionId), [needs, sessionId]);
   usePendingRequests(mine);
   const rows = useWorkRows(projectId, on && mine.length > 0, true);
-  if (!on || mine.length === 0) return null;
+  // A failed or stuck Worker has nothing to answer here: it must not take the slot with an empty block.
+  const asks = mine.filter((e) => e.waiting.requests.length > 0);
+  if (!on || asks.length === 0) return null;
   const list = Array.isArray(rows) ? rows : [];
   return (
-    <div data-master-worker-asks className={cn('mx-auto flex w-full shrink-0 flex-col gap-3 px-gutter pb-2', reading)}>
-      {mine.map((e) => {
+    <SlotItem rank="request" order={1} line={CALM_SCREEN.slot.worker}>
+    <div data-master-worker-asks className={cn('mx-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-3 overflow-y-auto px-gutter pb-2', reading)}>
+      {asks.map((e) => {
         const item = list.find((r) => r.owner?.sessionId === e.sessionId || r.chats.some((c) => c.sessionId === e.sessionId))?.title ?? null;
         const label = MASTER_HANDOFF.copy.askedBy(e.session.title, item);
-        return e.waiting.requests.length === 0 ? null : (
-          <section key={e.sessionId} data-worker-ask={e.sessionId} aria-label={MASTER_HANDOFF.copy.asks(label)} className="flex min-w-0 flex-col gap-1">
+        return (
+          <section key={e.sessionId} data-worker-ask={e.sessionId} aria-label={MASTER_HANDOFF.copy.asks(label)} className={cn('flex min-w-0 flex-col gap-1', asks.length === 1 ? 'min-h-0' : 'shrink-0')}>
             <p data-worker-ask-label className="min-w-0 truncate text-sm font-medium text-foreground-strong">{MASTER_HANDOFF.copy.asks(label)}</p>
-            <PermissionCard permission={e.waiting.requests[0]!} active={false} />
+            <WorkerCard permission={e.waiting.requests[0]!} />
           </section>
         );
       })}
+    </div>
+    </SlotItem>
+  );
+}
+
+/** ticket 1880: the Worker's newest request takes the place of the one before; a press just after that answers nothing. */
+function WorkerCard({ permission }: { permission: Permission }) {
+  const swap = useSwapGuard(permission.id);
+  return (
+    <div className="flex min-h-0 flex-col" onClickCapture={swap.block} onPointerDownCapture={swap.block}>
+      <PermissionCard key={permission.id} permission={permission} active={false} />
     </div>
   );
 }

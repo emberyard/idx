@@ -7,9 +7,9 @@ import { selectActiveSessionId } from '../store/selectors';
 import { Row } from '../ui';
 import { agentOfSession } from '../ui/CliMark';
 import { LEADING, RowAgentMark, RowMark } from '../sidebar/marks';
-import { ROW_NESTED } from '../sidebar/geometry';
+import { ROW_NESTED, ROW_UNDER } from '../sidebar/geometry';
 import { type ChildStatus, nestDot, useNestFold } from '../sidebar/nest';
-import { NestList, NestToggle } from '../sidebar/NestRows';
+import { NestFoldLine, NestList } from '../sidebar/NestRows';
 import { numberedNames } from './laneNames';
 import { laneNeeds, laneState, showTry, triesFor, currentTryId, useTryHideRev, type TryRow } from './tryHide';
 
@@ -34,7 +34,7 @@ function LaneRow({ session, name, selected }: { session: Session; name: string; 
       meta={mark ? <RowMark kind={mark} label={word} /> : undefined}
       onClick={() => { void actions.openChat(session.projectId, session.id); }}
       rootProps={{ 'data-try-lane': session.id }}
-      controlProps={{ className: cn(ROW_NESTED, LEADING, 'gap-0', selected ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground'), 'aria-label': C.laneOpen(name) }}
+      controlProps={{ className: cn(ROW_UNDER, LEADING, 'gap-0', selected ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground'), 'aria-label': C.laneOpen(name) }}
     />
   );
 }
@@ -69,13 +69,12 @@ function TryRowItem({ row, nested, projectId }: { row: TryRow; nested: boolean; 
       onClick={() => { showTry(row.id); void actions.openProject(projectId); }}
       rootProps={{ 'data-try-row': row.id, 'data-nest-dot': dot ?? undefined }}
       {...(nested ? { controlProps: { className: ROW_NESTED } } : {})}
-    >
-      {tree ? <NestToggle small parentId={row.id} open={open} label={open ? C.lanesHide(lanes.length) : C.lanesShow(lanes.length)} onToggle={() => fold.set(!open)} /> : null}
-    </Row>
+    />
     {/* After the row, not inside it: a hover on a run is not a hover on its try. */}
-    {open ? (
-      <NestList parentId={row.id} label={C.lanesLabel(row.task)}>
-        {lanes.map((x, i) => <LaneRow key={x.id} session={x} name={names[i] ?? x.title} selected={onChat && openTry === null && frontChat === x.id} />)}
+    {tree ? (
+      <NestList parentId={row.id} deep={nested} label={C.lanesLabel(row.task)}>
+        <NestFoldLine parentId={row.id} open={open} text={C.lanesCount(lanes.length)} label={open ? C.lanesHide(lanes.length) : C.lanesShow(lanes.length)} onToggle={() => fold.set(!open)} />
+        {!open ? null : lanes.map((x, i) => <LaneRow key={x.id} session={x} name={names[i] ?? x.title} selected={onChat && openTry === null && frontChat === x.id} />)}
       </NestList>
     ) : null}
     </>

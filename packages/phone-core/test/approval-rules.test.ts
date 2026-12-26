@@ -1,12 +1,15 @@
+import { titleInPlace } from '@idx/protocol/command-title';
 import { describe, expect, it } from 'vitest';
 import { PERMISSION_ANSWER, PHONE_USAGE } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { alwaysLabel, alwaysScope } from '@idx/protocol/command-steps';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import {
   APPROVAL_TEST_IDS,
-  MEDIUM_APPROVAL,
   allowStep,
+  fitsInView,
   alwaysAllowOffered,
+  unbrokenWords,
   bypassAskNeeded,
   bypassFlag,
   forgetBypassConfirms,
@@ -47,15 +50,14 @@ describe('approval buttons (IDX-1185 PH-03, PH-18)', () => {
 });
 
 describe('one-tap tiers (IDX-1343, owner 23 Nov)', () => {
-  it('medium is one tap when the whole command is on the card, the sheet only when it is cut off', () => {
-    expect(MEDIUM_APPROVAL).toEqual({ presses: 1, oneTap: 'whenWhole' });
+  it('medium is one tap when the whole command is on the card, Review when it is cut off', () => {
     expect(allowStep('medium', true)).toBe('send');
-    expect(allowStep('medium', false)).toBe('confirm');
+    expect(allowStep('medium', false)).toBe('review');
     expect(allowPath({ risk: { level: 'caution', reason: 'r' } })).toBe('confirm');
   });
   it('low keeps the Undo; high always opens Review first', () => {
     expect(allowStep('low', true)).toBe('undo');
-    expect(allowStep('low', false)).toBe('undo');
+    expect(allowStep('low', false)).toBe('review');
     expect(allowStep('high', true)).toBe('review');
     expect(allowStep('high', false)).toBe('review');
   });
@@ -90,8 +92,8 @@ describe('Run without asking once per project (IDX-1343)', () => {
 });
 
 describe('undo copy (IDX-1185 PH-21)', () => {
-  it('says Allowing in N s, with Undo and Run now', () => {
-    expect(allowingRow(4)).toEqual({ line: 'Allowing in 4 s', undo: 'Undo', runNow: 'Run now' });
+  it('says Allowing in N s, with Undo and Allow now', () => {
+    expect(allowingRow(4)).toEqual({ line: 'Allowing in 4 s', undo: 'Don’t allow yet', runNow: 'Allow now' });
     expect(allowingRow(4).line).toBe(APPROVAL_FLOW.copy.allowing(4));
     expect(PHONE_V2.copy.undoAllow).toBe(APPROVAL_FLOW.copy.allowing(5));
     expect(PHONE_V2.copy.runNow).toBe(APPROVAL_FLOW.copy.sendNow);
@@ -128,7 +130,6 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
   it('says 1 needs you and 2 need you', () => {
     expect(needsYouCount(1)).toBe('1 needs you');
     expect(needsYouCount(2)).toBe('2 need you');
-    expect(PHONE_V2.copy.projects.needs(2)).toBe('2 need you');
   });
 
   it('formats percent used and a reset clock', () => {
@@ -211,5 +212,50 @@ describe('usageResetIn (IDX-1256, IDX-1529)', () => {
     expect(usageResetIn(new Date(2026, 10, 20, 7, 0).getTime(), now)).toBe('Resets in 1 h 20 min');
     expect(usageResetIn(null, now)).toBeNull();
     expect(usageResetIn(now - 1, now)).toBeNull();
+  });
+});
+
+describe('Allow only where the whole request is on screen', () => {
+  it('fitsInView: unmeasured or scrolled out is not seen', () => {
+    expect(fitsInView(null, 120)).toBe(false);
+    expect(fitsInView(120, null)).toBe(false);
+    expect(fitsInView(300, 122)).toBe(false);
+    expect(fitsInView(122, 122)).toBe(true);
+    expect(fitsInView(90, 90.4)).toBe(true);
+  });
+});
+
+describe('ticket 2020: a command breaks only at spaces', () => {
+  it('holds each short word together and leaves the spaces', () => {
+    const drawn = unbrokenWords('rm -rf ./build && ls');
+    expect(drawn.split(' ').map((w) => w.replaceAll('\u2060', ''))).toEqual(['rm', '-rf', './build', '&&', 'ls']);
+    expect(drawn).toContain('.\u2060/\u2060b');
+  });
+  it('leaves a word longer than a line to break where it must', () => {
+    const long = 'x/'.repeat(30);
+    expect(unbrokenWords(long, 36)).toBe(long);
+  });
+});
+
+describe('ticket 2020: the project is named only where the command stays in it', () => {
+  it('leaves it off for the Mac, the cloud, an account, an outside path, a variable or no command', () => {
+    for (const [title, command] of [
+      ['Delete folders outside this project', 'rm -rf ~/old'], ['Install a tool on this Mac', 'npm i -g tsx'], ['Change AWS resources', 'aws s3 cp a s3://b'],
+      ['Change files', 'echo x > /etc/hosts'], ['Run tests', 'cd .. && npm test'], ['Delete folders', 'rm -rf "$DIR"'], ['Run tests and push commits', 'npm test && git push'],
+    ] as const) expect(titleInPlace(title, command, 'web')).toBe(title);
+  });
+});
+
+describe('ticket 2020: Always allow says no less than it grants', () => {
+  const ask = (suggestions: unknown[], input: object = { file_path: 'a.ts' }) => alwaysScope('claude', { tool: 'Edit', input, suggestions });
+  it('words a mode switch and a folder, and keeps them beside the rules', () => {
+    const mode = ask([{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]);
+    expect([alwaysLabel(mode), mode.hint]).toEqual(['For this chat: allow file changes without asking, deletes too', 'For the rest of this chat']);
+    const both = ask([{ type: 'addRules', rules: [{ toolName: 'Read', ruleContent: '//tmp/**' }], behavior: 'allow', destination: 'session' }, { type: 'addDirectories', directories: ['/tmp/x'], destination: 'session' }]);
+    expect(alwaysLabel(both)).toBe('Always allow //tmp/** · work in the folder /tmp/x');
+  });
+  it('says request where there is no command', () => {
+    expect(alwaysLabel(ask([]))).toBe('For this chat: allow this exact request');
+    expect(alwaysLabel(ask([], { command: 'ls' }))).toBe('For this chat: allow this exact command');
   });
 });

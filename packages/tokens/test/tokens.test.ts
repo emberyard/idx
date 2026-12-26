@@ -93,28 +93,28 @@ describe('themes', () => {
       for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is near-neutral charcoal, stepped (design v5): sidebar (desk) < well < background (sheet) < card < message < popover', () => {
+  it('dark is near-neutral charcoal, stepped (design v5, ticket 1899): sidebar (desk) < background (sheet) < card < well = popover < message', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
-    const ladder = (['sidebar', 'well', 'background', 'card', 'message', 'popover'] as const).map(L);
+    const ladder = (['sidebar', 'background', 'card', 'well', 'popover', 'message'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
-    // The well is recessed below the sheet but stays above the desk (never a black hole: >= .17).
-    expect(L('well')).toBeGreaterThanOrEqual(0.16);
+    // Ticket 1899: the code well is a raised surface above the sheet, never a black hole.
+    expect(L('well')).toBeGreaterThan(L('background'));
     // Design v5: the mock's greys carry a hair of cool chroma (under .006), so the family is neutral charcoal, no longer hue 85.
     expect(colors.dark.background).toMatch(/^oklch\(0\.\d+ 0\.00[0-5]\d* \d+\)$/);
   });
   it('IDX-1191 gap B: the composer placeholder is the faintest ink that still clears 4.5 on the message slab', () => {
     expect(colors.dark['composer-placeholder']).toBe('oklch(0.69 0.0015 85)');
-    expect(colors.light['composer-placeholder']).toBe('oklch(0.505 0.012 85)');
+    expect(colors.light['composer-placeholder']).toBe('oklch(0.49 0.012 85)');
   });
   it('light is ivory (warm hue 85), not neutral zinc', () => {
     expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
   });
-  it('code wells follow the theme: a light slab under the page, charcoal in dark (IDX-58, IDX-1191)', () => {
+  it('code wells follow the theme: a raised light surface on the page, charcoal in dark (IDX-58, ticket 1899)', () => {
     expect(contrast(parseColor(colors.dark.well), parseColor('#000000'))).toBeLessThan(1.6);
-    // Light well is a step under the ivory page, and still a light surface (not a grey or dark slab).
+    // Light well is a step above the ivory page (white, like the message box), still a light surface (not a grey or dark slab).
     const wellOnBlack = contrast(parseColor(colors.light.well), parseColor('#000000'));
     const pageOnBlack = contrast(parseColor(colors.light.background), parseColor('#000000'));
-    expect(wellOnBlack).toBeLessThan(pageOnBlack);
+    expect(wellOnBlack).toBeGreaterThan(pageOnBlack);
     expect(contrast(parseColor(colors.light.well), parseColor('#ffffff'))).toBeLessThan(1.2);
     expect(wellOnBlack).toBeGreaterThan(15);
   });
@@ -158,11 +158,11 @@ describe('scales', () => {
     for (const k of ['caption', 'meta', 'ui', 'code', 'stat'] as const) expect(typeRoles[k].numerals, k).toBe('tabular');
     for (const k of ['read', 'title-page', 'title-section', 'title-card'] as const) expect(typeRoles[k].numerals, k).toBe('proportional');
   });
-  it('IDX-1173 / IDX-1259: answer headings step down 28 > 22 > 20 > 16, h3 and h4 differ by weight, and the phone roles name real iOS steps', () => {
+  it('IDX-1173 / IDX-1259: answer headings step down 22 > 19 > 17 > 16 under a 28 page title (ticket 1899), h1 to h4 share one weight, and the phone roles name real iOS steps', () => {
     const px = (k: keyof typeof text) => Number.parseFloat(text[k][0]);
-    expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([28, 22, 20, 16]);
-    expect([typeRoles['md-h1'].weight, typeRoles['md-h2'].weight, typeRoles['md-h3'].weight, typeRoles['md-h4'].weight]).toEqual(['600', '600', '600', '500']);
-    expect(typeRoles['md-h2'].text).toBe('read');
+    expect([px('title-page'), px('md-h1'), px('md-h2'), px('md-h3'), px('read')]).toEqual([28, 22, 19, 17, 16]);
+    expect([typeRoles['md-h1'].weight, typeRoles['md-h2'].weight, typeRoles['md-h3'].weight, typeRoles['md-h4'].weight]).toEqual(['600', '600', '600', '600']);
+    expect([typeRoles['md-h2'].text, typeRoles['md-h3'].text, typeRoles['md-h4'].text]).toEqual(['md-h2', 'md-h3', 'read']);
     expect(typeRoles.button).toMatchObject({ text: 'ui', weight: '500' });
     expect(typeRoles.header).toMatchObject({ text: 'meta', weight: '500' });
   });
@@ -178,7 +178,7 @@ describe('scales', () => {
     expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
     expect(size.sidebar).toBe('268px');
-    expect(size.toast).toBe('400px');
+    expect(size.toast).toBe('320px');
     expect(size['model-menu']).toBe('200px');
     expect(size['model-menu-max']).toBe('720px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
@@ -211,7 +211,7 @@ describe('motion (IDX-61: calm and quick, never bouncy)', () => {
     expect(motion.quick).toBe(motion.fast);
     // design direction v3 §1.9
     expect(motion.base).toBe('160ms');
-    expect(motion.list).toBe('180ms');
+    expect(motion.list).toBe('160ms');
     expect(motion.slow).toBe('220ms');
     expect(motion.panel).toBe('220ms');
     expect(ease.enter).toBe('cubic-bezier(0.2, 0.8, 0.2, 1)');

@@ -5,7 +5,8 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { AllowRules, ProjectTrustDialog, TrustEffects, TrustLevelRow, useTrustDialog } from './TrustSettings';
+import { AllowRules, ProjectTrustDialog, TrustEffects, useTrustDialog } from './TrustSettings';
+import { General } from './pages/general';
 
 describe('Always allowed rules (ticket 169)', () => {
   it('lists the rules per project and removes one', async () => {
@@ -43,9 +44,9 @@ describe('Project Trust dialog', () => {
   it('sets a level for the project, confirms Full access once, and can follow Settings again', async () => {
     const { user } = renderWithIdx(<ProjectTrustDialog />, { state: { projects: { p1: makeProject({ id: 'p1', name: 'api' }) } } });
     act(() => useTrustDialog.getState().open('p1'));
-    await user.click(await screen.findByRole('tab', { name: 'Ask first' }));
+    await user.click(await screen.findByRole('radio', { name: 'Ask first' }));
     expect(usePrefs.getState().trustByProject).toEqual({ p1: 'careful' });
-    await user.click(screen.getByRole('tab', { name: 'Run without asking' }));
+    await user.click(screen.getByRole('radio', { name: 'Run without asking' }));
     await user.click(within(screen.getByRole('dialog', { name: /Turn on Run without asking/ })).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState().trustByProject).toEqual({ p1: 'full' });
     await user.click(screen.getByRole('button', { name: 'Follow Settings' }));
@@ -53,30 +54,25 @@ describe('Project Trust dialog', () => {
   });
 });
 
-describe('Trust level tabs (ticket 586)', () => {
-  it('Bypass is a neutral segment, the same selected fill as the other levels', async () => {
+describe('Trust level pick (ticket 586, ticket 2036)', () => {
+  const open = async (user: ReturnType<typeof renderWithIdx>['user']) => user.click(screen.getByRole('button', { name: /^Permissions:/ }));
+  it('Bypass is a neutral choice like the other levels, and picking it says so on the button', async () => {
     usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
     usePrefs.getState().update({ alwaysBypass: false, rememberModeChoice: false });
-    const { user } = renderWithIdx(<TrustLevelRow />);
-    const tab = screen.getByRole('tab', { name: 'Run without asking' });
-    expect(tab).toHaveAttribute('aria-selected', 'false');
-    expect(tab.querySelector('svg')).toBeNull();
-    expect(tab.className).not.toMatch(/danger|error|warning|attn/);
-    expect(screen.getByRole('tab', { name: 'Edits only' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Edits only' })).toHaveClass('bg-overlay-selected', 'border-muted-foreground');
-    expect(screen.getByRole('tab', { name: 'Edits only' }).querySelector('[data-tab-check]')).not.toBeNull();
-    await user.click(tab);
-    const picked = screen.getByRole('tab', { name: 'Run without asking' });
-    expect(picked).toHaveAttribute('aria-selected', 'true');
-    expect(picked).toHaveClass('bg-overlay-selected', 'border-muted-foreground');
-    expect(picked.className).not.toMatch(/danger|warning|attn/);
-    expect(picked.querySelector('[data-tab-check]')).not.toBeNull();
+    const { user } = renderWithIdx(<General />);
+    await open(user);
+    const item = screen.getByRole('menuitemcheckbox', { name: 'Run without asking' });
+    expect(item).toHaveAttribute('aria-checked', 'false');
+    expect(item.className).not.toMatch(/danger|warning|attn/);
+    await user.click(item);
+    expect(screen.getByRole('button', { name: 'Permissions: Run without asking' }).className).not.toMatch(/danger|warning|attn/);
   });
 
   it('the backdrop of the Run without asking confirm cancels it and changes nothing', async () => {
     usePrefs.getState().update({ alwaysBypass: false, alwaysBypassIntroduced: false });
-    const { user } = renderWithIdx(<TrustLevelRow />);
-    await user.click(screen.getByRole('tab', { name: 'Run without asking' }));
+    const { user } = renderWithIdx(<General />);
+    await open(user);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Run without asking' }));
     const dialog = screen.getByRole('dialog', { name: 'Turn on Run without asking for every project?' });
     expect(dialog).toHaveAttribute('data-severity', 'danger');
     await user.click(dialog.parentElement!);

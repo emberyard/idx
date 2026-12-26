@@ -219,7 +219,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | First launch empty state | "Add your first project" with folder and sandbox choices. | ✅ done | packages/protocol/src/config.ts | IDX-1178 |
 | Chats page | A separate "Chats" page lists every chat of a project or no-project, searchable, with Back; duplicates the drill-down. | 🟡 partial | apps/renderer/src/browse/Browser.tsx | IDX-76 |
 | Chat list filters | All / Needs you / Working filter, archived toggle, sort, open, open in window, pin, rename, archive. | ✅ done | apps/renderer/src/browse/Browser.tsx |  |
-| Open now | One list per project of its Browser tabs, terminals, dev servers and chats with idle age; close many at once. | ✅ done | apps/renderer/src/openNow/OpenNowDialog.tsx | IDX-598 |
+| Close all | Close a project's browser tabs, terminals and dev servers in one confirm. | ✅ done | apps/renderer/src/openNow/closeMany.tsx | IDX-1951 |
 | Close many | One confirm with the count, then one toast with Undo for the batch. | ✅ done | apps/renderer/src/openNow/closeMany.tsx | IDX-598 |
 | Background agents dialog | Lists the Claude CLI's own background agents for a project and can stop one. | ✅ done | apps/renderer/src/bgagents/BgAgentsDialog.tsx | IDX-236 |
 | Chats started elsewhere dialog | Preview, Open here or Hide chats the CLIs saved for this folder outside the app. | ✅ done | apps/renderer/src/shell/StartedElsewhere.tsx | IDX-716 |
@@ -585,7 +585,6 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Keyboard shortcuts guide | Cmd+/ opens every key by area, searchable, listing the focused area first, with a "feels wrong" note. | ✅ done | apps/renderer/src/keys/ShortcutsGuide.tsx | IDX-167 |
 | Shortcut hints that learn | A tip shows the key after mouse use, paced Normal or Relentless, muted per key, quiet when a chat waits. | ✅ done | apps/renderer/src/keys/hintEngine.ts | IDX-183 |
 | Shortcuts settings page | Settings Keyboard lists all keys as a long list with no search of its own. | 🟡 partial | apps/renderer/src/settings/SettingsView.tsx | IDX-1100 |
-| Guide | Help Guide: eight short topics, each with real keys and a link to its Settings page. | ✅ done | apps/renderer/src/guide/InAppGuide.tsx | IDX-205 |
 | Esc behaviour | First Esc closes an open layer; then sends queued messages; stops only if single-Esc stop is on. | ✅ done | packages/protocol/src/config.ts | IDX-1183 |
 | Roving Tab stops | The sidebar is one Tab stop with arrows inside; other tab strips lack the same. | 🟡 partial | apps/renderer/src/sidebar/roving.ts | IDX-1039 |
 | Shortcuts held until the window is ready | Keys and menu commands pressed during "Starting…" are queued and run in order after boot. | ✅ done | apps/renderer/src/app/App.tsx | IDX-66 |
@@ -598,7 +597,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 |---|---|---|---|---|
 | Activity page | One place for limits, cost, scheduled work and time, with a Today, 7 days, 30 days range. | ✅ done | apps/renderer/src/activity/ActivityPage.tsx | IDX-1165 |
 | Limits region | A card per account with plan windows, an even-pace tick, reset time, Re-check, and metered spend. | ✅ done | apps/renderer/src/activity/LimitsRegion.tsx | IDX-1165 |
-| Limit bar rule | One rule for every plan-limit bar on the desktop and both phone apps (`limitBar` in `limit-view.ts`, numbers in `config-limits.ts`): fill = what is used, words give both ("20% used · 80% left"); OK, Low (20% left or less), nothing left, Reached (only on a real refusal), Not reported (no bar); a bar on every window; one state word per row; the even-pace tick only on Activity; window names from `limitWindowName` on every surface. | ✅ done | packages/protocol/src/limit-view.ts | IDX-1534 |
+| Limit bar rule | One rule for every plan-limit bar on the desktop and both phone apps (`limitBar` in `limit-view.ts`, numbers in `config-limits.ts`): the fill is what is left and the words say the same ("80% left"); OK, Low (20% left or less), nothing left, Reached (only on a real refusal), Not reported (no bar); a bar on every window; one state word per row; the even-pace tick only on Activity; window names from `limitWindowName` on every surface. | ✅ done | packages/protocol/src/limit-view.ts | IDX-1534 |
 | Limit refusal ends when it is over | A "Limit reached" ends at its reset time, on a newer reading that shows room, or on a later real reply from the chat (`chatReach`); text over 600 characters is never read as a refusal; a sub-agent's text is not the chat answering. | ✅ done | apps/renderer/src/accounts/limit.ts | IDX-1541 |
 | Cost region | CLI-reported dollars, by CLI, daily stacked bars, and a breakdown by chat, project, CLI or model; "Not reported" shown. | ✅ done | apps/renderer/src/activity/CostRegion.tsx | IDX-1165 |
 | Breakdown filters | A popover holds the filters; active filters show as chips under the headline. | 🟡 partial | apps/renderer/src/activity/FilterPopover.tsx | IDX-1072 |
@@ -834,7 +833,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Health | Background service uptime, memory, restarts, chats, terminals, crash reports | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
+| Health | Uptime of the engine that runs the chats, memory, restarts, chats, terminals, crash reports | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
 | Running now | Lists running processes with stop | ✅ done | apps/renderer/src/settings/RunningNow.tsx |  |
 | Supervisor | Four rules watch for stuck, failing, looping and costly chats; limits per rule | ✅ done | apps/renderer/src/settings/SupervisorCard.tsx | IDX-506 |
 | Approvals log and What Bypass did | Recent approvals and Bypass actions, with always-ask per kind | ✅ done | apps/renderer/src/settings/Diagnostics.tsx | IDX-916 |
@@ -902,7 +901,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Projects tab | Project list with chat, needs-you and running counts, New project button | ✅ done | apps/phone/src/screens/Projects.tsx | IDX-922 |
 | Bottom tab bar | Two tabs, Inbox and Projects; Inbox shows the needs-you count | ✅ done | apps/phone/src/parts/TabBar.tsx | IDX-922, IDX-1111 |
 | Mac card | Shows Mac online, connecting, offline or unpaired, last seen, Try again, Pair again | ✅ done | apps/phone/src/parts/MacCard.tsx | IDX-922 |
-| Needs-you cards | Card per waiting request with risk chip, command, Allow, Deny, Review or Answer | ✅ done | apps/phone/src/parts/NeedsCard.tsx | IDX-922 |
+| Needs-you cards | Risk chip, command, Allow, Deny, Review, Answer, Open per card | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1185 |
 | Allow all safe | One button allows every low-risk waiting request in the Inbox | ✅ done | apps/phone/src/screens/Home.tsx | IDX-1185 |
 | Later (snooze) | Swipe a needs-you card right to move it to Later; undo shown | ✅ done | apps/phone/src/parts/NeedsCard.tsx | IDX-698, IDX-1185 |
 | Put-away list | Lists snoozed chats with wake time inside Done section | 🟡 partial | apps/phone/src/screens/Home.tsx | IDX-698 |
@@ -957,14 +956,15 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Inbox tab | Needs you, Working, Done; large title with system search bar | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
-| Projects tab | Project list with filter, pinned first, live status, pull to refresh | ✅ done | apps/mobile/src/screens/Projects.tsx | IDX-746 |
-| Bottom tab bar | Inbox and Projects tabs with needs-you count on Inbox | ✅ done | apps/mobile/src/tabs.tsx | IDX-1111 |
+| Inbox tab | Needs you, To review and Working, nothing else; every waiting request is a card with its whole command; empty says Nothing needs you | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
+| Chats tab | Search (names and message text), recent chats with one mark each, projects and chats with no project | ✅ done | apps/mobile/src/screens/Chats.tsx | IDX-1942 |
+| Dock | At the foot of Chats and Inbox: the other page (the Inbox with its needs-you count), New chat and speak; opens on the page used last. Search and Settings are header buttons | ✅ done | apps/mobile/src/NewChatDock.tsx | IDX-2037 |
 | Needs-you cards | Risk chip, command, Allow, Deny, Review, Answer, Open per card | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
-| Swipe on Inbox row | Swipe moves a request to Later; a swipe never approves | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-746 |
-| Allow all safe | One button allows all low-risk waiting requests | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
-| Inbox search | Header search bar filters chat titles and projects on the phone | 🟡 partial | apps/mobile/src/nav.tsx | IDX-1185 |
-| Message-text search | Host search call exists in the app but no screen uses it | 🟡 partial | apps/mobile/src/net.ts | IDX-746 |
+| Swipe on Inbox row | Skip moves a waiting request to the end; Done marks a result; Later hides a working chat until it replies; a swipe never approves | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
+| Later fold | Chats put off for later, folded at the foot of Chats and of a project, each with Show now | ✅ done | apps/mobile/src/screens/PutAway.tsx | IDX-1943 |
+| Project page | That project's chats, newest first, then the New chat field | ✅ done | apps/mobile/src/screens/Chats.tsx | IDX-1943 |
+| Allow all safe | One button allows all low-risk waiting requests | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1185 |
+| Message-text search | Search on Chats shows the messages that match; a tap opens the chat at that message | ✅ done | apps/mobile/src/screens/MessageHits.tsx | IDX-1943 |
 | Offline saved lists | Saved lists shown until the Mac answers; one Mac per phone | ✅ done | apps/mobile/src/cache.ts | IDX-1185 |
 | Chat screen | Live thread, folded steps, code blocks with full screen and Copy, tables, jump to Latest | ✅ done | apps/mobile/src/screens/ChatV2.tsx | IDX-1185 |
 | Live line and agent notes | Running step with elapsed time; expandable agent notes | ✅ done | apps/mobile/src/screens/ChatV2.tsx | IDX-1185 |
@@ -995,7 +995,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Widgets, Live Activities, intents | Home and lock-screen widgets for Needs you | ⬜ not started |  | IDX-1044 |
 | Share extension | Share text from other apps into New chat | ⬜ not started |  |  |
 | Dictation | No speech input in the iPhone composer | ⬜ not started |  | IDX-675 |
-| Android build | Expo Android config exists; alerts are design only | 🟡 partial | apps/mobile/src/pushDesign.ts | IDX-997 |
+| Android build | Expo Android config exists; alerts are design only | 🟡 partial | apps/mobile/app.json | IDX-997 |
 | Google Play closed test | Start 12 testers, 14 days early | ⬜ not started |  | IDX-677 |
 | Files browser | Browse project files read-only | ⬜ not started |  | IDX-899 |
 | Chat management | Rename, pin, archive, fork | ⬜ not started |  | IDX-900 |

@@ -37,6 +37,8 @@ export const TILES = {
     needTwo: 'Open a second project to lay them out side by side.',
     empty: 'No projects in this window yet.',
     density: { glance: 'Glance', compact: 'Compact', full: 'Full' },
+    /** ticket 1805: the one density switch above the tiles (it sets every tile). */
+    densityAll: 'Density for all tiles',
     densityLabel: (name: string, d: string) => `${d} density for ${name}`,
     densityHint: { glance: 'Name, status and one line', compact: 'The last few lines, read only', full: 'The live chat' },
     remove: (name: string) => `Take ${name} off the tiles`,

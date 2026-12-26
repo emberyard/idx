@@ -19,6 +19,7 @@ import { usePrefs } from '../theme/prefs';
 import { registerLinks } from './activeLinks';
 import { fileHref, insideProject, looksLikeFilePath, resolveMentioned } from './links';
 import { lookupPath } from './pathLookup';
+import { focusAsk, mayMoveFocus } from '../ui/focusPolicy';
 
 /*
  * tickets 151 / 152: links and file mentions in the transcript. The Transcript provides where they open (its project's
@@ -127,7 +128,7 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
     root,
     ...(registry ? {
       sendToTerminal: (text: string, run: boolean) => sendToTerminal({ store, actions, registry, client }, text, run),
-      showTerminal: (terminalId: string) => { actions.showTerminal(projectId, terminalId); window.setTimeout(() => registry.focus(terminalId), RUN_SHELL.focusDelayMs); },
+      showTerminal: (terminalId: string) => { actions.showTerminal(projectId, terminalId); const asked = focusAsk(); window.setTimeout(() => { if (mayMoveFocus(asked)) registry.focus(terminalId); }, RUN_SHELL.focusDelayMs); },
     } : {}),
     openInPanel: (url) => actions.openUrlInPanel(projectId, url),
     openFile: (abs, o) => { openFile(deps, splitTarget(abs), o); },

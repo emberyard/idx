@@ -1,13 +1,11 @@
 import type { CanUseTool, ElicitationRequest, ElicitationResult, OnElicitation, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import { CLAUDE_PARITY, ELICITATION } from '@idx/protocol/config';
+import { claudeAlwaysUpdates } from '@idx/protocol/command-steps';
 import type { DriverPermission, PermissionAnswer, PermissionResolution } from '@idx/protocol/driver';
 import { toSdkMode } from './options.js';
 
 export function alwaysRules(suggestions: PermissionUpdate[]): PermissionUpdate[] | undefined {
-  if (suggestions.length === 0) return undefined;
-  const local = suggestions.filter((s) => s.destination === 'localSettings');
-  if (local.length > 0) return local;
-  return suggestions.map((s): PermissionUpdate => (s.type === 'addRules' ? { ...s, destination: 'localSettings' } : s));
+  return suggestions.length === 0 ? undefined : claudeAlwaysUpdates(suggestions) as PermissionUpdate[];
 }
 
 /** sdk-tools.d.ts types AskUserQuestion answers as strings; the docs join multi-select labels with ", ". */
@@ -23,6 +21,8 @@ const PERMISSION_DENIED = 'The user denied this action.';
 export class UnknownPermissionError extends Error { name = 'UnknownPermissionError'; }
 
 export interface BrokerHooks {
+  /** ticket 1921: what the helper with this id is doing, if known. */
+  workerName?(agentId: string): string | undefined;
   onRequest(permission: DriverPermission): void;
   onResolved(id: string, resolvedAs: PermissionResolution): void;
 }
@@ -69,6 +69,8 @@ export class PermissionBroker {
         defaultToNo: options.defaultToNo === true, isQuestion,
         ...(unchecked ? { autoModeUnchecked: true } : {}),
       };
+      const worker = options.agentID === undefined ? undefined : this.#hooks.workerName?.(options.agentID);
+      if (worker) permission.worker = worker;
       this.#pending.set(permission.id, { permission, input, suggestions, resolve });
       // An already-aborted signal never fires its listener, so the card would sit forever.
       if (options.signal.aborted) { this.#cancel(permission.id, 'Request cancelled'); return; }

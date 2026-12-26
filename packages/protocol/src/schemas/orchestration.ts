@@ -42,6 +42,8 @@ export const OrchRow = z.object({
   lastLine: z.string(),
   /** Queued: how many are ahead. */
   ahead: z.number().int().nonnegative().optional(),
+  /** ticket 1919: queued only because this Mac is full. */
+  waitingRoom: z.boolean().optional(),
   /** Tokens as the CLI reported them for this child; absent = not reported (never 0). */
   tokens: z.number().int().nonnegative().optional(),
   /** Why the account differs from the one asked for (quota gate), in words. */

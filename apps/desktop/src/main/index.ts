@@ -1,13 +1,16 @@
-import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, globalShortcut, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { TypingWatch, openChatOrNotify } from './open-chat-ask';
+import { CRASHPAD_ORPHANS, endEarlierHelpers } from './obs/crashpad-orphans';
 import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { stallNote } from './host/stall-note.js';
+import { hasRecentStall, stallNote } from './host/stall-note.js';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
-import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { dirname, join } from 'node:path';
+import { NIGHTLY_CHANNEL, type NightlyInfo, ATTENTION, BROWSER, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
@@ -20,7 +23,7 @@ import { RecoveryController } from './recovery';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
-import { bounceDock, setDockBadge, setDockMenu, showNotification } from './attention/electron';
+import { bounceDock, deliveredNotifications, setDockBadge, setDockMenu, showNotification, withdrawNotification } from './attention/electron';
 import { createReminders } from './attention/reminders';
 import { PhoneFindNotice } from './attention/phone-find-notice';
 import { menuChats, needsCount } from './attention/menu-bar';
@@ -57,31 +60,36 @@ if (process.env.NODE_V8_COVERAGE) {
   const timer = setInterval(flush, COVERAGE_FLUSH_MS);
   timer.unref();
 }
-import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
+import { bundleOf } from './engine/engine-copy';
+import { createEngineStays } from './engine/engine-stays';
+import { ENGINE_STAYS } from '@idx/protocol/config-engine';
+import { hostEntry, nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
+import { ViewedFiles } from './files/viewed-files';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
 import { fileThumbnail } from './shell/file-thumbnail';
-import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
+import { copyFileToClipboardNow, lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
-import { mayQuit, noteQuitAnswer } from './quit-guard';
+import { createBeforeQuit, createInstallConsent, mayQuit } from './quit-guard';
 import { flushRendererStorage } from './windows/flush-storage';
 import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
-import { nightlyLabel, type NightlyLabel } from '@idx/protocol/nightly-label';
-import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { busyCounts, isApplying, nextNightly, nightlyBuildFile, readNightlyBuild, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { createNightlyUpdater } from './nightly/updater';
+import { createArmedRestart } from './updater/armed';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
 import { ReleaseEventTap } from './updater/release-events';
 import { RollbackController, devRollback, type RollbackUpdater } from './updater/rollback';
 import { defaultFeed } from './updater/rollback-feed';
-import { listBackups, readMarker, readVersionSchemas, restoreBackup } from '@idx/host/db-recovery';
+import { listBackups, readMarker, readVersionSchemas, restoreBackup, undoRestore } from '@idx/host/db-recovery';
 import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
@@ -93,6 +101,10 @@ import { readWindowRoster, writeWindowRoster } from './windows/window-roster';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
 import { ViewController } from './windows/view-controller';
+import { QuickKey } from './quick-entry/key';
+import { QuickEntryWindow } from './quick-entry/window';
+import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
+import type { QuickTarget } from '../shared/bridge';
 
 // IDX-41: dev builds (electron-vite dev, the package:dir "IDX Dev" app) are their own identity: name (so the Keychain
 // item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
@@ -132,6 +144,9 @@ if (FLAVOR === 'nightly') {
 
 /** IDX-1113: a Nightly built by scripts/nightly/update.mjs updates through that script, never through the GitHub feed. */
 const NIGHTLY_LOCAL = FLAVOR === 'nightly' && app.isPackaged && nightlyBuildFile({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) !== null;
+/** Ticket 1863: the build this process is running, read once: the files can be replaced under an open app. */
+const RUNNING_BUILD = NIGHTLY_LOCAL ? readNightlyBuild({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) : null;
+const installConsent = createInstallConsent();
 
 /** IDX-1113: copy from the stable app on the first start, or when asked. Returns a line for the log, or null. */
 function seedNightlyIfAsked(userData: string): string | null {
@@ -217,6 +232,14 @@ async function main(): Promise<void> {
   });
   const log = createLogger('main');
   if (nightlySeedNote) log('info', `nightly: ${nightlySeedNote}`);
+  // IDX-1855: end the crash helpers earlier runs of this data folder left behind (a long-lived child of that run keeps one alive for days).
+  setTimeout(() => {
+    // The bundle is `<x>.app`, three folders above the main binary (`<x>.app/Contents/MacOS/<name>`).
+    const bundle = dirname(dirname(dirname(process.execPath)));
+    const r = endEarlierHelpers({ bundle, execPath: process.execPath, crashDir: app.getPath('crashDumps'), uptimeS: process.uptime(), selfPid: process.pid });
+    if (r.skipped) log('info', `crash helper sweep skipped: ${r.skipped}`);
+    for (const e of r.ended) log('info', `ended crash helper pid ${e.pid} left by an earlier run (age ${Math.round(e.ageS / 60)} min)`);
+  }, CRASHPAD_ORPHANS.delayMs).unref();
   if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
   // A main-process bug is recorded and noticed; the app keeps running (Electron's default is a blocking dialog).
   process.on('uncaughtException', (err) => { log('error', `uncaught exception: ${err instanceof Error ? err.message : String(err)}`); obs.fault('uncaught', err); });
@@ -251,6 +274,18 @@ async function main(): Promise<void> {
   // IDX-1334: the host's FULL token. Made here, given to each host this run spawns on its stdin, kept only in this process's memory: never in
   // host.json, env or argv, so an agent (same Mac user) cannot read it. Agents get their chat's scoped token instead.
   const hostTokenFile = join(userData, SECRETS.hostTokenFile);
+  // IDX-1838: whether, and from which files, the host may outlive this app (Labs `engine.stays`; Off = the command below, unchanged).
+  const engineStays = createEngineStays({
+    dataDir: userData, execPath: process.execPath, appPath: app.getAppPath(), resourcesPath: process.resourcesPath, packaged: app.isPackaged,
+    entry: hostEntry, readLock: () => readHostLock(lockPath), log: createLogger('engine'),
+    command: (at) => {
+      const cmd = resolveHostCommand({ execPath: at.execPath, appPath: at.appPath, dataDir: userData, env: process.env, ...(app.isPackaged ? { phoneDir: join(at.resourcesPath, 'phone') } : {}) });
+      // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
+      // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
+      const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
+      return { ...cmd, env: { ...cmd.env, ...nightlyPhone, ...shippedHostEnv({ isPackaged: app.isPackaged, flavor: FLAVOR }), [ENV_SECRETS_PROVIDER_STDIN]: '1', [HOST_RPC_SCOPE.tokenStdinEnv]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n${hostToken}\n` };
+    },
+  });
   const earlier = await readHostLock(lockPath).catch(() => null);
   const hostToken = await resolveHostToken({
     safeStorage: auditedSafeStorage(safeStorage, (m) => createLogger('secrets')('info', `keychain access (host token): ${m}`)),
@@ -260,18 +295,15 @@ async function main(): Promise<void> {
     liveHostWithoutToken: earlier !== null && earlier.token === undefined && isPidAlive(earlier.pid),
     // A signed, installed app owns its Keychain item (no prompt), so it always keeps the copy and a crash relaunch adopts the host still
     // running, as before IDX-1334. A dev build only does when the folder already uses the Keychain (no new prompt on every rebuild).
-    secureStoreInUse: app.isPackaged || existsSync(join(userData, SECRETS.keyFile)),
+    // IDX-1838: with the switch on the next start must be able to adopt the host, so the copy is kept too.
+    secureStoreInUse: app.isPackaged || engineStays.on || existsSync(join(userData, SECRETS.keyFile)),
     log: (m) => createLogger('host')('info', m),
   });
   const supervisor = new HostSupervisor(
     {
-      command: () => {
-        const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env, ...(app.isPackaged ? { phoneDir: join(process.resourcesPath, 'phone') } : {}) });
-        // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
-        // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
-        const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
-        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, ...shippedHostEnv({ isPackaged: app.isPackaged, flavor: FLAVOR }), [ENV_SECRETS_PROVIDER_STDIN]: '1', [HOST_RPC_SCOPE.tokenStdinEnv]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n${hostToken}\n` };
-      },
+      prepare: () => engineStays.prepare(),
+      refusal: (lock) => engineStays.refusal(lock),
+      command: () => engineStays.command(),
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
       hostToken: () => hostToken,
@@ -287,20 +319,23 @@ async function main(): Promise<void> {
       now: Date.now,
       log: createLogger('host'),
       onDown: (reason, pid) => { obs.hostDown(reason, pid); },
+      onMissedPing: () => { obs.missedPing(); },
       // IDX-1601: the kill line says what the host was doing (its own stall line) and what this app was waiting on.
       stallNote: () => stallNote(join(userData, 'logs', 'host.jsonl'), host.inFlightText()),
+      stalled: () => hasRecentStall(join(userData, 'logs', 'host.jsonl')),
       // IDX-549: a database the host will not open as it is. Not restarted blindly; the Recovery screen asks the person.
       isFatalExit: (code) => code === DB_SAFETY.exitCode,
       onFatal: () => { recovery.showFromFile(); },
     },
     {
       baseMs: C.HOST_RESTART_BASE_MS, maxMs: C.HOST_RESTART_MAX_MS, stableResetMs: C.HOST_STABLE_RESET_MS,
-      pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stopGraceMs: C.HOST_STOP_GRACE_MS,
+      pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stalledKillMs: C.HOST_STALLED_KILL_MS, startExtraWaits: C.HOST_START_EXTRA_WAITS, stopGraceMs: C.HOST_STOP_GRACE_MS,
       resumeGraceMs: C.HOST_RESUME_GRACE_MS, clockJumpMs: C.HOST_CLOCK_JUMP_MS, suspendMaxAwakeMs: C.HOST_SUSPEND_MAX_AWAKE_MS,
     },
   );
 
   supervisorRef = supervisor;
+  host.onLab(ENGINE_STAYS.labId, (on) => { engineStays.setSwitch(on); });
   // IDX-49: a Mac sleep pauses the host watchdog (and re-checks the socket on wake); it never restarts the host.
   wireSleepWake({ power: powerMonitor, supervisor, host, socketCheckMs: C.HOST_RESUME_SOCKET_CHECK_MS, log: createLogger('power') });
   // Live test hook (dev builds only, opt-in by env): lets a scratch instance fire the real powerMonitor events.
@@ -333,6 +368,8 @@ async function main(): Promise<void> {
   const themePrefFile = join(userData, 'theme-preference');
   try { const v = readFileSync(themePrefFile, 'utf8').trim(); if (v === 'light' || v === 'dark' || v === 'system') nativeTheme.themeSource = v; } catch { /* first launch: system */ }
 
+  // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
+  const hiddenRun = (FLAVOR === 'dev' || FLAVOR === 'nightly') && process.env[C.ENV_HIDE_WINDOWS] === '1';
   const persister = new WindowPersister((w) => host.windowSaveLayout(w), C.WINDOW_SAVE_DEBOUNCE_MS, createLogger('persist'));
   const factory = createElectronWindowFactory({
     preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
@@ -340,8 +377,7 @@ async function main(): Promise<void> {
     // IDX-1181 (1b-13): `themeSource` follows the IDX choice (System, Light or Dark), so the colour painted before the page loads is the app's, not the Mac's.
     background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
     title: IDENTITY.windowTitle,
-    // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
-    hidden: (FLAVOR === 'dev' || FLAVOR === 'nightly') && process.env[C.ENV_HIDE_WINDOWS] === '1',
+    hidden: hiddenRun,
   });
   const rosterFile = join(userData, C.WINDOW_ROSTER_FILE);
   const windows = new WindowManager({
@@ -359,14 +395,31 @@ async function main(): Promise<void> {
     log: createLogger('keep-awake'),
   });
   host.onKeepAwake((w) => keepAwake.update(w));
+  // IDX-1838: the build that can be put in place without stopping the chats (its windows can use the engine that is running now).
+  let nightlyKeeps: string | null = null;
+  const lookAtNextNightly = async (): Promise<string | null> => {
+    if (!NIGHTLY_LOCAL || !engineStays.on) return (nightlyKeeps = null);
+    const next = nextNightly(readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData, running: RUNNING_BUILD }), { home: homedir(), bundle: bundleOf(process.execPath), appPath: app.getAppPath() });
+    const why = next === null ? 'no build waits' : await engineStays.leaveRefusal(next.appPath);
+    const keeps = why === null && next !== null ? next.sha : null;
+    if (next !== null && keeps !== nightlyKeeps) createLogger('engine')('info', keeps ? `build ${keeps.slice(0, 9)} can go in place while chats work` : `build ${next.sha.slice(0, 9)} waits for the chats: ${String(why)}`);
+    return (nightlyKeeps = keeps);
+  };
   if (FLAVOR === 'nightly') {
     // IDX-1113: the update script reads this so it never swaps the app under a running chat or while a window is in front.
     let lastFocusedAt = Date.now();
     const beat = (): void => {
       const focused = BrowserWindow.getFocusedWindow() !== null;
+      void lookAtNextNightly();
       if (focused) lastFocusedAt = Date.now();
       const s = keepAwake.snapshot();
-      writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: s.chats, jobs: s.jobs });
+      // IDX-1603: the same answer the quit guard uses (working, waiting on you, idle with helpers or jobs), not only "Working".
+      // ticket 1863: jobs that survive a restart do not hold an update back.
+      const write = (labels: readonly string[] | null, jobs: number): void => {
+        const c = busyCounts({ chats: s.chats, jobs }, labels);
+        writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: c.chats, jobs: c.jobs, ...(engineStays.on ? { keeps: nightlyKeeps } : {}) });
+      };
+      if (host.hostDown) write([], s.jobs); else void Promise.all([host.activeChatLabels(), host.cutJobCount(s.jobs)]).then(([labels, jobs]) => { write(labels, jobs); }, () => { write(null, s.jobs); }); // a failed check reads as busy
     };
     const t = setInterval(beat, NIGHTLY_CHANNEL.activityEveryMs);
     t.unref();
@@ -574,8 +627,9 @@ async function main(): Promise<void> {
       const wid = windows.windowOf(e.projectId);
       if (wid) targets.add(wid);
       for (const t of targets) windows.send(t, IPC.browserTabs, e);
-      reports.noteTabs(e);
+      reports.noteTabs({ projectId: e.projectId, tabs: [...e.tabs, ...(e.viewers ?? [])] }); // a report read in the viewer joins the list too
     },
+    isProjectOpen: (projectId) => windows.windowOf(projectId) !== undefined,
     newId: randomUUID,
     searchUrl: BROWSER_PREFS.defaultSearch,
     homeDir: homedir(),
@@ -590,6 +644,7 @@ async function main(): Promise<void> {
         for (const v of all) if (v.kind === 'browser' && v.ref.tabId === tabId) void views.dock(v.id);
       }).catch(() => {});
     },
+    showBrowser: (projectId) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserShow, { projectId }); },
     onKey: (projectId, tabId, action) => {
       if (action === 'popOut') {
         const home = windows.windowOf(projectId);
@@ -656,8 +711,10 @@ async function main(): Promise<void> {
     },
     chatChainMax: C.DEV_SERVER.chatChainMax,
     emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
-  }, C.DEV_SERVER.scanIntervalMs);
+  }, C.DEV_SERVER.scanIntervalMs, C.DEV_SERVER.idleScanIntervalMs);
   devScanner.start();
+  const releasePages = setInterval(() => browser.release(), BROWSER.release.checkMs);
+  releasePages.unref?.();
   let stopMenuBar: (() => void) | null = null;
   app.on('will-quit', () => { stopMenuBar?.(); devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
   windows.onEvent((e) => {
@@ -718,7 +775,8 @@ async function main(): Promise<void> {
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
   // IDX-224: IDX's own image folder is always served, even before (or without) a project list: it holds every attached image.
-  installFileProtocol(async () => [...previewRoots, ...(await realRoots([clipboardImageDir]))]);
+  const viewed = new ViewedFiles();
+  installFileProtocol(async () => [...previewRoots, ...(await realRoots([clipboardImageDir]))], viewed.has);
   host.onEvent('project.changed', () => { void refreshNames(); void refreshYantra(); });
 
   hookFocusSession = (p, sid) => focusSession(p, sid);
@@ -753,7 +811,20 @@ async function main(): Promise<void> {
   };
 
   // IDX-932: a CLI's idx_chat_open follows the same open rule as a notification click.
-  host.onOpenChat(({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); });
+  // ticket 1879: unless the person is typing or another app is in front: then only a notice, whose click opens it.
+  const typing = new TypingWatch();
+  const watchTyping = (wc: Electron.WebContents): void => { wc.on('before-input-event', (_e, input) => typing.note(input)); };
+  app.on('web-contents-created', (_e, wc) => watchTyping(wc));
+  for (const wc of webContents.getAllWebContents()) watchTyping(wc);
+  host.onOpenChat(({ requestId, ...ask }) => {
+    void openChatOrNotify(ask, {
+      inFront: () => windows.focused() !== undefined,
+      typedWithin: (ms) => typing.typedWithin(ms),
+      open: ({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); },
+      notify: (copy, onClick, opts) => { showNotification(copy, onClick, [{ label: opts.open, run: onClick }], { silent: true, id: opts.id }); },
+      name: async ({ projectId, sessionId }) => (sessionId ? (await host.sessionTitles())[sessionId] : projectNames.get(projectId)),
+    }).then((outcome) => (requestId ? host.openChatResult({ requestId, outcome }) : undefined)).catch((err: unknown) => { createLogger('open-chat')('warn', `open chat failed: ${String(err)}`); });
+  });
 
   // ticket 1356: a phone on this Wi-Fi waits for the owner's click while no window is in front: one silent notification per request;
   // clicking it brings a window forward (every window shows the prompt). Withdrawn once the request is answered or gone.
@@ -775,17 +846,56 @@ async function main(): Promise<void> {
     void (async () => {
       const result = await browser.drive(req).catch(() => ({ id: req.id, ok: false as const, error: PANES_DRIVE.copy.noAnswer }));
       await host.browserDriveResult(result).catch(() => {});
-      const wid = windows.windowOf(req.projectId);
-      if (wid) windows.send(wid, IPC.browserShow, { projectId: req.projectId });
     })();
   });
+
+  // ticket 1908 Quick entry: a small panel over any app, on one global key. A hidden scratch run never takes the key (nor the screen); a dev
+  // build takes one only when it is set by hand, so a builder's window never holds the owner's.
+  const quickWindow = new QuickEntryWindow({ preloadPath: join(import.meta.dirname, '../preload/index.cjs'), renderer, title: QUICK_ENTRY.copy.name, hidden: hiddenRun, log: createLogger('quick-entry') });
+  const appData = app.getPath('appData');
+  const quickKey = new QuickKey({
+    dataDir: userData, appName: PRODUCT_NAME,
+    otherDataDirs: (['prod', 'nightly', 'dev'] as const).map((flavor) => resolveDataDir({ appData, flavor, env: {} })).filter((d) => d !== userData),
+    shortcuts: globalShortcut,
+    onPress: () => quickWindow.toggle(),
+    onChange: (s) => windows.broadcast(IPC.quickKeyChanged, s),
+    log: createLogger('quick-entry'),
+  });
+  let warmQuick: ReturnType<typeof setTimeout> | null = null;
+  if (process.env[C.ENV_HIDE_WINDOWS] !== '1') { // whatever the flavour: a hidden run never listens to the owner's keys
+    host.onSetting(QUICK_ENTRY.settingKey, (v) => {
+      quickKey.want(v === undefined ? (FLAVOR === 'dev' ? null : QUICK_ENTRY.defaultKeys) : typeof v === 'string' ? v : null);
+      if (quickKey.state.state === 'on' && warmQuick === null) { warmQuick = setTimeout(() => { if (!quitting) quickWindow.warm(); }, QUICK_ENTRY.warmAfterMs); warmQuick.unref(); }
+    });
+    app.on('browser-window-focus', () => quickKey.retry());
+  }
+  app.on('will-quit', () => { if (warmQuick) clearTimeout(warmQuick); quickKey.release(); });
+  /** The person asked for the app now, so it may come forward. */
+  const openFromQuick = (t: QuickTarget): void => {
+    quickWindow.hide();
+    if (!hiddenRun) app.focus({ steal: true });
+    if (t.to === 'chat') focusSession(t.projectId, t.sessionId); else sendMenuCommand('settings');
+  };
+  const quick = {
+    summon: () => quickWindow.show(),
+    state: () => { quickKey.retry(); return quickKey.state; },
+    hide: () => quickWindow.hide(),
+    open: openFromQuick,
+    passClicks: (on: boolean) => quickWindow.passClicks(on),
+    // Put away while the chat was starting, and it did not start: say so once; a click opens the panel with the words.
+    notStarted: () => { if (!quickWindow.visible) showNotification({ title: QUICK_ENTRY.copy.failedTitle, body: QUICK_ENTRY.copy.failedBody }, () => quickWindow.show(), [], { id: QUICK_ENTRY.windowId }); },
+  };
+  if (FLAVOR === 'dev' && process.env[C.ENV_TEST_WINDOWS_HOOK] === '1') (globalThis as { __idxQuick?: unknown }).__idxQuick = quickWindow;
 
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),
     setBadge: setDockBadge,
     setDock: (waiting) => dock.update({ waiting }),
     notify: showNotification,
-    viewing: () => windows.viewing(),
+    withdraw: withdrawNotification,
+    delivered: deliveredNotifications,
+    // ticket 1921: a window in front with nobody at the Mac is not being looked at.
+    viewing: () => (powerMonitor.getSystemIdleTime() * 1000 > TIME_LEDGER.idleLimitMs ? null : windows.viewing()),
     prefs: () => host.notifyPrefs(),
     windowIds: () => windows.describe().map((w) => w.id),
     bounce: () => bounceDock(ATTENTION.bounce),
@@ -800,6 +910,9 @@ async function main(): Promise<void> {
     appName: IDENTITY.notificationTitle,
     log: createLogger('attention'),
   });
+  host.onChatFinished((n) => { void attention.finished(n); });
+  host.onScheduleNotice((n) => { void attention.scheduled(n, (id) => openProjectFromDock(id, false)); });
+  app.on('browser-window-focus', () => { attention.looked(); });
 
   const menuBar = startMenuBar({
     working: () => host.workingCount(),
@@ -825,14 +938,27 @@ async function main(): Promise<void> {
   stopMenuBar = () => menuBar.stop();
 
   // IDX-41/48: one running-chats guard for ⌘Q and for "Restart to Update" (both stop the host mid-turn).
-  const confirmStopChats = (confirmButton: string, detail?: string): Promise<boolean> => mayQuit({
-    working: () => host.activeChatLabels(),
+  /** IDX-1838: this quit leaves the engine and its chats running. */
+  let keepEngine = false;
+  const workRuns = async (): Promise<boolean> => {
+    if (host.hostDown) return false;
+    try { return (await host.activeChatLabels({ scheduled: true })).length > 0 || (await host.cutJobCount(keepAwake.snapshot().jobs)) > 0; } catch { return true; } // cannot say: work may be running
+  };
+  /** With nothing running the engine stops as before, so the new build starts its own. `applying`: only when the update script itself is asking. */
+  const keepForNextNightly = async (applying: boolean): Promise<boolean> => {
+    const sha = await lookAtNextNightly();
+    return sha !== null && (!applying || isApplying(homedir(), sha)) && (await workRuns());
+  };
+  const confirmStopChats = (confirmButton: string, detail?: string, offerKeep = false, scheduled = true): Promise<boolean> => mayQuit({
+    working: () => host.activeChatLabels({ scheduled }),
+    ...(scheduled ? { due: () => host.dueScheduleTitles() } : {}),
     keeps: () => host.keepsRunningLabels(),
     hostDown: () => host.hostDown,
     ...(detail === undefined ? {} : { detail }),
     ask: async (message, text) => {
-      const { response } = await dialog.showMessageBox({ type: 'warning', message, detail: text, buttons: [confirmButton, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
-      return response === 0;
+      const { response } = await dialog.showMessageBox({ type: 'warning', message, detail: offerKeep ? `${text}\n\n${ENGINE_STAYS.copy.quitKeepDetail}` : text, buttons: [confirmButton, C.QUIT_GUARD.cancelButton, ...(offerKeep ? [ENGINE_STAYS.copy.quitKeep] : [])], defaultId: 1, cancelId: 1 });
+      keepEngine = response === 2;
+      return response !== 1;
     },
   });
 
@@ -885,6 +1011,30 @@ async function main(): Promise<void> {
         : { message: N.currentTitle, detail: N.currentBody(PRODUCT_NAME, app.getVersion()) };
     void dialog.showMessageBox({ type: n.kind === 'failed' ? 'warning' : 'info', ...copy, buttons: [N.okButton] });
   };
+  // IDX-1838: an engine an older build left running is replaced by this build's own, so its fixes arrive too: only while nothing runs and no window has
+  // been in front for a while. Also keeps the log it writes itself within its size, and removes copies of the app nothing uses.
+  const watchEngine = (): void => {
+    let lastFront = Date.now();
+    const front = (): void => { lastFront = Date.now(); };
+    app.on('browser-window-focus', front);
+    app.on('browser-window-blur', front);
+    let looking = false;
+    const look = async (): Promise<void> => {
+      if (looking || quitting) return;
+      looking = true;
+      try {
+        if (engineStays.on) hostSpawner.trim();
+        // Files already replaced under this app belong to a newer build than its windows: the restart brings both.
+        if (NIGHTLY_LOCAL && nightlyInfo().swapped) return;
+        if (!(await engineStays.isOlderBuild())) return;
+        if (BrowserWindow.getFocusedWindow() !== null || Date.now() - lastFront < ENGINE_STAYS.replace.quietMs || (await workRuns())) return;
+        await supervisor.replaceAdopted('it is an older build and nothing is running');
+      } catch (err) { createLogger('engine')('warn', `engine check failed: ${String(err)}`); } finally { looking = false; }
+    };
+    const timers = [setInterval(() => { void look(); }, ENGINE_STAYS.replace.checkMs), setTimeout(() => { void engineStays.prune(); }, ENGINE_STAYS.pruneDelayMs)];
+    for (const t of timers) t.unref();
+    app.on('will-quit', () => { for (const t of timers) clearTimeout(t); });
+  };
   let menuInstalled = false;
   let rebuildMenu: () => void = () => {};
   // IDX-732 P5: release history for Diagnostics: this version at every host connect (the host keeps a row only when it changed), and each update step.
@@ -901,10 +1051,12 @@ async function main(): Promise<void> {
     currentVersion: app.getVersion(),
     skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
     chatsWorking: async () => (await host.activeChatLabels()).length > 0,
-    emit: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); const ev = releaseTap.from(s); if (ev) reportRelease(ev); },
+    working: () => host.activeChatLabels(),
+    emit: (s) => { windows.broadcast(IPC.updateStatus, armedRestart.mark(s)); if (menuInstalled) rebuildMenu(); const ev = releaseTap.from(s); if (ev) reportRelease(ev); },
     resetNetwork,
     confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     prepareForQuit: () => shutdown.run(),
+    relaunch: () => { app.relaunch(); app.quit(); },
     log: createLogger('updater'),
     checkDelayMs: C.UPDATE_CHECK_DELAY_MS,
     periodicMs: C.UPDATE_PERIODIC_CHECK_MS,
@@ -912,38 +1064,52 @@ async function main(): Promise<void> {
     retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
     checkRetryMs: C.UPDATE_CHECK_RETRY_MS,
   });
-  // IDX-1113: a script-built Nightly shows its staged build in the same quiet "Update ready" pill; one click runs the update script's
-  // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
-  let nightlyStaged: string | null = null;
-  let nightlyLaunchError: { why: string; at: number } | null = null; // IDX-1636
-  const stagedNow = (): { sha: string; label: NightlyLabel; applyError?: string; failedAt?: number } | null => {
-    if (!NIGHTLY_LOCAL) return null;
-    const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
-    // IDX-1363: a Restart that did not install shows why (from the update script), with "Try again".
-    // IDX-1630: the build is named by date and build of the day; the commit id is detail only.
-    return i.staged ? { sha: i.staged.sha.slice(0, 9), label: nightlyLabel({ builtAt: i.staged.builtAt, buildOfDay: i.staged.buildOfDay, baseVersion: i.staged.baseVersion, sha: i.staged.sha, prCount: i.staged.prs?.length }), ...(i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) } : null;
+  const nightlyInfo = (): NightlyInfo => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData, running: RUNNING_BUILD });
+  const startNightly = (action: 'update' | 'apply' | 'rollback'): boolean => startNightlyScript({ info: nightlyInfo().build, action, execPath: process.execPath, home: homedir() });
+  const restartNightly = (): void => { void keepForNextNightly(false).catch(() => false).then((keep) => shutdown.run({ keepEngine: keep })).finally(() => { app.relaunch(); app.quit(); }); };
+  const nightlyUpdater = !NIGHTLY_LOCAL ? null : createNightlyUpdater({
+    info: nightlyInfo,
+    version: () => app.getVersion(),
+    startScript: startNightly,
+    confirm: async (button) => (await keepForNextNightly(false)) || confirmStopChats(button),
+    keeps: () => nightlyKeeps,
+    restart: restartNightly,
+    consent: installConsent,
+    changed: (s) => { windows.broadcast(IPC.updateStatus, armedRestart.mark(s)); if (menuInstalled) rebuildMenu(); },
+    log: createLogger('updater'),
+  });
+  const installer = nightlyUpdater ?? updater;
+  const armedRestart = createArmedRestart({
+    status: () => installer.getStatus(),
+    canInstall: () => installer.canInstall(),
+    // Everything the restart question would name. A repeating app schedule is stored and runs after the restart, so only one-off ones count.
+    working: async () => [
+      ...(await host.activeChatLabels({ scheduled: true })),
+      ...(await host.commandTitles()).map(C.QUIT_GUARD.commandRow),
+      ...(await host.dueScheduleTitles({ oneOff: true })).map(C.QUIT_GUARD.dueRow),
+    ],
+    inUse: () => BrowserWindow.getFocusedWindow() !== null && powerMonitor.getSystemIdleTime() < C.UPDATE_ARMED_QUIET_S,
+    install: (opts) => installer.install(opts),
+    changed: () => { windows.broadcast(IPC.updateStatus, armedRestart.mark(installer.getStatus())); },
+    log: (m) => createLogger('updater')('info', m),
+    pollMs: C.UPDATE_RESTART_SHEET.armedPollMs,
+    retryMs: C.UPDATE_RESTART_SHEET.armedRetryMs,
+  });
+  const nightlyAwareUpdater = {
+    check: (opts?: Parameters<UpdaterController['check']>[0]) => installer.check(opts),
+    install: (opts?: { confirmed?: boolean }) => installer.install(opts),
+    // ticket 1993: skipping a version also ends a wish to restart into it.
+    skip: () => { armedRestart.set(false); installer.skip(); },
+    getStatus: () => armedRestart.mark(installer.getStatus()),
+    arm: (on: boolean) => armedRestart.set(on),
   };
-  const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
-    getStatus: () => { const st = stagedNow(); const err = st?.applyError ?? nightlyLaunchError?.why; return st ? { phase: 'ready', version: st.label.title, notes: [st.label.changes, st.label.detail].filter((x): x is string => !!x), ...(err ? { applyError: err, failedAt: st.failedAt ?? nightlyLaunchError?.at ?? 0 } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
-    check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
-    // IDX-1636: the click is logged; `confirmed` = the window's own guard already asked (no native box); a script that cannot start is shown on the card, never silent.
-    install: async (opts) => {
-      const log = createLogger('updater');
-      log('info', `nightly restart requested (confirmed=${opts?.confirmed === true}, staged=${stagedNow()?.sha ?? 'none'})`);
-      if (opts?.confirmed !== true && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) { log('info', 'nightly restart declined (chats running)'); return; }
-      const started = startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'apply', execPath: process.execPath, home: homedir() });
-      log(started ? 'info' : 'error', started ? 'nightly update script started' : 'nightly update script could not start (no repo or scripts/nightly/update.mjs)');
-      nightlyLaunchError = started ? null : { why: NIGHTLY_CHANNEL.words.applyNoScript, at: Date.now() };
-      if (!started) windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus());
-    },
-    skip: () => undefined,
+  // The menu's own Check for Updates: Nightly runs its script in the background, so it says what happened.
+  const checkFromMenu = (): void => {
+    if (!nightlyUpdater) { updater.check({ manual: true }); return; }
+    void dialog.showMessageBox({ type: 'info', message: nightlyUpdater.checkNow() ? NIGHTLY_CHANNEL.words.checking : NIGHTLY_CHANNEL.words.noScript, buttons: [N.okButton] });
   };
-  if (NIGHTLY_LOCAL) {
-    const t = setInterval(() => {
-      const s = stagedNow();
-      const st = s ? `${s.sha}:${s.failedAt ?? ''}` : null; // a new refusal is pushed too, not only a new staged build
-      if (st !== nightlyStaged) { nightlyStaged = st; windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus()); }
-    }, NIGHTLY_CHANNEL.activityEveryMs);
+  if (nightlyUpdater) {
+    const t = setInterval(() => { nightlyUpdater.poll(); }, NIGHTLY_CHANNEL.activityEveryMs);
     t.unref();
     app.on('will-quit', () => { clearInterval(t); });
   }
@@ -972,7 +1138,11 @@ async function main(): Promise<void> {
     resumeUpdates: () => updater.resume(),
     confirmStop: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     stopEverything: () => shutdown.run(),
-    restore: (name) => { const cap = readMarker(userData)?.schema; restoreBackup(userData, name, Date.now(), cap); },
+    restore: (name) => {
+      const cap = readMarker(userData)?.schema;
+      const { aside } = restoreBackup(userData, name, Date.now(), cap);
+      return () => { if (aside) undoRestore(userData, aside, Date.now()); };
+    },
     relaunch: () => app.relaunch(),
     quit: () => app.quit(),
     openExternal: (url) => shell.openExternal(url),
@@ -994,25 +1164,25 @@ async function main(): Promise<void> {
   };
 
   // IDX-41: ⌘Q with chats mid-turn asks first (quitting stops the host). An update install has already run the
-  // shutdown (shutdown.done), so it never asks.
-  let quitConfirmed = false;
-  let quitAsking = false;
-  app.on('before-quit', (event) => {
-    if (shutdown.done) { flushRendererStorage(session); quitting = true; return; }
-    event.preventDefault();
-    if (quitAsking) return;
-    if (!quitConfirmed) {
-      quitAsking = true;
-      noteQuitAnswer(confirmStopChats(C.QUIT_GUARD.quitButton), (ok) => {
-        quitAsking = false;
-        if (ok) { quitConfirmed = true; flushRendererStorage(session); app.quit(); }
-      });
-      return;
-    }
-    quitting = true;
-    flushRendererStorage(session);
-    void shutdown.run().finally(() => { app.quit(); });
-  });
+  // shutdown (shutdown.done), or was confirmed a moment ago (ticket 1863), so it never asks.
+  app.on('before-quit', createBeforeQuit({
+    shutdownDone: () => shutdown.done,
+    installConfirmed: () => installConsent.active(),
+    ask: async () => {
+      keepEngine = await keepForNextNightly(true).catch(() => false);
+      // ticket 1926: when the Nightly update script asks, only work running now counts: a repeating scheduled job would hold every update.
+      const byScript = FLAVOR === 'nightly' && isApplying(homedir());
+      return keepEngine || confirmStopChats(C.QUIT_GUARD.quitButton, undefined, (await engineStays.leaveRefusal()) === null, !byScript);
+    },
+    flush: () => flushRendererStorage(session),
+    quit: () => app.quit(),
+    setQuitting: () => { quitting = true; },
+    shutdown: async () => {
+      if (!keepEngine && installConsent.active()) keepEngine = await keepForNextNightly(true).catch(() => false);
+      return shutdown.run({ keepEngine });
+    },
+  }));
+  watchEngine();
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
   app.on('activate', () => { if (windows.count() === 0) windows.openNew([]); });
   // IDX-41: relaunching from Finder/Spotlight/Dock with every window closed opens one (it used to do nothing).
@@ -1040,7 +1210,7 @@ async function main(): Promise<void> {
     menuBar,
     updater,
     log,
-    deliverHost: (info) => hostsController.deliverLocal(info),
+    deliverHost: (info) => { hostsController.deliverLocal(info); quickWindow.send(IPC.hostChanged, info); },
     registerIpc: () => registerIpc(ipcMain, {
       windows, drag, browser, updater: nightlyAwareUpdater, showProjectMenu, views,
       hosts: {
@@ -1054,17 +1224,19 @@ async function main(): Promise<void> {
       },
       openExternal: (url) => shell.openExternal(url),
       reminders,
-      attention: { report: (windowId, ids) => attention.report(windowId, ids) },
+      attention: { report: (windowId, ids) => attention.report(windowId, ids), looked: () => attention.looked() },
       pickFolder: (windowId, opts) => pickFolder(factory.browserWindow(windowId), opts),
       saveTextFile: (windowId, name, text) => saveTextFile(factory.browserWindow(windowId), name, text),
       lastScreenshot: lastScreenshotPath,
       saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
       prepareAttachments: (paths) => prepareAttachmentsIn(clipboardImageDir, paths),
       revealInFinder,
+      copyFileToClipboard: copyFileToClipboardNow,
       openInEditor: openPathInEditor,
       pathInfo,
       readMarkdown,
-      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots),
+      viewFile: viewed.view,
+      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots, process.platform, viewed.has),
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),
@@ -1082,7 +1254,7 @@ async function main(): Promise<void> {
         const wc = fresh ? factory.browserWindow(wid)?.webContents : undefined;
         if (wc) wc.once('did-finish-load', deliver); else deliver();
       },
-      devServers: (projectId) => devScanner.current(projectId),
+      devServers: (projectId) => devScanner.watch(projectId),
       stopDevServer: (projectId, pid) => devScanner.stopServer(projectId, pid, stopDeps),
       reports,
       openInChrome: async (url) => {
@@ -1095,7 +1267,7 @@ async function main(): Promise<void> {
       },
       rollback,
       nightly: FLAVOR !== 'nightly' ? undefined : {
-        info: () => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }),
+        info: nightlyInfo,
         run: async (action) => {
           if (action === 'reseed') {
             const { response } = await dialog.showMessageBox({ type: 'warning', message: NIGHTLY_CHANNEL.words.bringData, detail: `${NIGHTLY_CHANNEL.words.bringDataWarn} ${NIGHTLY_CHANNEL.words.flow}`, buttons: [NIGHTLY_CHANNEL.words.bringDataConfirm, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
@@ -1104,12 +1276,17 @@ async function main(): Promise<void> {
             void shutdown.run().finally(() => { app.relaunch(); app.quit(); });
             return { ok: true };
           }
-          if (action !== 'update' && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
-          const info = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build;
-          return startNightlyScript({ info, action, execPath: process.execPath, home: homedir() }) ? { ok: true } : { ok: false, message: NIGHTLY_CHANNEL.words.noScript };
+          if (action !== 'update' && !(action === 'apply' && (await keepForNextNightly(false))) && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
+          // Ticket 1863: the new files are already in place: nothing for the script to swap.
+          if (action === 'apply' && !nightlyInfo().staged && nightlyInfo().swapped) { restartNightly(); return { ok: true }; }
+          if (action !== 'update') installConsent.grant();
+          if (startNightly(action)) return { ok: true };
+          installConsent.clear();
+          return { ok: false, message: NIGHTLY_CHANNEL.words.noScript };
         },
         seedNote: () => nightlySeedNote,
       },
+      restartSilentHost: () => supervisor.restartSilent(),
       recovery: {
         run: (action, name) => recovery.run(action, name),
         // IDX-549 Settings > Restore…: ask first when chats are working, write the request, then restart; the new host applies it before it opens idx.db.
@@ -1121,8 +1298,9 @@ async function main(): Promise<void> {
           return { ok: true };
         },
       },
-      isTrusted: (url) => isTrustedRendererUrl(url, renderer),
-      resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) : undefined; },
+      quick,
+      isTrusted: (url) => isTrustedRendererUrl(url, renderer) || quickWindow.isTrusted(url),
+      resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) ?? (quickWindow.owns(w.id) ? QUICK_ENTRY.windowId : undefined) : undefined; },
       log: createLogger('ipc'),
       obs: obsIpc,
     }),
@@ -1130,7 +1308,7 @@ async function main(): Promise<void> {
       rebuildMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
         appName: PRODUCT_NAME,
         platform: process.platform,
-        update: updater.getStatus(),
+        update: nightlyAwareUpdater.getStatus(),
         installUpdate: () => { restartInWindow(); },
         isDev: !app.isPackaged,
         send: sendMenuCommand,
@@ -1142,7 +1320,7 @@ async function main(): Promise<void> {
           const projectId = f === undefined ? undefined : windows.getState(f)?.activeProjectId;
           if (projectId) windows.reattach(projectId);
         },
-        checkForUpdates: () => updater.check({ manual: true }),
+        checkForUpdates: checkFromMenu,
         openExternal: (url) => { void shell.openExternal(url); },
       })));
       menuInstalled = true;

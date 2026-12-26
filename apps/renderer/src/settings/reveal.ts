@@ -3,6 +3,7 @@ import { type RefObject, useEffect } from 'react';
 import { create } from 'zustand';
 import type { SettingsSection } from '../store/store';
 import type { SettingEntry } from './settingsIndex';
+import { type FocusAsk, focusAsk, moveFocus } from '../ui/focusPolicy';
 
 /**
  * ticket 935, ticket 1165: the setting a search result or a deep link asked to show. The Settings page reads it: the page's Advanced fold opens itself, the
@@ -18,10 +19,10 @@ const pick = (e: Shown): Omit<RevealTarget, 'nonce'> => ({
   ...(e.key ? { key: e.key } : {}), ...(e.section ? { section: e.section } : {}), ...(e.row ? { row: e.row } : {}), ...(e.block ? { block: e.block } : {}),
   ...(e.fold ? { fold: e.fold } : {}), ...(e.lab ? { lab: e.lab } : {}), ...(e.isPage ? { isPage: true } : {}),
 });
-export const useSettingReveal = create<{ target: RevealTarget | null; show(e: Shown): void; showRoute(page: SettingsSection, r: { section?: string; key?: string }): void; done(): void }>((set, get) => ({
+export const useSettingReveal = create<{ target: RevealTarget | null; show(e: Shown): void; showRoute(page: SettingsSection, r: { section?: string; key?: string; lab?: string }): void; done(): void }>((set, get) => ({
   target: null,
   show: (e) => set({ target: { ...pick(e), nonce: (get().target?.nonce ?? 0) + 1 } }),
-  showRoute: (page, r) => set({ target: { page, ...(r.key ? { key: r.key } : {}), ...(r.section ? { section: r.section } : {}), nonce: (get().target?.nonce ?? 0) + 1 } }),
+  showRoute: (page, r) => set({ target: { page, ...(r.key ? { key: r.key } : {}), ...(r.section ? { section: r.section } : {}), ...(r.lab ? { lab: r.lab } : {}), nonce: (get().target?.nonce ?? 0) + 1 } }),
   done: () => set({ target: null }),
 }));
 
@@ -63,11 +64,17 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
     if (!target) return;
     if (target.isPage) { scroller.current?.scrollTo?.({ top: 0 }); useSettingReveal.getState().done(); return; }
     let frame = 0;
+    const asked = focusAsk();
     const started = performance.now();
     const look = () => {
-      const el = root.current ? findTarget(root.current, target) : null;
+      const found = root.current ? findTarget(root.current, target) : null;
+      // A card's More keeps its rows in the page while shut: it is not there until it opens.
+      const el = found?.closest('[hidden]') ? null : found;
       if (!el) {
-        if (performance.now() - started < SETTINGS_SEARCH.findWithinMs) frame = requestAnimationFrame(look);
+        const waited = performance.now() - started;
+        // Not in view: it may sit behind the page's "More settings", whose rows are not drawn while shut. Open it and keep looking.
+        if (waited >= SETTINGS_SEARCH.unfoldAfterMs) root.current?.querySelector<HTMLElement>('[data-advanced-toggle][aria-expanded="false"]')?.click();
+        if (waited < SETTINGS_SEARCH.findWithinMs) frame = requestAnimationFrame(look);
         else useSettingReveal.getState().done();
         return;
       }
@@ -75,7 +82,7 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
       el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       ring(el, el.tagName === 'SECTION' ? 'block' : 'row');
       // The control inside takes the keyboard, so Space or the arrows change the setting right away.
-      focusRevealed(el);
+      focusRevealed(el, asked);
       useSettingReveal.getState().done();
     };
     frame = requestAnimationFrame(look);
@@ -84,12 +91,12 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
 }
 
 /** The control the person can change, not the reset button or the help mark that sit earlier in the row. */
-export function focusRevealed(el: HTMLElement): void {
+export function focusRevealed(el: HTMLElement, asked?: FocusAsk): void {
   const selectors = ['[role=switch]', '[role=tab][aria-selected=true]', '[role=radio][aria-checked=true]', 'input:checked', 'input', 'button'];
   for (const sel of selectors) {
     for (const n of el.querySelectorAll<HTMLElement>(sel)) {
       if (n.closest('[data-testid="setting-reset"], [data-setting-help]')) continue;
-      n.focus({ preventScroll: true });
+      moveFocus(n, asked);
       return;
     }
   }

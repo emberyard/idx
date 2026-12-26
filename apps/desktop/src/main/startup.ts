@@ -89,22 +89,22 @@ export async function startApp(d: StartupDeps): Promise<boolean> {
   d.registerIpc(); // handlers exist before any renderer can invoke (Yantra known-bug: restore raced IPC)
   d.installMenu();
   // IDX-30: paint the first window while the host boots (it shows "Starting…" and hydrates on hostChanged).
-  const early = d.windows.openEarly(d.windowHint.read());
+  d.windows.openEarly(d.windowHint.read());
   const endpoint = await firstEndpoint(d);
   if (endpoint === null) return false;
   d.host.connect(endpoint);
-  d.supervisor.onReady((ep) => {
-    d.host.connect(ep);
+  const deliver = (ep: HostEndpoint): void => {
     const info = toHostInfo(ep);
     if (d.deliverHost) d.deliverHost(info);
     else d.windows.broadcast(IPC.hostChanged, info);
-  });
+  };
+  d.supervisor.onReady((ep) => { d.host.connect(ep); deliver(ep); });
   d.host.onEvent('attention.changed', () => { void d.attention.refresh(); void d.menuBar?.refresh(); });
   const r = await d.windows.restore();
   d.log('info', `restored ${r.opened} window(s), skipped ${r.skipped}`);
   d.markWindowsReady();
-  // The early window's preload ran before the host was ready; this hands it the endpoint (others got it at bootstrap).
-  d.windows.send(early, IPC.hostChanged, toHostInfo(endpoint));
+  // Any window whose page loaded before this got no host at bootstrap (the early one, New Window, a restored one): all of them hear it now.
+  deliver(endpoint);
   const hint = d.windows.hint();
   if (hint) d.windowHint.write(hint);
   await d.attention.refresh();
@@ -118,23 +118,25 @@ export interface ShutdownDeps {
   saveHint(): void;
   windows: Pick<WindowManager, 'setQuitting'>;
   persister: Pick<WindowPersister, 'flush'>;
-  supervisor: Pick<HostSupervisor, 'stop'>;
+  supervisor: Pick<HostSupervisor, 'stop'> & Partial<Pick<HostSupervisor, 'leave'>>;
   host: Pick<HostApi, 'close'> & Partial<Pick<HostApi, 'snapshotRunState'>>;
   log?: (msg: string) => void;
   /** Drops local port forwards. Does not stop a host on another machine. */
   releaseRemotes?: () => Promise<void>;
 }
 
-export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonly done: boolean } {
+/** `keepEngine` (IDX-1838): the windows go, the engine and its chats keep running; nothing is marked interrupted. */
+export function createShutdown(d: ShutdownDeps): { run(opts?: { keepEngine?: boolean }): Promise<void>; readonly done: boolean } {
   let running: Promise<void> | null = null;
   let done = false;
   return {
-    run() {
+    run(opts = {}) {
       running ??= (async () => {
         try {
           d.saveHint();
           d.windows.setQuitting();
           await d.persister.flush();
+          if (opts.keepEngine === true && d.supervisor.leave) { d.supervisor.leave(); return; }
           // IDX-422: the run-state snapshot is written BEFORE the host stops its chats; a slow or failing host never blocks the quit.
           await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
           await d.supervisor.stop();

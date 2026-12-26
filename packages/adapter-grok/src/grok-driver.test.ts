@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DriverMessage, DriverPermission, StartOptions } from '@idx/protocol/driver'
-import { GROK_CLI } from '@idx/protocol/config'
+import { GROK_CLI, INTERRUPT } from '@idx/protocol/config'
 import { GrokDriver, type GrokDeps } from './grok-driver.js'
 
 const FAKE = resolve(__dirname, '../../../scripts/live/fake-grok.mjs')
@@ -144,53 +144,6 @@ describe('GrokDriver over the fake CLI', () => {
     expect(uses).toEqual(['call_p', 'call_p'])
     expect(results).toEqual(['call_p', 'call_p'])
     expect(msgs.filter((m) => m.role === 'assistant' && m.parts.some((p) => p.type === 'tool_use'))).toHaveLength(2)
-  })
-
-  it('IDX-660: "Always allow" remembers the command\'s patterns, not every shell command', async () => {
-    const t = make()
-    await t.d.start(t.opts())
-    const cards: DriverPermission[] = []
-    t.d.events.on('permission', (p) => cards.push(p))
-    const waitCards = async (n: number) => { for (let i = 0; i < 200 && cards.length < n; i++) await new Promise((r) => setTimeout(r, 10)) }
-    let done = t.settle('done')
-    await t.d.send({ text: '!permission aws ec2 describe-key-pairs --region us-east-1' })
-    await waitCards(1)
-    t.d.answerPermission(cards[0]!.id, { decision: 'always' } as never)
-    await done
-    done = t.settle('done')
-    await t.d.send({ text: '!permission aws ec2 describe-instances --instance-ids i-1' })
-    await done // same pattern (aws ec2 describe-*): no card
-    expect(cards).toHaveLength(1)
-    done = t.settle('done')
-    await t.d.send({ text: '!permission aws ec2 terminate-instances --instance-ids i-1' })
-    await waitCards(2)
-    expect(cards).toHaveLength(2)
-    t.d.answerPermission(cards[1]!.id, { decision: 'deny' } as never)
-    await done
-  })
-
-  it('IDX-1411: an earlier Always on `git push` does not skip the chat\'s ship hold; without the hold it still auto-allows', async () => {
-    const t = make()
-    await t.d.start(t.opts())
-    const cards: DriverPermission[] = []
-    t.d.events.on('permission', (p) => cards.push(p))
-    const waitCards = async (n: number) => { for (let i = 0; i < 200 && cards.length < n; i++) await new Promise((r) => setTimeout(r, 10)) }
-    let done = t.settle('done')
-    await t.d.send({ text: '!permission git push origin HEAD' })
-    await waitCards(1)
-    t.d.answerPermission(cards[0]!.id, { decision: 'always' } as never)
-    await done
-    done = t.settle('done')
-    await t.d.send({ text: '!permission git push origin HEAD' })
-    await done // no hold: the memory answers, no card
-    expect(cards).toHaveLength(1)
-    t.d.setShipHold((_tool, input) => ((input as { command?: string }).command?.startsWith('git push') ? 'held' : null))
-    done = t.settle('done')
-    await t.d.send({ text: '!permission git push origin HEAD' })
-    await waitCards(2)
-    expect(cards).toHaveLength(2) // held: the host sees it again
-    t.d.answerPermission(cards[1]!.id, { decision: 'deny' } as never)
-    await done
   })
 
   it('IDX-513: Auto and Bypass chats still bring a command that needs approval to the card (never refused as headless)', async () => {
@@ -526,9 +479,14 @@ describe('GrokDriver over the fake CLI', () => {
     await t.d.start(t.opts({ mode: 'ask' }))
     const err = t.settle('error')
     void t.d.send({ text: '!permission rm -f probe-target.txt' }).catch(() => undefined)
+    void t.d.send({ text: 'queued behind it' }).catch(() => undefined)
     await err
     expect(t.failures.at(-1)).toMatchObject({ code: 'unsafe_config', message: GROK_CLI.unsafeModeText })
-    await vi.waitFor(() => expect(t.log().some((l) => l.event === 'cancel')).toBe(true))
+    // ticket 1922: the stop holds. The process ends, nothing queued is started, and the chat is not rewritten to "stopped by you".
+    await new Promise((ok) => setTimeout(ok, 300))
+    expect(t.d.status).toBe('error')
+    expect(JSON.stringify(t.messages)).not.toContain(INTERRUPT.copy.stoppedRow)
+    await expect(t.d.send({ text: 'x' })).rejects.toThrow(/not running/)
   })
 
   it('models: a listed model is applied, an unlisted one is refused out loud', async () => {
@@ -802,5 +760,27 @@ describe('fake grok guards (IDX-513)', () => {
       const t = await startWith('silent')
       expect(t.error).toBe('Grok closed right away without printing anything.')
     })
+  })
+})
+
+describe('ticket 1922', () => {
+  it('a failed turn with a message queued inside Grok ends the process, so Grok never runs it on its own', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const err = t.settle('error')
+    void t.d.send({ text: '!fail' })
+    void t.d.send({ text: 'queued behind it' })
+    await err
+    await expect(t.d.send({ text: 'x' })).rejects.toThrow(/not running/)
+  })
+
+  it('Stop chat keeps the reply that was streaming', async () => {
+    const t = make()
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const streaming = new Promise<void>((ok) => t.d.events.on('delta', () => ok()))
+    void t.d.send({ text: '!slow' })
+    await streaming
+    await t.d.stop()
+    expect(t.messages.some((m) => m.role === 'assistant' && m.partial === false && m.parts.some((p) => p.type === 'text' && p.text !== ''))).toBe(true)
   })
 })

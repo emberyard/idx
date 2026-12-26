@@ -12,6 +12,7 @@ import { Approval, cardTitle, kindInk, tierOf } from '../src/chat/Approval';
 import { MenuSheet } from '../src/kit';
 import { PairScreen } from '../src/screens/Pair';
 import { useApp } from '../src/store';
+import { dropMac, liveMac } from './liveMac';
 import { PALETTES } from '../src/theme';
 
 // Round 3 of the iPhone polish: the request card says what the Mac card says, menus are one sheet, rows answer VoiceOver.
@@ -21,7 +22,7 @@ const bash = (command: string, level?: 'safe' | 'caution' | 'serious', extra: Re
   ({ id: 'p1', tool: 'Bash', input: { command }, ...(level ? { risk: { level, reason: 'r' } } : {}), ...extra } as unknown as Permission);
 const conn = { call: jest.fn(async () => ({})) } as unknown as Connection;
 const dark = PALETTES.dark;
-afterEach(cleanup);
+afterEach(() => { cleanup(); dropMac(); });
 
 describe('request card, same rating and words as the desktop', () => {
   it('the tier is the shared one: the Mac level is a floor, a delete with no verdict and a held request are High', () => {
@@ -52,7 +53,10 @@ describe('request card, same rating and words as the desktop', () => {
 
   it('the card shows the risk in words, the plain title, and the command; a raised tier is answered as medium (one tap with the whole command shown, never the Undo)', async () => {
     useApp.setState({ conn: 'online' });
+    // An answer goes through the app's one queue: the Mac is in reach, and still says the request waits.
     (conn.call as jest.Mock).mockClear();
+    (conn.call as jest.Mock).mockImplementationOnce(async () => ({ messages: [], pendingPermissions: [bash('frobnicate --x', 'safe')] }));
+    liveMac(conn);
     await render(wrap(<Approval p={bash('frobnicate --x', 'safe')} sessionId="s" conn={conn} />));
     expect(screen.getByTestId('risk-pill')).toHaveProp('accessibilityLabel', APPROVAL_FLOW.copy.risk.medium);
     expect(screen.getByText(APPROVAL_CARD.copy.titles.command)).toBeTruthy();
@@ -83,7 +87,7 @@ describe('one menu sheet', () => {
   });
 
   it('closed, it mounts nothing', async () => {
-    await render(wrap(<MenuSheet visible={false} onClose={() => undefined} testID="m" items={[{ id: 'a', title: 'A', onPress: () => undefined }]} />));
+    await render(wrap(<MenuSheet visible={false} onClose={() => undefined} title="Mode" testID="m" items={[{ id: 'a', title: 'A', onPress: () => undefined }]} />));
     expect(screen.queryByTestId('menu-a')).toBeNull();
   });
 });

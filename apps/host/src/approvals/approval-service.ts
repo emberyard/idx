@@ -1,14 +1,15 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
 import { type Judgement, approvalForCommand, judgeTool, summarizeTool, worseLevel } from '@idx/protocol/approvals';
-import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
+import { bypassVerdict, heldSteps, type BypassContext, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import { REVIEW } from '@idx/protocol/config-review';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { AWAY_ANSWER, awayAnswers, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
+import { hideSecrets, hideSecretsIn } from '@idx/protocol/secret-mask';
 import { SELF_KILL } from '@idx/protocol/config-self-kill';
 import { foldSelfKillNotices } from '@idx/protocol/self-kill';
 
@@ -81,6 +82,9 @@ export class ApprovalService {
   readonly #focus = new Map<string, { focused: boolean; sessionId: string | null }>();
   readonly #timers = new Map<string, unknown>();
   readonly #awayTimers = new Map<string, unknown>();
+  /** When a paired phone last read or acted on a chat: the person is on it there, so Answer for me waits again. */
+  readonly #phoneLooked = new Map<string, number>();
+  phoneLooked(sessionId: string): void { this.#phoneLooked.set(sessionId, this.d.now()); }
   readonly #t: NonNullable<ApprovalDeps['timers']>;
 
   constructor(private readonly d: ApprovalDeps) {
@@ -122,6 +126,10 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info || !(this.d.awayAllowed?.(info.projectId) ?? false)) return; // switched off (or the chat is gone) while it waited
     if (!this.away()) { this.#awayTimer(sessionId, permission, kind, AWAY_ANSWER.recheckMs); return; }
+    // Opened on the phone: the whole wait starts again from the phone's last look.
+    const wait = (this.d.settings.get().approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes) * AWAY_ANSWER.minuteMs;
+    const left = (this.#phoneLooked.get(sessionId) ?? -Infinity) + wait - this.d.now();
+    if (left > 0) { this.#awayTimer(sessionId, permission, kind, left); return; }
     const a = awayAnswers(permission.input);
     const pick = a ? { extra: { answers: a.answers }, what: a.what } : null;
     if (!pick || !this.d.answerAway) return;
@@ -141,7 +149,12 @@ export class ApprovalService {
   entries(): ApprovalEntry[] { return [...this.#entries.values()].sort((a, b) => b.ts - a.ts).slice(0, APPROVALS.logMax); }
 
   judge(tool: string, input: unknown, cwd: string): Judgement {
-    const j = judgeTool(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath });
+    const ctx = { cwd, home: this.d.home, resolvePath: this.d.resolvePath };
+    const read = judgeTool(tool, input, ctx);
+    // A shell line is never rated below what the card would call it (cd, bash -c, deletes, unknown commands).
+    const command = tool === 'Bash' && typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : null;
+    const raised = command ? approvalForCommand(command, ctx) : null;
+    const j = raised && worseLevel(read.level, raised.level) !== read.level ? { ...read, level: raised.level, reason: raised.reason } : read;
     return (this.d.settings.get().approvalAlwaysAsk ?? []).includes(j.ruleId)
       ? { level: 'serious', ruleId: j.ruleId, reason: 'You asked to always be asked for this kind' } : j;
   }
@@ -156,9 +169,6 @@ export class ApprovalService {
     const stops = this.#selfKill(permission.tool, permission.input, sessionId);
     if (stops !== null) return { level: 'serious', reason: stops, ruleId: SELF_KILL.ruleId };
     const j = this.judge(permission.tool, permission.input, info.cwd);
-    const command = typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
-    const raised = permission.tool === 'Bash' && command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
-    if (raised && worseLevel(j.level, raised.level) !== j.level) return { level: raised.level, reason: raised.reason, ruleId: j.ruleId };
     return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
@@ -177,10 +187,14 @@ export class ApprovalService {
   }
 
   /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the kinds set to Hold and ask, "Always ask for this kind"). */
-  bypassVerdict(tool: string, input: unknown, cwd: string): BypassVerdict {
+  bypassVerdict(tool: string, input: unknown, cwd: string): BypassVerdict { return bypassVerdict(tool, input, this.#bypassContext(cwd)); }
+
+  heldSteps(tool: string, input: unknown, cwd: string): BypassVerdict[] { return heldSteps(tool, input, this.#bypassContext(cwd)); }
+
+  #bypassContext(cwd: string): BypassContext {
     const s = this.d.settings.get();
     // IDX-916: secrets are always looked for; the secret kind's own row decides whether it waits or runs and is reported.
-    return bypassVerdict(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: true, alwaysAsk: s.approvalAlwaysAsk ?? [], heldCategories: s.approvalBypassHeld ?? BYPASS_HELD.defaultHeld });
+    return { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: true, alwaysAsk: s.approvalAlwaysAsk ?? [], heldCategories: s.approvalBypassHeld ?? BYPASS_HELD.defaultHeld };
   }
 
   /**
@@ -200,9 +214,9 @@ export class ApprovalService {
       });
     }
     const input = typeof r.input === 'object' && r.input !== null ? r.input as Record<string, unknown> : {};
-    const command = typeof input.command === 'string' ? input.command : summarizeTool(r.tool, r.input);
+    const command = typeof input.command === 'string' ? hideSecrets(input.command) : summarizeTool(r.tool, r.input);
     // IDX-933: the agent's own reason for the step (Claude's Bash `description`), quoted in the email.
-    const why = typeof input.description === 'string' && input.description.trim() !== '' ? input.description.trim() : undefined;
+    const why = typeof input.description === 'string' && input.description.trim() !== '' ? hideSecrets(input.description.trim()) : undefined;
     try {
       this.d.ran?.({ id: r.id, ts: this.d.now(), sessionId, ...(info?.projectId === undefined ? {} : { projectId: info.projectId }), tool: r.tool, command, notices, ...(why ? { why } : {}) });
     } catch (err) { this.d.log(`bypass notice failed: ${String(err)}`); }
@@ -294,7 +308,11 @@ export class ApprovalService {
     const definite = selfWarn !== null && selfWarn.kind !== 'unreadable';
     const selfNotice: BypassNotice | null = definite ? { category: 'system', key: SELF_KILL.ruleId, reason: selfWarn!.reason, ruleId: SELF_KILL.ruleId } : null;
     const selfMark = selfWarn === null ? {} : { selfKillWarned: { warned: definite, ...(definite ? { hits: selfWarn.reason } : {}), ...(selfWarn.pid === undefined ? {} : { pid: selfWarn.pid }) } };
-    const v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
+    let v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
+    // Every held step of the line must be one the person said to stop asking about; the card is about the first that is not.
+    const remembered = (info.projectId === undefined ? undefined : this.d.settings.get().approvalBypassAllowed?.[info.projectId]) ?? [];
+    const unlearned = v.held ? this.heldSteps(permission.tool, permission.input, info.cwd).find((h) => h.key === undefined || !remembered.includes(h.key)) : undefined;
+    if (unlearned !== undefined) v = unlearned;
     const entry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: v.level, ruleId: v.ruleId, reason: v.reason,
       ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
@@ -302,8 +320,7 @@ export class ApprovalService {
     if (v.held) {
       // IDX-891: a key is in this list only because the person chose "Always allow" on its card (any kind) or accepted the learn offer (learnable
       // kinds), so the list alone decides; a kind that is never OFFERED for learning still sticks once he explicitly chose Always for that exact key.
-      const learned = v.key !== undefined && info.projectId !== undefined && (this.d.settings.get().approvalBypassAllowed?.[info.projectId] ?? []).includes(v.key);
-      if (!learned) {
+      if (unlearned !== undefined || v.key === undefined || !remembered.includes(v.key)) {
         this.#record({ ...entry, outcome: 'held', bypassKey: v.key, learnable: v.learnable });
         return false;
       }
@@ -346,16 +363,21 @@ export class ApprovalService {
     this.d.settings.set({ approvalBypassOffered: offered, ...(accept ? { approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key) } : {}) });
   }
 
+  /** ticket 1956: may an "Always allow" answer this one? Not in Bypass (what reaches a card there is held), not held, not high risk. */
+  mayRepeat(sessionId: string, tool: string, input: unknown): boolean {
+    const info = this.d.session(sessionId);
+    if (!info || info.mode === 'bypass') return false;
+    if (this.#shipHold(sessionId, tool, input) !== null || this.#selfKill(tool, input, sessionId) !== null) return false;
+    return this.judge(tool, input, info.cwd).level !== 'serious';
+  }
+
   plan(sessionId: string, permission: { id: string; tool: string; input: unknown; autoModeUnchecked?: boolean | undefined }): { autoAllowAt?: number } {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};
     const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
     const stops = shipHeld === null ? this.#selfKill(permission.tool, permission.input, sessionId) : null;
-    const judged = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
+    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
       : stops !== null ? { level: 'serious' as const, ruleId: SELF_KILL.ruleId, reason: stops } : this.judge(permission.tool, permission.input, info.cwd);
-    const command = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
-    const raised = command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
-    const j = raised && worseLevel(judged.level, raised.level) !== judged.level ? { ...judged, level: raised.level, reason: raised.reason } : judged;
     const entry: ApprovalEntry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input),
       level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked', ...(shipHeld !== null ? { shipHold: true } : {}), ...(stops !== null ? { selfKill: true } : {}),
@@ -446,6 +468,7 @@ export class ApprovalService {
   #cautionDue(sessionId: string, id: string, timeoutSec: number): void {
     const s = this.d.settings.get();
     if (!(s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway)) return;
+    // The words on screen: only when no window of the app is in focus. An idle Mac with the card in front is not that.
     if (!this.#appFocused()) { this.#fire(sessionId, id, timeoutSec); return; }
     this.#timer(id, APPROVALS.cautionRecheckMs, () => this.#cautionDue(sessionId, id, timeoutSec));
   }
@@ -458,10 +481,13 @@ export class ApprovalService {
     this.d.allow(sessionId, id, APPROVAL_CARD.copy.rule.timeout(timeoutSec)).catch(() => { /* answered meanwhile */ });
   }
 
-  #record(e: ApprovalEntry): void {
+  #record(entry: ApprovalEntry): void {
+    const e = hideSecretsIn(entry); // ticket 1909: memory, the host log and approvals.jsonl
     this.#entries.set(e.id, e);
     if (this.#entries.size > APPROVALS.logMax * 2) {
-      for (const k of [...this.#entries.keys()].slice(0, this.#entries.size - APPROVALS.logMax)) this.#entries.delete(k);
+      // A card still waiting is never dropped: its countdown, its "held" reason and "Always allow" all read this entry.
+      const answered = [...this.#entries].filter(([, x]) => x.outcome !== 'asked' && x.outcome !== 'held');
+      for (const [k] of answered.slice(0, this.#entries.size - APPROVALS.logMax)) this.#entries.delete(k);
     }
     this.d.log(`approval ${e.level}/${e.ruleId} ${e.outcome}: ${e.summary.slice(0, APPROVALS.logLineChars)}`);
     if (this.d.file) {
@@ -479,6 +505,32 @@ export class ApprovalService {
     } catch { /* unreadable log: start empty */ }
     // A request that was waiting when the host stopped is not waiting any more.
     for (const [k, e] of this.#entries) if (e.outcome === 'asked' || e.outcome === 'held') this.#entries.set(k, { ...e, outcome: e.level === 'serious' ? 'held' : 'asked' });
+  }
+
+  /**
+   * Ticket 1909, only from the person's own button: how many lines written before now hold a password, in `approvals.jsonl` and in memory.
+   * `write` hides them: the file is replaced whole (a copy beside it, then a rename); a line that does not parse stays as it is.
+   */
+  hideStored(write: boolean): number {
+    if (write) for (const [k, e] of this.#entries) this.#entries.set(k, hideSecretsIn(e));
+    const f = this.d.file;
+    if (!f || !existsSync(f)) return 0;
+    let n = 0;
+    const next = readFileSync(f, 'utf8').split('\n').map((line) => {
+      if (line === '') return line;
+      try {
+        const e = JSON.parse(line) as ApprovalEntry;
+        const h = hideSecretsIn(e);
+        if (h === e) return line;
+        n += 1;
+        return JSON.stringify(h);
+      } catch { return line; }
+    });
+    if (write && n > 0) {
+      writeFileSync(`${f}.tmp`, next.join('\n'), { mode: DATA_PERMISSIONS.fileMode });
+      renameSync(`${f}.tmp`, f);
+    }
+    return n;
   }
 
   /** IDX-739: drops a learned kind (key undefined = every kind of the project; projectId undefined = everything). */

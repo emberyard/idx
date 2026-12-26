@@ -127,7 +127,7 @@ describe('IDX-746 P2 A. the current phone against the last releases\' Macs', () 
         expect(c.skipped.items).toBe(0);
         expect(mac.calls.length).toBeGreaterThan(5);
         c.stop();
-      });
+      }, 30_000); // every answer of a release, about 2 s alone; well over the 5 s default when the whole suite runs
 
       it('receives every event that release sent', async () => {
         const { c, mac } = await connect(snap);
@@ -153,6 +153,10 @@ describe('IDX-746 P2 A. the current phone against the last releases\' Macs', () 
   });
 });
 
+/** The `alive` heartbeat (nothing to draw) is new: a phone without it skips that one event, so it is not a decoding problem. */
+const skippedHeartbeat = (snap: ProtocolSnapshot, v: unknown): boolean =>
+  (v as { event?: { type?: string } }).event?.type === 'alive' && !JSON.stringify(snap.events['session.event']).includes('"alive"');
+
 /** What an old (strict) phone of `snap` would choke on in what `cur` sends: results and events, every enum value and union branch. */
 function decoderProblems(snap: ProtocolSnapshot, cur: ProtocolSnapshot): string[] {
   const bad: string[] = [];
@@ -169,7 +173,10 @@ function decoderProblems(snap: ProtocolSnapshot, cur: ProtocolSnapshot): string[
   for (const e of snap.phoneEvents) {
     const now = cur.events[e];
     if (!now || allowed.has(`event:${e}`)) continue;
-    for (const v of samples(now)) for (const p of validate(snap.events[e]!, shapeWireForPhone(v, snap.version))) bad.push(`event:${e}: ${p}`);
+    for (const v of samples(now)) {
+      if (e === 'session.event' && skippedHeartbeat(snap, v)) continue;
+      for (const p of validate(snap.events[e]!, shapeWireForPhone(v, snap.version))) bad.push(`event:${e}: ${p}`);
+    }
   }
   // A value named in a KNOWN_STRICT_PHONE_ENUM_LIMITS row for this phone is a documented limit, not a failure; any other new value still fails.
   const accepted = KNOWN_STRICT_PHONE_ENUM_LIMITS.filter((k) => k.phone === snap.version);

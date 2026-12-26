@@ -1,3 +1,4 @@
+import { sameEntries } from './streamedRows';
 import type { TimelineItem } from './timeline';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
@@ -6,18 +7,26 @@ type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 export type AgentsBlockItem = { kind: 'agents-block'; id: string; items: AgentItem[] };
 export type QuietItem = TimelineItem | AgentsBlockItem;
 
+const blockCache = new WeakMap<AgentItem, AgentsBlockItem>();
 /**
  * Sub-agent runs of one reply (everything between two messages of the person's) become one block, where the first of them stood. Nothing else moves.
  * A single run still gets the block, so a chat reads the same with one agent or six.
  */
 export function groupAgents(items: readonly TimelineItem[]): QuietItem[] {
   const out: QuietItem[] = [];
+  const blocks: number[] = [];
   let block: AgentsBlockItem | null = null;
   for (const item of items) {
     if (item.kind === 'user') block = null;
     if (item.kind !== 'agent') { out.push(item); continue; }
-    if (!block) { block = { kind: 'agents-block', id: `agents:${item.id}`, items: [] }; out.push(block); }
+    if (!block) { block = { kind: 'agents-block', id: `agents:${item.id}`, items: [] }; blocks.push(out.length); out.push(block); }
     block.items.push(item);
+  }
+  // Same runs as last time = the same block object (the row memo holds).
+  for (const i of blocks) {
+    const made = out[i] as AgentsBlockItem;
+    const hit = blockCache.get(made.items[0]!);
+    if (hit && sameEntries(hit.items, made.items)) out[i] = hit; else blockCache.set(made.items[0]!, made);
   }
   return out;
 }
@@ -64,6 +73,9 @@ export function leaveMemory(sessionId: string, present: boolean, ids: readonly s
   memory.set(sessionId, next);
   return next;
 }
+
+/** The last row the person saw in a chat they left: the line "new since you left" sits under it. */
+export const lastSeenRow = (sessionId: string): string | null => memory.get(sessionId)?.seenId ?? null;
 
 /** Tests reset the window memory. */
 export function resetLeaveMemory(): void {

@@ -70,6 +70,10 @@
           "description": "Also archived projects.",
           "type": "boolean"
         },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
+        },
         "limit": {
           "description": "Most rows to return (default 50, at most 200).",
           "type": "integer",
@@ -99,6 +103,10 @@
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
         },
         "top": {
           "description": "Top chats per project (default 3).",
@@ -135,6 +143,10 @@
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
           "description": "A project id from idx_projects_list."
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
         },
         "state": {
           "description": "Only chats in this state.",
@@ -252,6 +264,18 @@
           "maximum": 200
         }
       },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_restart_cutoff",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
       "additionalProperties": false
     }
   },
@@ -537,6 +561,98 @@
     }
   },
   {
+    "name": "idx_files_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "A project id. Empty means this chat's project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "path": {
+          "description": "A folder, relative to the project folder. Empty = the top.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "limit": {
+          "description": "Most rows to return (default 100, at most 300).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_file_read",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "A project id. Empty means this chat's project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "A file, relative to the project folder."
+        },
+        "maxChars": {
+          "description": "Most characters to return (default 20000, at most 60000).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_file_reveal",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "A project id. Empty means this chat's project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "A file or folder, relative to the project folder."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_project_summary",
     "group": "read",
     "effect": "read",
@@ -545,6 +661,55 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_incidents_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "Only this project; empty = this chat's own project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "Only this kind.",
+          "type": "string",
+          "enum": [
+            "start-failure",
+            "terminal-start-timeout",
+            "host-missed-ping",
+            "host-restart",
+            "renderer-error",
+            "send-failed",
+            "host-error",
+            "turn-stopped"
+          ]
+        },
+        "since": {
+          "description": "Only incidents seen at or after this time (ms since 1970).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
       "additionalProperties": false
     }
   },
@@ -609,6 +774,10 @@
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
           "description": "A project id from idx_projects_list."
         },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
+        },
         "chatId": {
           "type": "string",
           "minLength": 1,
@@ -649,6 +818,10 @@
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -668,6 +841,10 @@
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
           "description": "A project id from idx_projects_list."
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
         },
         "state": {
           "description": "Only rows in this state.",
@@ -788,10 +965,14 @@
       "type": "object",
       "properties": {
         "projectId": {
-          "description": "Only this project; empty = every project.",
+          "description": "Only this project; empty = this chat's own project.",
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
         },
         "includeDone": {
           "description": "Also closed items (default false).",
@@ -828,10 +1009,14 @@
           "description": "Words to look for."
         },
         "projectId": {
-          "description": "Only this project; empty = every project.",
+          "description": "Only this project; empty = this chat's own project.",
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
         },
         "limit": {
           "description": "Most rows to return (default 5). Working and waiting first, then newest; the answer says how many more exist.",
@@ -1268,7 +1453,7 @@
           "maxLength": 4000
         },
         "accountId": {
-          "description": "An account id from idx_accounts_list; empty = that agent's first account.",
+          "description": "An account id from idx_accounts_list; empty = the app picks the signed-in account with most left.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128
@@ -1297,7 +1482,7 @@
           "description": "Thinking effort, only a level the chosen model offers (idx_accounts_list)."
         },
         "mode": {
-          "description": "Never more permissive than the person's default for new chats; stricter is fine.",
+          "description": "Never more permissive than this chat's own mode; stricter is fine.",
           "type": "string",
           "enum": [
             "ask",
@@ -1384,7 +1569,7 @@
                   "dont-ask",
                   "bypass"
                 ],
-                "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
+                "description": "Permission mode. Never more permissive than this chat's own; a higher one is lowered and said."
               },
               "attachments": {
                 "minItems": 1,
@@ -1827,7 +2012,7 @@
             "dont-ask",
             "bypass"
           ],
-          "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
+          "description": "Permission mode. Never more permissive than this chat's own; a higher one is lowered and said."
         },
         "effort": {
           "type": "string",
@@ -1925,6 +2110,40 @@
     }
   },
   {
+    "name": "idx_chat_attach",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "attachments": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path."
+        }
+      },
+      "required": [
+        "chatId",
+        "attachments"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_chat_interrupt",
     "group": "chats",
     "effect": "change",
@@ -2000,10 +2219,10 @@
       "type": "object",
       "properties": {
         "chatId": {
+          "description": "Leave out for this chat. Otherwise a chat id from idx_chats_list.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 128,
-          "description": "A chat id from idx_chats_list."
+          "maxLength": 128
         },
         "title": {
           "type": "string",
@@ -2012,7 +2231,6 @@
         }
       },
       "required": [
-        "chatId",
         "title"
       ],
       "additionalProperties": false
@@ -2273,6 +2491,37 @@
     }
   },
   {
+    "name": "idx_sidebar_projects_fold",
+    "group": "settings",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "open": {
+          "type": "boolean",
+          "description": "true = expand the rows, false = collapse them."
+        },
+        "projectIds": {
+          "description": "Project ids from idx_projects_list. Leave out for every project row.",
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "description": "A project id from idx_projects_list."
+          }
+        }
+      },
+      "required": [
+        "open"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_chat_set",
     "group": "chats",
     "effect": "undoable",
@@ -2302,7 +2551,18 @@
             "dont-ask",
             "bypass"
           ],
-          "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
+          "description": "Permission mode. Never more permissive than this chat's own; a higher one is lowered and said."
+        },
+        "summariseAt": {
+          "description": "Claude chats only: how full the chat gets before older messages are summarised. Earlier uses less of the limit per message but may forget detail. default = the agent's own.",
+          "type": "string",
+          "enum": [
+            "default",
+            "100k",
+            "200k",
+            "300k",
+            "500k"
+          ]
         }
       },
       "required": [
@@ -2333,6 +2593,28 @@
           "maxLength": 128
         }
       },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_running_stop",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "An id from idx_running_list of a background shell, detached job or detached agent (starts with task: or proc:)."
+        }
+      },
+      "required": [
+        "jobId"
+      ],
       "additionalProperties": false
     }
   },
@@ -2437,7 +2719,7 @@
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
         },
         "tabId": {
-          "description": "A tab from an earlier answer. Empty means the tab in front.",
+          "description": "A tab from an earlier answer. Empty means the page you opened last; the tab in front only if you opened none.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128

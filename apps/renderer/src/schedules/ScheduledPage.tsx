@@ -1,15 +1,24 @@
-import { MODELS, PERMISSION_MODES } from '#config';
+import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
+import { type AgentChoice, CLI_MARK, MODELS, PERMISSION_MODES, SCHEDULED_WORK } from '#config';
+import { plainNext } from '../lib/format';
 import {
-  SCHEDULES, cadenceError, describeCadence, formatOnce, parseOnce, scheduleTitle,
+  SCHEDULES, cadenceError, describeCadence, formatOnce, oncePresets, parseOnce, scheduleTitle,
   type ScheduleCadence,
 } from '@idx/protocol/config-schedules';
 import type { PermissionMode, ScheduleDraft, ScheduleItem, ScheduleRunState, SchedulesSnapshot, SessionKind } from '@idx/protocol/schemas';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
-import { errorMessage } from '../lib/useAsync';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { useNow } from '../lib/useNow';
+import { jobLine } from '../chat/ScheduledWork';
+import { placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Card, Check, Dialog, DialogFooter, EmptyState, Field, Input, Notice, Row, Segmented, Select, SkeletonList, Textarea } from '../ui';
+import { usePageColumn } from '../shell/pageFrame';
+import { Button, Card, Check, Dialog, DialogFooter, EmptyState, Field, Input, Notice, PageHeader, Row, Segmented, Select, SkeletonList, Textarea } from '../ui';
+import { useCatchUp } from '../store/resync';
+import { newChatAccount } from '../store/profiles';
+import { usePrefs } from '../theme/prefs';
 
 const C = SCHEDULES.copy;
 
@@ -46,9 +55,9 @@ function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function blank(projectId: string, profileId: string): Form {
+function blank(projectId: string, profileId: string, kind: SessionKind = 'claude', permissionMode: PermissionMode = 'ask'): Form {
   return {
-    prompt: '', projectId, kind: 'claude', profileId, permissionMode: 'ask', allowWithoutAsking: false,
+    prompt: '', projectId, kind, profileId, permissionMode, allowWithoutAsking: false,
     cadenceKind: 'daily', hour: 9, minute: 0, every: 1, onceText: '', cron: '', where: 'new',
     skipIfRunning: true, stopAfter: '', pauseNearLimit: true, catchUp: true, shape: 'one',
     tryCount: SCHEDULES.tryCount.min, workerCount: SCHEDULES.workerCount.min,
@@ -104,6 +113,13 @@ function stateClass(state: ScheduleRunState): string {
   return 'text-muted-foreground';
 }
 
+/** Where and on what it runs, when it runs next and how the last run ended. */
+function rowLine(item: ScheduleItem, project: string, last: ScheduleRunState | undefined): string {
+  const when = describeCadence(item.cadence);
+  const next = item.nextAt === null ? C.notScheduled : item.paused || item.waitingChat || item.cadence.kind === 'once' ? null : C.next(plainNext(item.nextAt));
+  return [project, CLI_MARK.names[item.kind as AgentChoice], when, next, last ? C.last(C.states[last]) : null].filter(Boolean).join(' · ');
+}
+
 function CheckLine({ label, checked, onChange, testId }: { label: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
   const id = useId();
   return (
@@ -118,10 +134,13 @@ function CheckLine({ label, checked, onChange, testId }: { label: string; checke
  * A prompt on a cadence. The host starts it while the app is open. Results open as chats.
  */
 export function ScheduledPage() {
+  const { ref: columnRef, max } = usePageColumn<HTMLDivElement>();
   const client = useClient();
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
   const profiles = useIdx((s) => s.profiles);
+  const frontProject = useIdx((s) => s.activeProjectId);
   const [snap, setSnap] = useState<SchedulesSnapshot | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -141,6 +160,10 @@ export function ScheduledPage() {
       setProblem(errorMessage(e));
     }
   }, [client]);
+  useCatchUp('schedules', reload);
+  // ticket 1950: the jobs agents set up inside chats are listed here too, so no repeating prompt is only visible in its own chat.
+  const now = useNow(SCHEDULED_WORK.clockTickMs);
+  const fromChats = useAsync(() => client.call('schedule.list', {}), [client, now]).data?.items ?? [];
 
   useEffect(() => {
     let live = true;
@@ -175,12 +198,14 @@ export function ScheduledPage() {
   const patch = (part: Partial<Form>): void => { setDirty(true); setForm((f) => ({ ...f, ...part })); };
 
   const startNew = (): void => {
-    const projectId = listed[0]?.id ?? '';
-    const profileId = profiles.find((p) => p.provider === 'claude')?.id ?? '';
+    // Ticket 1916: start from the project in front and what a new chat there would use; "ask" alone stalls an unattended run.
+    const projectId = listed.find((p) => p.id === frontProject)?.id ?? listed[0]?.id ?? '';
+    const account = profiles.find((p) => p.id === newChatAccount(profiles, projectId || null).id);
+    const prefs = usePrefs.getState();
     setSelected('new');
     setDirty(false);
     setError(null);
-    setForm(blank(projectId, profileId));
+    setForm(blank(projectId, account?.id ?? '', account?.provider, prefs.alwaysBypass ? 'bypass' : prefs.defaultMode));
   };
 
   const pick = (id: string): void => {
@@ -287,20 +312,13 @@ export function ScheduledPage() {
   const showEditor = selected === 'new' || saved !== undefined;
 
   return (
-    <div data-testid="scheduled-page" className="flex h-0 min-h-0 w-full flex-1 flex-col gap-3 px-page-gutter pt-6 pb-4">
-      <header className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0">
-          <h1 className="page-title">{C.title}</h1>
-          <p className="type-meta text-muted-foreground">{C.subtitle}</p>
-        </div>
-        <Button className="ml-auto shrink-0" onClick={startNew}>{C.new}</Button>
-      </header>
+    <div ref={columnRef} data-testid="scheduled-page" data-page-column style={{ maxWidth: max }} className="mx-auto flex h-0 min-h-0 w-full flex-1 flex-col gap-4 px-page-gutter pt-8 pb-4">
+      <PageHeader testId="scheduled-header" title={C.title} description={C.subtitle}
+        actions={snap && (snap.items.length > 0 || fromChats.length > 0) ? <Button variant={showEditor ? 'secondary' : 'primary'} data-testid="schedule-new" onClick={startNew}>{C.new}</Button> : null} />
       {problem ? <Notice variant="error" title={C.loadFailed} action={<Button size="sm" variant="secondary" onClick={() => void reload()}>{C.tryAgain}</Button>}>{problem}</Notice> : null}
       {/* ticket 1350: nothing yet is one kit empty state across the card (not a line in each pane), with the one action that fills it. */}
-      {!snap && problem ? null : snap && snap.items.length === 0 && !showEditor ? (
-        <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
-          <EmptyState variant="page" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button size="sm" onClick={startNew}>{C.new}</Button>} />
-        </Card>
+      {!snap && problem ? null : snap && snap.items.length === 0 && fromChats.length === 0 && !showEditor ? (
+        <EmptyState variant="page" testId="scheduled-empty" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button variant="primary" size="sm" onClick={startNew}>{C.new}</Button>} />
       ) : (
       <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
         <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-border">
@@ -311,19 +329,59 @@ export function ScheduledPage() {
               variant="selectable"
               size="lg"
               title={scheduleTitle(item.prompt)}
-              description={item.nextAt === null ? C.notScheduled : describeCadence(item.cadence)}
-              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : undefined}
+              description={rowLine(item, placeOf(projects[item.projectId]), snap.runs.find((r) => r.scheduleId === item.id)?.state)}
+              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : item.waitingRoom ? <span>{WAITING_FOR_ROOM}</span> : item.waitingChat ? <span>{C.waitingChat}</span> : undefined}
               selected={selected === item.id}
               testId={`schedule-row-${item.id}`}
               onClick={() => pick(item.id)}
             />
           ))}
+          {fromChats.length > 0 ? <h2 className="px-3 pt-3 pb-1 group-label text-muted-foreground">{SCHEDULED_WORK.copy.fromChats}</h2> : null}
+          {fromChats.map(({ sessionId, projectId, job }) => {
+            const chat = sessions[sessionId];
+            const project = projects[projectId];
+            return (
+              <Row
+                key={`${sessionId}:${job.key}`}
+                variant="selectable"
+                size="lg"
+                title={scheduleTitle(job.prompt)}
+                description={[project ? projectLabel(project) : null, chat ? sessionLabel(chat) : null, jobLine(job, now)].filter(Boolean).join(' · ')}
+                testId={`schedule-chat-job-${job.key}`}
+                onClick={() => void actions.openChat(projectId, sessionId)}
+              />
+            );
+          })}
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto p-4">
           {!showEditor ? (
             snap ? <p className="type-ui text-muted-foreground">{C.pick}</p> : null
           ) : (
             <div className="flex max-w-3xl flex-col gap-4">
+              {saved ? (
+                <section className="flex flex-col gap-1 border-b border-border pb-2">
+                  <h2 className="header-title">{C.runs}</h2>
+                  {runs.length === 0 ? <p className="type-meta text-muted-foreground">{C.noRuns}</p> : null}
+                  {runs.slice(0, SCHEDULES.runsShown).map((run) => (
+                    <div key={run.id} className="flex flex-col gap-1 border-t border-border py-2">
+                      <div className="flex items-baseline gap-2">
+                        <span className={cn('type-ui', stateClass(run.state))}>{C.states[run.state]}</span>
+                        <span className="type-meta tabular-nums text-muted-foreground">{formatOnce(run.startedAt)}</span>
+                      </div>
+                      {run.reason ? <p className="type-meta text-muted-foreground">{run.reason}</p> : null}
+                      {run.sessionIds.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {run.sessionIds.map((id, i) => (
+                            <Button key={id} variant="quiet" size="sm" data-testid={i === 0 ? 'schedule-open-chat' : `schedule-open-chat-${i + 1}`} onClick={() => actions.selectSession(saved.projectId, id)}>
+                              {run.sessionIds.length === 1 ? C.openChat : C.openChatN(i + 1)}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </section>
+              ) : null}
               <Field label={C.prompt}>
                 {(c) => <Textarea {...c} data-testid="schedule-prompt" rows={4} value={form.prompt} placeholder={C.promptPlaceholder} onChange={(e) => patch({ prompt: e.target.value })} />}
               </Field>
@@ -391,7 +449,14 @@ export function ScheduledPage() {
                 ) : null}
                 {form.cadenceKind === 'once' ? (
                   <Field label={C.cadenceOnce} {...(cadenceWhy ? { error: cadenceWhy } : {})}>
-                    {(c) => <Input {...c} type="text" placeholder={C.oncePlaceholder} value={form.onceText} onChange={(e) => patch({ onceText: e.target.value })} />}
+                    {(c) => (
+                      <div className="flex flex-col gap-2">
+                        <Input {...c} type="text" placeholder={C.oncePlaceholder} value={form.onceText} onChange={(e) => patch({ onceText: e.target.value })} />
+                        <div className="flex flex-wrap gap-2">
+                          {oncePresets(Date.now()).map((p) => <Button key={p.label} size="sm" variant="quiet" onClick={() => patch({ onceText: formatOnce(p.at) })}>{p.label}</Button>)}
+                        </div>
+                      </div>
+                    )}
                   </Field>
                 ) : null}
                 {form.cadenceKind === 'cron' ? (
@@ -443,7 +508,7 @@ export function ScheduledPage() {
               {saved?.pauseReason ? <Notice variant="action">{saved.pauseReason}</Notice> : null}
               {error ? <Notice variant="error">{error}</Notice> : null}
               <div className="flex flex-wrap items-center gap-2">
-                <Button data-testid="schedule-save" disabled={!canSave} onClick={() => void save()}>{C.save}</Button>
+                <Button variant="primary" data-testid="schedule-save" disabled={!canSave} onClick={() => void save()}>{C.save}</Button>
                 {saved ? (
                   <>
                     <Button variant="secondary" data-testid="schedule-run-now" disabled={busy} onClick={() => void runNow()}>{C.runNow}</Button>
@@ -452,30 +517,6 @@ export function ScheduledPage() {
                   </>
                 ) : null}
               </div>
-              {saved ? (
-                <section className="flex flex-col gap-1 border-t border-border pt-4">
-                  <h2 className="header-title">{C.runs}</h2>
-                  {runs.length === 0 ? <p className="type-meta text-muted-foreground">{C.noRuns}</p> : null}
-                  {runs.map((run) => (
-                    <div key={run.id} className="flex flex-col gap-1 border-t border-border py-2">
-                      <div className="flex items-baseline gap-2">
-                        <span className={cn('type-ui', stateClass(run.state))}>{C.states[run.state]}</span>
-                        <span className="type-meta tabular-nums text-muted-foreground">{formatOnce(run.startedAt)}</span>
-                      </div>
-                      {run.reason ? <p className="type-meta text-muted-foreground">{run.reason}</p> : null}
-                      {run.sessionIds.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                          {run.sessionIds.map((id, i) => (
-                            <Button key={id} variant="quiet" size="sm" data-testid={i === 0 ? 'schedule-open-chat' : `schedule-open-chat-${i + 1}`} onClick={() => actions.selectSession(saved.projectId, id)}>
-                              {run.sessionIds.length === 1 ? C.openChat : C.openChatN(i + 1)}
-                            </Button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </section>
-              ) : null}
             </div>
           )}
         </div>

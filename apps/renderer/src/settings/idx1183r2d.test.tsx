@@ -21,7 +21,7 @@ describe('IDX-1183 round 2: Settings', () => {
   it('R2-46: one Add account on the page and no strip of accounts repeating the cards', async () => {
     page('profiles');
     await screen.findByRole('region', { name: 'Claude' });
-    expect(screen.getAllByRole('button', { name: 'Add account' })).toHaveLength(1);
+    expect(screen.getAllByTestId('accounts-add')).toHaveLength(1);
     expect(document.querySelector('[data-testid="glance-strip"]')).toBeNull();
   });
 
@@ -36,11 +36,11 @@ describe('IDX-1183 round 2: Settings', () => {
     expect(more[0]).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('ticket 1259: the column is one readable width (760), centred in the dialog\'s page area beside the 213 px page list', async () => {
+  it('ticket 1259: the column is one readable width (960), centred in the dialog\'s page area beside the 213 px page list', async () => {
     page('general');
     const col = await screen.findByTestId('settings-column');
-    expect(LAYOUT.settingsColumnWidth).toBe(760);
-    expect(col.style.maxWidth).toBe('760px');
+    expect(LAYOUT.settingsColumnWidth).toBe(960);
+    expect(col.style.maxWidth).toBe('960px');
     expect(col.className).toContain('mx-auto');
   });
 

@@ -7,7 +7,7 @@ import { allPanes } from './paneLayout';
  * Browser (when open) always comes first and takes the larger share. Only sizes are the person's: each divider keeps a weight per chat.
  * Details is not a group (it is a fixed column beside the chat), so it never appears here.
  */
-export const GROUP_ORDER = ['browser', 'work', 'agents', 'terminal', 'diff', 'files', 'reports', 'details'] as const satisfies readonly PaneKind[];
+export const GROUP_ORDER = ['browser', 'work', 'terminal', 'files'] as const satisfies readonly PaneKind[];
 export type GroupKind = (typeof GROUP_ORDER)[number];
 export const isGroupKind = (k: PaneKind): k is GroupKind => k !== 'info';
 
@@ -16,6 +16,9 @@ export function groupKinds(l: PaneLayout): GroupKind[] {
   const open = new Set(allPanes(l));
   return GROUP_ORDER.filter((k) => open.has(k));
 }
+
+/** ticket 2006: how many groups an area can show at a usable size: two across only when both stay `groupMinW` wide, as many rows as `rowMin` allows. */
+export const groupsThatFit = (width: number, height: number): number => Math.max(1, Math.floor(height / PANES.rowMin)) * (width >= PANES.groupMinW * 2 ? 2 : 1);
 
 export interface TileRow { id: string; cells: GroupKind[] }
 export interface TilePlan { id: string; rows: TileRow[] }

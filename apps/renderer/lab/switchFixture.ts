@@ -150,7 +150,7 @@ export function replyModelMessages(now: number): Message[] {
  * Ticket 1384: a Mac that has only Claude and Gemini (Grok turned off, no Codex, no Ollama). Every built-in agent still has its account
  * row; the host marks the ones it cannot run (`available: false`). Invented names.
  */
-export const MISSING_SCENES: readonly string[] = ['missing-new', 'missing-picker', 'missing-capabilities', 'missing-notice', 'off-accounts', 'off-chat', 'off-capabilities'];
+export const MISSING_SCENES: readonly string[] = ['missing-new', 'missing-picker', 'missing-capabilities', 'off-accounts', 'off-chat', 'off-capabilities'];
 export const missingProfiles = (): Profile[] => [
   makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
   makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }),

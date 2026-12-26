@@ -1,12 +1,25 @@
+import type { Session } from '../host/rpc';
 import type { Message, Project, Window as IdxWindow } from '../host/rpc';
 import type { SessionEvent } from '../host/rpc';
 import type { IdxState } from './store';
+
+/** A queued or paused row is listed whatever its age, so it never marks how far back the pages have read. */
+export const waits = (m: Message): boolean => m.queued === true || m.paused !== undefined;
+/** ticket 1917: where the page before these rows starts (the oldest stored one). */
+export function cursorOf(rows: readonly Message[]): { ts: number; id: string } | undefined {
+  const m = rows.find((x) => !waits(x));
+  return m ? { ts: m.ts, id: m.id } : undefined;
+}
 
 /** Newest messages sit at the end; search from there (streaming updates hit the last one). */
 function indexFromEnd(list: readonly Message[], id: string): number {
   for (let i = list.length - 1; i >= 0; i--) if (list[i]!.id === id) return i;
   return -1;
 }
+
+const withoutActivity = ({ activity: _step, ...rest }: Session): string => JSON.stringify(rest);
+/** True when two copies of a chat differ at most in the step title. */
+const sameButActivity = (a: Session, b: Session): boolean => a.activity !== b.activity && withoutActivity(a) === withoutActivity(b);
 
 /**
  * ticket 63: a queued message (sent mid-turn, not yet delivered) arrives again without `queued` once Claude takes it:
@@ -55,10 +68,11 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
   switch (ev.type) {
     case 'message': {
       const list = s.messages[ev.sessionId] ?? [];
-      // ticket 199: a queued copy that is now delivered (same id, no `queued`) is the agent's acknowledgement: remember it as seen.
-      const was = !ev.message.queued && ev.message.role === 'user' ? list[indexFromEnd(list, ev.message.id)] : undefined;
-      const seen = was?.queued ? { seenMidTurn: { ...s.seenMidTurn, [ev.message.id]: true as const } } : {};
-      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(list, ev.message) }, ...seen, ...dropNote(s, ev.sessionId, ev.message.role !== 'user') };
+      // ticket 1917: an update to a row older than the pages read is not added (it would leave a hole above the page); its page brings it.
+      const page = s.history[ev.sessionId];
+      const m = ev.message;
+      if (page?.hasMore && page.cursor && !waits(m) && m.ts < page.cursor.ts && indexFromEnd(list, m.id) === -1) return {};
+      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(list, ev.message) }, ...dropNote(s, ev.sessionId, ev.message.role !== 'user') };
     }
     case 'delta':
       return { messages: { ...s.messages, [ev.sessionId]: applyDelta(s.messages[ev.sessionId] ?? [], ev) }, ...dropNote(s, ev.sessionId, true) };
@@ -83,8 +97,12 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
       return { liveUsage: { ...s.liveUsage, [ev.sessionId]: ev.usage } };
     case 'next_steps':
       return { nextSteps: ev.suggestions.length === 0 ? withoutKey(s.nextSteps, ev.sessionId) : { ...s.nextSteps, [ev.sessionId]: ev.suggestions } };
-    case 'session':
+    case 'session': {
+      // ticket 1923: a new step title is for phones only; redrawing every list for it was the sidebar's load with many chats working.
+      const was = s.sessions[ev.session.id];
+      if (was && sameButActivity(was, ev.session)) return {};
       return { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
+    }
     case 'message_removed': {
       const list = s.messages[ev.sessionId];
       if (!list || !list.some((m) => m.id === ev.messageId)) return {};
@@ -105,7 +123,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
 export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
   let next = s;
   for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
-  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity, liveUsage: next.liveUsage, nextSteps: next.nextSteps, seenMidTurn: next.seenMidTurn };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity, liveUsage: next.liveUsage, nextSteps: next.nextSteps };
 }
 
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({

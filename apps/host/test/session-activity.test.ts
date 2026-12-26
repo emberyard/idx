@@ -33,6 +33,24 @@ describe('IDX-1564 one compaction at a time', () => {
   });
 });
 
+describe('IDX-1843 a compaction that ended never blocks /compact', () => {
+  it('a Stop clears it', async () => {
+    const { s, d } = await started();
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    await env.sessions.interrupt(s.id);
+    await expect(env.sessions.send(s.id, { text: '/compact' })).resolves.toBeDefined();
+  });
+  it('the turn ending clears it', async () => {
+    const { s, d } = await started();
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    d.events.emit('status', { status: 'idle' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).resolves.toBeDefined();
+  });
+});
+
 describe('IDX-62 agent activity in the host', () => {
   it('persists a subagent step with its parent Agent call, and pages it back', async () => {
     const { s, d } = await started();
@@ -150,8 +168,9 @@ describe('IDX-62 agent activity in the host', () => {
     await env.sessions.stopAll();
     env.sessions.settleOrphans();
     // IDX-945: quitting stops the CLI first, and its tasks end with it (a restart then finds none left running).
-    expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'stopped', error: TASK_ENDS.cliEnded });
-    expect(sessionEvents().find((e) => e.type === 'message')).toMatchObject({ type: 'message', message: { id: 'task:b1' } });
+    // The chat was cut off mid-work, so it also gets the restart note (IDX-422): read the task's own row.
+    expect(env.sessions.messages(s.id).messages.find((m) => m.id === 'task:b1')?.parts[0]).toMatchObject({ status: 'stopped', error: TASK_ENDS.cliEnded });
+    expect(sessionEvents().find((e) => e.type === 'message' && e.message.id === 'task:b1')).toBeDefined();
   });
 });
 
@@ -226,7 +245,7 @@ describe('IDX-398 / IDX-403 / IDX-1627 background jobs through the session servi
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cat > cf.py' }] });
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [{ ...task('running'), description: 'cat > cf.py', status: 'failed' }] });
     await waitFor(() => (env.attention.list().length > 0 ? true : undefined), 3000);
-    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: JOB_FAILURE.line('Background job') }]);
+    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: JOB_FAILURE.line('Background task') }]);
     d.events.emit('status', { status: 'working' });
     d.events.emit('status', { status: 'done' });
     expect(env.attention.list().some((a) => a.kind === 'error')).toBe(false);
@@ -243,6 +262,6 @@ describe('IDX-398 / IDX-403 / IDX-1627 background jobs through the session servi
     // once slept. Wait for the ended line itself (returns as soon as it is written; the cap only bounds a hang).
     const msgs = await waitFor(() => { const m = env.sessions.messages(s.id).messages; return m.some((x) => x.id === 'job-ended:job:tu_d:0') ? m : undefined; }, 8000);
     expect(msgs.find((m) => m.id === 'job:tu_d:0')?.parts[0]).toMatchObject({ type: 'task', status: 'completed', exitUnknown: true, detached: true });
-    expect(msgs.find((m) => m.id === 'job-ended:job:tu_d:0')?.parts[0]).toMatchObject({ title: 'Background job ended: idx-no-such-job-398.sh' });
+    expect(msgs.find((m) => m.id === 'job-ended:job:tu_d:0')?.parts[0]).toMatchObject({ title: 'Background task ended: idx-no-such-job-398.sh' });
   }, 15000);
 });

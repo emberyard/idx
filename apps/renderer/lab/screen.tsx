@@ -6,7 +6,6 @@ import { wordsFor, type DictationState } from '../src/composer/dictation/control
 import { useDictationPreview } from '../src/composer/dictation/status';
 import { useAccountMeta } from '../src/accounts/meta';
 import { installCapturePreload, setLabBridge } from '../harness/preloadStub';
-import { useInAppGuide } from '../src/guide/guideStore';
 import { usePermissions } from '../src/settings/Permissions';
 import { PERMISSIONS } from '#config';
 import type { HostClient, OrchBoard, OrchRow, Permission } from '../src/host/rpc';
@@ -22,7 +21,6 @@ import { usePrefs } from '../src/theme/prefs';
 import { buildPage, isPageScene, placeFor, prepLabStorage, type PageScene } from './seed';
 import { threadMessages } from './threadFixture';
 import { ACROSS_SCENES, MANY_SCENES, carriedPack, isSwitchScene, LOCAL_CURRENT, LOCAL_QUERY, LOCAL_SCENES, MISSING_SCENES, missingProfiles, replyModelMessages, switchModels, switchProfiles, switchUsage } from './switchFixture';
-import { CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY } from '@idx/protocol/config-default-on';
 import { usePaneStore } from '../src/panes/paneStore';
 import { useWorkOpen } from '../src/agentruns/agentsMemory';
 import { useInfoTab } from '../src/info/infoTab';
@@ -39,8 +37,6 @@ import type { Message, Part } from '@idx/protocol/schemas';
 const ago0 = (now: number, ms: number): number => now - ms;
 
 export function seedLabPrefs(scene: LabScene): void {
-  // Ticket 1384: the "New things are on" notice shows only in its own scene.
-  if (MISSING_SCENES.includes(scene)) { try { if (scene === 'missing-notice') localStorage.removeItem(CAPABILITIES_SEEN_KEY); else localStorage.setItem(CAPABILITIES_SEEN_KEY, CAPABILITIES_REVISION); } catch { /* lab only */ } }
   usePrefs.getState().update({
     detailLevel: scene === 'work' ? 'everything' : 'summary',
     bypassNoticeDismissed: scene !== 'bypass' && scene !== 'home-real',
@@ -74,7 +70,6 @@ export type LabScene =
   | 'missing-new'
   | 'missing-picker'
   | 'missing-capabilities'
-  | 'missing-notice'
   | 'off-accounts'
   | 'off-chat'
   | 'off-capabilities'
@@ -397,7 +392,6 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   }
   // IDX-1657: a new chat on an agent with very many models starts from known stars and recent picks (invented ids of the many fixture).
   if (scene === 'model-many-new') usePrefs.getState().update({ pinnedModels: ['nova/nova-3', 'default-claude-pin'], recentModelIds: ['quill/quill-2', 'nova/nova-3', 'opus', 'harbor/harbor-5'], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, defaultAccountByProject: { p1: 'opencode' } });
-  useInAppGuide.setState({ open: scene === 'guide' });
   if (isPageScene(scene)) return buildPage(scene);
   const now = Date.now();
   const projectPath = '/private/tmp/idx-lab/repo';
@@ -656,9 +650,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ...(masterFind ? { live: { w2: true } } : {}),
     attention: [...(masterDigest ? [{ sessionId: 'w3', projectId: 'p1', kind: 'question', since: now - 90_000 }] as never : masterScene && !masterFind ? [{ sessionId: 'w3', projectId: 'p1', kind: 'permission', since: now - 120_000 }, { sessionId: 'w4', projectId: 'p1', kind: 'question', since: now - 200_000 }] as never : []), ...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never)), ...(demo?.attention ?? [])] as never,
     sidebarOpen: scene !== 'sidebar-hidden',
-    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'all-chats' || scene === 'all-chats-saved' ? 'chats' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'profiles' : 'general',
-    projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
+    chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
     rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
@@ -673,7 +667,7 @@ const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'home-master': 900, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-limits': 900, 'activity-time': 900, 'activity-all': 900, 'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
   'panes-details': 900, 'panes-details-total': 900, 'panes-info-work': 1400, 'panes-info-work-detail': 1400, 'panes-info-outputs': 1400, 'panes-info-usage': 1400, 'panes-info-context': 1400, 'panes-info-tools': 1400, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
-  labs: 900, remove: 900, model: 1200, 'model-many': 2200, 'model-many-new': 1400, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
+  labs: 900, remove: 900, model: 1200, 'model-many': 2200, 'model-many-new': 1400, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
 /** The capture harness seed, one scene at a time, on the real App. */
@@ -692,13 +686,12 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         boot.store.setState(placeFor(scene));
         // The first-run permissions offer: macOS has not been asked anything yet.
         if (scene === 'home-real') usePermissions.setState({ loaded: true, states: Object.fromEntries(PERMISSIONS.defs.filter((d) => d.setup === true).map((d) => [d.id, { status: 'not-asked' as const }])) });
-        useInAppGuide.setState({ open: scene === 'guide' });
       } else {
         boot.store.setState({
-          view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
+          view: SETTINGS.has(scene) ? 'settings' : scene === 'all-chats' || scene === 'all-chats-saved' ? 'chats' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'profiles' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
-          projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
+          chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
           rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
           ...(scene.startsWith('panes-groups-') ? { columns: boot.store.getState().columns.p1 ? boot.store.getState().columns : { p1: groupFixture(scene, Date.now()).columns! }, activeSessionByProject: { p1: groupFixture(scene, Date.now()).columns!.slots[groupFixture(scene, Date.now()).columns!.focus] ?? 's1' } } : {}),
@@ -985,8 +978,8 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
   return out;
 }
 
-/** ticket 1600: the chat column's five tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
-const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-work-detail': 'work', 'panes-info-outputs': 'outputs', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'tools' } as const;
+/** ticket 1600: the chat column's tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
+const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-work-detail': 'work', 'panes-info-outputs': 'overview', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'context' } as const;
 const isInfoScene = (scene: LabScene): scene is keyof typeof INFO_SCENE_TAB => scene in INFO_SCENE_TAB;
 const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run' || isInfoScene(scene);
 

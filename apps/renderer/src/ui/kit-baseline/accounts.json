@@ -5,10 +5,6 @@
   "accounts/AddAccountWizard.tsx": {
     "raw-button": 1
   },
-  "accounts/PlanUsageChip.tsx": {
-    "raw-button": 1,
-    "title-on-control": 1
-  },
   "accounts/ShareSetup.tsx": {
     "native-title": 1
   },

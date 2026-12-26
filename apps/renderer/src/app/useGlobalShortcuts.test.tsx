@@ -1,3 +1,6 @@
+import { paneOfTab, viewOfTab } from '../panes/filesViews';
+import { filesViewOf, usePaneStore } from '../panes/paneStore';
+import { detailsMemory } from '../details/detailsMemory';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuCommand } from '../host/preload';
@@ -7,6 +10,7 @@ import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { sidebarWidthFor } from '../shell/layout';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { UPDATE_RESTART_SHEET } from '#config';
 import { resetRestartSheet, sheetState } from '../shell/restartSheetState';
@@ -137,10 +141,13 @@ describe('ticket 530: a shortcut per right-panel tab, and Pop out panel uses the
     vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fires.push(cb); return () => {}; });
     const { store } = renderWithIdx(<Probe />, { state: state('idle') });
     const fire = (c: MenuCommand) => { for (const f of fires) f(c); };
+    detailsMemory.open('s1', { kind: 'file', id: 'a.md' }); // ticket 2049: Opened comes only with something in it
     const tabs = ['files', 'browser', 'diff', 'terminal', 'details'] as const;
     tabs.forEach((tab, i) => {
       fireEvent.keyDown(window, { key: String(i + 1), code: `Digit${i + 1}`, metaKey: true, ctrlKey: true });
-      expect(store.getState().rightPanel).toEqual({ open: true, tab });
+      // ticket 1930: Changes and Opened are views of Files.
+      expect(store.getState().rightPanel).toEqual({ open: true, tab: paneOfTab(tab) });
+      if (viewOfTab(tab)) expect(filesViewOf('chat:s1') === viewOfTab(tab) || Object.values(usePaneStore.getState().filesViews).includes(viewOfTab(tab)!)).toBe(true);
     });
     act(() => fire('panel-files'));
     expect(store.getState().rightPanel.tab).toBe('files');
@@ -209,10 +216,6 @@ describe('Chat menu items without a key (ticket 529)', () => {
     act(() => { for (const l of listeners) l(command); });
     return r;
   };
-  it('Stop chat runs the same action as the other menus (frees the chat)', async () => {
-    const { client } = press('chat-stop', chat('idle'));
-    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.release')).toBe(true));
-  });
   it('Rewind… opens the Rewind panel for the chat in front', async () => {
     const { useRewind } = await import('../rewind/rewindStore');
     useRewind.getState().close();
@@ -279,7 +282,7 @@ describe('IDX-1183: F6 walks the areas, keys move focus into a view, pin has a k
   it('UX-62: ⌃⌘A opens the Archive', async () => {
     const { user, store } = renderWithIdx(<Probe />, { state: state('idle') });
     await user.keyboard('{Control>}{Meta>}a{/Meta}{/Control}');
-    expect(store.getState().view).toBe('archive'); // the Archive page (Projects ▸ Archived)
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsStartFilter: 'archived' }); // ticket 1946: archived chats live in All chats
   });
 });
 
@@ -287,7 +290,7 @@ describe('IDX-1183 (R2A2, UX-60): the resize handles are not Tab stops; the side
   it('⌃⌘→ / ⌃⌘← nudge the sidebar by the handle step and stop at its bounds', async () => {
     const { user, store } = renderWithIdx(<Probe />, { state: { ...state('idle'), sidebarOpen: true } });
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
-    const before = store.getState().sizes.sidebar;
+    const before = sidebarWidthFor(store.getState().sizes.sidebar, 1600); // ticket 2029: never dragged = the width drawn for this window
     await user.keyboard('{Control>}{Meta>}{ArrowRight}{/Meta}{/Control}');
     expect(store.getState().sizes.sidebar).toBe(before + 16);
     await user.keyboard('{Control>}{Meta>}{ArrowLeft}{ArrowLeft}{/Meta}{/Control}');

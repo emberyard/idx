@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, programCounts, programRuns, programState, type ScanRow } from '@idx/protocol/chat-agents';
 import { plainCommand } from '@idx/protocol/jobs';
+import { serviceName } from '@idx/protocol/service-name';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { CLI_MARK } from '@idx/protocol/config';
 import { redact } from '@idx/protocol/observability';
@@ -175,9 +176,11 @@ export class ChatAgentsService {
       seen.add(key);
       const cwd = cwds.get(r.pid) ?? prev?.[1].cwd ?? null;
       const info = classify(r.args, this.home);
+      const service = info.kind === 'job' ? serviceName(r.args, cwd, this.home) : null;
       const item: ChatAgentProc = {
         sessionId: r.chatId!, pid: r.pid, startedAt: prev?.[1].item.startedAt ?? startedAt, alive: true,
-        kind: info.kind, program: info.program, name: info.prompt ?? (info.cli ? (cwd && usableName(folderName(cwd), this.home) ? CHAT_AGENTS.copy.inFolder((CLI_MARK.names as Record<string, string>)[info.cli] ?? info.cli, folderName(cwd)) : (CLI_MARK.names as Record<string, string>)[info.cli] ?? info.cli) : jobName(r.args, info.program, cwd, this.home)),
+        kind: info.kind, program: info.program, name: info.prompt ?? (info.cli ? (cwd && usableName(folderName(cwd), this.home) ? CHAT_AGENTS.copy.inFolder((CLI_MARK.names as Record<string, string>)[info.cli] ?? info.cli, folderName(cwd)) : (CLI_MARK.names as Record<string, string>)[info.cli] ?? info.cli) : service?.name ?? jobName(r.args, info.program, cwd, this.home)),
+        ...(service ? { role: service.role } : {}),
         ...(info.cli ? { cli: info.cli } : {}), ...(info.model ? { model: info.model } : {}), ...(info.prompt ? { prompt: info.prompt } : {}),
         ...(cwd ? { folder: redact(cwd, { home: this.home }) } : {}),
         ...this.status(cwd),

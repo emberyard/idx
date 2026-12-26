@@ -7,9 +7,10 @@ import { isAntigravityAgent } from '../store/profiles';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, type MenuEntry, DropdownMenu, Tooltip } from '../ui';
 import { useAccountCapabilities } from '../accounts/capabilities';
-import { chipModel, isDefaultModel, useChatAgent, useChatModels } from './models';
+import { chipModel, findModel, isDefaultModel, useChatAgent, useChatModels } from './models';
 import { DimmedChip } from './DimmedChip';
 import { type ChatCli, chatCli, featureState, standardEntry } from '../chat/cliFeatures';
+import { useResync } from '../store/resync';
 
 /*
  * ticket 202: effort, fast mode and output style of a Claude chat. Every control appears only where the CLI said the chat's model
@@ -28,7 +29,7 @@ export function useChatOptionsState(): { sessionId: string | null; claude: boole
   const agy = useIdx((s) => isAntigravityAgent(s.profiles.find((p) => p.id === ((sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId))));
   const options = useIdx((s) => (sessionId ? s.sessions[sessionId]?.chatOptions : s.draft.chatOptions) ?? NO_OPTIONS);
   // ticket 499: Grok's Auto runs the model the CLI started on (marked `cliDefault`); it is not a default row of its own.
-  const model = models.find((m) => m.value === current) ?? (current === MODELS.defaultAlias || current === MODELS.autoAlias ? models.find(isDefaultModel) ?? models.find((m) => m.cliDefault === true) : undefined);
+  const model = findModel(models, current);
   return { sessionId, claude: agent === 'claude' && !agy, cli: chatCli(agent, agy), model, options, loaded: status !== 'loading' };
 }
 
@@ -45,7 +46,7 @@ export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined,
   if (!s.supported) return { kind: 'dimmed', reason: s.reason };
   const fixed = CLI_FEATURES.fixedEffortLevels[cli];
   if (fixed !== undefined) return { kind: 'menu', levels: CHAT_OPTIONS.effortLevels.filter((l) => fixed.includes(l.id)) };
-  if (model === undefined) return { kind: 'dimmed', reason: !loaded ? CLI_FEATURES.effortLoading : cli === 'grok' ? CLI_FEATURES.effortGrokNotListed : CLI_FEATURES.effortNoLevels };
+  if (model === undefined) return { kind: 'dimmed', reason: !loaded ? CLI_FEATURES.effortLoading : cli === 'grok' ? CLI_FEATURES.effortGrokNotListed : CLI_FEATURES.effortUnknown };
   const out = CLI_FEATURES.effortLeftOut[cli] ?? [];
   const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => (model.effortLevels === undefined || model.effortLevels.includes(l.id)) && !out.includes(l.id)) : [];
   // ticket 793: a model with no effort setting hides the chip. A CLI that cannot do effort at all stays dimmed (ticket 473).
@@ -90,6 +91,7 @@ export function EffortPicker({ compact = false, className, hideDimmed = false }:
 export function useChatOptionsInfo(sessionId: string | null, live: boolean): { styles: string[]; style: string | undefined; fast: { state?: 'off' | 'cooldown' | 'on' | undefined; reason?: string | undefined } } {
   const client = useClient();
   const [info, setInfo] = useState<{ styles: string[]; style: string | undefined; fast: { state?: 'off' | 'cooldown' | 'on' | undefined; reason?: string | undefined } }>({ styles: [], style: undefined, fast: {} });
+  const sync = useResync('chat-options');
   useEffect(() => {
     if (!sessionId || !live) return;
     let on = true;
@@ -97,7 +99,7 @@ export function useChatOptionsInfo(sessionId: string | null, live: boolean): { s
       if (on && r) setInfo({ styles: r.availableOutputStyles ?? [], style: r.outputStyle, fast: { state: r.fastModeState, reason: r.fastModeDisabledReason } });
     }, () => undefined);
     return () => { on = false; };
-  }, [client, sessionId, live]);
+  }, [client, sessionId, live, sync]);
   return info;
 }
 

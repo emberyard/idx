@@ -6,6 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { choiceOfKind, compareBilling, compareCell, signInText } from './AddAccountWizard';
+import { pickFromAdd } from '../test/addMenu';
 
 function setup() {
   const accounts = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
@@ -52,7 +53,7 @@ describe('IDX-284 wizard data', () => {
 describe('IDX-284 Add account wizard on screen', () => {
   it('shows the six choices; picking one changes the form, the sign-in sentence and the billing note', async () => {
     const { user, client } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const form = await screen.findByRole('form', { name: 'Add an account' });
     const group = within(form).getByRole('radiogroup', { name: 'What kind of account?' });
     expect(within(group).getAllByRole('radio')).toHaveLength(6);
@@ -68,7 +69,7 @@ describe('IDX-284 Add account wizard on screen', () => {
   });
   it('Cloud or enterprise asks which one, and Compare lists every capability for all six', async () => {
     const { user } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const form = await screen.findByRole('form', { name: 'Add an account' });
     await user.click(within(form).getByRole('radio', { name: /^Cloud or enterprise/ }));
     expect(within(form).getByRole('radio', { name: 'Claude via Amazon Bedrock' })).toBeInTheDocument();
@@ -81,7 +82,7 @@ describe('IDX-284 Add account wizard on screen', () => {
   });
   it('Gemini Google sign-in says plainly that free, AI Pro and AI Ultra accounts moved to Antigravity', async () => {
     const { user } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const form = await screen.findByRole('form', { name: 'Add an account' });
     await user.click(within(form).getByRole('radio', { name: /^Gemini Google sign-in/ }));
     expect(within(form).getByTestId('wizard-warn')).toHaveTextContent('18 Jun 2026');

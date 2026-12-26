@@ -1,4 +1,4 @@
-import { SENDING, sendingCopyFor } from '#config';
+import { SENDING, WORDS, sendingCopyFor } from '#config';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -10,8 +10,7 @@ const { Transcript } = await import('./Transcript');
 
 /**
  * ticket 689 (Rahul, 28 Oct 02:43): "status and eta??" sent with Enter while one 8-minute shell command ran sat as "Claude will see it at its
- * next step" with no hint that the step was the whole wait. The queued row now names the step and its time, offers Send now on the message
- * after a while (in a place it already holds, so nothing moves), and a pure status question gets the app's own answer at once.
+ * next step" with no hint that the step was the whole wait. The queued row's hover names the step and its time and offers Send now on the message, and a pure status question gets the app's own answer at once.
  */
 const T0 = Date.UTC(2026, 9, 28, 21, 0, 0);
 const ready = { status: 'ready' as const, error: null };
@@ -38,39 +37,32 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, queued('please also add captions', T0 - 5_000)]) });
     const work = screen.getByRole('button', { name: /steps?/ });
     if (work.getAttribute('aria-expanded') !== 'true') fireEvent.click(work);
+    const run = document.querySelector<HTMLElement>('[data-work-head] button[aria-expanded="false"]');
+    if (run) fireEvent.click(run); // ticket 1895: a run still going keeps its own fold
     expect(document.querySelector('[data-steps]')?.className ?? '').not.toMatch(/absolute|overflow-y-auto/);
     const steps = document.querySelector('[data-steps]');
     const queuedRow = document.querySelector('[data-queued]');
     expect(steps).not.toBeNull();
     expect(queuedRow).not.toBeNull();
     expect(steps!.compareDocumentPosition(queuedRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(stateLine()).toBe('Queued');
+    expect(stateLine()).toBe(WORDS.work.queued);
     expect(document.querySelector('[data-queued-state]')?.getAttribute('aria-description')).toContain('Install local Kokoro TTS'); // the kit tooltip shows it on hover (no browser title)
     expect(stateLine()).not.toContain('Install local Kokoro');
     expect(stateLine()).not.toBe(sendingCopyFor('claude').state.sent);
   });
 
-  it('Send now holds its place, invisible, for the first 30 s, then shows and sends the message as Send now', async () => {
+  it('Send now sends the queued message as Send now', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
     const { client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, queued('please also add captions', T0 - 5_000)]) });
-    expect(nowButton()?.dataset.queuedNow).toBe('held');
-    expect(nowButton()?.className).toMatch(/invisible/);
-    expect(nowButton()?.disabled).toBe(true);
-    vi.setSystemTime(T0 + SENDING.queuedNow.afterMs);
-    // Any re-render picks up the new time (the row's clock ticks once a second in the app).
-    act(() => { fireEvent.focus(window); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 1100)); });
-    expect(nowButton()?.dataset.queuedNow).toBe('shown');
-    expect(nowButton()?.className).not.toMatch(/invisible/);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: SENDING.queuedNow.label })); });
     expect(client.calls.find((c) => c.method === 'session.promoteQueued')?.params).toEqual({ sessionId: 's1', messageId: 'q1' });
     expect(client.calls.map((c) => c.method)).not.toContain('session.interrupt');
   });
 
-  it('no running step (Claude is writing): the plain line, and no Send now button', () => {
+  it('no running step (Claude is writing): Queued, and no Send now button', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued('also this', T0)]) });
-    expect(stateLine()).toBe(sendingCopyFor('claude').state.sent);
+    expect(stateLine()).toBe(WORDS.work.queued);
     expect(nowButton()).toBeNull();
   });
 

@@ -10,8 +10,8 @@ import { formatShortcut } from '../../lib/format';
 import { Button, Input, toast } from '../../ui';
 import { type Choice, ActionRow, AdvancedFold, KeysRow, Section, Sections, SegmentedRow, SettingRow, SwitchRow } from '../row';
 import { useEffect } from 'react';
+import { QuickEntrySection } from '../QuickEntryRow';
 import { ownModel } from './models';
-import { advancedCount } from './count';
 
 const C = SHORTCUT_LEARNING.copy;
 /** ticket 1327: the one row that stands for the shortcut list until it is opened. */
@@ -95,7 +95,7 @@ function ShortcutsFold() {
 }
 
 /**
- * Keyboard (ticket 1165, L1; ticket 1680: two rows, the rest in Advanced): Show shortcut hints · the shortcut list, then Advanced: Message box · Hints. "Open the shortcuts guide" is gone: the guide opens with its key and from ⌘K.
+ * Keyboard (ticket 1165, L1; ticket 1680: two rows, the rest in Advanced): Show shortcut hints · the shortcut list, then, behind More settings: Message box · muted hints. "Open the shortcuts guide" is gone: the guide opens with its key and from ⌘K.
  * The Shortcuts section is the read-only list, grouped by where each key works, with a filter box.
  */
 export function Keyboard() {
@@ -105,8 +105,9 @@ export function Keyboard() {
       <Section name="Hints" heading={false}>
         <SwitchRow k="showShortcutHints" />
       </Section>
+      <QuickEntrySection />
       <ShortcutsFold />
-      <AdvancedFold count={advancedCount('shortcuts')}>
+      <AdvancedFold>
         <Section name="Message box">
           <SwitchRow k="stopWithSingleEsc" more={INTERRUPT.setting.description} />
           <VimRow />

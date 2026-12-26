@@ -151,17 +151,28 @@ export const OUTPUTS = {
   previewBytes: 4 * 1024 * 1024,
   /** Characters of text kept so search can find the file after the original is gone. */
   excerptChars: 2_000,
+  /** ticket 1962: how long a burst of copied files is gathered before open pages are told once. */
+  changedAfterMs: 500,
   continueExcerpt: 1_200,
+  /** Characters of a text file shown on the page; a longer one says it is cut. */
+  previewChars: 400_000,
   /** Rows on the page. */
   listLimit: 500,
   /** Recent file-write rows read once at start, so files from earlier chats show up. */
   backfillMessages: 400,
-  backfillDelayMs: 1_000,
+  backfillDelayMs: 30_000,
+  /** ticket 1905: rows looked at per slice (a pause between slices), and the settings row that says how far the last look got: only newer rows are read at a start. */
+  backfillSliceRows: 8_000,
+  backfillPauseMs: 15,
+  backfillKey: 'outputs.backfilledRow',
   dirName: 'outputs',
   kindLabel: { image: 'Pictures', markdown: 'Markdown', html: 'Pages', pdf: 'PDF', document: 'Documents' } as Record<OutputKind, string>,
   copy: {
     command: 'Outputs',
     title: 'Outputs',
+    /** ticket 1933: the page's own search box. */
+    search: 'Find a file by name, chat or words in it',
+    noMatch: 'No file has those words',
     allProjects: 'Every project',
     byChat: 'By chat',
     byType: 'By type',
@@ -171,6 +182,8 @@ export const OUTPUTS = {
     failed: "Outputs didn't load",
     tryAgain: 'Try again',
     open: 'Open',
+    goToChat: 'Go to chat',
+    cut: 'Only the start is shown. Open the file to read all of it.',
     reveal: 'Reveal in Finder',
     continue: 'Continue from this in a new chat',
     sourceGone: 'The original is gone. This is the copy kept by the app.',

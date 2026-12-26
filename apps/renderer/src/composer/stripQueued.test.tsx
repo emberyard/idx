@@ -3,7 +3,7 @@ import { makeMessage, makeProject, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 
-/** ticket 1727: the strip above the box (project, where it runs, branch, context, limits) stays while a message is queued. */
+/** ticket 1727, 1944: a queued message changes nothing about the box itself. */
 
 const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', queued: true, parts: [textPart('later')] });
 const base = {
@@ -13,15 +13,10 @@ const base = {
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
 };
 
-describe('strip above the message box', () => {
-  it('shows while the chat works with nothing queued', () => {
-    const { container } = renderWithIdx(<Composer />, { state: { ...base, messages: { s1: [] } } });
-    expect(container.querySelector('[data-composer-strip]')).not.toBeNull();
-  });
-
-  it('still shows with a message queued, and the box keeps its rounded top', () => {
+describe('the message box with a message queued', () => {
+  it('keeps its rounded top', () => {
     const { container } = renderWithIdx(<Composer />, { state: { ...base, messages: { s1: [queued] } } });
-    expect(container.querySelector('[data-composer-strip]')).not.toBeNull();
+    expect(container.querySelector('.composer-surface')).not.toBeNull();
     expect(container.querySelector('.composer-surface[data-queue-lid]')).toBeNull();
   });
 });

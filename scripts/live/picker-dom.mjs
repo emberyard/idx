@@ -3,10 +3,9 @@
 //     a model row's DOM id ends in `-opt-<accountId>:<model>`, the chat's current row carries the "In use" check; an agent that is not set up
 //     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (one line under the
 //     list) for the highlighted model, and only models that take effort have them;
-//   - the account control, `[data-account-chip]` or (ticket 1707) the Account picker word `[data-picker="account"]` (aria-label "Account: <name>"),
-//     whose limit state is the plan figure in the folder row above the box (`[data-figure="plan"]`, `data-tone`); its menu
-//     `[data-account-menu]` has one `[data-account-row=<id>]` (role radio in a radiogroup, aria-checked = in use, `[data-account-left]` its words)
-//     per account, grouped by agent.
+//   - the one model word `[data-picker="all"]` (`data-cli`; near or at a limit its label carries `data-limit-near`); the accounts of its agent sit
+//     behind `[data-tray-account]` at the foot of the model list (ticket 1953), as `[data-account-menu]` with one `[data-account-row=<id>]` (role
+//     radio in a radiogroup, aria-checked = in use, `[data-account-left]` its words) per account.
 // Each export is a plain page function: suites pass it to M.eval as `(${fn})(args)`, and the renderer test runs the same function on the
 // real picker (apps/renderer/src/composer/switcher/livePickerDom.test.tsx), so a later markup change fails a fast test, not only a live run.
 
@@ -46,14 +45,11 @@ export function accountRow() {
  * the limit state is the plan figure in the folder row (`[data-figure="plan"]` `data-tone`); the harness mark sits on the Harness word.
  */
 export function agentMark(agent) {
-  const chip = document.querySelector('[data-picker="account"]') ?? document.querySelector('[data-account-chip]');
+  const chip = document.querySelector('[data-picker="all"]');
   if (!chip) return null;
-  const marks = document.querySelector('[data-picker="harness"]') ?? chip;
-  const mine = marks.querySelector(`[data-cli-mark="${agent}"]`) !== null || chip.querySelector(`[data-cli-mark="${agent}"]`) !== null;
-  const fig = document.querySelector('[data-figure="plan"]');
-  const tone = fig?.getAttribute('data-tone');
-  const limit = fig ? (tone === 'reached' ? 'limited' : tone === 'near' ? 'near' : fig.hasAttribute('data-known') ? 'ok' : null)
-    : chip.hasAttribute('data-reached') ? 'limited' : chip.hasAttribute('data-low') ? 'near' : null;
+  const mine = chip.getAttribute('data-cli') === agent;
+  const near = chip.querySelector('[data-limit-near]');
+  const limit = near ? (/danger/.test(near.className) ? 'limited' : 'near') : null;
   return { pressed: false, limit, label: chip.getAttribute('aria-label') ?? '', agent: mine ? agent : null };
 }
 
@@ -64,11 +60,8 @@ export function agentMark(agent) {
 export function showAgent(agent) {
   void agent;
   if (document.querySelector('[data-account-menu]')) return true;
-  const tray = document.querySelector('[data-model-tray]');
-  if (tray) { (tray.querySelector('[data-model-search]') ?? tray).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return false; }
-  const chip = document.querySelector('[data-picker="account"]') ?? document.querySelector('[data-account-chip]') ?? document.querySelector('[data-picker="all"]');
-  if (!chip) return false;
-  chip.click();
+  const row = document.querySelector('[data-model-tray] [data-tray-account]');
+  (row ?? document.querySelector('[data-picker="all"]'))?.click();
   return false;
 }
 
@@ -108,8 +101,7 @@ export function pickInTray(re, account) {
     if (mine) { mine.click(); closeTray(); return true; }
     const menu = document.querySelector('[data-account-menu]');
     if (!menu) {
-      if (tray) { closeTray(); return false; }
-      (document.querySelector('[data-picker="account"]') ?? document.querySelector('[data-account-chip]') ?? document.querySelector('[data-picker="all"]'))?.click();
+      (tray ? tray.querySelector('[data-tray-account]') : document.querySelector('[data-picker="all"]'))?.click();
       return false;
     }
     const row = menu.querySelector(`[data-account-row="${account.id}"]`);

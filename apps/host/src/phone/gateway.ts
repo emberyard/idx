@@ -28,7 +28,18 @@ import { startLinkLeg } from './link-leg.js';
 import { startFindLeg } from './find-leg.js';
 import type { FindRequests } from './find-requests.js';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_OUTPUT } from '@idx/protocol/config-phone-output';
+import { isPlainHome } from '@idx/protocol/phone-ways';
+import { trimDiffResult, trimMessagesResult, trimSessionEvent } from './tool-output.js';
 
+
+/** A streamed piece of a chat's words for a chat this socket never read. */
+function unreadText(method: string, params: unknown, read: ReadonlySet<string>): boolean {
+  if (method !== 'session.event') return false;
+  const p = params as { sessionId?: unknown; event?: { type?: unknown } } | null;
+  const type = p?.event?.type;
+  return (type === 'delta' || type === 'message' || type === 'message_removed') && typeof p?.sessionId === 'string' && !read.has(p.sessionId);
+}
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 /** IDX-1365: why a pairing attempt that reached this Mac was refused. */
 export type PairRefusal = 'appOld' | 'wrong' | 'expired' | 'limited' | 'full' | 'failed';
@@ -501,6 +512,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     send(res, status, pairPage(nonce));
   };
 
+  /** An unsealed phone is told plain home addresses only while the person has plain home Wi-Fi on: they would carry its token unencrypted. */
+  const unsealedList = (list: readonly string[]): string[] => (deps.plainHome?.() === false ? list.filter((a) => !isPlainHome(a)) : [...list]);
+
   const handlePair = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
     const raw = await readBody(req, PHONE_REMOTE.pairBodyMaxBytes);
@@ -534,7 +548,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (native) {
       deps.log(`phone paired (${added.device.id}, native app${appVersion ? ` ${appVersion}` : ''})`);
       deps.onChange();
-      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...(deps.addresses ? { addresses: deps.addresses() } : {}), ...(stepUpKey && deps.stepUpMacId ? { stepUp: { macId: deps.stepUpMacId() } } : {}), ...capabilities() }), 'application/json');
+      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...(deps.addresses ? { addresses: unsealedList(deps.addresses()) } : {}), ...(stepUpKey && deps.stepUpMacId ? { stepUp: { macId: deps.stepUpMacId() } } : {}), ...capabilities() }), 'application/json');
     }
     const secure = isHttps(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${PHONE_REMOTE.cookieName}=${added.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${PHONE_REMOTE.cookieMaxAgeSec}${secure}`);
@@ -826,19 +840,38 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     let phoneVersion: string | undefined = device.app?.version;
     /** IDX-1344: ids of this socket's `host.hello` calls from a native phone: their answers get the Mac's current addresses. */
     const helloIds = new Set<number>();
+    /** IDX-1899: ids of this socket's `session.messages` calls: their answers go out with long tool outputs shortened. */
+    const pageIds = new Set<number>();
+    /** Ids of this socket's `session.diff` calls: their answers are cut to what a phone draws. */
+    const diffIds = new Set<number>();
+    /** Chats this socket has read messages of: their streamed words are forwarded. */
+    const readChats = new Set<string>();
     const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
-      if (surface !== 'phone' || !phoneNeedsWireShape(phoneVersion)) return raw;
+      if (surface !== 'phone') return raw;
+      const tail = advertised.has(PHONE_OUTPUT.feature);
+      const shape = phoneNeedsWireShape(phoneVersion);
       if (decoded.kind === 'result') {
-        const result = shapeWireForPhone(decoded.frame.result, phoneVersion);
+        const page = decoded.frame.id !== null && pageIds.delete(decoded.frame.id);
+        const diff = decoded.frame.id !== null && diffIds.delete(decoded.frame.id);
+        const short = diff ? trimDiffResult(decoded.frame.result) : page && tail ? trimMessagesResult(decoded.frame.result) : decoded.frame.result;
+        const result = shape ? shapeWireForPhone(short, phoneVersion) : short;
         return result === decoded.frame.result ? raw : encodeResult(decoded.frame.id, result);
       }
       if (decoded.kind === 'notification') {
-        const params = shapeWireForPhone(decoded.frame.params, phoneVersion);
+        const short = tail && decoded.frame.method === 'session.event' ? trimSessionEvent(decoded.frame.params) : decoded.frame.params;
+        const params = shape ? shapeWireForPhone(short, phoneVersion) : short;
         return params === decoded.frame.params ? raw : encodeNotification(decoded.frame.method, params);
       }
       return raw;
     };
-    const toPhone = (frame: string): void => { if (link.readyState === WebSocket.OPEN) link.send(frame); };
+    const toPhone = (frame: string): void => {
+      if (link.readyState !== WebSocket.OPEN) return;
+      if (link.maxBytes === undefined || Buffer.byteLength(frame) <= link.maxBytes) return link.send(frame);
+      // Too large for the seal: the call gets an error (an event is dropped) and the connection stays.
+      const decoded = decodeFrame(frame);
+      deps.log(`phone frame too large for the sealed path (${Buffer.byteLength(frame)} bytes), not sent`);
+      if (decoded?.kind === 'result') link.send(encodeError(decoded.frame.id, new RpcError(RpcErrorCode.InternalError, PHONE_OUTPUT.copy.tooBig)));
+    };
     const toHost = (frame: string): void => {
       if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
       else if (upstream.readyState === WebSocket.CONNECTING) {
@@ -862,7 +895,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         const eventOk = surface === 'desktop'
           ? (DESKTOP_BROWSER.events as readonly string[]).includes(decoded.frame.method)
           : eventAllowed(decoded.frame.method);
-        if (eventOk) toPhone(frameForPhone(raw, decoded));
+        // A phone gets the words only of chats it has read on this socket (it reads a chat to show it, and reads again after a reconnect).
+        // Every other chat's stream was parsed and thrown away there, many times a second.
+        if (eventOk && !(surface === 'phone' && unreadText(decoded.frame.method, decoded.frame.params, readChats))) toPhone(frameForPhone(raw, decoded));
         return;
       }
       if (decoded.kind === 'result' && decoded.frame.id !== null && helloIds.delete(decoded.frame.id)) {
@@ -873,6 +908,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         // IDX-1347: a sealed phone never gets the list over a plain home Wi-Fi socket (a sniffer would learn the away address). Such a
         // socket cannot open for it anyway; this keeps it so. Unsealed phones get it as before (#1301).
         if (device.tokenSealed && via === 'lan' && !sealed) addresses = null;
+        if (addresses && !device.tokenSealed) addresses = unsealedList(addresses);
         // IDX-1356: a sealed phone also gets the sealed listener's addresses, first (they answer even with home Wi-Fi's plain path off).
         if (addresses && device.tokenSealed) addresses = sealedFirst(addresses);
         if (addresses && r !== null && typeof r === 'object' && !Array.isArray(r)) {
@@ -881,7 +917,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           return toPhone(again ? frameForPhone(next, again) : next);
         }
       }
-      if (decoded.kind === 'error' && decoded.frame.id !== null) helloIds.delete(decoded.frame.id);
+      if (decoded.kind === 'error' && decoded.frame.id !== null) { helloIds.delete(decoded.frame.id); pageIds.delete(decoded.frame.id); diffIds.delete(decoded.frame.id); }
       if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(decoded.kind === 'result' ? frameForPhone(raw, decoded) : raw);
     });
     link.onPong(() => { alive = true; });
@@ -943,6 +979,12 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const a = g.params as { id?: unknown };
           if (typeof a.id === 'string') deps.onStop?.(a.id);
         }
+        if (method === 'session.messages') {
+          pageIds.add(id);
+          const chat = (g.params as { id?: unknown } | null)?.id;
+          if (typeof chat === 'string') readChats.add(chat);
+        }
+        if (method === 'session.diff' && surface === 'phone') diffIds.add(id);
         toHost(encodeRequest(id, method, g.params));
       }, (err: unknown) => {
         deps.log('phone guard failed', err);

@@ -22,6 +22,7 @@ import { contextLevel } from '@idx/protocol/limit-view';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, earlyFor, modelChipLabel, useChatAgent, useChatModels } from './models';
+import { besideAlias, useModelSeen } from './modelSeen';
 import { useAllowedModes } from './Pickers';
 
 /**
@@ -77,6 +78,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
   const details = useAccountMeta((s) => s.details);
   const ctx = useIdx((s) => latestContext(chatId ? s.messages[chatId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const seen = useModelSeen(ctx);
   const { cli, model, options, loaded } = state;
   if (cli === null) return null;
 
@@ -101,9 +103,12 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     const menu = buildModelMenu(models, provider, [], earlyFor(provider, cli === 'antigravity' ? 'antigravity' : null), cli === 'antigravity' ? 'antigravity' : null);
     const auto = isAutoChoice(current, menu);
     // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
-    const value = modelChipLabel(current, menu, models);
+    const name = modelChipLabel(current, menu, models);
+    // ticket 1860: the exact version that last answered beside an alias.
+    const beside = cli === 'claude' && profileId ? besideAlias(name, auto ? menu.auto.value : current, seen[profileId]) : null;
+    const value = beside ? `${name} ${beside}` : name;
     const raw = model?.description?.trim();
-    const said = raw && raw.toLowerCase() !== 'default' && raw.toLowerCase() !== value.toLowerCase() ? raw : undefined;
+    const said = raw && raw.toLowerCase() !== 'default' && raw.toLowerCase() !== name.toLowerCase() ? raw : undefined;
     rows.push({ id: 'model', section: 'how', label: R.model, icon: Cpu, value, note: said ? said : auto ? CHAT_SETTINGS.modelAuto(cliName) : undefined, chip: 'model' });
   }
 
@@ -187,7 +192,9 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
 
 /** Opens the toolbar chip that owns a change (CLI, model, and a mode that asks first), after the popover has closed. */
 function openChip(role: 'profile' | 'model' | 'mode'): void {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-picker="${role}"]`)?.click());
+  // ticket 1877: the calmer box keeps one control for agent, account and model.
+  const find = () => document.querySelector<HTMLElement>(`[data-picker="${role}"]`) ?? (role === 'mode' ? null : document.querySelector<HTMLElement>('[data-picker="all"]'));
+  requestAnimationFrame(() => find()?.click());
 }
 
 const TONE = { attn: 'text-attn-text', danger: 'text-danger-text' } as const;
@@ -252,8 +259,8 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
 }
 
 /**
- * The panel of every setting of the chat, anchored to `anchor`. Opened from the "+" menu of the message box (v5: the sliders chip left the row) and from the
- * header chip of a chat that has no message box. Mount it only while it is open: it reads the settings it lists.
+ * The panel of every setting of the chat, anchored to `anchor`. Opened from the header chip of a chat that has no message box.
+ * Mount it only while it is open: it reads the settings it lists.
  */
 export function ChatSettingsPanel({ anchor, onClose, side = 'top', align = 'start' }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; side?: 'top' | 'bottom'; align?: 'start' | 'end' }) {
   const view = useChatSettingsRows();
@@ -292,7 +299,7 @@ export function ChatSettingsPanel({ anchor, onClose, side = 'top', align = 'star
   );
 }
 
-/** A quiet header chip (a chat with no message box, e.g. Antigravity). The message box has no such chip any more: its settings are in the "+" menu. */
+/** A quiet header chip (a chat with no message box, e.g. Antigravity). A message box has its model word and "+" menu instead. */
 export function ChatSettingsChip({ compact = true }: { compact?: boolean; /** Kept so the header call site compiles. */ toolbar?: boolean }) {
   const view = useChatSettingsRows();
   const [open, setOpen] = useState(false);

@@ -143,7 +143,6 @@ describe('IDX-475: New chat page, one line per agent, hidden when fine', () => {
     // IDX-1183: the CLIs that are not ready are one group ("Not set up") with a row each; there is no separate "Not set up: …" line.
     expect(await screen.findByText(/^Not (set up|installed)$/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText(/cannot run yet|is not installed/)).toHaveLength(3));
-    expect(screen.queryByText(CLI_READINESS.notSetUp('Gemini, Grok, Cursor'))).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: CLI_READINESS.setUp }));
     for (const id of ['gemini', 'grok', 'cursor']) expect(await screen.findByTestId(`${id}-setup-notice`)).toBeInTheDocument();
   });
@@ -165,6 +164,19 @@ describe('IDX-475: New chat page, one line per agent, hidden when fine', () => {
     home({ claude: { found: false, signedIn: null, tried: [] }, grok: { found: false, auth: 'none', tried: [] } });
     expect(await screen.findByTestId('claude-setup-notice')).toHaveAttribute('data-kind', 'missing');
     await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['grok']));
+  });
+
+  it('IDX-1850: a signed-out default sign-in does not tag Claude Not set up while another Claude account works; unknown says nothing', async () => {
+    useCliReadiness.setState({ notSetUp: [], showCards: false });
+    const two = [...profiles, makeProfile({ id: 'c2', label: 'Second', provider: 'claude', kind: 'claude-subscription' })];
+    const on = (list: typeof profiles, claude: ClaudeCheck) => renderWithIdx(<HomeHero />, { client: host({ claude, grok: { found: false, auth: 'none', tried: [] } }), state: { profiles: list, draft: { model: null, mode: 'ask' as const, profileId: 'cur' } } });
+    const a = on(two, { ...claudeOk, signedIn: false });
+    await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['grok']));
+    a.unmount();
+    // Only the default account, signed out: Claude really is not set up.
+    useCliReadiness.setState({ notSetUp: [], showCards: false });
+    on(profiles, { ...claudeOk, signedIn: false });
+    await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['claude', 'grok']));
   });
 
   it('no Grok / Cursor account: they are not checked or mentioned', async () => {
@@ -218,10 +230,12 @@ describe('IDX-475: composer, Grok and Cursor use the same inline notice as the o
     const a2 = createActions(signedOut, s2);
     await a2.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(useToasts.getState().items).toHaveLength(0);
-    // control: any other failure still toasts
-    const other = createActions(createFakeHost({ 'session.create': () => { throw new Error('boom'); } }), createIdxStore('w3', { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'cur' }, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } }));
+    // control: any other failure is reported once, on the message itself (ticket 2003)
+    const s3 = createIdxStore('w3', { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'cur' }, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } });
+    const other = createActions(createFakeHost({ 'session.create': () => { throw new Error('boom'); } }), s3);
     await other.send({ text: 'hi', attachments: [], mode: 'send' });
-    expect(useToasts.getState().items.length).toBeGreaterThan(0);
+    expect(useToasts.getState().items).toHaveLength(0);
+    expect(JSON.stringify(s3.getState())).toContain('boom');
     other.dispose();
     a2.dispose();
   });

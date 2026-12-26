@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { closeSync, constants as fsConstants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants as fsConstants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -15,7 +15,8 @@ import { revealPath } from '../files/reveal.js';
  * stays when the working copy is removed. Code edits are not outputs. A copy that fails is skipped; the chat is not failed.
  */
 
-export interface OutputKeepFile { path: string }
+/** `sent`: the agent handed it to the person (SendUserFile), so it is kept wherever it lives. */
+export interface OutputKeepFile { path: string; sent?: boolean }
 
 interface OutputRow {
   id: string;
@@ -33,6 +34,8 @@ interface OutputRow {
 }
 
 export class OutputsService {
+  private told: ReturnType<typeof setTimeout> | undefined;
+
   constructor(private readonly d: {
     db: Db;
     dataDir: string;
@@ -42,12 +45,14 @@ export class OutputsService {
     opener?: ((path: string) => Promise<void>) | undefined;
     /** IDX-1420: the chat's folders now, so a click re-checks that the file is still inside them. Unknown = open the kept copy. */
     folderOf?: ((sessionId: string) => { roots: string[] } | undefined) | undefined;
+    /** ticket 1962: the list changed. Said once for a burst of files. */
+    changed?: (() => void) | undefined;
   }) {}
 
   /** Copy each allowed file that sits inside one of `roots`. Never throws. */
   keep(sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly OutputKeepFile[]): void {
     for (const f of files) {
-      try { this.one(sessionId, projectId, title, roots, f.path); }
+      try { this.one(sessionId, projectId, title, roots, f.path, f.sent === true); }
       catch (err) { this.d.log('output copy skipped', err); }
     }
   }
@@ -61,9 +66,29 @@ export class OutputsService {
     timer.unref?.();
   }
 
+  /** ticket 1905: newest first, a slice at a time, down to where the last look ended. One read of every stored row held the engine for a second at each start. */
   private backfillNow(folderOf: (sessionId: string) => { projectId: string; title: string; roots: string[] } | undefined): void {
-    const rows = this.d.db.prepare(`SELECT session_id, parts FROM messages WHERE parts LIKE '%"type":"files_changed"%' ORDER BY ts DESC LIMIT ?`)
-      .all(OUTPUTS.backfillMessages) as Array<{ session_id: string; parts: string }>;
+    const top = Number((this.d.db.prepare('SELECT max(rowid) AS r FROM messages').get() as { r: number | null }).r ?? 0);
+    const saved = Number((this.d.db.prepare('SELECT value FROM settings WHERE key = ?').get(OUTPUTS.backfillKey) as { value: string } | undefined)?.value ?? 0);
+    const low = saved > 0 && saved <= top ? saved : 0;
+    const slice = this.d.db.prepare(`SELECT session_id, parts FROM messages WHERE rowid > ? AND rowid <= ? AND role = 'system' AND parts LIKE '%"type":"files_changed"%' ORDER BY rowid DESC`);
+    let high = top;
+    let left = OUTPUTS.backfillMessages;
+    const step = (): void => {
+      try {
+        const from = Math.max(low, high - OUTPUTS.backfillSliceRows);
+        const rows = (slice.all(from, high) as Array<{ session_id: string; parts: string }>).slice(0, left);
+        this.keepFrom(rows, folderOf);
+        left -= rows.length;
+        high = from;
+        if (high > low && left > 0) { setTimeout(step, OUTPUTS.backfillPauseMs).unref?.(); return; }
+        this.d.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(OUTPUTS.backfillKey, String(top));
+      } catch (err) { this.d.log('output backfill failed', err); }
+    };
+    step();
+  }
+
+  private keepFrom(rows: ReadonlyArray<{ session_id: string; parts: string }>, folderOf: (sessionId: string) => { projectId: string; title: string; roots: string[] } | undefined): void {
     for (const row of rows) {
       const where = folderOf(row.session_id);
       if (!where) continue;
@@ -80,19 +105,26 @@ export class OutputsService {
     }
   }
 
-  list(projectId?: string): OutputFile[] {
-    const rows = (projectId
-      ? this.d.db.prepare('SELECT * FROM chat_outputs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?').all(projectId, OUTPUTS.listLimit)
-      : this.d.db.prepare('SELECT * FROM chat_outputs ORDER BY created_at DESC LIMIT ?').all(OUTPUTS.listLimit)) as OutputRow[];
+  list(projectId?: string, query?: string): OutputFile[] {
+    const where: string[] = [];
+    const args: Array<string | number> = [];
+    if (projectId) { where.push('project_id = ?'); args.push(projectId); }
+    // ticket 1933: the words are asked of every file, not only of the newest rows on the page.
+    for (const w of query?.trim().split(/\s+/).filter(Boolean) ?? []) {
+      where.push("(name LIKE ? ESCAPE '\\' OR excerpt LIKE ? ESCAPE '\\' OR chat_title LIKE ? ESCAPE '\\')");
+      args.push(likeWord(w), likeWord(w), likeWord(w));
+    }
+    const rows = this.d.db.prepare(`SELECT * FROM chat_outputs ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT ?`)
+      .all(...args, OUTPUTS.listLimit) as OutputRow[];
     return rows.map((r) => this.toFile(r));
   }
 
   /** Words must all appear in the name or the kept excerpt. `agents` limits to chats of those agents. */
-  search(words: readonly string[], opts: { projectId?: string | undefined; since?: number | undefined; until?: number | undefined; agents?: readonly string[] | undefined; limit: number }): Array<OutputRow & { session_kind: string | null }> {
+  search(words: readonly string[], opts: { projectIds?: readonly string[] | undefined; since?: number | undefined; until?: number | undefined; agents?: readonly string[] | undefined; limit: number }): Array<OutputRow & { session_kind: string | null }> {
     if (words.length === 0) return [];
     const where: string[] = [];
     const args: Array<string | number> = [];
-    if (opts.projectId) { where.push('o.project_id = ?'); args.push(opts.projectId); }
+    if (opts.projectIds) { where.push(`o.project_id IN (${opts.projectIds.map(() => '?').join(', ')})`); args.push(...opts.projectIds); }
     if (opts.since !== undefined) { where.push('o.created_at >= ?'); args.push(opts.since); }
     if (opts.until !== undefined) { where.push('o.created_at <= ?'); args.push(opts.until); }
     if (opts.agents && opts.agents.length > 0) {
@@ -103,33 +135,56 @@ export class OutputsService {
       if (agy) parts.push(`s.profile_id IN (SELECT id FROM profiles WHERE kind LIKE 'antigravity%')`);
       if (parts.length > 0) where.push(`(${parts.join(' OR ')})`);
     }
-    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-    const rows = this.d.db.prepare(`SELECT o.*, s.kind AS session_kind FROM chat_outputs o LEFT JOIN sessions s ON s.id = o.session_id ${clause} ORDER BY o.created_at DESC LIMIT 400`).all(...args) as Array<OutputRow & { session_kind: string | null }>;
-    const need = words.map((w) => w.toLowerCase());
-    return rows.filter((r) => {
-      const hay = `${r.name}\n${r.excerpt ?? ''}`.toLowerCase();
-      return need.every((w) => hay.includes(w));
-    }).slice(0, opts.limit);
+    // ticket 1933: every word is in the query, before the limit, so an old file is found too.
+    for (const w of words) {
+      where.push("(o.name LIKE ? ESCAPE '\\' OR o.excerpt LIKE ? ESCAPE '\\')");
+      args.push(likeWord(w), likeWord(w));
+    }
+    return this.d.db.prepare(`SELECT o.*, s.kind AS session_kind FROM chat_outputs o LEFT JOIN sessions s ON s.id = o.session_id WHERE ${where.join(' AND ')} ORDER BY o.created_at DESC LIMIT ?`)
+      .all(...args, opts.limit) as Array<OutputRow & { session_kind: string | null }>;
   }
 
   preview(id: string): OutputPreview {
     const row = this.row(id);
     const gone = !existsSync(row.source_path);
-    const path = existsSync(row.copy_path) ? row.copy_path : (gone ? '' : row.source_path);
-    if (!path) return { id: row.id, kind: row.kind, name: row.name, missing: true, sourceGone: true, note: OUTPUTS.copy.missing };
+    // ticket 1918: the file as it is now; the kept copy only when the original is gone (or is now a link out of the chat's folder).
+    const path = this.liveSource(row) ?? (existsSync(row.copy_path) ? row.copy_path : '');
+    const madeBy = this.madeBy(row);
+    const base = { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, ...(madeBy ? { madeBy } : {}) };
+    if (!path) return { ...base, sourceGone: true, missing: true, note: OUTPUTS.copy.missing };
     try {
       const size = statSync(path).size;
       if (row.kind === 'image' || row.kind === 'pdf') {
-        if (size > OUTPUTS.previewBytes) return { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, note: OUTPUTS.copy.tooBig };
+        if (size > OUTPUTS.previewBytes) return { ...base, note: OUTPUTS.copy.tooBig };
         const dataUrl = `data:${outputMime(row.name, row.kind)};base64,${readFileSync(path).toString('base64')}`;
-        return { id: row.id, kind: row.kind, name: row.name, dataUrl, sourceGone: gone, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
+        return { ...base, dataUrl, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
       }
-      const text = scrubSecrets(readFileSync(path, 'utf8').slice(0, OUTPUTS.excerptChars * 4));
-      return { id: row.id, kind: row.kind, name: row.name, text, sourceGone: gone, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
+      if (size > OUTPUTS.previewBytes) return { ...base, note: OUTPUTS.copy.tooBig };
+      const whole = readFileSync(path, 'utf8');
+      const cut = whole.length > OUTPUTS.previewChars;
+      // A page cut mid-markup draws wrong: say it is too large instead.
+      if (cut && row.kind === 'html') return { ...base, note: OUTPUTS.copy.tooBig };
+      const text = scrubSecrets(cut ? whole.slice(0, OUTPUTS.previewChars) : whole);
+      return { ...base, text, ...(cut ? { cut: true, note: OUTPUTS.copy.cut } : gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
     } catch (err) {
       this.d.log('output preview failed', err);
-      return { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, missing: true, note: OUTPUTS.copy.previewFailed };
+      return { ...base, missing: true, note: OUTPUTS.copy.previewFailed };
     }
+  }
+
+  private liveSource(row: OutputRow): string | null {
+    let link: boolean;
+    try { link = lstatSync(row.source_path).isSymbolicLink(); } catch { return null; }
+    if (!link) return row.source_path;
+    return realInside(this.d.folderOf?.(row.session_id)?.roots ?? [], row.source_path);
+  }
+
+  /** The message of the chat that made (or sent) the file, newest first, so the page can go to it. */
+  private madeBy(row: OutputRow): { messageId: string; ts: number } | null {
+    const needle = JSON.stringify(row.source_path).slice(1, -1);
+    const hit = this.d.db.prepare(`SELECT id, ts FROM messages WHERE session_id = ? AND role IN ('assistant', 'system') AND instr(parts, ?) > 0 ORDER BY ts DESC, rowid DESC LIMIT 1`)
+      .get(row.session_id, needle) as { id: string; ts: number } | undefined;
+    return hit ? { messageId: hit.id, ts: hit.ts } : null;
   }
 
   async reveal(id: string): Promise<{ ok: true; path: string }> {
@@ -226,13 +281,13 @@ export class OutputsService {
     };
   }
 
-  private one(sessionId: string, projectId: string, title: string, roots: readonly string[], rawPath: string): void {
+  private one(sessionId: string, projectId: string, title: string, roots: readonly string[], rawPath: string, sent: boolean): void {
     const kind = outputKind(rawPath);
     if (!kind) return;
     const abs = isAbsolute(rawPath) ? rawPath : resolve(roots[0] ?? '', rawPath);
     if (!existsSync(abs)) return;
     // IDX-1411: the file itself, links resolved, must be inside the folder and be a document too. A link out of the folder is not copied.
-    const real = realInside(roots, abs);
+    const real = sent ? safeReal(abs) : realInside(roots, abs);
     if (real === null || outputKind(basename(real)) === null) return;
     const st = statSync(real);
     if (!st.isFile() || st.size > OUTPUTS.maxBytes || st.size <= 0) return;
@@ -249,13 +304,21 @@ export class OutputsService {
       VALUES (@id, @session_id, @project_id, @chat_title, @source_path, @name, @kind, @bytes, @copy_path, @excerpt, @source_mtime, @created_at)
       ON CONFLICT(session_id, source_path) DO UPDATE SET
         chat_title = excluded.chat_title, name = excluded.name, kind = excluded.kind, bytes = excluded.bytes,
-        copy_path = excluded.copy_path, excerpt = excluded.excerpt, source_mtime = excluded.source_mtime`)
+        copy_path = excluded.copy_path, excerpt = excluded.excerpt, source_mtime = excluded.source_mtime,
+        -- ticket 1962: a file written again is the newest one; copying an unchanged file again keeps its date.
+        created_at = CASE WHEN source_mtime IS excluded.source_mtime THEN created_at ELSE excluded.created_at END`)
       .run({
         id, session_id: sessionId, project_id: projectId, chat_title: title.slice(0, 200), source_path: abs, name: basename(abs),
         kind, bytes: st.size, copy_path: copy, excerpt, source_mtime: st.mtimeMs, created_at: this.d.now(),
       });
+    if (this.told === undefined && this.d.changed) {
+      this.told = setTimeout(() => { this.told = undefined; this.d.changed?.(); }, OUTPUTS.changedAfterMs);
+      this.told.unref?.();
+    }
   }
 }
+
+const likeWord = (w: string): string => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /** IDX-1420: a file-system-safe name of at most 120 characters that keeps its extension (the kind and the app that opens it come from it). */
 export function safeName(name: string): string {

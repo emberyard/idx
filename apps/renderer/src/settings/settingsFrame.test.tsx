@@ -27,7 +27,7 @@ describe('IDX-1165: the frame', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order).toEqual(['settings-nav-agents', 'settings-nav-safety', 'settings-nav-chats', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-tools', 'settings-nav-phone', 'settings-nav-data']);
+    expect(order).toEqual(['settings-nav-agents', 'settings-nav-safety', 'settings-nav-chats', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-mac', 'settings-nav-tools', 'settings-nav-phone', 'settings-nav-data']);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
@@ -36,12 +36,12 @@ describe('IDX-1165: the frame', () => {
     expect(document.querySelector('[data-testid^="settings-nav-"][aria-current="true"]')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
   });
-  it('Esc from Settings opened from Home returns to Home; Back says where it goes', async () => {
+  it('Esc from Settings opened from Home returns to the Inbox (Home\'s name since ticket 1945); Back says where it goes', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'home' } });
     act(() => store.setState({ settingsReturn: null }));
     const { actions } = await import('../store/actions').then((m) => ({ actions: m.createActions(createFakeHost(), store) }));
     act(() => actions.openSettings('data'));
-    expect(screen.getByTestId('settings-back')).toHaveAccessibleName('Back to Home');
+    expect(screen.getByTestId('settings-back')).toHaveAccessibleName('Back to Inbox');
     await user.keyboard('{Escape}');
     expect(store.getState().view).toBe('home');
   });
@@ -67,8 +67,8 @@ describe('IDX-1165: the frame', () => {
     const { user, store } = renderWithIdx(<><SettingsNav /><Place /></>, { state: { view: 'settings' } });
     await user.type(screen.getByRole('combobox', { name: 'Search settings' }), 'usage');
     const first = within(screen.getByTestId('settings-search-results')).getAllByRole('option')[0]!;
-    expect(first).toHaveTextContent('Activity');
-    expect(first).toHaveTextContent('Opens Activity');
+    expect(first).toHaveTextContent('Usage'); // ticket 1945: Activity is called Usage
+    expect(first).toHaveTextContent('Opens Usage');
     await user.keyboard('{Enter}');
     expect(store.getState().view).toBe('activity');
     await screen.findByTestId('activity-page');
@@ -77,16 +77,11 @@ describe('IDX-1165: the frame', () => {
     const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' });
     const { user, store } = renderWithIdx(<><Sidebar /><Place /></>, { state: { projects: { p1: project }, activeProjectId: 'p1', windowProjectIds: ['p1'], recentLoad: { status: 'ready', error: null } } });
     const button = screen.getByTestId('nav-activity');
-    expect(button).toHaveAccessibleName(/^Activity/);
+    expect(button).toHaveAccessibleName(/^Usage/);
     await user.click(button);
     expect(store.getState().view).toBe('activity');
     expect(await screen.findByTestId('activity-page')).toBeInTheDocument();
     expect(document.querySelector('[data-archived-entry]')).toBeNull();
-  });
-  it('view: archive shows projects-archived', async () => {
-    const client = createFakeHost({ 'project.list': () => [], 'session.list': () => [], 'settings.get': () => ({ sandboxCleanupDays: 14 }) as never });
-    renderWithIdx(<ProjectsPage />, { client, state: { view: 'archive', projectsTab: 'archived' } });
-    expect(await screen.findByTestId('projects-archived')).toBeInTheDocument();
   });
 });
 

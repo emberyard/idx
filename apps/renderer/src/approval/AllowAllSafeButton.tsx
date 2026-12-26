@@ -1,19 +1,29 @@
+import { errorMessage } from '../lib/useAsync';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
+import { plainMcpRecord } from '@idx/protocol/job-failure';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { toolTitle } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
-import type { HostClient } from '../host/rpc';
+import type { HostClient, Permission } from '../host/rpc';
 import { clearAnswerDraft } from '../store/answerDrafts';
+import { markAnsweredHere, unmarkAnsweredHere } from '../store/answeredHere';
 import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
-import { Button, Card, Check, Tooltip } from '../ui';
-import { AnchoredLayer } from '../ui/AnchoredLayer';
+import { Button, Check, Dialog, Tooltip } from '../ui';
+import { WORDS } from '#config';
+import { CodeWell } from '../chat/CommandSteps';
+import { tildePath } from '../chat/paths';
 import { toast, useToasts } from '../ui/Toast';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { PRESSED_ALLOW } from './pressedCopy';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
+import { RiskLabel } from './CardFrame';
+import { KeyHint, PermissionBody } from './parts';
+import { requestFolder, riskReason } from './riskWord';
+import { type PendingEntry, usePending } from './pending';
 
 /*
  * Lane D: Allow all safe. One button, one confirmation that lists every request and its count, one undo line, then one
@@ -29,7 +39,7 @@ import { safeRequests } from './allowAllSafe';
  *  - a failed answer leaves that request waiting and says why; the rest still go through.
  */
 
-interface Item { id: string; sessionId: string; project: string; chat: string; what: string }
+interface Item { id: string; sessionId: string; /** Where it runs. */ folder: string; chat: string; what: string; /** The request itself: the list shows what would run, whole. */ ask: Permission; /** The same words in two chats are one group; other words are another request. */ key: string; why: string | null }
 interface Outcome { allowed: number; skipped: number; failed: number; undone: boolean; why?: string }
 type Phase = 'idle' | 'confirm' | 'undo' | 'result';
 
@@ -72,7 +82,7 @@ function showUndoToast(): void {
   const chosen = s.items.filter((i) => s.ticked[i.id]);
   const seconds = Math.max(1, Math.ceil(ALLOW_ALL_SAFE.undoMs / ALLOW_ALL_SAFE.secondMs));
   toastId = toast({
-    title: `Allow all safe · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
+    title: `${ALLOW_ALL_SAFE.copy.button(chosen.length)} · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
     undo: true,
     tone: 'neutral',
     durationMs: ALLOW_ALL_SAFE.undoMs + ALLOW_ALL_SAFE.secondMs,
@@ -99,7 +109,11 @@ export function useAllowFailure(permissionId: string): string | null {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
+/** What would run: a command by itself, anything else by its tool, its title and every argument. */
+const askKey = (p: Permission): string => (p.tool === 'Bash' ? toolSummary(p.tool, p.input) : JSON.stringify([p.tool, askName(p), p.input]));
+/** The line over a request that is not a command: its own title, else the tool in plain words. */
+const askName = (p: Permission): string => p.title ?? p.displayName ?? plainMcpRecord(p.tool) ?? toolTitle(p.tool, p.input);
+const messageOf = (e: unknown): string => (errorMessage(e)) || ALLOW_ALL_SAFE.copy.unknownReason;
 
 /** Send every ticked, still-safe request, in parallel. Runs once per batch (the phase leaves 'undo' before the first call). */
 async function send(): Promise<void> {
@@ -117,10 +131,11 @@ async function send(): Promise<void> {
   const excluded = { ...flow.excluded };
   for (const i of wanted) if (!stillSafe.has(i.id)) delete excluded[i.id];
   useFlow.setState({ phase: 'result', outcome: { allowed: 0, skipped, failed: 0, undone: false }, excluded });
+  for (const i of toSend) markAnsweredHere(i.id);
   const results = await Promise.all(toSend.map((i) =>
     client.call('session.answerPermission', { sessionId: i.sessionId, permissionId: i.id, decision: 'allow' }).then(
       () => { clearAnswerDraft(i.id); return null; },
-      (e: unknown) => messageOf(e),
+      (e: unknown) => { unmarkAnsweredHere(i.id); return messageOf(e); },
     )));
   const failures: Record<string, string> = {};
   const after = { ...useFlow.getState().excluded };
@@ -169,7 +184,7 @@ function itemWhy(st: IdxState, item: Item): string | null {
   const current = list.find((p) => p.id === item.id);
   if (!current) return PRESSED_ALLOW.gone;
   const what = oneLine(current.title ?? toolSummary(current.tool, current.input));
-  if (what !== item.what) return PRESSED_ALLOW.replaced;
+  if (what !== item.what || askKey(current) !== item.key) return PRESSED_ALLOW.replaced;
   return null;
 }
 
@@ -192,6 +207,8 @@ function dropItem(item: Item, why: string): void {
   useFlow.setState({ ticked, excluded, failures });
 }
 
+const isPressed = (e: PendingEntry | undefined): boolean => e !== undefined && e.state !== 'failed';
+
 /**
  * The state the Inbox button, its confirmation and the palette share. `count` is what the button says; `open()` opens the confirmation
  * with the requests that are safe right now (nothing when none are). The palette command calls `open()`; it also brings the Inbox up.
@@ -201,17 +218,19 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
   const client = useClient();
   const actions = useActionsOr();
   const key = useIdx((s) => safeRequests(s).map((p) => p.id).join(' '));
+  // ticket 2019: a request already pressed (its Undo window, or sent) is not offered a second time.
+  const pressed = usePending((s) => s.entries);
   const excluded = useFlow((s) => s.excluded);
   const phase = useFlow((s) => s.phase);
-  const count = key === '' ? 0 : key.split(' ').filter((id) => excluded[id] === undefined).length;
+  const count = key === '' ? 0 : key.split(' ').filter((id) => excluded[id] === undefined && !isPressed(pressed[id])).length;
   const open = useCallback(() => {
     const st = store.getState();
     const skip = useFlow.getState().excluded;
-    const items: Item[] = safeRequests(st).filter((p) => skip[p.id] === undefined).map((p) => {
+    const items: Item[] = safeRequests(st).filter((p) => skip[p.id] === undefined && !isPressed(usePending.getState().entries[p.id])).map((p) => {
       const session = st.sessions[p.sessionId]!;
       return {
-        id: p.id, sessionId: p.sessionId, project: st.projects[session.projectId]?.name ?? '',
-        chat: sessionLabel(session), what: oneLine(p.title ?? toolSummary(p.tool, p.input)),
+        id: p.id, sessionId: p.sessionId, folder: requestFolder(p) ?? tildePath(st.projects[session.projectId]?.path ?? ''),
+        chat: sessionLabel(session), what: oneLine(p.title ?? toolSummary(p.tool, p.input)), ask: p, key: askKey(p), why: riskReason(p),
       };
     });
     if (items.length === 0) return;
@@ -289,67 +308,48 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     return () => clearInterval(t);
   }, [phase]);
 
-  const root = useRef<HTMLDivElement>(null);
-  const layer = useRef<HTMLDivElement | null>(null);
-  // ticket 1183 (R2-29): Escape and a press outside close the confirmation (it stayed open across pages and resizes).
-  useEffect(() => {
-    if (phase !== 'confirm') return;
-    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closeFlow(); };
-    const onDown = (e: PointerEvent): void => { if (e.target instanceof Node && !root.current?.contains(e.target) && !layer.current?.contains(e.target)) closeFlow(); };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onDown);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
-  }, [phase]);
-
+  const cancel = useRef<HTMLButtonElement>(null);
   const chosen = flow.items.filter((i) => flow.ticked[i.id]);
   const showButton = count > 0 && phase !== 'undo';
   if (!showButton && phase === 'idle') return null;
 
   return (
-    <div ref={root} data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
+    <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
-        <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
-          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">({count})</span>
+        <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" look="card" aria-label={WORDS.inbox.allowAllSafe(count)} aria-expanded={phase === 'confirm'} onClick={open}>
+          <span data-testid="allow-all-safe-count" className="tabular-nums">{WORDS.inbox.allowAllSafe(count)}</span>
         </Button></Tooltip>
       ) : null}
-      {phase === 'confirm' ? (
-        // ticket 1339: drawn in the shared floating layer under the button (flips above near the window's bottom), so no card or list can cut it.
-        <AnchoredLayer ref={layer} side="bottom" align="end" match={false}>{(room) => (
-        <Card variant="raised" size="sm"
-          data-testid="allow-all-safe-confirm"
-          style={{ maxHeight: room }}
-          role="group"
-          aria-label={C.confirmTitle(chosen.length)}
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFlow(); } }}
-          className="w-xl max-w-[90vw] overflow-y-auto border-border shadow-menu"
-        >
-          <p className="font-medium text-foreground">{C.confirmTitle(chosen.length)}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{C.confirmNote}</p>
-          <ul className="mt-2 flex flex-col">
-            {flow.items.map((i) => (
-              <li key={i.id} data-testid="allow-all-safe-item" data-permission={i.id} data-session={i.sessionId} className="flex min-w-0 items-center gap-2">
-                <Check
-                  data-testid="allow-all-safe-tick"
-                  aria-label={C.pick(`${i.chat}: ${i.what}`)}
-                  checked={flow.ticked[i.id] === true}
-                  onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
-                />
-                <Tooltip bare label={[i.project, i.chat, i.what].filter((part) => part !== '').join(' · ')}><span className="min-w-0 flex-1 truncate">
-                  <span className="text-muted-foreground">{i.project ? `${i.project} · ` : ''}</span>
-                  <span className="text-foreground">{i.chat}</span>
-                  <span className="text-muted-foreground"> · </span>
-                  <code className="type-code text-foreground">{i.what}</code>
-                </span></Tooltip>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <Button data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel}</Button>
-            <Button data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
+      {/* ticket 2032: one row per request under the command it runs; the same command in several chats is shown once. */}
+      <Dialog open={phase === 'confirm'} onOpenChange={(on) => { if (!on) closeFlow(); }} title={C.confirmTitle(chosen.length)} hideTitle variant="confirm" initialFocusRef={cancel} className="max-w-[calc(var(--spacing)*150)]">
+        <div data-testid="allow-all-safe-confirm" data-request-card className="flex min-w-0 flex-col gap-3 p-4">
+          <p aria-hidden className="card-title">{C.confirmTitle(chosen.length)}</p>
+          <p className="type-meta text-subtle-foreground">{C.confirmNote}</p>
+          {groups(flow.items).map((g) => (
+            <section key={g[0]!.id} className="flex min-w-0 flex-col gap-1.5 border-t border-separator pt-2.5">
+              <p className="flex min-w-0 items-baseline gap-1 type-meta text-subtle-foreground"><RiskLabel tier="low" className="request-kind text-meta shrink-0 self-center" />{g[0]!.why ? <span className="min-w-0">· {g[0]!.why}</span> : null}</p>
+              {g[0]!.ask.tool === 'Bash' ? <CodeWell text={g[0]!.key} calm /> : <><p className="type-verb min-w-0 wrap-anywhere text-foreground">{askName(g[0]!.ask)}</p><PermissionBody permission={g[0]!.ask} /></>}
+              <ul className="flex flex-col">
+                {g.map((i) => (
+                  <li key={i.id} data-testid="allow-all-safe-item" data-permission={i.id} data-session={i.sessionId} className="-ml-1.5 flex min-w-0 items-center gap-0.5">
+                    <Check
+                      data-testid="allow-all-safe-tick"
+                      aria-label={C.pick(`${i.chat}: ${i.what}`)}
+                      checked={flow.ticked[i.id] === true}
+                      onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
+                    />
+                    <span className="min-w-0 flex-1 wrap-anywhere type-ui"><b className="type-verb text-foreground">{i.chat}</b>{i.folder ? <span className="type-meta text-subtle-foreground"> · {i.folder}</span> : null}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          <div data-answer-row className="flex items-center justify-end gap-2">
+            <Button ref={cancel} size="sm" data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel} <KeyHint keys="esc" /></Button>
+            <Button size="sm" variant="primary" data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
-        </Card>
-        )}</AnchoredLayer>
-      ) : null}
+        </div>
+      </Dialog>
       {phase === 'undo' ? (
         <div data-testid="allow-all-safe-undo" role="status" className="flex items-center gap-2 text-sm text-foreground">
           <span>{C.allowing(chosen.length, secondsLeft(flow.deadline, now))}</span>
@@ -360,6 +360,13 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
       {phase === 'result' && flow.outcome ? <ResultLine outcome={flow.outcome} /> : null}
     </div>
   );
+}
+
+/** The requests by what they run and why it is safe, in the order they came. */
+function groups(items: readonly Item[]): Item[][] {
+  const by = new Map<string, Item[]>();
+  for (const i of items) { const k = JSON.stringify([i.key, i.why]); by.set(k, [...(by.get(k) ?? []), i]); }
+  return [...by.values()];
 }
 
 function ResultLine({ outcome }: { outcome: Outcome }) {

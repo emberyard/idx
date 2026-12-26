@@ -2,6 +2,7 @@ import { matchExpression, parseSearchQuery, SEARCH } from '@idx/protocol/config'
 
 export { matchExpression, parseSearchQuery };
 import type { SearchIndexStatus, SessionSearchHit } from '@idx/protocol/schemas';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 import type { Db } from '../db/database.js';
 
 /**
@@ -30,7 +31,10 @@ export class ChatSearchIndex {
   private building = false;
   private stopped = false;
 
-  constructor(private readonly db: Db, private readonly opts: { chunkRows?: number; pauseMs?: number; delayMs?: number } = {}) {}
+  constructor(private readonly db: Db, private readonly opts: { chunkRows?: number; pauseMs?: number; delayMs?: number } = {}) {
+    // Ticket 1909: for this file's own statements only. The triggers in the database never use it, so any other program can still write the file.
+    db.function('idx_hide', { deterministic: true }, (t: unknown) => (typeof t === 'string' ? hideSecrets(t) : t));
+  }
 
   private state(): StateRow {
     return this.db.prepare('SELECT enabled, backfilled, cursor FROM search_state WHERE id = 1').get() as StateRow;
@@ -95,7 +99,7 @@ export class ChatSearchIndex {
       }
       const before = (db.prepare('SELECT COALESCE(MAX(rowid), 0) AS m FROM chat_fts').get() as { m: number }).m;
       db.prepare(`INSERT INTO chat_fts (text, message_id, session_id, role, ts)
-        SELECT t, id, session_id, role, ts FROM (
+        SELECT idx_hide(t), id, session_id, role, ts FROM (
           SELECT m.id, m.session_id, m.role, m.ts, ${TEXT_OF_PARTS('m.parts')} AS t FROM messages m
           WHERE m.rowid > @cursor AND m.rowid <= @hi AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM chat_fts_map x WHERE x.message_id = m.id)
@@ -144,6 +148,32 @@ export class ChatSearchIndex {
     this.epoch++;
   }
 
+  /**
+   * Ticket 1909: runs `write` (which stores rows of `messages`) with the index triggers quiet, then indexes `rows` itself with secrets hidden,
+   * all in one transaction. The triggers index a message's words as they are; this is the way for words that hold a password. `rows` are read
+   * after the write. A throw undoes everything.
+   */
+  hidden<T>(write: () => T, rows: { ids: readonly string[] } | { sessionId: string }): T {
+    const db = this.db;
+    return db.transaction((): T => {
+      if (!this.enabled()) return write();
+      db.prepare('UPDATE search_state SET enabled = 0 WHERE id = 1').run();
+      const out = write();
+      db.prepare('UPDATE search_state SET enabled = 1 WHERE id = 1').run();
+      const index = (where: string, arg: string): void => {
+        db.prepare(`DELETE FROM chat_fts WHERE rowid IN (SELECT x.doc FROM chat_fts_map x JOIN messages m ON m.id = x.message_id WHERE ${where})`).run(arg);
+        const before = (db.prepare('SELECT COALESCE(MAX(rowid), 0) AS m FROM chat_fts').get() as { m: number }).m;
+        db.prepare(`INSERT INTO chat_fts (text, message_id, session_id, role, ts)
+          SELECT idx_hide(t), id, session_id, role, ts FROM (SELECT m.id, m.session_id, m.role, m.ts, ${TEXT_OF_PARTS('m.parts')} AS t FROM messages m
+            WHERE ${where} AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL ORDER BY m.rowid) WHERE t IS NOT NULL AND t <> ''`).run(arg);
+        db.prepare('INSERT OR REPLACE INTO chat_fts_map (message_id, doc) SELECT message_id, rowid FROM chat_fts WHERE rowid > ?').run(before);
+      };
+      if ('sessionId' in rows) index('m.session_id = ?', rows.sessionId);
+      else for (const id of rows.ids) index('m.id = ?', id);
+      return out;
+    })();
+  }
+
   /** IDX-716: bumped whenever the index is emptied (switch, Rebuild), so the outside-chat indexer knows to put its rows back. */
   epoch = 0;
 
@@ -165,7 +195,7 @@ export class ChatSearchIndex {
       docs.forEach((d, i) => {
         if (!d.text.trim()) return;
         const mid = `${key}|${i}`;
-        const r = ins.run(d.text, mid, key, d.role, d.ts);
+        const r = ins.run(hideSecrets(d.text), mid, key, d.role, d.ts);
         map.run(mid, Number(r.lastInsertRowid));
       });
     })();
@@ -176,7 +206,7 @@ export class ChatSearchIndex {
     const mid = `smart:${sessionId}`;
     this.db.prepare('DELETE FROM chat_fts WHERE rowid IN (SELECT doc FROM chat_fts_map WHERE message_id = ?)').run(mid);
     this.db.prepare('DELETE FROM chat_fts_map WHERE message_id = ?').run(mid);
-    const body = text.trim();
+    const body = hideSecrets(text.trim());
     if (!body || !this.enabled()) return;
     const r = this.db.prepare('INSERT INTO chat_fts (text, message_id, session_id, role, ts) VALUES (?, ?, ?, ?, ?)').run(body, mid, sessionId, 'assistant', ts);
     this.db.prepare('INSERT OR REPLACE INTO chat_fts_map (message_id, doc) VALUES (?, ?)').run(mid, Number(r.lastInsertRowid));
@@ -234,9 +264,9 @@ export class ChatSearchIndex {
    * Ranked hits (bm25, best first), with a snippet around the match and every match inside it marked. Filters: `in:` (project
    * name contains) and `cli:` (chat kind). Archived chats are included (a thing you said is yours).
    */
-  search(rawQuery: string, opts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[] }): SessionSearchHit[] {
+  search(rawQuery: string, opts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[]; match?: string; perChat?: boolean }): SessionSearchHit[] {
     const q = parseSearchQuery(rawQuery);
-    const match = matchExpression(q.text);
+    const match = opts.match ?? matchExpression(q.text);
     if (!match) return [];
     if (opts.sessionIds && opts.sessionIds.length === 0) return [];
     const where: string[] = ['chat_fts MATCH @match'];
@@ -256,11 +286,23 @@ export class ChatSearchIndex {
       this.db.transaction((ids: readonly string[]) => { for (const id of ids) ins.run(id); })(opts.sessionIds);
       where.push('s.id IN (SELECT id FROM library_allow)');
     }
-    const rows = this.db.prepare(`SELECT chat_fts.message_id, chat_fts.session_id, chat_fts.role, chat_fts.ts, s.project_id, s.kind,
+    const select = `SELECT chat_fts.message_id, chat_fts.session_id, chat_fts.role, chat_fts.ts, s.project_id, s.kind,
         snippet(chat_fts, 0, char(1), char(2), '…', @tokens) AS snip
-      FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id
-      WHERE ${where.join(' AND ')} ORDER BY bm25(chat_fts), chat_fts.ts DESC LIMIT @limit`).all(args) as HitRow[];
-    return rows.map(toHit);
+      FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id`;
+    const from = `FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id WHERE ${where.join(' AND ')}`;
+    if (!opts.perChat) {
+      const rows = this.db.prepare(`${select} WHERE ${where.join(' AND ')} ORDER BY bm25(chat_fts), chat_fts.ts DESC LIMIT @limit`).all(args) as HitRow[];
+      return rows.map(toHit);
+    }
+    // ticket 1941: the best line of each matching chat, so one long chat cannot push others out. Snippets are cut only for the lines kept.
+    const { tokens, limit, ...filters } = args;
+    // ticket 1973: the chat ranks by its best row, but a line really said is shown over its summary row (only a said line can be jumped to).
+    const best = this.db.prepare(`WITH m AS MATERIALIZED (SELECT chat_fts.rowid AS rid, chat_fts.session_id AS sid, chat_fts.message_id LIKE 'smart:%' AS summary, bm25(chat_fts) AS score ${from}),
+      r AS (SELECT rid, min(score) OVER (PARTITION BY sid) AS top, row_number() OVER (PARTITION BY sid ORDER BY summary, score) AS n FROM m)
+      SELECT rid FROM r WHERE n = 1 ORDER BY top LIMIT @limit`).all({ ...filters, limit: limit! }) as { rid: number }[];
+    // The number is bound as a real; FTS5 ignores a rowid that is not an integer and would answer with the first match.
+    const one = this.db.prepare(`${select} WHERE chat_fts MATCH @match AND chat_fts.rowid = CAST(@rid AS INTEGER)`);
+    return best.map((b) => toHit(one.get({ match, tokens: tokens!, rid: b.rid }) as HitRow));
   }
 }
 

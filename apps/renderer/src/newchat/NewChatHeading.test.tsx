@@ -6,7 +6,7 @@ import { NewChatHeading } from './NewChatHeading';
 describe('NewChatHeading (IDX-1178 E1)', () => {
   it('never names the project; the place chip does', () => {
     renderWithIdx(<NewChatHeading />);
-    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on?');
+    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should it do?');
     expect(screen.getByTestId('new-chat-heading')).not.toHaveTextContent('Billing');
   });
   it('R2-16: the heading is the centred 28/34 hero, not a left-aligned section title', () => {

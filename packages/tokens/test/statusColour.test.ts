@@ -16,12 +16,12 @@ describe('IDX-1218 status and risk colour', () => {
     expect(RISK_RULE.low.hue).toBe('neutral');
     expect(RISK_RULE.medium.hue).toBe('attn');
     expect(RISK_RULE.high.hue).toBe('danger');
-    expect(RED_USES).toEqual(['destructive-action', 'failed-result']);
+    expect(RED_USES).toEqual(['destructive-action', 'failed-result', 'runs-without-asking']);
     expect(AMBER_USES).toEqual(['waiting-on-you', 'medium-risk']);
   });
 
   it('hold to allow is the neutral primary, and a card carries a risk stripe in the risk colour', () => {
-    expect(HOLD_ALLOW).toEqual({ variant: 'primary', hue: 'neutral', fillClass: 'bg-accent-strong' }); // IDX-1259 r2: a visible darker accent step
+    expect(HOLD_ALLOW).toEqual({ variant: 'primary', hue: 'neutral', fillClass: 'bg-primary-pressed' }); // ticket 2047: the ink button's own pressed step
     expect(CARD_TREATMENT.rail).toBe('risk');
     // The stripe follows the risk table: Low is ink (never green), Medium amber, High red; a question or form waits on you (amber).
     expect(RISK_STRIPE).toEqual({ low: 'muted-foreground', medium: 'attn', high: 'danger', ask: 'attn' });
@@ -42,6 +42,6 @@ describe('IDX-1218 status and risk colour', () => {
     expect(statusIdForSession('error', true)).toBe('stopped');
     expect(statusIdForSession('error', false)).toBe('failed');
     expect(STATUS_RULE.stopped.hue).not.toBe('danger');
-    expect(HOLD_ALLOW.fillClass).toBe('bg-accent-strong');
+    expect(HOLD_ALLOW.fillClass).toBe('bg-primary-pressed');
   });
 });

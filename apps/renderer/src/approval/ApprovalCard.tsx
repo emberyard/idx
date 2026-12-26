@@ -1,36 +1,46 @@
-import { APPROVALS, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
+import { APPROVALS, NEEDS_YOU, RENDERER, STOPPED_ASK, WORDS } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { heldShellSteps, isAppDataHold } from '@idx/protocol/bypass-policy';
-import { alwaysLabel, alwaysScope, describeCommand, type CommandStep } from '@idx/protocol/command-steps';
-import { commandTitle } from '@idx/protocol/command-title';
+import { alwaysLabel, alwaysScope, type AlwaysScope, type CommandDescription, describeCommand } from '@idx/protocol/command-steps';
+import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
+import { reasonBeyondTitle } from '@idx/protocol/approval-tier';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import type { Permission } from '../host/rpc';
+import { takeWords, useBoxHasWords } from '../chat/boxWords';
 import { CodeWell, WholeCommand } from '../chat/CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
+import { useOnBox } from '../chat/questionDock';
+import { useChatScope } from '../store/chatScope';
+import { HOME_PAGE } from '@idx/protocol/config-home';
+import { commandIrreversible } from '../chat/risk';
 import { useStoppedChat } from '../chat/stoppedAsk';
-import { mcpName, str, toolTitle } from '../chat/toolSteps';
+import { EDIT_TOOLS, mcpName, str, toolTitle } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
-import { sessionLabel } from '../store/selectors';
+import { isQuickChat, sessionLabel } from '../store/selectors';
 import { useIdx } from '../store/context';
 import { Button, Tooltip } from '../ui';
 import { Truncate, useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
-import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
-import { CardFrame, FrameHead, RiskChipView, RiskLabel } from './CardFrame';
-import { judgeContextOf, riskHint, riskReason, riskTier } from './riskWord';
+import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys, useKeysLive } from './parts';
+import { hasTyped, typedId } from '../store/typedDrafts';
+import { CardFrame, FrameHead, RiskLabel } from './CardFrame';
+import { judgeContextOf, requestFolder, riskHint, riskReason, riskTier } from './riskWord';
 import { setCardUndoVisible } from './PendingAllowWatch';
-import { useAnswerFlow } from './useAnswerFlow';
+import { type PressHow, useAnswerFlow } from './useAnswerFlow';
 
 /**
- * ticket 1163: THE approval card (a tool request). One component, two forms: `full` in the chat, `row` in the Inbox.
- * Fixed slots, right-aligned, on every surface: Deny, then Allow (or Review, or Hold to allow) rightmost. Nothing else takes them.
- * Friction scales with risk (`useAnswerFlow`): Low = Allow + 5 s Undo; Medium = Allow, see the whole command, Allow again;
- * High = Review, then hold 1.2 s. A key press meant for the message box never answers: keys run only when nothing else has focus
- * (ticket 384), and neither they nor a Space / Enter press count for APPROVALS.armMs after the card appears.
+ * ticket 1163, 2032: THE request card (a tool request). One component, two forms: `full` on the message box, `row` in the Inbox.
+ * One order on every step: the way back on the left; Deny, then Allow (or Review, or Hold to allow) rightmost. The card's foot stands on the message
+ * box: where the Always allow row is gone (the second step, the Low countdown), the answers stand on its line, as drawn.
+ * Friction scales with risk (`useAnswerFlow`): Low = Allow, then a short way back; Medium = Allow, then a second press that names what it lets
+ * through; High = Review, then hold. Always allow says what it covers first and is granted only by its own button. A key press meant for the
+ * message box never answers: keys run only when nothing else has focus (ticket 384), and neither they nor a Space / Enter press count for
+ * APPROVALS.armMs after the card appears. Words typed in the message box go with Deny, whose button then says so.
  */
 export interface ApprovalCardProps {
   permission: Permission;
@@ -44,18 +54,8 @@ export interface ApprovalCardProps {
   primary?: boolean;
 }
 
-/** The two answer slots keep one width in every state, so Allow never moves under the pointer. */
-const SLOT = 'min-w-24';
 /** Inbox rows: every Deny / Allow is one fixed width, so the buttons of every card share two columns whatever the variant. */
 const SLOT_ROW = 'w-44';
-
-/** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
-export function RiskChip({ permission }: { permission: Permission }) {
-  const tier = riskTier(permission);
-  // ticket 1183: the sentence that sat under every High card ("never offers always allow") lives in the chip's hover text.
-  const hint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
-  return <RiskChipView tier={tier} hint={hint} />;
-}
 
 /** What the answer row says once the answer has gone. */
 function sentWord(decision: 'allow' | 'deny' | 'always' | null, resuming: boolean): string {
@@ -63,25 +63,72 @@ function sentWord(decision: 'allow' | 'deny' | 'always' | null, resuming: boolea
   return decision === 'deny' ? APPROVAL_FLOW.copy.denied : decision === 'always' ? APPROVAL_FLOW.copy.alwaysAllowed : APPROVAL_FLOW.copy.allowed;
 }
 
+/** The second press of a medium request names what it lets through; a line that does more than one kind of thing is only "run it". */
+export function confirmWord(permission: Permission, steps: CommandDescription | null): string {
+  const W = WORDS.request.confirmAllow;
+  if (!steps) return EDIT_TOOLS.includes(permission.tool) ? W.files : permission.tool === 'WebFetch' || permission.tool === 'WebSearch' ? W.network : W.other;
+  const kinds = [...new Set(steps.counted.map((s) => s.tag).filter((tag) => tag !== 'read'))];
+  const only = kinds.length === 1 ? kinds[0] : undefined;
+  return only === 'files' || only === 'network' || only === 'manage' ? W[only] : W.other;
+}
+
+/** The one rule Always allow would save, when it is a command and everything after it; else null. */
+function ruleAndAfter(scope: AlwaysScope): string | null {
+  if (scope.kind === 'patterns') return scope.patterns.length === 1 ? scope.patterns[0]! : null;
+  return scope.kind === 'rules' && scope.patterns.length === 1 && scope.patterns[0]!.endsWith(' *') ? scope.patterns[0]!.slice(0, -2) : null;
+}
+
+/** ticket 2032: what Always allow covers and for how long, in words, before it can be granted. Everything it would save is listed, never cut. */
+function AlwaysStep({ scope, agent }: { scope: AlwaysScope; agent: string }) {
+  const W = WORDS.always;
+  const rule = ruleAndAfter(scope);
+  const list = 'patterns' in scope ? (rule ? [rule] : scope.patterns) : [];
+  const covers = rule ? W.covers.startsWith(agent) : scope.kind === 'exact' ? (scope.command ? W.covers.exact(agent) : alwaysLabel(scope)) : scope.kind === 'tool' ? W.covers.tool(agent, scope.tool) : null;
+  const C = APPROVAL_CARD.copy;
+  const lasts = scope.hint === C.alwaysHintChat ? W.lasts.chat : scope.hint === C.alwaysHintProject ? W.lasts.project(agent) : scope.hint === C.alwaysHintUser ? W.lasts.user(agent) : `${scope.hint}.`;
+  return (
+    <div role="status" data-testid="approval-always-step" className="flex min-w-0 shrink-0 flex-col gap-1 border-t border-separator pt-2">
+      <p className="type-verb text-foreground">{W.title}</p>
+      {list.map((x) => <code key={x} className="type-code min-w-0 wrap-anywhere text-foreground">{x}</code>)}
+      <p className="type-ui text-muted-foreground">{covers ? `${covers} ${lasts}` : lasts}</p>
+    </div>
+  );
+}
+
 export function ApprovalCard({ permission, variant, active, enter: enterProp = false, showProject = true, primary = true }: ApprovalCardProps) {
   const [enter] = useState(enterProp);
   const flow = useAnswerFlow(permission);
   const { tier, state } = flow;
   const sectionRef = useRef<HTMLElement>(null);
-  const [reason, setReason] = useState(false);
+  // On the message box the words are typed there; a card with no box under it keeps its own field. One left open by an older version comes back.
+  const onBox = useOnBox();
+  const [reason, setReason] = useState(() => hasTyped(typedId.why(permission.id)));
   const [showAll, setShowAll] = useState(false);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const armed = useArmed(permission.id);
+  const keysLive = useKeysLive(active);
+  const words = useBoxHasWords(permission.sessionId, onBox);
+  // ticket 2035: beside the Inbox list the page's own keys answer the picked request, so the card shows those.
+  const reader = useChatScope()?.reader === true;
+  const shown = reader ? HOME_PAGE.cardKeys : KEYS;
 
   const cli = useIdx((s) => s.sessions[permission.sessionId]?.kind ?? 'claude');
   const bypass = useIdx((s) => s.sessions[permission.sessionId]?.permissionMode === 'bypass');
-  const hasDraft = useIdx((s) => (s.composerDrafts[permission.sessionId] ?? '').trim() !== '');
   const agent = useAgentName(permission.sessionId);
+  // ticket 2018: where it runs, for the title. A chat with no project has no name to say.
+  const place = useIdx((s) => { const p = s.projects[s.sessions[permission.sessionId]?.projectId ?? '']; return p && !isQuickChat(p) ? p.name : null; });
 
   const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
   const steps = command ? describeCommand(command) : null;
   const high = tier === 'high';
   const allowAlways = permission.allowAlways !== false && !stopped && !high && variant === 'full';
+  const second = state === 'confirm' || state === 'review' || state === 'always';
+
+  const back = () => { flow.cancel(); refocusCard(sectionRef.current); };
+  const deny = (how: PressHow) => {
+    const w = onBox ? takeWords(permission.sessionId) : null;
+    flow.press('deny', w ? { message: denyMessage(w.text) } : undefined, how, w?.sent);
+  };
 
   // ticket 384: the card itself takes focus only when nothing else has it (never the composer, never Allow).
   useEffect(() => { if (active) focusCardIfIdle(sectionRef.current); }, [active, permission.id]);
@@ -92,22 +139,15 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   }, [state, permission.id]);
   useCardKeys(active, permission.id, (e) => {
     if (e.key === 'Escape') {
-      if (state !== 'confirm' && state !== 'review') return false;
-      flow.cancel();
-      refocusCard(sectionRef.current);
+      if (!second) return false;
+      back();
       return true;
     }
     const d = KEY[e.key];
-    if (!d || resuming) return false;
-    if (state === 'undo') {
-      if (d === 'deny') { flow.press('deny', undefined, 'key'); return true; }
-      if (d !== 'allow') return false;
-      flow.press('allow', undefined, 'key');
-      return true;
-    }
-    if (state === 'sent') return false;
-    if (d === 'always' && (!allowAlways || state === 'confirm' || state === 'review')) return false;
-    if (d === 'deny' && state === 'confirm') { flow.cancel(); return true; }
+    if (!d || resuming || state === 'sent') return false;
+    if (d === 'deny') { deny('key'); return true; }
+    // ticket 2032: the always key only opens the step that says what it covers. No key grants it, and in that step the Allow key does nothing.
+    if (state === 'always' || (d === 'always' && (!allowAlways || second || state === 'undo'))) return false;
     flow.press(d, undefined, 'key');
     return true;
   }, [permission.id]);
@@ -132,19 +172,24 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const isCommand = (t: string): boolean => bare(t) === toolSummary(permission.tool, permission.input).trim() || (command !== null && bare(t) === command.trim());
   const ownTitle = permission.title && !isCommand(permission.title) ? permission.title : null;
   // ticket 1259: one plain line that says the thing ("Run tests"); the agent is named in the small line above it.
-  const title = steps && command ? commandTitle(command, judgeContextOf(permission), heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
+  const what = steps && command ? commandTitle(command, judgeContextOf(permission), heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
+  // An Inbox row names the project on its own small line.
+  const title = steps && command && variant === 'full' ? titleInPlace(what, command, place, judgeContextOf(permission)) : what;
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
   const scope = alwaysScope(cli, permission);
 
-  const unfold = state === 'confirm' || state === 'review';
-  const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars && steps.steps[0]!.text.split('\n').length <= APPROVAL_CARD.collapsedLines;
-  const compact = variant === 'row' && !unfold;
-  const reasonText = riskReason(permission);
-  const send = (d: 'allow' | 'deny' | 'always', how: 'pointer' | 'key') => guardKeyboard(armed, () => flow.press(d, undefined, how));
-  const click = (d: 'allow' | 'deny' | 'always') => (e: { detail: number }) => send(d, e.detail === 0 ? 'key' : 'pointer')(e);
-  const allowLabel = stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : APPROVAL_FLOW.copy.allow;
-  const denyLabel = stopped ? STOPPED_ASK.copy.deny : APPROVAL_FLOW.copy.deny;
+  const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n');
+  const compact = variant === 'row' && !second;
+  // ticket 2047: a reason that is only the title again is not said twice.
+  const reasonText = reasonBeyondTitle(riskReason(permission), title);
+  // Said only where it is known: a force push or a hard reset cannot be put back; of another command that changes things the app cannot tell.
+  const undoWord = !command ? null : commandIrreversible(command) ? WORDS.request.cannotUndo : tier === 'medium' ? WORDS.request.unknownUndo : null;
+  // Review and Always allow swap the button that was pressed for another: the focus it had goes to the card, so Esc and 3 work in the step.
+  const send = (d: 'allow' | 'always') => (e: { detail: number }) => guardKeyboard(armed, () => { flow.press(d, undefined, e.detail === 0 ? 'key' : 'pointer'); if (canAnswer && (d === 'always' || high)) refocusCard(sectionRef.current); })(e);
+  const sendDeny = (e: { detail: number }) => guardKeyboard(armed, () => deny(e.detail === 0 ? 'key' : 'pointer'))(e);
+  const allowLabel = stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : tier === 'medium' ? WORDS.request.allowStep : WORDS.request.allow;
+  const denyLabel = stopped ? (words ? STOPPED_ASK.copy.denyAndSend : STOPPED_ASK.copy.deny) : words ? WORDS.box.denyAndSend : WORDS.request.deny;
   const riskChipHint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
   const canAnswer = (state === 'idle' || state === 'failed') && !resuming;
 
@@ -152,68 +197,73 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const showAllButton = compact && expandable ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null;
   const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} extra={showAllButton} /> : null;
   const reasonLine = permission.held
-    ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
-    : reasonText ? (
+    ? <HeldLine held={permission.held} />
+    : reasonText || undoWord ? (
       <Tooltip label={riskHint(permission)} className="block w-full">
-        <p data-risk-reason={permission.risk?.level} aria-description={riskHint(permission)} className="mt-1 type-ui text-muted-foreground">{reasonText}</p>
+        <p data-risk-reason={permission.risk?.level} aria-description={riskHint(permission)} className="type-ui text-muted-foreground">{[reasonText && undoWord && !/[.!?]$/.test(reasonText) ? `${reasonText}.` : reasonText, undoWord].filter(Boolean).join(' ')}</p>
       </Tooltip>
     ) : null;
 
-  const slot = compact ? SLOT_ROW : SLOT;
-  const answerRow = state === 'undo' ? (
-        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 flex-wrap items-center justify-end gap-2', compact ? 'ml-auto shrink-0' : 'mt-4 w-full')}>
-          <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
-          <Button size="md" variant="secondary" data-testid="approval-deny" className={slot} onClick={click('deny')}>{denyLabel}</Button>
-          <Button size="md" variant="secondary" data-testid="approval-undo" className={slot} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
-          <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={KEYS.allow}><Button size="md" data-testid="approval-send-now" className={slot} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow}</Button></Tooltip>
-        </div>
-      ) : state === 'sent' ? (
-        <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
-      ) : reason ? null : (
-        // While the note box is open it carries the one Deny (Enter) and Close (Esc): a second Deny above it would send without the note.
-        <div data-answer-row className={cn('flex min-w-0 items-center gap-2', compact ? 'ml-auto shrink-0' : 'mt-4 w-full')}>
-        <div data-permission-actions data-testid="approval-actions" className="flex min-w-0 shrink-0 items-center justify-end gap-2">
-          {state === 'confirm' ? (
-            <>
-              <Button size="md" variant="secondary" data-testid="approval-not-now" className={slot} onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{APPROVAL_FLOW.copy.notNow}</Button>
-              <Tooltip label={allowLabel} keys={KEYS.allow}><Button size="md" data-testid="approval-allow" className={slot} disabled={resuming} onClick={click('allow')}>{allowLabel} <KeyHint keys={KEYS.allow} tone="on-primary" /></Button></Tooltip>
-            </>
-          ) : (
-            <>
-              <Tooltip label={denyLabel} keys={KEYS.deny}><Button size="md" variant="secondary" data-testid="approval-deny" className={slot} disabled={resuming} onClick={click('deny')}>{denyLabel} <KeyHint keys={KEYS.deny} /></Button></Tooltip>
-              {state === 'review' ? (
-                <HoldAllow armed={armed} disabled={resuming} className={slot} onDone={flow.holdDone} />
-              ) : high ? (
-                <Tooltip label={SERIOUS_APPROVAL.copy.review} keys={KEYS.allow}><Button size="md" variant="primary" data-testid="approval-review" data-review disabled={resuming} className={slot} onClick={click('allow')}>
-                  {SERIOUS_APPROVAL.copy.review} <KeyHint keys={KEYS.allow} tone="on-primary" /></Button></Tooltip>
-              ) : (
-                <Tooltip label={allowLabel} keys={KEYS.allow}><Button size="md" variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={slot} disabled={resuming} onClick={click('allow')}>{allowLabel} <KeyHint keys={KEYS.allow} tone={primary ? 'on-primary' : 'default'} /></Button></Tooltip>
-              )}
-            </>
-          )}
-        </div>
-          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus. Always allow is a
-              permanent grant, so it never sits drawn next to Allow (review N2-97-02): it shows with the note on hover or keyboard focus. */}
-          {(canAnswer || state === 'review') && !reason ? (
-            <div data-reveal="" data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 transition-quick">
-              {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
-              {allowAlways && state !== 'review' ? (
-                <Tooltip className="min-w-0 max-w-full" label={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>
-                  <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind}
-                    className="type-meta max-w-full" onClick={click('always')}>
-                    <span className="min-w-0 truncate">{alwaysLabel(scope)}</span>
-                  </Button>
-                </Tooltip>
-              ) : null}
-              <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
-            </div>
-          ) : null}
-        </div>
-      );
+  const size = compact ? 'md' : 'sm';
+  const slot = compact ? SLOT_ROW : '';
+  const denyButton = <Tooltip label={denyLabel} keys={shown.deny}><Button size={size} variant="secondary" data-testid="approval-deny" className={slot} disabled={resuming} onClick={sendDeny}>{denyLabel} <KeyHint keys={shown.deny} /></Button></Tooltip>;
+  const allowKey = <KeyHint keys={shown.allow} tone={primary ? 'on-primary' : 'default'} />;
+  const answers = state === 'confirm' ? (
+    <Tooltip label={confirmWord(permission, steps)} keys={shown.allow}><Button size={size} variant="primary" data-testid="approval-allow" data-arming={flow.arming || undefined} disabled={resuming} onClick={send('allow')}>{confirmWord(permission, steps)} <KeyHint keys={shown.allow} tone="on-primary" /></Button></Tooltip>
+  ) : state === 'review' ? (
+    <HoldAllow armed={armed} disabled={resuming} size={size} onDone={flow.holdDone} {...(reader ? { keys: null } : {})} />
+  ) : state === 'always' ? (
+    <Button size={size} variant="primary" data-testid="approval-always-grant" data-arming={flow.arming || undefined} onClick={guardKeyboard(armed, flow.grantAlways)}>{WORDS.always.grant}</Button>
+  ) : state === 'undo' ? (
+    <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={shown.allow}><Button size={size} variant="primary" data-testid="approval-send-now" className={slot} onClick={(e) => guardKeyboard(armed, () => flow.sendNow(e.detail === 0 ? 'key' : 'pointer'))(e)}>{APPROVAL_FLOW.copy.sendNow} <KeyHint keys={shown.allow} tone="on-primary" /></Button></Tooltip>
+  ) : high ? (
+    <Tooltip label={WORDS.request.reviewHelp} keys={shown.allow}><Button size={size} variant="danger" data-testid="approval-review" data-review disabled={resuming} className={slot} onClick={send('allow')}>{WORDS.request.review} <KeyHint keys={shown.allow} /></Button></Tooltip>
+  ) : (
+    <Tooltip label={allowLabel} keys={shown.allow}><Button size={size} variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={slot} disabled={resuming} onClick={send('allow')}>{allowLabel} {allowKey}</Button></Tooltip>
+  );
+  const undoLine = state === 'undo' ? (
+    <>
+      <span className="min-w-0 type-meta tabular-nums text-subtle-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
+      <Tooltip label={WORDS.request.takeBackHelp}><Button size={size} variant="secondary" data-testid="approval-undo" onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button></Tooltip>
+    </>
+  ) : null;
+  const left = second ? (
+    <Tooltip label={WORDS.request.backHelp}><Button size={size} variant="quiet" data-testid="approval-not-now" {...(state === 'review' ? { 'data-review-close': '' } : {})} className="-ml-3" onClick={back}><ArrowLeft aria-hidden className="size-icon-sm!" />{WORDS.request.back} <KeyHint keys="esc" /></Button></Tooltip>
+  ) : undoLine ?? (!onBox && canAnswer ? (
+    // No message box under this card (the Inbox, a Worker's ask): its own way to say what to do instead.
+    <Button size="sm" variant="quiet" className={compact ? '' : '-ml-3'} data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
+  ) : null);
+  const answerRow = state === 'sent' ? (
+    <p data-testid="approval-sent" role="status" className="text-right type-meta text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
+  ) : reason ? null : (
+    // While the note box is open it carries the one Deny (Enter) and Close (Esc): a second Deny above it would send without the note.
+    <div data-answer-row {...(undoLine ? { 'data-testid': 'approval-undo-line', role: 'status' } : {})} className={cn('flex min-w-0 shrink-0 flex-wrap items-center gap-2', compact ? 'ml-auto' : 'min-h-control w-full')}>
+      <div data-permission-actions data-testid="approval-actions" className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{denyButton}{answers}</div>
+      {/* After the answers in tab order, drawn at the row's left edge. In an Inbox row it shows on hover or focus. */}
+      {left ? <div {...(compact && !undoLine ? { 'data-reveal': '' } : {})} data-testid="approval-secondary" className="order-first flex min-w-0 flex-wrap items-center gap-2 transition-quick">{left}</div> : null}
+    </div>
+  );
+  // ticket 2047: one name for the choice, the same as on the iPhone. What it would cover is on its hover and, in full, in the step it opens; it grants nothing.
+  const alwaysRow = allowAlways && canAnswer && !reason ? (
+    <div className="min-w-0 shrink-0 border-t border-separator pt-1.5" data-answer-row>
+      <Tooltip className="-ml-3" label={`${alwaysLabel(scope)}\n${WORDS.always.openHelp}`} keys={KEYS.always}>
+        <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-expanded={false} className="min-h-[calc(var(--spacing)*7.75)] text-foreground" onClick={send('always')}>
+          {WORDS.always.open}
+          <KeyHint keys={KEYS.always} />
+          <ChevronDown aria-hidden className="size-icon-status!" />
+        </Button>
+      </Tooltip>
+    </div>
+  ) : null;
+  const folder = requestFolder(permission);
+  const reasonBox = reason ? (
+    <ReasonBox draftId={typedId.why(permission.id)} label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyAndSend : APPROVAL_FLOW.copy.deny}
+      onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
+  ) : null;
 
   return (
     <CardFrame ref={sectionRef} tier={tier} variant={variant} enter={enter} aria-label="Permission request" data-testid="approval-card" data-state={state}
-      data-layout={compact ? 'two-line' : undefined} data-permission-card={permission.sessionId} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
+      data-layout={compact ? 'two-line' : undefined} data-permission-card={permission.sessionId} {...keysLive} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
       {compact ? (
         <div data-testid="inbox-two-line" className="flex flex-col gap-1">
           {rowLine}
@@ -225,32 +275,38 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             <div className="min-w-0 justify-self-end">{answerRow}</div>
           </div>
           {showAll ? reasonLine : null}
-          {reason ? (
-            <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
-              onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
-          ) : null}
+          {reasonBox}
         </div>
       ) : (
-        <>
-          {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} who={agent} /> : <>{rowLine}<p data-headline className="mt-1 min-w-0 card-title">{title}</p></>}
-          {variant === 'full' && note ? <p data-note className="mt-1 type-ui text-muted-foreground">{note}</p> : null}
-          {reasonLine}
-          {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
-          {steps && command && plainStep ? <CodeWell text={steps.steps[0]!.text} step={steps.steps[0]!} calm={tier === 'low'} />
-            : steps && command ? <WholeCommand command={command} d={steps} held={heldSteps} pinHeld={!isAppDataHold(permission.held?.key)} expanded={unfold} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
-          {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
+        <div className={variant === 'full' ? 'contents' : 'flex min-w-0 flex-col gap-2'}>
+          {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} lead={stopped ? STOPPED_ASK.copy.title : undefined} who={APPROVAL_CARD.copy.asker(agent, permission.worker)} /> : <>{rowLine}<p data-headline className="min-w-0 card-title">{title}</p></>}
+          {/* ticket 1953: on the message box only this part scrolls, so Deny and Allow stay in view. */}
+          <div data-card-body className={cn('flex min-w-0 flex-col gap-2', variant === 'full' && '-mt-1 min-h-12 max-h-[40dvh] overflow-y-auto overscroll-contain')}>
+            {(variant === 'full' && (note || stopped)) || reasonLine ? (
+              <div className="flex shrink-0 flex-col">
+                {variant === 'full' && note ? <p data-note className="type-ui text-muted-foreground">{note}</p> : null}
+                {reasonLine}
+                {variant === 'full' ? <StoppedNote sessionId={permission.sessionId} /> : null}
+              </div>
+            ) : null}
+            {steps && command && plainStep ? <CodeWell text={command.trim()} step={steps.steps[0]!} calm={tier === 'low'} />
+              : steps && command ? <WholeCommand command={command} d={steps} held={heldSteps} pinHeld={!isAppDataHold(permission.held?.key)} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
+            {state === 'review' ? (
+              <div className="shrink-0">
+                {folder ? <dl className="grid grid-cols-[calc(var(--spacing)*32)_minmax(0,1fr)] gap-x-2 type-meta"><dt className="text-subtle-foreground">{WORDS.request.folder}</dt><dd data-review-folder className="min-w-0 wrap-anywhere text-foreground">{folder}</dd></dl> : null}
+                <p data-hold-hint className="mt-1 text-right type-meta text-subtle-foreground">{WORDS.request.holdNote(SERIOUS_APPROVAL.holdMs)}</p>
+              </div>
+            ) : null}
+            {!permission.held && bypass && variant === 'full' ? <p data-bypass-note className="shrink-0 type-meta text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
+          </div>
+          {state === 'always' ? <AlwaysStep scope={scope} agent={agent} /> : null}
           {answerRow}
-          {state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs)}</p> : null}
-          {flow.error && state === 'failed' ? <p data-testid="approval-error" role="alert" className="mt-2 text-right text-sm text-error-foreground">{flow.error}</p> : null}
-          {flow.note ? <p data-testid="approval-note" role="status" className="mt-2 text-right text-sm text-muted-foreground">{flow.note}</p> : null}
-          {reason ? (
-            <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
-              onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
-          ) : null}
-          {variant === 'full' ? <StoppedNote sessionId={permission.sessionId} /> : null}
+          {flow.error && state === 'failed' ? <p data-testid="approval-error" role="alert" className="text-right type-meta text-error-foreground">{flow.error}</p> : null}
+          {flow.note ? <p data-testid="approval-note" role="status" className="text-right type-meta text-muted-foreground">{flow.note}</p> : null}
+          {reasonBox}
           {variant === 'full' && !stopped && state !== 'sent' && state !== 'undo' ? <AutoAllowNote at={permission.autoAllowAt} /> : null}
-          {variant === 'full' && hasDraft && state !== 'sent' ? <p data-testid="approval-composer-note" className="mt-2 text-right text-xs text-muted-foreground">{APPROVAL_FLOW.copy.composerNote}</p> : null}
-        </>
+          {alwaysRow}
+        </div>
       )}
     </CardFrame>
   );
@@ -270,7 +326,7 @@ function RowHead({ permission, now, showProject, extra = null }: { permission: P
       {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><Truncate text={project} className="max-w-1/3 text-muted-foreground" /></> : null}
       <span aria-hidden className="text-muted-foreground">·</span>
       {session ? <CliMark session={session} /> : null}
-      <Truncate text={session ? sessionLabel(session) : NEEDS_YOU.label} className="flex-1 text-muted-foreground" />
+      <Truncate text={session ? `${sessionLabel(session)}${permission.worker ? ` · ${permission.worker}` : ''}` : NEEDS_YOU.label} className="flex-1 text-muted-foreground" />
       {extra}
       <time data-reveal-rest="" data-testid="approval-row-age" className="shrink-0 tabular-nums text-muted-foreground transition-quick">{formatAge(waited)}</time>
     </div>

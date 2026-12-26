@@ -83,10 +83,11 @@ function cdp(wc: WebContents) {
 const uaFor = (d: DeviceMode): string =>
   d.id.includes('android') ? BROWSER.userAgent.android : d.id.includes('ipad') ? BROWSER.userAgent.ipad : BROWSER.userAgent.ios;
 
-export function createElectronView(partition: string, cb: ViewCallbacks): ViewHandle {
+export function createElectronView(partition: string, cb: ViewCallbacks, opts: { pdf?: boolean } = {}): ViewHandle {
   hardenPartition(partition);
   const page = new WebContentsView({
-    webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, preload: PAGE_PRELOAD, nodeIntegrationInSubFrames: true },
+    webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, preload: PAGE_PRELOAD, nodeIntegrationInSubFrames: true,
+      ...(opts.pdf ? { plugins: true } : {}) }, // Chromium's own PDF viewer is the one plugin there is
   });
   const native: Native = { page, devtools: null, devtoolsWindow: null };
   const wc = page.webContents;
@@ -104,6 +105,8 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('page-title-updated', () => cb.onChange());
   wc.on('did-start-loading', () => cb.onChange());
   wc.on('did-stop-loading', () => cb.onChange());
+  // Ticket 1863: without this a dead page is a blank panel. A clean exit is not a crash.
+  wc.on('render-process-gone', (_e, details) => { if (details.reason !== 'clean-exit') cb.onCrashed(); });
   // A failed load can still "finish" (Chromium commits an error page): that page is the failure, never judged empty.
   let failedLoad = false;
   wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {

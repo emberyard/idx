@@ -4,9 +4,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_USAGE } from '@idx/protocol/config';
-import { phoneOutbox, workingLine } from '../src/screens/ChatV2';
+import { workingLine } from '../src/screens/ChatV2';
+import { phoneOutbox } from './queue';
+import { dropMac, liveMac } from './liveMac';
 import { Prose } from '../src/screens/ChatParts';
-import { ProjectsScreen } from '../src/screens/Projects';
+import { ChatsScreen } from '../src/screens/Chats';
 import { SettingsScreen } from '../src/screens/Settings';
 import { UpdateNeededScreen } from '../src/screens/UpdateNeeded';
 import { useApp } from '../src/store';
@@ -15,7 +17,7 @@ const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0
 const wrap = (el: React.ReactElement) => render(<SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>);
 const conn = { call: jest.fn(async () => ({ models: [], source: 'cli' })) } as unknown as Connection;
 
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); dropMac(); useApp.setState({ conn: 'online' }); });
 
 describe('IDX-1185 native screens', () => {
   it('the update screen names the Mac when the Mac is older and offers read-only', async () => {
@@ -28,12 +30,11 @@ describe('IDX-1185 native screens', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('Settings has a Usage row', async () => {
-    useApp.setState({ conn: 'offline', hosts: [{ origin: 'https://mac.ts.net', label: 'Studio' } as never], compat: null });
+  it('Settings shows the limits itself, with no page behind them', async () => {
+    useApp.setState({ conn: 'offline', hosts: [{ origin: 'https://mac.ts.net', label: 'Studio' } as never], compat: null, usage: null });
     await wrap(<SettingsScreen conn={conn} origin="https://mac.ts.net" />);
-    expect(screen.getByTestId('settings-usage')).toHaveTextContent(PHONE_USAGE.copy.title);
-    await fireEvent.press(screen.getByTestId('settings-usage'));
-    expect(useApp.getState().route).toEqual({ name: 'usage' });
+    expect(screen.getByTestId('settings-limits')).toBeTruthy();
+    expect(screen.getByTestId('usage-empty')).toHaveTextContent(PHONE_USAGE.copy.empty);
   });
 
   it('the live line names the step and the elapsed time', () => {
@@ -54,11 +55,29 @@ describe('IDX-1185 native screens', () => {
   });
 
   it('the outbox survives an unmount', async () => {
+    useApp.setState({ conn: 'offline' });
+    liveMac(conn); // offline, a message is kept on the phone: the store of the paired Mac is open
     phoneOutbox.enqueue('chat-1', 'hold this');
-    const first = await wrap(<ProjectsScreen />);
-    first.unmount();
+    const first = await wrap(<ChatsScreen />);
+    await first.unmount();
     expect(phoneOutbox.replay('chat-1')).toEqual(['hold this']);
     await act(async () => { phoneOutbox.enqueue('chat-1', 'and this'); });
     expect(phoneOutbox.replay('chat-1')).toEqual(['hold this', 'and this']);
+  });
+});
+
+describe('IDX-1884 a named chat on the iPhone', () => {
+  const ID = 'a2e141a4-2b97-4a7a-a1ed-4e3b58ad0f2a';
+
+  it('a sent message shows the chat by name, never a raw link or id, and a press opens it', async () => {
+    useApp.setState({ sessions: { [ID]: { id: ID, projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Conversations and replies' } as never } });
+    await wrap(<Prose text={`for [old name](idx://chat/${ID})\n${ID} please`} />);
+    console.log('TREE', String(JSON.stringify(screen.toJSON())).slice(0, 700), 'ROOT', useApp.getState().route.name);
+    const chip = screen.getByTestId('chat-chip');
+    expect(chip).toHaveTextContent(/Conversations and replies/);
+    expect(screen.queryByText(/idx:\/\//)).toBeNull();
+    expect(screen.queryByText(new RegExp(ID))).toBeNull();
+    await fireEvent.press(chip);
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: ID });
   });
 });

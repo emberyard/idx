@@ -1,7 +1,9 @@
-import { CLI_BRIDGE } from '@idx/protocol/config';
+import { AGENT_SHOWN, CLI_BRIDGE, FILES, FILE_ERRORS } from '@idx/protocol/config';
+import { OPEN_CHAT_ASK } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { PROJECT_CONTEXT } from '@idx/protocol/config-project-context';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { methods, type LabRow, type Message, type WorkRow, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
@@ -41,6 +43,15 @@ class FakeApp {
   snoozes: Array<{ sessionId: string; projectId: string; wakeAt: number | null; since: number }> = [];
   msgs: Record<string, Message[]> = {};
   fail: Partial<Record<string, Error>> = {};
+  fsTree: Record<string, Array<Record<string, unknown>>> = {
+    '': [{ name: 'src', path: 'src', kind: 'dir', size: 0, mtimeMs: 5 }, { name: 'README.md', path: 'README.md', kind: 'file', size: 40, mtimeMs: 6 }, { name: 'dist', path: 'dist', kind: 'dir', size: 0, ignored: true }, { name: 'out.png', path: 'out.png', kind: 'file', size: 9 }, { name: 'link', path: 'link', kind: 'file', size: 0, link: { target: '/etc/hosts', outside: true, broken: false } }],
+    src: [{ name: 'a.ts', path: 'src/a.ts', kind: 'file', size: 10, mtimeMs: 7 }],
+  };
+  fsFiles: Record<string, Record<string, unknown>> = {
+    'README.md': { path: 'README.md', size: 40, kind: 'text', encoding: 'utf8', content: `# Hi\nline two\nkey ${SECRET} oops\nlast` },
+    'big.txt': { path: 'big.txt', size: 9_000_000, kind: 'text', encoding: 'utf8', content: 'x'.repeat(30_000), charset: 'utf16le', shownBytes: 524_288 },
+    'out.png': { path: 'out.png', size: 9, kind: 'binary' },
+  };
   /** IDX-1587: a tiny work list (the real service is tested in work-list.test.ts; this checks what the TOOLS ask of it). */
   works: WorkRow[] = [];
   private work(id: string): WorkRow {
@@ -68,6 +79,7 @@ class FakeApp {
   }
   /** IDX-1604: two things running, one per project, and one flagged. */
   running = true;
+  stops: string[] = [];
   private runList(): unknown {
     const base = { sessionId: 's2', startedBy: { chatId: 's2', chatName: 'Other', leadId: null, leadName: null, leadRole: null }, startedAt: 1, lastActivityAt: 2, activityObserved: true, tokens: 5, parent: 'alive', alive: 'proven', pid: null, turn: false, canStop: true, canClear: false };
     const items = [
@@ -86,6 +98,9 @@ class FakeApp {
       case 'session.result': return null;
       case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
       case 'running.list': return this.runList();
+      case 'running.resources': return { at: 1, rows: [{ id: 'task:b', pid: 9001, cpuPct: 0.5, rssBytes: 20 * 1024 * 1024, ports: [8000] }] };
+      case 'running.stop': this.stops.push(p.id as string); return { stopped: p.id !== 'task:gone' };
+      case 'restart.cutOff': return { at: 1000, items: [{ sessionId: 's2', was: 'working', outcome: 'held', held: 'off', tasks: [{ name: 'Explore tests', kind: 'helper' }] }, { sessionId: 's3', was: 'waiting', outcome: 'asking' }] };
       case 'bgAgents.list': return { enabled: false, state: 'off', agents: [], dropped: 0, claudePath: null, readAt: null };
       case 'bgAgents.stop': return { enabled: true, state: 'ok', agents: [], dropped: 0, claudePath: null, readAt: 1, stopped: p.id === 'ag1' ? 'stopped' : 'not-listed' };
       case 'phone.status': return { enabled: true, lan: false, port: 7777, listening: 'loopback', lanUrls: [], tailscale: { installed: false, running: false, serveCommand: '' }, devices: [{ id: 'ph1', name: 'Phone', pairedAt: 1, connected: 0 }] };
@@ -106,7 +121,7 @@ class FakeApp {
         return { sessionId: x.id, created: true, session: x };
       }
       case 'account.lastStatus': return [{ id: 'personal', state: 'signed-in', checkedAt: 9 }];
-      case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'week', percent: 40 }], updatedAt: 1 }];
+      case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'seven_day', percent: 40 }], updatedAt: 1 }];
       case 'session.create': {
         const x = this.chat({ id: `c${this.nextId++}`, projectId: p.projectId as string, title: (p.title as string | undefined) ?? 'New chat', status: 'idle', kind: p.kind as 'claude', ...(p.model ? { model: p.model as string } : {}), ...(p.chatOptions ? { chatOptions: p.chatOptions as { effort: 'low' } } : {}), ...(p.permissionMode ? { permissionMode: p.permissionMode as 'ask' } : {}) });
         this.sessions.push(x);
@@ -167,6 +182,18 @@ class FakeApp {
       case 'project.setPinned': { const x = this.projects.find((y) => y.id === p.id)!; x.pinned = p.pinned as boolean; if (x.pinned) x.pinRank = Math.max(0, ...this.projects.map((y) => y.pinRank ?? 0)) + 1; else delete x.pinRank; return x; }
       case 'project.reorderPinned': { (p.ids as string[]).forEach((id, i) => { this.projects.find((y) => y.id === id)!.pinRank = i + 1; }); return this.projects.filter((y) => y.pinned).sort((a, b) => (a.pinRank ?? 0) - (b.pinRank ?? 0)); }
       case 'project.rename': { const x = this.projects.find((y) => y.id === p.id)!; x.name = p.name as string; return x; }
+      // Ticket 1789: the Files panel's own methods, over a tiny in-memory tree.
+      case 'files.tree': {
+        if (p.root !== '/work/alpha') throw new RpcError(RpcErrorCode.InvalidParams, 'Not a project root');
+        const entries = this.fsTree[(p.dir as string) ?? ''];
+        if (!entries) throw new RpcError(RpcErrorCode.InvalidParams, 'gone', { fileError: 'not-found' });
+        return { root: p.root, dir: p.dir, entries, truncated: false };
+      }
+      case 'files.read': {
+        const f = this.fsFiles[p.path as string];
+        if (!f) throw new RpcError(RpcErrorCode.InvalidParams, 'gone', { fileError: 'not-found' });
+        return f;
+      }
       default: throw new Error(`fake app has no ${m}`);
     }
   }
@@ -184,12 +211,15 @@ class FakeApp {
   acting(): string[] { return this.calls.map((c) => c.method).filter((m) => !/\.(list|get|messages|result|status|lastStatus|usage)$/.test(m)); }
 }
 
-interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; spend: { v: { dayUsd: number; monthUsd: number } | null } }
+interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; revealAnswers: Array<'noticed'>; folded: Array<{ open: boolean; projectIds?: string[] | undefined }>; attached: Array<{ projectId: string; sessionId: string; paths: string[] }>; spend: { v: { dayUsd: number; monthUsd: number } | null } }
 function rig(env: TestEnv): Rig {
   const settings = new SettingsService(env.deps);
   const lab = { on: true };
   const app = new FakeApp();
   const revealed: unknown[] = [];
+  const revealAnswers: Array<'noticed'> = [];
+  const folded: Array<{ open: boolean; projectIds?: string[] | undefined }> = [];
+  const attached: Array<{ projectId: string; sessionId: string; paths: string[] }> = [];
   const spend: Rig['spend'] = { v: { dayUsd: 1.5, monthUsd: 20 } };
   const labRows = (): LabRow[] => [
     { id: 'a', name: 'Alpha', what: '', writes: '', since: '0.1.0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null },
@@ -201,10 +231,10 @@ function rig(env: TestEnv): Rig {
     sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
-    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); },
+    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); const a = revealAnswers.shift(); return a ? Promise.resolve(a) : undefined; }, foldProjects: (p) => { folded.push(p); }, attachToBox: (p) => { attached.push(p); },
     sleep: async (ms) => { env.tick(ms); },
   });
-  return { bridge, settings, env, lab, app, revealed, spend };
+  return { bridge, settings, env, lab, app, revealed, revealAnswers, folded, attached, spend };
 }
 const ok = async (p: Promise<R>): Promise<Record<string, unknown>> => { const r = await p; expect(r.ok, JSON.stringify(r)).toBe(true); return (r as { data: Record<string, unknown> }).data; };
 const err = async (p: Promise<R>, code?: string): Promise<string> => {
@@ -219,12 +249,13 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_chat_status: { chatId: 's3' }, idx_chat_wait: { chatId: 's3' }, idx_settings_set: { key: 'composerVim', value: true },
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
   idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_review: { chatId: 's3' },
-  idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
+  idx_chat_open: { chatId: 's3' }, idx_chat_attach: { chatId: 's3', attachments: ['u1:p0'] }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_dismiss_error: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
-  idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
+  idx_job_stop: { chatId: 's2' }, idx_running_stop: { jobId: 'task:b' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_chat_pin: { chatId: 's3', pinned: true }, idx_chat_put_away: { chatId: 's3' }, idx_chat_bring_back: { chatId: 's3' }, idx_chat_move: { chatId: 's3', sectionId: null },
-  idx_project_pin: { projectId: P2, pinned: true }, idx_project_order: { projectIds: [P1] }, idx_project_rename: { projectId: P2, name: 'Beta renamed' }, idx_project_colour: { projectId: P2, colour: 3 }, idx_sidebar_fold: { id: 'chats', open: false },
+  idx_project_pin: { projectId: P2, pinned: true }, idx_project_order: { projectIds: [P1] }, idx_project_rename: { projectId: P2, name: 'Beta renamed' }, idx_project_colour: { projectId: P2, colour: 3 }, idx_sidebar_fold: { id: 'chats', open: false }, idx_sidebar_projects_fold: { open: false },
   idx_browser: { op: 'read' },
+  idx_files_list: { path: 'src' }, idx_file_read: { path: 'README.md' }, idx_file_reveal: { path: 'src/a.ts' },
   idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
   idx_ask_note: { text: 'Ship it' }, idx_ask_update: { id: 'a1', state: 'dropped' }, idx_decision_note: { text: 'Never on Fridays', who: 'person_said' },
 };
@@ -322,7 +353,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(j.programs).toEqual([expect.objectContaining({ pid: 42, cli: 'claude', chatId: 's2', memoryMb: 100, keepsRunningBecause: 'working' })]);
       expect(j.backgroundAgents).toBeNull();
       const a = await ok(r.bridge.call('idx_accounts_list', {}));
-      expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, percentLeft: 60, resetsAt: null, status: null }] })]);
+      expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'seven_day', percent: 40, percentLeft: 60, resetsAt: null, status: null }] })]);
       expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
       expect(JSON.stringify(a)).not.toContain('SECRET');
       expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: true, notifyFinished: true }, phones: [{ deviceId: 'ph1', enabled: true }] });
@@ -334,7 +365,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(bare.approvals).toEqual([{ chatId: 's1', approvalId: 'perm1', kind: 'approval', tool: 'Bash', since: 4, risk: 'caution' }]);
       on(r, 'chatText');
       const full = await ok(r.bridge.call('idx_approvals_list', {}));
-      expect((full.approvals as Array<Record<string, unknown>>)[0]).toMatchObject({ title: 'Run a command', command: HIDDEN });
+      expect((full.approvals as Array<Record<string, unknown>>)[0]).toMatchObject({ title: 'Run a command', command: 'curl -H "Authorization: Bearer ••••" x' }); // only the secret is hidden (IDX-1909)
       expect(JSON.stringify(full)).not.toContain('SECRETSECRET');
     });
   });
@@ -425,8 +456,8 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(await err(r.bridge.call('idx_chat_create', { projectId: '33333333-3333-4333-8333-333333333333', cli: 'claude' }), 'not_found')).toBeTruthy();
     });
 
-    it('Bypass needs "Act for me" (create and set); a metered account the person has not confirmed answers needs_person', async () => {
-      expect(await err(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
+    it('Bypass above the chat\'s own mode is lowered (create) or needs "Act for me" (set); a metered account the person has not confirmed answers needs_person', async () => {
+      expect(await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }))).toMatchObject({ mode: 'ask', modeLowered: { asked: 'bypass', used: 'ask' } });
       expect(await err(r.bridge.call('idx_chat_set', { chatId: 's3', mode: 'bypass' }), 'switch_off')).toBeTruthy();
       r.app.fail['session.create'] = new RpcError(RpcErrorCode.Conflict, 'This account is billed per token: confirm it for this project first');
       expect(await err(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude' }), 'needs_person')).toContain('billed per token');
@@ -451,6 +482,8 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(r.app.sessions.find((x) => x.id === 's3')).toMatchObject({ model: 'm-small', permissionMode: 'ask' });
       expect(await ok(r.bridge.call('idx_chat_open', { chatId: 's3' }))).toMatchObject({ shown: true });
       expect(r.revealed).toEqual([{ projectId: P2, sessionId: 's3' }]);
+      r.revealAnswers.push('noticed');
+      expect(await ok(r.bridge.call('idx_chat_open', { chatId: 's3' }))).toMatchObject({ shown: false, outcome: 'noticed', note: OPEN_CHAT_ASK.copy.noticed });
       expect(await err(r.bridge.call('idx_chat_open', {}), 'bad_input')).toBeTruthy();
     });
 
@@ -672,8 +705,8 @@ describe('IDX-932 CLI control surface (host side)', () => {
       const all = outputs.join('\n');
       expect(all).not.toContain('SECRETSECRET');
       expect(all).toContain(HIDDEN);
-      const leaky = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, projects: { list: () => [{ id: 'p1', name: 'x'.repeat(5) }] }, labs: () => ({ features: [{ id: 'z', name: 'deadbeef'.repeat(8), what: '', writes: '', since: '0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] }) });
-      expect(JSON.stringify(await leaky.call('idx_about', {}))).not.toContain('deadbeefdeadbeef');
+      const leaky = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, projects: { list: () => [{ id: 'p1', name: 'x'.repeat(5) }] }, labs: () => ({ features: [{ id: 'z', name: SECRET, what: '', writes: '', since: '0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] }) });
+      expect(JSON.stringify(await leaky.call('idx_about', {}))).not.toContain('SECRETSECRET');
     });
 
     it('an app failure is a plain failed refusal with no stack; an app NotFound keeps its code', async () => {
@@ -787,8 +820,8 @@ describe('IDX-1747 a chat inside the app changes ordinary settings; person-only 
     expect(r.settings.get().notifyAttention).toBe(false);
     // Fails closed: only setting changes. A chat's own archive and a phone-alert change under its name stay the person's to undo.
     on(r, 'chats', 'settings');
-    const archived = await ok(chat('s3', 'idx_chat_archive', { chatId: 's2' }));
-    expect(await err(chat('s3', 'idx_undo', { changeId: String(archived.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
+    const archived = await ok(chat('s1', 'idx_chat_archive', { chatId: 's2' }));
+    expect(await err(chat('s1', 'idx_undo', { changeId: String(archived.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
     expect(r.app.sessions.find((x) => x.id === 's2')?.archived).toBe(true);
     const alerts = await ok(helper('s3', 'idx_alerts_set', { deviceId: 'ph1', kinds: { finished: true } }));
     expect(b.state().changes[0]).toMatchObject({ key: 'phone alerts', caller: 's3' });
@@ -950,6 +983,67 @@ describe('IDX-1271 orchestration over the agent server', () => {
     beforeEach(() => {
       role = { s1: 'project' };
       bm = new CliBridge({ ...(b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, masterOf: (c) => role[c] ?? null });
+    });
+
+    it('IDX-1836: an ordinary chat reading across projects gets its own project by default; allProjects or a named project widens it, the app master and a caller outside a chat see everything', async () => {
+      role = {};
+      const ids = (x: Record<string, unknown>) => (x.chats as Array<{ id: string }>).map((c) => c.id).sort();
+      expect(ids(await ok(asM('s1', 'idx_chats_list', {})))).toEqual(['s1', 's2']);
+      expect(ids(await ok(asM('s1', 'idx_chats_list', { allProjects: true })))).toEqual(['s1', 's2', 's3']);
+      expect(ids(await ok(asM('s1', 'idx_chats_list', { projectId: P2 })))).toEqual(['s3']);
+      expect(((await ok(asM('s1', 'idx_projects_list', {}))).projects as Array<{ id: string }>).map((x) => x.id)).toEqual([P1]);
+      expect(((await ok(asM('s1', 'idx_projects_list', { allProjects: true }))).projects as unknown[]).length).toBe(2);
+      expect(ids(await ok(r.bridge.call('idx_chats_list', {})))).toEqual(['s1', 's2', 's3']);
+      role = { s1: 'all' };
+      expect(ids(await ok(asM('s1', 'idx_chats_list', {})))).toEqual(['s1', 's2', 's3']);
+    });
+
+    it('IDX-1846: idx_incidents_list reads the incident record (kind, code, count, ids), filters by kind, and says when recording is off', async () => {
+      const { IncidentService } = await import('../src/incidents/incident-service.js');
+      let tracking: boolean | undefined;
+      const svc = new IncidentService({ db: env.deps.db, now: () => 5_000, settings: { get: () => ({ usageTracking: tracking }) } as never, appVersion: '9.9.9', root: env.root, log: () => undefined });
+      svc.record('start-failure', 'chat.hung', { sessionId: 's1', projectId: P1 });
+      svc.record('start-failure', 'chat.hung', { sessionId: 's1', projectId: P1 });
+      svc.record('send-failed', 'failure.network', { sessionId: 's2' });
+      const b2 = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, incidents: svc });
+      const all = await ok(b2.call('idx_incidents_list', {}));
+      expect(all.total).toBe(2);
+      expect(all.incidents).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'start-failure', code: 'chat.hung', count: 2, sessionId: 's1', projectId: P1 })]));
+      const one = await ok(b2.call('idx_incidents_list', { kind: 'send-failed', limit: 5 }));
+      expect((one.incidents as Array<{ code: string }>).map((i) => i.code)).toEqual(['failure.network']);
+      tracking = false;
+      expect(await ok(b2.call('idx_incidents_list', {}))).toMatchObject({ on: false, total: 0, incidents: [] }); // off: nothing is read or returned (the rows stay)
+      tracking = undefined;
+      expect((await ok(b2.call('idx_incidents_list', {}))).total).toBe(2);
+      expect(await err(b2.call('idx_incidents_list', { kind: 'free text' }), 'bad_input')).toBeTruthy();
+      expect(await ok(r.bridge.call('idx_incidents_list', {}))).toMatchObject({ on: false, total: 0 }); // a bridge with no record
+    });
+
+    it('IDX-1846: idx_incidents_list is held to the caller\'s own project like the other cross-project reads; rows of other projects (and global ones) never leak', async () => {
+      const { IncidentService } = await import('../src/incidents/incident-service.js');
+      const svc = new IncidentService({ db: env.deps.db, now: () => 5_000, settings: { get: () => ({}) } as never, appVersion: '9.9.9', root: env.root, log: () => undefined });
+      svc.record('send-failed', 'failure.a', { sessionId: 's1', projectId: P1 });
+      svc.record('send-failed', 'failure.b', { sessionId: 's3', projectId: P2 });
+      svc.record('host-restart', 'exit'); // no project: only the wide view shows it
+      const b3 = new CliBridge({ ...(bm as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, incidents: svc });
+      const asC = (chat: string, a: Record<string, unknown> = {}) => b3.call('idx_incidents_list', a, chat, id.token(chat));
+      const codes = (d: Record<string, unknown>) => (d.incidents as Array<{ code: string }>).map((i) => i.code).sort();
+      role = {};
+      expect(codes(await ok(asC('s1')))).toEqual(['failure.a']);
+      expect(codes(await ok(asC('s1', { allProjects: true })))).toEqual(['exit', 'failure.a', 'failure.b']);
+      expect(codes(await ok(asC('s1', { projectId: P2 })))).toEqual(['failure.b']);
+      role = { s1: 'project' }; // a project coordinator is held to its own project even when it names another or asks for all
+      expect(codes(await ok(asC('s1')))).toEqual(['failure.a']);
+      expect(await err(asC('s1', { projectId: P2 }), 'not_allowed')).toBeTruthy();
+      expect(codes(await ok(asC('s1', { allProjects: true })))).toEqual(['failure.a']);
+    });
+
+    it('IDX-1836: every tool that can read across projects says in its description that other projects are only for when the person asks', () => {
+      for (const n of ['idx_projects_list', 'idx_overview', 'idx_chats_list', 'idx_work_list', 'idx_work_find', 'idx_swarm', 'idx_events', 'idx_day_summary']) {
+        const def = CONTROL_TOOLS.find((t) => t.name === n)!;
+        expect(def.help, n).toContain(PROJECT_CONTEXT.copy.toolScope);
+        expect(Object.keys(def.input.shape), n).toContain('allProjects');
+      }
     });
 
     it('with the switches never set, a project coordinator sends to a chat and starts a worker; an ordinary chat is refused as before', async () => {
@@ -1154,6 +1248,45 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(delegated.length).toBe(before);
   });
 
+  const mdl = (value: string) => ({ value, displayName: value.toUpperCase() });
+  it('IDX-1821: a worker is never put on a billed Gemini account on its own', async () => {
+    on(r, 'orchestrate');
+    // billed account only: nothing is picked on its own
+    r.app.firstProfiles = [{ id: 'gem', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', metered: true }];
+    const before = delegated.length;
+    await as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' });
+    // the bridge names no account of its own (the host's gate then asks the person for the billed one)
+    expect(delegated.length).toBe(before + 1);
+    expect(delegated.at(-1)).not.toHaveProperty('profileId');
+    delegated.length = 0; workers.length = 0;
+    // a plan account beside it is the one used
+    r.app.firstProfiles = [{ id: 'gem', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', metered: true }, { id: 'gem2', label: 'Gemini 2', provider: 'gemini', env: {}, kind: 'gemini-google', metered: false }];
+    expect(await ok(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' }))).toMatchObject({ status: 'started', accountId: 'gem2' });
+  });
+
+  it('IDX-1821: no model named = the lead\'s own model; a named one wins; one the account does not offer is dropped', async () => {
+    on(r, 'orchestrate');
+    // model: the lead's own when the CLI is the same and the account offers it; a named one wins; another CLI inherits nothing
+    r.app.models.personal = [mdl('m-small'), mdl('m-other')];
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'a', accountId: 'personal' }));
+    expect(delegated.at(-1)).toMatchObject({ model: 'm-small' });
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'b', accountId: 'personal', model: 'm-other' }));
+    expect(delegated.at(-1)).toMatchObject({ model: 'm-other' });
+    // a lead model the account does not offer is dropped, not refused
+    r.app.models.personal = [mdl('m-other')];
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'c', accountId: 'personal' }));
+    expect(delegated.at(-1)).not.toHaveProperty('model');
+  });
+
+  it('ticket 1916: workers over the limit wait; only a full queue is refused, in words', async () => {
+    on(r, 'orchestrate');
+    const live = (n: number, state: OrchRow['state']): void => { for (let i = 0; i < n; i++) workers.push({ childId: `x${state}${i}`, sessionId: undefined, mainId: 's3', task: 't', cli: 'claude', profileId: 'personal', model: null, state, createdAt: 1, startedAt: 2, finishedAt: null, lastLine: '' }); };
+    live(3, 'done'); live(8, 'working'); live(ORCH_MCP.queuedWorkersPerLead - 1, 'queued');
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'waits', accountId: 'personal' }));
+    live(1, 'needs_you'); workers.push({ ...workers[0]!, childId: 'last-queued', state: 'queued' });
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'one too many', accountId: 'personal' }), 'conflict')).toContain('waiting for a slot');
+  });
+
   it('idx_worker_bring_in: own workers only; returns the merged files, or the conflicting ones with nothing merged; idx_workers says where the work is', async () => {
     on(r, 'orchestrate');
     const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }));
@@ -1176,13 +1309,13 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(r.app.acting()).not.toContain('session.answerPermission');
   });
 
-  it('modes: a started or changed chat never gets more than the stricter of the caller\'s mode and Ask first; "Act for me" lifts only the default, never above the caller', async () => {
+  it('modes: a started or changed chat never gets more than the stricter of the caller\'s mode ; a named mode may equal it, never pass it', async () => {
     on(r, 'chats');
     r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'plan';
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'plan', modeLowered: { asked: 'accept-edits', used: 'plan' } });
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ mode: 'plan' });
     r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'accept-edits';
-    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'ask' });
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'ask' }); // another project: not above its default
     expect(await ok(as('s3', 'idx_chat_set', { chatId: 's1', mode: 'auto' }))).toMatchObject({ mode: 'ask' });
     on(r, 'dangerous');
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'accept-edits' });
@@ -1203,9 +1336,10 @@ describe('IDX-1271 orchestration over the agent server', () => {
     const d = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude' }));
     expect(d).toMatchObject({ mode: 'bypass', model: 'm-big', inherited: { from: 's1', mode: true, account: true, model: true, effort: true } });
     expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ permissionMode: 'bypass', model: 'm-big', profileId: 'personal', chatOptions: { effort: 'high' } });
-    // Explicit Bypass still needs the switch; an explicit other mode is still clamped.
-    expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toBeTruthy();
-    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'ask', modeLowered: { asked: 'accept-edits', used: 'ask' } });
+    // Naming the chat's own mode, or a stricter one, gives that mode.
+    env.tick(61_000);
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }))).toMatchObject({ mode: 'bypass' });
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'accept-edits' });
     // Ask caller, no mode: Ask. Naming a model keeps it and inherits nothing for it.
     set('s3', { permissionMode: 'ask' });
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P2, cli: 'claude', model: 'm-x' }))).toMatchObject({ mode: 'ask', model: 'm-x', inherited: { mode: true } });
@@ -1344,19 +1478,19 @@ describe('IDX-1271 orchestration over the agent server', () => {
     r.settings.set({ mcpReadChats: false });
     on(r, 'orchestrate');
     await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }));
-    const d = await ok(as('s3', 'idx_swarm'));
+    const d = await ok(as('s3', 'idx_swarm', { allProjects: true }));
     const rows = d.rows as Array<Record<string, unknown>>;
     expect(rows.find((x) => x.chatId === 's1')).toMatchObject({ state: 'needs_you', waitingFor: 'approve', activity: ORCH_MCP.activity.approve });
     expect(rows.find((x) => x.chatId === 's2')).toMatchObject({ state: 'working', activity: ORCH_MCP.activity.command, elapsedMs: 5_000, leadId: 's3', workerId: 'w1' });
     expect(rows.find((x) => x.chatId === 's3')).toMatchObject({ state: 'limit', waitingFor: 'limit', limitResetsAt: now + 60_000 });
     expect(d.machine).toEqual({ load1: 3.1, cores: 24 });
     expect(rows.some((x) => 'title' in x || 'lastLine' in x)).toBe(false); // text only with "Chat titles and text"
-    expect(((await ok(as('s3', 'idx_swarm', { mine: true }))).rows as unknown[]).length).toBe(1);
-    expect(((await ok(as('s3', 'idx_swarm', { state: 'limit' }))).rows as unknown[]).length).toBe(1);
-    const p1 = await ok(as('s3', 'idx_swarm', { limit: 2 }));
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, mine: true }))).rows as unknown[]).length).toBe(1);
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, state: 'limit' }))).rows as unknown[]).length).toBe(1);
+    const p1 = await ok(as('s3', 'idx_swarm', { allProjects: true, limit: 2 }));
     expect(p1.nextCursor).toBe('2');
-    expect(((await ok(as('s3', 'idx_swarm', { limit: 2, cursor: '2' }))).rows as unknown[]).length).toBe(1);
-    expect(((await ok(as('s3', 'idx_swarm', { since: now + 1 }))).rows as unknown[]).length).toBe(0);
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, limit: 2, cursor: '2' }))).rows as unknown[]).length).toBe(1);
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, since: now + 1 }))).rows as unknown[]).length).toBe(0);
   });
 
   it('memory: a suggestion waits for the person; secrets are refused; kept items are found; a brake per caller', async () => {
@@ -1483,6 +1617,25 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(sent().at(-1)).toMatchObject({ id: 's2', input: { text: "[From Team Lead, on the Owner's request]\nLook at these\n\n@/Users/x/Spec Doc.pdf", images: [`${STORE}/a.png`] } });
     });
 
+    it('IDX-1764 idx_chat_attach puts the caller\'s own attachments in another chat\'s message box and never sends', async () => {
+      on(r, 'chats');
+      const before = sent().length;
+      const d = await ok(as('s1', 'idx_chat_attach', { chatId: 's2', attachments: ['u1:p0', 'u1:f0'] }));
+      expect(d).toMatchObject({ chatId: 's2', attached: ['a.png', 'Spec Doc.pdf'], sent: false });
+      expect(r.attached).toEqual([{ projectId: P1, sessionId: 's2', paths: [`${STORE}/a.png`, '/Users/x/Spec Doc.pdf'] }]);
+      expect(sent().length).toBe(before);
+      expect(JSON.stringify(d)).not.toContain('/Users/x');
+    });
+
+    it('IDX-1764 idx_chat_attach refuses an id that is not the caller\'s, itself, a path, and a chat in another project the person did not name', async () => {
+      on(r, 'chats');
+      expect(await err(as('s1', 'idx_chat_attach', { chatId: 's2', attachments: ['u9:p0'] }), 'not_found')).toContain('No attachment u9:p0');
+      expect(await err(as('s1', 'idx_chat_attach', { chatId: 's2', attachments: ['/etc/passwd'] }), 'not_found')).toContain('No attachment');
+      expect(await err(as('s1', 'idx_chat_attach', { chatId: 's1', attachments: ['u1:p0'] }), 'not_allowed')).toBeTruthy();
+      expect(await err(b.call('idx_chat_attach', { chatId: 's2', attachments: ['u1:p0'] }, 's1'), 'not_verified')).toBeTruthy();
+      expect(r.attached).toEqual([]);
+    });
+
     it('refuses anything that is not an id of the caller\'s own chat, before anything is sent', async () => {
       on(r, 'chats');
       const before = sent().length;
@@ -1512,7 +1665,7 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
     it('idx_accounts_list names each account\'s agent, the models it can run now (with effort levels) and the plan left', async () => {
       const d = await ok(as('s1', 'idx_accounts_list'));
       expect((d.accounts as Array<Record<string, unknown>>)[0]).toMatchObject({
-        id: 'personal', agent: 'Claude', usage: [{ window: 'week', percent: 40, percentLeft: 60 }],
+        id: 'personal', agent: 'Claude', usage: [{ window: 'seven_day', percent: 40, percentLeft: 60 }],
         models: [{ id: 'm-big', effortLevels: ['low', 'high'] }, { id: 'm-small', supportsEffort: false }],
       });
       expect((await ok(as('s1', 'idx_accounts_list', { models: false }))).accounts).toEqual([expect.not.objectContaining({ models: expect.anything() })]);
@@ -1546,20 +1699,20 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(await err(as('s1', 'idx_worker_start', { cli: 'cursor', task: 'x', accountId: 'cur', model: 'gpt-x' }), 'needs_person')).toContain('billed per token');
     });
 
-    it('a mode is never more permissive than the person\'s default, nor the coordinator\'s own; stricter is kept and a lowered one says so', async () => {
+    it('a named mode is never more permissive than the coordinator\'s own; stricter is kept and a lowered one says so', async () => {
       on(r, 'dangerous');
       env.tick(61_000);
       r.app.sessions.find((x) => x.id === 's1')!.permissionMode = 'bypass';
       r.app.defaultMode = 'accept-edits';
       const low = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'bypass' }));
-      expect(delegated.at(-1)).toMatchObject({ mode: 'accept-edits' });
-      expect(low).toMatchObject({ modeLowered: { asked: 'bypass', used: 'accept-edits' } });
+      expect(delegated.at(-1)).toMatchObject({ mode: 'bypass' });
+      expect(low).not.toHaveProperty('modeLowered');
       await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'plan' }));
       expect(delegated.at(-1)).toMatchObject({ mode: 'plan' });
       env.tick(61_000);
       r.app.defaultMode = null; // never chosen: the app default (Ask first) applies
       await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'accept-edits' }));
-      expect(delegated.at(-1)).toMatchObject({ mode: 'ask' });
+      expect(delegated.at(-1)).toMatchObject({ mode: 'accept-edits' });
       // ticket 1739: no mode named = the lead's own mode (here Run without asking), said in the answer.
       const inh = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'no mode asked', accountId: 'personal' }));
       expect(delegated.at(-1)).toMatchObject({ mode: 'bypass' });
@@ -1706,9 +1859,10 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(await err(as('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
     });
 
-    it('starting a chat and changing a mode keep the ceiling in a person turn: a new chat is never freer than the default', async () => {
+    it('starting a chat keeps the ceiling in a person turn: a new chat is never freer than the chat that starts it', async () => {
       on(r, 'chats');
-      expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toContain('Act for me');
+      r.app.sessions.find((x) => x.id === 's1')!.permissionMode = 'ask';
+      expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }))).toMatchObject({ modeLowered: { asked: 'bypass', used: 'ask' } });
       expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ modeLowered: { asked: 'accept-edits', used: 'ask' } });
       expect(await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'bypass' }))).toMatchObject({ modeLowered: { asked: 'bypass', used: 'ask' } });
     });
@@ -1797,6 +1951,38 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(await ok(r.bridge.call('idx_running_list', {}))).toMatchObject({ enabled: false, items: [] });
     });
 
+    it('idx_running_list adds the port, processor and memory of a program; idx_running_stop (ticket 1792) stops one background program, is logged, never stops a chat or Worker, and a Team Lead reaches only its own project', async () => {
+      r.app.stops.length = 0;
+      const list = await ok(r.bridge.call('idx_running_list', {}));
+      expect((list.items as Array<Record<string, unknown>>).find((i) => i.id === 'task:b')).toMatchObject({ ports: [8000], cpuPercent: 0.5, memoryMb: 20 });
+      expect((list.items as Array<Record<string, unknown>>).find((i) => i.id === 'task:a')).not.toHaveProperty('ports');
+      expect(await ok(r.bridge.call('idx_running_stop', { jobId: 'task:b' }))).toEqual({ jobId: 'task:b', stopped: true });
+      expect(r.app.stops).toEqual(['task:b']);
+      expect(await err(r.bridge.call('idx_running_stop', { jobId: 'chat:s2' }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_running_stop', { jobId: 'worker:c1' }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_running_stop', { jobId: 'task:nope' }), 'not_found')).toBeTruthy();
+      expect(r.app.stops).toEqual(['task:b']); // nothing was signalled for the refused ones
+      expect(await err(as('s1', 'idx_running_stop', { jobId: 'task:b' }), 'not_allowed')).toBeTruthy(); // s1 is a Team Lead of another project than task:b's
+      expect(await ok(as('s1', 'idx_running_stop', { jobId: 'task:a' }))).toMatchObject({ stopped: true }); // its own project
+    });
+
+    it('idx_restart_cutoff (IDX-1765): the chats the restart cut off and what happened to each; titles only with "Chat titles and text"', async () => {
+      r.settings.set({ mcpReadChats: false });
+      const bare = await ok(r.bridge.call('idx_restart_cutoff', {}));
+      expect(bare).toMatchObject({ at: 1000, count: 2 });
+      expect(bare.items).toEqual([
+        expect.objectContaining({ chatId: 's2', was: 'working', outcome: 'held', held: 'off' }),
+        expect.objectContaining({ chatId: 's3', was: 'waiting', outcome: 'asking' }),
+      ]);
+      expect(JSON.stringify(bare.items)).not.toContain('title');
+      expect(JSON.stringify(bare.items)).not.toContain('cutOffTasks'); // helper and job names come from chat text: same gate as titles
+      expect(JSON.stringify(bare.items)).not.toContain('Explore tests');
+      r.settings.set({ mcpReadChats: true });
+      const named = await ok(r.bridge.call('idx_restart_cutoff', {}));
+      expect((named.items as Array<{ chatId: string; cutOffTasks?: unknown }>).find((i) => i.chatId === 's2')?.cutOffTasks).toEqual([{ kind: 'helper', name: 'Explore tests' }]);
+      expect((named.items as Array<{ title?: string }>).every((i) => typeof i.title === 'string')).toBe(true);
+    });
+
     it('idx_overview: one row per project with counts and the top chats, busiest first; pages; leaves out its own chat', async () => {
       r.app.sessions.push(r.app.chat({ id: 'tl', projectId: P1, title: 'x', status: 'idle', role: 'master' }));
       const d = await ok(r.bridge.call('idx_overview', { top: 2 }));
@@ -1806,7 +1992,7 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(rows[0]!.top.map((x) => x.id)).toEqual(['s1', 's2']);
       expect(d).toMatchObject({ total: 2, truncated: false });
       expect(await ok(r.bridge.call('idx_overview', { limit: 1 }))).toMatchObject({ truncated: true, nextCursor: '1' });
-      const own = (await ok(as('s3', 'idx_overview', {}))).projects as Array<{ projectId: string; chats: number }>;
+      const own = (await ok(as('s3', 'idx_overview', { allProjects: true }))).projects as Array<{ projectId: string; chats: number }>;
       expect(own.find((x) => x.projectId === P2)).toMatchObject({ chats: 0 }); // a caller's own chat is not counted; its project is still a row
       expect(own.find((x) => x.projectId === P1)!.chats).toBeGreaterThan(0);
     });
@@ -1931,13 +2117,13 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
   const sess = (sid: string) => r.app.sessions.find((x) => x.id === sid)!;
 
   it('pin and unpin a chat; the same value changes nothing; Undo puts it back (the person undoes it, a chat undoes only settings)', async () => {
-    const d = await ok(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }));
+    const d = await ok(chat('s1', 'idx_chat_pin', { chatId: 's2', pinned: true }));
     expect(d).toMatchObject({ pinned: true, changed: true });
-    expect(sess('s3').pinned).toBe(true);
-    expect(await ok(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }))).toMatchObject({ changed: false });
+    expect(sess('s2').pinned).toBe(true);
+    expect(await ok(chat('s1', 'idx_chat_pin', { chatId: 's2', pinned: true }))).toMatchObject({ changed: false });
     expect(b.state().changes[0]).toMatchObject({ tool: 'idx_chat_pin', caller: 's1', group: 'chats' });
     await ok(b.call('idx_undo', { changeId: String(d.changeId) }));
-    expect(sess('s3').pinned).toBe(false);
+    expect(sess('s2').pinned).toBe(false);
   });
 
   it('a chat never does it to itself: pin, put away, bring back and move are refused with the one self-target line', async () => {
@@ -1949,21 +2135,21 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
   });
 
   it('put away until it replies or until a time, bring back, and Undo each; a time in the past is refused', async () => {
-    const away = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's3' }));
+    const away = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's2' }));
     expect(away).toMatchObject({ away: true, wakeAt: null, changed: true });
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: null }]);
     const later = env.deps.now() + 3_600_000;
-    const moved = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's3', wakeAt: later }));
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: later }]);
+    const moved = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's2', wakeAt: later }));
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: later }]);
     await ok(b.call('idx_undo', { changeId: String(moved.changeId) }));
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
-    expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 's3', wakeAt: 5 }), 'bad_input')).toContain('future');
-    const back = await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's3' }));
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: null }]);
+    expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 's2', wakeAt: 5 }), 'bad_input')).toContain('future');
+    const back = await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's2' }));
     expect(back).toMatchObject({ away: false, changed: true });
     expect(r.app.snoozes).toEqual([]);
-    expect(await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's3' }))).toMatchObject({ changed: false });
+    expect(await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's2' }))).toMatchObject({ changed: false });
     await ok(b.call('idx_undo', { changeId: String(back.changeId) }));
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: null }]);
     expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 'nope' }), 'not_found')).toBeTruthy();
   });
 
@@ -2007,14 +2193,28 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
     expect(await err(chat('s1', 'idx_sidebar_fold', { id: 'nope', open: true }), 'not_found')).toBeTruthy();
   });
 
+  it('ticket 1791: fold or unfold project rows, all or named; an unknown project is not found; logged; nothing stored', async () => {
+    const all = await ok(chat('s1', 'idx_sidebar_projects_fold', { open: false }));
+    expect(all).toMatchObject({ open: false, projectIds: null, shown: true });
+    expect(r.folded).toEqual([{ open: false }]);
+    await ok(chat('s1', 'idx_sidebar_projects_fold', { open: true, projectIds: [P2, P2] }));
+    expect(r.folded[1]).toEqual({ open: true, projectIds: [P2] });
+    expect(await err(chat('s1', 'idx_sidebar_projects_fold', { open: true, projectIds: ['99999999-9999-4999-8999-999999999999'] }), 'not_found')).toBeTruthy();
+    expect(r.folded).toHaveLength(2);
+    const log = await ok(chat('s1', 'idx_changes_list', {}));
+    expect(JSON.stringify(log)).toContain('idx_sidebar_projects_fold');
+    r.settings.set({ mcpWriteSettings: false });
+    await err(chat('s1', 'idx_sidebar_projects_fold', { open: false }), 'switch_off');
+  });
+
   it('move a chat between sidebar sections (and out), fold a section; a missing section is not found; nothing is deleted', async () => {
-    r.settings.set({ uiChatSections: [{ id: 'a', name: 'Now', open: true, chatIds: ['s3'] }, { id: 'b', name: 'Later', open: true, chatIds: [] }] });
-    const m = await ok(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: 'b' }));
+    r.settings.set({ uiChatSections: [{ id: 'a', name: 'Now', open: true, chatIds: ['s2'] }, { id: 'b', name: 'Later', open: true, chatIds: [] }] });
+    const m = await ok(chat('s1', 'idx_chat_move', { chatId: 's2', sectionId: 'b' }));
     expect(m).toMatchObject({ changed: true });
-    expect(r.settings.get().uiChatSections).toMatchObject([{ id: 'a', chatIds: [] }, { id: 'b', chatIds: ['s3'] }]);
-    await ok(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: null }));
+    expect(r.settings.get().uiChatSections).toMatchObject([{ id: 'a', chatIds: [] }, { id: 'b', chatIds: ['s2'] }]);
+    await ok(chat('s1', 'idx_chat_move', { chatId: 's2', sectionId: null }));
     expect(r.settings.get().uiChatSections?.flatMap((s0) => s0.chatIds)).toEqual([]);
-    expect(await err(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: 'zzz' }), 'not_found')).toBeTruthy();
+    expect(await err(chat('s1', 'idx_chat_move', { chatId: 's2', sectionId: 'zzz' }), 'not_found')).toBeTruthy();
     await ok(chat('s1', 'idx_sidebar_fold', { id: 'a', open: false }));
     expect(r.settings.get().uiChatSections?.[0]).toMatchObject({ id: 'a', open: false });
     expect(r.app.calls.some((c) => /delete/.test(c.method))).toBe(false);
@@ -2022,8 +2222,118 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
 
   it('the Run chats and Change settings switches gate them: off is a plain refusal', async () => {
     r.settings.set({ mcpControlChats: false, mcpWriteSettings: false });
-    expect(await err(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }), 'switch_off')).toContain('Run chats');
+    expect(await err(chat('s1', 'idx_chat_pin', { chatId: 's2', pinned: true }), 'switch_off')).toContain('Run chats');
     expect(await err(chat('s1', 'idx_sidebar_fold', { id: 'chats', open: false }), 'switch_off')).toContain('Change settings');
-    expect(sess('s3').pinned).toBe(false);
+    expect(sess('s2').pinned).toBe(false);
+  });
+});
+
+describe('ticket 1761 a chat knows its own id: idx_about, rename with no chatId, CLI session ids, other-project guard', () => {
+  let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity;
+  const chat = (who: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, who, id.token(who), { scoped: true });
+  const title = (sid: string) => r.app.sessions.find((x) => x.id === sid)!.title;
+  const seed = (sid: string, pid: string, provider: string | null) => env.deps.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, archived) VALUES (?, ?, 'personal', 'claude', ?, 'idle', ?, 1, 1, 50, 0)").run(sid, pid, sid, provider);
+  const said = (sid: string, text: string, by: string | undefined, mid: string) => env.deps.db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(mid, sid, 'user', JSON.stringify([{ type: 'text', text, ...(by ? { by } : {}) }]), 5);
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env);
+    id = new CallerIdentity(env.deps.db);
+    b = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id });
+    for (const p of [P1, P2]) env.deps.db.prepare('INSERT OR IGNORE INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, ?, ?, ?, 1, 1)').run(p, p, `/tmp/nope-${p}`, 'repo');
+    seed('s1', P1, 'cli-uuid-1'); seed('s2', P1, null); seed('s3', P2, null);
+  });
+  afterEach(() => env.cleanup());
+
+  it('idx_about tells a chat its own id, title and project; a full-token caller gets none', async () => {
+    const d = await ok(chat('s1', 'idx_about'));
+    expect(d.you).toMatchObject({ chatId: 's1', title: 'Fix the login bug', projectId: P1, project: 'Alpha project' });
+    expect((await ok(b.call('idx_about', {}))).you).toBeUndefined();
+  });
+
+  it('idx_chat_rename with no chatId renames the calling chat (logged with Undo)', async () => {
+    const d = await ok(chat('s1', 'idx_chat_rename', { title: 'ask you' }));
+    expect(d).toMatchObject({ chatId: 's1', changed: true });
+    expect(title('s1')).toBe('ask you');
+    expect(b.state().changes[0]).toMatchObject({ tool: 'idx_chat_rename', caller: 's1' });
+    expect(await err(b.call('idx_chat_rename', { title: 'x' }), 'bad_input')).toContain('chatId');
+  });
+
+  it('a CLI session id is resolved to its chat; a wrong id tells the chat its own id', async () => {
+    await ok(chat('s2', 'idx_chat_rename', { chatId: 'cli-uuid-1', title: 'by session id' }));
+    expect(title('s1')).toBe('by session id');
+    const m = await err(chat('s1', 'idx_chat_rename', { chatId: '2944eedb-35d4-48d4-9998-5778b98e7d6e', title: 'x' }), 'not_found');
+    expect(m).toContain(CONTROL_COPY.ownIdHint('s1'));
+    expect(await err(b.call('idx_chat_rename', { chatId: 'nope', title: 'x' }), 'not_found')).not.toContain('Your own chat id');
+  });
+
+  it('a chat may not change a chat of another project unless the person named it; same project and full-token callers are unchanged', async () => {
+    for (const [tool, a] of [['idx_chat_rename', { chatId: 's3', title: 'x' }], ['idx_chat_pin', { chatId: 's3', pinned: true }], ['idx_chat_put_away', { chatId: 's3' }], ['idx_chat_bring_back', { chatId: 's3' }], ['idx_chat_move', { chatId: 's3', sectionId: null }], ['idx_chat_archive', { chatId: 's3' }], ['idx_chat_dismiss_error', { chatId: 's3' }], ['idx_chat_set', { chatId: 's3', model: 'm-large' }]] as Array<[string, Record<string, unknown>]>) {
+      expect(await err(chat('s1', tool, a), 'not_allowed'), tool).toBe(CONTROL_COPY.otherProjectChange);
+    }
+    expect(title('s3')).toBe('Idle one');
+    // agent text, tool-sent text and unmarked text never count
+    said('s1', 'please rename idx://chat/s3', undefined, 'm1'); said('s1', 'please rename idx://chat/s3', 'agent', 'm2');
+    expect(await err(chat('s1', 'idx_chat_rename', { chatId: 's3', title: 'x' }), 'not_allowed')).toBe(CONTROL_COPY.otherProjectChange);
+    said('s1', 'please rename idx://chat/s3 to Gamma', 'person', 'm3');
+    await ok(chat('s1', 'idx_chat_rename', { chatId: 's3', title: 'Gamma' }));
+    expect(title('s3')).toBe('Gamma');
+    await ok(chat('s1', 'idx_chat_rename', { chatId: 's2', title: 'same project' }));
+    await ok(b.call('idx_chat_rename', { chatId: 's3', title: 'person tool' }));
+    expect(title('s3')).toBe('person tool');
+  });
+});
+
+describe('ticket 1789: a chat reads what the Files panel shows (list a folder, read a file, show it), read only', () => {
+  let env: TestEnv; let r: Rig;
+  beforeEach(() => { env = makeTestEnv(); r = rig(env); });
+  afterEach(() => env.cleanup());
+  const as = (chat: string | undefined, tool: string, a: Record<string, unknown>) => r.bridge.call(tool, a, chat);
+
+  it('lists one folder of the caller\'s project: kinds, sizes, times, ignored and links; nothing written', async () => {
+    const d = await ok(as('s1', 'idx_files_list', {}));
+    expect(d).toMatchObject({ projectId: P1, path: '', total: 5, moreRows: 0, listedInPart: false });
+    const rows = d.entries as Array<Record<string, unknown>>;
+    expect(rows.map((x) => x.name)).toEqual(['src', 'README.md', 'dist', 'out.png', 'link']);
+    expect(rows[2]).toMatchObject({ ignoredByGit: true });
+    expect(rows[1]).toMatchObject({ kind: 'file', size: 40, modified: 6 });
+    expect(rows[4]).toMatchObject({ link: { target: '/etc/hosts', outsideProject: true, broken: false } });
+    expect((await ok(as('s1', 'idx_files_list', { path: 'src/' }))).entries).toMatchObject([{ path: 'src/a.ts' }]);
+    expect(((await ok(as('s1', 'idx_files_list', { limit: 2 }))).entries as unknown[]).length).toBe(2);
+    expect(r.app.calls.filter((c) => /write|delete|create/i.test(c.method))).toEqual([]);
+  });
+  it('a path that climbs out, a missing folder and a project that is not there say why, in the panel\'s words', async () => {
+    await err(as('s1', 'idx_files_list', { path: '../beta' }), 'not_allowed');
+    await err(as('s1', 'idx_files_list', { path: 'nope' }), 'not_found');
+    await err(as('s1', 'idx_files_list', { projectId: '99999999-9999-4999-8999-999999999999' }), 'not_found');
+    await err(as(undefined, 'idx_files_list', {}), 'bad_input');
+    // Beta's folder is not the fake's one project root: the host refuses it (the jail), and so does the tool.
+    await err(as('s3', 'idx_files_list', {}));
+  });
+  it('reads a file: its text, with only the key hidden; an absolute path of the project reads as the relative one', async () => {
+    const d = await ok(as('s1', 'idx_file_read', { path: '/work/alpha/README.md' }));
+    expect(d).toMatchObject({ kind: 'text', path: 'README.md', size: 40, truncated: false, hiddenLines: 1 });
+    expect(d.text).toBe(`# Hi\nline two\nkey ${HIDDEN} oops\nlast`);
+    expect(String(d.text)).not.toContain('SECRETSECRET');
+  });
+  it('a big file comes in part and is cut to maxChars, with the panel\'s own sentence and its charset', async () => {
+    r.app.fsFiles['big.txt'] = r.app.fsFiles['big.txt']!;
+    const d = await ok(as('s1', 'idx_file_read', { path: 'big.txt', maxChars: 100 }));
+    expect(String(d.text).length).toBe(100);
+    expect(d).toMatchObject({ truncated: true, shownBytes: 524_288, charset: 'utf16le' });
+    expect(String(d.partial)).toMatch(/Showing the first/);
+    await err(as('s1', 'idx_file_read', { path: 'big.txt', maxChars: 999_999 }), 'bad_input');
+  });
+  it('a picture or binary says it is not text; a missing file says it is gone', async () => {
+    expect(await ok(as('s1', 'idx_file_read', { path: 'out.png' }))).toMatchObject({ kind: 'binary', reason: FILES.tools.copy.binary });
+    expect(await err(as('s1', 'idx_file_read', { path: 'gone.md' }), 'not_found')).toBe(FILE_ERRORS.copy['not-found']);
+    await err(as('s1', 'idx_file_read', { path: '' }), 'bad_input');
+  });
+  it('offers a file or a folder: answers what the chat\'s Open button needs, and only for a path that exists', async () => {
+    expect(await ok(as('s1', 'idx_file_reveal', { path: 'src/a.ts' }))).toMatchObject({ projectId: P1, path: 'src/a.ts', dir: false, note: AGENT_SHOWN.told.chat });
+    expect(await ok(as('s1', 'idx_file_reveal', { path: 'src' }))).toMatchObject({ path: 'src', dir: true });
+    await err(as('s1', 'idx_file_reveal', { path: 'src/zzz.ts' }), 'not_found');
+  });
+  it('is a Read-switch tool: Run chats and Act for me are not needed, and the switch turns it off', async () => {
+    r.settings.set({ mcpReadTools: false });
+    for (const t of ['idx_files_list', 'idx_file_read', 'idx_file_reveal']) await err(as('s1', t, { path: 'src' }), 'switch_off');
   });
 });

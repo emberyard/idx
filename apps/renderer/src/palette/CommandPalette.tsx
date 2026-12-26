@@ -1,4 +1,6 @@
-import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { cn } from '../lib/cn';
+import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
+import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD, WORDS } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
@@ -12,10 +14,10 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { APP_MEMORY, keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
-import { isGuideOn, labs, useLab } from '../store/labs';
-import { CAPABILITIES_PAGE } from '@idx/protocol/config-default-on';
+import { APP_MEMORY, keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
+import { labs, setLab, useLab } from '../store/labs';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { openCompare } from '../compare/CompareDialog';
 import { openLessons } from '../lessons/lessonsUi';
@@ -25,7 +27,7 @@ import type { RecallHit, SessionSearchHit, TerminalChat } from '../host/rpc';
 import { PALETTE_VIEW, type PaletteKind, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#config';
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
 import { formatAge, uiPlatform } from '../lib/format';
-import { Age } from '../sidebar/marks';
+import { Age, RowMark, rowMarkKind } from '../sidebar/marks';
 import { iconNameOf } from '../settings/settingsIndex';
 import { navIcon } from '../settings/navIcons';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
@@ -35,43 +37,58 @@ import { rowDot } from '../sidebar/rowDot';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { listGlyph } from '../sidebar/marks';
-import { glyphFor } from '../sidebar/status';
 import { preload } from '../host/preload';
 import { hitShortcut, runShortcut } from '../keys/shortcuts';
 import { openShortcutsGuide } from '../keys/guideStore';
-import { openInAppGuide } from '../guide/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { useAskStop } from '../composer/useRequestStop';
-import { ChevronDown, Search, SearchX } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Search, SearchX } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { useTryHideRev } from '../compare/tryHide';
-import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { activityAt, focusedProjectId, isListedSession, isProjectBusy, isQuickChat, isRunning, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, projectOfChatInFront, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
 import { REVIEW } from '@idx/protocol/config-review';
 import { openSheet as openShipSheet } from '../ship/shipStore';
 import { Dialog, EmptyState, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
-import { Tabs } from '../ui/Tabs';
+import { Segmented } from '../ui/Segmented';
 import { Tooltip } from '../ui/Tooltip';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
-import { capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
+import { byWhereMatched, capWithMore, newestSaidFirst, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
+import { hitLine, isSummaryHit, titleHas } from '../browse/allChats';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
+import { useIndexNote } from '../browse/indexNote';
 import { CliMark } from '../ui/CliMark';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { TILES } from '@idx/protocol/config-tiles';
+import { sidebarWidthFor } from '../shell/layout';
+import { useWindowSize } from '../lib/useWindowSize';
+import { useHostUi } from '../host/hostSession';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
+/** A key in the box and in the footer: outlined, quiet. */
+const FOOT_KEY = 'border border-border bg-transparent text-caption text-subtle-foreground';
+/** A closed palette builds no rows. */
+const NO_ITEMS: PaletteItem[] = [];
+const ALL_RESULTS = 'all-results';
+const MORE_ROWS = 'more:rows';
+/** The `chats.go` command row. */
+const ALL_CHATS_ROW = 'cmd:chats.go';
+const LIST_MAX = `min(${LAYOUT.paletteListVh}vh, ${LAYOUT.paletteListMaxRem}rem)`;
+/** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
+const inAllChats = (r: PaletteItem): boolean => !r.more && (
+  r.group === 'Chats' || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
 /** ticket 1327: a row's tag, with the count when it stands for several hits in one chat ("Archived · 3 matches"); one hit shows as its line. */
 const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && r.repeats > 1 ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
-/** Home's old name: typing it still finds it. */
-const INBOX_ALIASES = 'inbox';
+/** Words that find the Inbox command beside its own name. */
+const INBOX_ALIASES = `inbox ${NEEDS_YOU.label}`;
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 /** ticket 108: a sandbox project's hint (its folder path is the app's, so it says what it is instead). */
@@ -106,7 +123,7 @@ export function CommandPalette() {
   const [active, setActive] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  // ticket 174: archived items are hidden everywhere else; ⌘K finds them (tagged Archived) and Enter restores and opens one.
+  // ticket 174: archived items are hidden everywhere else; ⌘K finds them (tagged Archived). ticket 1946: Enter reads an archived chat (it stays archived) and restores an archived project.
   const client0 = useClient();
   const archiveOps = useArchiveOps();
   const [archive, setArchive] = useState<ArchiveData | null>(null);
@@ -123,6 +140,7 @@ export function CommandPalette() {
   const fre = useFrecencyScores();
   useEffect(() => { if (open) void refreshFrecency(); }, [open]);
   const items = useMemo<PaletteItem[]>(() => {
+    if (!open) return NO_ITEMS;
     const st = store.getState();
     // D1: quick chats have no strip tab; ⌘K labels them "Quick chat" and opening one selects its newest session.
     // ticket 58: a quick chat named after its only session (the usual case) shows once, as that session, not also as a
@@ -157,7 +175,7 @@ export function CommandPalette() {
       project: chatProject(projects[x.projectId]), ...(x.preview ? { said: x.preview } : {}),
       match: [x.kind, x.model ?? '', x.preview ?? '', x.smart?.summary, ...(x.smart?.tags ?? [])].filter(Boolean).join(' '),
       meta: <Age at={activityAt(x)} now={now} />,
-      running: x.status === 'working' || x.status === 'needs_you',
+      running: isRunning(st, x) || x.status === 'needs_you',
       run: () => {
         // ticket 7: a chat popped out into its own window is focused there, never reopened here.
         const popped = poppedSession(store.getState(), x.projectId, x.id);
@@ -169,24 +187,6 @@ export function CommandPalette() {
       runBringHere: () => void actions.openChat(x.projectId, x.id, 'bringHere'),
       ...(x.projectId === st.activeProjectId && st.columnFit >= 2 ? { runInColumn: () => actions.openInColumn(x.id) } : {}),
     }));
-    // ticket 1163: every chat that needs you, from the one Needs you list (the sidebar group, the header count and the Inbox read the same list).
-    const needsYouItems = needsYou.map((e): PaletteItem => {
-      const x = e.session;
-      const worst = e.waiting.cause === 'permission' ? worstRisk(e.waiting.requests) : null;
-      const word = e.waiting.cause === 'permission' ? (worst ? APPROVAL_RISK[worst].label : PHONE_V2.copy.risk.medium) : e.waiting.cause === 'question' ? PHONE_V2.copy.risk.question : ATTENTION_STATE.reasons.error.word;
-      return {
-        id: `needs-you:${e.sessionId}`, group: 'Needs you', label: sessionLabel(x), recency: Number.MAX_SAFE_INTEGER - e.since, sessionId: x.id, running: true,
-        glyph: { kind: worst ? listGlyph(glyphOfRisk(worst)) : e.waiting.cause === 'error' ? 'error' : e.waiting.cause === 'question' ? 'input' : 'approval', label: NEEDS_YOU.label },
-        project: chatProject(projects[e.projectId]),
-        match: `${NEEDS_YOU.label} ${word} ${e.waiting.attention?.summary ?? ''}`,
-        meta: <span data-testid="palette-needs-you" data-session={x.id} className="inline-flex items-center gap-1">{e.waiting.cause === 'error' ? null : <><span data-risk-word>{word}</span><span aria-hidden>·</span></>}<Age at={e.since} now={now} what="Waiting since" /></span>,
-        run: () => {
-          const popped = poppedSession(store.getState(), x.projectId, x.id);
-          if (popped) { void preload().views.focus(popped.id); return; }
-          void actions.openChat(x.projectId, x.id);
-        },
-      };
-    });
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
     /** A command that is also a shortcut: its key hint comes from the shared table (config.ts). */
@@ -207,15 +207,16 @@ export function CommandPalette() {
     })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => ([{ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
       ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) }])) : [];
     const commands = [
-      sc('chat.new', 'New chat', () => void actions.newChat()),
+      // ticket 2003: the same New chat as the sidebar button, and the key that does it from where you are.
+      cmd('chat.new', 'New chat', () => void actions.newChatHere(), shortcutInfo(projectOfChatInFront(st) ? 'session.new' : 'chat.new').keys[0]),
+      // Home is where a window lands. An empty box lists no waiting chats, so this is its door to them ("needs you" finds it too).
+      { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 1166: ship from the chat in front. Both only open the sheet (the Changes view's ship bar, or under the latest card); nothing is committed or sent from here.
       ...(frontChat ? [
         cmd('ship.commit', REVIEW.copy.card.commit, () => { openShipSheet(frontChat, 'commit'); actions.openPanel('diff'); }),
         cmd('ship.pr', REVIEW.copy.card.openPullRequest, () => { openShipSheet(frontChat, 'ship'); actions.openPanel('diff'); }),
       ] : []),
       sc('projects.go', 'Projects', () => actions.openProjects()),
-      // Home is where a window lands; the old word "inbox" still finds it.
-      { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
@@ -227,17 +228,18 @@ export function CommandPalette() {
       sc('project.open', `${ACTION_COPY.addFolderAsProject}\u2026`, () => void actions.addFolder()),
       sc('attention.next', NEEDS_YOU.jumpToNext, () => actions.jumpToNextAttention()),
       sc('attention.prev', shortcutInfo('attention.prev').label, () => actions.jumpToPrevAttention()),
+      sc('review.next', shortcutInfo('review.next').label, () => actions.reviewNext()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', shortcutInfo('panel.maximize').label, () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
+      sc('composer.sendAndNew', shortcutInfo('composer.sendAndNew').label, () => { runShortcut('composer.sendAndNew'); }),
       // Effort is a command, not a chip. Each level sets the next reply.
       cmd('composer.effort.default', `Effort: ${CHAT_OPTIONS.effortDefault}`, () => void actions.setChatOptions({ effort: null })),
       ...CHAT_OPTIONS.effortLevels.map((l) => cmd(`composer.effort.${l.id}`, `Effort: ${l.label}`, () => void actions.setChatOptions({ effort: l.id }))),
       // The CLI is fixed once a chat has started. Before the first send, each account is a row.
       ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `agent: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
-      cmd('composer.options', 'Chat options', () => document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]')?.click()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running reply', () => { if (activeSession) askStop(activeSession); })] : []),
@@ -252,12 +254,12 @@ export function CommandPalette() {
       // ticket 114 (temporary): only when Yantra data is on this Mac.
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
       sc('chats.go', ALL_CHATS.copy.title, () => actions.openAllChats()),
-      cmd('outputs', OUTPUTS.copy.command, () => actions.openOutputs(active?.id ?? null)),
+      cmd('outputs', OUTPUTS.copy.command, () => actions.openOutputs(null)), // ticket 1933: every project; a project's own menu opens just its files
       cmd('all-quick-chats', 'All chats with no project…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       // ticket 294: the link last opened, the other way (built-in browser <-> your browser).
       cmd('open-link-other', OPEN_LINKS.copy.paletteOther, () => { if (!openLastTheOtherWay()) toast({ title: OPEN_LINKS.copy.paletteNone }); }),
-      sc('panel.files', shortcutInfo('panel.files').label, () => actions.openPanel('files')),
+      sc('panel.files', shortcutInfo('panel.files').label, () => actions.openPanel('files', 'files')),
       sc('panel.browser', shortcutInfo('panel.browser').label, () => actions.openPanel('browser')),
       sc('panel.diff', shortcutInfo('panel.diff').label, () => actions.openPanel('diff')),
       sc('panel.details', shortcutInfo('panel.details').label, () => actions.openPanel('details')),
@@ -283,22 +285,24 @@ export function CommandPalette() {
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
-      cmd('capabilities', CAPABILITIES_PAGE.palette, () => actions.openSettings('capabilities')),
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
-      sc('activity.go', 'Activity', () => actions.openActivity()),
+      sc('activity.go', 'Usage', () => actions.openActivity()),
       cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
+      cmd('hosts', REMOTE_HOST.copy.palette, () => useHostUi.getState().setOpen(true)),
+      ...(st.windowProjectIds.length > 1 || st.view === 'tiles' ? [cmd('tiles', st.view === 'tiles' ? TILES.copy.toggleBack : TILES.copy.toggle, () => { const own = focusedProjectId(st); if (st.view === 'tiles') { if (own) void actions.openProject(own); else store.setState({ view: 'chat' }); } else store.setState({ view: 'tiles' }); })] : []),
+      cmd('running-on-mac', RUN_WATCH.view.copy.command, () => actions.openRunning()),
       cmd('scheduled', SCHEDULES.copy.palette, () => actions.openScheduled()),
-      { ...cmd('past-chats', RECALL.page.title, () => actions.openProjects('past')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // ticket 1405
+      { ...cmd('past-chats', RECALL.page.title, () => actions.openAllChats(null, 'outside')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // ticket 1405
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openActivity('time')),
-      // ticket 747: the Usage page (Labs `usage.page`).
-      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openActivity())] : []),
+      // ticket 1877: the one-click way back to the old screen, while it is offered.
 
+      // ticket 1908: Quick entry, for the day its key is off or taken.
+      ...(preload().quickEntry ? [cmd('quick-entry', QUICK_ENTRY.copy.command, () => void preload().quickEntry?.summon())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
-      ...(isGuideOn() ? [cmd('guide', GUIDE.palette, () => openInAppGuide())] : []),
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),
       // ticket 231: the chat width, by name or one step at a time (the width button in the chat header does the same).
       sc('chat.width', CHAT_WIDTH.copy.command, () => { cycleChatWidth(st.activeProjectId); }),
@@ -339,11 +343,9 @@ export function CommandPalette() {
         ...sessionItems.map((i) => { const s = sessions[i.id.slice('session:'.length)]; const tag = s ? where(s.projectId) : undefined; return { ...i, ...(s?.projectId === front ? { current: true } : {}), ...(tag ? { tag } : {}) }; }),
       ];
     }
-    // ticket 1163: a waiting chat is listed once, in Needs you, not again under its project's Chats.
-    const waitingIds = new Set(needsYou.map((e) => e.sessionId));
-    return recentOnly ? [...projectItems, ...sessionItems] : [...needsYouItems, ...projectItems, ...sessionItems.filter((i) => !(i.sessionId && waitingIds.has(i.sessionId))), ...commands];
+    return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, chatRows, openByWindow, myWindow, projects, sessions, needsYou, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre, hideRev]);
+  }, [open, recentOnly, scope, chatRows, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre, hideRev]);
   const prompt = scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
@@ -384,26 +386,12 @@ export function CommandPalette() {
     return () => { live = false; clearTimeout(timer); };
   }, [client, open, parsed, labelFiltering, chatScope]);
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
-  const [indexNote, setIndexNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open || chatScope || query.trim().length < SEARCH.minQueryChars) { setIndexNote(null); return; }
-    let live = true;
-    Promise.all([
-      client.call('search.status', {}).catch(() => null),
-      client.call('recall.status', {}).catch(() => null),
-    ]).then(([search, recall]) => {
-      if (!live) return;
-      if (search?.state === 'building') setIndexNote(SEARCH.copy.paletteBuilding(search.indexed, search.total));
-      else if (recall && recall.enabled === false) setIndexNote(LIBRARY.copy.indexOff);
-      else if (recall && recall.state === 'building') setIndexNote(LIBRARY.copy.recallBuilding);
-      else setIndexNote(null);
-    });
-    return () => { live = false; };
-  }, [client, open, query, chatScope]);
+  const indexNote = useIndexNote(open && !chatScope && query.trim().length >= SEARCH.minQueryChars, query);
   // a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
-  const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
-    const marks = h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength] as [number, number]];
-    const snippet = { text: h.snippet, marks };
+  // A chat's summary row is left out where a line that was said matched too: that line is the one a jump can reach.
+  const saidIn = useMemo(() => new Set(hits.filter((h) => !isSummaryHit(h)).map((h) => h.sessionId)), [hits]);
+  const messageItems = useMemo(() => hits.filter((h) => !isSummaryHit(h) || !saidIn.has(h.sessionId)).flatMap((h): PaletteItem[] => {
+    const snippet = hitLine(h);
     // ticket 716: a hit in a chat started elsewhere (not a chat of this app yet): Enter opens Started elsewhere with that chat's preview.
     if (h.outside) {
       const o = h.outside;
@@ -440,21 +428,22 @@ export function CommandPalette() {
       }];
     }
     const session = sessions[h.sessionId];
-    const archivedEntry = session ? undefined : archive?.entries.find((e) => e.key === `session:${h.sessionId}`);
+    const archivedEntry = session ? undefined : [...(archive?.entries ?? []), ...(archive?.inArchivedProjects ?? [])].find((e) => e.key === `session:${h.sessionId}`);
     const chat = session ?? archivedEntry?.session;
     if (!chat && !archivedEntry) return [];
     const chatName = chat ? fullTitle(sessionLabel(chat), chat.preview) : archivedEntry!.title;
     const projectName = projects[h.projectId] ? chatProject(projects[h.projectId]) : archivedEntry?.where ?? chatProject(undefined);
-    const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text });
+    // Words in the chat's name open the chat where it was left; other words jump to the line that has them.
+    const reveal = () => (titleHas(parsed.text, chatName) ? actions.openChat(h.projectId, h.sessionId) : actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text }));
     return [{
       // A hit in a chat of this app is a row of the one Chats group: the chat, then the matching text.
       id: `message:${h.messageId}`, group: 'Chats', label: chatName, snippet, chatKey: `session:${h.sessionId}`, ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
       project: projectName, meta: <Age at={h.ts} now={Date.now()} />,
       ...(session ? { sessionId: session.id } : {}),
       recency: h.ts, running: false,
-      run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
+      run: () => void reveal(),
     }];
-  }), [hits, sessions, projects, actions, archive, archiveOps, parsed.text]);
+  }), [hits, saidIn, sessions, projects, actions, archive, parsed.text]);
   const pastItems = useMemo(() => {
     const now = Date.now();
     // A line already shown under Messages covers that chat, so the folded row is left out.
@@ -471,7 +460,7 @@ export function CommandPalette() {
       recency: p.updatedAt, running: false,
       // Held by a chat here: open that chat at the message; otherwise the read-only reader, at the message.
       run: p.held
-        ? () => { const h = p.held!; if (h.messageId) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts, term: parsed.text }); else void actions.openChat(h.projectId, h.sessionId); }
+        ? () => { const h = p.held!; if (h.messageId && !titleHas(parsed.text, p.title)) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts, term: parsed.text }); else void actions.openChat(h.projectId, h.sessionId); }
         : () => openPastChat(p.id, p.seq, parsed.text),
     }));
   }, [past, hits, actions, parsed.text]);
@@ -492,11 +481,11 @@ export function CommandPalette() {
       run: () => void actions.openTerminalChat(t),
     }));
   }, [terminalChats, projects, actions]);
-  const archivedItems = useMemo(() => (query.trim() && !chatScope ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
+  const archivedItems = useMemo(() => (query.trim() && !chatScope ? [...(archive?.entries ?? []), ...(archive?.inArchivedProjects ?? [])].filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
     id: `archived:${e.key}`, group: 'Archive', label: e.title, tag: GLOSSARY.archive,
-    project: e.where, hint: `${reasonText(e, archive?.idleDays)} · Enter restores`, recency: e.archivedAt ?? e.lastAt, running: false,
-    run: () => void archiveOps.restore([e], { open: true }),
-  })) : []), [archive, query, archiveOps, chatScope]);
+    project: e.where, hint: `${reasonText(e, archive?.idleDays)} · ${e.group === 'Chats' ? 'Enter reads it' : 'Enter restores'}`, recency: e.archivedAt ?? e.lastAt, running: false,
+    run: () => void (e.group === 'Chats' ? actions.openChat(e.projectId, e.session?.id) : archiveOps.restore([e], { open: true })),
+  })) : []), [archive, query, actions, archiveOps, chatScope]);
   // ticket 935: Settings pages and single settings, by name or a plainer word ("zoom", "theme"), with the value each has now.
   const settingHits = useSettingSearch(rankQuery, SETTINGS_SEARCH.paletteLimit, open && !recentOnly && !chatScope && !labelFiltering);
   const openSetting = useOpenSetting();
@@ -517,44 +506,88 @@ export function CommandPalette() {
   useEffect(() => { if (!open) { setKind('all'); setQuery(''); } }, [open]);
   const kind: PaletteKind = recentOnly || !kinds.includes(kindPicked) ? 'all' : kindPicked;
   const typed = query.trim() !== '';
+  // At rest the dialog is the box and the list: the kind filters and the in: / cli: hint come with the first letter (or with Tab).
+  const filtersShown = !recentOnly && !chatScope && (query !== '' || kind !== 'all');
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
+  // While the palette closes, the rows it showed stay as they were; nothing is ranked again until it opens.
+  const lastResults = useRef<PaletteItem[]>(NO_ITEMS);
+  // ticket 2043: everything a typed search matched, before the filter and the caps: the number on each filter counts it.
+  const matched = useMemo(() => {
+    if (!open || !typed || chatScope) return NO_ITEMS;
+    const top = rankPalette(ranked, rankQuery, Date.now(), Number.POSITIVE_INFINITY);
+    const folded = foldHitsIntoChats(top, messageItems);
+    return [...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems).slice(0, LIST_CAPS.palette['Past chats'])];
+  }, [open, typed, chatScope, ranked, rankQuery, messageItems, pastItems]);
+  // A filter draws one page of its rows at a time; its last row brings the next, so the filter's number is always reachable.
+  const pageKey = `${kind}\n${query}`;
+  const [paged, setPaged] = useState({ key: '', pages: 1 });
+  const pages = paged.key === pageKey ? paged.pages : 1;
+  const inFilter = useMemo(() => (typed && kind !== 'all' ? byWhereMatched(matched.filter((r) => kindOf(r, elsewhereOn) === kind), rankQuery) : NO_ITEMS), [typed, kind, matched, elsewhereOn, rankQuery]);
+  // ticket 2048: a short window (or large text) gives the empty box fewer chats and projects until commands are in view (the layout effect below measures it).
+  const { width: windowW, height: windowH } = useWindowSize();
+  const fitKey = `${windowW}x${windowH}`;
+  const [fit, setFit] = useState({ key: '', step: 0 });
+  const fitStep = fit.key === fitKey ? fit.step : 0;
   const results = useMemo(() => {
+    if (!open) return lastResults.current;
     const limit = tuned('paletteResults');
     const inKind = (r: PaletteItem) => kind === 'all' || kindOf(r, elsewhereOn) === kind;
     if (chatScope) return inDrawnOrder(rankPalette(ranked, rankQuery, Date.now(), Number.POSITIVE_INFINITY));
     // The quick switcher and Go to project keep their own short lists (a few of each group).
-    if (recentOnly && !typed) return inDrawnOrder(rankPalette(ranked, '', Date.now(), limit, { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY }));
+    if (recentOnly && !typed) return inDrawnOrder(rankPalette(ranked, '', Date.now(), limit, LIST_CAPS.palette));
     if (!typed) {
-      // an empty box is a short start, not every row: what needs you, recent chats, projects (open ones first), then the top commands.
+      // an empty box is a short start, not every row: recent chats, projects (open ones first), then the top commands.
       const all = rankPalette(ranked.filter(inKind), '', Date.now(), Number.POSITIVE_INFINITY);
       if (kind !== 'all') return inDrawnOrder(all).slice(0, limit);
       const pick = (g: PaletteItem['group']) => all.filter((r) => r.group === g);
-      return capWithMore([...pick('Needs you'), ...pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats })), ...pick('Projects'), ...pick('Commands')], PALETTE_VIEW.emptyCaps, elsewhereOn);
+      const recent = pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats }));
+      const capped = capWithMore([...recent, ...pick('Projects'), ...pick('Commands').filter((r) => r.id !== ALL_CHATS_ROW)], PALETTE_VIEW.emptyCaps[fitStep]!, elsewhereOn);
+      // ticket 2005, 2048: the recent chats end in ONE line, the door to every chat (archived ones too); the Chats filter is a Tab away.
+      const door = all.find((r) => r.id === ALL_CHATS_ROW);
+      const start = door ? capped.filter((r) => r.more !== 'chats') : capped;
+      if (door && recent.length > 0) start.splice(start.findLastIndex((r) => r.group === 'Chats') + 1, 0, { ...door, group: 'Chats', heading: PALETTE_VIEW.copy.recentChats });
+      return start;
     }
-    const top = rankPalette(ranked.filter(inKind), rankQuery, Date.now(), limit);
-    // ticket 1327: a chat is one row. A chat already listed carries its first matching line (and the count of the rest); hits in other chats are rows of their own.
-    const folded = foldHitsIntoChats(top, messageItems.filter(inKind));
-    const rows = inDrawnOrder([...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems.filter(inKind)).slice(0, LIST_CAPS.palette['Past chats'])]);
-    return kind === 'all' ? capWithMore(rows, PALETTE_VIEW.typedCaps, elsewhereOn) : rows;
-  }, [ranked, rankQuery, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed, chatScope]);
+    // ticket 1327: a chat is one row, with its first matching line and the count of the rest (`matched`, the same rows the filters count).
+    if (kind === 'all') return byWhereMatched(capWithMore(newestSaidFirst(inDrawnOrder(matched), rankQuery), PALETTE_VIEW.typedCaps, elsewhereOn), rankQuery);
+    const shown = inFilter.slice(0, limit * pages);
+    const last = shown[shown.length - 1];
+    const left = inFilter.length - shown.length;
+    return last && left > 0 ? [...shown, { id: MORE_ROWS, group: last.group, heading: headingOf(last), label: PALETTE_VIEW.copy.more(left), more: kind, recency: 0, running: false, run: () => {} }] : shown;
+  }, [open, ranked, rankQuery, matched, inFilter, pages, kind, elsewhereOn, recentOnly, typed, chatScope, fitStep]);
+  if (open) lastResults.current = results;
   const counts = useMemo(() => paletteCounts(results, elsewhereOn), [results, elsewhereOn]);
+  // ticket 2043: a typed search draws only the filters that have something behind them (and the one in use), each with its number.
+  const perKind = useMemo(() => {
+    const n: Partial<Record<PaletteKind, number>> = { all: matched.length };
+    for (const r of matched) { const k = kindOf(r, elsewhereOn); n[k] = (n[k] ?? 0) + 1; }
+    return n;
+  }, [matched, elsewhereOn]);
+  const drawnKinds = useMemo(() => (typed ? kinds.filter((k) => k === 'all' || k === kind || (perKind[k] ?? 0) > 0) : kinds), [typed, kinds, kind, perKind]);
+  // ticket 1941: a typed search that lists chats ends with the same words in All chats.
+  const rows = useMemo(() => {
+    const words = query.trim();
+    if (words.length < SEARCH.minQueryChars || recentOnly || chatScope || labelFiltering || (kind !== 'all' && kind !== 'chats') || !results.some(inAllChats)) return results;
+    return [...results, { id: ALL_RESULTS, group: 'Commands' as const, label: PALETTE_VIEW.copy.allResults, recency: 0, running: false, run: () => actions.openAllChats(null, undefined, { query: words }) }];
+  }, [results, query, recentOnly, chatScope, labelFiltering, kind, actions]);
   // Every chat row wears its one attention state (the sidebar's dot), so no row has an empty gutter.
   const parked = usePrefs((p) => p.parked);
   const failedStarts = useFailedStarts((f) => f.bySession);
   const attentionList = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);
   const snoozes = useIdx((s) => s.snoozes);
-  const dotOf = useMemo(() => {
+  const stateOfChat = useMemo(() => {
     const waiting = new Map(needsYou.map((e) => [e.sessionId, e.waiting]));
     return (x: (typeof sessions)[string]) => {
       const attn = chatAttention({ session: x, waiting: waiting.get(x.id), unread: isUnread({ attention: attentionList }, x.id), parked: parked[x.id] !== undefined, snoozed: snoozes[x.id] !== undefined });
       const worst = attn.state === 'needs_you' ? worstRisk(permissions[x.id]) : null;
-      return rowDot({ status: x.status, attn, riskGlyph: attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread: attn.state === 'new_reply', startFailed: failedStarts[x.id] !== undefined, limitTip: undefined, failedLabel: START_FAILURE.copy.sidebarState, lastError: x.lastError ?? null });
+      const dot = rowDot({ status: x.status, attn, riskGlyph: attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread: attn.state === 'new_reply', startFailed: failedStarts[x.id] !== undefined, limitTip: undefined, failedLabel: START_FAILURE.copy.sidebarState, lastError: x.lastError ?? null });
+      return { dot, needs: attn.state === 'needs_you' && attn.reason !== 'error' };
     };
   }, [needsYou, attentionList, parked, snoozes, permissions, failedStarts]);
   // ticket 935: Enter with nothing to open says so again (the empty note flashes) instead of doing nothing at all.
   const [nudge, setNudge] = useState(0);
-  const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
+  const activeId = rows.some((r) => r.id === active) ? active : rows[0]?.id ?? null;
 
   // ticket 1178 P6/P7: rows fade out at a scroll edge instead of being cut, and the scrollbar thumb shows only while the list is scrolled or hovered.
   const listBox = useRef<HTMLDivElement>(null);
@@ -572,15 +605,42 @@ export function CommandPalette() {
     window.clearTimeout(scrollTimer.current);
     scrollTimer.current = window.setTimeout(() => el.removeAttribute('data-scrolling'), RENDERER.paletteScrollbarMs);
   };
-  useEffect(() => { if (open) { const t = window.setTimeout(() => measureFade(), RENDERER.paletteMeasureMs); return () => window.clearTimeout(t); } return undefined; }, [open, results.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { const t = window.setTimeout(() => measureFade(), RENDERER.paletteMeasureMs); return () => window.clearTimeout(t); } return undefined; }, [open, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 2048: the list never ends on a heading with no row under it: the box then stops above that heading (read from layout offsets, which the
+  // opening animation does not scale). Every row stays a scroll away.
+  const emptyStart = !typed && kind === 'all' && !recentOnly && !chatScope;
+  useLayoutEffect(() => {
+    const el = listBox.current;
+    if (!open || !el) return;
+    el.style.maxHeight = LIST_MAX;
+    const list = el.querySelector<HTMLElement>('[role=listbox]');
+    if (!list || el.scrollHeight <= el.clientHeight + 1) return;
+    if (emptyStart && fitStep < PALETTE_VIEW.emptyCaps.length - 1) {
+      // The last group is the commands; as many as `commandsInView` must be whole above the fold.
+      const last = [...list.querySelectorAll<HTMLElement>('[role=group]')].at(-1);
+      const seen = last ? [...last.querySelectorAll<HTMLElement>('[role=option]')].slice(0, PALETTE_VIEW.commandsInView).at(-1) : undefined;
+      if (seen && seen.offsetTop - list.offsetTop + seen.offsetHeight > el.clientHeight) { setFit({ key: fitKey, step: fitStep + 1 }); return; }
+    }
+    for (const g of [...list.querySelectorAll<HTMLElement>('[role=group]')].slice(1)) {
+      const top = g.offsetTop - list.offsetTop;
+      const first = g.querySelector<HTMLElement>('[role=option]');
+      if (first && top < el.clientHeight && first.offsetTop - list.offsetTop + first.offsetHeight > el.clientHeight) { el.style.maxHeight = `${top}px`; return; }
+    }
+  }, [open, rows, fitKey, fitStep, emptyStart]);
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); setKind('all'); };
   const pickKind = (k: PaletteKind) => { setKind(k); setActive(null); input.current?.focus(); };
   const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' | 'column' = 'default') => {
-    const it = results.find((r) => r.id === id);
+    const it = rows.find((r) => r.id === id);
     // ticket 529: a dimmed command stays in the list with its reason and does nothing (the palette stays open).
     if (it?.disabled) return;
     // "Show N more" opens that kind's filter; the palette stays open with the box focused.
-    if (it?.more) { setKind(it.more); setActive(null); input.current?.focus(); return; }
+    if (it?.more) {
+      // Inside its own filter the row adds a page, and the highlight moves to the first new row.
+      if (it.more === kind) { setPaged({ key: pageKey, pages: pages + 1 }); setActive(inFilter[tuned('paletteResults') * pages]?.id ?? null); }
+      else { setKind(it.more); setActive(null); }
+      input.current?.focus();
+      return;
+    }
     close();
     if (mode === 'default') hintShortcut(it?.keys, it?.label ?? '');
     if (mode === 'newWindow' && it?.runNewWindow) it.runNewWindow();
@@ -591,13 +651,13 @@ export function CommandPalette() {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const ev = e.nativeEvent;
     // Tab / Shift+Tab move through the kind filters; focus stays in the box.
-    if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && kinds.length > 1 && !recentOnly && !chatScope) {
+    if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && drawnKinds.length > 1 && !recentOnly && !chatScope) {
       e.preventDefault();
-      const i = kinds.indexOf(kind);
-      pickKind(kinds[(i + (e.shiftKey ? -1 : 1) + kinds.length) % kinds.length]!);
+      const i = drawnKinds.indexOf(kind);
+      pickKind(drawnKinds[(i + (e.shiftKey ? -1 : 1) + drawnKinds.length) % drawnKinds.length]!);
       return;
     }
-    if (hitShortcut(ev, 'palette.move')) { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
+    if (hitShortcut(ev, 'palette.move')) { e.preventDefault(); setActive(moveActive(rows, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
     else if (hitShortcut(ev, 'palette.openNewWindow') && activeId) { e.preventDefault(); run(activeId, 'newWindow'); }
     else if (hitShortcut(ev, 'palette.bringHere') && activeId) { e.preventDefault(); run(activeId, 'bringHere'); }
     else if (hitShortcut(ev, 'palette.openInColumn') && activeId) { e.preventDefault(); run(activeId, 'column'); }
@@ -606,65 +666,72 @@ export function CommandPalette() {
     else if (hitShortcut(ev, 'palette.close')) { e.preventDefault(); e.stopPropagation(); close(); }
   };
 
+  // ticket 2043: with the sidebar docked the box starts where the reading column does, so the sidebar stays clear.
+  const sidebarPx = useIdx((s) => (s.sidebarOpen && windowW >= LAYOUT.sidebar.narrowBelow ? sidebarWidthFor(s.sizes.sidebar, windowW) : 0));
+  const F = PALETTE_VIEW.frame;
+  const left = sidebarPx === 0 ? null : Math.round(Math.max(F.edgePx, Math.min(sidebarPx + (windowW - sidebarPx - F.sheetGutterPx - F.columnPx) / 2, windowW - F.widthPx - F.edgePx)));
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
-      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
-        <Search aria-hidden className="size-icon text-muted-foreground" />
-        <input ref={input} aria-label={prompt} placeholder={prompt}
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Search'} hideTitle placement="palette" className={cn('max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]', left !== null && '!justify-self-start')} {...(left === null ? {} : { style: { marginLeft: `calc(${left}px - 1rem)` } })} initialFocusRef={input}>
+      <div className={cn('mx-2 flex h-13 shrink-0 items-center gap-3 px-2', !filtersShown && 'border-b border-separator')}>
+        {/* The in: / cli: prefixes are said where the search starts. */}
+        <Tooltip label={`${SEARCH.copy.howItMatches} ${PALETTE_VIEW.copy.prefixesTip}`}>
+          <span data-testid="palette-prefixes" className="grid shrink-0 place-items-center"><Search aria-hidden className="size-icon text-subtle-foreground" /></span>
+        </Tooltip>
+        <input ref={input} aria-label={prompt} placeholder={prompt} aria-description={PALETTE_VIEW.copy.prefixesTip}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-title-card outline-none focus-ring placeholder:text-muted-foreground" />
+          className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-read outline-none focus-ring placeholder:text-muted-foreground" />
+        <Kbd keys="esc" className={FOOT_KEY} />
       </div>
-      {!recentOnly && !chatScope ? (
-        <div data-testid="palette-kinds" className="flex min-h-control shrink-0 items-center gap-3 border-b border-border px-3 py-1">
-          <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
-            items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
-          <Tooltip label={PALETTE_VIEW.copy.prefixesTip} className="ml-auto min-w-0">
-            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-xs text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
-          </Tooltip>
+      {filtersShown ? (
+        <div data-testid="palette-kinds" className="mx-2 flex h-11 shrink-0 items-center border-b border-separator px-1">
+          <Segmented label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
+            options={drawnKinds.map((k) => ({ value: k, label: typed ? PALETTE_VIEW.copy.counted(PALETTE_VIEW.copy.kinds[k], perKind[k] ?? 0) : PALETTE_VIEW.copy.kinds[k], hint: k === 'all' ? PALETTE_VIEW.copy.prefixesTip : PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
         </div>
       ) : null}
-      <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `min(${LAYOUT.paletteListVh}vh, ${LAYOUT.paletteListMaxRem}rem)` }}>
-        {results.length === 0 && query.trim() ? (
+      <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: LIST_MAX }}>
+        {rows.length === 0 && query.trim() ? (
           <div key={nudge} data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="px-4 py-2 motion-safe:data-nudge:animate-fade-in">
             <EmptyState compact icon={SearchX} title={ACTION_COPY.noMatch(PALETTE_VIEW.copy.noMatchNoun[kind], query)} description={kind === 'all' ? `${SETTINGS_SEARCH.copy.paletteEmptyHint} ${SEARCH.copy.notSearched}` : PALETTE_VIEW.copy.onlyKind(PALETTE_VIEW.copy.kinds[kind])} />
           </div>
         ) : (
-        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText={PALETTE_VIEW.copy.noneYet(PALETTE_VIEW.copy.noMatchNoun[kind])}
-          options={results.map((r) => {
-            if (r.more) return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center"><ChevronDown aria-hidden className="size-icon-sm" /></span> };
+        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText={PALETTE_VIEW.copy.noneYet(PALETTE_VIEW.copy.noMatchNoun[kind])} className="px-2 py-0"
+          options={rows.map((r, at) => {
+            // Its own group with no heading: it is the end of the list, not one of the commands.
+            // "Show N more" and the All chats door are quiet lines in the title column, so neither reads as a result.
+            if (r.id === ALL_RESULTS || r.more) return { id: r.id, label: r.label, group: r.more ? headingOf(r) : '', quiet: rows[at - 1]?.more ? 'next' : 'first', icon: <span aria-hidden className="w-3 shrink-0" /> };
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
-            // every chat row wears its state (the sidebar's one map), so titles line up on one edge.
-            const dot = chat ? dotOf(chat) : null;
+            // ticket 2043: a chat that waits on you, works or has a new reply wears its mark (the sidebar's one map); a quiet one leaves the cell empty, so titles keep one edge.
+            const state = chat ? stateOfChat(chat) : null;
+            const mark = state && !state.dot.hollow ? rowMarkKind(state.dot.kind) : null;
             const SettingIcon = r.settingIcon;
             const icon: ReactNode = r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" />
               : SettingIcon ? <SettingIcon aria-hidden className="size-icon-sm" />
-              : r.glyph ? <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} />
-              : dot ? <StatusGlyph kind={dot.kind} {...(dot.hollow ? { hollow: true } : {})} label={dot.label} />
-              // A chat not held by this app (started in a terminal) is not running here: the quiet dot, so it lines up with the rest.
-              : r.group === 'From terminal' ? <StatusGlyph kind="idle" label={glyphFor('idle', false, null).label} /> : null;
-            // The project and the agent mark are fixed columns (the same place on every row); lists leave the default agent unmarked.
-            const aside = r.project !== undefined ? <>
-              <span data-palette-project className="w-1/4 max-w-44 shrink-0 truncate text-xs text-muted-foreground">{r.project}</span>
-              <span data-palette-agent className="grid size-icon shrink-0 place-items-center">{chat ? <CliMark session={chat} surface="panel" bare /> : null}</span>
-            </> : null;
-            return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center">{icon}</span>, ...(r.hint ? { description: r.hint } : {}), ...(aside ? { aside } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.snippet ? { second: { text: r.snippet.text, ...(r.snippet.marks ? { marks: r.snippet.marks } : {}) } } : {}), ...(r.disabled ? { disabled: true } : {}) };
+              : state && mark ? <RowMark kind={mark} label={state.dot.label} />
+              : null;
+            // The project and the agent mark are columns at the right (every chat has its mark), then the age.
+            const columns = r.project === undefined ? undefined : (
+              <>
+                <span data-palette-project className="w-50 shrink-0 text-right type-meta [overflow-wrap:anywhere] text-subtle-foreground group-aria-selected/opt:text-muted-foreground">{r.project}</span>
+                <span data-palette-agent className="grid w-3 shrink-0 place-items-center">{chat ? <CliMark session={chat} surface="panel" bare /> : null}</span>
+                <span data-option-meta className="min-w-7 shrink-0 text-right type-meta whitespace-nowrap tabular-nums text-subtle-foreground group-aria-selected/opt:text-muted-foreground [&_*]:type-meta [&_*]:text-inherit">{r.meta}</span>
+              </>
+            );
+            return { id: r.id, label: r.label, group: headingOf(r), wrap: true, icon: <span data-palette-icon className="grid w-3 shrink-0 place-items-center">{icon}</span>, ...(state?.needs ? { trail: <span data-palette-needs className="sidebar-state text-attn-text">{WORDS.state.needs}</span> } : {}), ...(columns ? { aside: columns } : r.meta ? { aside: <span data-option-meta className="shrink-0 text-right type-meta whitespace-nowrap text-muted-foreground">{r.meta}</span> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.snippet ? { second: { text: r.snippet.text, ...(r.snippet.marks ? { marks: r.snippet.marks } : {}) } } : {}), ...(r.disabled ? { disabled: true } : {}) };
           })} />
         )}
       </div>
-      <footer className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
-        <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
-        <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
-        <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
-        <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
-        {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
-        {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-        {/* ticket 1497: while typing, one line says what a search matches (unless the index has something more pressing to say). */}
-        {!searching && !indexNote && query.trim() ? <span data-testid="palette-how" className="min-w-0 truncate">{SEARCH.copy.howItMatches}</span> : null}
-        </div>
-        <span data-testid="palette-count" role="status" className="shrink-0 tabular-nums">{PALETTE_VIEW.copy.count(counts)}</span>
+      <footer className="mx-2 mt-2 flex h-9 shrink-0 flex-nowrap items-center gap-4 border-t border-separator px-2 pt-1 text-caption whitespace-nowrap text-subtle-foreground">
+        <span className="flex items-center gap-1"><Kbd keys="up" className={FOOT_KEY} /><Kbd keys="down" className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.move}</span>
+        <span className="flex items-center gap-1"><Kbd keys="enter" className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.open}</span>
+        {rows.find((r) => r.id === activeId)?.runInColumn ? <span data-testid="palette-beside" className="flex items-center gap-1"><Kbd keys={shortcutInfo('palette.openInColumn').keys[0]!} className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.beside}</span> : null}
+        {!recentOnly && !chatScope && drawnKinds.length > 1 ? <span className="flex items-center gap-1"><Kbd keys="tab" className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.filter}</span> : null}
+        <span data-testid="palette-count" role="status" className="sr-only">{PALETTE_VIEW.copy.count(counts)}</span>
       </footer>
+      {searching || indexNote ? (
+        <p data-testid={searching ? 'palette-searching' : 'palette-index-note'} className="shrink-0 truncate px-4 pb-2 text-caption text-subtle-foreground">{searching ? SEARCH.copy.searching : indexNote}</p>
+      ) : <div aria-hidden className="h-2 shrink-0" />}
     </Dialog>
     {handoff.dialog}
     </>

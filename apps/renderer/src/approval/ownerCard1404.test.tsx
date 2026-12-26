@@ -1,7 +1,6 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { bypassVerdict } from '@idx/protocol/bypass-policy';
-import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { makePermission, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ApprovalCard } from './ApprovalCard';
@@ -36,18 +35,13 @@ describe('IDX-1404 the owner’s held sqlite card', () => {
     const code = screen.getByTestId('approval-command-text');
     expect(code.textContent).toBe(COMMAND);
     expect(code.className).toContain('whitespace-pre-wrap');
-    // Four lines: folded to the first three with Show the whole command; it opens and closes.
-    const more = screen.getByTestId('approval-show-command');
-    expect(more.textContent).toBe(APPROVAL_CARD.copy.showCommand);
-    fireEvent.click(more);
-    expect(more.textContent).toBe(APPROVAL_CARD.copy.showLess);
+    // ticket 2032: whole from the start, never folded.
     expect(code.className).not.toContain('line-clamp');
   });
   it('a short command still shows as one line with Copy', () => {
     const p = makePermission({ id: 'short', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test | tail -5' } });
     renderWithIdx(<ApprovalCard permission={p} variant="full" active />, state);
     expect(screen.getByTestId('approval-command-text').textContent).toBe('pnpm test | tail -5');
-    expect(screen.queryByTestId('approval-show-command')).toBeNull();
     expect(screen.getByRole('heading').textContent).toBe('Run tests');
   });
 });

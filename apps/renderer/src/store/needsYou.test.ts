@@ -105,10 +105,10 @@ describe('every surface agrees (sidebar badge, tab, Projects page, rail, window 
     expect(Object.fromEntries(waitingByProject(state))).toEqual({ p1: 1, p2: 1 });
     expect(isProjectBusy(state as never, 'p1')).toBe('needs_you');
     expect(isProjectBusy(state as never, 'p2')).toBe('needs_you');
-    // IDX-577: the window title is the same number as the rail (a finished unread reply is not waiting), whatever projects the window holds.
+    // ticket 1950: the window title carries no number (the Inbox button and the Dock badge do), whatever projects the window holds.
     const title = (ids: string[]) => windowTitle({ ...state, activeProjectId: 'p1', activeSessionByProject: {}, windowProjectIds: ids }, 'App');
-    expect(title(['p1', 'p2'])).toMatch(/^\(2\) alpha/);
-    expect(title(['p1'])).toMatch(/^\(2\) alpha/);
+    expect(title(['p1', 'p2'])).toBe('alpha + 1 more');
+    expect(title(['p1'])).toBe('alpha');
   });
 });
 

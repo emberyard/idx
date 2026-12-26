@@ -71,6 +71,10 @@ export const ScheduleItem = z.object({
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
   needsYou: z.boolean(),
+  /** ticket 1919: due, and starting as soon as this Mac has room. */
+  waitingRoom: z.boolean().optional(),
+  /** ticket 1972: due, and starting when its own chat is free. */
+  waitingChat: z.boolean().optional(),
 }).strict();
 export type ScheduleItem = z.infer<typeof ScheduleItem>;
 

@@ -235,7 +235,7 @@ describe('OrchestrationService', () => {
     const part = h.posted[0]!.parts[0]!;
     expect(part).toMatchObject({ type: 'notice', kind: 'info', linkSessionId: 'child1', childResult: { outcome: 'done', cli: 'claude', filesChanged: 2 } });
     expect((part as { detail: string }).detail).toContain('Added 12 tests; all pass.');
-    expect((part as { title: string }).title).toContain('Worker done');
+    expect((part as { title: string }).title).toContain('Helper done');
     const row = h.svc.collect(h.svc.board('main').rows[0]!.childId);
     expect(row).toMatchObject({ state: 'done', result: { outcome: 'done', filesChanged: 2, text: 'Added 12 tests; all pass.' } });
     // Finishing twice (a repeated status) posts one card.
@@ -319,6 +319,21 @@ describe('OrchestrationService', () => {
       expect(h.svc.board('main').rows[0]!.note).toBe(ORCHESTRATION.copy.quotaSwitched('acc1', 'acc2'));
       const h2 = setup({ accounts: [acc('acc1', 95), acc('billed', 0, { metered: true })] });
       expect((await h2.svc.delegate(task())).status).toBe('ask');
+    });
+
+    it('IDX-1821: with no account named, a plan account of the CLI is picked over a billed one listed first; with only a billed one, it asks', async () => {
+      const h = setup({ accounts: [acc('billed', 0, { metered: true }), acc('plan', 0)] });
+      expect((await h.svc.delegate(task())).status).toBe('started');
+      expect(h.created[0]!.profileId).toBe('plan');
+      const h2 = setup({ accounts: [acc('billed', 0, { metered: true })] });
+      expect(await h2.svc.delegate(task())).toMatchObject({ status: 'ask', reason: 'metered' });
+      expect(h2.created).toEqual([]);
+    });
+
+    it('ticket 1864: with no account named, the one with most left runs it, never a signed-out or limit-reached one', async () => {
+      const h = setup({ accounts: [acc('out', 0, { unusable: true }), acc('limit', undefined, { atLimit: true }), acc('some', 70), acc('room', 10)] });
+      expect((await h.svc.delegate(task())).status).toBe('started');
+      expect(h.created[0]!.profileId).toBe('room');
     });
 
     it('a metered account needs the person\'s click', async () => {

@@ -14,6 +14,7 @@ const SKIP_FILE = /(\.test\.tsx?|\.stories\.tsx?|changelog\.ts)$|\/test\/|\/capt
 
 const KEEP = new Map<string, string>([
   ['New session', 'saved data: the old default title of a chat, matched to clear it'],
+  ['[Binary content omitted from previous turn to conserve memory]', "the Gemini CLI's own stand-in for an old picture, matched in its session file"],
   ['Allow for this session', "the Gemini screen's own words, matched in its output"],
   ['Allow sandbox bypass', "the agy screen's own words, matched in its output"],
   ['- Never wait idle: while something runs, start another thread.', 'a rule handed to the agent, not shown in the app'],
@@ -44,7 +45,8 @@ function files(dir: string): string[] {
 /** Prose of every string literal on the line: `${...}` removed, single lowercase tokens (ids, import paths, class lists without spaces) ignored. */
 function prose(line: string): string[] {
   if (/^\s*(\/\/|\*|\/\*)/.test(line) || /^\s*import\b|\bfrom '/.test(line)) return [];
-  return [...line.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)]
+  // docs/DESIGN.md (the standing design) names the button "Undo this turn"; only that exact name is let through.
+  return [...line.replace(/\/\*.*?\*\//g, ' ').replaceAll('Undo this turn', 'Undo this reply').matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)]
     .map((m) => m[2]!.replace(/\$\{[^}]*\}/g, ' ').trim())
     .filter((s) => (/ /.test(s) || /^[A-Z]/.test(s)) && !(!/ /.test(s) && /^[a-z]|[:=\[]/.test(s)) && !/^[\w./@:-]+$/.test(s) && !/^\[data-/.test(s) && !/\b(?:flex|grid|absolute|relative|text-|bg-|px-|py-|gap-)/.test(s));
 }
@@ -58,6 +60,8 @@ describe('UX writing: one word per idea (docs/UX-WRITING.md)', () => {
         if (/^export const WORKING_RULES = \{/.test(line)) agentFacing = true;
         else if (agentFacing && /^\} as const;/.test(line)) { agentFacing = false; return; }
         if (agentFacing) return;
+        // The glossary's own banned list is the one place the old words are written down.
+        if (f.endsWith('protocol/src/config.ts') && /^\s*\/.*\/i?,/.test(line)) return;
         for (const s of prose(line)) {
           if (KEEP.has(s.trim()) || [...KEEP.keys()].some((k) => s.includes(k))) continue;
           for (const b of BANNED) if (b.re.test(s)) hits.push(`${relative(ROOT, f)}:${i + 1} [${b.name}] ${s.trim().slice(0, 90)}`);
@@ -65,5 +69,5 @@ describe('UX writing: one word per idea (docs/UX-WRITING.md)', () => {
       });
     }
     expect(hits).toEqual([]);
-  });
+  }, 30_000); // reads every source file of the four apps: slow on a busy machine
 });

@@ -1,10 +1,11 @@
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
-import { keepsRunningLabels, restartCuts, type RunItem } from '@idx/protocol/run-watch';
+import { dueSchedules, scheduleTitle } from '@idx/protocol/config-schedules';
+import { jobsARestartCuts, keepsRunningLabels, restartCuts, type RunItem } from '@idx/protocol/run-watch';
 import type { KeepAwakeWork } from '@idx/protocol/config';
 import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
-import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
+import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName, type ScheduleItem } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
@@ -84,7 +85,14 @@ export interface HostApi {
   /** Live sessions' titles by id, every project (Dock rows). */
   sessionTitles(): Promise<Record<string, string>>;
   /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
-  activeChatLabels(): Promise<string[]>;
+  /** `scheduled` (IDX-1885): also name chats that only hold a scheduled job. The quit and restart dialogs ask for it. */
+  activeChatLabels(opts?: { scheduled?: boolean }): Promise<string[]>;
+  /** IDX-1958: terminal and "!" commands a restart would end (`restart.preview`). */
+  commandTitles(): Promise<string[]>;
+  /** IDX-1958: titles of the app's own schedules due soon; `oneOff` = only the ones that run once. */
+  dueScheduleTitles(opts?: { oneOff?: boolean }): Promise<string[]>;
+  /** ticket 1863: of the tracked background jobs, how many a restart would cut (detached ones keep running). */
+  cutJobCount(tracked: number): Promise<number>;
   /** IDX-422: ask the host to write the run-state snapshot (marks every working or waiting chat) just before quit / restart. */
   snapshotRunState(): Promise<number>;
   readonly hostDown: boolean;
@@ -216,9 +224,11 @@ export class HostConnection implements HostApi {
   private readonly secretsListeners = new Set<(s: SecretsStatus) => void>();
   private readonly keepAwakeListeners = new Set<(w: KeepAwakeWork) => void>();
   private readonly disconnectListeners = new Set<() => void>();
-  private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
+  private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined; requestId?: string | undefined }) => void>();
   private readonly browserDriveListeners = new Set<(req: BrowserDriveEvent) => void>();
   private readonly phoneFindListeners = new Set<(r: PhoneFindAsk | null) => void>();
+  private readonly finishedListeners = new Set<(n: { sessionId: string; projectId: string; body: string }) => void>();
+  private readonly scheduleListeners = new Set<(n: { projectId: string; sessionId: string | null; title: string; body: string }) => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -240,6 +250,14 @@ export class HostConnection implements HostApi {
         try { cb(parsed.data); } catch { /* a listener must not break the others */ }
       }
     }));
+    if (this.labListeners.length > 0) {
+      this.unsubs.push(client.on('labs.changed', (raw) => { this.noteLabs(raw); }));
+      void this.call('labs.get', {}).then((raw) => { this.noteLabs(raw); }, () => { /* the last value seen stands */ });
+    }
+    if (this.settingListeners.length > 0) {
+      this.unsubs.push(client.on('settings.changed', (raw) => { if (isObj(raw)) this.noteSettings(raw['settings']); }));
+      void this.call('settings.get', {}).then((raw) => { this.noteSettings(raw); }, () => { /* the last value seen stands */ });
+    }
     // IDX-699: the host's keep-awake answer (what work runs, and the choice).
     this.unsubs.push(client.on('power.keepAwake', (raw) => {
       const parsed = KeepAwakeWorkSchema.safeParse(raw);
@@ -250,9 +268,9 @@ export class HostConnection implements HostApi {
     }));
     // IDX-932: a CLI asked (through the CLI server) to show a chat or project; main opens it like a notification click.
     this.unsubs.push(client.on('ui.openChat', (raw) => {
-      const p = raw as { projectId?: unknown; sessionId?: unknown };
+      const p = raw as { projectId?: unknown; sessionId?: unknown; requestId?: unknown };
       if (typeof p.projectId !== 'string') return;
-      const out = { projectId: p.projectId, ...(typeof p.sessionId === 'string' ? { sessionId: p.sessionId } : {}) };
+      const out = { projectId: p.projectId, ...(typeof p.sessionId === 'string' ? { sessionId: p.sessionId } : {}), ...(typeof p.requestId === 'string' ? { requestId: p.requestId } : {}) };
       for (const cb of this.openChatListeners) {
         try { cb(out); } catch { /* a listener must not break the others */ }
       }
@@ -262,6 +280,22 @@ export class HostConnection implements HostApi {
       const r = toPhoneFindAsk(raw);
       for (const cb of this.phoneFindListeners) {
         try { cb(r); } catch { /* a listener must not break the others */ }
+      }
+    }));
+    // IDX-1883: the host's one "finished" notice per message the person sent.
+    this.unsubs.push(client.on('chat.finished', (raw) => {
+      const n = raw as { sessionId?: unknown; projectId?: unknown; body?: unknown };
+      if (typeof n.sessionId !== 'string' || typeof n.projectId !== 'string' || typeof n.body !== 'string') return;
+      for (const cb of this.finishedListeners) {
+        try { cb({ sessionId: n.sessionId, projectId: n.projectId, body: n.body }); } catch { /* a listener must not break the others */ }
+      }
+    }));
+    // Ticket 1916: a scheduled run that did not end well.
+    this.unsubs.push(client.on('schedules.notice', (raw) => {
+      const n = raw as { projectId?: unknown; sessionId?: unknown; title?: unknown; body?: unknown };
+      if (typeof n.projectId !== 'string' || typeof n.title !== 'string' || typeof n.body !== 'string') return;
+      for (const cb of this.scheduleListeners) {
+        try { cb({ projectId: n.projectId, sessionId: typeof n.sessionId === 'string' ? n.sessionId : null, title: n.title, body: n.body }); } catch { /* a listener must not break the others */ }
       }
     }));
     this.unsubs.push(client.on('browser.drive', (raw) => {
@@ -284,9 +318,21 @@ export class HostConnection implements HostApi {
   }
 
   /** IDX-932: show this chat (or project) on the Mac, asked by a CLI through the CLI server. */
-  onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined }) => void): () => void {
+  onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined; requestId?: string | undefined }) => void): () => void {
     this.openChatListeners.add(cb);
     return () => { this.openChatListeners.delete(cb); };
+  }
+
+  /** Ticket 1916 */
+  onScheduleNotice(cb: (n: { projectId: string; sessionId: string | null; title: string; body: string }) => void): () => void {
+    this.scheduleListeners.add(cb);
+    return () => { this.scheduleListeners.delete(cb); };
+  }
+
+  /** IDX-1883 */
+  onChatFinished(cb: (n: { sessionId: string; projectId: string; body: string }) => void): () => void {
+    this.finishedListeners.add(cb);
+    return () => { this.finishedListeners.delete(cb); };
   }
 
   /** ticket 1356: the pending find request on every `phone.changed` (null = none waits). */
@@ -303,6 +349,11 @@ export class HostConnection implements HostApi {
   onBrowserDrive(cb: (req: BrowserDriveEvent) => void): () => void {
     this.browserDriveListeners.add(cb);
     return () => { this.browserDriveListeners.delete(cb); };
+  }
+
+  /** ticket 1879 */
+  async openChatResult(p: { requestId: string; outcome: 'opened' | 'noticed' }): Promise<void> {
+    await this.call('ui.openChatResult', p);
   }
 
   async browserDriveResult(p: BrowserDriveResult): Promise<void> {
@@ -335,6 +386,26 @@ export class HostConnection implements HostApi {
   onDisconnected(cb: () => void): () => void {
     this.disconnectListeners.add(cb);
     return () => { this.disconnectListeners.delete(cb); };
+  }
+
+  /** IDX-1838: one Labs switch as the host holds it, now and on every change. Not called for a host that does not know the switch. */
+  onLab(id: string, cb: (on: boolean) => void): void {
+    this.labListeners.push((raw) => {
+      const rows = isObj(raw) && Array.isArray(raw['features']) ? (raw['features'] as unknown[]) : [];
+      const row = rows.find((r) => isObj(r) && r['id'] === id);
+      if (isObj(row) && typeof row['state'] === 'string') cb(row['state'] !== 'off');
+    });
+  }
+  /** ticket 1908: one host setting as stored (undefined = never set), now and on every change. */
+  onSetting(key: string, cb: (value: unknown) => void): void { this.settingListeners.push((s) => { cb(s[key]); }); }
+  private readonly settingListeners: ((settings: Record<string, unknown>) => void)[] = [];
+  private noteSettings(raw: unknown): void {
+    if (!isObj(raw)) return;
+    for (const cb of this.settingListeners) { try { cb(raw); } catch { /* a listener must not break the others */ } }
+  }
+  private readonly labListeners: ((raw: unknown) => void)[] = [];
+  private noteLabs(raw: unknown): void {
+    for (const cb of this.labListeners) { try { cb(raw); } catch { /* a listener must not break the others */ } }
   }
 
   onSecretsChanged(cb: (s: SecretsStatus) => void): () => void {
@@ -421,7 +492,18 @@ export class HostConnection implements HostApi {
    * with helpers or background jobs still running. The quit guard and the updater both ask this one answer. A failed or empty-shaped answer from the
    * host's running list throws, so the callers read it as "could not check", never as "nothing is running". A Run watch that is switched Off adds nothing.
    */
-  async activeChatLabels(): Promise<string[]> {
+  async dueScheduleTitles(opts: { oneOff?: boolean } = {}): Promise<string[]> {
+    const answer = await this.call('schedules.list', {});
+    if (!isObj(answer) || !Array.isArray(answer['items'])) throw new Error('schedules.list gave no list');
+    const items = answer['items'] as ScheduleItem[];
+    return dueSchedules(items, Date.now()).filter((i) => opts.oneOff !== true || i.cadence.kind === 'once').map((i) => scheduleTitle(i.prompt));
+  }
+  async commandTitles(): Promise<string[]> {
+    const r = await this.call('restart.preview', {});
+    if (!isObj(r) || !Array.isArray(r['commands'])) throw new Error('restart.preview gave no list');
+    return r['commands'].flatMap((c) => (isObj(c) && typeof c['command'] === 'string' ? [c['command']] : []));
+  }
+  async activeChatLabels(opts: { scheduled?: boolean } = {}): Promise<string[]> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     const run = await this.call('running.list', {});
     if (!isObj(run) || !Array.isArray(run['items'])) throw new Error('running.list gave no list');
@@ -442,9 +524,27 @@ export class HostConnection implements HostApi {
         if (c.sessionId !== null && listed.has(c.sessionId)) continue;
         const title = (c.sessionId !== null ? titles.get(c.sessionId) : undefined) ?? c.chatName ?? DEFAULT_SESSION_TITLE;
         labels.push(`${title} (${QUIT_GUARD.stateHelpers(c.helpers, c.jobs)})`);
+        if (c.sessionId !== null) listed.add(c.sessionId);
+      }
+    }
+    // IDX-1885: a chat that only waits for a scheduled job loses it too (the job runs inside the agent a quit stops).
+    if (opts.scheduled === true) {
+      const answer = await this.call('schedule.list', {});
+      if (!isObj(answer) || !Array.isArray(answer['items'])) throw new Error('schedule.list gave no list');
+      for (const i of answer['items']) {
+        if (!isObj(i) || typeof i['sessionId'] !== 'string' || listed.has(i['sessionId'])) continue;
+        listed.add(i['sessionId']);
+        labels.push(`${titles.get(i['sessionId']) ?? DEFAULT_SESSION_TITLE} (${QUIT_GUARD.stateScheduled})`);
       }
     }
     return labels;
+  }
+  async cutJobCount(tracked: number): Promise<number> {
+    try {
+      const r = await this.call('running.list', {});
+      const items = isObj(r) && Array.isArray(r['items']) ? (r['items'] as unknown[]) : [];
+      return jobsARestartCuts(tracked, items.flatMap((i) => (isObj(i) && typeof i['id'] === 'string' && typeof i['kind'] === 'string' ? [{ id: i['id'], kind: i['kind'] }] : [])));
+    } catch { return tracked; } // cannot say: every tracked job counts
   }
   /** IDX-1604: detached jobs and agents a quit or restart will NOT stop, one label each. Empty when the host cannot say (never blocks a quit). */
   async keepsRunningLabels(): Promise<string[]> {

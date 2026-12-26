@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { GEMINI_TERMINAL } from '@idx/protocol/config'
-import { AcpRequestError } from './acp-connection.js'
+import { AcpRequestError } from '@idx/acp'
 import { AcpTerminals, type AcpTerminal } from './acp-terminals.js'
 
 /** IDX-238: the client side of ACP terminal/*: real `sh` processes, no CLI. */

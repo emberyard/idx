@@ -1,13 +1,17 @@
 import { SEND_LATENCY } from '#config';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
-import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, visibleOutgoing, type Outgoing } from './outgoing';
+import { addOutgoing, adoptFailedOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, visibleOutgoing, type OutgoingMap, type Outgoing } from './outgoing';
 import { createIdxStore } from './store';
+import { draftMemory } from './restoreMemory';
 
 const out = (o: Partial<Outgoing> = {}): Outgoing => ({ id: 'o1', text: 'hello', attachments: [], mode: 'send', at: 1_000_000, state: 'sending', cli: 'Claude', starting: false, ...o });
 const user = (id: string, text: string, ts: number, extra = {}) => makeMessage({ id, sessionId: 's1', role: 'user', parts: [textPart(text)], ts, ...extra });
+
+// ticket 1925: a sending copy is stored too, so one test's copy must not load into the next one's window.
+beforeEach(() => { localStorage.clear(); });
 
 describe('ticket 663: the window\'s own copy of a sent message', () => {
   it('add, patch, move and remove keep the other keys and copies', () => {
@@ -79,7 +83,7 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     expect(now).toHaveLength(1);
     expect(now![0]).toMatchObject({ text: 'hi there', state: 'sending', starting: true, cli: 'Gemini' });
     gate.resolve();
-    expect(await sending).toEqual({ sent: true });
+    expect(await sending).toMatchObject({ sent: true });
     expect(store.getState().outgoing['s1']).toBeUndefined();
   });
 
@@ -98,9 +102,9 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     const [o] = store.getState().outgoing['s1']!;
     expect(o).toMatchObject({ state: 'failed', error: 'Session is archived', text: 'keep me' });
     host.handlers['session.send'] = () => undefined;
-    expect(await actions.retryOutgoing('s1', o!.id)).toEqual({ sent: true });
+    expect(await actions.retryOutgoing('s1', o!.id)).toMatchObject({ sent: true });
     expect(store.getState().outgoing['s1']).toBeUndefined();
-    expect(host.calls.filter((c) => c.method === 'session.send').at(-1)!.params).toEqual({ sessionId: 's1', text: 'keep me', attachments: [{ path: '/tmp/a.png', kind: 'image' }] });
+    expect(host.calls.filter((c) => c.method === 'session.send').at(-1)!.params).toEqual({ sessionId: 's1', text: 'keep me', clientId: expect.any(String), attachments: [{ path: '/tmp/a.png', kind: 'image' }] });
   });
 
   it('Edit puts the text and the files back in the message box and drops the bubble', async () => {
@@ -111,8 +115,8 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     actions.editOutgoing('s1', o!.id);
     const s = store.getState();
     expect(s.outgoing['s1']).toBeUndefined();
-    expect(s.composerPut).toMatchObject({ key: 's1', text: 'fix me' });
-    expect(s.composerAttach).toMatchObject({ paths: ['/tmp/b.png'] });
+    expect(draftMemory.get('s1')?.text).toBe('fix me');
+    expect(draftMemory.get('s1')?.attachments.map((a) => (a.kind === 'text' ? '' : a.path))).toEqual(['/tmp/b.png']);
   });
 });
 
@@ -137,8 +141,8 @@ describe('ticket 663: a New chat\'s first send', () => {
     const second = actions.send({ text: 'two', attachments: [], mode: 'send' });
     expect(store.getState().outgoing['p1']!.map((o) => o.text)).toEqual(['one', 'two']);
     gate.resolve(makeSession({ id: 'new1', projectId: 'p1', status: 'idle' }));
-    expect(await first).toEqual({ sent: true });
-    expect(await second).toEqual({ sent: true });
+    expect(await first).toMatchObject({ sent: true });
+    expect(await second).toMatchObject({ sent: true });
     expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(1);
     expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string; text: string }))).toEqual([
       expect.objectContaining({ sessionId: 'new1', text: 'one' }), expect.objectContaining({ sessionId: 'new1', text: 'two' }),
@@ -156,7 +160,7 @@ describe('ticket 663: a New chat\'s first send', () => {
     expect(o!.state).toBe('failed');
     host.handlers['session.create'] = () => makeSession({ id: 'new2', projectId: 'p1', status: 'idle' });
     host.handlers['session.send'] = () => undefined;
-    expect(await actions.retryOutgoing('p1', o!.id)).toEqual({ sent: true });
+    expect(await actions.retryOutgoing('p1', o!.id)).toMatchObject({ sent: true });
     expect(store.getState().outgoing['p1']).toBeUndefined();
     expect(store.getState().activeSessionByProject['p1']).toBe('new2');
   });
@@ -171,7 +175,7 @@ describe('ticket 663: a New chat\'s first send', () => {
     const off = store.subscribe((s) => {
       if (s.activeSessionByProject['p1'] === 'new1') seen.push(`${s.outgoing['p1']?.length ?? 0}/${s.draftBecame?.from}>${s.draftBecame?.to}`);
     });
-    expect(await actions.send({ text: 'one', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'one', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
     off();
     expect(seen.length).toBeGreaterThan(0);
     expect(new Set(seen)).toEqual(new Set(['0/p1>new1']));
@@ -189,14 +193,14 @@ describe('ticket 663: a New chat\'s first send', () => {
     host.handlers['session.send'] = () => undefined;
     const seen: string[] = [];
     const off = store.subscribe((s) => { if (s.activeProjectId === 'q1') seen.push(`${s.activeSessionByProject['q1']}/${s.outgoing['']?.length ?? 0}`); });
-    expect(await actions.send({ text: 'hello', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'hello', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
     off();
     expect(seen.length).toBeGreaterThan(0);
     expect(new Set(seen)).toEqual(new Set(['new1/0']));
   });
 });
 
-describe('ticket 777: a later message retries the failed one first', () => {
+describe('ticket 1925: a message that did not go never holds up the next one', () => {
   const setup = () => {
     const store = createIdxStore('w1', {
       activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', kind: 'gemini' }) },
@@ -207,29 +211,15 @@ describe('ticket 777: a later message retries the failed one first', () => {
   };
   const texts = (host: ReturnType<typeof createFakeHost>) => host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text);
 
-  it('a new message waits, the failed one is tried once, and a second failure sends neither again', async () => {
+  it('each new message is tried by itself; the failed one is not sent again on its own', async () => {
     const { store, host, actions } = setup();
     let n = 0;
-    host.handlers['session.send'] = () => { n += 1; if (n === 1 || n === 2) throw new Error('connection lost'); };
+    host.handlers['session.send'] = () => { n += 1; if (n <= 2) throw new Error('connection lost'); };
     await actions.send({ text: 'first', attachments: [], mode: 'send' });
-    const again = await actions.send({ text: 'second', attachments: [], mode: 'send' });
-    expect(again).toMatchObject({ sent: false, kept: true });
-    expect(texts(host)).toEqual(['first', 'first']);
+    await actions.send({ text: 'second', attachments: [], mode: 'send' });
+    expect(await actions.send({ text: 'third', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
+    expect(texts(host)).toEqual(['first', 'second', 'third']);
     expect(store.getState().outgoing['s1']!.map((o) => [o.text, o.state])).toEqual([['first', 'failed'], ['second', 'failed']]);
-    await actions.send({ text: 'third', attachments: [], mode: 'send' });
-    expect(texts(host)).toEqual(['first', 'first']);
-    expect(store.getState().outgoing['s1']!.map((o) => o.text)).toEqual(['first', 'second', 'third']);
-    expect(store.getState().outgoing['s1']!.every((o) => o.state === 'failed')).toBe(true);
-  });
-
-  it('when that one retry works, the new message goes after it, each once', async () => {
-    const { store, host, actions } = setup();
-    let n = 0;
-    host.handlers['session.send'] = () => { n += 1; if (n === 1) throw new Error('blip'); };
-    await actions.send({ text: 'first', attachments: [], mode: 'send' });
-    expect(await actions.send({ text: 'second', attachments: [], mode: 'send' })).toEqual({ sent: true });
-    expect(texts(host)).toEqual(['first', 'first', 'second']);
-    expect(store.getState().outgoing['s1']).toBeUndefined();
   });
 
   it('Retry on the oldest sends every failed copy in order, and stops without dropping the rest', async () => {
@@ -250,14 +240,14 @@ describe('ticket 777: a later message retries the failed one first', () => {
     expect(order).toEqual(['first']);
     expect(store.getState().outgoing['s1']!.map((o) => o.text)).toEqual(['second']);
     host.handlers['session.send'] = (params) => { order.push((params as { text: string }).text); };
-    expect(await actions.retryOutgoing('s1', store.getState().outgoing['s1']![0]!.id)).toEqual({ sent: true });
+    expect(await actions.retryOutgoing('s1', store.getState().outgoing['s1']![0]!.id)).toMatchObject({ sent: true });
     expect(order).toEqual(['first', 'second']);
     expect(store.getState().outgoing['s1']).toBeUndefined();
   });
 });
 
 describe('ticket 663: a bubble that did not go survives a reload', () => {
-  it('failed bubbles are saved per window and come back in a new store; sending ones are not saved', async () => {
+  it('failed bubbles are saved per window and come back in a new store', async () => {
     const store = createIdxStore('w9', { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } });
     const host = createFakeHost();
     host.handlers['session.send'] = () => { throw new Error('offline'); };
@@ -270,5 +260,41 @@ describe('ticket 663: a bubble that did not go survives a reload', () => {
     expect(loadFailedOutgoing('other')).toEqual({});
     actions.editOutgoing('s1', store.getState().outgoing['s1']![0]!.id);
     expect(loadFailedOutgoing('w9')).toEqual({});
+  });
+});
+
+describe('ticket 1891: messages not sent are taken over from a window that is gone', () => {
+  const b = (id: string, at: number): Outgoing => ({ id, text: `text ${id}`, attachments: [], mode: 'send', at, state: 'failed', cli: 'Claude', starting: false });
+  const locks = (...open: string[]) => ({ request: async () => undefined, query: async () => ({ held: open.map((w) => ({ name: `idx.outgoing.failed.${w}` })) }) });
+  const run = async (open: string[], stores = true) => {
+    let got: OutgoingMap = {};
+    const n = await adoptFailedOutgoing('new', (found) => { got = found; if (stores) saveFailedOutgoing('new', found); }, locks(...open));
+    return { n, got };
+  };
+  beforeEach(() => { localStorage.clear(); });
+
+  it('takes the lists of closed windows in time order, once', async () => {
+    saveFailedOutgoing('old1', { s1: [b('c', 3), b('a', 1)] });
+    saveFailedOutgoing('old2', { s1: [b('b', 2), b('a', 1)], s2: [b('d', 4)] });
+    const first = await run(['new']);
+    expect(first.n).toBe(4);
+    expect(first.got.s1?.map((o) => o.id)).toEqual(['a', 'b', 'c']);
+    expect(loadFailedOutgoing('old1')).toEqual({});
+    expect(loadFailedOutgoing('new').s2?.[0]?.text).toBe('text d');
+    expect((await run(['new'])).n).toBe(0);
+  });
+
+  it('never touches an open window, and does nothing when it is not sure', async () => {
+    saveFailedOutgoing('open', { s1: [b('a', 1)] });
+    expect((await run(['new', 'open'])).n).toBe(0);
+    expect((await run([])).n).toBe(0);
+    expect(await adoptFailedOutgoing('new', () => { throw new Error('not called'); }, null)).toBe(0);
+    expect(loadFailedOutgoing('open').s1).toHaveLength(1);
+  });
+
+  it('keeps the old list when the new one could not be stored', async () => {
+    saveFailedOutgoing('old', { s1: [b('a', 1)] });
+    expect((await run(['new'], false)).n).toBe(0);
+    expect(loadFailedOutgoing('old').s1).toHaveLength(1);
   });
 });

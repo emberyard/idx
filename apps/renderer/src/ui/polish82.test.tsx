@@ -49,7 +49,7 @@ describe('ticket 82 polish', () => {
       );
     }
     const picked = render(<Mode start="a" />);
-    expect(screen.getByRole('radio', { name: 'A' }).className).toMatch(/border-muted-foreground/);
+    expect(screen.getByRole('radio', { name: 'A' }).className).toMatch(/(?<!:)bg-overlay-selected/);
     await user.tab();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('radio', { name: 'C' })).toBeChecked();

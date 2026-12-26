@@ -1,4 +1,4 @@
-import { GEMINI_CLI, TRANSCRIPT_REPAIR } from './config.js';
+import { CHAT_SYNC, GEMINI_CLI, TRANSCRIPT_REPAIR } from './config.js';
 import type { Message, Part } from './schemas/entities.js';
 
 /**
@@ -20,6 +20,7 @@ export interface RepairedTranscript {
   firstHiddenId: string | null;
 }
 
+const GEMINI_PLACEHOLDER = CHAT_SYNC.gemini.omittedPlaceholder;
 const MARKERS = new RegExp(`(?:${GEMINI_CLI.partMarkerPattern})+`, 'g');
 const HAS_MARKER = new RegExp(GEMINI_CLI.partMarkerPattern);
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -27,6 +28,8 @@ const isReadBack = (m: Message): boolean => TRANSCRIPT_REPAIR.readBackPrefixes.s
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
 const promptText = (m: Message): string => norm(textOf(m));
 const isPrompt = (m: Message): boolean => m.role === 'user' && !m.queued && !m.parts.some((p) => p.type === 'tool_result');
+/** IDX-1825: a read-back user row that holds only the CLI's "binary content omitted" stand-in for an old picture (rows stored before read-back stripped it). */
+const isPlaceholderPrompt = (m: Message): boolean => isPrompt(m) && isReadBack(m) && !m.parts.some((p) => p.type === 'image') && textOf(m).includes(GEMINI_PLACEHOLDER) && textOf(m).split(GEMINI_PLACEHOLDER).join('').trim() === '';
 const isSynced = (m: Message): boolean => m.role === 'system' && m.parts.some((p) => p.type === 'synced');
 /** A turn summary that only says how long the turn worked (the replay's own tiny "turns" left these behind). */
 const onlyWorked = (m: Message): boolean => m.role === 'system' && m.parts.length > 0 && m.parts.every((p) => p.type === 'worked');
@@ -40,6 +43,7 @@ function showsReplay(raw: readonly Message[]): boolean {
   const readBack: string[] = [];
   for (const m of raw) {
     if (m.parentToolUseId) continue;
+    if (isPlaceholderPrompt(m)) return true;
     if (isPrompt(m)) { const t = textOf(m).trim(); if (isReadBack(m)) readBack.push(t); else sent.add(t); continue; }
     if (m.role !== 'assistant') continue;
     for (const p of m.parts) {
@@ -80,6 +84,7 @@ function toolIds(m: Message): string[] {
 
 function tailBreaks(m: Message, tools: Set<string>, sent: Set<string>): boolean {
   if (m.parentToolUseId) return false;
+  if (isPlaceholderPrompt(m)) return true;
   if (isPrompt(m) && isReadBack(m)) return sent.has(promptText(m));
   if (m.role !== 'assistant') return false;
   for (const p of m.parts) {
@@ -121,12 +126,19 @@ export function repairReplays(raw: readonly Message[]): RepairedTranscript {
     const replaced = raw.length === prev.length && last !== prev[prev.length - 1] && samePrefix(prev, raw, raw.length - 1);
     const appended = raw.length === prev.length + 1 && samePrefix(prev, raw, prev.length);
     if (replaced || appended) {
-      const tools = new Set(stamp.tools);
-      if (appended) for (const id of toolIds(prev[prev.length - 1]!)) tools.add(id);
-      if (!tailBreaks(last, tools, stamp.sent)) {
+      // Only an added row brings new tool ids; replaced words keep the same set (copying it on every streamed token walked the chat's steps).
+      const tools = appended ? new Set(stamp.tools) : stamp.tools;
+      let sent = stamp.sent;
+      if (appended) {
+        const settled = prev[prev.length - 1]!;
+        for (const id of toolIds(settled)) tools.add(id);
+        // A prompt that is no longer the last row counts as sent too, else its read-back copy stayed on screen until a reload.
+        if (!settled.parentToolUseId && isPrompt(settled) && !isReadBack(settled)) sent = new Set(sent).add(promptText(settled));
+      }
+      if (!tailBreaks(last, tools, sent)) {
         const out: RepairedTranscript = { messages: raw, hidden: 0, firstHiddenId: null };
         repaired.set(raw, out);
-        cleanByHead.set(head!, { msgs: raw, tools, sent: stamp.sent });
+        cleanByHead.set(head!, { msgs: raw, tools, sent });
         return out;
       }
     }
@@ -135,6 +147,20 @@ export function repairReplays(raw: readonly Message[]): RepairedTranscript {
   repaired.set(raw, out);
   if (out.hidden === 0 && out.messages === raw) stampClean(raw);
   return out;
+}
+
+/**
+ * ticket 1901: `raw` is `before` with the words of the assistant row `at` longer and nothing else changed. A clean chat stays clean unless
+ * those words now hold a part marker (tool ids and prompts are the same). Records that and returns true; false = run `repairReplays`.
+ */
+export function repairAfterWords(before: readonly Message[], raw: readonly Message[], at: number): boolean {
+  const was = repaired.get(before);
+  if (!was || was.messages !== before || was.hidden !== 0) return false;
+  if (raw[at]!.parts.some((p) => p.type === 'text' && p.text.includes('[') && HAS_MARKER.test(p.text))) return false;
+  repaired.set(raw, { messages: raw, hidden: 0, firstHiddenId: null });
+  const stamp = cleanByHead.get(before[0]!);
+  if (stamp?.msgs === before) cleanByHead.set(raw[0]!, { ...stamp, msgs: raw });
+  return true;
 }
 
 function repairOnce(raw: readonly Message[]): RepairedTranscript {
@@ -149,6 +175,7 @@ function repairOnce(raw: readonly Message[]): RepairedTranscript {
   const out = new Map<string, Message>();
   for (const m of raw) {
     if (m.parentToolUseId) continue;
+    if (isPlaceholderPrompt(m)) { hide.add(m.id); continue; }
     if (isPrompt(m) && isReadBack(m)) {
       const t = promptText(m);
       const n = sent.get(t) ?? 0;

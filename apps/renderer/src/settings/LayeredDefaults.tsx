@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { AsyncBoundary, Badge, Button, DropdownMenu, IconButton, SkeletonList, Textarea, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, DropdownMenu, IconButton, SkeletonList, Textarea, toast, Well } from '../ui';
 import { Section, SettingRow } from './row';
 
 /**
@@ -55,20 +55,20 @@ function ItemRow({ item, onSave }: { item: LayeredItemView; onSave: (text: strin
         <div className="flex flex-col gap-2">
           <Textarea variant="code" aria-label={`${C.edit}: ${item.title}`} rows={5} maxLength={LAYERED_DEFAULTS.textMaxChars} value={draft} onChange={(e) => setDraft(e.target.value)} />
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
+            <Button variant="primary" size="sm" onClick={() => { void onSave(draft).then(() => setEditing(false)); }}>{C.save}</Button>
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>{C.cancel}</Button>
           </div>
         </div>
       ) : null}
       {showDiff ? (
         item.edited ? (
-          <pre data-diff className="max-h-60 overflow-auto rounded-lg border border-border bg-background p-2 type-code break-words whitespace-pre-wrap">
+          <Well as="pre" data-diff className="max-h-60 overflow-auto break-words whitespace-pre-wrap">
             {diff.map((l, n) => (
               <span key={n} data-op={l.op} className={l.op === 'add' ? 'block text-success-foreground' : l.op === 'remove' ? 'block text-diff-del' : 'block text-muted-foreground'}>
                 {l.op === 'add' ? '+ ' : l.op === 'remove' ? '− ' : '  '}{l.text}
               </span>
             ))}
-          </pre>
+          </Well>
         ) : <p className="type-meta text-muted-foreground">{C.sameAsDefault}</p>
       ) : null}
     </div>

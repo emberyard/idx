@@ -1,4 +1,6 @@
+import { VIEWER } from '@idx/protocol/config-viewer';
 import { LAYOUT, PANES } from '#config';
+import { sidebarWidths } from '@idx/tokens';
 
 /** Resizable parts of a window. Values are px; every bound comes from config `LAYOUT`. */
 export type ResizablePart = 'sidebar' | 'panel' | 'composer';
@@ -29,12 +31,10 @@ export function defaultPanelWidth(windowWidth: number, sidebarWidth: number): nu
   return clamp(windowWidth * fraction, panelBounds(windowWidth, sidebarWidth));
 }
 
-/** ticket 211: the sidebar width: the dragged one, or on a wide window the wider default (never dragged = still the stock default). */
+/** ticket 211 / 2029: the sidebar width: the dragged one; never dragged (still the stock default) = the width for this window (`sidebarWidths`). */
 export function sidebarWidthFor(stored: number, windowWidth: number): number {
-  const wide = windowWidth >= LAYOUT.wide.minWidth && stored === DEFAULT_SIZES.sidebar;
-  // ticket 1176: a small window gives the sidebar a smaller share (experience.json big_screen.fallback): an undragged sidebar is 240 under 1280 wide and `narrow` (224, ticket 1164) under 1100.
-  const small = stored === DEFAULT_SIZES.sidebar ? (windowWidth < LAYOUT.sidebar.narrowBelow ? LAYOUT.sidebar.narrow : windowWidth < LAYOUT.sidebar.compactBelow ? LAYOUT.sidebar.compact : null) : null;
-  return clamp(small ?? (wide ? LAYOUT.wide.sidebarDefault : stored), sidebarBounds());
+  const byWindow = stored === DEFAULT_SIZES.sidebar ? [...sidebarWidths].reverse().find((r) => windowWidth >= r.from)!.width : stored;
+  return clamp(byWindow, sidebarBounds());
 }
 
 /**
@@ -46,15 +46,6 @@ export function sidebarDragValue(next: number, shown: number): number {
   if (next !== DEFAULT_SIZES.sidebar || shown === DEFAULT_SIZES.sidebar) return next;
   const b = sidebarBounds();
   return clamp(next + (shown < next ? 1 : -1), b);
-}
-
-/**
- * ticket 1183 (R2-63, R2-64): the panel never covers the chat. From `rightPanel.splitMinWindow` wide the chat and the panel sit side by side (the panel
- * pushes the chat); under it the panel takes the whole column in place of the chat, with a back control in its toolbar. No overlay, no drawer, no scrim.
- */
-export function panelPlacement(windowWidth: number, sidebarWidth = 0): 'dock' | 'replace' {
-  // ticket 1259: and only while the chat beside the smallest panel keeps `mainMin` (520); a wide dragged sidebar on a small window takes the panel's place instead.
-  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - LAYOUT.rightPanel.min >= LAYOUT.mainMin ? 'dock' : 'replace';
 }
 
 /** Composer max height: up to half the viewport. */
@@ -95,11 +86,21 @@ export function drawerHeightFromSaved(v: unknown): number {
  * The count steps down as the window narrows; the columns themselves resize continuously in between.
  */
 export function columnPlan(width: number | null, enabled: boolean, withRail = false): { fit: number; rail: boolean } {
-  const { max, minWidth, railWidth } = LAYOUT.columns;
+  const { perRow: max, minWidth, railWidth } = LAYOUT.columns;
   if (!enabled || width === null) return { fit: 1, rail: false };
   const plain = Math.min(max, Math.max(1, Math.floor(width / minWidth)));
   if (withRail && plain >= 2 && width - railWidth >= 2 * minWidth) return { fit: Math.min(max, Math.max(2, Math.floor((width - railWidth) / minWidth))), rail: true };
   return { fit: plain, rail: false };
+}
+
+/**
+ * ticket 2029: how `count` chats stand on an area this tall and wide: one row, or two when more than `perRow` are open, the area holds two rows
+ * of `rowMinHeight` and each row's chats keep `chatMin`. Else one row, which scrolls sideways.
+ */
+export function chatsPerRow(count: number, width: number, height: number, chatMin: number): number {
+  const { perRow, rowMinHeight } = LAYOUT.columns;
+  const half = Math.ceil(count / 2);
+  return count > perRow && height >= 2 * rowMinHeight && half * chatMin <= width ? half : count;
 }
 
 /**
@@ -120,12 +121,13 @@ export function dragWeights(weights: readonly number[], startPx: readonly number
 /**
  * The undragged pane area's width: a share of the room beside the sidebar (`PANES.areaShare`), no wider than leaves the chat's text column
  * `LAYOUT.rightPanel.chatText` wide (beside Details when it is open), and for Files alone no wider than its tree needs (`filesWant`, null =
- * not measured or not tree-only). Always inside `bounds`, so the panel minimum and the chat minimum still hold.
+ * not measured or not tree-only). `viewing`: a file is on screen, so it gets the larger share and the chat keeps a narrower text column
+ * (ticket 1899). Always inside `bounds`, so the panel minimum and the chat minimum still hold.
  */
-export function undraggedPaneWidth(room: number, detailsPx: number, filesWant: number | null, bounds: Bounds): number {
+export function undraggedPaneWidth(room: number, detailsPx: number, filesWant: number | null, bounds: Bounds, viewing = false): number {
   const { chatText, chatTextInset } = LAYOUT.rightPanel;
-  const share = room * PANES.areaShare;
-  const keepsText = room - detailsPx - (chatText + chatTextInset);
+  const share = room * (viewing ? VIEWER.areaShare : PANES.areaShare);
+  const keepsText = room - detailsPx - ((viewing ? VIEWER.chatText : chatText) + chatTextInset);
   const fit = filesWant === null ? Infinity : filesWant;
   return clamp(Math.min(share, keepsText, fit), bounds);
 }
@@ -158,9 +160,9 @@ export function detailsFit(dragged: number, room: number): number {
 
 /**
  * Where the panes go: beside the chat (`dock`) while the chat keeps `PANES.chatMin` next to Details (when open) and the smallest pane area (when
- * there are groups), else in the chat's place (`replace`, with a way back). From `LAYOUT.rightPanel.splitMinWindow` wide only.
+ * there are groups), else in the chat's place (`replace`, with a way back). Room decides, not a window width: the chat is covered only when it truly cannot stand beside one pane (ticket 2006). `sidebarWidth` includes the icon rail.
  */
 export function panePlacement(windowWidth: number, sidebarWidth: number, details: boolean, groups: boolean, detailsWidth: number = PANES.detailsWidth): 'dock' | 'replace' {
   const need = (details ? detailsWidth : 0) + (groups ? LAYOUT.rightPanel.min : 0);
-  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - need >= PANES.chatMin ? 'dock' : 'replace';
+  return windowWidth - sidebarWidth - need >= PANES.chatMin ? 'dock' : 'replace';
 }

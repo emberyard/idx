@@ -9,6 +9,7 @@ import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
 import { act } from '@testing-library/react';
 import { switcherScope, useSwitcher } from './ModelSwitcher';
+import { MODEL_WORD, openModelTray } from '../../test/modelTray';
 
 /**
  * Ticket 1697 (owner, 12 Dec): the agent is a visible choice. The chip names the agent before the model; a new chat has an Agent switch at the
@@ -42,37 +43,28 @@ const startedState = () => ({
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
 describe('ticket 1697: the agent is a visible choice', () => {
-  it('ticket 1707: the harness is its own word before the model', async () => {
+  it('ticket 1953: the one model word names the agent before the model', async () => {
     renderWithIdx(<Composer />, { client: host(), state: draftState() });
-    const harness = await screen.findByRole('button', { name: 'Harness: Claude' });
-    const chip = await screen.findByRole('button', { name: /^Model: / });
-    expect(harness.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const chip = await screen.findByRole('button', { name: /^Agent, account, model and effort: Claude · / });
     expect(chip.querySelector('[data-picker-label]')).not.toBeNull();
   });
 
-  it('ticket 1707: a new chat picks its harness in the Harness picker; the draft moves and the Model picker lists that harness', async () => {
+  it('ticket 1953: a new chat takes another agent by picking its model in the one list; the draft moves', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draftState() });
-    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
-    const picker = await screen.findByRole('dialog', { name: 'Harness' });
-    expect(within(picker).getAllByRole('radio').filter((r) => r.hasAttribute('data-harness-row')).map((r) => r.getAttribute('data-harness-row'))).toEqual(['claude', 'gemini', 'grok']);
-    expect(picker.querySelector('[data-harness-row="claude"]')).toHaveAttribute('aria-checked', 'true');
-    await user.click(picker.querySelector('[data-harness-row="grok"]')!);
-    await waitFor(() => expect(store.getState().draft.profileId).toBe('gk'));
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
-    const tray = await screen.findByRole('dialog', { name: C.label });
+    const tray = await openModelTray(user);
     expect(within(tray).queryByTestId('agent-switch')).toBeNull();
-    await waitFor(() => expect(within(tray).getAllByRole('option').map((o) => o.textContent).join('|')).toMatch(/Grok 5/));
+    await user.click(await within(within(tray).getByRole('group', { name: 'Grok' })).findByRole('option', { name: /Grok 5 Fast/ }));
+    await waitFor(() => expect(store.getState().draft.profileId).toBe('gk'));
+    expect(store.getState().draft.model).toBe('grok-5-fast');
   });
 
-  it('a started chat: the Harness picker ends with Hand off; Continue in another harness opens the other harnesses; a model there opens a draft with the brief and sends nothing', async () => {
+  it('a started chat: Continue with another agent at the foot of the list opens the other agents; a model there opens a draft with the brief and sends nothing', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { client: host(), state: startedState() });
     const put: string[] = []; // the box takes the text at once, so it is read as it is put
-    store.subscribe((st) => { if (st.composerPut) put.push(st.composerPut.text); });
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
-    const own = await screen.findByRole('dialog', { name: C.label });
+    store.subscribe((st) => { if (st.composerPut) put.push(st.composerPut.text, ...(st.composerPut.pasted ?? [])); });
+    const own = await openModelTray(user);
     expect(within(own).queryByTestId('agent-switch')).toBeNull();
-    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
-    await user.click(await screen.findByTestId('hand-off-continue'));
+    await user.click(within(own).getByTestId('hand-off-continue'));
     const tray = await screen.findByRole('dialog', { name: C.label });
     const sw = within(tray).getByTestId('agent-switch');
     expect(within(sw).getAllByRole('button').filter((b) => b.hasAttribute('data-agent-option')).map((b) => b.textContent)).toEqual(['Gemini', 'Grok']);
@@ -87,7 +79,7 @@ describe('ticket 1697: the agent is a visible choice', () => {
 
   it('the chat action (header, sidebar row, command palette) opens the picker straight on the other agents', async () => {
     renderWithIdx(<Composer />, { client: host(), state: startedState() });
-    await screen.findByRole('button', { name: /^Model: / });
+    await screen.findByRole('button', { name: MODEL_WORD });
     act(() => useSwitcher.getState().open(switcherScope('s1', 'p1'), 'search', null, true));
     const tray = await screen.findByRole('dialog', { name: C.label });
     expect(await within(tray).findByTestId('agent-switch')).toBeInTheDocument();

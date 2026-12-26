@@ -41,11 +41,11 @@ const folders = [
 ];
 
 describe('Found folders words (IDX-725)', () => {
-  it('flags worktrees and a copy of the same repo, in plain words', () => {
-    expect(flagsLine(folders[0]!)).toBe('2 worktrees');
+  it('flags copies and a second clone of the same repo, in plain words', () => {
+    expect(flagsLine(folders[0]!)).toBe('2 copies');
     expect(flagsLine(folders[1]!)).toBe('Same repo as …/code/beta');
     expect(flagsLine(folders[2]!)).toBe('Same repo as project gamma');
-    expect(flagsLine(found('/x', { worktrees: [{ path: '/w', branch: null, lastAt: null }] }))).toBe('1 worktree');
+    expect(flagsLine(found('/x', { worktrees: [{ path: '/w', branch: null, lastAt: null }] }))).toBe('1 copy');
   });
 });
 
@@ -62,7 +62,7 @@ describe('Projects page: Add project dialog lists Found folders (IDX-725, IDX-11
     expect(client.calls.some((c) => c.method === 'project.create')).toBe(false);
   });
 
-  it('lists what each folder is, the CLIs, worktrees grouped and duplicates flagged; adds nothing by itself', async () => {
+  it('lists what each folder is, the CLIs, copies grouped and duplicates flagged; adds nothing by itself', async () => {
     setLab('on');
     const client = createFakeHost({ 'found.list': () => list(folders) });
     const { user } = renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: {}, sessions: {} } });
@@ -73,7 +73,7 @@ describe('Projects page: Add project dialog lists Found folders (IDX-725, IDX-11
     expect(client.calls.some((c) => c.method === 'found.list' && (c.params as { kick?: boolean }).kick === true)).toBe(true); // opening it may start the pass the app already runs
     expect(client.calls.some((c) => c.method === 'project.create')).toBe(false); // never adds a folder by itself
     expect(row('/Users/r/code/alpha')).toHaveTextContent('Alpha: a repo');
-    expect(row('/Users/r/code/alpha')).toHaveTextContent('2 worktrees');
+    expect(row('/Users/r/code/alpha')).toHaveTextContent('2 copies');
     expect(row('/Users/r/code/alpha').querySelector('[data-found-clis]')).toHaveAttribute('data-found-clis', 'grok,claude');
     expect(row('/Users/r/old/beta-copy')).toHaveTextContent('Same repo as …/code/beta');
     expect(row('/Users/r/old/beta-copy')).not.toHaveTextContent(PROJECT_NO_DESC); // IDX-1183 r2: no filler line
@@ -81,7 +81,7 @@ describe('Projects page: Add project dialog lists Found folders (IDX-725, IDX-11
     // worktrees are grouped under their repo, never rows of their own, and open on a click
     expect(document.querySelector('[data-found-row="/Users/r/wt/alpha-feat"]')).toBeNull();
     expect(document.querySelector('[data-found-worktrees]')).toBeNull();
-    await user.click(within(row('/Users/r/code/alpha')).getByRole('button', { name: /2 worktrees/ }));
+    await user.click(within(row('/Users/r/code/alpha')).getByRole('button', { name: /2 copies/ }));
     const wts = document.querySelector('[data-found-worktrees="/Users/r/code/alpha"]') as HTMLElement;
     expect(wts).toHaveTextContent('feat/two');
     expect(wts).toHaveTextContent('feat/one');

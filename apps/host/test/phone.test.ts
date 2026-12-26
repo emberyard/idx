@@ -93,7 +93,9 @@ describe('phone guard', () => {
     expect(await guardCall('session.unarchive', { id: 's1', anything: 'else' }, noFolders)).toEqual({ ok: true, params: { id: 's1' } });
     expect(await guardCall('session.unarchive', {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     // What a phone still may never do to a chat: delete it, fork it, rewind or revert its files, or change its settings.
-    for (const m of ['session.delete', 'session.fork', 'session.revert', 'session.rewind', 'session.setModel', 'session.runShell', 'session.setAccount']) {
+    // IDX-1689: session.setModel is on the list now, but without the Mac's chat facts the guard cannot judge it and refuses (phone-model.test.ts).
+    expect(await guardCall('session.setModel', { id: 's1', model: 'opus' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    for (const m of ['session.delete', 'session.fork', 'session.revert', 'session.rewind', 'session.runShell', 'session.setAccount']) {
       expect(await guardCall(m, { id: 's1' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     }
   });
@@ -103,6 +105,8 @@ describe('phone guard', () => {
     expect(await guardCall('labs.get', {}, noFolders)).toMatchObject({ ok: true });
     // IDX-746 P5: read-only search and project cards; a phone cannot ask the Mac to re-read every folder.
     expect(await guardCall('session.search', { query: 'pair' }, noFolders)).toMatchObject({ ok: true });
+    // ticket 1941: the All chats params never come in from a phone.
+    expect(await guardCall('session.search', { query: 'pair', perChat: true, projectIds: ['x'] }, noFolders)).toEqual({ ok: true, params: { query: 'pair' } });
     expect(await guardCall('search.status', {}, noFolders)).toMatchObject({ ok: true });
     expect(await guardCall('project.cards', { refresh: true, ids: ['p'] }, noFolders)).toEqual({ ok: true, params: { ids: ['p'] } });
     for (const m of ['search.rebuild', 'search.setEnabled']) expect(await guardCall(m, {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
@@ -1135,7 +1139,8 @@ describe('phone gateway end to end', () => {
     tsName = 'studio.tail1.ts.net';
     tsServing = true;
     const port = await freePort();
-    await desk!.call('phone.configure', { enabled: true, lan: true, port, away: 'https://mac.example.com' });
+    // Plain home Wi-Fi on: an unsealed phone is told the home addresses only then.
+    await desk!.call('phone.configure', { enabled: true, unencryptedHome: true, port, away: 'https://mac.example.com' });
     const want = [`http://192.168.1.4:${port}`, `http://studio.local:${port}`, 'https://studio.tail1.ts.net', 'https://mac.example.com'];
     const paired = JSON.parse((await pairNative(port)).body) as { token: string; addresses: string[] };
     expect(paired.addresses).toEqual(want);

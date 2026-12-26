@@ -23,6 +23,15 @@ const state = (extra: object = {}) => ({
 beforeEach(() => { localStorage.clear(); useTilesStore.setState({ windowId: null, display: null, layout: EMPTY_TILES, loaded: false }); installResizeObserver(); });
 
 describe('TilesView (IDX-519)', () => {
+  it('ticket 1805: one density switch above the tiles; a tile carries no density control of its own', () => {
+    renderWithIdx(<TilesView />, { state: state() });
+    expect(screen.getAllByRole('radiogroup', { name: TILES.copy.densityAll })).toHaveLength(1);
+    expect(document.querySelectorAll('[data-tile] [role="radiogroup"]')).toHaveLength(0);
+    for (const id of ['p1', 'p2', 'p3']) expect(within(document.querySelector(`[data-tile="${id}"]`) as HTMLElement).getAllByRole('button').length).toBeLessThanOrEqual(2);
+    act(() => screen.getByRole('radio', { name: new RegExp(TILES.copy.density.glance) }).click());
+    for (const id of ['p1', 'p2', 'p3']) expect(document.querySelector(`[data-tile="${id}"]`)).toHaveAttribute('data-density', 'glance');
+  });
+
   it('IDX-790 D38: a project that is open but not on the board is named, not only a plus', () => {
     renderWithIdx(<TilesView />, { state: state() });
     act(() => tileActions.remove('p3'));

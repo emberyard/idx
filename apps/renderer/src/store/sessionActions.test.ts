@@ -46,13 +46,30 @@ describe('session actions facade (one implementation each, in actions.ts)', () =
     expect(await sa.retryPrompt('s1', 'u1')).toBe(false);
     expect(await sa.retryPrompt('s1', 'missing')).toBe(false);
   });
-  it('stop puts queued text and images back into the composer', async () => {
+  it('ticket 1774: retry is one send per click burst, and never a second copy of a prompt already waiting', async () => {
+    const prompt = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('rate this video')] });
+    const { host, store, sa } = setup({ messages: { s1: [prompt] } });
+    const results = await Promise.all([sa.retryPrompt('s1', 'u1'), sa.retryPrompt('s1', 'u1'), sa.retryPrompt('s1', 'u1')]);
+    expect(results).toEqual([true, false, false]);
+    expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+    // The host held the copy (the agent was busy): another click does not queue it again.
+    const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', queued: true, parts: [textPart('rate this video')] });
+    store.setState((s) => ({ messages: { ...s.messages, s1: [prompt, queued] } }));
+    expect(await sa.retryPrompt('s1', 'u1')).toBe(false);
+    expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+  });
+  it('ticket 1797: Retry never sends a message that is still waiting in the queue', async () => {
+    const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', queued: true, parts: [textPart('https://example.com/a')] });
+    const { host, sa } = setup({ messages: { s1: [queued] } });
+    expect(await sa.retryPrompt('s1', 'q1')).toBe(false);
+    expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(0);
+  });
+  it('stop leaves queued messages in the chat, paused: the box is not filled', async () => {
     const { host, store, sa } = setup();
-    host.handlers['session.takeQueued'] = () => ({ count: 1, returned: [{ text: 'hold', images: ['/tmp/a.png'] }] });
+    host.handlers['session.takeQueued'] = () => ({ count: 1 });
     await sa.stopTurn('s1');
     expect(host.calls.at(-1)).toEqual({ method: 'session.takeQueued', params: { sessionId: 's1', then: 'stop' } });
-    expect(store.getState().composerPut).toMatchObject({ key: 's1' });
-    expect(store.getState().composerPut?.text).toContain('hold');
-    expect(store.getState().composerPut?.text).toContain('@/tmp/a.png');
+    expect(store.getState().composerPut).toBeNull();
   });
+
 });

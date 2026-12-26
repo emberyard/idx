@@ -39,13 +39,6 @@ export function useYantraFound(): boolean {
 }
 const detect = (client: HostClient): Promise<boolean> => client.call('yantra.detect', {}).then((r) => r?.found === true, () => false);
 
-/** Home: the button next to "Add folder" (only when Yantra data is found). */
-export function YantraHomeButton() {
-  const yes = useYantraFound();
-  if (!yes) return null;
-  return <Button size="sm" variant="secondary" onClick={openYantraPicker}><FolderInput aria-hidden />{C.menu}</Button>;
-}
-
 /** Mounted once per window (App root). */
 export function YantraPickerHost() {
   const isOpen = useOpen();
@@ -137,7 +130,7 @@ function Picker({ onDone }: { onDone(): void }) {
           <Check checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} />{C.openAfter}
         </label>
         <Button variant="secondary" onClick={onDone}>Cancel</Button>
-        <Button disabled={picked.size === 0 || busy} onClick={() => void add()}>{picked.size > 0 ? `Add ${picked.size}` : 'Add'}</Button>
+        <Button variant="primary" disabled={picked.size === 0 || busy} onClick={() => void add()}>{picked.size > 0 ? `Add ${picked.size}` : 'Add'}</Button>
       </div>
     </div>
   );

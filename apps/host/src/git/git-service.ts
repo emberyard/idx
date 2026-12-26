@@ -22,7 +22,7 @@ import type { ShipStore } from './ship-store.js';
  * the plan, the branch rule, the secret check, the other chat, the identity. Only then does it act, and only on the ticked paths.
  */
 
-interface CommitPlanData { paths: ReadonlySet<string>; untracked: ReadonlySet<string> }
+interface CommitPlanData { stamps: ReadonlyMap<string, string>; paths: ReadonlySet<string>; untracked: ReadonlySet<string> }
 
 const SHA_RE = /^[0-9a-f]{7,64}$/;
 
@@ -143,7 +143,7 @@ export class GitService {
     const lastCommit: GitStatus['lastCommit'] = l && l.code === 0 && sha ? { sha, subject: subject ?? '', pushed } : null;
     const name = branch ?? 'HEAD';
     const copy = this.d.host.isCopy?.(sessionId) ?? name.startsWith(REVIEW.chatCopyBranchPrefix);
-    return { repo: true, branch: name, copy, protected: branch !== null && isProtectedBranch(branch, defaultBranch), defaultBranch, upstream, ahead, behind, dirty, lastCommit };
+    return { repo: true, branch: name, copy, protected: branch !== null && isProtectedBranch(branch, defaultBranch), defaultBranch, upstream, ahead, behind, dirty, dirtyFiles: entries.slice(0, SHIP_HOST.limits.dirtyFilesMax).map((e) => e.path), folder: repo.folder, lastCommit };
   }
 
   // ---- git.commitPlan -----------------------------------------------------------------------------------------------------------
@@ -153,9 +153,11 @@ export class GitService {
     const repo = await this.repoOf(s.cwd);
     const branch = await this.core.branch(repo.folder);
     if (branch === null) throw conflict(SHIP_HOST.copy.detached);
-    const fingerprint = await this.core.fingerprint(repo);
+    const fingerprint = await this.core.planKey(repo);
     const entries = await this.core.status(repo);
     if (entries.some((e) => e.kind === 'conflict')) throw conflict(SHIP_HOST.copy.conflicts);
+    // Taken before anything of the files is read, so a write during the plan counts as a change.
+    const stamps = new Map(entries.map((e) => [e.path, this.core.stamp(repo, e.path)]));
     const defaultBranch = await this.core.defaultBranch(repo.folder);
     const marks = this.d.host.accepted(sessionId);
     const chatFiles = new Set(this.d.host.chatFiles(sessionId, s.cwd));
@@ -183,7 +185,7 @@ export class GitService {
     const since = await this.lastCommitMs(repo);
     const lines = this.d.host.turns(sessionId).filter((t) => t.ts > since).map((t) => t.line);
     const draft = { subject: REVIEW.copy.ship.subject(s.title, key), body: REVIEW.copy.ship.commitBody(lines, ticked.length, sums.add, sums.del) };
-    const token = this.d.plans.issue<CommitPlanData>(sessionId, 'commit', fingerprint, { paths: new Set(files.map((f) => f.path)), untracked: new Set(files.filter((f) => f.untracked).map((f) => f.path)) });
+    const token = this.d.plans.issue<CommitPlanData>(sessionId, 'commit', fingerprint, { paths: new Set(files.map((f) => f.path)), stamps, untracked: new Set(files.filter((f) => f.untracked).map((f) => f.path)) });
     return {
       files, secrets, draft,
       branch: { name: branch, protected: isProtectedBranch(branch, defaultBranch), suggested: suggestedBranch(s.title, key, REVIEW.commit.newBranchSlugMax) },
@@ -267,11 +269,13 @@ export class GitService {
     const s = this.session(p.sessionId);
     const repo = await this.repoOf(s.cwd);
     // 1. A plan the host issued that still matches this folder and branch. A forged, stale or used token stops here and nothing runs.
-    const plan = await this.d.plans.check<CommitPlanData>(p.sessionId, 'commit', p.planToken, () => this.core.fingerprint(repo));
+    const plan = await this.d.plans.check<CommitPlanData>(p.sessionId, 'commit', p.planToken, () => this.core.planKey(repo));
     // 2. Only files that were in the plan, each once, inside this chat's folder.
     if (p.paths.length === 0) throw invalid(SHIP_HOST.copy.nothingTicked);
     const paths = [...new Set(p.paths)];
     for (const path of paths) if (!plan.data.paths.has(path)) throw invalid(path.startsWith('/') || path.split('/').includes('..') ? SHIP_HOST.copy.outsideFolder(path) : SHIP_HOST.copy.notInPlan(path));
+    // ticket 1934: only a change to a ticked file refuses; work elsewhere in the folder does not.
+    if (paths.some((x) => this.core.stamp(repo, x) !== plan.data.stamps.get(x))) throw conflict(SHIP_HOST.copy.planStale);
     if (/[\r\n\0]/.test(p.subject)) throw invalid(SHIP_HOST.copy.badMessage);
     const branch = await this.core.branch(repo.folder);
     if (branch === null) throw conflict(SHIP_HOST.copy.detached);

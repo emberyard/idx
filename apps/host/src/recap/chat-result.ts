@@ -1,8 +1,10 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
 import { resultDetail, spokenSummary } from '@idx/protocol/spoken';
+import type { ShellRun } from '@idx/protocol/check-runs';
 import type { Db } from '../db/database.js';
 import { TEXT_OF_PARTS } from '../search/chat-search-index.js';
+import { shellRunsOf } from './turn-runs.js';
 
 /*
  * IDX-674 P0: a chat's latest finished answer for the phone (result card, catch-up list) and later the native app's read-aloud.
@@ -68,27 +70,15 @@ export class ChatResultReader {
       workedMs: worked ? num(worked.durationMs) : null,
       steps: worked ? num(worked.toolCount) : null,
     };
-    if (opts.detail) out.detail = resultDetail(reply?.text, this.shellRuns(session.id, since));
+    if (opts.detail) out.detail = resultDetail(reply?.text, this.shellRuns(session.id, since, list.map((f) => f.path)));
     return out;
   }
 
-  /** IDX-746 P7: the turn's shell calls (any tool whose input has a `command` string) with whether each failed; stored rows only. */
-  private shellRuns(sessionId: string, since: number): Array<{ command: string; failed: boolean }> {
-    const rows = this.db.prepare(`SELECT role, parts FROM messages WHERE session_id = ? AND ts >= ? AND parent_tool_use_id IS NULL AND role IN ('assistant', 'user')
-      ORDER BY ts ASC, rowid ASC LIMIT ?`).all(sessionId, since, R.detail.rowsMax) as Array<{ role: string; parts: string }>;
-    const calls = new Map<string, string>();
-    const order: string[] = [];
-    const failed = new Map<string, boolean>();
-    for (const row of rows) {
-      for (const p of parseParts(row.parts)) {
-        if (p.type === 'tool_use' && typeof p.id === 'string') {
-          const input = p.input as { command?: unknown } | null;
-          if (input && typeof input === 'object' && typeof input.command === 'string') { calls.set(p.id, input.command); order.push(p.id); }
-        } else if (p.type === 'tool_result' && typeof p.id === 'string') failed.set(p.id, p.isError === true);
-      }
-    }
-    // A call with no result yet is not a run (it may still be going, or was cut off).
-    return order.filter((id) => failed.has(id)).map((id) => ({ command: calls.get(id)!, failed: failed.get(id)! }));
+  /** IDX-746 P7: the turn's shell calls, stored rows only (a tool's result is stored as a `tool` row). `changed`: the turn's files. */
+  private shellRuns(sessionId: string, since: number, changed: readonly string[]): ShellRun[] {
+    const rows = this.db.prepare(`SELECT parts, ts FROM messages WHERE session_id = ? AND ts >= ? AND parent_tool_use_id IS NULL AND role IN ('assistant', 'user', 'tool')
+      ORDER BY ts ASC, rowid ASC LIMIT ?`).all(sessionId, since, R.detail.rowsMax) as Array<{ parts: string; ts: number }>;
+    return shellRunsOf(rows.map((r) => ({ parts: parseParts(r.parts), ts: r.ts })), changed);
   }
 
   /** Catch-up: the latest finished answer of each live chat that finished at or after `since`, newest first, at most `limit`. */

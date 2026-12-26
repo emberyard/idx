@@ -39,6 +39,37 @@ const mount = (message: string, o: { surface?: 'terminal' | 'chat'; kind?: never
 };
 const exits = () => within(screen.getByTestId('start-failure-exits')).getAllByRole('button').map((b) => b.getAttribute('data-exit'));
 
+describe('ticket 1846: a failure screen leaves one incident row', () => {
+  it('sends the surface and reason kind as the code, with the chat and project, and never the message', async () => {
+    const client = createFakeHost({ 'incidents.record': () => ({ ok: true }) });
+    mount(`${NO_MODEL} /Users/someone/private`, { client });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
+    const call = client.calls.find((c) => c.method === 'incidents.record')!;
+    expect(call.params).toEqual({ kind: 'start-failure', code: 'terminal.model', sessionId: 'bad', projectId: 'p1' });
+    expect(JSON.stringify(call.params)).not.toContain('private');
+  });
+
+  it('ticket 1853: a failure the screen calls unknown still gets the class its words show, never the words', async () => {
+    const client = createFakeHost({ 'incidents.record': () => ({ ok: true }) });
+    mount('You\'ve hit your usage limit /Users/someone/private', { client });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
+    const call = client.calls.find((c) => c.method === 'incidents.record')!;
+    expect(call.params).toMatchObject({ kind: 'start-failure', code: 'terminal.limit' });
+    expect(JSON.stringify(call.params)).not.toContain('private');
+  });
+});
+
+describe('ticket 1862: "ended" comes from the host\'s NotFound, never from words a CLI printed', () => {
+  it('a CLI failing with "this terminal ended" in its output keeps its real kind and is recorded', async () => {
+    const client = createFakeHost({ 'incidents.record': () => ({ ok: true }) });
+    mount('This terminal ended.\nspawn /nope/grok ENOENT', { client });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'cli-missing');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
+    expect(client.calls.find((c) => c.method === 'incidents.record')!.params).toMatchObject({ kind: 'start-failure', code: expect.stringMatching(/^terminal\./) });
+    expect(useFailedStarts.getState().bySession.bad).toMatchObject({ kind: 'cli-missing' });
+  });
+});
+
 describe('ticket 531: the shared failure screen, one exit at a time', () => {
   it('says what happened in plain words, details under a fold', () => {
     mount(NO_MODEL);
@@ -144,6 +175,13 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(writeText).toHaveBeenCalledWith(FIRST_RUN.install.claude);
   });
 
+  it('IDX-1553: a missing Gemini says its install needs Node.js', () => {
+    const gemP = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+    const gem = makeSession({ id: 'g', projectId: 'p1', profileId: 'gem', kind: 'gemini', status: 'idle' });
+    renderWithIdx(<StartFailure sessionId="g" message="Gemini not found" surface="chat" onRetry={vi.fn()} />, { client: createFakeHost({}), state: { ...state, profiles: [...profiles, gemP], sessions: { g: gem } } });
+    expect(screen.getByTestId('start-failure-needs-node')).toHaveTextContent(FIRST_RUN.needsNode.gemini!);
+  });
+
   it('not signed in: the steps in words, a button to Accounts, never a login run', async () => {
     mount('Not signed in. Run `cursor-agent login` in a terminal.', { client: createFakeHost({ 'account.status': () => ({ id: 'cur', state: 'not-signed-in', checkedAt: 1 }) }) });
     await waitFor(() => expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent('cursor-agent login'));
@@ -187,10 +225,10 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(exits()[0]).toBe('retry');
   });
 
-  it('resume failed (spawn EBADF): says the earlier work is still in the agent, Retry resumes', () => {
+  it('resume failed (spawn EBADF): says the earlier work is safe, Retry resumes', () => {
     const { onRetry } = mount('spawn EBADF');
     expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'resume-failed');
-    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('still in the agent');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('Your earlier work is safe');
     fireEvent.click(screen.getByRole('button', { name: C.retry }));
     expect(onRetry).toHaveBeenCalled();
   });
@@ -420,5 +458,14 @@ describe('ticket 1434: a failed start never shows the chat token', () => {
     fireEvent.click(screen.getByRole('button', { name: C.copyDetails }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(JSON.stringify(writeText.mock.calls)).not.toContain(TOKEN);
+  });
+});
+
+describe('ticket 1865: a start refused for another sign-in', () => {
+  it('Fix it here continues on this sign-in', async () => {
+    const client = createFakeHost({ 'session.continueOnSignIn': () => ({ session: other, resent: false }) });
+    mount('Resume failed: To continue on the current sign-in, add --allow-account-switch (same session)', { client, surface: 'chat' });
+    fireEvent.click(screen.getByRole('button', { name: START_FAILURE.kinds['other-sign-in'].fixLabel }));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.continueOnSignIn')).toBe(true));
   });
 });

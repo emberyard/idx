@@ -82,8 +82,8 @@ describe('the Inbox (IDX-737: Needs you is the only loud thing, one put-away fol
   ];
   const inbox = inboxOf({ sessions, attention, snoozes, projects: [project('p')] });
 
-  it('puts every chat that needs you first, newest by project on top, and nowhere else', () => {
-    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['b', 'e', 'd']);
+  it('puts every chat that needs you first, oldest on top, and nowhere else', () => {
+    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['d', 'e', 'b']);
     expect(inbox.recent.map((r) => r.session.id)).toEqual(['c']);
     expect(inbox.putAway.map((r) => r.session.id)).toEqual(['a']);
   });
@@ -185,6 +185,7 @@ describe('reconnect', () => {
     // The replaced socket can still emit; only the current one may apply the update.
     sockets[0]!.message(frame);
     sockets[1]!.open();
+    await new Promise((r) => setTimeout(r, 0)); // the socket is in use once it finished opening
     sockets[1]!.message(frame);
     await new Promise((r) => setTimeout(r, 0));
     expect(deliveries).toBe(1);

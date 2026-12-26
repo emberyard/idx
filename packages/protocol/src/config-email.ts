@@ -21,7 +21,7 @@ export type UndoVerdict = 'yes' | 'partly' | 'no' | 'unknown';
  */
 export const EMAIL_COLORS = {
   light: {
-    page: '#f7f5f1', card: '#ffffff', ink: '#282622', strong: '#181612', muted: '#636059', subtle: '#66635c',
+    page: '#f7f5f1', card: '#ffffff', ink: '#282622', strong: '#181612', muted: '#514e47', subtle: '#5e5a53',
     border: '#d8d4cc', rule: '#ebe7e0', well: '#f5f2ec', wellBorder: '#e2ddd4', wellInk: '#282622',
     button: '#282622', buttonInk: '#fbfaf7', link: '#265878',
     urgent: '#b31124', urgentBar: '#cc2538', urgentSurface: '#fbeeef',
@@ -30,7 +30,7 @@ export const EMAIL_COLORS = {
     routine: '#66635c', routineBar: '#d8d4cc', routineSurface: '#f8f5f1',
   },
   dark: {
-    page: '#161514', card: '#1c1b1a', ink: '#eceae6', strong: '#fcfcfb', muted: '#a9a59e', subtle: '#a9a59e',
+    page: '#161514', card: '#1c1b1a', ink: '#eceae6', strong: '#fcfcfb', muted: '#a9a59e', subtle: '#9b968e',
     border: '#f1eee7', rule: '#363532', well: '#1f1e1c', wellBorder: '#3a3936', wellInk: '#eae7e2',
     button: '#e8e4dd', buttonInk: '#181612', link: '#95c4e7',
     urgent: '#fda1a0', urgentBar: '#cc323e', urgentSurface: '#412a29',
@@ -82,6 +82,8 @@ export const EMAIL = {
   events: {
     /** Results that land within this window leave as one email. */
     batchMs: 90_000,
+    /** A question or command still unanswered after this long, with you away from the Mac, gets one email. */
+    waitingMs: 5 * 60_000,
     /** A chat that ran shorter than this is not "left running": no email. */
     minRunMs: 120_000,
     /** At most one email per chat per kind (finished / failed) in this time. */
@@ -125,7 +127,7 @@ export const EMAIL = {
       eventsTitle: 'Which emails to send',
       switches: {
         chatFinished: { label: 'A chat finished', help: 'After a chat you left running finishes. Not while IDX is in front, not for short chats, grouped when several finish together.' },
-        chatFailed: { label: 'A chat stopped with an error', help: 'The same limits apply: one email per chat, grouped, never more than a daily cap.' },
+        chatFailed: { label: 'A chat stopped and needs you', help: 'It stopped with an error, or waits for your answer while you are away. Grouped, with a daily cap.' },
         usageLimit: { label: 'A usage limit is reached', help: 'At most one email per account and window every few hours.' },
         release: { label: 'A new version is installed', help: 'One email with what is new, the first time this Mac runs it.' },
       },

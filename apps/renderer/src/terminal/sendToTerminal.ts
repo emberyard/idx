@@ -17,7 +17,7 @@ export interface NotSent { ok: false; message: string }
 export interface SendDeps {
   store: IdxStore;
   actions: Pick<Actions, 'openTerminal' | 'closeTerminal'>;
-  registry: Pick<TerminalRegistry, 'has' | 'front' | 'whenReady' | 'sendShell'>;
+  registry: Pick<TerminalRegistry, 'has' | 'exited' | 'front' | 'whenReady' | 'sendShell'>;
   client: Pick<HostClient, 'call'>;
 }
 
@@ -37,7 +37,7 @@ export async function pickTerminal(deps: SendDeps, projectId: string): Promise<{
   const st = deps.store.getState();
   const drawerId = st.drawer.open ? st.drawerTerminals[projectId] : undefined;
   const tabs = shellTabs(deps, projectId);
-  const mounted = [...tabs.map((id) => ({ id, drawer: false })), ...(drawerId ? [{ id: drawerId, drawer: true }] : [])].filter((c) => deps.registry.has(c.id));
+  const mounted = [...tabs.map((id) => ({ id, drawer: false })), ...(drawerId ? [{ id: drawerId, drawer: true }] : [])].filter((c) => deps.registry.has(c.id) && !deps.registry.exited(c.id));
   const front = deps.registry.front();
   const order = [...mounted.filter((c) => c.id === front), ...mounted.filter((c) => c.id !== front).reverse()];
   for (const c of order) if (await idle(deps, c.id)) return c;
@@ -59,7 +59,7 @@ export async function sendToTerminal(deps: SendDeps, text: string, run: boolean)
   if (!projectId || !deps.store.getState().projects[projectId]?.path) return { ok: false, message: C.noProject };
   let target = await pickTerminal(deps, projectId);
   if (!target) {
-    const id = await deps.actions.openTerminal();
+    const id = await deps.actions.openTerminal(undefined, { keys: false });
     if (!id) return { ok: false, message: C.noProject };
     target = { id, drawer: false };
     if (!(await deps.registry.whenReady(id, RUN_SHELL.terminalReadyMs))) {

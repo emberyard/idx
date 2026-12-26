@@ -34,7 +34,7 @@ describe('buildAppMenuTemplate', () => {
     const view = buildAppMenuTemplate(deps).find((m) => m.label === 'View');
     const sub = (view?.submenu as MenuItemConstructorOptions[]).find((i) => i.label === PANEL_MENU.viewMenu);
     const rows = sub?.submenu as MenuItemConstructorOptions[];
-    expect(rows.filter((i) => i.type !== 'separator').map((i) => i.label)).toEqual(['Files', 'Browser', 'Changes', 'Shell', 'Opened', 'Details', 'Pop Out Panel']);
+    expect(rows.filter((i) => i.type !== 'separator').map((i) => i.label)).toEqual(['Files', 'Browser', 'Files: Changes', 'Shell', 'Files: Opened', 'Details', 'Pop Out Panel']);
     for (const accel of ['Ctrl+Cmd+1', 'Ctrl+Cmd+2', 'Ctrl+Cmd+3', 'Ctrl+Cmd+4', 'Ctrl+Cmd+5', 'Ctrl+Cmd+6']) run(accel);
     (rows.find((i) => i.label === 'Pop Out Panel')?.click as () => void)();
     expect(sent).toEqual(['panel-files', 'panel-browser', 'panel-diff', 'panel-terminal', 'panel-details', 'panel-info', 'panel-pop-out']);
@@ -77,7 +77,7 @@ describe('buildAppMenuTemplate', () => {
     // Actual Size moved off ⌘0.
     expect(items.find((i) => i.label === 'Actual Size')?.accelerator).toBe('Cmd+Shift+0');
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
-    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
+    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Inbox');
     expect((go?.submenu as MenuItemConstructorOptions[])[1]?.label).toBe('Projects');
   });
   it('IDX-53: ⌘W is File › Close (closes what has focus); ⌘⇧W stays Close Window', () => {
@@ -143,7 +143,7 @@ describe('Project menu (ticket 639)', () => {
     const { deps, sent } = setup();
     const project = buildAppMenuTemplate(deps).find((m) => m.label === PROJECT_MENU.menuBar);
     const items = (project?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archive of This Project', 'Close Project', 'Archive Project']);
+    expect(items.map((i) => i.label)).toEqual(['Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archived Chats', 'Close Project', 'Archive Project']);
     for (const i of items) (i.click as () => void)();
     expect(sent).toEqual(PROJECT_MENU.menuBarRows.map((r) => PROJECT_MENU.commands[r.id]));
   });
@@ -156,12 +156,12 @@ describe('Help menu (IDX-41)', () => {
     const help = top.at(-1);
     expect(help?.role).toBe('help');
     const items = (help?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['Keyboard Shortcuts', 'Guide', 'What Closing Means…', 'IDX Website', 'What\u2019s New in IDX', 'Release Notes', 'Report an Issue…', 'Diagnostics', 'Uninstall IDX…']);
+    expect(items.map((i) => i.label)).toEqual(['Keyboard Shortcuts', 'What Closing Means…', 'IDX Website', 'What\u2019s New in IDX', 'Release Notes', 'Report an Issue…', 'Diagnostics', 'Uninstall IDX…']);
     // IDX-167: the shortcuts guide is the first Help item, with its key from the table.
     expect(items[0]?.accelerator).toBe('Cmd+/');
     for (const i of items.slice(0, -1)) (i.click as () => void)();
     expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl]);
-    expect(sent).toEqual(['shortcuts-guide', 'in-app-guide', CHAT_STOP.closing.menuCommand, WHATS_NEW.menuCommand, OBSERVABILITY.menuCommand, OBSERVABILITY.diagnosticsCommand]); // ticket 639: What closing means… left the chat menu for Help // IDX-331: What\u2019s New is in the app, Release Notes is the GitHub list
+    expect(sent).toEqual(['shortcuts-guide', CHAT_STOP.closing.menuCommand, WHATS_NEW.menuCommand, OBSERVABILITY.menuCommand, OBSERVABILITY.diagnosticsCommand]); // ticket 639: What closing means… left the chat menu for Help // IDX-331: What\u2019s New is in the app, Release Notes is the GitHub list
   });
 
   it('Uninstall IDX… opens Settings ▸ Data & privacy (IDX-51)', () => {
@@ -217,6 +217,6 @@ describe('Chat menu agrees with the chat actions table (ticket 529)', () => {
   it('Retry last answer, Rewind… and Stop chat have no key and send their own commands', () => {
     const { sent, items } = setup();
     for (const r of rows.filter((x) => x.command)) (items.find((i) => i.label === menuBarLabel(r.label))?.click as () => void)();
-    expect(sent).toEqual(['chat-retry', 'chat-rewind', 'chat-stop']);
+    expect(sent).toEqual(['chat-retry', 'chat-rewind', 'chat-mark-unread']);
   });
 });

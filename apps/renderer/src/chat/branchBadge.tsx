@@ -3,7 +3,7 @@ import { BRANCH_BADGE, COMPOSER } from '#config';
 import { WORKTREE_TASK, branchBadgeText } from '@idx/protocol/config-worktree';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
-import { Button, Tooltip } from '../ui';
+import { Tooltip } from '../ui';
 
 export interface Badge {
   sessionId: string;
@@ -13,6 +13,7 @@ export interface Badge {
   ahead: number | null;
   behind: number | null;
   copy: boolean;
+  folder?: string | undefined;
 }
 
 const wanted = new Set<string>();
@@ -30,7 +31,7 @@ function publish(): void {
 function sameBadge(a: Badge | null, b: Badge | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.branch === b.branch && a.worktree === b.worktree && a.dirty === b.dirty && a.ahead === b.ahead && a.behind === b.behind && a.copy === b.copy;
+  return a.branch === b.branch && a.worktree === b.worktree && a.dirty === b.dirty && a.ahead === b.ahead && a.behind === b.behind && a.copy === b.copy && a.folder === b.folder;
 }
 
 /** One poll for every badge on screen. The interval reads the client that is mounted now, and stops when the last badge leaves. */
@@ -70,18 +71,23 @@ function usePoller(client: ReturnType<typeof useClient>): void {
   }, [client]);
 }
 
-export function useBranchBadge(sessionId: string): Badge | null {
+/** `watch` false (ticket 1915: a sidebar row nobody is pointing at) keeps the last reading and asks for nothing. */
+export function useBranchBadge(sessionId: string | null, watch = true): Badge | null {
   const client = useClient();
-  const [badge, setBadge] = useState<Badge | null>(cache.get(sessionId) ?? null);
+  const read = () => (sessionId ? cache.get(sessionId) ?? null : null);
+  const [badge, setBadge] = useState<Badge | null>(read);
   useEffect(() => {
-    wanted.add(sessionId);
-    const hear = () => setBadge(cache.get(sessionId) ?? null);
+    const hear = () => setBadge(read());
+    hear();
     listeners.add(hear);
-    return () => {
-      wanted.delete(sessionId);
-      listeners.delete(hear);
-    };
+    return () => { listeners.delete(hear); };
   }, [sessionId]);
+  useEffect(() => {
+    if (!watch || !sessionId) return;
+    wanted.add(sessionId);
+    tick();
+    return () => { wanted.delete(sessionId); };
+  }, [sessionId, watch]);
   usePoller(client);
   return badge;
 }
@@ -145,18 +151,4 @@ export function useConflictPrompt(sessionId: string): string {
 export function usePutConflictPrompt(sessionId: string): (prompt: string) => void {
   const store = useIdxStore();
   return (prompt) => store.setState((s) => ({ composerPut: { key: sessionId, text: prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-}
-
-/**
- * Ticket 804: a copy with merge conflicts. The button writes the ready prompt into the message box and never sends it.
- */
-export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: string }) {
-  const prompt = useConflictPrompt(sessionId);
-  const put = usePutConflictPrompt(sessionId);
-  if (!prompt) return null;
-  return (
-    <Button variant="quiet" size="sm" data-resolve-conflicts={sessionId} onClick={() => put(prompt)} className="inline-flex shrink-0 items-center text-foreground">
-      {WORKTREE_TASK.copy.resolveWith(cli)}
-    </Button>
-  );
 }

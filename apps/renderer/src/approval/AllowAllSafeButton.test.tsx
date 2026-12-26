@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WORDS } from '#config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import type { IdxState } from '../store/store';
 import { makePermission, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { AllowAllSafeButton, resetAllowAllSafe, useAllowAllSafe, useAllowFailure } from './AllowAllSafeButton';
-import { tipOf } from '../test/tooltip';
 
 const safe = { level: 'safe' as const, reason: 'Only reads files' };
 const caution = { level: 'caution' as const, reason: 'Edits files' };
@@ -40,7 +40,7 @@ describe('IDX-1163 Allow all safe: the button', () => {
   it('shows the count of Low risk requests only, not Medium, High or unrated', () => {
     renderWithIdx(<AllowAllSafeButton />, { state: board() });
     // The label shows the count as a quiet number beside the words; the spoken name says it in full.
-    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', ALLOW_ALL_SAFE.copy.button(3));
+    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', WORDS.inbox.allowAllSafe(3));
     expect(screen.getByTestId('allow-all-safe-count')).toHaveTextContent('3');
   });
 
@@ -57,15 +57,13 @@ describe('IDX-1163 Allow all safe: the confirmation', () => {
     renderWithIdx(<AllowAllSafeButton />, { state: board() });
     open();
     const box = screen.getByTestId('allow-all-safe-confirm');
-    expect(within(box).getByText(ALLOW_ALL_SAFE.copy.confirmTitle(3))).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: ALLOW_ALL_SAFE.copy.confirmTitle(3) })).toBeInTheDocument();
     const rows = within(box).getAllByTestId('allow-all-safe-item');
     expect(rows).toHaveLength(3);
     expect(rows.map((r) => r.getAttribute('data-permission'))).toEqual(['perm-a', 'perm-b', 'perm-c']);
-    expect(rows[0]).toHaveTextContent('site');
     expect(rows[0]).toHaveTextContent('Chat a');
-    expect(rows[0]).toHaveTextContent('ls -la');
-    expect(rows[0]!.querySelector('.truncate')).not.toHaveAttribute('title');
-    expect(tipOf(rows[0]!.querySelector('.truncate')!)).toBe('site · Chat a · ls -la');
+    // ticket 2032: under the whole command it runs.
+    expect(rows[0]!.closest('section')).toHaveTextContent('ls -la');
     expect(within(box).getByTestId('allow-all-safe-go')).toHaveTextContent(ALLOW_ALL_SAFE.copy.confirmGo(3));
     // Never mentioned: the Medium, High and unrated commands.
     expect(box).not.toHaveTextContent('left-pad');
@@ -153,7 +151,7 @@ describe('IDX-1163 Allow all safe: undo and sending', () => {
     expect(answers(client)).toEqual([]);
     // The three are still waiting and still offered.
     // The label shows the count as a quiet number beside the words; the spoken name says it in full.
-    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', ALLOW_ALL_SAFE.copy.button(3));
+    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', WORDS.inbox.allowAllSafe(3));
     expect(screen.getByTestId('allow-all-safe-count')).toHaveTextContent('3');
   });
 
@@ -279,13 +277,11 @@ describe('IDX-1163 Allow all safe: the palette entry point', () => {
 });
 
 describe('ticket 1183 round 2: the confirmation does not stay open', () => {
-  it('R2-28: it says "low-risk" in lower case and carries a border and the menu shadow', () => {
+  it('R2-28: it says "low-risk" in lower case, and starts on Not now', () => {
     renderWithIdx(<AllowAllSafeButton />, { state: board() });
     open();
-    const card = screen.getByTestId('allow-all-safe-confirm');
-    expect(card).toHaveAttribute('aria-label', 'Allow 3 low-risk requests?');
-    expect(card.className).toMatch(/shadow-menu/);
-    expect(card.className).toMatch(/border/);
+    expect(screen.getByRole('dialog', { name: 'Allow 3 low-risk requests?' })).toBeInTheDocument();
+    expect(screen.getByTestId('allow-all-safe-cancel')).toHaveFocus();
   });
   it('R2-29: Escape anywhere, a press outside and a change of page each close it, and send nothing', () => {
     const { client, store } = renderWithIdx(<AllowAllSafeButton />, { state: { ...board(), view: 'home' } });
@@ -293,7 +289,7 @@ describe('ticket 1183 round 2: the confirmation does not stay open', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('allow-all-safe-confirm')).toBeNull();
     open();
-    fireEvent.pointerDown(document.body);
+    fireEvent.mouseDown(document.querySelector('[data-dialog-scrim]')!);
     expect(screen.queryByTestId('allow-all-safe-confirm')).toBeNull();
     open();
     act(() => { store.setState({ view: 'chat' }); });

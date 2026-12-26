@@ -6,14 +6,13 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { AccountUsage, ChatResult, Profile, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext, hrefOf, loadHome, parseRoute } from './app';
 import type { Connection } from './connection';
-import { ResultDetail } from './parts/ResultDetail';
 import { ChatScreen } from './screens/Chat';
 import { Home } from './screens/Home';
 import { NewChat } from './screens/NewChat';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { NO_SAFETY, usePhone } from './store';
-import { loadV2, nextAction, readTheme, useV2, usageGlanceLine, usageRows } from './v2';
+import { loadV2, readTheme, useV2, usageGlanceLine, usageRows } from './v2';
 
 /** IDX-746 P7: the phone's New chat sheet, detailed Result, Usage and Settings (Labs ▸ Phone: new screens). */
 const V = PHONE_REMOTE.v2;
@@ -163,32 +162,6 @@ describe('New chat sheet', () => {
 });
 
 describe('Result detail', () => {
-  it('leads with what happened, why, not done, checks, files and one next action', () => {
-    render(<ResultDetail result={result()} loading={false} />);
-    expect(screen.getByTestId('result-happened').textContent).toContain('Cropped the hero.');
-    expect(screen.getByTestId('result-why').textContent).toContain('Faces were cut off.');
-    expect(screen.getByTestId('result-notdone').textContent).toContain('Not done: OG image.');
-    expect(screen.getByTestId('result-checks').textContent).toContain(`Tests ${V.result.checkPassed}`);
-    expect(screen.getByTestId('result-checks').textContent).toContain(`Build ${V.result.checkFailed}`);
-    expect(screen.getByTestId('result-files').textContent).toContain('a.ts');
-    expect(screen.getByTestId('see-changes').getAttribute('href')).toBe(hrefOf({ name: 'changes', id: 'a', summaryId: 'sum' }));
-  });
-
-  it('a question it ended on is the next action; no detail from the Mac falls back to the short summary', () => {
-    const q = result({ detail: { happened: [], why: [], notDone: [], question: 'Change the OG image?', checks: [] } });
-    expect(nextAction(q)).toEqual({ kind: 'reply', question: 'Change the OG image?' });
-    render(<ResultDetail result={q} loading={false} />);
-    expect(screen.getByTestId('result-next').textContent).toContain('Change the OG image?');
-    expect(screen.getByTestId('result-checks').textContent).toContain(V.result.checksNone);
-    expect(screen.queryByTestId('see-changes')).toBeNull();
-    cleanup();
-    const bare = result(); delete bare.detail;
-    render(<ResultDetail result={bare} loading />);
-    expect(screen.getByTestId('result-summary').textContent).toBe('Fixed it.');
-    expect(screen.queryByTestId('result-happened')).toBeNull();
-    expect(nextAction(result({ files: { count: 0, add: 0, del: 0, list: [], diff: false }, detail: undefined as never }))).toEqual({ kind: 'done' });
-  });
-
   it('the chat asks for the detail only while the switch is On', async () => {
     seed({ chats: { a: { messages: [], pending: [], streaming: {}, loaded: true } } });
     const { spy, unmount } = withConn((m) => (m === 'session.result' ? result() : m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}), <ChatScreen id="a" />);
@@ -217,7 +190,7 @@ describe('Usage', () => {
     expect(usageGlanceLine(usageRows([profile('g')], [], NOW))).toBeNull();
   });
 
-  it('IDX-1534: every window draws the one bar: 91% used is an amber 91-wide fill with "Running low"; reached is a full red bar and no second word; extra windows get bars', async () => {
+  it('IDX-1534: every window draws the one bar: 91% used is an amber 9-wide fill with "Running low"; reached is an empty track with a red outline and no second word; extra windows get bars', async () => {
     seed({ profiles: [profile('a')] });
     const reset = Date.now() + 3_600_000;
     withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 91, reset), win('seven_day', 45, reset), win('seven_day_sonnet', 100, reset)], updatedAt: Date.now() }] : []), <UsageScreen />);
@@ -226,14 +199,14 @@ describe('Usage', () => {
     const bar = (i: number) => meters[i]!.querySelector<HTMLElement>('[role="meter"]')!;
     // sorted by share used: the full window first, then 91, then 45
     expect(meters[0]!.getAttribute('data-state')).toBe('reached');
-    expect(meters[0]!.textContent).toContain('100% used · 0% left');
+    expect(meters[0]!.textContent).toContain('0% left');
     expect(meters[0]!.textContent).not.toMatch(/Running low|Near|Close to the limit/);
-    expect(bar(0).querySelector('i')!.style.width).toBe('100%');
+    expect(bar(0).querySelector('i')!.style.width).toBe('0%');
     expect(meters[1]!.getAttribute('data-state')).toBe('near');
-    expect(meters[1]!.textContent).toContain('91% used · 9% left · Running low');
-    expect(bar(1).querySelector('i')!.style.width).toBe('91%');
+    expect(meters[1]!.textContent).toContain('9% left · Running low');
+    expect(bar(1).querySelector('i')!.style.width).toBe('9%');
     expect(meters[2]!.getAttribute('data-state')).toBe('ok');
-    expect(bar(2).querySelector('i')!.style.width).toBe('45%');
+    expect(bar(2).querySelector('i')!.style.width).toBe('55%');
   });
 
   it('the screen reads account.usage, says Unknown without a number, and a failing Mac leaves Unknown (not 0%)', async () => {
@@ -241,7 +214,7 @@ describe('Usage', () => {
     const ok = withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: Date.now() }] : []), <UsageScreen />);
     await screen.findAllByTestId('usage-meter');
     expect(screen.getByTestId('usage-unknown').textContent).toContain('Unknown');
-    expect(document.body.textContent).toContain('42% used · 58% left');
+    expect(document.body.textContent).toContain('58% left');
     ok.unmount();
     useV2.setState({ usage: null, usageAt: null });
     withConn((m) => { if (m === 'account.usage') throw new Error('x'); return {}; }, <UsageScreen />);

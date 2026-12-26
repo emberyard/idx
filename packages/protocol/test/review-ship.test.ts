@@ -22,10 +22,10 @@ import { PrCheck } from '../src/schemas/jira-links.js';
 // =================================================================================================================================
 const SPEC_TABLE: readonly { id: ShipActionId; action: string; risk: string; asks: string; shows: string; undo: string; never: string }[] = [
   { id: 'accept', action: 'Accept / unaccept', risk: 'none', asks: 'no', shows: 'n/a', undo: 'toggle', never: 'touch git or files' },
-  { id: 'revert-hunk', action: 'Revert hunk', risk: 'Low', asks: 'no (press = done)', shows: 'toast with the file and change number', undo: '"Undo revert" (host restores the bytes it replaced, only while the file still equals what the revert wrote)', never: 'write when the region changed since; revert while Whitespace is hidden' },
-  { id: 'revert-file', action: 'Revert file', risk: 'Low', asks: 'no', shows: 'toast', undo: 'same', never: 'delete a file the reply did not create; touch files outside the chat\'s folder (`relativeIn`)' },
-  { id: 'revert-untracked', action: 'Revert untracked file (Since last commit)', risk: 'Medium', asks: 'yes', shows: 'path + "This file is not in git; it will be deleted"', undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo revert', never: 'delete without the pre-revert snapshot succeeding' },
-  { id: 'undo-turn', action: 'Undo reply', risk: 'Medium', asks: 'yes', shows: 'per-file plan (existing `SnapshotRestore` preview)', undo: '"Undo the undo" (existing)', never: 'run while the chat works (`SNAPSHOTS.copy.working`)' },
+  { id: 'revert-hunk', action: 'Undo hunk', risk: 'Low', asks: 'no (press = done)', shows: 'toast with the file and change number', undo: '"Undo the undo" (host restores the bytes it replaced, only while the file still equals what the revert wrote)', never: 'write when the region changed since; revert while Whitespace is hidden' },
+  { id: 'revert-file', action: 'Undo file', risk: 'Low', asks: 'no', shows: 'toast', undo: 'same', never: 'delete a file the reply did not create; touch files outside the chat\'s folder (`relativeIn`)' },
+  { id: 'revert-untracked', action: 'Undo untracked file (Since last commit)', risk: 'Medium', asks: 'yes', shows: 'path + "This file is not in git; it will be deleted"', undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo the undo', never: 'delete without the pre-revert snapshot succeeding' },
+  { id: 'undo-turn', action: 'Undo this turn', risk: 'Medium', asks: 'yes', shows: 'per-file plan (existing `SnapshotRestore` preview)', undo: '"Undo the undo" (existing)', never: 'run while the chat works (`SNAPSHOTS.copy.working`)' },
   { id: 'create-branch', action: 'Create branch', risk: 'Low', asks: 'no (part of the commit sheet)', shows: 'branch name in the sheet', undo: '`git branch -m` back before push; the branch itself stays', never: 'switch branches in a folder where another chat is working' },
   { id: 'commit', action: 'Commit', risk: 'Low (Medium on a protected branch)', asks: 'sheet is the review; Medium confirms again', shows: 'files, message, branch', undo: '"Undo commit" (`git reset --soft HEAD~1`, only while HEAD is that sha and it is not pushed)', never: 'commit unticked files; use `-a`, `--amend`, `--no-verify`; commit a secret finding without the High hold' },
   { id: 'push', action: 'Push', risk: 'Medium (inside Push and open PR)', asks: 'yes', shows: 'remote URL, repo + visibility, exact command, commit list', undo: 'none from IDX (say so: "Pushes cannot be undone from IDX")', never: '`--force`, `--force-with-lease`, `+refspec`, `--delete`, `--mirror`, `--tags`; push to a protected branch' },
@@ -601,8 +601,8 @@ describe('IDX-1166 words', () => {
 
   it('the note after a revert is the spec\'s section 4.4', () => {
     const note = C.agentNote.build([C.agentNote.file('src/a.ts', 3), C.agentNote.hunk('src/b.ts', 2, 3, 40, 52)], 'Now add tests.');
-    expect(note).toBe('Note from IDX: since your last reply the owner reverted some of your changes. src/a.ts: whole file put back to before reply 3. src/b.ts: change 2 of 3 put back (lines 40-52). Re-read these files before editing them again.\n\nNow add tests.');
-    expect(C.toldTheAgent(2)).toBe('Told the agent: 2 files reverted');
+    expect(note).toBe('Note from IDX: since your last reply the owner undid some of your changes. src/a.ts: whole file put back to before reply 3. src/b.ts: change 2 of 3 put back (lines 40-52). Re-read these files before editing them again.\n\nNow add tests.');
+    expect(C.toldTheAgent(2)).toBe('Told the agent: 2 files undone');
   });
 
   it('the failure report is the spec\'s section 6.4', () => {
@@ -622,7 +622,7 @@ describe('IDX-1166 words', () => {
   it('the card and chip words are the spec\'s', () => {
     expect(C.card.files(3)).toBe('3 files changed');
     expect(C.card.files(1)).toBe('1 file changed');
-    expect(C.card.partlyReverted(3, 1)).toBe('3 files changed · 1 reverted');
+    expect(C.card.partlyReverted(3, 1)).toBe('3 files changed · 1 undone');
     expect(C.card.undone(3)).toBe('Undone · 3 files put back');
     expect(C.card.uncommitted('idx/abc123')).toBe('Uncommitted on idx/abc123');
     expect(C.card.committed('a1b2c3d', 'feat/IDX-12-x')).toBe('Committed a1b2c3d on feat/IDX-12-x');
@@ -641,7 +641,7 @@ describe('IDX-1166 words', () => {
     expect(C.ship.ghSignedOut).toBe('gh is not signed in: run gh auth login in a terminal');
     expect(C.sheet.noIdentity).toBe('Git has no name and email for this folder. Set them with git config, then commit.');
     expect(C.sheet.otherWriter('Fix sort')).toBe('Fix sort is working in this folder. Wait for it, or start this work in a chat copy.');
-    expect(C.revertRefused).toBe('Changed since this reply. Revert it in Since last commit, or by hand.');
+    expect(C.revertRefused).toBe('This file changed again after the reply. Undo it under “Since last commit”.');
     expect(C.generatedRow(4210, 3900)).toBe('Generated · +4,210 −3,900 · Show');
     expect(C.showAllLines(12340)).toBe('Show all 12,340 lines');
     expect(C.binary('24 KB', '31 KB')).toBe('Binary file · 24 KB → 31 KB');
@@ -660,12 +660,12 @@ describe('IDX-1166 words', () => {
     expect(long.endsWith('…')).toBe(true);
     expect(C.ship.commitBody(['Added is_sorted.', 'Wrote tests.'], 7, 210, 34)).toBe('Added is_sorted.\nWrote tests.\n\nFiles: 7 (+210 −34)');
     expect(C.ship.commitBody(Array.from({ length: 12 }, (_, i) => `t${i}`), 1, 1, 0).split('\n').length).toBe(8 + 2);
-    const body = C.ship.body({ title: 'Add sort helper', what: ['Added is_sorted.'], files: [{ path: 'src/sort.py', add: 18, del: 2 }], add: 18, del: 2, checks: ['pnpm test', 'pnpm typecheck'] });
+    const body = C.ship.body({ title: 'Add sort helper', what: ['Added is_sorted.'], files: [{ path: 'src/sort.py', add: 18, del: 2 }], add: 18, del: 2, checks: [{ command: 'pnpm test', state: 'passed' }, { command: 'pnpm typecheck', state: 'unknown' }] });
     expect(body.split('\n')[0]).toBe('What changed'); // IDX-1183: the first line is not the title again
-    expect(body).toBe('What changed\n- Added is_sorted.\n\nFiles: 1 (+18 −2)\n- src/sort.py +18 −2\n\nChecks run in the chat: pnpm test, pnpm typecheck\nChat: Add sort helper (IDX)');
+    expect(body).toBe('What changed\n- Added is_sorted.\n\nFiles: 1 (+18 −2)\n- src/sort.py +18 −2\n\nChecks run in the chat: pnpm test (passed), pnpm typecheck (result not known)\nChat: Add sort helper (IDX)');
     const many = C.ship.body({ title: 't', what: [], files: Array.from({ length: 33 }, (_, i) => ({ path: `f${i}`, add: 1, del: 0 })), add: 33, del: 0, checks: [] });
     expect(many).toContain('- and 3 more');
-    expect(many).toContain('Checks run in the chat: none recorded');
+    expect(many).toContain('No check ran in the chat');
   });
 
   it('numbers of the spec: limits, polling and fix guard', () => {

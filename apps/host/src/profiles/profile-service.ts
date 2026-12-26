@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,7 +10,7 @@ import type { AccountConfig, ClaudeSignInCandidate, FolderValidation, Profile, P
 import { pluginSeed, type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { scanClaudeSignIns, validateSlot as validateSlotFolder, type SignInFs, type UsedSlot } from '../accounts/claude-signins.js';
-import { accountFolder, buildAccountEnv, gatewayBase, gatewayUrlProblem, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
+import { accountFolder, buildAccountEnv, gatewayBase, gatewayUrlProblem, geminiAuthTypeFor, geminiDefaultMetered, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
 import type { SecretStore } from '../secrets/secret-store.js';
@@ -92,6 +92,8 @@ export interface ProfileServiceOptions {
   signInFs?: SignInFs | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
+
+function usedAt(t: number | undefined): { lastUsedAt?: number } { return t === undefined ? {} : { lastUsedAt: t }; }
 
 /**
  * Accounts (IDX-68; "profiles" in the DB and on the wire). Each has a kind (ACCOUNT_KIND_INFO), plain + sealed config
@@ -205,7 +207,27 @@ export class ProfileService {
   /** Billed per token: by kind, or because the account's extra variables carry a metered credential (names only). */
   isMetered(id: string): boolean {
     const r = this.row(id);
-    return meteredAccount(kindOf(r), Object.keys(parseEnv(r.env)), plainOf(parseEnv(r.config)));
+    return this.meteredOf(r, Object.keys(parseEnv(r.env)), plainOf(parseEnv(r.config)));
+  }
+
+  /** IDX-1821: `meteredAccount`, plus the built-in Gemini account reading the CLI's own auth setting (a key or Vertex is billed). */
+  private meteredOf(r: ProfileRow, envNames: readonly string[], config: { endpointMode?: string; baseUrl?: string }): boolean {
+    const kind = kindOf(r);
+    if (meteredAccount(kind, envNames, config)) return true;
+    if (kind !== 'gemini-default' || r.provider !== 'gemini') return false;
+    const hostEnv = this.opts.env ?? process.env;
+    return geminiDefaultMetered(this.geminiSelectedType(), ACCOUNTS.geminiBilledEnv.filter((k) => (hostEnv[k] ?? '').trim() !== ''));
+  }
+
+  /** The `security.auth.selectedType` of the plain gemini's settings: undefined = none set, 'unreadable' = could not be read. Only that one key is looked at. */
+  private geminiSelectedType(): string | undefined {
+    const file = join(this.defaultGeminiHome(), ACCOUNTS.geminiSettingsRelative);
+    let text: string;
+    try { text = readFileSync(file, 'utf8'); } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? undefined : 'unreadable'; }
+    try {
+      const t = ((JSON.parse(text) as { security?: { auth?: { selectedType?: unknown } } } | null)?.security?.auth?.selectedType);
+      return typeof t === 'string' && t.trim() !== '' ? t.trim() : undefined;
+    } catch { return 'unreadable'; }
   }
 
   /** The provider's built-in "your setup" account (never metered): what a chat falls back to, never a metered one. */
@@ -232,7 +254,7 @@ export class ProfileService {
     const kind = kindOf(r);
     const plainConfig = Object.fromEntries(Object.entries(config).map(([k, v]) => [k, open(v)])) as AccountConfig;
     const missing = missingConfig(kind, plainConfig);
-    if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Agents.`);
+    if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Agents and accounts.`);
     if (opts.prepare !== false) await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows). Diagnose passes false: it only reads.
     const launch = buildAccountEnv({
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
@@ -762,7 +784,7 @@ export class ProfileService {
     const config = parseEnv(r.config);
     const kind = kindOf(r);
     const mask = (v: StoredEnvValue): string => (isRef(v) ? (this.secrets.hint(v.ref) ?? REDACTED) : maskEnvValue(v));
-    const metered = meteredAccount(kind, Object.keys(env), plainOf(config));
+    const metered = this.meteredOf(r, Object.keys(env), plainOf(config));
     const consented = metered
       ? (this.deps.db.prepare('SELECT project_id FROM account_consents WHERE profile_id = ?').all(r.id) as Array<{ project_id: string }>).map((x) => x.project_id)
       : [];
@@ -780,7 +802,7 @@ export class ProfileService {
       ...(folder ? { folder } : {}),
       ...(folder && r.folder_origin ? { folderOrigin: r.folder_origin as 'idx-made' | 'adopted' } : {}),
       ...(folder && r.folder_created_at !== null ? { folderCreatedAt: r.folder_created_at } : {}),
-      ...(folder && this.lastUsed(r.id) !== undefined ? { lastUsedAt: this.lastUsed(r.id) as number } : {}),
+      ...(folder ? usedAt(this.lastUsed(r.id)) : {}),
       ...(folder && r.last_checked_at !== null ? { lastCheckedAt: r.last_checked_at } : {}),
       ...(this.shareable(kind, config) ? { sharingMode: this.sharing(r.id)?.mode as ShareMode } : {}),
     };

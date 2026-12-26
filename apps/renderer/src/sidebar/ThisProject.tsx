@@ -1,7 +1,7 @@
 import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 import { useSidebarFold } from './layout';
-import { MessageSquarePlus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button, IconButton, Row, Tooltip, Truncate } from '../ui';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
@@ -84,7 +84,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           {/* ticket 1259: one header line per project, the same as Other projects: the fold chevron, then the project name in caption size and
               tertiary ink; its chats carry the weight. (The separate "This project" label above it was a second header for the same thing.) */}
           {renaming ? (
-            <div className="flex min-h-row-slim items-center px-1">
+            <div className="flex h-control-sm items-center px-2">
               <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
                 setRenaming(false);
                 if (next) void actions.renameProject(projectId, next);
@@ -118,14 +118,14 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(undefined))}
-        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} idle={sections.idle.length} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={tree}
+        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} older={sections.parked} snoozed={sections.snoozed} idle={sections.idle.length} nested={tree}
           renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
         <StartedElsewhereRow projectId={projectId} nested={tree} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
         {chats.length === 0 && activeSession === null && triesFor(projectId).length === 0 ? (
-          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<MessageSquarePlus aria-hidden />}
-            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ className: cn(tree && ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
+          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.newChatRow} leading={<Plus aria-hidden />}
+            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ className: cn(tree && ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': projectId, 'data-testid': 'new-chat-row', 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}
     </section>

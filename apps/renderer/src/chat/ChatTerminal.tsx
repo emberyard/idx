@@ -13,6 +13,8 @@ import { markWorking } from '../startfailure/failedStarts';
 import { usePrefs } from '../theme/prefs';
 import { useAttentionFlash, useChatAttention, WaitingChip } from './TerminalAttention';
 import { chatTerminalTab } from './chatTerminalTab';
+import { chatTerminalToggle } from './chatTerminalToggle';
+import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { AccountChip } from '../composer/switcher/AccountChip';
 import { switcherScope } from '../composer/switcher/ModelSwitcher';
 
@@ -59,7 +61,12 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   // the shell stays in the project folder until Continue.
   const autoResume = autoResumePref && session?.kind === 'claude';
   const hookless = session !== undefined && session.kind !== 'claude' && !agy;
-  const back = () => { if (sessionId) void actions.returnToChat(sessionId); };
+  // ticket 1840: the way back asks first while the chat is busy (the same guard as the header switch).
+  const guard = useOpenInTerminalConfirm();
+  const back = () => { if (sessionId) guard.confirmSwitch(sessionId, () => void actions.returnToChat(sessionId)); };
+  // ticket 1840: the header's Chat | Terminal switch is the way back; a second button only where the header has no switch (a popped-out window, Antigravity).
+  const inViewWindow = useIdx((s) => s.windowKind === 'view');
+  const headerSwitch = session !== undefined && chatTerminalToggle({ ...session, handedOff: true }, { inViewWindow }).state !== 'hidden';
   // Ticket 1669: the CLI typed into this tab is starting until its hooks report from it; with no report in time, the failure screen.
   const agent = session?.handoff?.terminalId === tab.id ? session.handoff.agent : undefined;
   const cliName = CHAT_TERMINAL.name[session?.kind ?? 'claude'] ?? CHAT_TERMINAL.name.claude!;
@@ -70,13 +77,14 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   return (
     <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
       style={{ '--attn-flash-ms': `${ATTENTION.flashMs}ms` } as CSSProperties} className="attn-flash relative flex min-h-0 flex-1 flex-col bg-well p-3">
-      {sessionId ? (
+      {sessionId && (!headerSwitch || session?.kind === 'claude') ? (
         <div className="mb-2 flex items-center justify-between gap-2">
-          <Tooltip label="Back to chat" keys={keysFor('chat.back')}><Button size="sm" variant="quiet" data-action="back-to-chat" onClick={back}>Back to chat</Button></Tooltip>
+          {headerSwitch ? <span /> : <Tooltip label="Back to chat" keys={keysFor('chat.back')}><Button size="sm" variant="quiet" data-action="back-to-chat" onClick={back}>Back to chat</Button></Tooltip>}
           {/* ticket 1652: the chat view's own account control; only a Claude terminal chat can move to another Claude account. */}
           {session?.kind === 'claude' ? <AccountChip scope={switcherScope(sessionId, projectId)} /> : null}
         </div>
       ) : null}
+      {guard.dialog}
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
       {agent === 'starting' ? <div role="status" data-testid="terminal-agent-starting" className="mb-2 text-xs text-muted-foreground">{CHAT_TERMINAL.agentStart.starting(cliName)}</div> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
@@ -84,13 +92,19 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}
         restart={restart}
-        renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
+        renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} kind={f.kind} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
         {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId), backToChat: back } } : {})} />
       {agent === 'failed' && restart ? (
-        <div data-testid="terminal-agent-failed" className="absolute inset-0 grid place-items-center overflow-auto bg-background">
+        <div data-testid="terminal-agent-failed" className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-auto bg-background">
           <StartFailure sessionId={sessionId ?? null} surface="terminal" retrying={retrying}
-            message={CHAT_TERMINAL.agentStart.failed(cliName, Math.round(CHAT_TERMINAL.agentStart.startWaitMs / 1000))}
+            message={session?.handoff?.agentWhy ?? CHAT_TERMINAL.agentStart.failed(cliName, Math.round(CHAT_TERMINAL.agentStart.startWaitMs / 1000))}
             onRetry={() => { setRetrying(true); void restart().finally(() => setRetrying(false)); }} />
+          {session?.handoff?.agentLastLine ? (
+            <div data-testid="terminal-agent-lastline" className="max-w-prose px-4 text-xs">
+              <div className="mb-1 text-muted-foreground">{CHAT_TERMINAL.agentStart.lastLineLabel}</div>
+              <pre className="select-text whitespace-pre-wrap rounded bg-well p-2 font-mono [overflow-wrap:anywhere]">{session.handoff.agentLastLine}</pre>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

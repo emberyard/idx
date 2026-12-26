@@ -1,10 +1,11 @@
+import { Inbox } from 'lucide-react';
 import { SNAPSHOTS } from '#config';
 import { useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Skeleton, Truncate } from '../ui';
+import { Button, Check, Skeleton, Truncate, EmptyState } from '../ui';
 import { parsePatch } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
 import type { SnapshotPlan, SnapshotRestoreResult } from '../host/rpc';
@@ -42,8 +43,10 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
   const [nonce, setNonce] = useState(0);
   const plan = useAsync(() => client.call('session.snapshotPlan', { sessionId, messageId }), [sessionId, messageId, nonce]);
   const [step, setStep] = useState<Step>({ kind: 'plan' });
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  // ticket 1918: a file the turn's own edit tools did not write starts unticked; a tick or untick flips it.
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
   const p = plan.data;
+  const left: ReadonlySet<string> = new Set((p?.files ?? []).filter((f) => flipped.has(f.path) !== (f.unsure === true)).map((f) => f.path));
   const chosen = (p?.files ?? []).filter((f) => f.status === 'ready' && !left.has(f.path)).map((f) => f.path);
   const restore = async () => {
     setStep({ kind: 'busy' });
@@ -53,7 +56,7 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
     setStep({ kind: 'busy' });
     try { setStep({ kind: 'undone', result: await client.call('session.snapshotUndo', { sessionId, messageId, undoId }) }); setNonce((n) => n + 1); } catch (e) { setStep({ kind: 'error', message: errorMessage(e) }); }
   };
-  const toggle = (path: string) => setLeft((cur) => { const next = new Set(cur); if (!next.delete(path)) next.add(path); return next; });
+  const toggle = (path: string) => setFlipped((cur) => { const next = new Set(cur); if (!next.delete(path)) next.add(path); return next; });
   return (
     <section data-testid="snapshot-section" aria-label={C.title} className="flex flex-col gap-2 border-t border-border pt-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -108,9 +111,9 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
 }
 
 function FileList({ sessionId, messageId, plan, left, onToggle, disabled }: { sessionId: string; messageId: string; plan: SnapshotPlan; left: ReadonlySet<string>; onToggle: (path: string) => void; disabled: boolean }) {
-  if (plan.files.length === 0) return <p className="text-xs text-muted-foreground">{C.nothing}</p>;
+  if (plan.files.length === 0) return <EmptyState compact icon={Inbox} title={C.nothing} />;
   return (
-    <ul data-testid="snapshot-files" className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg bg-well px-3 py-2 type-code text-well-foreground">
+    <ul data-testid="snapshot-files" className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg border border-well-border bg-well px-3 py-2 type-code text-well-foreground">
       {plan.files.map((f) => <FileRow key={f.path} sessionId={sessionId} messageId={messageId} file={f} left={left.has(f.path)} onToggle={() => onToggle(f.path)} disabled={disabled} />)}
     </ul>
   );
@@ -118,7 +121,7 @@ function FileList({ sessionId, messageId, plan, left, onToggle, disabled }: { se
 
 function FileRow({ sessionId, messageId, file, left, onToggle, disabled }: { sessionId: string; messageId: string; file: PlanFile; left: boolean; onToggle: () => void; disabled: boolean }) {
   const [open, setOpen] = useState(false);
-  const reason = changedReason(file);
+  const reason = changedReason(file) ?? (file.unsure ? C.unsure : null);
   return (
     <li data-testid="snapshot-file" data-status={file.status} className="flex min-w-0 flex-col gap-0.5">
       <div className="flex min-w-0 items-center gap-2">

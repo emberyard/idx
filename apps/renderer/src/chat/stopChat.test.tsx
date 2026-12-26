@@ -129,7 +129,7 @@ describe('ticket 232: chat menu', () => {
     vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { subs.push(cb); return () => {}; });
     function Keys() { useGlobalShortcuts(); return null; }
     const { user } = renderWithIdx(<><Keys /><SessionHeader /><StopChatDialogs /></>, { state: { ...base, live: { s1: true } } });
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     const menu = screen.getByRole('menu', { name: 'Chat' });
     expect(within(menu).getByRole('menuitem', { name: /^Stop/ })).not.toHaveAttribute('aria-disabled', 'true');
     expect(within(menu).queryByRole('menuitem', { name: CHAT_STOP.closing.menu })).toBeNull();
@@ -143,7 +143,7 @@ describe('ticket 232: chat menu', () => {
   // ticket 632: the chat menu lists only what can work now; a stopped chat has no Stop row.
   it('a stopped chat has no Stop chat row', async () => {
     const { user } = renderWithIdx(<SessionHeader />, { state: base });
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(screen.getByRole('button', { name: 'Chat menu' }));
     expect(within(screen.getByRole('menu', { name: 'Chat' })).queryByRole('menuitem', { name: /^Stop/ })).toBeNull();
   });
 });

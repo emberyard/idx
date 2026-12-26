@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Permission, Session } from '@idx/protocol/schemas';
-import { connect, loadCards, loadChat, loadHome, loadSafety, loadUsage, loadWaiting, allowFromInbox, denyFromInbox } from '../src/net';
+import { connect, loadCards, loadChat, loadHome, loadSafety, loadUsage, loadWaiting, answerRequest } from '../src/net';
 import { useApp } from '../src/store';
 
 const origFetch = globalThis.fetch;
@@ -182,61 +182,32 @@ describe('pairing and home loads that were not covered', () => {
     expect(useApp.getState().waiting.a?.id).toBe('older');
   });
 
-  it('deny answers only the request that was pressed, and a thrown answer leaves the chip', async () => {
-    useApp.setState({ waiting: { a: perm('p1', 1), b: perm('p2', 1, { sessionId: 'b' }) } });
-    const calls: Array<[string, unknown]> = [];
+  it('an answer goes only to the request that was pressed, and only while it may still be given', async () => {
+    let now = perm('p1', 1);
     let fail = false;
+    const calls: Array<[string, unknown]> = [];
     const conn = {
-      call: async (method: string, params: { id: string }) => {
+      call: async (method: string, params: unknown) => {
+        if (method === 'session.messages') return { messages: [], pendingPermissions: [now] };
         calls.push([method, params]);
-        if (method === 'session.messages') {
-          const id = params.id === 'a' ? 'p1' : 'p2';
-          return { messages: [], pendingPermissions: [perm(id, 1, { sessionId: params.id })] };
-        }
         if (fail) throw new Error('no');
         return {};
       },
     } as unknown as Connection;
-    expect(await denyFromInbox(conn, 'a', 'other')).toBe(false);
-    expect(calls.some(([m]) => m === 'session.answerPermission')).toBe(false);
-    expect(await denyFromInbox(conn, 'a', 'p1')).toBe(true);
-    expect(calls.filter(([m]) => m === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 'a', permissionId: 'p1', decision: 'deny' }]]);
-    expect(useApp.getState().waiting.b?.id).toBe('p2');
-    expect(useApp.getState().waiting.a).toBeUndefined();
-    fail = true;
-    expect(await denyFromInbox(conn, 'b', 'p2')).toBe(false);
-    expect(useApp.getState().waiting.b?.id).toBe('p2');
-  });
-
-  it('inbox Allow answers a low or medium tool only when that same request is still the one waiting', async () => {
-    const calls: string[] = [];
-    const pendingFor = new Map<string, Permission>();
-    const conn = {
-      call: async (method: string, params: { id: string; permissionId?: string }) => {
-        if (method === 'session.answerPermission') { calls.push(params.permissionId ?? ''); return {}; }
-        return { messages: [], pendingPermissions: pendingFor.get(params.id) ? [pendingFor.get(params.id)!] : [] };
-      },
-    } as unknown as Connection;
-    pendingFor.set('hi', perm('h', 1, { risk: { level: 'serious', reason: 'Deletes files.' } }));
-    pendingFor.set('ask', perm('q', 1, { isQuestion: true }));
-    pendingFor.set('held', perm('z', 1, { held: { reason: 'r', label: 'l', key: 'k' } }));
-    pendingFor.set('moved', perm('newer', 2));
-    pendingFor.set('low', perm('low', 1));
-    pendingFor.set('med', perm('med', 1, { risk: { level: 'caution', reason: 'Runs tests.' } }));
-    useApp.setState({ waiting: { hi: perm('h', 1), ask: perm('q', 1), held: perm('z', 1), moved: perm('old', 1), low: perm('low', 1), med: perm('med', 1), other: perm('keep', 1) } });
-    expect(await allowFromInbox(conn, 'hi', 'h')).toBe(false);
-    expect(await allowFromInbox(conn, 'ask', 'q')).toBe(false);
-    expect(await allowFromInbox(conn, 'held', 'z')).toBe(false);
-    expect(await allowFromInbox(conn, 'moved', 'old')).toBe(false);
+    useApp.setState({ waiting: { a: now } });
+    const press = { sessionId: 'a', permissionId: 'p1', decision: 'allow' as const };
+    // Another request took its place, it says something else than it did at the press, or it may no longer be allowed: nothing is sent.
+    expect(await answerRequest(conn, { ...press, permissionId: 'old' })).toBe('gone');
+    expect(await answerRequest(conn, { ...press, shown: 'what it said before' })).toBe('refused');
+    expect(await answerRequest(conn, press, () => true, () => false)).toBe('refused');
     expect(calls).toEqual([]);
-    expect(await allowFromInbox(conn, 'low', 'low')).toBe(true);
-    expect(await allowFromInbox(conn, 'med', 'med')).toBe(true);
-    expect(calls).toEqual(['low', 'med']);
-    const left = useApp.getState().waiting;
-    expect(left.low).toBeUndefined();
-    expect(left.med).toBeUndefined();
-    expect(left.other?.id).toBe('keep');
-    expect(left.hi?.id).toBe('h');
+    fail = true;
+    expect(await answerRequest(conn, press)).not.toBe('done');
+    expect(useApp.getState().waiting.a?.id).toBe('p1'); // the chip stays
+    fail = false;
+    expect(await answerRequest(conn, press)).toBe('done');
+    expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 'a', permissionId: 'p1', decision: 'allow' }]);
+    expect(useApp.getState().waiting.a).toBeUndefined();
   });
 
   it('a failed project.cards read leaves the cards already held', async () => {

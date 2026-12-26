@@ -14,6 +14,7 @@
  *    known, so it reads "Ended", never "Failed", and never asks for the person.
  *  - Gemini, Grok, Cursor, Antigravity: no task events are mapped, so they only ever have detached jobs (above).
  */
+import { mcpWords } from './approvals.js';
 import { JOB_FAILURE, PLAIN_TOOLS } from './config.js';
 
 export type JobFailureVerdict = 'needs_you' | 'quiet' | 'stopped_by_restart';
@@ -55,6 +56,19 @@ export function plainMcpStep(name: string): string | null {
   const tool = m[2]!;
   if (server === PLAIN_TOOLS.ownServer) return PLAIN_TOOLS.idx[tool] ?? PLAIN_TOOLS.idx[tool.replace(/^idx_/, '')] ?? PLAIN_TOOLS.other(server);
   return server ? PLAIN_TOOLS.other(server.replace(/[_-]+/g, ' ')) : PLAIN_TOOLS.unknownServer;
+}
+
+/**
+ * ticket 2006: the same words for a record of what was allowed, where the action must show: another server's tool also says which action
+ * ("Using github tool: delete repo"), so two different requests never read the same. Null for a tool that is not an MCP tool.
+ */
+export function plainMcpRecord(name: string): string | null {
+  const step = plainMcpStep(name);
+  const m = /^mcp__(.+?)__(.*)$/.exec(name.trim()) ?? /^mcp_([a-z0-9-]+?)_(.+)$/i.exec(name.trim());
+  if (step === null || !m) return step;
+  const own = m[1] === PLAIN_TOOLS.ownServer && step !== PLAIN_TOOLS.other(PLAIN_TOOLS.ownServer);
+  const action = mcpWords(m[2]!).join(' ');
+  return own || !action ? step : `${step}: ${action}`;
 }
 
 export const jobFailureLine = (name: string): string => JOB_FAILURE.line(name);

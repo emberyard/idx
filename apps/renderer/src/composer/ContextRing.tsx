@@ -1,21 +1,18 @@
-import { ACCOUNTS, AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CONTEXT_MAP, CONTEXT_RING } from '#config';
-import { CircleAlert } from 'lucide-react';
+import { AGENT_CHOICE_LABEL, CONTEXT_MAP, CONTEXT_RING } from '#config';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { Popover } from '../chat/ChatStatus';
-import { sliceLabel } from '../chat/ContextMapView';
 import { chatCli } from '../chat/cliFeatures';
 import { contextUpdating, latestContext } from '../chat/timeline';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
-import type { ContextMap } from '../host/rpc';
-import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
-import { Meter, Tooltip, Truncate } from '../ui';
+import { contextTextTone, Meter, Select, Tooltip } from '../ui';
 import { contextLevel } from '@idx/protocol/limit-view';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
-import { formatTokens } from '../lib/format';
+import { formatTokens, joinSentences } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
-import { useClient, useIdx } from '../store/context';
+import { useClient, useIdx, useActions } from '../store/context';
+import { useResync } from '../store/resync';
 
 /** ticket 1259: what the chat itself shows about its context, from its own messages: images sent, the last compaction. Nothing is estimated. */
 export function contextFacts(messages: readonly Message[], compacting: boolean): string[] {
@@ -24,15 +21,15 @@ export function contextFacts(messages: readonly Message[], compacting: boolean):
   for (const m of messages) {
     for (const p of m.parts) {
       if (p.type === 'image' && m.role === 'user') images += 1;
+      // ticket 1886: after a clear there is nothing left to have compacted, and no earlier picture is held.
+      if (p.type === 'notice' && p.cleared) { compact = null; images = 0; }
       if (p.type === 'notice' && p.kind === 'compact') compact = { pre: p.preTokens, post: p.postTokens };
     }
   }
   const out: string[] = [];
   if (images > 0) out.push(CONTEXT_RING.images(images));
-  out.push(compacting ? CONTEXT_RING.compacting
-    : compact === null ? CONTEXT_RING.neverCompacted
-    : compact.pre !== undefined ? CONTEXT_RING.compacted(formatTokens(compact.pre), compact.post !== undefined ? formatTokens(compact.post) : null)
-    : CONTEXT_RING.compactedOnce);
+  if (compacting) out.push(CONTEXT_RING.compacting);
+  else if (compact !== null) out.push(compact.pre !== undefined ? CONTEXT_RING.compacted(formatTokens(compact.pre), compact.post !== undefined ? formatTokens(compact.post) : null) : CONTEXT_RING.compactedOnce);
   return out;
 }
 
@@ -80,8 +77,8 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
         aria-label={tip}
         onClick={() => setOpen(!open)}
         className={cn(
-          'inline-flex h-control min-w-control shrink-0 items-center justify-center gap-1 rounded-full px-1.5 hover:bg-overlay-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-field-border',
-          full ? 'text-danger' : near ? 'text-attn' : 'text-muted-foreground hover:text-foreground',
+          'inline-flex h-control-sm min-w-control shrink-0 items-center justify-center gap-1 rounded-md px-1 hover:bg-overlay-hover aria-expanded:bg-overlay-selected focus:outline-none focus-visible:ring-1 focus-visible:ring-field-border',
+          full || near ? contextTextTone(step.level) : 'text-muted-foreground hover:text-foreground',
         )}
       >
         <svg viewBox="0 0 20 20" className="size-icon" aria-hidden>
@@ -99,24 +96,22 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
           : known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : null}
       </button>
       </Tooltip>
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start">
-        <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
-          <p className="text-sm font-medium text-foreground">{title}</p>
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start" className="w-80" fromAnchor>
+        <div data-testid="context-ring-panel" className="flex max-w-full flex-col gap-2 px-2 pb-1">
+          <p data-context-title className="pt-1.5 sidebar-head text-subtle-foreground">{known ? CONTEXT_RING.heading(Math.round(pct)) + (level ? ` · ${level}` : '') : title}</p>
           {known ? <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} tone={full ? 'reached' : near ? 'near' : 'ok'} /> : updating ? (
-            <p data-testid="context-ring-updating" className="text-sm text-muted-foreground">{CONTEXT_RING.updatingNote}</p>
+            <p data-testid="context-ring-updating" className="type-meta text-muted-foreground">{CONTEXT_RING.updatingNote}</p>
           ) : (
-            <p data-testid="context-ring-unknown" className="text-sm text-muted-foreground">
+            <p data-testid="context-ring-unknown" className="type-meta text-muted-foreground">
               {never && cli ? CONTEXT_MAP.cli[cli].note : CONTEXT_RING.waiting(cli ? AGENT_CHOICE_LABEL[cli] : AGENT_CHOICE_LABEL.claude)}
             </p>
           )}
-          {known ? (cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>) : null}
+          {known ? <p data-context-line className="type-meta text-subtle-foreground">{[CONTEXT_RING.amounts(used, max), ctx.compactAt ? CONTEXT_RING.summarisedNear(Math.round((ctx.compactAt / ctx.maxTokens) * 100)) : null].filter(Boolean).join(' ')}</p> : null}
+          {cli === 'claude' && given ? <SummarisePoint sessionId={given} compactAt={ctx?.compactAt} block={ctx?.compactBlock} /> : null}
           {/* Owner 21 Nov: how long a resend stays fast is a context fact, so it lives here, not beside the attach button. */}
           <div data-ring-cache className="empty:hidden"><CacheWarmChip sessionId={sessionId} /></div>
           {facts.length > 0 ? (
-            <section aria-label={CONTEXT_RING.known} data-testid="context-ring-facts" className="flex flex-col gap-1 border-t border-border pt-2">
-              <p className="text-xs font-medium text-muted-foreground">{CONTEXT_RING.known}</p>
-              <ul className="flex flex-col gap-0.5">{facts.map((f) => <li key={f} className="text-sm text-foreground">{f}</li>)}</ul>
-            </section>
+            <ul aria-label={CONTEXT_RING.known} data-testid="context-ring-facts" className="flex flex-col gap-0.5 type-meta text-muted-foreground">{facts.map((f) => <li key={f}>{f}</li>)}</ul>
           ) : null}
         </div>
       </Popover>
@@ -124,51 +119,51 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
   );
 }
 
-function RingBreakdown({ sessionId, cli, open }: { sessionId: string; cli: keyof typeof CONTEXT_MAP.cli; open: boolean }) {
+/**
+ * ticket 2009: a Claude chat's own summarise point. The agent's default unless the person picks a step; the line under it is what the
+ * CLI itself last reported, so a model's smaller window or the person's own settings are never talked over.
+ */
+function SummarisePoint({ sessionId, compactAt, block }: { sessionId: string; compactAt: number | undefined; block: 'env' | 'off' | undefined }) {
+  const chosen = useIdx((s) => s.sessions[sessionId]?.chatOptions?.autoCompactWindow);
+  const handedOff = useIdx((s) => !!s.sessions[sessionId]?.handoff);
+  const actions = useActions();
   const client = useClient();
-  const [map, setMap] = useState<ContextMap | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const asks = CONTEXT_MAP.cli[cli].level === 'breakdown';
+  const status = useIdx((s) => s.sessions[sessionId]?.status);
+  const phone = useIdx((s) => s.phone[sessionId]?.status);
+  const sync = useResync('chat-options');
+  const [waits, setWaits] = useState<'phone' | 'task' | 'scheduled'>();
   useEffect(() => {
-    if (!open || !asks) return;
-    let live = true;
-    setMap(null);
-    setError(null);
-    client.call('session.contextMap', { sessionId }).then(
-      (r) => { if (live) setMap(r); },
-      (e) => { if (live) setError(`${CONTEXT_MAP.failed} ${errorMessage(e)}`.trim()); },
-    );
-    return () => { live = false; };
-  }, [asks, client, sessionId, open]);
-  if (!open) return null;
-  if (!asks) return <p data-testid="context-ring-total" className="text-xs text-muted-foreground">{CONTEXT_MAP.cli[cli].note}</p>;
-  if (error) return <p role="alert" className="text-xs text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>;
-  if (!map) return <p role="status" className="text-xs text-muted-foreground">{CONTEXT_MAP.loading}</p>;
-  const rows = contextRingRows(map);
-  if (rows.length === 0) {
-    return <p data-testid="context-ring-total" className="text-xs text-muted-foreground">{CONTEXT_MAP.cli[cli].note}</p>;
-  }
+    let on = true;
+    client.call('session.chatOptionsInfo', { sessionId }).then((r) => { if (on) setWaits(r?.summariseWaits); }, () => undefined);
+    return () => { on = false; };
+  }, [client, sessionId, chosen, status, phone, sync]);
+  const S = CONTEXT_RING.summarise;
+  if (handedOff) return null;
+  const step = S.steps.find((x) => x.tokens === chosen);
+  const options = [
+    { id: 'default', label: S.agentDefault },
+    ...S.steps.map((x) => ({ id: x.id as string, label: x.label as string })),
+    ...(chosen !== undefined && !step ? [{ id: 'other', label: S.other(chosen) }] : []),
+  ];
+  const at = compactAt === undefined ? S.atUnknown : S.at(formatTokens(compactAt));
   return (
-    <ul aria-label={CONTEXT_MAP.barLabel} data-testid="context-ring-rows" className="flex flex-col gap-1">
-      {rows.map((row) => (
-        <li key={`${row.key}:${row.label}`} data-slice={row.key} className="flex items-baseline justify-between gap-3 text-xs">
-          <Truncate text={row.label} className="text-foreground" />
-          <span className="shrink-0 tabular-nums text-muted-foreground">{row.share}</span>
-        </li>
-      ))}
-      {map.deferredTokens ? <li className="text-xs text-muted-foreground">{CONTEXT_MAP.deferred(formatTokens(map.deferredTokens))}</li> : null}
-    </ul>
+    // One row: the words and the choice. What it costs, when it applies and what the agent last reported are on its hover.
+    <Tooltip describe={false} className="w-full" label={joinSentences(block !== undefined ? [S[block]] : [S.cost, waits ? S.waits[waits] : S.when, at])}>
+      <section data-ring-summarise className="flex w-full min-w-0 items-center gap-2 border-t border-border pt-2">
+        <p className="min-w-0 flex-1 type-meta text-muted-foreground">{S.label}</p>
+        <Select
+          size="sm" label={S.label} testId="context-ring-summarise" emptyText={S.agentDefault} options={options} disabled={block !== undefined}
+          value={chosen === undefined ? 'default' : step?.id ?? 'other'}
+          onValueChange={(id) => { if (id !== 'other') void actions.setSummarisePoint(sessionId, S.steps.find((x) => x.id === id)?.tokens ?? null); }}
+        />
+        {block !== undefined ? <span data-testid="context-ring-summarise-block" className="sr-only">{S[block]}</span> : (
+          <span className="sr-only">
+            <span>{S.cost} {waits ? '' : S.when}</span>
+            {waits ? <span data-testid="context-ring-summarise-waits">{S.waits[waits]}</span> : null}
+            <span data-testid="context-ring-summarise-at">{at}</span>
+          </span>
+        )}
+      </section>
+    </Tooltip>
   );
-}
-
-/** Percent rows for a real breakdown. No rows when the CLI did not send categories. */
-export function contextRingRows(map: ContextMap): { key: string; label: string; share: string }[] {
-  if (map.level !== 'breakdown' || map.slices.length === 0) return [];
-  const summed = map.slices.reduce((n, s) => n + s.tokens, 0);
-  const total = map.maxTokens && map.maxTokens > 0 ? map.maxTokens : summed;
-  return [...map.slices].sort((a, b) => b.tokens - a.tokens).map((s) => ({
-    key: s.key,
-    label: sliceLabel(s),
-    share: CONTEXT_MAP.share(s.tokens, total),
-  }));
 }

@@ -231,7 +231,7 @@ describe('ticket 804 conflicts and reclaim', () => {
     const text = resolvePrompt([{ path: 'src/a.ts', markers: 2 }]);
     expect(text).toContain('src/a.ts');
     expect(text).toContain('2 conflict markers');
-    expect(text).toContain('Resolve, keep both intents, run tests.');
+    expect(text).toContain('Fix the clashes, keep both changes, run the tests.');
     expect(byteText(1536)).toBe('1.5 KB');
     expect(copyIsIdle(0, 10)).toBe(true);
     expect(copyIsIdle(Date.now(), Date.now())).toBe(false);
@@ -259,7 +259,7 @@ describe('ticket 804 conflicts and reclaim', () => {
     expect(porcelain.split('\n').some((line) => line.startsWith('UU '))).toBe(true);
     const found = await svc.conflicts('c');
     expect(found.files).toEqual([{ path: 'a.txt', markers: 1 }]);
-    expect(found.prompt).toContain('Resolve, keep both intents, run tests.');
+    expect(found.prompt).toContain('Fix the clashes, keep both changes, run the tests.');
   });
 
   it('reclaim deletes only install and build folders, and only when the confirm lists them', async () => {

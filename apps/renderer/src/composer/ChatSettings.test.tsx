@@ -1,12 +1,14 @@
-import { AGY_CHAT, COMPOSER, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES } from '#config';
+import { AGY_CHAT, COMPOSER, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES, CLI_CHIP } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { ChatSettingsChip } from './ChatSettings';
 import { Composer } from './Composer';
 import { openChatOptions } from '../test/composerMenus';
+import { findModelWord } from '../test/modelTray';
 
 /** ticket 504: the Chat settings chip lists every setting with its value (or the reason it is dimmed) and changes it in place. */
 const CLAUDE_LIST = [
@@ -52,17 +54,8 @@ const row = (id: string) => within(screen.getByTestId('chat-settings-popover')).
 afterEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
 describe('ticket 504: Chat settings', () => {
-  it('v5: the sliders chip left the row; the chat options are in the "+" menu of the message box, and the panel hangs from it', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
-    const plus = await screen.findByRole('button', { name: COMPOSER.plusMenu });
-    expect(plus.closest('[data-composer-row]')).not.toBeNull();
-    expect(screen.queryByTestId('chat-settings-chip')).toBeNull();
-    await open(user);
-    expect(screen.getByTestId('chat-settings-popover')).toBeInTheDocument();
-  });
-
   it('Claude chat: every setting is listed with its value, the CLI is fixed, the foot names what applies from the next reply', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'remember', 'fast', 'style', 'context']) expect(row(id)).toBeInTheDocument();
     expect(row('cli')).toHaveTextContent('Claude');
@@ -77,7 +70,7 @@ describe('ticket 504: Chat settings', () => {
 
   it('changes effort and fast mode in place, and tells the host', async () => {
     const client = host('personal', { 'session.setChatOptions': (p: { sessionId: string; effort?: string; fastMode?: boolean }) => makeSession({ id: p.sessionId, projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, chatOptions: { ...(p.effort ? { effort: p.effort as 'high' } : {}), ...(p.fastMode ? { fastMode: true } : {}) } }) });
-    const { user } = renderWithIdx(<Composer />, { client, state: state('personal', 'started', MODELS.defaultAlias) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client, state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);
     await user.click(within(row('effort')).getByRole('button'));
     await user.click(screen.getByRole('radio', { name: /^High/ }));
@@ -88,7 +81,7 @@ describe('ticket 504: Chat settings', () => {
   });
 
   it('draft: the foot says the CLI is fixed once the first message is sent, and the CLI row is not marked fixed', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'draft', MODELS.defaultAlias) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'draft', MODELS.defaultAlias) });
     await open(user);
     expect(screen.getByTestId('chat-settings-foot')).toHaveTextContent(CHAT_SETTINGS.footDraft);
     expect(row('cli')).not.toHaveTextContent(CHAT_SETTINGS.fixed);
@@ -96,7 +89,7 @@ describe('ticket 504: Chat settings', () => {
   });
 
   it('Grok: the model row quotes the CLI\'s own description; fast mode and styles are dimmed with the reason', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build-fast') });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build-fast') });
     await open(user);
     await waitFor(() => expect(row('model')).toHaveTextContent('Grok 4.7 Fast'));
     expect(row('model')).toHaveTextContent('Fast variant. 2x the price.');
@@ -107,16 +100,16 @@ describe('ticket 504: Chat settings', () => {
   });
 
   it('the model chip\'s hover also carries the CLI\'s words, never ours', async () => {
-    renderWithIdx(<Composer />, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build-fast') });
-    const chip = await screen.findByRole('button', { name: 'Model: Grok 4.7 Fast' });
+    renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build-fast') });
+    const chip = await findModelWord('Grok 4.7 Fast');
     expect(chip.getAttribute('aria-description')).toContain('Fast variant. 2x the price.');
-    expect(chip.getAttribute('aria-description')).toMatch(/^Model: Grok 4\.7 Fast\./);
+    expect(chip.getAttribute('aria-description')).toContain(CLI_CHIP.fixed('Grok'));
     expect(chip).not.toHaveAttribute('title');
   });
 
   for (const id of ['cur', 'gem'] as const) {
     it(`${KIND[id]}: no row is missing; what the CLI lacks is dimmed with a reason`, async () => {
-      const { user } = renderWithIdx(<Composer />, { client: host(id), state: state(id, 'started', MODELS.autoAlias) });
+      const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(id), state: state(id, 'started', MODELS.autoAlias) });
       await open(user);
       for (const r of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(r)).toBeInTheDocument();
       for (const r of ['fast', 'style']) { expect(row(r)).toHaveAttribute('data-dimmed'); expect(within(row(r)).getByText(/./, { selector: '[data-setting-note]' }).textContent).not.toBe(''); }
@@ -125,7 +118,7 @@ describe('ticket 504: Chat settings', () => {
 
   it('shows the context fill once the CLI reported it', async () => {
     const messages = { s1: [makeMessage({ id: 'm1', role: 'assistant', parts: [{ type: 'context', usedTokens: 41_000, maxTokens: 100_000, percentage: 41 } as never] })] };
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { messages }) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { messages }) });
     await open(user);
     expect(row('context')).not.toHaveAttribute('data-dimmed');
     expect(row('context')).toHaveTextContent(CHAT_SETTINGS.contextValue(41));
@@ -133,7 +126,7 @@ describe('ticket 504: Chat settings', () => {
   });
 
   it('icons and tones: every row has its glyph; Bypass is ink like the other modes (the bypass colour rule)', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id).querySelector('svg')).not.toBeNull();
     expect(row('mode')).not.toHaveAttribute('data-tone');
@@ -167,7 +160,7 @@ describe('ticket 504: Chat settings', () => {
 
 describe('chat options: plain words and one line for what is not offered', () => {
   it('the foot only promises changes the chat can make; the model note never repeats Default', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build') });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build') });
     await open(user);
     expect(screen.getByTestId('chat-settings-foot')).toHaveTextContent(CHAT_SETTINGS.footStarted);
     const dim = row('fast');
@@ -175,13 +168,13 @@ describe('chat options: plain words and one line for what is not offered', () =>
     expect(within(dim).queryByText(CLI_FEATURES.unavailable)).toBeNull();
   });
   it('every mode shows in the opened row at once', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);
     await user.click(within(row('mode')).getByRole('button'));
     expect(within(row('mode')).getAllByRole('radio').length).toBeGreaterThan(1);
   });
   it('what the chat cannot change is one line, and a started chat never says "once the chat is running"', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);
     const line = screen.getByTestId('chat-settings-unavailable');
     const dimmed = [...document.querySelectorAll('[data-testid^="chat-setting-"][data-dimmed]')];
@@ -192,12 +185,12 @@ describe('chat options: plain words and one line for what is not offered', () =>
     expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent(CLI_FEATURES.needsRunning);
   });
   it('a draft keeps the "once the chat is running" reason', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'draft', MODELS.defaultAlias) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'draft', MODELS.defaultAlias) });
     await open(user);
     expect(row('style')).toHaveTextContent(CLI_FEATURES.needsRunning);
   });
   it('the assistant is called fixed once, on its row, not again in the foot', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);
     expect(row('cli')).toHaveTextContent(CHAT_SETTINGS.fixed);
     expect(screen.getByTestId('chat-settings-foot')).not.toHaveTextContent(/stays for this chat/);
@@ -205,7 +198,7 @@ describe('chat options: plain words and one line for what is not offered', () =>
 
   it('an Antigravity account with the chat view switched on has a real composer: no terminal-only line, no hard-coded model note', async () => {
     const agy = makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google', env: { [AGY_CHAT.personalChatEnv]: AGY_CHAT.personalChatValue } });
-    const { user } = renderWithIdx(<Composer />, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'agy:x' }) } } });
+    const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'agy:x' }) } } });
     await open(user);
     expect(row('cli')).toHaveTextContent('Antigravity');
     for (const r of ['model', 'effort', 'mode', 'fast', 'style']) expect(row(r)).not.toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));

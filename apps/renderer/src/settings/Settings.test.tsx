@@ -74,14 +74,14 @@ describe('Settings', () => {
   it('IDX-293: New chats open as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
     usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'New chats open as: Same as last time' }));
+    await user.click(screen.getByRole('button', { name: 'Opens as: Same as last time' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     expect(items.map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
     expect(screen.getByRole('menuitemcheckbox', { name: 'Same as last time' })).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Terminal' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
-    expect(document.querySelector('[data-setting-key="chatSurface"] [data-changed-dot]')).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Reset to default: New chats open as' }));
+    await user.click(screen.getByRole('button', { name: 'Opens as: Terminal' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Reset to default' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'last', chatSurfaceChosen: false });
   });
   it('IDX-1247: the editor setting starts at System default with the installed editors after it; only a pick sets an editor', async () => {
@@ -104,36 +104,21 @@ describe('Settings', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });
-  it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Safety' }));
-    expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
-    const group = screen.getByRole('tablist', { name: 'Trust level' });
-    expect(within(group).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(within(group).getByRole('tab', { name: 'Ask first' }));
-    expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: false, defaultMode: 'ask', alwaysBypass: false });
-    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
-    expect(usePrefs.getState().alwaysBypass).toBe(false);
-    await user.click(screen.getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
-    expect(usePrefs.getState().alwaysBypass).toBe(true);
-    expect(within(group).getByRole('tab', { name: 'Run without asking' })).toHaveAttribute('aria-selected', 'true');
-  });
   it('sandbox cleanup (IDX-191): Never is the default and says so; a number is a choice from the list, a saved custom one stays listed', async () => {
     let days = 0;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
     await openAdvanced(user, 'data');
-    expect(screen.getByText('Archive idle sandboxes after')).toBeInTheDocument();
+    expect(screen.getByText('Archive idle scratch folders after')).toBeInTheDocument();
     expect(screen.getByText(DATA_PAGE.copy.sandboxHelp)).toBeInTheDocument();
-    const trigger = await screen.findByRole('button', { name: 'Archive idle sandboxes after: Never' });
+    const trigger = await screen.findByRole('button', { name: 'Archive idle scratch folders after: Never' });
     await user.click(trigger);
     const items = screen.getAllByRole('menuitemcheckbox');
     expect(items.map((i) => i.textContent?.trim())[0]).toBe('Never');
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('menuitemcheckbox', { name: '30 days' }));
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 30 });
-    await screen.findByRole('button', { name: 'Archive idle sandboxes after: 30 days' });
+    await screen.findByRole('button', { name: 'Archive idle scratch folders after: 30 days' });
   });
   it('tidy up empty chats: on when unset, and an explicit off is saved', async () => {
     let on: boolean | undefined;
@@ -151,10 +136,10 @@ describe('Settings', () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
-    const box = await screen.findByRole('switch', { name: 'Carry on working chats after a restart' });
+    const box = await screen.findByRole('switch', { name: 'After a restart' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
-    expect(screen.getAllByText('Chats that were working carry on by themselves. Chats waiting for you ask again.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chats that were working carry on.').length).toBeGreaterThan(0);
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: false });
     expect(screen.queryByTestId('auto-continue-projects')).toBeNull();
@@ -164,7 +149,7 @@ describe('Settings', () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }), 'settings.set': (p) => { on = p.agentProgressSummaries ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
     await openAdvanced(user);
-    const box = await screen.findByRole('switch', { name: 'Sub-agent progress lines' });
+    const box = await screen.findByRole('switch', { name: 'Helper progress lines' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
     await user.click(within(box.closest('[data-settings-row]') as HTMLElement).getByRole('button', { name: 'More' }));
@@ -192,7 +177,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Agents' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agents and accounts' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

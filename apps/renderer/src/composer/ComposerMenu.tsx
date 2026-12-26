@@ -1,11 +1,11 @@
 import { COMPOSER, REWIND } from '#config';
-import { File, Folder, SquareSlash, SquareTerminal } from 'lucide-react';
+import { SquareSlash, SquareTerminal } from 'lucide-react';
 import { size } from '@idx/tokens';
 import { useEffect, useMemo, useRef } from 'react';
 import type { SlashCommand } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Card, Listbox, TextLink, type ListboxOption, SkeletonList } from '../ui';
+import { Card, FileIcon, Listbox, TextLink, type ListboxOption, SkeletonList } from '../ui';
 import { AnchoredLayer } from '../ui/AnchoredLayer';
 import { flattenEntries, isTerminalOnly, rankCommands, rankPaths, type Trigger } from './trigger';
 
@@ -16,6 +16,8 @@ export interface ComposerMenuProps {
   /** Null on Home: `/` still lists the last commands seen; `@` has no folder to list. */
   projectId: string | null;
   sessionId: string | null;
+  /** ticket 1925: the folder the chat runs in, when it is not the project's own (its own copy). */
+  folder?: string | undefined;
   activeId: string | null;
   onActiveChange: (id: string) => void;
   onOptions: (options: ListboxOption[]) => void;
@@ -29,18 +31,21 @@ export interface ComposerMenuProps {
  * `@butn` finds `src/components/Button.tsx`; `/` shows the session's real Claude Code commands and skills.
  * Positioned above the slab (absolute): opening it never moves the layout.
  */
-export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActiveChange, onOptions, onSelect, onCommands }: ComposerMenuProps) {
+export function ComposerMenu({ trigger, projectId, sessionId, folder, activeId, onActiveChange, onOptions, onSelect, onCommands }: ComposerMenuProps) {
   const client = useClient();
   // ticket 76: in a short window the room above the composer can be less than the cap; the list scrolls inside it.
-  const root = useIdx((s) => (projectId ? s.projects[projectId]?.path ?? '' : ''));
+  const projectRoot = useIdx((s) => (projectId ? s.projects[projectId]?.path ?? '' : ''));
+  const root = folder ?? projectRoot;
+  // ticket 1925: a draft has no chat to ask, so it says which CLI it is for: another agent's menu never lists Claude's commands.
+  const draftKind = useIdx((s) => (sessionId ? undefined : s.profiles.find((p) => p.id === s.draft.profileId)?.provider));
   const isAt = trigger.kind === '@';
   const files = useAsync(
     () => (isAt && root ? client.call('files.scan', { root, depth: COMPOSER.mentionDepth }).then((r) => flattenEntries(r.entries)) : Promise.resolve([])),
     [isAt, root],
   );
   const commands = useAsync(
-    () => (isAt ? Promise.resolve([]) : client.call('session.commands', { ...(projectId ? { projectId } : {}), ...(sessionId ? { sessionId } : {}) })),
-    [isAt, projectId, sessionId],
+    () => (isAt ? Promise.resolve([]) : client.call('session.commands', { ...(projectId ? { projectId } : {}), ...(sessionId ? { sessionId } : {}), ...(draftKind && draftKind !== 'claude' ? { kind: draftKind } : {}) })),
+    [isAt, projectId, sessionId, draftKind],
   );
   // ticket 227: /rewind is the app's own (the SDK does not run it): listed whenever a chat is open, replacing the CLI's terminal-only entry.
   const withRewind = useMemo<SlashCommand[] | null>(() => (commands.data ? [
@@ -59,7 +64,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
           id: e.kind === 'dir' ? `${e.path}/` : e.path,
           label: e.kind === 'dir' ? `${base}/` : base,
           ...(dir ? { description: dir } : {}),
-          icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
+          icon: <FileIcon name={base} kind={e.kind === 'dir' ? 'dir' : 'file'} />,
         };
       });
     }

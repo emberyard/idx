@@ -8,14 +8,17 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { deviceInfo } from './deviceInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { WebSocketLike } from '@idx/protocol/rpc';
 import { FIND_ID_RE, keptAddresses, loadHosts, originsOf, updateAddresses, type PairedHost } from './hosts';
 import { addressProblem, wayOf, type Way } from '@idx/protocol/phone-ways';
-import { firstPending, swipeApprovable } from '@idx/phone-core';
-import type { SessionSearchHit } from '@idx/protocol/schemas';
+import { firstPending, isReachabilityError, withNews, type AnswerOutcome, type HomeLists } from '@idx/phone-core';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import type { Permission, SessionSearchHit } from '@idx/protocol/schemas';
 import { phoneLabFromSnapshot, PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { setChat, setHome, useApp } from './store';
+import { addEarlier, holdsText, noteNews, noteOpened, onSnoozes, setChat, upsertSession, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
 
@@ -116,31 +119,53 @@ export function connect(h: PairedHost): PhoneConnection {
   const ref: SecureRef = { host: h, unpaired: false };
   const notKnown = (v: boolean): void => { if (v !== (useApp.getState().sealNotKnown === true)) useApp.setState({ sealNotKnown: v }); };
   // A removed phone: the Mac answers 401 to its token (any other answer, or none, means "try again").
-  // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
+  // IDX-1113: unreachable addresses are skipped; none answering = try again.
   // IDX-1344: the list can change while the app runs (the Mac sends its current addresses): the probe reads the live one.
   let conn: PhoneConnection | null = null;
+  const refusals = new Map<string, string>();
+  /** One address: true = still paired, false = 401, null = no answer in time. */
+  const ask = async (o: string): Promise<boolean | null> => {
+    // IDX-1693: a dead address must not hold the answer back (the system's own wait is a minute or more).
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const abort = ctl ? setTimeout(() => ctl.abort(), PHONE_CONNECTION.race.probeEachMs) : null;
+    try {
+      const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host), ...(ctl ? { signal: ctl.signal } : {}) });
+      // IDX-1347: plain home Wi-Fi is off on the Mac: still paired, but home needs a sealed pairing. One line says so.
+      if (wayOf(o) === 'home') {
+        const plainOff = r.status === PHONE_REMOTE.http.forbidden;
+        if (plainOff !== (useApp.getState().plainOffAtHome === true)) useApp.setState({ plainOffAtHome: plainOff });
+      }
+      return r.status !== PHONE_REMOTE.http.unauthorized;
+    } catch {
+      return null; // this address is not reachable from here
+    } finally {
+      if (abort) clearTimeout(abort);
+    }
+  };
   const probe = async (): Promise<boolean> => {
     // IDX-1347: the Mac said so inside the seal. A sealed home address is never asked with the token in the clear.
     if (ref.unpaired) return false;
-    let sawHttp = false;
     let sealedOnly = false;
     let sawRelay = false;
+    const plain: string[] = [];
     for (const o of (conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h))) {
       // The relay has no page to ask: it answers only inside the seal (an unpaired phone learns it there: `ref.unpaired`).
       if (o.startsWith(PHONE_RELAY.originPrefix)) { sawRelay = sawRelay || h.relay !== undefined; continue; }
       if (sealedPlain(ref, o)) { sealedOnly = true; continue; }
-      sawHttp = true;
-      try {
-        const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host) });
-        // IDX-1347: plain home Wi-Fi is off on the Mac: still paired, but home needs a sealed pairing. One line says so.
-        const plainOff = r.status === PHONE_REMOTE.http.forbidden && wayOf(o) === 'home';
-        if (plainOff !== (useApp.getState().plainOffAtHome === true)) useApp.setState({ plainOffAtHome: plainOff });
-        return r.status !== PHONE_REMOTE.http.unauthorized;
-      } catch { /* this address is not reachable from here */ }
+      plain.push(o);
     }
-    if (!sawHttp && !sealedOnly && !sawRelay) return false;
+    if (plain.length === 0 && !sealedOnly && !sawRelay) return false;
+    // Ticket 1899: the same addresses as before, asked together. One that knows this phone settles it; "removed" counts only when no
+    // other address says otherwise (another machine at an old home address may answer 401).
+    const refused = await new Promise<boolean>((resolve) => {
+      let left = plain.length;
+      let no = false;
+      if (left === 0) resolve(false);
+      for (const o of plain) void ask(o).then((v) => { if (v === true) resolve(false); no = no || v === false; left -= 1; if (left === 0) resolve(no); });
+    });
+    if (refused) return false;
     if (sealedOnly) void strandedCheck(conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h));
-    throw new Error('unreachable');
+    return true;
   };
   conn = new PhoneConnection(originsOf(h).map(socketUrlOf), probe, (url) => {
     if (isRelaySocket(url)) {
@@ -165,8 +190,12 @@ export function connect(h: PairedHost): PhoneConnection {
       sock.addEventListener('open', () => { sealRefusals.delete(h.deviceId); notKnown(false); });
       return sock;
     }
-    return new Ws(url, undefined, { headers: auth(ref.host) });
-  }, APP_IDENTITY, CONNECTION_OPTIONS);
+    // IDX-1693: what the platform said when this socket failed, kept for the "why" line (a status or its short error text only).
+    const sock = new Ws(url, undefined, { headers: auth(ref.host) });
+    sock.addEventListener('error', (e) => { refusals.set(url, socketWhy(e)); });
+    sock.addEventListener('open', () => { refusals.delete(url); });
+    return sock;
+  }, APP_IDENTITY, { ...CONNECTION_OPTIONS, refusal: (url) => { const w = refusals.get(url) ?? null; refusals.delete(url); return w === 'closed' ? null : w; } });
   conn.secure = ref;
   return conn;
 }
@@ -205,6 +234,7 @@ const WAY_RANK: Record<Way, number> = { home: 0, tailscale: 1, relay: 2, away: 3
 export const CONNECTION_OPTIONS = {
   tryMs: (url: string) => (wayOf(originOfSocketUrl(url)) === 'home' ? PHONE_REMOTE.app.homeTryMs : PHONE_REMOTE.app.addressTryMs),
   rank: (url: string) => WAY_RANK[wayOf(originOfSocketUrl(url))],
+  way: (url: string) => wayOf(originOfSocketUrl(url)),
   betterEveryMs: PHONE_REMOTE.app.betterEveryMs,
   keepaliveMs: PHONE_REMOTE.app.keepaliveMs,
 };
@@ -370,32 +400,46 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
 /**
  * IDX-746 (R9): each section loads on its own. One failing call leaves that section as it was and the others show; only when every
  * section failed does the load fail (the screen then says it cannot reach the Mac).
+ * ticket 1904: each list is drawn as it arrives, and the safety facts, the usage and the Labs switches are asked for with them, once.
  */
 export async function loadHome(c: Connection): Promise<void> {
   const wave = phoneLoadWave;
   const seq = ++homeSeq;
   const fresh = (): boolean => wave === phoneLoadWave && seq === homeSeq;
-  const r = await Promise.allSettled([
-    c.call('project.list', {}), c.call('session.list', {}), c.call('attention.list', {}), c.call('profile.list', {}), c.call('snooze.list', {}),
+  // The lists are true from here: news that lands while they are on the way is newer, and goes on top of them.
+  const at = Date.now();
+  const { news, stop } = noteNews();
+  /** One list from the Mac onto the screen, with what the Mac has said since on top. Later news goes to the store by itself. */
+  const put = (got: Partial<HomeLists>): void => {
+    if (!fresh()) return;
+    const cur = useApp.getState();
+    const all = withNews({ projects: [], attention: [], profiles: [], snoozes: [], sessions: [], ...got }, news);
+    useApp.setState({
+      projects: got.projects ? all.projects : cur.projects,
+      attention: got.attention ? all.attention : cur.attention,
+      profiles: got.profiles ? all.profiles : cur.profiles,
+      snoozes: got.snoozes ? all.snoozes : cur.snoozes,
+      sessions: got.sessions ? Object.fromEntries(all.sessions.map((x) => [x.id, x])) : cur.sessions,
+    });
+  };
+  const lists = Promise.allSettled([
+    c.call('project.list', {}).then((projects) => put({ projects })),
+    c.call('session.list', {}).then((sessions) => put({ sessions })),
+    c.call('attention.list', {}).then((attention) => put({ attention })),
+    c.call('profile.list', {}).then((profiles) => put({ profiles })),
+    c.call('snooze.list', {}).then((snoozes) => put({ snoozes })),
   ]);
+  const facts = Promise.all([loadSafety(c), loadLabs(c), loadUsage(c)]);
+  let r;
+  try { r = await lists; } finally { stop(); }
   if (!fresh()) return;
-  const [projects, sessions, attention, profiles, snoozes] = r;
+  const [projects, , , , snoozes] = r;
   if (r.slice(0, 4).every((x) => x.status === 'rejected')) throw (projects as PromiseRejectedResult).reason;
-  const cur = useApp.getState();
-  setHome({
-    projects: projects.status === 'fulfilled' ? projects.value : cur.projects,
-    sessions: sessions.status === 'fulfilled' ? sessions.value : Object.values(cur.sessions),
-    attention: attention.status === 'fulfilled' ? attention.value : cur.attention,
-    profiles: profiles.status === 'fulfilled' ? profiles.value : cur.profiles,
-    // An older Mac does not know snoozes: none.
-    snoozes: snoozes.status === 'fulfilled' ? snoozes.value : [],
-  });
-  // ticket 746 P6: which Labs switches are on (a Mac without this read-only call, or a failure, reads every switch Off).
-  const labs = await c.call('labs.get', {}).then((l) => (l ? l.features.map((f) => ({ id: f.id, state: f.state, projects: f.projects })) : null), () => null);
-  if (!fresh()) return;
-  useApp.setState({ labs });
-  void loadUsage(c);
-  await loadSafety(c);
+  // An older Mac does not know snoozes: none.
+  if (snoozes.status === 'rejected') put({ snoozes: [] });
+  // Only now: until every list has been asked for, the screens must not say "nothing needs you" about lists they did not get.
+  useApp.setState({ homeLoaded: true, homeAt: at });
+  await facts;
 }
 
 /** The Mac's trust and Bypass facts (read-only); a failure keeps the careful values already held. */
@@ -415,19 +459,31 @@ export async function loadUsage(c: Connection): Promise<void> {
   // shows its own account's limits with their age. A Mac that refuses it keeps the `phone.usage` figures alone.
   const [usage, accountUsage] = await Promise.all([c.call('phone.usage', {}).catch(() => null), c.call('account.usage', {}).catch(() => null)]);
   if (wave !== phoneLoadWave || seq !== usageSeq) return;
-  useApp.setState({ usage, accountUsage: accountUsage ?? null });
+  useApp.setState({ usage, accountUsage: Array.isArray(accountUsage) ? accountUsage : null });
 }
 
 export async function loadChat(c: Connection, id: string): Promise<void> {
   const wave = phoneLoadWave;
   const seq = (chatSeq.get(id) ?? 0) + 1;
   chatSeq.set(id, seq);
+  noteOpened(id); // its words are kept from here on
   const { messages, pendingPermissions } = await c.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
-  if (wave !== phoneLoadWave || chatSeq.get(id) !== seq) return;
-  setChat(id, messages, pendingPermissions);
+  if (wave !== phoneLoadWave || chatSeq.get(id) !== seq || !holdsText(id)) return;
+  setChat(id, messages, pendingPermissions, PHONE_REMOTE.app.pageSize);
+}
+
+/** Ticket 1899: the page of rows before the oldest one held, put above it. False = nothing was added (the start, or the thread changed). */
+export async function loadEarlierPage(c: Connection, id: string): Promise<boolean> {
+  const wave = phoneLoadWave;
+  const oldest = useApp.getState().chats[id]?.messages[0];
+  if (!oldest) return false;
+  const limit = PHONE_REMOTE.app.pageSize;
+  const { messages } = await c.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit });
+  return wave === phoneLoadWave && addEarlier(id, oldest.id, messages, limit);
 }
 
 /**
+ * The Mac's Labs switches, read-only. ticket 746 P6: a Mac without this call, or a failure, reads every switch Off.
  * IDX-746: is the v2 shell on? A current Mac omits the finished row, which means On.
  * An older Mac that still lists Off, or that refuses `labs.get`, keeps the old Inbox.
  */
@@ -436,25 +492,73 @@ export async function loadLabs(c: Connection): Promise<void> {
   const seq = ++labsSeq;
   const snap = await c.call('labs.get', {}).catch(() => null);
   if (wave !== phoneLoadWave || seq !== labsSeq) return;
-  useApp.setState({ v2: phoneLabFromSnapshot(snap?.features, PHONE_V2.labId, { limited: 'on' }) });
+  useApp.setState({
+    v2: phoneLabFromSnapshot(snap?.features, PHONE_V2.labId, { limited: 'on' }),
+    labs: snap ? snap.features.map((f) => ({ id: f.id, state: f.state, projects: f.projects })) : null,
+  });
 }
 
-/** IDX-746: Later on a Needs-you row. Same host snooze as the Mac, until the chat replies (`wakeAt: null`). A Mac without `snooze.set` leaves the row. */
-export async function laterFromInbox(c: Connection, sessionId: string): Promise<boolean> {
+/** Ticket 1899: why a call to the Mac failed. `sent` = it was the answer itself, so with no reply the Mac may still have taken it. */
+function missed(e: unknown, sent: boolean): AnswerOutcome {
+  if (!(e instanceof RpcError)) return isReachabilityError(e instanceof Error ? e.message : String(e)) ? 'away' : 'refused'; // the phone's own: nothing left it
+  if (e.code === RpcErrorCode.Closed || e.code === RpcErrorCode.Timeout) return sent ? 'unsure' : 'away';
+  // "Conflict" alone is not enough: a chat that is not running refuses with it too, and its request still waits.
+  const answered = e.code === RpcErrorCode.Conflict && PHONE_WEB.answeredMarks.some((w) => e.message.toLowerCase().includes(w));
+  return answered || e.code === RpcErrorCode.NotFound ? 'gone' : 'refused';
+}
+
+/**
+ * Ticket 1899: one try at Archive or Put away, for the answer queue. Every try first asks whether the chat has something
+ * new to say since it was pressed (`mark`): then it stays where it is, so a new reply or request is never hidden by an old press.
+ */
+export async function tidyFromInbox(c: Connection, sessionId: string, mark: string, act: () => Promise<unknown>, wanted: () => boolean): Promise<AnswerOutcome> {
   try {
-    const items = await c.call('snooze.set', { sessionId, wakeAt: null });
-    if (Array.isArray(items)) useApp.setState({ snoozes: items });
-    return true;
-  } catch {
-    return false;
+    const now = attentionMark(await c.call('attention.list', {}), sessionId);
+    if (now !== '' && now !== mark) return 'done';
+  } catch (e) { return missed(e, false); }
+  if (!wanted()) return 'away';
+  try { await act(); return 'done'; } catch (e) { return missed(e, true); }
+}
+/** What a chat wants from the person right now, as one comparable text ('' = nothing). */
+export const attentionMark = (items: readonly { sessionId: string; kind: string; since: number }[], sessionId: string): string => {
+  const a = items.find((x) => x.sessionId === sessionId);
+  return a ? `${a.kind}:${a.since}` : '';
+};
+
+/** Pins asked for and not yet answered: what the Mac last confirmed, and which ask is the newest. */
+const pins = new Map<string, { confirmed: boolean; asked: number }>();
+/**
+ * Ticket 2015: pinned in the same frame as the tap. When the Mac says no, the chat shows what the Mac last confirmed, also after several quick taps.
+ * The caller says why it did not work.
+ */
+export async function pinChat(c: Connection, id: string, pinned: boolean): Promise<void> {
+  const show = (v: boolean): void => { const x = useApp.getState().sessions[id]; if (x) upsertSession({ ...x, pinned: v }); };
+  const was = pins.get(id) ?? { confirmed: useApp.getState().sessions[id]?.pinned === true, asked: 0 };
+  was.asked += 1;
+  const mine = was.asked;
+  pins.set(id, was);
+  show(pinned);
+  try {
+    await c.call('session.setPinned', { id, pinned });
+    was.confirmed = pinned;
+    if (mine === was.asked) pins.delete(id);
+  } catch (e) {
+    if (mine === was.asked) { pins.delete(id); show(was.confirmed); }
+    throw e;
   }
+}
+
+/** IDX-746: Put away on a row. Same host snooze as the Mac, until the chat replies (`wakeAt: null`). */
+export async function laterFromInbox(c: Connection, sessionId: string): Promise<void> {
+  const items = await c.call('snooze.set', { sessionId, wakeAt: null });
+  if (Array.isArray(items)) onSnoozes(items);
 }
 
 /** IDX-1592: Wake now on a put-away chat (the web phone's Wake). The Mac answers with the new list; an older answer just drops the chat from the local list. */
 export async function wakeFromInbox(c: Connection, sessionId: string): Promise<boolean> {
   try {
     const items = await c.call('snooze.wake', { sessionId });
-    useApp.setState((s) => ({ snoozes: Array.isArray(items) ? items : s.snoozes.filter((z) => z.sessionId !== sessionId) }));
+    onSnoozes(Array.isArray(items) ? items : useApp.getState().snoozes.filter((z) => z.sessionId !== sessionId));
     return true;
   } catch {
     return false;
@@ -467,47 +571,82 @@ export async function loadWaiting(c: Connection, ids: readonly string[]): Promis
   const seq = ++waitingSeq;
   const got = await Promise.all(ids.map(async (id) => {
     const r = await c.call('session.messages', { id, limit: 1 }).catch(() => null);
-    return [id, r ? firstPending(r.pendingPermissions) : undefined] as const;
+    return [id, r?.pendingPermissions] as const;
   }));
   if (wave !== phoneLoadWave || seq !== waitingSeq) return;
   useApp.setState((s) => {
     const waiting = { ...s.waiting };
-    for (const [id, p] of got) { if (p) waiting[id] = p; else delete waiting[id]; }
+    const chats = { ...s.chats };
+    for (const [id, list] of got) {
+      const p = list ? firstPending(list) : undefined;
+      if (p) waiting[id] = p; else delete waiting[id];
+      // A card held from before (answered on the Mac while this phone was asleep) goes with it.
+      const chat = chats[id];
+      if (list && chat) chats[id] = { ...chat, pending: list.filter((x) => !x.resolvedAs) };
+    }
     for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
-    return { waiting };
+    return { waiting, chats };
   });
 }
 
-/**
- * Allow on an Inbox row, after Undo (low) or the confirm sheet (medium). The request is read again first, and only a plain
- * low or medium risk request that the Mac did not hold is answered. A swipe never calls this. Returns whether it was allowed.
- * IDX-1183: only the request that was pressed (`permissionId`): a newer one that took its place after the Undo window is never answered.
- */
-export async function allowFromInbox(c: Connection, sessionId: string, permissionId: string): Promise<boolean> {
-  const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
-  const p = r ? firstPending(r.pendingPermissions) : undefined;
-  if (!p || p.id !== permissionId || !swipeApprovable(p)) return false;
-  try {
-    await c.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: 'allow' });
-    useApp.setState((s) => { const { [sessionId]: _gone, ...waiting } = s.waiting; return { waiting }; });
-    return true;
-  } catch {
-    return false;
-  }
+/** What a request asks to do, as one comparable text. The Mac can fill in a command later under the same request id. */
+export const asked = (p: Pick<Permission, 'tool' | 'input'>): string => JSON.stringify([p.tool, p.input ?? null]);
+
+export interface Answer {
+  sessionId: string; permissionId: string; decision: 'allow' | 'deny'; message?: string | undefined;
+  /** What was picked or typed, per question. */ answers?: Record<string, string | string[]> | undefined;
+  /** With `allow`: also from now on. */ always?: boolean | undefined;
+  /** Ticket 2039: the words typed in the message box that this answer carries, for the box again if it does not go. Never sent as such. */ words?: string | undefined;
+  /** Ticket 1920: put back after a restart: what the request said then. It is sent only if it still says that, Allow or Deny. */ shown?: string | undefined;
 }
 
-/** Deny on an Inbox card: the request is read again first and only that one is answered. Returns whether it was denied. */
-export async function denyFromInbox(c: Connection, sessionId: string, permissionId: string): Promise<boolean> {
-  const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
-  const p = r ? firstPending(r.pendingPermissions) : undefined;
-  if (!p || p.id !== permissionId) return false;
+/**
+ * ticket 1904: what became of an answer this phone gave, by request id, for the Answer sheet. `taken`: the Mac has it. `elsewhere`: nothing
+ * was waiting under that id any more. `refused`: the Mac, or the check before sending, said no. Nothing here while it is on its way.
+ */
+export type AnswerEnd = 'taken' | 'elsewhere' | 'refused';
+const ends = new Map<string, { unsure: boolean; end: AnswerEnd | null }>();
+const ENDS_KEPT = 50;
+export const answerEnd = (permissionId: string): AnswerEnd | null => ends.get(permissionId)?.end ?? null;
+/** A new answer to this request is about to be given: what became of an earlier one no longer counts. */
+export const forgetAnswerEnd = (permissionId: string): void => { ends.delete(permissionId); };
+function noteTry(id: string, out: AnswerOutcome): AnswerOutcome {
+  const was = ends.get(id) ?? { unsure: false, end: null };
+  // Taken stays taken. Gone after a try whose reply was lost: that try arrived (the same reading as the answer queue's).
+  const end = was.end === 'taken' || out === 'done' ? 'taken' : out === 'gone' ? (was.unsure ? 'taken' : 'elsewhere') : out === 'refused' ? 'refused' : null;
+  ends.delete(id);
+  ends.set(id, { unsure: was.unsure || out === 'unsure', end });
+  if (ends.size > ENDS_KEPT) ends.delete(ends.keys().next().value!);
+  return out;
+}
+
+/**
+ * Ticket 1899: one try at an answer, for the answer queue. The Mac is asked what waits now, and only the request that was pressed is
+ * answered, by its id: one that took its place never is (IDX-1183). `may` = whether that request, as it is now, may still be allowed.
+ */
+export async function answerRequest(c: Connection, a: Answer, wanted: () => boolean = () => true, may: (p: Permission) => boolean = () => true): Promise<AnswerOutcome> {
+  return noteTry(a.permissionId, await tryAnswer(c, a, wanted, may));
+}
+async function tryAnswer(c: Connection, a: Answer, wanted: () => boolean, may: (p: Permission) => boolean): Promise<AnswerOutcome> {
+  let p: Permission | undefined;
   try {
-    await c.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: 'deny' });
-    useApp.setState((s) => { const { [sessionId]: _gone, ...waiting } = s.waiting; return { waiting }; });
-    return true;
-  } catch {
-    return false;
-  }
+    const r = await c.call('session.messages', { id: a.sessionId, limit: 1 });
+    p = r.pendingPermissions.find((x) => x.id === a.permissionId && !x.resolvedAs);
+  } catch (e) { return missed(e, false); }
+  if (!p) return 'gone';
+  if (a.shown !== undefined && a.shown !== asked(p)) return 'refused';
+  if (a.decision === 'allow' && !may(p)) return 'refused';
+  if (!wanted()) return 'away'; // taken back while the Mac was asked: nothing is sent
+  try {
+    await c.call('session.answerPermission', { id: a.sessionId, permissionId: a.permissionId, decision: a.decision === 'allow' && a.always ? 'always' : a.decision,
+      ...(a.answers === undefined ? {} : { answers: a.answers }), ...(a.message === undefined ? {} : { message: a.message }) });
+  } catch (e) { return missed(e, true); }
+  useApp.setState((s) => {
+    if (s.waiting[a.sessionId]?.id !== a.permissionId) return {};
+    const { [a.sessionId]: _gone, ...waiting } = s.waiting;
+    return { waiting };
+  });
+  return 'done';
 }
 
 /** The Mac's cards for the projects (branch, unsaved counts). A Mac without `project.cards`, or a failure, leaves what is held. */
@@ -516,7 +655,7 @@ export async function loadCards(c: Connection): Promise<void> {
   const seq = ++cardsSeq;
   const r = await c.call('project.cards', {}).catch(() => null);
   if (wave !== phoneLoadWave || seq !== cardsSeq) return;
-  if (r) useApp.setState({ cards: Object.fromEntries(r.cards.map((x) => [x.projectId, x])) });
+  if (r?.cards) useApp.setState({ cards: Object.fromEntries(r.cards.map((x) => [x.projectId, x])) });
 }
 
 export type MessageSearch = { ok: true; hits: SessionSearchHit[]; index: 'ready' | 'building' | 'off' } | { ok: false };

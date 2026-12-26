@@ -28,8 +28,8 @@ describe('App', () => {
     // ticket 1259: the header no longer repeats the open projects as tabs while the sidebar lists them.
     await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument();
-    // IDX-1163: a main window opens on the Inbox, not on the chat; the project's chat is one click on its tab.
-    expect(screen.getByTestId('inbox-page')).toBeInTheDocument();
+    // ticket 1923: a window with projects opens on its chat (or New chat), never on Home.
+    expect(screen.queryByTestId('inbox-page')).toBeNull();
   });
   it('ticket 1504: All chats is not a chat, so the chat Details column is not drawn beside it and is back with the chat', async () => {
     mockMatchMedia(() => true);
@@ -45,14 +45,14 @@ describe('App', () => {
     act(() => { store.setState({ view: 'chat' }); });
     await waitFor(() => expect(document.querySelector('[data-details-column]')).not.toBeNull());
   });
-  it('a page that is not a chat (Activity, Projects, Home, Archive) draws no Details column; the chat brings it back unchanged', async () => {
+  it('a page that is not a chat (Activity, Projects, Home, All chats) draws no Details column; the chat brings it back unchanged', async () => {
     mockMatchMedia(() => true);
     const store = createIdxStore('w1');
     render(<App client={populated()} store={store} />);
     await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     act(() => { store.setState({ view: 'chat', activeProjectId: 'p1', rightPanel: { open: true, tab: 'info' } }); });
     await waitFor(() => expect(document.querySelector('[data-details-column]')).not.toBeNull());
-    for (const view of ['activity', 'projects', 'home', 'archive'] as const) {
+    for (const view of ['activity', 'projects', 'home', 'chats'] as const) {
       act(() => { store.setState({ view }); });
       await waitFor(() => expect(document.querySelector('[data-details-column]')).toBeNull());
       expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' });
@@ -68,7 +68,7 @@ describe('App', () => {
     const down = await screen.findByTestId('host-down');
     expect(down.querySelector('.app-drag')).not.toBeNull();
     await waitFor(() => expect(down.querySelector('[data-traffic-inset]')).not.toBeNull());
-    expect(down).toHaveTextContent('The background service stopped');
+    expect(down).toHaveTextContent(HOST_WINDOW.title);
     expect(down).toHaveTextContent('Try again to connect');
     // The raw error is behind one toggle, never in the sentence.
     expect(down).not.toHaveTextContent('ECONNREFUSED');
@@ -107,7 +107,7 @@ describe('App', () => {
     render(<App client={populated()} store={store} />);
     await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }); });
-    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Search' })).toBeInTheDocument();
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
     await act(async () => { fireEvent.keyDown(window, { key: '2', metaKey: true }); });
     expect(store.getState().activeProjectId).toBe('p2');

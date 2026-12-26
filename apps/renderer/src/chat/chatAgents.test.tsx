@@ -6,7 +6,6 @@ import { rowDot } from '../sidebar/rowDot';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { ChatInfo } from '../info/ChatInfoView';
 import { BackgroundBoth } from '../test/BackgroundBoth';
 import { CHAT_AGENTS } from '#config';
 
@@ -33,31 +32,6 @@ const openStrip = async (user: ReturnType<typeof renderWithIdx>['user']) => { fo
 const host = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
 describe('ticket 1399 agents a chat started on its own', () => {
-  it('Details: the top line says "1 agent working", never "Ready… Nothing needs you", and says the one count; the Background work block lists each', async () => {
-    const agents = [lane(700), lane(710, { statusLine: 'DONE', alive: false, endedAt: now }), lane(720, { kind: 'job', cli: undefined, name: 'writer', statusLine: undefined, statusPath: undefined })];
-    const info = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: state(agents) });
-    await info.user.click(screen.getByRole('tab', { name: 'Work' }));
-    const status = screen.getByRole('region', { name: 'Status' });
-    // The bare job (no STATUS.log) is listed but never counts as the chat's work (a daemon would keep it Working forever).
-    expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(1));
-    expect(status).not.toHaveTextContent(/Nothing needs you/);
-    // ticket 1600: the Work tab counts what runs behind the chat as background jobs, and keeps the finished count on the element.
-    const line = document.querySelector('[data-info-background]')!;
-    expect(line.querySelector('[data-roster-line]')).not.toBeNull(); // the roster's own line (agent programs are rows below it, not part of its count)
-    expect(line.getAttribute('data-finished')).toBe('1');
-    expect(screen.queryByRole('region', { name: 'Agents in this chat' })).toBeNull();
-    info.unmount();
-    const { user } = renderWithIdx(<BackgroundBoth />, { client: host(), state: state(agents) });
-    await openStrip(user);
-    const block = screen.getByTestId('bgboth');
-    const rows = block.querySelectorAll('[data-chat-agent]');
-    expect([...rows].map((r) => [r.getAttribute('data-chat-agent'), r.getAttribute('data-chat-agent-state')])).toEqual([['700', 'working'], ['720', 'working'], ['710', 'finished']]);
-    expect(rows[0]!.querySelector('[data-chat-agent-status]')).toHaveTextContent('09:20 found 3 issues');
-    expect(within(rows[0] as HTMLElement).getByRole('button', { name: CHAT_AGENTS.copy.openLog })).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByRole('button', { name: `${CHAT_AGENTS.copy.stop} Security audit lane 700` })).toBeInTheDocument();
-    // An ended program has no Stop.
-    expect(within(rows[2] as HTMLElement).queryByRole('button', { name: /Stop/ })).toBeNull();
-  });
 
   it('Stop asks first (Cancel focused), then sends one stop for that pid only', async () => {
     const calls: unknown[] = [];

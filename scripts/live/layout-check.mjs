@@ -244,11 +244,11 @@ try {
       await M.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = 0; })()`);
       await sleep(400);
       await sweep('chat (hostile transcript, top)');
-      // a long "changed files" card scrolled so its sticky header sits over its own rows
-      await M.eval(`(() => { const card = document.querySelector('[aria-label="Changed files"]'); const s = card && [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(card)); if (s) s.scrollTop += card.getBoundingClientRect().top - s.getBoundingClientRect().top + 120; })()`);
+      // the changed-files chip on the answer row (ticket 1798; it replaced the card) scrolled into view
+      await M.eval(`(() => { const card = document.querySelector('[data-testid="changed-chip"]'); const s = card && [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(card)); if (s) s.scrollTop += card.getBoundingClientRect().top - s.getBoundingClientRect().top + 120; })()`);
       await sleep(400);
       await M.shot(join(OUT, 'changed-files-stuck.png'));
-      await sweep('chat (changed-files card, header stuck)', SIZES.filter((z) => z[0] <= 1920));
+      await sweep('chat (changed-files chip)', SIZES.filter((z) => z[0] <= 1920));
       await splitters('chat');
     }
   }
@@ -287,7 +287,8 @@ try {
   // IDX-737: Simpler IDX (On) has 9 sections with tabs; Chats is new, Time opens from Diagnostics. Advanced folds are opened so their rows are audited too, at 1440 and 3840 as well.
   // IDX-1433 (review): old ids are aliases now (settings/routes.ts): chats -> general, context -> rules, notices -> about; archive and time leave
   // Settings (the Archive tab of Projects, the Time region of Activity). Each is waited for where it really lands; one that does not open fails.
-  const LANDS = { chats: 'general', context: 'rules', notices: 'about' };
+  // ticket 1680: the Labs page is gone; its old id opens Chats at the Beta features fold.
+  const LANDS = { chats: 'general', context: 'rules', notices: 'about', labs: 'general' };
   const PLACES = { archive: `['archive', 'projects'].includes(window.__idxTest.getState().view)`, time: `window.__idxTest.getState().view === 'activity'` };
   for (const page of ['general', 'chats', 'permissions', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'context', 'data', 'archive', 'about', 'diagnostics', 'time', 'labs', 'notices']) {
     try {
@@ -297,6 +298,7 @@ try {
     await sleep(700);
     await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`);
     await sleep(300);
+    if (page === 'labs') check('settings page labs shows the Beta features switches', await M.eval(`/Beta features/.test(document.querySelector('[data-settings-layout]')?.innerText ?? '') && /Calmer screen/.test(document.querySelector('[data-settings-layout]')?.innerText ?? '')`));
     await sweep(`settings ${page}`, [[1440, 900], [3840, 2160], ...SIZES.filter((s) => s[0] <= 1920)]);
   }
   host.close();

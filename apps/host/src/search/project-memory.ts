@@ -113,16 +113,7 @@ export class ProjectMemory {
    * messages other chats sent in and anything unmarked never count, so an id an agent found or invented cannot open another project.
    */
   private namedByPerson(callerId: string, chatId: string): boolean {
-    const rows = this.d.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND role = 'user' AND parent_tool_use_id IS NULL AND instr(parts, ?) > 0`).all(callerId, chatId) as Array<{ parts: string }>;
-    for (const r of rows) {
-      let arr: unknown;
-      try { arr = JSON.parse(r.parts); } catch { continue; }
-      if (!Array.isArray(arr)) continue;
-      for (const p of arr as Array<{ type?: string; text?: string; by?: string }>) {
-        if (p.type === 'text' && p.by === 'person' && typeof p.text === 'string' && chatRefsIn(p.text).includes(chatId)) return true;
-      }
-    }
-    return false;
+    return personNamedChat(this.d.db, callerId, chatId);
   }
 
   summary(caller: string | undefined, settings: { projectMemory?: boolean | undefined }): Data {
@@ -316,4 +307,18 @@ export function toyEmbed(text: string, table: Readonly<Record<string, readonly n
 
 export function hybridScore(keyword: number, vector: number, on: boolean): number {
   return on ? keyword * M.keywordWeight + vector * M.vectorWeight : keyword;
+}
+
+/** ticket 1758 / 1761: true when a message the PERSON typed in chat `callerId` (text marked `by: 'person'`) names chat `chatId` (its id or an idx://chat link). */
+export function personNamedChat(db: Db, callerId: string, chatId: string): boolean {
+  const rows = db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND role = 'user' AND parent_tool_use_id IS NULL AND instr(parts, ?) > 0`).all(callerId, chatId) as Array<{ parts: string }>;
+  for (const r of rows) {
+    let arr: unknown;
+    try { arr = JSON.parse(r.parts); } catch { continue; }
+    if (!Array.isArray(arr)) continue;
+    for (const p of arr as Array<{ type?: string; text?: string; by?: string }>) {
+      if (p.type === 'text' && p.by === 'person' && typeof p.text === 'string' && chatRefsIn(p.text).includes(chatId)) return true;
+    }
+  }
+  return false;
 }

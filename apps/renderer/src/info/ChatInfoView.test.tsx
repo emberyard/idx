@@ -9,6 +9,8 @@ import { ChatInfo } from './ChatInfoView';
 import { useAccountMeta } from '../accounts/meta';
 import { CONTEXT_METER } from '#config';
 import { resetInfoTab, useInfoTab } from './infoTab';
+import { EMPTY_TABS_RULE } from './infoTab';
+EMPTY_TABS_RULE.on = false; // ticket 2006: these tests are about the tabs themselves
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); useInfoTab.getState().set('work'); useAccountMeta.setState({ usage: {}, details: {} }); });
 
@@ -38,8 +40,8 @@ describe('Details column (v5)', () => {
   const limit = (limitStatus: string, tone: string, title: string) => makeMessage({ id: 'lim', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'notice', kind: 'limit', title, limitStatus, tone, resetsAt: Date.now() + 3_600_000 }] as never });
   it('"Limit reached" is said only when the limit IS reached; a limit that is near is a sentence in the Limits block, in amber', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit · 77% used')] } }) });
-    expect(within(section('Status')).queryByText('Limit reached')).toBeNull();
-    expect(within(section('Status')).getByText('Ready')).toBeInTheDocument();
+    expect(screen.queryByText('Limit reached')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Status' })).toBeNull(); // ticket 1899: a warning is not a top line
     await openTab(user, 'Usage');
     const near = document.querySelector('[data-limit-near]')!;
     // A notice with no reading behind it says the words only; the figure it froze when it was written is never shown.
@@ -47,7 +49,7 @@ describe('Details column (v5)', () => {
     expect(near.className).toContain('text-attn-text');
     expect(within(section('Limits')).getByText(/Approaching your weekly limit/)).toBeInTheDocument();
   });
-  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is USED and the words say both shares', async () => {
+  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is LEFT, as the words say', async () => {
     const now = Date.now();
     const H = 3_600_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -62,8 +64,8 @@ describe('Details column (v5)', () => {
     await openTab(user, 'Usage');
     const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
     expect([...own.querySelectorAll('[data-limits-window-row]')].map((r) => r.getAttribute('data-limits-window-row'))).toEqual(['five_hour', 'seven_day', 'seven_day_model_fable']);
-    expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['12%', '81%', '14%']);
-    expect([...own.querySelectorAll('[data-limit-value]')].map((f) => f.textContent)).toEqual(['12% used \u00b7 88% left', '81% used \u00b7 19% left', '14% used \u00b7 86% left']);
+    expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['88%', '19%', '86%']);
+    expect([...own.querySelectorAll('[data-limit-value]')].map((f) => f.textContent)).toEqual(['88% left', '19% left', '86% left']);
     expect(within(section('Limits')).queryByRole('button', { name: /more limit/i })).toBeNull();
     expect(section('Limits').querySelector('[data-limit-more], [data-limit-near]')).toBeNull();
     expect(own.querySelector('[data-limits-own]')).toHaveTextContent('This chat');
@@ -91,8 +93,8 @@ describe('Details column (v5)', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: geminiState([reading]) });
     await openTab(user, 'Context');
     const block = screen.getByRole('tabpanel');
-    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('5.0% of the window is used');
-    expect(block.querySelector('[data-context-window]')).toHaveTextContent('50k / 1M');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('5.0% used');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('free of 1M');
     expect(within(block).queryByText(/Not reported/)).toBeNull();
     expect(block.querySelector('[data-context-estimate]')).toBeNull();
   });
@@ -110,7 +112,6 @@ describe('Details column (v5)', () => {
     expect(block.querySelector('[data-bucket-row="yours"]')).toHaveTextContent('Your messages');
     expect(block.querySelector('[data-bucket-row="replies"]')).toHaveTextContent('Agent replies');
     expect(block.querySelector('[data-bucket-row="other"]')).toHaveTextContent('Everything else');
-    expect(block.querySelector('[data-context-free]')).toHaveTextContent(/^Free: /);
   });
 
   it('Context fills up and has its own steps: 40% plain, 82% and 90% amber "Close to full", 97% red "Almost full", never a plan-limit word', async () => {
@@ -136,7 +137,7 @@ describe('Details column (v5)', () => {
     expect(`${near.word} ${full.word}`).not.toMatch(/Limit reached|Near limit|Running low|left/);
   });
 
-  it('Context: "N% of the window is used", the window in mono, ONE list by kind biggest first with a bar each, the free space as one line', async () => {
+  it('Context: "N% used · N free of N", ONE list by kind biggest first with a bar each, the free space in the head line', async () => {
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 134_500, maxTokens: 1_000_000, percentage: 13.5 }] as never });
     const client = createFakeHost({
       'mcp.status': () => ({ sessionId: null, servers: [] }) as never,
@@ -148,53 +149,48 @@ describe('Details column (v5)', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base('claude', { messages: { s1: [ctx] } }) });
     await openTab(user, 'Context');
     const block = screen.getByRole('tabpanel');
-    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('13% of the window is used');
-    expect(block.querySelector('[data-context-window]')).toHaveTextContent('134.5k / 1M');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('13% used');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('free of 1M');
     expect(block.querySelector('[data-context-estimate]')).toBeNull(); // reported by the agent: no tag
     await within(block).findByText('Memory and instructions');
     expect([...block.querySelectorAll('[data-bucket-row]')].map((r) => r.getAttribute('data-bucket-row'))).toEqual(['messages', 'other', 'memory', 'servers', 'tools']);
     expect(block.querySelectorAll('[data-bucket-row] [role="img"]')).toHaveLength(5);
-    expect(block.querySelector('[data-context-free]')).toHaveTextContent('Free: 865.5k');
   });
-  it('Context of an agent that reports only a total: the bar and "N% of the window is used", no rows', async () => {
+  it('Context of an agent that reports only a total: the bar and "N% used", no rows', async () => {
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 200_000, maxTokens: 1_000_000, percentage: 20 }] as never });
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('codex', { messages: { s1: [ctx] } }) });
     await openTab(user, 'Context');
     const block = screen.getByRole('tabpanel');
-    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('20% of the window is used');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('20% used');
     expect(block.querySelectorAll('[role="img"]')).toHaveLength(1);
     expect(block.querySelector('[data-bucket-row]')).toBeNull();
   });
 
-  it('ticket 1600: one compact line first (state, model, branch as chips; no Runs on, no phone switch), then six flat tabs; Overview opens first', () => {
+  it('ticket 1899: a waiting request is not repeated above the tabs, then five flat tabs; Overview opens first', () => {
     resetInfoTab();
     const permission = makePermission({ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { permissions: { s1: [permission] } }) });
-    const status = section('Status');
-    expect(within(status).getByText('Needs you')).toBeInTheDocument();
-    expect(within(status).getByText('You: 1 question or approval.')).toBeInTheDocument();
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).slice(0, 1)).toEqual(['Status']);
-    expect(status.querySelector('[data-info-model]')).not.toBeNull();
+    // ticket 2004: the request is its card in the chat, so it is not said again here.
+    expect(screen.queryByRole('region', { name: 'Status' })).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Phone access' })).toBeNull(); // the phone is the chat menu's Phone entry
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Helpers', 'Context', 'Usage', 'Tools']);
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('Context is one line: the share of the window and the window in mono', async () => {
+  it('Context is one line: the share used, what is free and the window', async () => {
     const msgs = [makeMessage({ id: 'c', sessionId: 's1', role: 'assistant', parts: [{ type: 'context', usedTokens: 61_200, maxTokens: 272_000, percentage: 22.5 }] as never })];
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex', { messages: { s1: msgs } }) });
     await openTab(user, 'Context');
     const ctx = screen.getByRole('tabpanel');
-    expect(ctx.querySelector('[data-context-window-used]')).toHaveTextContent('23% of the window is used');
-    expect(within(ctx).getByText('61.2k / 272k')).toBeInTheDocument();
+    expect(ctx.querySelector('[data-context-window-used]')).toHaveTextContent('23% used');
+    expect(ctx.querySelector('[data-context-window-used]')).toHaveTextContent('free of 272k');
   });
 
-  it('nothing waiting: the state chip says Ready and no sentence repeats it', () => {
+  it('nothing waiting: there is no top line and no sentence about it', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude') });
-    const status = section('Status');
-    expect(within(status).getByText('Ready')).toBeInTheDocument();
-    expect(status).not.toHaveTextContent('Nothing needs you in this chat.');
-    expect(status.querySelector('[data-info-status-text]')).toBeNull(); // a sentence only for a state that needs you, a limit or a failure
+    expect(screen.queryByRole('region', { name: 'Status' })).toBeNull();
+    expect(document.querySelector('[data-info-status-text]')).toBeNull(); // a sentence only for a state that needs you, a limit or a failure
+    expect(screen.getByTestId('chat-info')).not.toHaveTextContent('Nothing needs you in this chat.');
   });
 
   // ticket 1274 (real-app sweep 17): "Used in this chat > Tool servers 2" sat above "Start the chat to see its tool servers".
@@ -289,7 +285,7 @@ describe('Details column (v5)', () => {
     await user.click(screen.getByRole('button', { name: /^Show all \(/ }));
     const limits = section('Limits');
     expect([...limits.querySelectorAll('[data-use-first-item]')].map((r) => r.getAttribute('data-use-first-item'))).toEqual(['c', 'e']);
-    expect(limits.querySelector('[data-use-first-item="c"]')).toHaveTextContent('Claude \u00b7 C \u00b7 This week \u00b7 80% left \u00b7 resets in 10h');
+    expect(limits.querySelector('[data-use-first-item="c"]')).toHaveTextContent('Claude \u00b7 C \u00b7 Week 80% left \u00b7 resets in 10h');
     expect(limits.querySelector('[data-limits-account="c"] [data-limit-use-before]')).toHaveTextContent('Use before it resets');
     expect(limits.querySelector('[data-limits-account="a"] [data-limit-use-before]')).toBeNull();
     expect(limits.querySelectorAll('[data-limit-use-before]')).toHaveLength(2);
@@ -311,7 +307,7 @@ describe('Details column (v5)', () => {
     const limits = section('Limits');
     expect(limits.querySelector('[data-limits-use-first]')).toBeNull();
     const own = limits.querySelector('[data-limits-account="a"] [data-limit-value]') as HTMLElement;
-    expect(own).toHaveTextContent('100% used \u00b7 0% left');
+    expect(own).toHaveTextContent('0% left');
     expect(own.className).toContain('text-danger-text');
     const old = limits.querySelector('[data-limits-account="b"]') as HTMLElement;
     expect(old.querySelector('[data-limit-window]')).toHaveTextContent(/as of 3 days ago$/);

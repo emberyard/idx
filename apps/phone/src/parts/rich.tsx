@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { parseInline } from '@idx/phone-core';
 import { BareButton, Check, IconButton } from '../kit';
 import { Icon } from './icons';
+import { ChatChip } from './ChatChip';
 
 /** One bundled renderer, loaded only when a diagram fence is on screen. */
 let mermaidReady: Promise<typeof import('mermaid').default> | null = null;
@@ -132,6 +133,7 @@ function runs(text: string): ReactNode[] {
       case 'path': return <code key={i} className="inline">{r.s}</code>;
       case 'link': return <a key={i} href={r.href} className="md-ink" target="_blank" rel="noopener noreferrer">{r.s}</a>;
       case 'url': return <a key={i} href={r.href} className="md-ink" target="_blank" rel="noopener noreferrer">{r.href}</a>;
+      case 'chat': return <ChatChip key={i} id={r.id} label={r.label} raw={r.raw} bare={r.bare} />;
       default: return r.s;
     }
   });

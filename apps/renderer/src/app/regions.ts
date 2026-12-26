@@ -1,5 +1,6 @@
 import { FOCUS_NAV } from '#config';
 import { sidebarStop } from '../sidebar/roving';
+import { focusQuietly } from '../ui/focus';
 
 /**
  * ticket 1183 (UX-59): F6 / Shift+F6 walk the window's areas, as Claude desktop does: the sidebar, the chat, the message box, the right panel.
@@ -83,10 +84,15 @@ export function focusMainSoon(): void {
   chaseFocus(
     () => {
       const main = document.querySelector<HTMLElement>('main');
-      return main?.querySelector<HTMLElement>('[data-testid="inbox-row"] button:not([disabled]), [data-testid="inbox-col-needs"] button:not([disabled]), button:not([disabled]), a[href], input:not([disabled]), [tabindex="0"]') ?? null;
+      // One selector at a time: a comma list picks the first in the page, which was the header's "Allow all safe" (Enter then started it).
+      // ticket 2002: never a button that makes something (Return made a new folder on Projects): there the search field takes the keyboard.
+      return main?.querySelector<HTMLElement>('[data-testid="home-needs-row"] [data-row-open]')
+        ?? main?.querySelector<HTMLElement>('input[data-browser-search]')
+        ?? main?.querySelector<HTMLElement>('button:not([disabled]):not([data-testid="allow-all-safe"]):not([data-makes]), a[href], input:not([disabled]), [tabindex="0"]')
+        ?? null;
     },
     FOCUS_NAV.viewFocusFrames,
-    (el) => el.focus(),
+    focusQuietly,
   );
 }
 
@@ -97,7 +103,8 @@ export function focusMainSoon(): void {
  */
 export function focusWaitingCardSoon(): void {
   chaseFocus(
-    () => document.querySelector<HTMLElement>('main [data-permission-card]'),
+    // ticket 1953: a card that lost the slot above the box is hidden and cannot take focus.
+    () => Array.from(document.querySelectorAll<HTMLElement>('main [data-permission-card]')).find((c) => !c.closest('[hidden], [inert]')) ?? null,
     FOCUS_NAV.cardFocusFrames,
     (card) => { if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); },
   );

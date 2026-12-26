@@ -10,7 +10,7 @@ const noop = () => undefined;
 const facts = (o: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 'a', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null, chatTerm: false,
   toggle: { state: 'offered', hint: 'Continue in the CLI' } as unknown as ChatFacts['toggle'], hasMessages: true, lastPromptId: 'p', hasAnswer: true, hasShellBlock: true, hasResume: true,
-  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, simpler: true, forkToCli: true, ...o,
+  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, forkToCli: true, ...o,
 });
 const ops = (): ChatActionOps => ({
   rename: noop, pin: noop, fork: noop, forkTo: noop, retry: noop, rewind: noop, stop: noop, archive: noop, popOut: noop, dockBack: noop, showTerminal: noop, showChat: noop,
@@ -29,14 +29,15 @@ describe('the short chat menu', () => {
     const labels = labelsOf(m);
     const top = labels.slice(0, labels.indexOf('Changes'));
     expect(top.length).toBeLessThanOrEqual(SIMPLER.maxMenuRows);
-    expect(top).toEqual(['Rename chat', 'Pin chat', 'Fork chat', CHAT_MENU.copy, 'Archive', 'Show terminal', 'Pop out to new window', 'Retry last answer', 'Stop', 'Rewind…']);
+    // ticket 1899: Terminal is the header's own switch and Retry is the button under the answer (both stay in All actions)
+    expect(top).toEqual(['Rename chat', 'Pin chat', 'Fork chat', CHAT_MENU.copy, 'Archive', 'Pop out to new window', 'Stop', 'Rewind…']);
     expect(m.filter((e) => e.kind === 'label').map((e) => (e.kind === 'label' ? e.label : ''))).toEqual(['This chat', 'View', 'Work', 'Panels']);
     expect(labels.slice(labels.indexOf('Changes'))).toEqual(['Changes', 'Work', 'This Mac', CHAT_MENU.phone, CHAT_MENU.allActions]);
     expect(labels.filter((l) => l === CHAT_MENU.allActions)).toHaveLength(1);
     expect(labels).not.toContain('More');
   });
 
-  it('a sidebar row has the same top rows (Rewind is for the chat in front) and no Panels', () => {
+  it('a sidebar row has the same top rows plus Show terminal (Rewind is for the chat in front) and no Panels', () => {
     const row = buildChatMenu(buildChatActions('sidebar', facts({ inFront: false }), ops()), { inFront: false, surface: 'sidebar', allActions: noop });
     expect(labelsOf(row)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', CHAT_MENU.copy, 'Archive', 'Show terminal', 'Pop out to new window', 'Stop', CHAT_MENU.allActions]);
   });

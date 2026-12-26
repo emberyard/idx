@@ -1,57 +1,13 @@
-import { FlaskConical, TriangleAlert } from 'lucide-react';
 import { AUTO_PARK, LABS, type LabState } from '#config';
-import { labAlreadyDrawn, labHeld, labHome, type LabHome } from '@idx/protocol/config-default-on';
-import { SETTINGS_LOOK, SETTINGS_PAGES, lookLabelOf } from '@idx/protocol/config-settings-look';
-import { useSettingsLook } from './look';
+import { labAlreadyDrawn, labHome, type LabHome } from '@idx/protocol/config-default-on';
 import type { LabRow } from '@idx/protocol/schemas';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { LAB_EXTRAS, useAutoParkPreview } from './labExtras';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { setLab, useLabsStore } from '../store/labs';
-import { BetaMark, Check, EmptyState, Switch, TextLink, Truncate } from '../ui';
-import { Section, Sections, SettingRow } from './row';
-
-/**
- * ticket 708 / ticket 1165 Settings ▸ Chats ▸ Beta features: one line per registered feature: its name, one line of help, and the Off / Limited / On switch. What it writes and the
- * long words sit behind More. "Limited means…" is said once at the top. The host owns the answer; a flip reaches every window at once (`labs.changed`) and never
- * deletes the feature's data. Words: `LABS.copy`.
- * ticket 1440: Labs lists EVERY switchable Labs feature, so it is never an empty page while its switches sit elsewhere. A feature that also sits on the page it
- * changes (`LAB_HOMES`) is listed under that page's name with a way there; it is the same switch, the same stored value, in both places.
- */
-export function LabsSettings() {
-  const snapshot = useLabsStore((s) => s.snapshot);
-  const load = useLabsStore((s) => s.load);
-  const actions = useActions();
-  const rows = (snapshot?.features ?? []).filter((f) => !f.retired && !labHeld(f.id));
-  const own = rows.filter((f) => labHome(f.id) === 'labs');
-  // Grouped in the order of the Settings list, so Labs reads like the list beside it.
-  const order = SETTINGS_LOOK.items.map((item) => item.id as string);
-  const homes = [...new Set(rows.map((f) => labHome(f.id)).filter((h): h is LabHome => h !== 'labs'))]
-    .sort((a, b) => order.indexOf(SETTINGS_PAGES[a].look) - order.indexOf(SETTINGS_PAGES[b].look));
-  return (
-    <Sections>
-      {load === 'unreachable' ? <p role="status" className="type-meta text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{LABS.copy.unreachable}</p> : null}
-      {rows.length === 0 || own.length > 0 ? (
-        <Section name={LABS.section} title={LABS.copy.sectionTitle} more={<><span>{LABS.copy.intro}</span> <span>{LABS.copy.limitedNote}</span></>}>
-          {rows.length === 0 ? (
-            <EmptyState compact icon={FlaskConical} title={LABS.copy.sectionTitle} description={LABS.copy.empty} />
-          ) : (
-            <ul aria-label={LABS.section}>{own.map((r) => <LabItem key={r.id} row={r} />)}</ul>
-          )}
-        </Section>
-      ) : <p data-labs-intro className="type-meta text-muted-foreground"><span>{LABS.copy.intro}</span> <span>{LABS.copy.limitedNote}</span></p>}
-      {homes.map((home) => {
-        const page = lookLabelOf(home);
-        return (
-          <Section key={home} name={LABS.copy.placedSection(page)} more={<TextLink data-lab-open={home} onClick={() => { useSettingsLook.getState().set(SETTINGS_PAGES[home].look); actions.openSettings(home); }}>{LABS.copy.openPage(page)}</TextLink>}>
-            <ul aria-label={LABS.copy.placedSection(page)} data-lab-home={home}>{rows.filter((f) => labHome(f.id) === home).map((r) => <LabItem key={r.id} row={r} />)}</ul>
-          </Section>
-        );
-      })}
-    </Sections>
-  );
-}
+import { BetaMark, Check, Switch, TextLink, Truncate } from '../ui';
+import { Section, SettingRow } from './row';
 
 /** The one line under a row's name: written for each lab in the config, else the first sentence of its words, cut at a word. */
 export function labLine(row: LabRow): string {

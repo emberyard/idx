@@ -10,7 +10,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 export function NewChatHeading({ as: Tag = 'h2' }: { as?: ElementType }) {
   const width = useReadingWidth();
   return (
-    <Tag data-testid="new-chat-heading" data-new-chat-heading className={cn('hero-title mx-auto w-full text-balance px-gutter text-center [overflow-wrap:anywhere]', width)}>
+    <Tag data-testid="new-chat-heading" data-new-chat-heading data-flip-deep className={cn('hero-title mx-auto w-full text-balance px-gutter text-center [overflow-wrap:anywhere]', width)}>
       {PROJECTS_PAGE.newChatHeading}
     </Tag>
   );

@@ -73,7 +73,7 @@ export function withoutCutMark(text: string): string {
   return text.replace(/\s*(?:\u2026|\.{3})$/u, '');
 }
 
-type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover tooltip when it differs from `text`. */ full?: string | undefined; /** Two lines wrap; the full title is the tooltip only while the second line still cuts it. */ lines?: 1 | 2; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
+type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover tooltip when it differs from `text`. */ full?: string | undefined; /** Two or three lines wrap; the full title is the tooltip only while the last line still cuts it. */ lines?: 1 | 2 | 3; children?: ReactNode; /** ticket 2030: words that run on after the text, inside the same lines (a waiting row's state). */ end?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
 
 /**
  * One line that ends in "…" when it does not fit, with the full text in the kit tooltip only while it is
@@ -81,7 +81,7 @@ type TruncateProps = { text: string; /** ticket 180: more text than is shown (a 
  * same text does not re-render (or re-measure) it.
  */
 export const TRUNCATE_VARIANTS = ['one-line', 'multi-line'] as const;
-export const Truncate = memo(function Truncate({ text, full, lines = 1, children, className, ...data }: TruncateProps) {
+export const Truncate = memo(function Truncate({ text, full, lines = 1, children, end, className, ...data }: TruncateProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const [over, setOver] = useState(false);
   useLayoutEffect(() => {
@@ -91,7 +91,7 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
     const check = () => setOver(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
     check();
     return watchResize(el, check);
-  }, [text, className, lines]);
+  }, [text, className, lines, Boolean(end)]); // words leaving the box can end a cut
   const tipText = full && full !== text ? full : over ? text : undefined;
   // ticket 1191 (review of PR 1378): words the line does not show stay its accessible description (the old `title` gave that);
   // the tooltip then adds no aria-describedby, so a screen reader reads them once.
@@ -101,7 +101,7 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
   const shown = over ? text.replace(/(?:\s*(?:\.{3}|\u2026))+\s*$/u, '').trimEnd() : text;
   // Clamped lines, not text-overflow on one nowrap line: a nowrap box cuts at the pixel, so the cut can land
   // after a space and read "column …". A clamped box breaks at a word first, so the dots follow the word.
-  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} {...tip.handlers} aria-describedby={tip.describedBy} aria-description={full && full !== text ? full : undefined} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines > 1 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}{tip.node}</span>;
+  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} {...tip.handlers} aria-describedby={tip.describedBy} aria-description={full && full !== text ? full : undefined} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines === 3 ? 'line-clamp-3' : lines === 2 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}{end}{tip.node}</span>;
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */

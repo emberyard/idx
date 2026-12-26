@@ -54,6 +54,7 @@ describe('preload', () => {
     await b.shell.pasteLastScreenshot();
     await b.shell.saveClipboardImage();
     await b.shell.revealInFinder('/p/a.ts');
+    await b.shell.copyFileToClipboard?.('/p/a.png', 'image');
     await b.shell.openInEditor('/p/a.ts', 'cursor');
     await b.shell.readMarkdown?.('/n/a.md');
     await b.update.install();
@@ -67,6 +68,7 @@ describe('preload', () => {
       [IPC.pasteLastScreenshot],
       [IPC.saveClipboardImage],
       [IPC.revealInFinder, '/p/a.ts'],
+      [IPC.copyFileToClipboard, '/p/a.png', 'image'],
       [IPC.openInEditor, '/p/a.ts', 'cursor'],
       [IPC.readMarkdown, '/n/a.md'],
       [IPC.updateInstall],

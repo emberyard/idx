@@ -1,6 +1,8 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import type { StreamGrowth } from './streamBlocks';
 import { LazyMarkdown } from './LazyMarkdown';
+import { cn } from '../lib/cn';
+import { codeKeepsRow } from './codeFold';
 import { hidePartialLink, splitStreamBlocks } from './streamBlocks';
 
 /** A finished block: parsed once, then skipped by memo while later blocks stream in. */
@@ -28,17 +30,40 @@ export function StreamingMarkdown({ text }: { text: string }) {
   const tailEl = tail.trim() === '' ? null : fence
     ? <CodeShell key={slot} lang={fence.lang} code={fence.code} />
     : tailInFence
-      ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-lg bg-well p-3 type-code text-well-foreground">{tail}</pre>
+      ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-md bg-well p-3 type-code text-well-foreground">{tail}</pre>
       : <Block key={slot} text={hidePartialLink(tail)} />;
+  // The caret sits after the last character written. It is measured, so it stays out of flow and moves nothing.
+  const box = useRef<HTMLDivElement>(null);
+  const caret = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => { if (box.current && caret.current) placeCaret(box.current, caret.current); });
   // One keyed list (keys only match within the same list): the tail and the block it becomes are the same child.
   // The caret is out of flow (absolute, a hairline). It adds no line box, so a streamed token never moves the rows around it.
   // It does not blink. When the answer row replaces this one, the caret is cut with it (no exit delay on the swap).
   return (
-    <div className="prose-idx relative text-foreground">
+    <div ref={box} className="prose-idx relative text-foreground">
       {[...done.map((block, i) => <Block key={i} text={block} />), tailEl]}
-      <span aria-hidden data-stream-caret className="stream-caret" />
+      <span ref={caret} aria-hidden data-stream-caret className="stream-caret" />
     </div>
   );
+}
+
+/** Puts the caret at the end of the last non-blank text inside `box`. Where nothing can be measured it keeps its CSS place (the start of the last line). */
+function placeCaret(box: HTMLElement, caret: HTMLElement): void {
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  // Backwards from the caret (the box's last child): a long reply is not walked through on every word.
+  walker.currentNode = caret;
+  let last = walker.previousNode() as Text | null;
+  while (last && !last.data.trim()) last = walker.previousNode() as Text | null;
+  if (!last) return;
+  const end = last.data.trimEnd().length;
+  const range = document.createRange();
+  range.setStart(last, end - 1);
+  range.setEnd(last, end);
+  const rects = range.getClientRects?.();
+  const at = rects?.[rects.length - 1];
+  if (!at) return;
+  const base = box.getBoundingClientRect();
+  Object.assign(caret.style, { left: `${Math.min(at.right - base.left, base.width)}px`, top: `${at.top - base.top}px`, height: `${at.height}px`, bottom: 'auto', margin: '0' });
 }
 
 /** A tail that is one code fence still being written: its language and the code so far. */
@@ -55,12 +80,13 @@ function openFence(tail: string): { lang: string | undefined; code: string } | n
  * it streams (no highlighting churn).
  */
 function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
+  const bare = !codeKeepsRow(lang, code);
   return (
-    <div data-reveal-group="" data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
-      <div data-code-header className="flex h-control-sm items-center border-b border-well-border pl-3 pr-1 type-code">
-        <span className="mr-auto min-w-0 truncate text-well-muted">{lang ? lang : 'Code'}</span>
+    <div data-reveal-group="" data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-md border border-separator bg-well text-well-foreground">
+      <div data-code-header className={cn('flex items-center type-caption', bare ? 'absolute top-2 right-3 h-4' : 'h-control-sm pl-3 pr-1')}>
+        <span className="mr-auto min-w-0 truncate text-well-muted">{lang}</span>
       </div>
-      <pre className="code-scroll px-3 pt-2 pb-3 type-code"><code>{code}</code></pre>
+      <pre className={cn('code-scroll px-3 type-code', bare ? 'py-2' : 'pt-1 pb-3')}><code>{code}</code></pre>
     </div>
   );
 }

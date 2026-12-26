@@ -109,8 +109,8 @@ export function closePanes() {
   const open = [...document.querySelectorAll('[data-panel-toggle][aria-pressed=true]')];
   for (const b of open) b.click();
   let closed = open.length;
-  // ticket 1570: panes that are rows of More close with the panel's own action.
-  if (['diff', 'agents', 'work'].some((name) => document.querySelector(`[data-pane="${name}"]`))) { window.__idxTest?.actions?.closePanel?.(); closed += 1; }
+  // ticket 1570: panes with no toggle on screen (rows of the chat menu) close with the panel's own action.
+  if (['diff', 'agents', 'work', 'files', 'terminal', 'browser', 'info'].some((name) => document.querySelector(name === 'info' ? '[data-pane=info], [data-details-column]' : `[data-pane="${name}"]`) && !document.querySelector(`[data-panel-toggle="${name}"]`))) { window.__idxTest?.actions?.closePanel?.(); closed += 1; }
   return { closed };
 }
 

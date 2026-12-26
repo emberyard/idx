@@ -1,4 +1,5 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { CHANGED_FILES, DAY_MS, DIFFS, SNAPSHOTS } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -47,6 +48,13 @@ export interface ReviewHost {
 }
 
 
+/** ticket 1918: the file's bytes now, as `FileDiff.nowHash`. */
+function nowHashOf(abs: string): string {
+  const now = readNow(abs);
+  if (now === null) return 'other';
+  return now.kind === 'file' ? createHash('sha1').update(now.bytes).digest('hex') : now.kind;
+}
+
 export class ReviewService {
   readonly store: ReviewStore;
 
@@ -75,9 +83,9 @@ export class ReviewService {
   }
 
   /** Paths this chat changed (its turns' `files_changed`), relative to the folder. */
-  chatFiles(sessionId: string, cwd: string): string[] {
+  chatFiles(sessionId: string, cwd: string, summaries: readonly Message[] = this.host.filesChanged(sessionId)): string[] {
     const out = new Set<string>();
-    for (const m of this.host.filesChanged(sessionId)) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) out.add(this.relOf(cwd, f.path));
+    for (const m of summaries) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.shared) out.add(this.relOf(cwd, f.path));
     return [...out];
   }
 
@@ -92,9 +100,14 @@ export class ReviewService {
   // ---- session.changes ----------------------------------------------------------------------------------------------------------
 
   async changes(p: SessionChangesParams): Promise<SessionChangesResult> {
+    return { ...(await this.changesOf(p)), folder: this.host.session(p.sessionId).cwd };
+  }
+
+  private async changesOf(p: SessionChangesParams): Promise<SessionChangesResult> {
     const s = this.host.session(p.sessionId);
     const ws = p.ignoreWhitespace === true;
-    const chatFiles = this.chatFiles(p.sessionId, s.cwd);
+    const summaries = this.host.filesChanged(p.sessionId); // ticket 1936: one scan of the chat per call
+    const chatFiles = this.chatFiles(p.sessionId, s.cwd, summaries);
     const empty = (label: string, source: SessionChangesResult['source'], unavailable?: string): SessionChangesResult => ({
       source, files: [], base: { label, at: null, sha: null }, chatFiles, truncated: false, ...(unavailable === undefined ? {} : { unavailable }),
     });
@@ -103,14 +116,13 @@ export class ReviewService {
       try { return await this.changesCommit(s, ws, chatFiles); } catch (err) { if (err instanceof GitCouldNotCheck) return empty('', 'git', REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
     }
     if (p.scope === 'chat') return this.changesChat(s, ws, chatFiles, empty);
-    return this.changesTurn(s, p.messageId, ws, chatFiles, empty);
+    return this.changesTurn(s, p.messageId, ws, chatFiles, summaries, empty);
   }
 
   private async changesTurn(
-    s: { id: string; projectId: string; cwd: string }, messageId: string | undefined, ws: boolean, chatFiles: string[],
+    s: { id: string; projectId: string; cwd: string }, messageId: string | undefined, ws: boolean, chatFiles: string[], summaries: readonly Message[],
     empty: (label: string, source: SessionChangesResult['source'], unavailable?: string) => SessionChangesResult,
   ): Promise<SessionChangesResult> {
-    const summaries = this.host.filesChanged(s.id);
     const summary = messageId === undefined ? summaries.at(-1) : this.host.getMessage(messageId);
     if (messageId !== undefined && (!summary || summary.sessionId !== s.id)) throw notFound('turn', messageId);
     // 1. The per-turn copies (exact; they also revert).
@@ -118,7 +130,8 @@ export class ReviewService {
       const copies = await this.deps.snapshots.changes(s.id, summary.id, s.cwd, { ignoreWhitespace: ws });
       if (copies) {
         const n = this.turnNumber(s.id, { ts: summary.ts });
-        return { source: 'turn', files: copies.files, base: { label: `Before turn ${n}`, at: null, sha: null }, chatFiles, truncated: false };
+        const found = await this.foundFiles(s, summary.ts, copies.files, ws);
+        return { source: 'turn', files: [...copies.files, ...found], base: { label: `Before turn ${n}`, at: null, sha: null }, chatFiles, truncated: false };
       }
     }
     // 2. The shadow store: the turn's own before and end snapshots (a CLI that reports no edits, or a turn with no copies).
@@ -132,8 +145,44 @@ export class ReviewService {
     if (!range) return empty(`Before turn ${n}`, 'shadow', summary ? CHANGED_FILES.diffGone : undefined);
     const end = range.end ?? await this.deps.turnSnaps.checkpoint(owner, REVIEW.refreshMs); // a running turn: the folder as it is now
     if (!end) return empty(`Before turn ${n}`, 'shadow', CHANGED_FILES.diffGone);
-    const r = await this.shadowFiles(s.projectId, range.base.id, end.id, ws);
+    const r = await this.shadowFiles(s.projectId, range.base.id, end.id, ws, await this.deps.turnSnaps.turnChanges(owner, turn.messageId, range.base, end.id));
     return { source: 'shadow', files: r.files, base: { label: `Before turn ${n}`, at: range.base.doneAt, sha: null }, chatFiles, truncated: r.truncated };
+  }
+
+  /**
+   * ticket 1918: files the folder shows as changed in a turn that its per-turn copies do not hold (made by a command or a script). From the
+   * turn's before and end snapshots; none when snapshots are off or the turn still runs.
+   */
+  async foundFiles(s: { id: string; projectId: string; cwd: string }, summaryTs: number, have: readonly FileDiff[], ws = false): Promise<FileDiff[]> {
+    if (!this.deps.turnSnaps.active(s.projectId)) return [];
+    const owner = this.owner(s);
+    const turn = this.deps.turnSnaps.turnsOf(owner).filter((t) => t.startedAt <= summaryTs).at(-1);
+    const range = turn ? this.deps.turnSnaps.range(owner, turn.messageId) : null;
+    if (!turn || !range?.end) return [];
+    const known = new Set(have.flatMap((f) => [f.path, ...(f.oldPath ? [f.oldPath] : [])]));
+    const all = await this.shadowFiles(s.projectId, range.base.id, range.end.id, ws, await this.deps.turnSnaps.turnChanges(owner, turn.messageId, range.base, range.end.id));
+    return all.files.filter((f) => !known.has(f.path)).map((f) => ({ ...f, found: true }));
+  }
+
+  /**
+   * ticket 1918: which of the chat's files still differ from how they were before its first turn, and which are the same again (undone,
+   * reverted). `differs` null = not known (no snapshots).
+   */
+  async againstStart(sessionId: string): Promise<{ differs: string[]; back: string[] } | null> {
+    const s = this.host.session(sessionId);
+    const owner = this.owner(s);
+    if (!this.deps.turnSnaps.active(s.projectId)) return null;
+    const first = this.deps.turnSnaps.turnsOf(owner)[0];
+    const range = first ? this.deps.turnSnaps.range(owner, first.messageId) : null;
+    if (!range) return null;
+    const now = await this.deps.turnSnaps.checkpoint(owner, REVIEW.refreshMs);
+    if (!now) return null;
+    const changed = new Set((await this.deps.turnSnaps.changesBetween(s.projectId, range.base.id, now.id)).map((c) => c.path));
+    const mine = this.chatFiles(sessionId, s.cwd).filter((p) => !isAbsolute(p));
+    const same = mine.filter((p) => !changed.has(p));
+    // A file the snapshots never hold (ignored, too big) is not claimed either way.
+    const held = new Set(await this.deps.turnSnaps.tracked(s.projectId, range.base.id, same));
+    return { differs: mine.filter((p) => changed.has(p)), back: same.filter((p) => held.has(p) || !existsSync(join(s.cwd, p))) };
   }
 
   private async changesChat(
@@ -155,14 +204,16 @@ export class ReviewService {
     return { source: 'shadow', files: r.files, base: { label: 'Start of this chat', at: range.base.doneAt, sha: null }, chatFiles, truncated: r.truncated };
   }
 
-  private async shadowFiles(projectId: string, from: string, to: string, ws: boolean): Promise<{ files: FileDiff[]; truncated: boolean }> {
-    const all = await this.deps.turnSnaps.changesBetween(projectId, from, to);
+  private async shadowFiles(
+    projectId: string, from: string, to: string, ws: boolean, changes?: Awaited<ReturnType<SnapshotService['turnChanges']>>,
+  ): Promise<{ files: FileDiff[]; truncated: boolean }> {
+    const all: Array<Awaited<ReturnType<SnapshotService['changesBetween']>>[number] & { from?: string }> = changes ?? await this.deps.turnSnaps.changesBetween(projectId, from, to);
     const files: FileDiff[] = [];
     let truncated = all.length > DIFFS.maxFilesPerTurn;
     for (const c of all.slice(0, DIFFS.maxFilesPerTurn)) {
       const status = c.change;
       if (c.binary) { files.push(describeDiff({ path: c.path, patch: '', add: 0, del: 0, kind: 'binary', status })); continue; }
-      const raw = await this.deps.turnSnaps.patchBetween(projectId, from, to, c.path, ws);
+      const raw = await this.deps.turnSnaps.patchBetween(projectId, c.from ?? from, to, c.path, ws);
       if (raw.binary) { files.push(describeDiff({ path: c.path, patch: '', add: 0, del: 0, kind: 'binary', status })); continue; }
       if (raw.truncated) truncated = true;
       const header = `--- ${status === 'added' ? '/dev/null' : `a/${c.path}`}\n+++ ${status === 'deleted' ? '/dev/null' : `b/${c.path}`}\n`;
@@ -236,6 +287,9 @@ export class ReviewService {
           const bytes = r.after ?? r.before;
           if (diff.kind === 'binary' && bytes) diff.size = bytes.length;
         }
+        // ticket 1918: what the revert of this row must still find on disk.
+        if (r.after) diff.nowHash = createHash('sha1').update(r.after).digest('hex');
+        else if (r.kind === 'deleted') diff.nowHash = 'absent';
         return diff;
       }),
     ]);
@@ -249,11 +303,11 @@ export class ReviewService {
 
   // ---- revert -------------------------------------------------------------------------------------------------------------------
 
-  async revert(p: { sessionId: string; messageId: string; path: string; hunk?: number | undefined; scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined }): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+  async revert(p: { sessionId: string; messageId: string; path: string; hunk?: number | undefined; scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined; nowHash?: string | undefined }): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
     const s = this.host.session(p.sessionId);
     const { rel } = this.safe(s.cwd, p.path);
     if (p.scope === 'commit') {
-      try { return await this.revertCommit(s, rel, p.hunk, p.hunkHash); } catch (err) { if (err instanceof GitCouldNotCheck) throw conflict(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
+      try { return await this.revertCommit(s, rel, p.hunk, p.hunkHash, p.nowHash); } catch (err) { if (err instanceof GitCouldNotCheck) throw conflict(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
     }
     const turnMessage = this.host.getMessage(p.messageId);
     await this.host.snapshotBefore(s.id); // IDX-625: IDX changes files: the folder is saved first (capped; never blocks)
@@ -273,7 +327,7 @@ export class ReviewService {
     return { path: rel, reverted: r.reverted, undoToken: token };
   }
 
-  private async revertCommit(s: { id: string; projectId: string; cwd: string }, rel: string, hunk: number | undefined, hunkHash: string | undefined): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+  private async revertCommit(s: { id: string; projectId: string; cwd: string }, rel: string, hunk: number | undefined, hunkHash: string | undefined, seen: string | undefined): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
     const E = REVIEW.copy.revertErrors;
     let info: Awaited<ReturnType<typeof repoInfo>>;
     try { info = await repoInfo(s.cwd); } catch (err) { if (err instanceof GitCouldNotCheck) throw conflict(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
@@ -284,12 +338,15 @@ export class ReviewService {
     const entry = (await statusEntries(info.top)).find((e) => e.path === top);
     if (!entry) throw notFound('changed file', rel);
     if (entry.kind === 'conflict') throw invalid(E.cannotRevert(rel));
+    // ticket 1934: writing the file back leaves the index as it is, so a staged change would still go into the next commit.
+    if (entry.staged) throw conflict(E.stagedInGit);
     const hunkWanted = hunk !== undefined || hunkHash !== undefined;
+    // ticket 1918: the file must still be what the diff on screen was drawn from, or newer work would be overwritten.
+    if (seen !== undefined && !hunkWanted && nowHashOf(abs) !== seen) throw conflict(E.stale);
     let ops: FileOp[];
     let detail: RevertDetail;
     if (entry.kind === 'untracked' || entry.kind === 'added') {
       if (hunkWanted) throw invalid(E.untrackedWhole(rel));
-      if (entry.kind === 'added') throw conflict(E.stagedInGit);
       // A rename is two files: the new one goes away (its bytes are git's own, so nothing of the owner's is lost) and the old one comes back.
       const old = await this.renameSource(info.top, folder, entry.path, readNow(abs));
       if (!old) {
@@ -362,6 +419,19 @@ export class ReviewService {
   }
 
   // ---- the note the agent gets after a revert (section 4.4) -----------------------------------------------------------------------
+
+  /** ticket 1918: a reply's files were put back as a whole (Discard changes, Rewind of files): the agent hears it with the next message. */
+  noteTurnBack(sessionId: string, token: string, files: readonly string[], quote: string): void {
+    const s = this.host.session(sessionId);
+    this.noteRevert(sessionId, token, { whole: true, change: 1, of: 1, from: 1, to: 1, paths: files.map((f) => this.relOf(s.cwd, f)) }, (_d, path) => REVIEW.copy.agentNote.turnBack(path, quote));
+  }
+
+  /** ticket 1918: the undo was undone. A note still waiting is simply dropped; one already sent is corrected. */
+  noteTurnAgain(sessionId: string, token: string, undoneToken: string, files: readonly string[]): void {
+    if (this.store.note(sessionId)?.entries.some((e) => e.token === undoneToken)) { this.dropNote(sessionId, undoneToken); return; }
+    const s = this.host.session(sessionId);
+    this.noteRevert(sessionId, token, { whole: true, change: 1, of: 1, from: 1, to: 1, paths: files.map((f) => this.relOf(s.cwd, f)) }, (_d, path) => REVIEW.copy.agentNote.turnAgain(path));
+  }
 
   private noteRevert(sessionId: string, token: string, d: RevertDetail, sentence: (d: RevertDetail, path: string) => string): void {
     const at = this.deps.now();
@@ -503,7 +573,7 @@ export class ReviewService {
     const owner = this.owner(s);
     const range = this.deps.turnSnaps.range(owner, promptId);
     if (!range?.end) return null;
-    const changed = await this.deps.turnSnaps.changesBetween(s.projectId, range.base.id, range.end.id);
+    const changed = await this.deps.turnSnaps.turnChanges(owner, promptId, range.base, range.end.id);
     if (changed.length === 0) return null;
     const base = realFolder(s.cwd);
     return changed.slice(0, DIFFS.maxFilesPerTurn).map((c) => ({ path: join(base, c.path), add: c.add, del: c.del }));

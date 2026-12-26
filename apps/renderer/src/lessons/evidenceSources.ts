@@ -1,4 +1,4 @@
-import { LESSONS } from '#config';
+import { LESSONS, plainChatText } from '#config';
 import type { LessonEvidence, Message } from '../host/rpc';
 
 /** ticket 522: what the evidence picker can attach from the chat in front: a message, a file a tool touched, a command and its output. */
@@ -30,7 +30,7 @@ export function collectEvidence(messages: readonly Message[], sessionId: string)
     if (m.queued) continue;
     const results = new Map<string, { isError: boolean; output: string }>();
     for (const p of m.parts) if (p.type === 'tool_result') results.set(p.id, { isError: p.isError, output: p.output });
-    const text = one(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' '));
+    const text = one(plainChatText(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ')));
     if ((m.role === 'user' || m.role === 'assistant') && text) {
       const who = m.role === 'user' ? LESSONS.copy.evidence.you : LESSONS.copy.evidence.agent;
       out.push({ key: evidenceKey({ kind: 'message', ref: m.id, sessionId }), group: 'message', label: `${who}: ${clip(text, P.snippet)}`, detail: '', evidence: { kind: 'message', label: clip(`${who}: ${text}`, LESSONS.limits.evidenceLabel), ref: m.id, sessionId, messageId: m.id, at: m.ts } });

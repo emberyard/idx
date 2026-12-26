@@ -76,7 +76,9 @@ export class ContextChanges {
       const tokens = this.d.tokens(sessionId);
       const breakdown = map && map.level === 'breakdown' && !map.waiting && map.slices.length > 0 ? map.slices : null;
       const files = breakdown ? await this.mtimes(breakdown.flatMap((s) => (s.key === 'rules' ? (s.items ?? []).map((i) => i.name) : []))) : null;
-      let summary = await this.d.summary(sessionId).catch(() => null);
+      // IDX-1834: the compaction summary is read from the chat's whole session file (a parse that froze the host on a chat with thousands of rows).
+      // Only a compaction can change it, so an ordinary turn carries the last one forward instead of re-reading the file after every turn.
+      let summary = reason === 'compaction' ? await this.d.summary(sessionId).catch(() => null) : (this.read(sessionId).at(-1)?.compactionSummary ?? null);
       if (summary && summary.length > CONTEXT_CHANGES.summaryMax) summary = summary.slice(0, CONTEXT_CHANGES.summaryMax);
       const snap = ContextSnapshot.parse({
         sessionId,

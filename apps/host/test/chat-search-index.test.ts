@@ -37,6 +37,18 @@ describe('query parsing', () => {
 });
 
 describe('chat search index', () => {
+  it('ticket 1941: one line per chat, so a chat that says a word often cannot push another out', () => {
+    const db = openDatabase(':memory:');
+    seed(db);
+    const idx = new ChatSearchIndex(db);
+    for (let i = 0; i < 30; i++) addMsg(db, `a${i}`, 's1', 'user', text('deploy deploy deploy'), i + 1);
+    addMsg(db, 'b', 's2', 'user', text('one long line in which the word deploy is said only once, far down'), 1);
+    expect(new Set(idx.search('deploy', { limit: 10 }).map((h) => h.sessionId))).toEqual(new Set(['s1']));
+    const hits = idx.search('deploy', { limit: 10, perChat: true });
+    expect(hits.map((h) => h.sessionId).sort()).toEqual(['s1', 's2']);
+    expect(hits.find((h) => h.sessionId === 's2')!.matches.length).toBe(1);
+  });
+
   it('triggers keep it current: insert, update, delete, cascade; tool output and sub-agent rows stay out', () => {
     const db = openDatabase(':memory:');
     seed(db);
@@ -102,7 +114,7 @@ describe('chat search index', () => {
     addMsg(db as Db, 'sub', 's1', 'assistant', text('zebra in a sub-agent'), 99, 'toolu_9');
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts')").all()).toEqual([{ name: 'chat_snoozes' }]);
     expect(migrate(db)).toBe(migrations.length);
-    expect(migrations.length).toBe(72); // v71 usage rollup (IDX-1622); v70 coordinator memory (IDX-1591, IDX-1608); v69 lasting usage record (IDX-1595); v68 coordinator name (IDX-1587 rename); v67 cost repair (IDX-1519); v66 work item thread name, worker item link, review update kind (IDX-1587); v65 master chat link (IDX-1587 slice 2); v64 work list (IDX-1587); v63 whole-Mac activity index (ticket 1526); v62 added agents; v61 schedules; v60 chat outputs; v59 agent updates; v58 limit resumes; v57 agent audit + memory; v56 codex kind
+    expect(migrations.length).toBe(74); // v73 one record per message (ticket 1874); v72 incident record (IDX-1846); v71 usage rollup (IDX-1622); v70 coordinator memory (IDX-1591, IDX-1608); v69 lasting usage record (IDX-1595); v68 coordinator name (IDX-1587 rename); v67 cost repair (IDX-1519); v66 work item thread name, worker item link, review update kind (IDX-1587); v65 master chat link (IDX-1587 slice 2); v64 work list (IDX-1587); v63 whole-Mac activity index (ticket 1526); v62 added agents; v61 schedules; v60 chat outputs; v59 agent updates; v58 limit resumes; v57 agent audit + memory; v56 codex kind
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts') ORDER BY name").all()).toEqual([{ name: 'chat_fts' }, { name: 'chat_snoozes' }]);
     const idx = new ChatSearchIndex(db as Db, { chunkRows: 7 });
     expect(idx.status()).toMatchObject({ enabled: true, state: 'building', indexed: 0 });

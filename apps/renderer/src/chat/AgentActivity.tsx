@@ -1,23 +1,18 @@
 import { ThreadMarker } from './ThreadMarker';
-import { SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
-import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
+import { echoesStopError, SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, QUIET_WORK, REWIND, TRANSCRIPT_CHECK } from '#config';
+import { Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, Rewind, Webhook, Copy } from 'lucide-react';
 import { memo, useRef, useState } from 'react';
 import { useDetails } from '../details/useDetails';
 import { useFindHidden } from '../ui/findReveal';
 import { cn } from '../lib/cn';
-import { formatDuration, formatTokens, plural } from '../lib/format';
-import { useNow } from '../lib/useNow';
+import { formatTokens, plural } from '../lib/format';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
+import { Button, FoldChevron, type GlyphKind, IconButton, Tooltip, Truncate, useFold, Well } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
-import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
-import { LimitResume, LimitStoppedRow } from '../accounts/LimitStopped';
-import { isLimitText, nameFromText } from '../accounts/limit';
-import { blockOfNotice, isHookBlockNotice, parseHookDenial, type HookBlock } from './hookBlock';
+import { LimitStoppedRow } from '../accounts/LimitStopped';
+import { blockOfNotice, isHookBlockNotice, type HookBlock } from './hookBlock';
 import { usePrefs } from '../theme/prefs';
-import { stripInlineMarkdown } from './inlineMarkdown';
-import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
 import { replySummary } from './replySummary';
 import { groupNames, groupTitle, isReplyText, noteRest, taskEnd } from './taskEnds';
@@ -213,7 +208,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
       {open ? (
         <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
           <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
-          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{text}</pre> : null}
+          {text ? <Well as="pre" aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap">{text}</Well> : null}
         </div>
       ) : null}
     </div>
@@ -268,6 +263,8 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const taskName = end ? storedName ?? end.name : null;
   // ticket 1599: a shell job's end (host "Background job ended", the CLI's finished or stopped command) is a step row, never prose or markdown.
   const jobTask = useIdxOr((s) => (part.kind === 'task_done' && sessionId && part.taskId ? taskOfId(s.messages[sessionId], part.taskId) : null), null);
+  const stopRaw = useIdxOr((s) => (sessionId && s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : ''), '');
+  const echoesCard = part.tone === 'error' && part.kind !== 'hook' && stopRaw !== '' && (echoesStopError(detail ?? '', stopRaw) || echoesStopError(part.title, stopRaw));
   const hostEnd = part.kind === 'task_done' && (part.detail ?? '').startsWith(BACKGROUND_JOBS.copy.endedDetail);
   const asJob = part.kind === 'task_done' && !(group && group.length > 1) && (isJobTask(jobTask) || (!jobTask && hostEnd));
   const fold = useFold(id ?? null, useFoldDefault('notice') || (reply && openReplies), { disabled: !detail });
@@ -276,6 +273,8 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const detailsChat = reply && !!detail && !!sessionId && !!id ? sessionId : null;
   const replyRef = useRef<HTMLDivElement>(null);
   useFindHidden(replyRef, reply && !!detail && !open, () => detail ?? '', () => { if (!fold.open) fold.toggle(); });
+  // ticket 1803: a failed chat says it once, in the failure card: a notice that only repeats the card's reason is not drawn.
+  if (echoesCard) return null;
   if (asJob) return <JobEndRow part={part} task={jobTask} id={id} />;
   if (group && group.length > 1 && part.kind === 'task_done') return <TaskEndGroup parts={group} id={id ?? `task-ends-${group.length}`} sessionId={sessionId} />;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
@@ -283,10 +282,10 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   if (part.kind === 'limit' && part.limitStatus === 'rejected') return <LimitStoppedRow part={part} sessionId={sessionId} />;
   if (isHookBlockNotice(part)) return <HookBlockNotice part={part} id={id} repeat={repeat} />;
   // One quiet divider for thread events: a compaction and usage coming back read as markers, like a change of agent.
-  if ((part.kind === 'compact' && part.tone !== 'error') || (part.kind === 'limit' && part.limitStatus === 'allowed')) {
+  if ((part.kind === 'compact' && part.tone !== 'error') || (part.kind === 'limit' && part.limitStatus === 'allowed') || part.cleared) {
     return (
       <div data-notice={part.kind}>
-        <ThreadMarker kind={part.kind === 'compact' ? 'compacted' : 'resumed'} label={titleOf(part)} detail={noticeSuffix(part) ?? undefined} foldId={id}>
+        <ThreadMarker kind={part.cleared ? 'event' : part.kind === 'compact' ? 'compacted' : 'resumed'} label={titleOf(part)} detail={noticeSuffix(part) ?? undefined} foldId={id}>
           {detail ? <p className="whitespace-pre-line text-center">{detail}</p> : undefined}
         </ThreadMarker>
       </div>
@@ -334,26 +333,9 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       ) : open && detail && !detail.includes('\n') && detail.length < AGENT_ACTIVITY.shortReplyChars ? (
         <p {...fold.panelProps} className="mb-1 ml-6 text-sm text-foreground">{detail}</p>
       ) : open && detail ? (
-        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{detail}</pre>
+        <Well as="pre" {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap">{detail}</Well>
       ) : null}
     </div>
   );
 }
 export const NoticeRow = memo(NoticeRowImpl);
-
-
-/** ticket 62: the quiet "Retrying… (2/10)" / "Compacting conversation…" line under a working turn. */
-export function ActivityLine({ sessionId }: { sessionId: string }) {
-  const activity = useIdx((s) => s.activity[sessionId]);
-  if (!activity || activity.kind === 'none') return null;
-  const text = activity.kind === 'retry'
-    ? `Retrying…${activity.maxRetries > 0 ? ` (${activity.attempt}/${activity.maxRetries})` : ''}${activity.error ? ` · ${activity.error.replaceAll('_', ' ')}` : ''}`
-    : activity.kind === 'note' ? activity.text : 'Compacting conversation…';
-  const Icon = activity.kind === 'retry' ? RotateCw : Minimize2;
-  return (
-    <p role="status" data-testid="chat-activity" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <Icon aria-hidden className="size-icon-sm shrink-0" />
-      <span>{text}</span>
-    </p>
-  );
-}

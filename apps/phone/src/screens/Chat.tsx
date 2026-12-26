@@ -1,33 +1,39 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { RpcNote } from '../parts/RpcNote';
-import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, canTakeBackQueued, GLOSSARY, LIVE_STATUS, notSentWords, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong } from '@idx/phone-core';
+import { lastSentByPerson, agentLineFor, bypassAskNeeded, bypassFlag, mainRows, phoneShip, rememberBypass, rpcReason, stepTitleNow, voiceStatusWords, modelPickOf, type OutgoingMessage, type OutPicture } from '@idx/phone-core';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
 import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
-import { clearFailedSend, enqueue, markFailedSend, readOutbox, writeOutbox } from '../outbox';
+import { bindOutbox, sendQueue, useOutgoing } from '../outbox';
+import { useDraft } from '../drafts';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
 import { ChatHeaderActions } from '../parts/ChatMenu';
 import { ReplyPin } from '../parts/ReplyPin';
+import { useStillReading } from '../stillReading';
 import { useKeyboardHeight } from '../keyboard';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
-import { useV2 } from '../v2';
+import { loadModels, useV2 } from '../v2';
 import { MacBanner, useMacOnly } from '../parts/MacOnly';
 import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, ModelMark, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
+import { usePhotos } from '../attach';
 import { Skeleton } from './Home';
 import { useLeaving } from '../leaving';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, Sheet, SheetSub, Textarea } from '../kit';
+import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Input, Loader, RowButton, Sheet, SheetSub, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -43,6 +49,8 @@ interface SpeechRec {
   onend: (() => void) | null;
   onerror: (() => void) | null;
 }
+
+const textOfParts = (m: { parts: ReadonlyArray<{ type: string; text?: string }> }): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text ?? ''] : [])).join('\n').trim();
 
 /** Quiet is said only after a minute without output (IDX-1185 PH-41). Before that the line is the step and the elapsed time. */
 export const QUIET_AFTER_MS = 60 * UNITS.secondMs;
@@ -110,6 +118,18 @@ function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray
   );
 }
 
+/** A message of this phone that is not a row yet: its pictures and words. */
+function OutgoingBubble({ m }: { m: OutgoingMessage }) {
+  return (
+    <div className="msg msg-user" data-testid="msg-user">
+      {m.pictures.length > 0 ? <div className="pictures">{m.pictures.map((p) => <img key={p.uri} className="picture" src={p.uri} alt={PHONE_WEB.copy.picture.alt} />)}</div> : null}
+      {m.text ? <RichText text={m.text} /> : null}
+    </div>
+  );
+}
+
+const NO_ROWS: readonly Message[] = [];
+
 /** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
 export function ChatScreen({ id }: { id: string }) {
   const conn = useConn();
@@ -117,20 +137,16 @@ export function ChatScreen({ id }: { id: string }) {
   const project = usePhone((s) => (session ? s.projects.find((p) => p.id === session.projectId) : undefined));
   const chat = usePhone((s) => s.chats[id]);
   const online = usePhone((s) => s.conn === 'online');
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(id);
   const [replyOpen, setReplyOpen] = useState(false);
   // IDX-1592: the on-screen keyboard is up (visible height), so the message box is one row.
   const keyboardHeight = useKeyboardHeight();
-  const [sending, setSending] = useState(false);
-  /** The text of a send that failed, kept so Try again resends exactly that. */
-  const [failedText, setFailedText] = useState<string | null>(null);
   /** The message this phone sent last (by id, from the host's answer): only it says "Sent". The Mac's clock is never compared with the phone's. */
   const [sentId, setSentId] = useState<string | null>(null);
+  const mine = useRef(new Set<string>());
   const [dropping, setDropping] = useState(false);
   const formRef = useRef<HTMLFormElement | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
-  const flushing = useRef(false);
   const [hearing, setHearing] = useState(false);
   const [atEnd, setAtEnd] = useState(true);
   const ear = useRef<SpeechRec | null>(null);
@@ -168,6 +184,18 @@ export function ChatScreen({ id }: { id: string }) {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
+  // IDX-1689: the model of a started chat. The Mac judges every pick (the chat's own list, never billed); a refusal it words is shown as written.
+  const [pickingModel, setPickingModel] = useState(false);
+  const macModelPick = useV2((v) => v.modelPick);
+  const profilesNow = usePhone((s) => s.profiles);
+  const modelList = useV2((v) => (session ? v.models[session.profileId] : undefined));
+  const modelPick = modelPickOf(session, profilesNow, modelList, macModelPick === true);
+  useEffect(() => { if (pickingModel && session && online && modelPick.kind === 'loading' && !modelList) void loadModels(conn, session.profileId); }, [pickingModel, session, online, modelPick.kind, modelList, conn]);
+  const chooseModel = async (model: string) => {
+    setPickingModel(false);
+    setError(null);
+    try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
   const chooseMode = (mode: string) => {
     if (mode === 'bypass' && session && bypassAskNeeded(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
@@ -197,30 +225,44 @@ export function ChatScreen({ id }: { id: string }) {
     void loadResult(conn, id, v2On);
   }, [conn, id, online, status, v2On]);
 
-  // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
-  const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
+  // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac. ticket 1918: it stays to review.
+  const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done' && !a.seen));
   useEffect(() => {
     if (!online || !unread) return undefined;
-    const mark = () => { if (document.visibilityState === 'visible') void conn.call('attention.dismiss', { sessionId: id }).catch(() => undefined); };
+    const mark = () => { if (document.visibilityState === 'visible') void conn.call('attention.seen', { sessionId: id }).catch(() => undefined); };
     mark();
     document.addEventListener('visibilitychange', mark);
     return () => document.removeEventListener('visibilitychange', mark);
   }, [conn, id, online, unread]);
 
-  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  const messages = mainRows(repairReplays(chat?.messages ?? []).messages); // IDX-953: replayed rows shown once, as in the window
+  // Ticket 1920: what this phone still has to send, from the one queue. A row that arrived replaces its bubble.
+  const outgoing = useOutgoing(id, chat?.messages ?? NO_ROWS);
+  const sending = outgoing.some((m) => m.state === 'sending');
+  const waiting = outgoing.filter((m) => m.state === 'queued');
+  const all = useSyncExternalStore(sendQueue.subscribe, sendQueue.items);
+  useEffect(() => {
+    const last = all.findLast((m) => m.messageId !== undefined && mine.current.has(m.clientId));
+    if (last?.messageId) setSentId(last.messageId);
+  }, [all]);
+  useEffect(() => { bindOutbox(conn); if (online) sendQueue.kick(); }, [conn, online]);
   const results = useMemo(() => resultsOf(messages), [messages]);
-  const queuedNotes = messages.filter((m) => m.role === 'user' && m.queued);
-  const shown = messages.filter((m) => !(m.role === 'user' && m.queued));
+  const queuedNotes = messages.filter((m) => m.role === 'user' && m.queued && !m.paused);
+  const pausedNotes = messages.filter((m) => m.role === 'user' && m.paused);
+  const shown = messages.filter((m) => !(m.role === 'user' && m.queued && !m.paused));
   const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
+  // Ticket 1994: read here, not in the card: the question also stands above the keyboard (ReplyPin) while a reply is typed.
+  useStillReading(conn, id, pending.some((p) => p.isQuestion));
   // IDX-1256: an answered request fades out of the thread instead of vanishing.
   const leavingPending = useLeaving(pending, (p) => p.id, 220);
-  // IDX-1592: replying in free text with the keyboard up: the request's words (and Deny / Allow) move above the message box.
+  // IDX-1592: replying in free text with the keyboard up: the request's words (and Deny / Review) move above the message box.
   const pinned = keyboardHeight !== null && replyOpen && pending.length > 0;
 
   useLayoutEffect(() => {
     const el = list.current;
+    if (el && anchor.current) { el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.h); anchor.current = null; return; }
     if (el) pinEnd(el);
   }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt, ship?.text, ship?.kind]);
 
@@ -234,49 +276,40 @@ export function ChatScreen({ id }: { id: string }) {
     return () => ro.disconnect();
   }, [chat?.loaded]);
 
+  // Ticket 1827: Load earlier keeps the reader where they were (the new rows go above), says when it failed, and cannot be pressed twice.
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [earlierNote, setEarlierNote] = useState<string | null>(null);
+  const anchor = useRef<{ h: number; top: number } | null>(null);
   const loadEarlier = async () => {
-    const oldest = messages[0];
-    if (!oldest) return;
-    const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
-    if (page.messages.length < A.pageSize) setMore(false);
-    stick.current = false;
-    prependChat(id, page.messages);
+    const oldest = chat?.messages[0]; // the Mac's own oldest row, a helper's included
+    if (!oldest || loadingEarlier) return;
+    setLoadingEarlier(true);
+    setEarlierNote(null);
+    try {
+      const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
+      if (page.messages.length < A.pageSize) setMore(false);
+      stick.current = false;
+      const el = list.current;
+      anchor.current = el ? { h: el.scrollHeight, top: el.scrollTop } : null;
+      prependChat(id, page.messages);
+      if (page.messages.length === 0) anchor.current = null;
+    } catch {
+      setEarlierNote(PHONE_WEB.copy.earlier.failed);
+    } finally {
+      setLoadingEarlier(false);
+    }
   };
 
-  const remember = (next: readonly string[]) => {
-    setQueued(next);
-    const all = readOutbox();
-    writeOutbox({ ...all, [id]: next });
-  };
-  const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
-    // IDX-1529: too long for the phone is said in words, not as the Mac's schema refusal; the text stays in the box.
-    const tooLong = phoneTooLong(t);
-    if (tooLong) { setError(tooLong); return 'failed'; }
-    setSending(true);
-    setFailedText(null);
+  const photos = usePhotos({ call: conn.call as never, sessionId: id });
+  /** Into the queue: kept on this phone first, then sent. False = not taken (the box keeps the words). */
+  const submit = (t: string, pictures: readonly OutPicture[] = [], once = false): boolean => {
+    bindOutbox(conn);
+    const r = sendQueue.add(id, { text: t, pictures, once });
+    if (!r.ok) { if (r.message) setError(r.message); return false; }
     setError(null);
-    try {
-      const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
-      clearFailedSend(id);
-      if (r?.messageId) setSentId(r.messageId);
-      stick.current = true;
-      return 'sent';
-    } catch (e) {
-      const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) {
-        if (alreadyQueued) return 'queued';
-        const next = queueSend(queued, t);
-        if (next === queued) setError(W.composer.queueFull);
-        else remember(next);
-        return 'queued';
-      }
-      setError(raw);
-      markFailedSend(id);
-      setFailedText(t);
-      return 'failed';
-    } finally {
-      setSending(false);
-    }
+    mine.current.add(r.clientId);
+    stick.current = true;
+    return true;
   };
   /** Take a queued message back from the Mac. Only a confirmed take-back counts: `{cancelled:false}` means the agent already read it, so the row stays and nothing is re-sent. */
   const dropQueued = async (messageId: string): Promise<boolean> => {
@@ -299,32 +332,34 @@ export function ChatScreen({ id }: { id: string }) {
     setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${t}` : t));
     formRef.current?.querySelector('textarea')?.focus();
   };
-  const send = async () => {
-    const t = text.trim();
-    if (!t || sending || agentLine || macOnly) return;
-    if (!online) {
-      const next = enqueue(readOutbox(), id, t);
-      if ((next[id]?.length ?? 0) === queued.length) { setError(W.composer.queueFull); return; }
-      writeOutbox(next);
-      setQueued(next[id] ?? []);
-      setText('');
-      return;
+  /** ticket 1878: send paused messages now, oldest first, with their own ids, so none goes twice. Stops at the first refusal. */
+  const resumePaused = async (rows: typeof messages) => {
+    if (dropping) return;
+    setDropping(true);
+    setError(null);
+    try {
+      for (const m of rows) {
+        const input = { text: textOfParts(m), resume: true, ...(m.clientId ? { clientId: m.clientId } : {}) };
+        await conn.call('session.send', { id, input: input as { text: string } });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDropping(false);
     }
-    if ((await submit(t)) !== 'failed') setText('');
   };
-  useEffect(() => {
-    if (!online || queued.length === 0 || flushing.current) return;
-    const next = queued[0]!;
-    flushing.current = true;
-    void submit(next, true).then((how) => {
-      if (how !== 'sent') return;
-      // The queue may have grown while this send was in flight. Drop this text from the latest list, not the snapshot this effect closed over.
-      const latest = readOutbox()[id] ?? [];
-      const at = latest.indexOf(next);
-      if (at < 0) return;
-      remember([...latest.slice(0, at), ...latest.slice(at + 1)]);
-    }).finally(() => { flushing.current = false; });
-  }, [online, queued.length, id]);
+  const send = () => {
+    const t = text.trim();
+    if (!t || photos.busy || agentLine || macOnly) return;
+    if (submit(t, photos.ready)) { setText(''); photos.clear(); }
+  };
+  /** Takes a waiting or failed message off the phone; Edit puts its words and pictures back in the box. */
+  const takeBack = (m: OutgoingMessage, edit: boolean) => {
+    const back = sendQueue.remove(m.clientId);
+    if (!back || !edit) return;
+    photos.putBack(back.pictures);
+    intoBox(back.text);
+  };
   const dictate = () => {
     if (ear.current) { try { ear.current.stop(); } catch { /* already ended */ } ear.current = null; setHearing(false); return; }
     const Ctor = (window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }).SpeechRecognition
@@ -368,7 +403,7 @@ export function ChatScreen({ id }: { id: string }) {
       return st.ready ? { ready: true } : { ready: false, message: voiceStatusWords(st.reason) };
     },
     onText: (said) => {
-      if (readSendStraightAway() && !text.trim() && online && !sending) { void submit(said).then((how) => { if (how === 'failed') setText(said); }); return; }
+      if (readSendStraightAway() && !text.trim() && online && !sending) { if (!submit(said)) setText(said); return; }
       setText((cur) => joinVoiceText(cur, said));
       formRef.current?.querySelector('textarea')?.focus();
     },
@@ -417,6 +452,9 @@ export function ChatScreen({ id }: { id: string }) {
               <span className="choice-copy"><span>{W.composer.paste}</span><small>{W.composer.pasteHint}</small></span>
             </RowButton>
           ) : null}
+          <RowButton variant="selectable" className="choice-mode" data-testid="add-photo" onClick={() => { setAdding(false); formRef.current?.querySelector<HTMLInputElement>('[data-testid="photo-input"]')?.click(); }}>
+            <span className="choice-copy"><span>{W.composer.photo}</span><small>{W.composer.photoHint}</small></span>
+          </RowButton>
           <SheetSub>{W.composer.filesOnMac}</SheetSub>
         </Sheet>
       ) : null}
@@ -438,6 +476,17 @@ export function ChatScreen({ id }: { id: string }) {
           })}
         </Sheet>
       ) : null}
+      {pickingModel && modelPick.kind !== 'text' ? (
+        <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-labelledby="model-pick-title" data-testid="model-picker">
+          <span className="pick-label" id="model-pick-title" data-sheet-title>{PHONE_NATIVE.chat.modelPick.title}</span>
+          {modelPick.kind === 'loading' ? <p role="status" data-testid="model-loading">{PHONE_NATIVE.chat.modelPick.loading}</p> : modelPick.rows.map((r) => (
+            <RowButton key={r.id} variant="selectable" className="choice-mode" data-testid={`model-${r.id}`} aria-pressed={r.selected} onClick={() => { void chooseModel(r.id); }}>
+              <span className="choice-copy"><span>{r.label}</span></span>
+              {r.selected ? <Icon name="check" className="choice-tick" /> : null}
+            </RowButton>
+          ))}
+        </Sheet>
+      ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(session?.projectId); void setMode('bypass'); }} /> : null}
       <div className="chat-body">
       <div className="thread" ref={list} data-testid="thread"
@@ -446,47 +495,71 @@ export function ChatScreen({ id }: { id: string }) {
         onTouchEnd={() => { touch.current = null; }}
         onTouchCancel={() => { touch.current = null; }}
         onScroll={(e) => { const el = e.currentTarget; el.toggleAttribute('data-scrolled', el.scrollTop > 0); const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
+        {chat?.loaded && more && chat.messages.length >= A.pageSize ? <><Button variant="quiet" className="load-earlier" data-testid="load-earlier" disabled={loadingEarlier} onClick={() => void loadEarlier()}>{loadingEarlier ? PHONE_WEB.copy.earlier.loading : A.loadEarlier}</Button>{earlierNote ? <p className="error-text" role="alert" data-testid="earlier-note">{earlierNote}</p> : null}</> : null}
         <div className="thread-fill" ref={fillRef}>
-        {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
+        {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : outgoing.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
+        {shown.map((m) => (m.paused ? (
+          <div key={m.id} className="will-send-item" data-testid="paused-message">
+            <MessageView m={m} results={results} sessionId={id} />
+            <p className="msg-meta msg-meta-end" title={m.paused.reason}>{notSentWords(m.paused.reason) ?? (m.paused.resumeAt !== undefined ? SENDING.paused.sendsAt(limitWhenLabel(m.paused.resumeAt)) : SENDING.paused.label)}</p>
+            <div className="will-send-actions">
+              <Button variant="quiet" small data-testid="paused-resume" disabled={dropping || !online} onClick={() => { void resumePaused([m]); }}>{SENDING.paused.resume}</Button>
+              {pausedNotes.length > 1 && m === pausedNotes.at(-1) ? <Button variant="quiet" small data-testid="paused-resume-all" disabled={dropping || !online} onClick={() => { void resumePaused(pausedNotes); }}>{SENDING.paused.resumeAll}</Button> : null}
+              {m.parts.some((p) => p.type === 'image') ? null : <Button variant="quiet" small data-testid="paused-edit" disabled={dropping || !online} onClick={() => { const t = textOfParts(m); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{SENDING.paused.edit}</Button>}
+              <Button variant="quiet" small data-testid="paused-remove" disabled={dropping || !online} onClick={() => { void dropQueued(m.id); }}>{SENDING.paused.remove}</Button>
+            </div>
+          </div>
+        ) : <MessageView key={m.id} m={m} results={results} hideTools={hideTools} sessionId={id} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />))}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
         {session?.status === 'error' && !working ? (
           <div className="run-after" data-testid="run-after-error">
             <p role="status">{messages.some((m) => m.parts.some((p) => p.type === 'task' && p.status === 'running')) ? LIVE_STATUS.copy.stillWorking : LIVE_STATUS.copy.stoppedWaiting}</p>
             <div className="run-after-actions">
-              <Button variant="primary" data-testid="error-retry" onClick={() => {
-                const last = [...messages].reverse().find((m) => m.role === 'user');
+              <Button variant="primary" data-testid="error-retry" disabled={sending} onClick={() => {
+                // Ticket 1818: the same send path as the box (busy state, offline queue, error words). Pictures are Mac file paths a phone may not send: the text goes again.
+                const last = lastSentByPerson(messages);
                 const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-                const images = last?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
-                if (text) void conn.call('session.send', { id, input: { text, ...(images.length > 0 ? { images } : {}) } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+                if (text) submit(text, [], true);
               }}>{STOP_ERROR.retry}</Button>
-              <Button data-testid="error-ask-fix" onClick={() => { void conn.call('session.send', { id, input: { text: W.runError.askFixText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{PHONE_WORDS.buttons.askFix}</Button>
+              <Button data-testid="error-ask-fix" disabled={sending} onClick={() => { submit(W.runError.askFixText, [], true); }}>{PHONE_WORDS.buttons.askFix}</Button>
             </div>
           </div>
         ) : null}
-        {sending ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sending}</p> : failedText !== null ? (
-          <p className="msg-meta msg-meta-end" data-testid="send-state" role="status">{W.sendFailed} · <Button variant="quiet" small data-testid="send-retry" onClick={() => { const t = failedText; void submit(t).then((how) => { if (how !== 'failed') setText((cur) => (cur.trim() === t ? '' : cur)); }); }}>{W.retrySend}</Button></p>
-        ) : null}
-        {queuedNotes.length > 0 || queued.length > 0 ? (
+        {outgoing.filter((m) => m.state !== 'queued').map((m) => (
+          <div key={m.clientId} className="will-send-item" data-testid="outgoing">
+            <OutgoingBubble m={m} />
+            {m.state === 'sending' || m.state === 'failed' ? (
+              <div data-testid="send-state" role="status">
+                <p className="msg-meta msg-meta-end">{m.state === 'sending' ? W.sending : `${W.sendFailed}${m.error ? ` · ${rpcReason(m.error).text}` : ''}`}</p>
+                {m.state === 'failed' ? <div className="will-send-actions">
+                  <Button variant="quiet" small data-testid="send-retry" onClick={() => sendQueue.retry(m.clientId)}>{m.held ? PHONE_CONNECTION.sending.copy.send : W.retrySend}</Button>
+                  <Button variant="quiet" small data-testid="outgoing-edit" onClick={() => takeBack(m, true)}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="outgoing-remove" onClick={() => takeBack(m, false)}>{W.removeQueued}</Button>
+                </div> : null}
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {queuedNotes.length > 0 || waiting.length > 0 ? (
           <div className="will-send" data-testid="will-send-next">
             <p className="will-send-label">{W.willSend}</p>
             {queuedNotes.map((m) => (
               <div key={m.id} className="will-send-item">
-                <MessageView m={m} results={results} />
-                <div className="will-send-actions">
-                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
+                <MessageView m={m} results={results} sessionId={id} />
+                {canTakeBackQueued(m.heldBy, session?.kind) ? <div className="will-send-actions">
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = textOfParts(m); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
                   <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
-                </div>
+                </div> : null}
               </div>
             ))}
-            {queued.map((t, i) => (
-              <div key={`out-${i}`} className="will-send-item">
-                <div className="msg msg-user" data-testid="msg-user"><p>{t}</p></div>
+            {waiting.map((m) => (
+              <div key={m.clientId} className="will-send-item">
+                <OutgoingBubble m={m} />
+                {m.triedAt === undefined ? null : <p className="msg-meta msg-meta-end">{PHONE_CONNECTION.sending.copy.mayBeOnMac}</p>}
                 <div className="will-send-actions">
-                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { intoBox(t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
-                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => remember(queued.filter((_, j) => j !== i))}>{W.removeQueued}</Button>
+                  {m.triedAt === undefined ? <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => takeBack(m, true)}>{W.editQueued}</Button> : null}
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => takeBack(m, false)}>{W.removeQueued}</Button>
                 </div>
               </div>
             ))}
@@ -497,30 +570,49 @@ export function ChatScreen({ id }: { id: string }) {
         </div>
       </div>
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
-      {pinned && pending[0] ? <ReplyPin p={pending[0]} sessionId={id} /> : null}
+      {pinned && pending[0] ? <ReplyPin p={pending[0]} sessionId={id} onReview={() => { (document.activeElement as HTMLElement | null)?.blur(); setReplyOpen(false); }} /> : null}
       {pending.length > 0 && !replyOpen ? <BareButton className="reply-instead" data-testid="reply-instead" onClick={() => setReplyOpen(true)}>{W.composer.replyInstead}</BareButton> : null}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
       {agentLine ? <p className="agent-line" role="status" data-agent-line={agentLine.state}>{agentLine.line}</p> : null}
       {macOnly && !(pending.length > 0 && !replyOpen) ? <MacBanner why={macOnly} /> : null}
-      <form className={`composer${macOnly ? ' composer-dim' : ''}`} ref={formRef} hidden={(pending.length > 0 && !replyOpen) || agentLine !== null} inert={macOnly ? true : undefined} data-mac-only={macOnly?.kind} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <form className={`composer${macOnly ? ' composer-dim' : ''}`} ref={formRef} hidden={(pending.length > 0 && !replyOpen) || agentLine !== null} inert={macOnly ? true : undefined} data-mac-only={macOnly?.kind} onSubmit={(e) => { e.preventDefault(); send(); }}>
         {error ? <RpcNote raw={error} testID="chat-error" /> : null}
-        {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
+        {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{waiting.length > 0 ? W.composer.queued(waiting.length) : W.composer.offline}</p> : waiting.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(waiting.length)}</p> : null}
         {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send.
             Recording a voice note is a state of this box: the lane covers it (Cancel at the left, timer and level, Done where Send is). */}
         <div className="composer-box" data-testid="composer-box">
           <VoiceLane v={voice} />
+          <Input type="file" accept={PHONE_REMOTE.attachments.types.join(',')} multiple hidden style={{ display: 'none' }} data-testid="photo-input" aria-label={W.composer.photo}
+            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void photos.add(f); }} />
+          {photos.items.length > 0 || photos.notice ? (
+            <div className="photo-strip" data-testid="photo-strip">
+              {photos.items.map((p, i) => (
+                <span key={p.key} className="photo-chip" data-testid="photo-chip" data-status={p.status}>
+                  {p.url ? <img src={p.url} alt={W.composer.photoLabel(i + 1)} /> : <span className="photo-wait" role="status">{W.composer.photoSending}</span>}
+                  <IconButton round="quiet" className="photo-x" data-testid="photo-remove" aria-label={W.composer.photoRemove} onClick={() => photos.remove(p.key)}><Icon name="x" /></IconButton>
+                </span>
+              ))}
+              {photos.failed || photos.notice ? <p className="composer-note" role="alert" data-testid="photo-error">{photos.failed ?? photos.notice}</p> : null}
+            </div>
+          ) : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} disabled={macOnly !== null} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           <div className="composer-bar">
             <IconButton round="quiet" className="composer-add" data-testid="composer-add" aria-label={W.composer.add} aria-expanded={adding} onClick={() => setAdding(true)}><Icon name="plus" /></IconButton>
             {session ? (
               <span className="composer-runs">
-                {/* IDX-1529: the model of a started chat is shown, not offered: `session.setModel` is not on the phone's list, so a picker here
-                    was always refused by the Mac. Change it on the Mac. */}
-                <span className="mode-inline" data-kit="chip" data-variant="value" data-testid="model-button" aria-label={`${PHONE_REMOTE.v2.newChat.model}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`}>
-                  <ModelMark session={session} />
-                  {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
-                </span>
+                {/* IDX-1689: the model of a started chat. A chat the Mac would refuse (terminal, billed account, Antigravity, an older Mac) shows it as text. */}
+                {macModelPick === true && modelPick.kind !== 'text' ? (
+                  <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={`${PHONE_NATIVE.chat.modelPick.title}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`} disabled={!online} onClick={() => setPickingModel((v) => !v)}>
+                    <ModelMark session={session} />
+                    <span>{shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}</span>
+                  </Chip>
+                ) : (
+                  <span className="mode-inline" data-kit="chip" data-variant="value" data-testid="model-button" title={modelPick.kind === 'text' ? modelPick.reason : undefined} aria-label={`${PHONE_REMOTE.v2.newChat.model}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`}>
+                    <ModelMark session={session} />
+                    {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+                  </span>
+                )}
                 <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
                   <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
                 </Chip>
@@ -536,7 +628,7 @@ export function ChatScreen({ id }: { id: string }) {
               : null}
             {working && !text.trim()
               ? <Button type="button" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
-              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim() || macOnly !== null}><Icon name="up" /></IconButton>}
+              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={photos.busy || !text.trim() || macOnly !== null}><Icon name="up" /></IconButton>}
           </div>
         </div>
       </form>

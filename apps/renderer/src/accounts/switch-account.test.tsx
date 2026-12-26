@@ -36,7 +36,7 @@ describe('IDX-288 per-project default account', () => {
   it('the account menu pins and unpins the chosen account for the project', async () => {
     usePrefs.getState().update({ defaultAccountByProject: {} });
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    const tray = await openModelTray(user, 'Agent: Claude · Main');
+    const tray = await openModelTray(user, /Agent, account, model and effort: Claude · Main/);
     // Ticket 1379: the project default lives in the filter button's menu.
     await user.click(within(tray).getByRole('button', { name: MODEL_SWITCHER.copy.filterLabel }));
     await user.click(within(tray).getByRole('option', { name: /^Use Main for new chats in this project/ }));
@@ -47,15 +47,18 @@ describe('IDX-288 per-project default account', () => {
   it('on a pay-per-token account the pin is explained, not offered', async () => {
     const s = state(false);
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost(), state: { ...s, draft: { ...s.draft, profileId: 'key', consentFor: 'key' } } });
-    const tray = await openModelTray(user, /^Agent: Claude · Key/);
+    const tray = await openModelTray(user, /Agent, account, model and effort: Claude · Key/);
     await user.click(within(tray).getByRole('button', { name: MODEL_SWITCHER.copy.filterLabel }));
     expect(within(tray).getByRole('option', { name: CAPABILITY_COPY.projectDefault.meteredNo })).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
-/** Ticket 1573: the account control lists each account of the chat's agent; one click on another asks the account-move warning. */
+/** Ticket 1953: the accounts of the chat's agent sit in the one model list, behind its "Account: …" row; one click on another asks the account-move warning. */
 async function pickOtherAccount(user: Parameters<typeof openModelTray>[0], name: string): Promise<void> {
-  if (!screen.queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel })) await user.click(await screen.findByRole('button', { name: /^Account: / }));
+  if (!screen.queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel })) {
+    const tray = await openModelTray(user, /Agent, account, model and effort/);
+    await user.click(within(tray).getByRole('button', { name: /^Account: / }));
+  }
   const menu = await screen.findByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel });
   await user.click(within(menu).getByRole('radio', { name: new RegExp(`^${name}`) }));
 }

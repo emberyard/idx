@@ -5,7 +5,7 @@ import { errorMessage } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { agentOfSession } from '../ui/CliMark';
 
-/** Pieces the five tabs of the chat column share. No fold in here: the column has none. */
+/** Pieces the tabs of the chat column share. No fold in here: the column has none. */
 
 export type CliKey = keyof typeof CONTEXT_MAP.cli;
 
@@ -16,6 +16,14 @@ export function useChatCli(sessionId: string): { key: CliKey | null; name: strin
   const key = (agentOfSession(session, profiles) ?? session.kind) as CliKey;
   return { key, name: AGENT_CHOICE_LABEL[key] ?? key };
 }
+
+/** ticket 2034: one part of a tab: its name and, at the end, its one action, over a hairline. */
+export const Section = ({ title, action, ...rest }: { title: ReactNode; action?: ReactNode } & Record<`data-${string}`, string | undefined>) => (
+  <div {...rest} role="heading" aria-level={3} className="mt-3 flex min-h-8 shrink-0 items-center gap-2 border-b border-separator type-meta font-semibold text-foreground">
+    <span className="min-w-0 flex-1 tabular-nums">{title}</span>
+    {action}
+  </div>
+);
 
 export const Note = ({ children, ...rest }: { children: ReactNode } & Record<`data-${string}`, string | undefined>) => <p {...rest} className="py-1 text-sm text-muted-foreground">{children}</p>;
 
@@ -41,7 +49,8 @@ export function useContextMap(sessionId: string, wanted: boolean, after: unknown
     );
     return () => { live = false; };
   }, [client, sessionId, wanted, after, n]);
-  return { map, error, reading, reload: () => setN((x) => x + 1) };
+  // ticket 2017: Try again takes the old error away at once, so the button is seen to work even when it fails the same way.
+  return { map, error, reading, reload: () => { setError(null); setReading(true); setN((x) => x + 1); } };
 }
 
 /** A list capped at `CHAT_INFO.tabs.listMax` rows with at most ONE "Show all (N)" link for the tail. */

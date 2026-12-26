@@ -1,4 +1,4 @@
-import { GROK_ERRORS, LAYOUT, RENDERER } from '#config';
+import { FOCUS_KEYS, LAYOUT, RENDERER } from '#config';
 import { useToasts } from '../ui/Toast';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { adoptFromMain } from './adoptEcho';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
@@ -118,11 +119,22 @@ describe('actions', () => {
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(store.getState().activeProjectId).toBe('p1');
     await actions.reopenClosed();
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     await actions.reopenClosed();
     expect(store.getState().drawer.open).toBe(true);
     await actions.reopenClosed();
     expect(store.getState().activeSessionByProject.p1).toBe('s1');
+  });
+  it('ticket 1514: Reopen says "Nothing to reopen" only after a real attempt, never while the window is still starting', async () => {
+    const { store, actions } = setup('idle');
+    const said = () => useToasts.getState().items.filter((x) => x.title === FOCUS_KEYS.nothingToReopen).length;
+    useToasts.setState({ items: [] });
+    store.setState({ boot: { status: 'loading', error: null } });
+    await actions.reopenClosed();
+    expect(said()).toBe(0);
+    store.setState({ boot: { status: 'ready', error: null } });
+    await actions.reopenClosed();
+    expect(said()).toBe(1);
   });
   it('IDX-53 ⌘W with focus in the panel or drawer closes that pane first, the chat stays', async () => {
     const { store, actions } = setup('idle');
@@ -194,13 +206,13 @@ describe('actions', () => {
   it('ticket 63: a send while working goes to the host at once (the host queues it into the turn); nothing is held here', async () => {
     const { host, store, actions } = setup('working');
     await actions.send({ text: 'next', attachments: [], mode: 'queue' });
-    expect(host.calls).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'next', attachments: [] } }]);
-    expect(store.getState().queued.s1 ?? []).toEqual([]);
+    expect(host.calls).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'next', clientId: expect.any(String), attachments: [] } }]);
+    expect(store.getState()).not.toHaveProperty('queued'); // the window keeps no queue of its own any more
   });
-  it('redirect interrupts then sends', async () => {
+  it('redirect is one send, so the text is never lost between two requests', async () => {
     const { host, actions } = setup('working');
     await actions.send({ text: 'stop that', attachments: [], mode: 'redirect' });
-    expect(host.calls.map((c) => c.method)).toEqual(['session.interrupt', 'session.send']);
+    expect(host.calls.map((c) => c.method)).toEqual(['session.send']);
   });
   it('newChat(prompt) quick-starts a chat, opens it here, selects the session and asks for composer focus', async () => {
     const { host, store, actions } = setup(null);
@@ -221,21 +233,20 @@ describe('actions', () => {
     expect(st.projects.chat1?.kind).toBe('sandbox');
     expect(st.composerFocus).toBe(1);
   });
-  it('New chat in flight: nothing is sent to the session still in front; Send works again once the new chat is selected', async () => {
+  it('ticket 1925: while a new chat starts, a message in the chat in front still goes to that chat', async () => {
     const { host, store, actions } = setup('idle');
     let finish: () => void = () => {};
     host.handlers['session.quickStart'] = () => new Promise((resolve) => {
       finish = () => resolve({ project: makeProject({ id: 'chat1', name: 'chat-abc234' }), session: makeSession({ id: 'sq', projectId: 'chat1' }) });
     });
+    const front = store.getState().activeSessionByProject.p1;
     const opening = actions.newChat('first prompt');
     expect(store.getState().startingChat).toBe(true);
-    await actions.send({ text: 'meant for the new chat', attachments: [], mode: 'send' });
-    expect(host.calls.filter((c) => c.method === 'session.send')).toEqual([]);
+    await actions.send({ text: 'for this chat', attachments: [], mode: 'send' });
+    expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual([front]);
     finish();
     await opening;
     expect(store.getState().startingChat).toBe(false);
-    await actions.send({ text: 'meant for the new chat', attachments: [], mode: 'send' });
-    expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual(['sq']);
   });
   it('a failed New chat clears the in-flight flag', async () => {
     const { host, store, actions } = setup(null);
@@ -258,7 +269,7 @@ describe('actions', () => {
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
     host.handlers['project.promote'] = (p) => makeProject({ id: p.projectId, kind: 'repo', quick: false, path: `${p.destDir}/notes` });
     await actions.keepProject('p1');
-    expect(host.calls[0]).toEqual({ method: 'project.promote', params: { projectId: 'p1', destDir: '/Users/me/Code' } });
+    expect(host.calls.find((c) => c.method === 'project.promote')).toEqual({ method: 'project.promote', params: { projectId: 'p1', destDir: '/Users/me/Code' } });
     expect(store.getState().projects.p1?.kind).toBe('repo');
     vi.mocked(pm().pickFolder).mockClear();
     await actions.keepProject('p1');
@@ -316,13 +327,13 @@ describe('actions', () => {
   it('IDX-456: Projects in a main window is the Projects page (nothing in front, tabs kept); All projects and All quick chats route there', async () => {
     const { store, actions } = setup(null);
     actions.openProjects();
-    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', projectsTab: 'projects', windowProjectIds: ['p1'] });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', windowProjectIds: ['p1'] });
     await actions.newChat();
     expect(store.getState().view).toBe('chat');
     actions.openBrowser({ kind: 'chats', projectId: null });
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' });
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true }); // ticket 1899: one list of chats, All chats
     actions.openBrowser({ kind: 'projects' });
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'projects' });
+    expect(store.getState()).toMatchObject({ view: 'projects' });
     actions.openBrowser({ kind: 'chats', projectId: 'p1' });
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p1' });
   });
@@ -338,13 +349,13 @@ describe('actions', () => {
     const { actions } = setup('idle');
     actions.openPanel('diff');
     expect(pm().persistWindow).toHaveBeenLastCalledWith({
-      projectIds: ['p1'], activeProjectId: 'p1', layout: expect.objectContaining({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER }),
+      projectIds: ['p1'], activeProjectId: 'p1', layout: expect.objectContaining({ sidebarOpen: true, rightPanel: { open: true, tab: 'files' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER }),
       rev: expect.any(Number), seenSeq: expect.any(Number), // ticket 731: numbered changes
     });
   });
   it('an expanded panel is part of the window record, and only while the panel is open', async () => {
     const { actions } = setup('idle');
-    actions.openPanel('diff');
+    actions.openPanel('terminal');
     actions.toggleMaximizePanel();
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ layout: expect.objectContaining({ panelExpanded: true }) }));
     actions.closePanel();
@@ -776,10 +787,10 @@ describe('session quick actions', () => {
       const t = useToasts.getState().items.at(-1);
       expect(t?.durationMs).toBe(RENDERER.archiveToastMs);
       expect(t?.action?.label).toBe('Undo');
-      expect(t?.secondaryAction?.label).toBe('Archive');
+      expect(t?.secondaryAction?.label).toBe('See archived');
       t?.secondaryAction?.onClick();
       await vi.advanceTimersByTimeAsync(0);
-      expect(store.getState().view).toBe('archive');
+      expect(store.getState()).toMatchObject({ view: 'chats', chatsStartFilter: 'archived' });
       expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
       expect(store.getState().archiveRev).toBeGreaterThan(0);
     } finally {
@@ -837,18 +848,6 @@ describe('pinned reorder failure', () => {
     expect(store.getState().projects.p2?.pinRank).toBe(2);
   });
 });
-describe('auto-retry into signed-out', () => {
-  it('puts the earlier failed text and attachments back when the retry is not kept', async () => {
-    const { host, store, actions } = setup('idle');
-    host.handlers['session.send'] = () => { throw new Error('connection lost'); };
-    await actions.send({ text: 'first', attachments: [{ path: '/a.png', kind: 'image' }], mode: 'send' });
-    host.handlers['session.send'] = () => { throw new Error(GROK_ERRORS.not_signed_in); };
-    await actions.send({ text: 'second', attachments: [], mode: 'send' });
-    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'first' });
-    expect(store.getState().composerAttach?.paths).toEqual(['/a.png']);
-    expect(store.getState().outgoing['s1']?.some((o) => o.text === 'first')).toBeFalsy();
-  });
-});
 describe('rewind resend', () => {
   it('does not rename or toast success when the resent send fails', async () => {
     const { host, store, actions } = setup('idle');
@@ -873,5 +872,33 @@ describe('addFolders errors', () => {
     host.handlers['project.create'] = () => Promise.reject(new Error('disk full'));
     await actions.addFolders(['/code/site']);
     expect(useToasts.getState().items[0]).toMatchObject({ title: "Couldn't add site", description: 'disk full' });
+  });
+
+  it('ticket 1834: a dismiss that hits a closed socket waits for the reconnect and retries once, with no toast', async () => {
+    const { store, host, actions } = setup('idle');
+    store.setState({ attention: [makeAttention({ sessionId: 's1' })] });
+    let n = 0;
+    host.handlers['attention.dismiss'] = () => { n += 1; if (n === 1) throw new RpcError(RpcErrorCode.Closed, 'Connection closed'); return undefined as never; };
+    useToasts.setState({ items: [] });
+    const p = actions.dismissAttention('s1');
+    await new Promise((r) => setTimeout(r, 0));
+    host.setStatus('open');
+    await p;
+    expect(n).toBe(2);
+    expect(useToasts.getState().items).toHaveLength(0);
+    expect(store.getState().attention).toHaveLength(0);
+  });
+
+  it('ticket 1834: a dismiss that fails again after the reconnect restores the item and toasts once', async () => {
+    const { store, host, actions } = setup('idle');
+    store.setState({ attention: [makeAttention({ sessionId: 's1' })] });
+    host.handlers['attention.dismiss'] = () => { throw new RpcError(RpcErrorCode.Closed, 'Connection closed'); };
+    useToasts.setState({ items: [] });
+    const p = actions.dismissAttention('s1');
+    await new Promise((r) => setTimeout(r, 0));
+    host.setStatus('open');
+    await p;
+    expect(store.getState().attention).toHaveLength(1);
+    expect(useToasts.getState().items.map((t) => t.title)).toEqual(["Couldn't dismiss"]);
   });
 });

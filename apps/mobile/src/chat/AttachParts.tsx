@@ -1,6 +1,6 @@
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Icon, Loader, MenuSheet, Press, T, type MenuItem } from '../kit';
+import { Icon, Loader, Press, T, type MenuItem } from '../kit';
 import { ATTACH, type AttachItem } from './attach';
 
 /** The pictures on the message, as removable thumbnails above the text. A failed one shows its red edge and the Mac's words under the row. */
@@ -23,21 +23,19 @@ export function AttachStrip({ items, notice, onRemove }: { items: readonly Attac
           ))}
         </ScrollView>
       ) : null}
-      {failed?.error || notice ? <T style={[TYPE.meta, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="attach-error">{failed?.error ?? notice}</T> : null}
+      {failed?.error || notice ? <T style={[TYPE.meta, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="attach-error">{failed?.error ? ATTACH.copy.failed(items.indexOf(failed) + 1, failed.error) : notice}</T> : null}
     </View>
   );
 }
 
-/** The "+" in the chat: Photo library and Take photo, then the chat's own options under a hairline. A chat on an agent that cannot read pictures dims both photo rows and says why. */
-export function AttachSheet({ visible, onClose, reads, onLibrary, onCamera, onOptions, atMax }: { visible: boolean; onClose: () => void; reads: boolean; onLibrary: () => void; onCamera: () => void; /** Left out on New chat, whose own choices are the chips above the box. */ onOptions?: () => void; atMax: boolean }) {
+/** What "+" in a message box offers: Photo library and Take photo. A chat on an agent that cannot read pictures dims both and says why. */
+export function attachItems({ reads, onLibrary, onCamera, atMax }: { reads: boolean; onLibrary: () => void; onCamera: () => void; atMax: boolean }): MenuItem[] {
   const off = !reads || atMax;
   const why = !reads ? ATTACH.copy.noImages : atMax ? ATTACH.copy.tooMany(ATTACH.max) : undefined;
-  const items: MenuItem[] = [
-    { id: 'library', title: ATTACH.copy.library, icon: 'photo', disabled: off, ...(why ? { detail: why } : {}), onPress: onLibrary, testID: 'attach-library' },
-    { id: 'camera', title: ATTACH.copy.camera, icon: 'camera', disabled: off, ...(why ? { detail: why } : {}), onPress: onCamera, testID: 'attach-camera' },
-    ...(onOptions ? [{ id: 'options', title: ATTACH.copy.options, icon: 'gear' as const, onPress: onOptions, testID: 'attach-options' }] : []),
+  return [
+    { id: 'attach-library', title: ATTACH.copy.library, icon: 'photo', disabled: off, ...(why ? { detail: why } : {}), onPress: onLibrary },
+    { id: 'attach-camera', title: ATTACH.copy.camera, icon: 'camera', disabled: off, ...(why ? { detail: why } : {}), onPress: onCamera },
   ];
-  return <MenuSheet visible={visible} onClose={onClose} items={items} testID="attach-sheet" />;
 }
 
 const THUMB = HIT + SPACE.md;

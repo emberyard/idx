@@ -11,7 +11,8 @@ export type TerminalStreamEvent =
 
 export interface TerminalTransport {
   open(p: TerminalOpenParamsInput): Promise<TerminalOpenResult>
-  write(terminalId: string, data: string): void
+  /** ticket 1862: a rejection with NotFound means the host has no such terminal. */
+  write(terminalId: string, data: string): void | Promise<unknown>
   resize(terminalId: string, cols: number, rows: number): void
   close(terminalId: string): void
   /** ticket 69: run a restored tab's saved launch again (Run again / Resume); never automatic. */
@@ -19,10 +20,12 @@ export interface TerminalTransport {
   /** ticket 321: the host drops its replay buffer too. */
   clear?(terminalId: string): void
   onEvent(terminalId: string, cb: (e: TerminalStreamEvent) => void): () => void
+  /** ticket 1862: the host connection dropped or came back. */
+  onConnection?(cb: (s: 'connecting' | 'open' | 'closed') => void): () => void
 }
 
 /** The protocol client (`createRpcClient`), which validates against the same schemas as the host. */
-export type HostClient = Pick<RpcClient, 'call' | 'on'>
+export type HostClient = Pick<RpcClient, 'call' | 'on'> & { onStatus?(cb: (s: 'connecting' | 'open' | 'closed') => void): () => void }
 
 export function createRpcTransport(client: HostClient): TerminalTransport {
   const subs = new Map<string, Set<(e: TerminalStreamEvent) => void>>()
@@ -33,7 +36,8 @@ export function createRpcTransport(client: HostClient): TerminalTransport {
   const fire = (call: Promise<unknown>): void => { void call.catch(() => {}) }
   return {
     open: (p) => client.call('terminal.open', p),
-    write: (terminalId, data) => fire(client.call('terminal.write', { terminalId, data })),
+    write: (terminalId, data) => client.call('terminal.write', { terminalId, data }),
+    ...(client.onStatus ? { onConnection: (cb: (s: 'connecting' | 'open' | 'closed') => void) => client.onStatus!(cb) } : {}),
     resize: (terminalId, cols, rows) => fire(client.call('terminal.resize', { terminalId, cols, rows })),
     close: (terminalId) => fire(client.call('terminal.close', { terminalId })),
     clear: (terminalId) => fire(client.call('terminal.clear', { terminalId })),

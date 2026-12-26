@@ -1,3 +1,7 @@
+import { useLiveLineShown } from '../chat/LiveStatusLine';
+import { ReviewBar } from '../work/ReviewBar';
+import { useReviewLanding } from '../work/useReviewLanding';
+import { asideChunk, quoteChunk } from './lazySurfaces';
 import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { countArrivals, JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
@@ -8,9 +12,13 @@ import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotChat, slotChatKey, SlotItem, SlotLines } from '../chat/slot/Slot';
+import { NextWaitingRow } from '../approval/NextWaitingRow';
+import { IdleLine } from '../chat/IdleLine';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { runLastShell } from '../chat/RunShell';
-import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
+import { assistantName, copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
 import { cycleChatWidth, useChatWidthFrame, useReadingWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
@@ -21,19 +29,20 @@ import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
 import { OutgoingRows } from '../chat/OutgoingRows';
 import { Composer } from '../composer/Composer';
+import { askAside } from '../aside/ask';
+import { useAside } from '../aside/store';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
-import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { NewChatDeck } from '../newchat/NewChatDeck';
 import { TicketStart } from '../newchat/TicketStart';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
@@ -49,15 +58,30 @@ import { useSwipeHistory } from '../chat/useHistoryNav';
 import { DockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
+import { focusedFilesPanel } from '../files/filesFocus';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
 import { useOpenTryFor } from '../compare/tryHide';
 import { TryPage } from '../compare/TryPage';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
-import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, ARCHIVE_KEY_HOLD_MS } from '@idx/protocol/config';
 import { MasterChatContext } from '../master/MasterChatContext';
 import { MasterDigest } from '../master/MasterDigest';
 import { MasterWorkerAsks } from '../master/MasterWorkerAsks';
 import { useMasterHere } from '../master/useMaster';
+import { mayMoveFocus } from '../ui/focusPolicy';
+
+/** ticket 1887: loaded on the first side question. */
+const AsideCard = lazy(asideChunk.page((m) => m.default));
+/** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
+const QuoteSelection = lazy(quoteChunk.page((m) => m.QuoteSelection));
+
+/** Ticket 2005: archiving goes on to the neighbour chat, so a key held down (the menu repeats it) must not walk down the list, archiving and stopping each one. */
+let archiveKeyAt = 0;
+function archiveKeyHeld(): boolean {
+  const last = archiveKeyAt;
+  archiveKeyAt = Date.now();
+  return archiveKeyAt - last < ARCHIVE_KEY_HOLD_MS;
+}
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -66,8 +90,10 @@ export function ChatView() {
   const sessionId = useChatSessionId();
   // ticket 217: in a chat column only the focused one owns the window keys (else Fork would run once per column).
   const focused = useChatFocused();
-  const multi = (useChatScope()?.columns ?? 1) > 1;
-  const inViewWindow = useIdx((s) => s.windowKind === 'view');
+  const scope = useChatScope();
+  const multi = (scope?.columns ?? 1) > 1;
+  // A chat shown by a place with a header of its own (a popped-out window, the Inbox reader) draws none.
+  const headed = useIdx((s) => s.windowKind === 'view') || scope?.reader === true;
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
   const masterHere = useMasterHere(); // ticket 1587: this chat (or its draft) is the project's master chat
@@ -87,6 +113,7 @@ export function ChatView() {
   // The jump control counts what arrived since the reader scrolled away: their messages and the agent's replies (not each step).
   const arrivals = useMemo(() => countArrivals(messages), [messages]);
   const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn }, arrivals);
+  useReviewLanding(scroller, sessionId, firstPageIn);
   // Sending a message (typed, queued, or sent now) from the composer takes the reader to the bottom, like the CLI: it never leaves them reading old output with their own message below the fold.
   useEffect(() => {
     const on = (e: Event) => { if (sessionId && (e as CustomEvent<string>).detail === sessionId) follow.jump(); };
@@ -98,8 +125,9 @@ export function ChatView() {
   const sa = useSessionActions();
   // Session keys from the shortcut table (⌘⇧D/C/M/L); rename (⌘⇧E) is bound by the session header.
   useShortcuts({
+    'chat.sideQuestion': () => { askAside(client, store.getState(), sessionId ?? null); },
     'session.fork': () => { if (sessionId) void sa.forkSession(sessionId); },
-    'session.archive': () => { if (sessionId) void sa.archiveSession(sessionId); },
+    'session.archive': () => { if (sessionId && !archiveKeyHeld()) void sa.archiveSession(sessionId); },
     'answer.copy': () => {
       const md = lastAnswerMarkdown(messages);
       if (md) void copyText(md, 'Answer');
@@ -107,7 +135,7 @@ export function ChatView() {
     // ticket 541: ⌥⌘R runs the last shell block of the last answer (the block's own confirm still applies).
     'shell.runLast': () => { if (sessionId) runLastShell(projectId, lastAnswerMarkdown(messages)); },
     'session.copyTranscript': () => {
-      if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
+      if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all, assistantName(store.getState(), sessionId)), 'Transcript'));
     },
     // ticket 304: ⌥⌘O copies the whole session as Markdown (the menu offers the other choices).
     'session.copyMarkdown': () => {
@@ -124,7 +152,7 @@ export function ChatView() {
     'folds.expandAll': () => { if (runFoldAllInRegion(true)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
     'folds.collapseAll': () => { if (runFoldAllInRegion(false)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
-    'transcript.find': () => { if (sessionId && !empty && !focusedTerminalView()) setFind((n) => n + 1); }, // ticket 315: in a terminal, ⌘F finds in the terminal
+    'transcript.find': () => { if (sessionId && !empty && !focusedTerminalView() && !focusedFilesPanel()) setFind((n) => n + 1); }, // ticket 315: in a terminal, ⌘F finds in the terminal
   }, focused);
   const [find, setFind] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
@@ -139,7 +167,7 @@ export function ChatView() {
   const draftSending = useIdx((s) => draftOutKey !== null && (s.outgoing[draftOutKey]?.length ?? 0) > 0);
   // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
   const askHere = !!projectId && (focused || !multi);
-  useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
+  useEffect(() => { if (home && mayMoveFocus()) actions.focusComposer(); }, [home, actions]);
   // Only a chat with nothing in it centres the box. A thread, even one turn, keeps the box on the floor
   // so the header stays a header and the reply is not floating in the middle of the window.
   // ticket 1177: the message on its way keeps the box docked after the chat exists too (its row is still outgoing, under the draft's key or the chat's), so the box docks once, not twice.
@@ -154,6 +182,11 @@ export function ChatView() {
   });
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow (<DockFlip> below).
   const composerSlot = useRef<HTMLDivElement>(null);
+  const lineShown = useLiveLineShown(sessionId ?? '');
+  const asideOpen = useAside((s) => sessionId !== null && sessionId !== undefined && s.chats[sessionId] !== undefined);
+  // ticket 1949: the one slot above the message box, and its chat.
+  const slot = slotChatKey(sessionId ?? null, projectId);
+  const rewinding = useRewind((s) => sessionId !== null && sessionId !== undefined && s.sessionId === sessionId);
   // ticket 7: the chat is popped out into its own window: it lives there (composer, approvals), not here.
   const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // ticket 115: a chat shown as its terminal: the real `claude` CLI takes the transcript's and composer's place.
@@ -191,24 +224,31 @@ export function ChatView() {
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {
     return (
-      <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-        {inViewWindow ? null : <SessionHeader />}
-        {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-        <AntigravityChat projectId={projectId} sessionId={sessionId} />
-      </div>
+      <SlotChat.Provider value={slot}>
+        <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
+          {headed ? null : <SessionHeader />}
+          {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+          <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><AntigravityChat projectId={projectId} sessionId={sessionId} /></div>
+        </div>
+      </SlotChat.Provider>
     );
   }
   if (chatTerm && projectId) {
     return (
-      <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-        {inViewWindow ? null : <SessionHeader />}
-        {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-        <ChatTerminal projectId={projectId} tab={chatTerm} />
-      </div>
+      <SlotChat.Provider value={slot}>
+        <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
+          {headed ? null : <SessionHeader />}
+          {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+          <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><ChatTerminal projectId={projectId} tab={chatTerm} /></div>
+          <SlotLines chat={slot} />
+          {sessionId ? <div className="pt-2"><ReviewBar sessionId={sessionId} /></div> : null}
+        </div>
+      </SlotChat.Provider>
     );
   }
   return (
-    // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
+    <SlotChat.Provider value={slot}>
+    {/* `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window. */}
     <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={widthFrame.style} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
@@ -223,30 +263,35 @@ export function ChatView() {
       ) : null}
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
-      {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
+      {/* ticket 2029: in columns every column has its header, a new chat too. */}
+      {headed || (centred && !sessionId && !multi) ? null : <SessionHeader />}
       <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
-        {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
+        {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} sessionId={sessionId} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
+        {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}
         <div ref={scroller} data-transcript-scroller
-          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
+          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
+            (centred || hug) && 'flex flex-col justify-end-safe')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
-          {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-6 equals it, so the last line is never under it. */}
-          {!centred && sessionId && !empty ? <div aria-hidden data-transcript-fade className="pointer-events-none sticky bottom-0 -mt-6 h-6 shrink-0 bg-linear-to-t from-background to-transparent" /> : null}
+          {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-4 equals it, and it is the space the thread keeps from the message box (ticket 2044), so the last line is never under it. */}
+          {!centred && sessionId && !empty ? <div aria-hidden data-transcript-fade className="pointer-events-none sticky bottom-0 -mt-4 h-4 shrink-0 bg-linear-to-t from-background to-transparent" /> : null}
           </div>
           {/* ticket 1587 slice 6: what reached the master (one digest card per burst), in a strip above the message box so it never changes the transcript's scroll; display only. */}
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="What reached you"><MasterDigest sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {/* ticket 1587 (hand-off): a Worker's question or approval, answered here by the person, labelled with the Worker and its work item. */}
-          {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Worker questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
-          {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
+          {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Helper questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
+          {!centred && follow.showJump && !lineShown ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
-        {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
+        {!centred && sessionId && !empty ? <PromptRail scroller={scroller} sessionId={sessionId} /> : null}
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
+      {/* The rewind panel floats; while it is open it has the slot, and what waits there is a line. */}
+      {!centred && rewinding ? <SlotItem rank="opened" order={1} line={CALM_SCREEN.slot.rewind} /> : null}
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
-        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
+        <div ref={introBox} data-new-chat-intro data-flip-deep data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
           <NewChatHeading />
         </div>
@@ -255,19 +300,26 @@ export function ChatView() {
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+      <div ref={composerSlot} data-testid="composer-slot" data-flip-deep className={cn(!centred && 'mt-auto shrink-0')}>
+        {asideOpen && sessionId ? <SlotItem rank="opened" line={CALM_SCREEN.slot.side}><Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense></SlotItem> : null}
+        {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
+        {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
+        {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} away={follow.away} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
-      {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
-      {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
-      {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
       {/* ticket 1259 (large display): under the box (or a terminal CLI's start card), what needs you and the recent chats, on Home too. */}
-      {centred && !sessionId ? <NewChatDeck /> : null}
+      {centred && !sessionId ? (
+        <div data-flip-deep className="shrink-0">
+          {!termDraft && !agyDraft ? <TicketStart /> : null}
+          <NewChatDeck />
+        </div>
+      ) : null}
       <DockFlip target={composerSlot} centred={centred} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />
     </div>
+    </SlotChat.Provider>
   );
 }
 
@@ -275,7 +327,7 @@ export function ChatView() {
 function DraftOutgoing({ outKey }: { outKey: string }) {
   const width = useReadingWidth();
   return (
-    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-6 pt-6', width)}>
+    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript thread-x pb-4 pt-6', width)}>
       <OutgoingRows outKey={outKey} sessionId={null} />
     </div>
   );

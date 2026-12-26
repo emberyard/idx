@@ -1,6 +1,7 @@
 import { CHAT_LINK, chatLinkMarkdown, RECAP, REOPEN_COST, resolveRecapMinutes, UNITS } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { cleanAsk, cutLine, isAck } from '../sidebar/aboutLine';
+import { hideSecretsIn } from '@idx/protocol/secret-mask';
 
 /*
  * ticket 705 O1: the recap card's words, from the host's facts (quotes, counts, patterns). Pure: the clock and the switches are passed in.
@@ -59,16 +60,7 @@ export function changedDetail(f: ChatRecap): { text: string; hover: string } | n
 }
 
 /**
- * ticket 1409: the card's lead line: whose turn it is in the one status vocabulary (Finished, Needs you, Error). No known state = no lead
- * line (missing data never reads as "nothing waits on you"). Never a quote: the owner read "Done: Yes, people have tried" (a fragment
- * of a reply) and his own typed message as "Still open".
- */
-export function recapLead(state: string | null): string | null {
-  return state;
-}
-
-/**
- * ticket 1409: the facts under the lead line, only counts and names the chat itself produced: files changed in this chat, then the
+ * ticket 1409: the facts of the card, only counts and names the chat itself produced: files changed in this chat, then the
  * ticket and pull request it names. No quotes of the person or the reply (the latest turn summary and the transcript sit right above).
  */
 export function recapLines(v: RecapView, extra: { changed: { text: string; hover: string } | null }): RecapLine[] {
@@ -120,8 +112,9 @@ export function costHint(f: Pick<ChatRecap, 'contextTokens' | 'compacted'>, idle
 }
 
 /** The hand-off message for a fresh chat: quoted facts, the last asks and reply verbatim, and where the full transcript is. */
-export function handoffMessage(f: ChatRecap, chat: { id: string; title: string }, texts: Readonly<Record<string, string>> = {}): string {
+export function handoffMessage(facts: ChatRecap, chat: { id: string; title: string }, texts: Readonly<Record<string, string>> = {}): string {
   const H = { ...RECAP.copy.handoff, heading: texts['template:handoff.heading'] ?? RECAP.copy.handoff.heading, noTranscript: texts['template:handoff.noTranscript'] ?? RECAP.copy.handoff.noTranscript, next: texts['template:handoff.next'] ?? RECAP.copy.handoff.next };
+  const f = hideSecretsIn(facts); // ticket 1909: a hand-off goes to another agent
   const v = recapView(f);
   const link = chatLinkMarkdown(chat.title, chat.id);
   const out: string[] = [H.heading, '', H.from(chat.title, chat.id), ...(link ? [CHAT_LINK.copy.sourceLine(link), CHAT_LINK.copy.readIt] : []), f.transcriptPath ? H.transcript(f.transcriptPath) : H.noTranscript];
@@ -132,6 +125,8 @@ export function handoffMessage(f: ChatRecap, chat: { id: string; title: string }
     out.push(H.files(shown, f.files.count - shown.length));
   }
   if (v.started) out.push('', `${H.started}:`, quote(v.started));
+  if (f.compactSummary) out.push('', `${H.summary}:`, quote(f.compactSummary));
+  if (f.notes?.length) out.push('', `${H.notes}:`, ...f.notes.map((n) => `- ${n}`));
   const lastAsks = asks(f.lastAsks).slice(-RECAP.handoffTurns);
   if (lastAsks.length > 0 || f.lastReply) {
     out.push('', `${H.turnsHeading}:`);

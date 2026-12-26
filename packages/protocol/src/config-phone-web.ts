@@ -18,7 +18,10 @@ export const PHONE_WEB = {
     maxSessions: 200,
   },
   /** Messages waiting to send, one list per chat, so a reload does not lose them. */
-  outbox: { key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends' },
+  /** `queueKey`: what still has to be sent. The other three are the lists of the version before, read once. */
+  outbox: { queueKey: 'idx.phone.queue', key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends', idsKey: 'idx.phone.send-ids' },
+  /** Ticket 1961: words typed in a chat and not sent, per chat, kept in this browser. */
+  draftsKey: 'idx.phone.drafts',
   /** An Allow or Deny that has not been acknowledged, kept across a reload. */
   unsentKey: 'idx.phone.unsent-answers',
   /** Words of a raw refusal that mean the Mac already has an answer for this request (matched in lower case). */
@@ -33,7 +36,7 @@ export const PHONE_WEB = {
   skeletonRows: 3,
   /** A failed tool step shows this many of its last output lines, open, wrapped (the rest behind Show all). */
   failedTailLines: 8,
-  /** Press-and-hold to allow a serious request: the iPhone app's hold time (`ios.motion.hold` in the tokens package, 1200 ms). */
+  /** Press-and-hold to allow a serious request: the iPhone app's hold time (1200 ms, the tokens package attention time). */
   holdMs: 1200,
   /** iOS Text Size (Settings ▸ Display ▸ Text Size) scales the whole app, up to the iPhone app's Dynamic Type limit (`ios.maxFontScale`). */
   textScaleMax: 1.6,
@@ -42,6 +45,12 @@ export const PHONE_WEB = {
   /** IDX-1592 area 1: the on-screen keyboard counts as open when the visible height is this much shorter than the layout height (a pinch zoom or a small browser bar never does). */
   keyboard: { minShrinkPx: 120, maxScale: 1.05 },
   copy: {
+    /** Ticket 1827: a picture in a chat (shown as a small preview the Mac cuts). */
+    /** Ticket 1827: why Start is off (the sheet never leaves a dead button unexplained). */
+    startWhy: { noAgent: 'No agent is ready on your Mac yet.', noText: 'Write a message to start.', noProject: 'Choose a project to start in.', confirmBypass: 'Confirm Run without asking for this project first.' },
+    /** Ticket 1827: Load earlier messages. */
+    earlier: { loading: 'Loading earlier messages', failed: "Couldn't load earlier messages. Try again." },
+    picture: { alt: 'Picture in this chat', unavailable: 'Picture not available on this phone' },
     title: 'Inbox',
     /** Wide window, no chat open: the pane beside the list. */
     chooseChat: 'Choose a chat',
@@ -59,7 +68,7 @@ export const PHONE_WEB = {
       checked: (clock: string): string => `checked ${clock}`,
     },
     /** Bottom tabs, in order (ids are routes). */
-    tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage' } as Readonly<Record<'inbox' | 'projects' | 'usage', string>>,
+    tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage', settings: 'Settings' } as Readonly<Record<'inbox' | 'projects' | 'usage' | 'settings', string>>,
     /** Short words for the one-row Appearance switch ("System default" did not fit a small phone). */
     themes: PHONE_NATIVE.settings.themes as Readonly<Record<'system' | 'light' | 'dark', string>>,
     /** The Mac card. Same words as the iPhone app (PHONE_NATIVE.mac) so the two read alike. */
@@ -107,14 +116,23 @@ export const PHONE_WEB = {
       restart: 'Interrupted by restart',
       restartContinue: 'Continue',
       restartFailed: "Couldn't continue",
+      /** Ticket 1827: a failed chat's card, as on the Mac. Retry sends the last message again; Dismiss clears the item without opening the chat. */
+      failedRetry: 'Retry',
+      failedDismiss: 'Dismiss',
+      failedRetryFailed: "Couldn't retry. Open the chat to try again.",
+      failedDismissFailed: "Couldn't dismiss. Try again.",
       /** Section title with the same number as the tab badge. */
       heading: (n: number): string => `Needs you · ${n}`,
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
+    /** IDX-1817 W-13: the word beside the folder-plus on Projects (the full name is its tooltip). */
+    newProjectWord: 'New project',
     startChat: 'Start a chat',
     /** A finished chat whose reply had no sentence. */
     noMessage: 'Done. No message from the agent.',
+    /** Ticket 1818: the line under a Done row while the Mac has not yet said what the answer was. */
+    resultLoading: 'Loading the answer',
     willSend: 'Will send next',
     editQueued: 'Edit',
     removeQueued: 'Remove',
@@ -166,6 +184,8 @@ export const PHONE_WEB = {
       replyInstead: 'Reply instead…',
       /** IDX-1592 area 1: under a pinned request while the keyboard is up. */
       replyingInstead: 'Replying instead of answering. Nothing is allowed yet.',
+      /** Ticket 1819: the pinned request shows one line; this says how much of the command is not shown, and that Review shows it all. */
+      pinMoreLines: (n: number): string => `${n === 1 ? '1 more line' : `${n} more lines`} not shown. Review to read it all.`,
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',
@@ -179,7 +199,17 @@ export const PHONE_WEB = {
       mentionHint: 'Type @ and part of a file name. The agent finds it in the project.',
       paste: 'Paste',
       pasteHint: 'What you copied on this device.',
-      filesOnMac: 'Pictures and files are added on your Mac.',
+      filesOnMac: 'Files are added on your Mac.',
+      /** IDX-1817 W-02: Add > Photo. The picture is shrunk on the phone, sent to the Mac, shown as a thumbnail, and goes with the next message. */
+      photo: 'Photo',
+      photoHint: 'Choose a picture from this device.',
+      photoLabel: (n: number): string => `Picture ${n}`,
+      photoRemove: 'Remove picture',
+      photoSending: 'Sending picture…',
+      photoMax: (n: number): string => `A message can carry ${n} pictures.`,
+      /** The longest side a picture is shrunk to before it is sent, and the JPEG quality (0 to 1). */
+      photoLongEdgePx: 2048,
+      photoQuality: 0.8,
     },
     /** IDX-1256: the right pane on a tablet or a computer before a chat is chosen. */
     split: {
@@ -222,7 +252,10 @@ export const PHONE_WEB = {
       cancel: 'Cancel',
       copied: 'Copied',
       noAnswer: 'No answer to copy yet',
+      archiving: 'Archiving…',
       archivedNote: 'Archived. It is hidden from your lists.',
+      restoring: 'Restoring…',
+      restored: 'Back in your lists.',
       archivedTag: 'Archived',
       stopFailed: 'Could not stop the chat.',
       failed: 'The Mac did not take that. Nothing changed.',

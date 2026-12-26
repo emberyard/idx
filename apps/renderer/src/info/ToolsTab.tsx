@@ -1,31 +1,34 @@
+import { FailedLine } from '../ui/FailedLine';
 import { CHAT_INFO, MCP } from '#config';
-import { CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { allCalls } from '../details/itemKinds';
-import { useChatTimeline } from '../details/useChatItems';
+import { useChatFacts } from '../details/useChatItems';
 import { cn } from '../lib/cn';
 import { errorMessage } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { Button, toast, Truncate } from '../ui';
 import { usedInChat } from './infoModel';
 import { Note, useCapped, useChatCli } from './shared';
+import { useResync } from '../store/resync';
 
-function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer[] | null; running: boolean; error: string | null; reload: () => void } {
+function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer[] | null; running: boolean; reading: boolean; error: string | null; reload: () => void } {
   const client = useClient();
-  const [state, setState] = useState<{ servers: McpServer[] | null; running: boolean; error: string | null }>({ servers: null, running: false, error: null });
+  const [state, setState] = useState<{ servers: McpServer[] | null; running: boolean; reading: boolean; error: string | null }>({ servers: null, running: false, reading: true, error: null });
   const [n, setN] = useState(0);
   const live = useIdx((s) => s.live[sessionId] === true);
+  const sync = useResync('chat-connectors');
   useEffect(() => {
     if (!wanted) return undefined;
     let on = true;
     client.call('mcp.status', { sessionId }).then(
-      (r) => { if (on) setState({ servers: r.sessionId === sessionId ? r.servers : null, running: r.sessionId === sessionId, error: null }); },
-      (e) => { if (on) setState({ servers: null, running: false, error: `${CHAT_INFO.connectors.failed} ${errorMessage(e)}`.trim() }); },
+      (r) => { if (on) setState({ servers: r.sessionId === sessionId ? r.servers : null, running: r.sessionId === sessionId, reading: false, error: null }); },
+      (e) => { if (on) setState({ servers: null, running: false, reading: false, error: `${CHAT_INFO.connectors.failed} ${errorMessage(e)}`.trim() }); },
     );
     return () => { on = false; };
-  }, [client, sessionId, wanted, live, n]);
-  return { ...state, reload: () => setN((x) => x + 1) };
+  }, [client, sessionId, wanted, live, n, sync]);
+  // ticket 2017: Try again shows it is reading again, not the old error.
+  return { ...state, reload: () => { setState((s) => ({ ...s, error: null, reading: true })); setN((x) => x + 1); } };
 }
 
 /** A dot only where something needs you: amber for a server that waits on a sign-in, red for a failed one. A server that works shows no dot. */
@@ -70,22 +73,34 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
   );
 }
 
-export function ToolsTab({ sessionId }: { sessionId: string }) {
+/** ticket 2006: nothing for the Tools tab to show: no step used a tool and no tool server is listed; null while the servers are being read. */
+export function useToolsEmpty(sessionId: string): boolean | null {
+  const { key } = useChatCli(sessionId);
+  const claude = key === 'claude';
+  const { servers, reading, error } = useMcpServers(sessionId, claude);
+  const items = useChatFacts(sessionId);
+  const used = useMemo(() => usedInChat(allCalls(items).map((c) => c.call)), [items]);
+  const nothing = used.tools.length === 0 && used.servers.length === 0 && !error && (servers?.length ?? 0) === 0;
+  return nothing && claude && reading ? null : nothing;
+}
+
+/** The Tools tab: the chat's tool servers and how many steps used a tool. */
+export function ToolsPart({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
   const claude = key === 'claude';
-  const { servers, running, error, reload } = useMcpServers(sessionId, claude);
+  const { servers, running, reading, error, reload } = useMcpServers(sessionId, claude);
   // A chat that is not running still lists the servers it used, instead of "start the chat".
-  const items = useChatTimeline(sessionId);
+  const items = useChatFacts(sessionId);
   const used = useMemo(() => usedInChat(allCalls(items).map((c) => c.call)), [items]);
   const steps = used.tools.reduce((n, r) => n + r.count, 0) + used.servers.reduce((n, r) => n + r.count, 0);
   // The chat used servers the host does not list (not running, or running with none loaded): name the ones it used, never "none" under a count.
   const hostNone = running && servers !== null && servers.length === 0;
   const idleUsed = claude && !error && (!running || hostNone) && used.servers.length > 0;
   return (
-    <div className="flex flex-col gap-3">
+    <section aria-label={CHAT_INFO.toolsTab.title} data-info-tools className="flex flex-col gap-1">
       <div>
         {!claude ? <Note>{CHAT_INFO.connectors.notReported(name)}</Note>
-          : error ? <p role="alert" className="py-1 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>
+          : error ? <FailedLine text={error} onRetry={reload} className="py-1" />
           : idleUsed ? (
             <>
               <ul data-testid="info-servers-used" className="flex flex-col">
@@ -94,11 +109,12 @@ export function ToolsTab({ sessionId }: { sessionId: string }) {
               {running ? null : <Note>{CHAT_INFO.connectors.usedNotRunning(used.servers.length)}</Note>}
             </>
           )
+          : reading && !running ? <Note>{CHAT_INFO.connectors.reading}</Note>
           : !running ? <Note>{CHAT_INFO.connectors.notRunning}</Note>
           : servers && servers.length === 0 ? <Note>{CHAT_INFO.connectors.none}</Note>
           : servers ? <ServerList sessionId={sessionId} servers={servers} onChanged={reload} /> : null}
       </div>
       <p data-tools-used className="type-meta text-muted-foreground">{CHAT_INFO.toolsTab.usedSteps(steps)}</p>
-    </div>
+    </section>
   );
 }

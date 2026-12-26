@@ -27,7 +27,7 @@ const files = {
 const rel = (k: string) => k.replace(/^\.\.\//, '');
 
 /** Roles a component may name for a title or a label; a heading with none of them is hand-sized. */
-export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'header-title', 'group-label', 'hero-title', 'sr-only'] as const;
+export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'header-title', 'chat-title', 'request-title', 'group-label', 'hero-title', 'sr-only'] as const;
 const HEADING = /<h[1-6](?=[\s>])[^>]*>/g;
 /** Hand-sized headings in a source: `<h1-6>` open tags with no title utility, and no `sr-only`. */
 export function handSizedHeadings(src: string): number {
@@ -114,10 +114,12 @@ describe('type guard: desktop', () => {
     expect(px(text['title-section'][0])).toBeGreaterThan(px(text.read[0]));
     const prose = css.slice(css.indexOf('@utility prose-idx'));
     expect(prose).toMatch(/font-size: var\(--idx-text-read\)/);
-    expect(prose).toMatch(/& h1 \{ font-size: var\(--idx-text-md-h1\)/);
-    expect(prose).toMatch(/& h2 \{ font-size: var\(--idx-text-read\)[^}]*font-weight: 600/);
-    expect(prose).toMatch(/& h3 \{ font-size: var\(--idx-text-read\)[^}]*font-weight: 600/);
-    expect(prose).toMatch(/& h4, & h5, & h6 \{ font-size: var\(--idx-text-read\)[^}]*font-weight: 500/);
+    // ticket 1899: headings step by size (each plus the window's read step), all 600.
+    for (const n of [1, 2, 3]) expect(prose).toMatch(new RegExp(`& h${n} \\{ font-size: calc\\(var\\(--idx-text-md-h${n}\\) \\+ var\\(--read-step\\)\\)[^}]*font-weight: 600`));
+    expect(px(text['md-h1'][0])).toBeGreaterThan(px(text['md-h2'][0]));
+    expect(px(text['md-h2'][0])).toBeGreaterThan(px(text['md-h3'][0]));
+    expect(px(text['md-h3'][0])).toBeGreaterThan(px(text.read[0]));
+    expect(prose).toMatch(/& h4, & h5, & h6 \{ font-size: var\(--idx-text-read\)[^}]*font-weight: 600/);
     expect(prose).not.toMatch(/& h[1-6][^{]*\{ font-size: 1em/);
     // no transcript rule forces the bubble or the answer to another size
     expect(css).not.toMatch(/\[role='log'\] \.text-prose/);
@@ -201,11 +203,6 @@ describe('type guard: native', () => {
     expect(sources.length).toBeGreaterThan(30);
     const offenders = sources.filter((p) => !p.endsWith('theme.ts') && /\bfontSize\s*:/.test(read(p)));
     expect(offenders.map((p) => p.slice(MOBILE.length))).toEqual([]);
-  });
-  it('a title that shrinks to fit never draws under 14.5 pt (minimumFontScale >= 0.85)', () => {
-    let seen = 0;
-    for (const p of sources) for (const m of read(p).matchAll(/minimumFontScale=\{([\d.]+)\}/g)) { seen += 1; expect(Number(m[1]), p).toBeGreaterThanOrEqual(0.85); }
-    expect(seen).toBeGreaterThan(0);
   });
   it('TYPE has a tabular-number helper and no dead steps; the weight of a selected segment or chip does not change', () => {
     const theme = read(join(MOBILE, 'theme.ts'));

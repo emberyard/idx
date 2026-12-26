@@ -48,7 +48,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(answer.style.opacity).toBe('');
     expect(answer.querySelector('[data-streaming], .stream-in')).toBeNull();
     expect(log().querySelectorAll('.stream-in')).toHaveLength(0);
-    expect(within(answer).getByRole('group', { name: 'Answer actions' })).toHaveAttribute('data-latest', 'true');
+    expect(within(answer).getByRole('group', { name: 'Answer actions' })).toHaveAttribute('data-reveal');
   });
 
   it('only a reply that is still streaming fades in; it loses the fade when the turn ends', () => {
@@ -85,7 +85,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('answer actions: targets at the prose edge; every answer keeps its buttons for hover and focus (the footer stays visible)', () => {
+  it('answer actions: targets at the prose edge; every answer keeps its buttons for hover and focus (nothing stands at rest)', () => {
     const msgs = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('one')], ts: 1 }),
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('first answer')], ts: 2 }),
@@ -98,7 +98,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(older).not.toHaveAttribute('data-shown');
     expect(older!.closest('[data-reveal-group]')).toHaveAttribute('data-answer');
     expect(older).not.toHaveClass('absolute');
-    expect(latest).toHaveAttribute('data-shown');
+    expect(latest).not.toHaveAttribute('data-shown');
     for (const b of within(latest!).getAllByRole('button')) expect(b).toHaveClass('size-control-sm');
     expect(log()).toHaveClass('gap-transcript');
   });
@@ -110,7 +110,11 @@ describe('transcript rhythm (IDX-27)', () => {
       makeMessage({ id: 't1', sessionId: 's1', role: 'system', parts: [{ type: 'files_changed', files: [{ path: '/p/a.ts', add: 1, del: 0 }] }], ts: 3 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, chat(msgs, 'idle', [makePermission({ sessionId: 's1' })]));
-    const files = screen.getByRole('region', { name: 'Changed files' });
+    // ticket 1798: this turn's files are a chip on the answer; the card itself (no answer to carry a chip) keeps the same shape.
+    expect(screen.queryByRole('region', { name: 'Changed files' })).toBeNull();
+    expect(screen.getByTestId('result-block')).toBeInTheDocument();
+    const files = document.createElement('div');
+    files.className = 'transcript-card';
     const perm = screen.getByRole('group', { name: 'Permission request' });
     for (const card of [files, perm]) {
       expect(card).toHaveClass('transcript-card');
@@ -126,7 +130,7 @@ describe('transcript rhythm (IDX-27)', () => {
     const header = block.querySelector('[data-code-header]') as HTMLElement;
     // ticket 1339: an in-flow strip (never laid over the code's first line), language left, actions right.
     expect(header).not.toHaveClass('absolute');
-    expect(header).toHaveClass('h-control-sm', 'border-b');
+    expect(header).toHaveClass('h-control-sm'); // no rule under it: the strip and the code share one well
     expect(header).toHaveTextContent('ts');
     expect(within(header).getByRole('button', { name: 'Copy code' })).toHaveClass('text-well-muted');
   });

@@ -13,8 +13,10 @@ export async function mayQuit(d: {
   hostDown?: () => boolean;
   ask(message: string, detail: string): Promise<boolean>;
   timeoutMs?: number;
-  /** IDX-1604: detached jobs and agents that keep running after the quit (listed, never asked about on their own). A failure reads as none. */
+  /** IDX-1604: detached jobs and agents that keep running after the quit (counted, never asked about on their own). A failure reads as none. */
   keeps?: () => Promise<string[]>;
+  /** IDX-1958: the app's own schedules due soon, one title each: a quit means they do not run. A failure reads as none. */
+  due?: () => Promise<string[]>;
   /** IDX-48: the same guard before "Restart to Update" explains a restart instead of a quit. */
   detail?: string;
 }): Promise<boolean> {
@@ -24,14 +26,16 @@ export async function mayQuit(d: {
   const titles = await Promise.race([d.working().catch(() => null), timeout]);
   clearTimeout(timer);
   if (titles === null) return d.ask(QUIT_GUARD.unknownMessage, [QUIT_GUARD.unknownDetail, '', d.detail ?? QUIT_GUARD.detail].join('\n'));
-  if (titles.length === 0) return true;
-  const listed = titles.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
-  const more = titles.length - listed.length;
+  const due = await (d.due?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]);
+  const rows = [...titles, ...due.map(QUIT_GUARD.dueRow)];
+  if (rows.length === 0) return true;
+  const listed = rows.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
+  const more = rows.length - listed.length;
   const keeps = await (d.keeps?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]);
-  const kept = keeps.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
-  const keepsBlock = keeps.length === 0 ? [] : ['', QUIT_GUARD.keepsRunningHeader, ...kept, ...(keeps.length > kept.length ? [QUIT_GUARD.keepsRunningMore(keeps.length - kept.length)] : [])];
-  const detail = [...listed, ...(more > 0 ? [`and ${more} more`] : []), ...keepsBlock, '', d.detail ?? QUIT_GUARD.detail].join('\n');
-  return d.ask(QUIT_GUARD.message(titles.length), detail);
+  const keepsBlock = keeps.length === 0 ? [] : ['', QUIT_GUARD.keepsRunning(keeps.length)];
+  const last = titles.length === 0 ? QUIT_GUARD.dueDetail : d.detail ?? QUIT_GUARD.detail;
+  const detail = [...listed, ...(more > 0 ? [`and ${more} more`] : []), ...keepsBlock, '', last].join('\n');
+  return d.ask(titles.length === 0 ? QUIT_GUARD.dueMessage : QUIT_GUARD.message(titles.length), detail);
 }
 
 /**
@@ -40,4 +44,44 @@ export async function mayQuit(d: {
  */
 export function noteQuitAnswer(confirm: Promise<boolean>, done: (ok: boolean) => void): void {
   void confirm.then((ok) => done(ok)).catch(() => done(false));
+}
+
+/**
+ * ticket 1863: the person confirmed "Restart to update", so the quit that install causes must not ask a second time. Short lived, and cleared
+ * when the install does not start or fails. An ordinary quit never sees it set.
+ */
+export function createInstallConsent(ttlMs: number = QUIT_GUARD.installConsentMs, now: () => number = Date.now) {
+  let until = 0;
+  return { grant: (): void => { until = now() + ttlMs; }, clear: (): void => { until = 0; }, active: (): boolean => now() < until };
+}
+export type InstallConsent = ReturnType<typeof createInstallConsent>;
+
+/** The app's `before-quit` handler (IDX-41, ticket 385), with the one exception above. */
+export function createBeforeQuit(d: {
+  shutdownDone(): boolean;
+  installConfirmed(): boolean;
+  ask(): Promise<boolean>;
+  flush(): void;
+  quit(): void;
+  setQuitting(): void;
+  shutdown(): Promise<unknown>;
+}): (event: { preventDefault(): void }) => void {
+  let quitConfirmed = false;
+  let quitAsking = false;
+  return (event) => {
+    if (d.shutdownDone()) { d.flush(); d.setQuitting(); return; }
+    event.preventDefault();
+    if (quitAsking) return;
+    if (!quitConfirmed && !d.installConfirmed()) {
+      quitAsking = true;
+      noteQuitAnswer(d.ask(), (ok) => {
+        quitAsking = false;
+        if (ok) { quitConfirmed = true; d.flush(); d.quit(); }
+      });
+      return;
+    }
+    d.setQuitting();
+    d.flush();
+    void d.shutdown().finally(() => { d.quit(); });
+  };
 }

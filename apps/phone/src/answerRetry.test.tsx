@@ -8,7 +8,7 @@ import { PermissionCard } from './parts/PermissionCard';
 import { answerUnsent, resetPendingAllows } from './parts/Approve';
 import { usePhone, setHome, onSessionEvent } from './store';
 import { useAttentionLoad } from './attention';
-import { markFailedSend, clearFailedSend, readFailedSends } from './outbox';
+import { bindOutbox, sendQueue } from './outbox';
 import { renderHook, act } from '@testing-library/react';
 
 const perm = { id: 'perm1', sessionId: 's1', tool: 'Bash', title: 'Run the resize', input: { command: 'node scripts/resize.mjs' }, ts: 1, risk: { level: 'caution', reason: 'Runs a script' } } as Permission;
@@ -29,7 +29,7 @@ describe('a rejected answer stays on the card', () => {
     expect(screen.getByTestId('answer-unsent').textContent).toContain(PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.allow));
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.queryByTestId('deny')).toBeNull();
-    expect(answerUnsent('perm1')).toBe('allow');
+    expect(answerUnsent('perm1')?.decision).toBe('allow');
     expect(window.localStorage.getItem(PHONE_WEB.unsentKey)).toContain('perm1');
     call.mockImplementationOnce(async () => ({}));
     fireEvent.click(screen.getByTestId('answer-retry'));
@@ -79,14 +79,14 @@ describe('what the Mac said decides what the card says', () => {
 });
 
 describe('the Inbox badge follows the outbox', () => {
-  it('a failed send raises the count and clearing it lowers it, with nothing else changing', () => {
+  it('a failed send raises the count and removing it lowers it, with nothing else changing', async () => {
     setHome({ projects: [], sessions: [{ id: 's9', projectId: 'p1', profileId: 'a', kind: 'claude', title: 'Chat', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false } as never], attention: [], profiles: [] }, Date.now());
     const { result } = renderHook(() => useAttentionLoad());
     const before = result.current.count;
-    act(() => { markFailedSend('s9'); });
+    bindOutbox({ call: () => Promise.reject(new Error('refused')) } as never);
+    await act(async () => { sendQueue.add('s9', { text: 'hi' }); });
     expect(result.current.count).toBe(before + 1);
-    act(() => { clearFailedSend('s9'); });
+    act(() => { sendQueue.remove(sendQueue.items()[0]!.clientId); });
     expect(result.current.count).toBe(before);
-    expect(readFailedSends()).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS, CAPABILITY_COPY, LIMIT_REACHED } from '#config';
-import { ProfilePicker } from '../composer/Pickers';
+import { CliPicker } from '../composer/Pickers';
 import { LimitBanner } from '../chat/ChatStatus';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -32,7 +32,7 @@ describe('ticket 68: a metered account is never picked on its own', () => {
 
   it('picking a metered account asks once for this project (account.consent), then selects it; Cancel changes nothing', async () => {
     const client = createFakeHost({ 'account.consent': (p) => ({ ...bedrock, consentedProjects: [p.projectId] }) });
-    const { user, store } = renderWithIdx(<ProfilePicker />, {
+    const { user, store } = renderWithIdx(<CliPicker />, {
       client, state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, work, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } },
     });
     await user.click(screen.getByRole('button', { name: 'Agent: Claude · Personal' }));
@@ -51,7 +51,7 @@ describe('ticket 68: a metered account is never picked on its own', () => {
   });
 
   it('on Home (no project) the confirm rides on the quick chat (meteredConsent) instead of a stored consent', async () => {
-    const { user, store } = renderWithIdx(<ProfilePicker />, { state: { activeProjectId: null, profiles: [personal, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } } });
+    const { user, store } = renderWithIdx(<CliPicker />, { state: { activeProjectId: null, profiles: [personal, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } } });
     await user.click(screen.getByRole('button', { name: 'Agent: Claude · Personal' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /AWS/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: ACCOUNTS.copy.meteredConfirm }));
@@ -94,10 +94,12 @@ describe('ticket 68: account on Home and on a usage limit', () => {
       client, state: { sessions: { s1: s }, profiles: [personal, work, bedrock, gem], messages: { s1: [limitMsg()] } },
     });
     const banner = await screen.findByTestId('limit-banner');
-    await user.click(within(banner).getByRole('button', { name: new RegExp(LIMIT_REACHED.copy.switchAccount) }));
+    // ticket 2032: one button names the account to go on with; every other way is in the card's menu.
+    await user.click(within(banner).getByRole('button', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: /^G\b/ })).toBeNull(); // another CLI
     expect(screen.queryByRole('menuitem', { name: /AWS/ })).toBeNull(); // a metered key is never offered here: sign-ins only
-    await user.click(screen.getByRole('menuitem', { name: /Work/ }));
+    await user.keyboard('{Escape}');
+    await user.click(within(banner).getByRole('button', { name: /Continue with Work/ }));
     await user.click(await screen.findByRole('button', { name: CAPABILITY_COPY.switch.confirm })); // IDX-278: the switch asks first
     expect(client.calls).toContainEqual({ method: 'session.setAccount', params: { sessionId: 's1', profileId: 'work' } });
     await waitFor(() => expect(store.getState().sessions.s1?.profileId).toBe('work'));

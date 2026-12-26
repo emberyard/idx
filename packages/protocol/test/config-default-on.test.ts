@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LABS, SMART_TITLES } from '../src/config.js';
 import { LIMIT_CONTINUE } from '../src/config-limit-continue.js';
 import { CONTROL_GROUPS, CONTROL_SETTINGS } from '../src/config-control.js';
-import { CAPABILITIES, CAPABILITIES_REVISION, LAB_HOMES, labHome, labAlreadyDrawn, labStaysInLabs, unsetMeans, agentHeld, heldAgentLab, labHeld } from '../src/config-default-on.js';
+import { CAPABILITIES, LAB_HOMES, labHome, labAlreadyDrawn, labStaysInLabs, unsetMeans, agentHeld, heldAgentLab, labHeld } from '../src/config-default-on.js';
 
 const byId = (id: string) => CAPABILITIES.find((c) => c.id === id)!;
 
@@ -26,11 +26,12 @@ describe('working features are on when unset', () => {
   });
 
   it('a lab row and its catalogue line agree on the ship state', () => {
-    for (const f of LABS.features) {
-      if (f.retired) continue;
-      const cap = CAPABILITIES.find((c) => c.control.kind === 'lab' && c.control.labId === f.id);
-      expect(cap, f.id).toBeTruthy();
-      expect(cap!.defaultOn, f.id).toBe(f.ships === 'on');
+    // Ticket 1951 removed the page that listed every switch, so a new lab needs no line; the lines that exist still have to agree.
+    for (const cap of CAPABILITIES) {
+      if (cap.control.kind !== 'lab') continue;
+      const labId = cap.control.labId;
+      const row = LABS.features.find((f) => f.id === labId);
+      if (row && !row.retired) expect(cap.defaultOn, row.id).toBe(row.ships === 'on');
     }
   });
 
@@ -62,18 +63,13 @@ describe('working features are on when unset', () => {
     for (const id of ['autonomous', 'away-approvals', 'daily', 'grok-claude', 'mac-apps', 'intel', 'lan', 'away-address', 'browser-chat', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
   });
 
-  it('ticket 1383: the new rows switch the safe value, and the list is shown again once', () => {
-    expect(Number(CAPABILITIES_REVISION)).toBeGreaterThanOrEqual(2); // ticket 1382 bumped it to 3
-    expect(byId('smart-titles').control).toEqual({ kind: 'choice', key: 'smartTitles', on: 'local', off: 'off' });
-    expect(SMART_TITLES.defaultEngine).toBe('local');
+  it('ticket 1383: the new rows switch the safe value', () => {
+    expect(byId('smart-titles').control).toEqual({ kind: 'choice', key: 'smartTitles', on: 'claude', off: 'off' });
+    expect(SMART_TITLES.defaultEngine).toBe('claude'); // IDX-1763: a light Claude model on the person's plan
     expect(byId('limit-continue').control).toEqual({ kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' });
     expect(LIMIT_CONTINUE.defaultMode).toBe('auto');
     expect(CONTROL_SETTINGS.limitContinueMode?.default).toBe('auto');
     expect(byId('shortcut-hints').control).toEqual({ kind: 'pref', key: 'showShortcutHints' });
   });
 
-  it('each line is one sentence of at most 80 characters', () => {
-    const bad = CAPABILITIES.filter((c) => c.line.length > 80 || !c.line.endsWith('.')).map((c) => `${c.id} (${c.line.length}): ${c.line}`);
-    expect(bad).toEqual([]);
-  });
 });

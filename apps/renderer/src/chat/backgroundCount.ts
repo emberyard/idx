@@ -2,10 +2,10 @@ import { BACKGROUND_WORK } from '#config';
 import { useMemo } from 'react';
 import type { ChatAgentProc, Message } from '../host/rpc';
 import { useIdx } from '../store/context';
-import { EMPTY_MESSAGES } from '../store/store';
 import { runningChatAgents, useChatAgents } from './chatAgents';
 import { jobTitle, runningWork } from './jobs';
 import { chatTasks, type NoticePart, type TaskPart, type TimelineItem } from './timeline';
+import { useMessageFacts } from './useMessageFacts';
 
 /**
  * THE count of what runs behind a chat: background shells, monitors, workflows and sub-agents it left running, plus the programs it started on
@@ -57,7 +57,7 @@ export function backgroundCount(messages: readonly Message[], working: boolean, 
 
 /** The one count for one chat, from the store. A chat whose messages are not loaded counts only the programs it started. */
 export function useBackgroundCount(sessionId: string): BackgroundCount {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const own = useChatAgents(sessionId);
   return useMemo(() => backgroundCount(messages, working, own), [messages, working, own]);

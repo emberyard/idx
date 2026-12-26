@@ -3,11 +3,13 @@ import { closeSync, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
-import { BACKGROUND_JOBS } from '@idx/protocol/config';
+import { BACKGROUND_JOBS, WORKFLOW_ROWS } from '@idx/protocol/config';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
-import { detectDetached, jobCpuPercent, jobTitleFrom, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
+import { serviceName, type ServiceName } from '@idx/protocol/service-name';
+import { detectDetached, endlessJob, jobCpuPercent, jobTitleFrom, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 import type { LedgerJob } from './job-ledger.js';
+import { SECRET_MARK } from '@idx/protocol/secret-mask';
 
 type TaskPart = Extract<Part, { type: 'task' }>;
 
@@ -62,7 +64,7 @@ export interface BackgroundJobsDeps {
 }
 
 /** IDX-1604: one background job or helper as the watcher holds it. */
-export interface JobSnap { id: string; sessionId: string; kind: 'sdk' | 'detached'; helper: boolean; name: string; startedAt: number | null; seenAt: number | null; pid: number | null; proven: boolean; tokens: number | null }
+export interface JobSnap { id: string; sessionId: string; kind: 'sdk' | 'detached'; helper: boolean; name: string; startedAt: number | null; seenAt: number | null; pid: number | null; proven: boolean; tokens: number | null; endless?: boolean | undefined; /** ticket 1919: what the command is, when it says (a preview server can be stopped in one go). */ role?: ServiceName['role'] | undefined }
 
 /** `[[dd-]hh:]mm:ss` (ps etime) in ms. */
 export function etimeMs(s: string): number {
@@ -110,7 +112,19 @@ function realReadTail(path: string, bytes: number): string | null {
   }
 }
 
-const realKill = (t: { pid: number; group: boolean }): void => { process.kill(t.group ? -t.pid : t.pid, 'SIGTERM'); };
+/** IDX-1861: the last guard before a signal. Pid 0 is our own process group, -1 is every process: neither is ever a job. */
+export function signalJob(t: { pid: number; group: boolean }, kill: (pid: number, signal: NodeJS.Signals) => void = (pid, signal) => { process.kill(pid, signal); }): void {
+  if (!isJobPid(t.pid)) throw new Error(`refusing to signal pid ${t.pid}`);
+  kill(t.group ? -t.pid : t.pid, 'SIGTERM');
+}
+const isJobPid = (pid: number): boolean => Number.isInteger(pid) && pid > 1;
+/**
+ * IDX-1861: a process that was already running before the job's call cannot be the job (within the window `match` allows). No known job
+ * start = no verdict.
+ */
+function olderThanJob(startedAt: number | undefined, procStartedAt: number): boolean {
+  return startedAt !== undefined && procStartedAt < startedAt - BACKGROUND_JOBS.matchWindowMs;
+}
 /** The process list row is the recorded process: same start time (within the tolerance), else the same program words. Never decided by pid alone. */
 function sameProcess(rec: LedgerJob, row: ProcRow, now: number): boolean {
   return rec.procStartedAt !== null
@@ -121,7 +135,7 @@ function sameProcess(rec: LedgerJob, row: ProcRow, now: number): boolean {
 const base = (p: string): string => p.split('/').filter(Boolean).pop() ?? p;
 /** The words a process list line must hold to be this job: its program and its first argument, by base name. */
 function signature(command: string): string[] {
-  return plainCommand(command).split(/\s+/).filter((w) => w !== '' && !w.startsWith('-')).slice(0, 2).map(base);
+  return plainCommand(command).split(/\s+/).filter((w) => w !== '' && !w.startsWith('-') && !w.includes(SECRET_MARK)).slice(0, 2).map(base);
 }
 
 /** The SDK's "Output is being written to: <path>" line in the tool result that started a task. */
@@ -147,7 +161,9 @@ export class BackgroundJobs {
   /** IDX-1587: when each SDK task was last seen running (its record is the only proof; there is no process to look at). */
   private readonly sdkSeenAt = new Map<string, number>();
   /** IDX-1604: what the running list needs to name an SDK task (kept while it runs, dropped with it). */
-  private readonly sdkInfo = new Map<string, { name: string; startedAt: number; taskType: string; tokens: number | null }>();
+  private readonly sdkInfo = new Map<string, { name: string; startedAt: number; taskType: string; tokens: number | null; endless: boolean; role?: ServiceName['role'] | undefined }>();
+  /** IDX-1883: the command of each shell call the SDK runs in the background (by tool-use id), to know a job that never ends. */
+  private readonly sdkCommands = new Map<string, string>();
   private timer: unknown = null;
   private ticking = false;
   /** IDX-758: latest processor sample per task id, taken on the liveness poll. */
@@ -165,6 +181,7 @@ export class BackgroundJobs {
         const input = (p.input ?? {}) as { command?: unknown; run_in_background?: unknown; description?: unknown };
         // The SDK tracks run_in_background itself (task events); only a command it does not track is ours.
         const purpose = typeof input.description === 'string' && input.description.trim() !== '' ? input.description.trim() : undefined;
+        if (typeof input.command === 'string' && input.run_in_background === true) this.sdkCommands.set(p.id, input.command);
         if (typeof input.command === 'string' && input.run_in_background !== true && /&/.test(input.command)) this.pending.set(p.id, { sessionId, command: input.command, ts: m.ts, ...(purpose ? { purpose } : {}) });
       } else if (p.type === 'tool_result' && this.pending.has(p.id)) {
         const call = this.pending.get(p.id)!;
@@ -173,7 +190,8 @@ export class BackgroundJobs {
       } else if (p.type === 'task' && !p.detached) {
         if (p.background && p.status === 'running') {
           this.sdkSeenAt.set(p.taskId, this.d.now());
-          this.sdkInfo.set(p.taskId, { name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null });
+          const role = serviceName(this.sdkCommands.get(p.toolUseId ?? '') ?? '', null)?.role;
+          this.sdkInfo.set(p.taskId, { ...(role ? { role } : {}), name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null, endless: p.persistent === true || p.taskType !== 'local_agent' && endlessJob(this.sdkCommands.get(p.toolUseId ?? '') ?? p.description) !== null });
           if (!this.sdkRunning.has(p.taskId)) {
             this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.(); this.d.sdkChanged?.(sessionId);
             if (p.taskType !== 'local_agent') this.d.history?.jobStart({ id: p.taskId, sessionId, kind: 'sdk', taskType: p.taskType, at: p.startedAt ?? this.d.now(), stuck: selfMatchingPgrep(p.description) === null ? null : 'self-match' });
@@ -225,6 +243,17 @@ export class BackgroundJobs {
     return out;
   }
 
+  /** IDX-1838: jobs and helpers that run inside an agent's own process right now, so they end when the engine does (a detached job is not one). */
+  endingWithAgent(): number {
+    const now = this.d.now();
+    return [...this.sdkRunning].filter(([taskId, sid]) => (this.d.isLive?.(sid) ?? true) && now - (this.sdkSeenAt.get(taskId) ?? now) <= MASTER_CHAT.unconfirmedJobMs).length;
+  }
+
+  /** ticket 1921: the running background agents and workflows of one chat: what a Stop of everything must end. */
+  agentTasks(sessionId: string): string[] {
+    return [...this.sdkRunning].filter(([taskId, sid]) => sid === sessionId && ['local_agent', WORKFLOW_ROWS.taskType as string].includes(this.sdkInfo.get(taskId)?.taskType ?? '')).map(([taskId]) => taskId);
+  }
+
   /**
    * IDX-1604: every background job and helper this watcher holds, for the running list. Synchronous and bounded by what is running; nothing is
    * read from disk. `proven`: a detached job whose pid exists now, or an SDK task seen active lately on a chat whose CLI is up. Anything else is a
@@ -235,13 +264,14 @@ export class BackgroundJobs {
     const now = this.d.now();
     for (const w of this.watched.values()) {
       const t = this.taskOf(w.messageId);
-      out.push({ id: t?.taskId ?? w.messageId, sessionId: w.sessionId, kind: 'detached', helper: false, name: t ? (t.purpose ?? plainCommand(t.description)) : w.messageId, startedAt: t?.startedAt ?? null, seenAt: null, pid: w.pid, proven: this.alive(w.pid), tokens: null });
+      const role = t ? serviceName(t.description, null)?.role : undefined;
+      out.push({ ...(role ? { role } : {}), id: t?.taskId ?? w.messageId, sessionId: w.sessionId, kind: 'detached', helper: false, name: t ? (t.purpose ?? plainCommand(t.description)) : w.messageId, startedAt: t?.startedAt ?? null, seenAt: null, pid: w.pid, proven: this.alive(w.pid), tokens: null, endless: t !== undefined && endlessJob(t.description) !== null });
     }
     for (const [taskId, sid] of this.sdkRunning) {
       const info = this.sdkInfo.get(taskId);
       const seen = this.sdkSeenAt.get(taskId) ?? null;
       const proven = (this.d.isLive?.(sid) ?? true) && seen !== null && now - seen <= MASTER_CHAT.unconfirmedJobMs;
-      out.push({ id: taskId, sessionId: sid, kind: 'sdk', helper: info?.taskType === 'local_agent', name: info?.name ?? taskId, startedAt: info?.startedAt ?? null, seenAt: seen, pid: null, proven, tokens: info?.tokens ?? null });
+      out.push({ id: taskId, sessionId: sid, kind: 'sdk', helper: info?.taskType === 'local_agent', name: info?.name ?? taskId, startedAt: info?.startedAt ?? null, seenAt: seen, pid: null, proven, tokens: info?.tokens ?? null, endless: info?.endless === true, ...(info?.role ? { role: info.role } : {}) });
     }
     return out;
   }
@@ -272,6 +302,12 @@ export class BackgroundJobs {
       const messageId = `${BACKGROUND_JOBS.messagePrefix}${toolUseId}:${i}`;
       const logPath = job.logPath && folder ? this.resolvePath(job.dir ? this.resolvePath(folder, job.dir) : folder, job.logPath) : undefined;
       let pid = job.pid !== undefined && this.alive(job.pid) ? job.pid : undefined;
+      // IDX-1861: a printed number naming a process that is older than the call is not this job. An unreadable list gives no verdict.
+      if (pid !== undefined) {
+        const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
+        const row = rows.find((r) => r.pid === pid);
+        if (rows.length > 0 && (!row || olderThanJob(call.ts, this.d.now() - row.elapsedMs))) pid = undefined;
+      }
       if (pid === undefined && job.pid === undefined) pid = await this.match(job.command, call.ts);
       const part: TaskPart = {
         type: 'task', taskId, toolUseId, taskType: BACKGROUND_JOBS.taskType, description: job.command,
@@ -314,7 +350,7 @@ export class BackgroundJobs {
     const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
     const now = this.d.now();
     const hits = rows.filter((r) => {
-      if (r.pid === process.pid) return false;
+      if (!isJobPid(r.pid) || r.pid === process.pid) return false;
       const started = now - r.elapsedMs;
       if (started < callTs - BACKGROUND_JOBS.matchWindowMs) return false;
       const words = r.args.split(/\s+/).map(base);
@@ -323,9 +359,10 @@ export class BackgroundJobs {
     return hits.sort((a, b) => a.elapsedMs - b.elapsedMs)[0]?.pid;
   }
 
-  private alive(pid: number): boolean { return (this.d.alive ?? realAlive)(pid); }
+  private alive(pid: number): boolean { return isJobPid(pid) && (this.d.alive ?? realAlive)(pid); }
 
   private watch(w: Watched): void {
+    if (!isJobPid(w.pid)) return;
     this.watched.set(w.messageId, w);
     this.d.changed?.();
     if (this.timer !== null) return;
@@ -423,15 +460,17 @@ export class BackgroundJobs {
   }
 
   /** Host start: detached jobs a previous host watched are watched again (their processes outlive IDX). */
-  adopt(rows: readonly Message[]): void {
-    if (this.d.ledger !== undefined && rows.some((m) => this.survives(m.sessionId))) { void this.adoptRecorded(rows); return; }
+  adopt(rows: readonly Message[]): Promise<void> {
+    if (this.d.ledger !== undefined && rows.some((m) => this.survives(m.sessionId))) return this.adoptRecorded(rows);
     for (const m of rows) {
       const t = m.parts.find((p): p is TaskPart => p.type === 'task');
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
+      if (!isJobPid(t.pid)) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.wrongProcess, true); continue; }
       this.d.history?.jobResume(t.taskId);
       this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid });
     }
     if (this.watched.size > 0) this.tick();
+    return Promise.resolve();
   }
 
   /**
@@ -446,21 +485,26 @@ export class BackgroundJobs {
     for (const m of rows) {
       const t = m.parts.find((p): p is TaskPart => p.type === 'task');
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
-      if (!this.survives(m.sessionId)) { this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid }); continue; }
       const rec = this.d.ledger!.get(t.taskId);
+      const row = ps.find((r) => r.pid === t.pid);
+      // IDX-1861: rows stored before the pid rule: a start time that does not fit the job's start means the number was never this job's.
+      const recorded = rec?.procStartedAt ?? null;
+      const procStart = recorded ?? (row ? now - row.elapsedMs : null);
+      const late = recorded === null && procStart !== null && t.startedAt !== undefined && procStart > t.startedAt + BACKGROUND_JOBS.survive.lateStartMs;
+      if (!isJobPid(t.pid) || (procStart !== null && olderThanJob(t.startedAt, procStart)) || late) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.wrongProcess, true); continue; }
       const name = t.purpose ?? plainCommand(t.description);
       const watch = (): void => { this.d.adopted?.(m.sessionId, { name, startedAt: t.startedAt ?? null }, 'running'); this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid! }); };
       if (!this.alive(t.pid)) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.goneAfterRestart); continue; }
-      const row = ps.find((r) => r.pid === t.pid);
       if (!rec || !row) { watch(); continue; }
       if (sameProcess(rec, row, now)) watch(); else this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.pidReused);
     }
     if (this.watched.size > 0) this.tick();
   }
 
-  private finishGone(m: Message, t: TaskPart, reason: string): void {
+  private finishGone(m: Message, t: TaskPart, reason: string, dropPid = false): void {
     this.d.adopted?.(m.sessionId, { name: t.purpose ?? plainCommand(t.description), startedAt: t.startedAt ?? null }, 'cut');
     const part: TaskPart = { ...t, status: 'completed', endedAt: this.d.now(), exitUnknown: true };
+    if (dropPid) delete part.pid;
     this.d.put(m.sessionId, { ...m, parts: [part] });
     this.ended(m.sessionId, part, m.id, reason);
   }
@@ -493,7 +537,7 @@ export class BackgroundJobs {
       const row = rows.find((r) => r.pid === w.pid);
       if (!row) throw new Error(BACKGROUND_JOBS.copy.cannotCheck);
       const rec = this.d.ledger?.get(taskId);
-      const same = rec === undefined ? true : sameProcess(rec, row, this.d.now());
+      const same = !olderThanJob(this.taskOf(w.messageId)?.startedAt, this.d.now() - row.elapsedMs) && (rec === undefined || sameProcess(rec, row, this.d.now()));
       if (same) {
         const own = rows.find((r) => r.pid === process.pid)?.pgid;
         const leads = row.pgid === w.pid && w.pid > 1 && row.pgid !== own && (rec?.pgid === null || rec?.pgid === undefined || rec.pgid === row.pgid);
@@ -501,7 +545,7 @@ export class BackgroundJobs {
       }
     }
     if (target) {
-      try { (this.d.kill ?? realKill)(target); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
+      try { (this.d.kill ?? signalJob)(target); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
     }
     this.watched.delete(w.messageId);
     this.d.changed?.();

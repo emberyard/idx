@@ -12,6 +12,7 @@ export const SF_SYMBOL = {
   compose: 'square.and.pencil',
   /** The paired Mac (Settings). */
   desktop: 'desktopcomputer',
+  offline: 'wifi.slash',
   gear: 'gearshape',
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',
@@ -46,15 +47,21 @@ export const SF_SYMBOL = {
   qr: 'qrcode.viewfinder',
   keyboard: 'keyboard',
   later: 'clock',
+  /** Ticket 1947: Skip passes a waiting chat over; the clock is Later's. */
+  skip: 'forward.end',
   archive: 'archivebox',
   /** IDX-1592: the chat menu's Pin and Rename. */
   pin: 'pin',
   rename: 'pencil',
   open: 'arrow.up.forward',
+  /** Ticket 2038: a code block opened whole. */
+  full: 'arrow.up.left.and.arrow.down.right',
   copy: 'doc.on.doc',
   share: 'square.and.arrow.up',
   check: 'checkmark',
   model: 'cpu',
+  /** Ticket 2041: the account a new chat runs on. */
+  user: 'person',
   mode: 'hand.raised',
   /** Phone v2: the ⋯ menu, the list filter, attach, the jump-to-latest arrow, Usage, Projects. */
   more: 'ellipsis',
@@ -63,6 +70,8 @@ export const SF_SYMBOL = {
   'arrow-down': 'arrow.down',
   usage: 'chart.bar',
   projects: 'square.stack',
+  /** The Chats tab. */
+  chats: 'bubble.left.and.bubble.right',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;

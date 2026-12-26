@@ -25,8 +25,8 @@ describe('new-chat placement (IDX-15)', () => {
   it('ticket 1259: an existing chat with nothing in it is not a new chat: no greeting, the box on the floor, a quiet "No messages yet" (ticket 375: it is not a draft)', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('dock');
-    expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent(START_OVER.copy.noMessagesYet);
+    expect(screen.queryByRole('heading', { name: 'What should it do?' })).toBeNull();
+    expect(screen.getByTestId('no-messages-empty')).toHaveTextContent(START_OVER.copy.noMessagesYet);
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).not.toContain('margin-bottom: 28vh');
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();
@@ -37,14 +37,14 @@ describe('new-chat placement (IDX-15)', () => {
 
   it('a quick chat uses the quick-chat copy, not its generated folder name', () => {
     renderWithIdx(<ChatView />, { state: { ...state('sandbox'), activeSessionByProject: {} } });
-    expect(screen.getByRole('heading', { name: 'What should we work on?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What should it do?' })).toBeInTheDocument();
     expect(screen.queryByText(/site/)).toBeNull();
   });
 
   it('no session yet is the same centred state', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), activeSessionByProject: {} } });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'What should we work on?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What should it do?' })).toBeInTheDocument();
   });
 
   it('a running chat docks the composer on the floor', () => {

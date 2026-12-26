@@ -38,12 +38,14 @@ describe('IDX-471: the switch note and the Antigravity draft', () => {
 
 describe('IDX-471: "New chats start with" in Settings and in the project menu', () => {
   it('Settings: defaults to Last used; picking a CLI is stored', async () => {
-    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'profiles' } });
-    const trigger = screen.getByRole('button', { name: `New chats open in: ${NEW_CHAT_CLI.lastLabel}` });
+    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });
+    const more = document.querySelector('[data-advanced-toggle][aria-expanded=false]'); // ticket 1928: it may sit behind More settings
+    if (more && !screen.queryByRole('button', { name: `${NEW_CHAT_CLI.rowCopy.agent}: ${NEW_CHAT_CLI.lastLabel}` })) await user.click(more as HTMLElement);
+    const trigger = screen.getByRole('button', { name: `${NEW_CHAT_CLI.rowCopy.agent}: ${NEW_CHAT_CLI.lastLabel}` });
     await user.click(trigger);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Grok' }));
     expect(usePrefs.getState().newChatCli).toBe('grok');
-    expect(screen.getByRole('button', { name: `New chats open in: Grok` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `${NEW_CHAT_CLI.rowCopy.agent}: Grok` })).toBeInTheDocument();
   });
   it('project menu: a submenu with Follow Settings and every tool; a pick pins the project', () => {
     const p = makeProject({ id: 'p1', kind: 'repo' });

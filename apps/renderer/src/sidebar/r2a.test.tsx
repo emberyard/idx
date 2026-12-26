@@ -72,9 +72,9 @@ describe('UX-18: one stable tree, newest first', () => {
 describe('RM-22 / R2-20: a waiting chat is listed once', () => {
   it('design v5: it is in its project list once with the amber dot, and the project row shows no count', () => {
     renderWithIdx(<Sidebar />, { state: world({ ...base(), w: chat('w', 'Please answer', 1, { status: 'needs_you' }) }, { attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })] }) });
-    // ticket 1563: once in its project list, and once more in the Needs you section above it.
-    expect(screen.getAllByText('Please answer')).toHaveLength(2);
-    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByText('Please answer')).toHaveLength(1);
+    // ticket 1931: once, in its project list; the sidebar has no Needs you group.
+    expect(screen.getAllByText('Please answer')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
     expect(rows()).toEqual(['w', 'a', 'b', 'c']);
     expect(document.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.querySelector('[data-project-row="p2"] [data-badge-tone]')).toBeNull();
@@ -129,14 +129,14 @@ describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved w
     await user.keyboard('{End}');
     // ticket 1264: the last stop of the chat list is View all chats.
     expect(document.activeElement!.closest('[data-chat-row], [data-all-chats-line]')).not.toBeNull();
-    // The foot's five icons are ordinary Tab stops, after the chat list.
+    // The foot's icons (Inbox, Usage, Settings) are ordinary Tab stops, after the chat list.
     await user.tab();
     expect(screen.getByTestId('nav-inbox')).toHaveFocus();
-    for (let i = 0; i < 4; i++) await user.tab();
-    expect(screen.getByTestId('phone-entry-button')).toHaveFocus();
+    for (let i = 0; i < 2; i++) await user.tab();
+    expect(screen.getByTestId('settings-button')).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'after' })).toHaveFocus();
-    for (let i = 0; i < 6; i++) await user.tab({ shift: true });
+    for (let i = 0; i < 4; i++) await user.tab({ shift: true });
     expect(document.activeElement!.closest('[data-chat-row], [data-all-chats-line]')).not.toBeNull();
   });
 
@@ -158,11 +158,11 @@ describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved w
 });
 
 describe('RM-25 / RM-28 / R2-23: quieter rows, Activity as a row', () => {
-  it('a chat row shows no age at rest (it is revealed on hover) and no state word', () => {
+  it('ticket 2053: a quiet chat row shows one time at its right and no state word', () => {
     renderWithIdx(<Sidebar />, { state: world(base()) });
     const row = document.querySelector('[data-chat-row="b"]')!;
-    expect(row.querySelector('[data-r1] [data-row-age-rest]')).not.toBeNull(); // ticket 1757: the time is the row's fixed R1 column
-    expect(row.querySelector('[data-state-word]')).toBeNull();
+    expect(row.querySelectorAll('[data-row-meta] [data-age]')).toHaveLength(1);
+    expect(row.querySelector('[data-row-mark-kind], [data-state-word]')).toBeNull();
   });
 
   it('Activity is a worded row in the nav list, not a footer icon (owner pick, 26 Nov)', async () => {

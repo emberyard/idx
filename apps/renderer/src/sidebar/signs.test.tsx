@@ -1,6 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PILL_GLYPH, pillState } from '../chat/ChatStatusPill';
 import { DEFAULT_NAV } from '../store/nav';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -31,9 +30,9 @@ const glyphOf = (kind: GlyphKind): string | null => {
 };
 
 describe('IDX-1183 (R2A2): every state has one sign (a list row)', () => {
-  const needs = (reason: 'approve' | 'answer' | 'stuck' | 'failing', riskGlyph: GlyphKind | null = null) => rowDot({ ...base, status: 'needs_you', attn: { state: 'needs_you', reason }, riskGlyph }).kind;
+  const needs = (reason: 'approve' | 'answer' | 'quiet' | 'unsent', riskGlyph: GlyphKind | null = null) => rowDot({ ...base, status: 'needs_you', attn: { state: 'needs_you', reason }, riskGlyph }).kind;
   it('needs you: the filled triangle for an approval of every risk, a question, a stuck or a failing check', () => {
-    for (const kind of [needs('approve'), needs('approve', 'approval-safe'), needs('approve', 'approval-serious'), needs('answer'), needs('stuck'), needs('failing')]) expect(glyphOf(kind), kind).toBe(SIGN['needs you']);
+    for (const kind of [needs('approve'), needs('approve', 'approval-safe'), needs('approve', 'approval-serious'), needs('answer'), needs('quiet'), needs('unsent')]) expect(glyphOf(kind), kind).toBe(SIGN['needs you']);
   });
   it('limit, failed, working, done: one sign each; idle has none', () => {
     expect(glyphOf(rowDot({ ...base, limitTip: 'Weekly limit reached' }).kind)).toBe(SIGN.idle); // R3-25: limit is not a per-row mark
@@ -49,17 +48,6 @@ describe('IDX-1183 (R2A2): every state has one sign (a list row)', () => {
   });
 });
 
-describe('IDX-1183 (R2A2): the header pill wears the same sign as the row', () => {
-  it('needs you, failed and limit map to the row signs; working and done show no pill', () => {
-    expect(PILL_GLYPH[pillState('needs_you')!]).toBe(SIGN['needs you']);
-    expect(PILL_GLYPH[pillState('error')!]).toBe(SIGN.failed);
-    expect(PILL_GLYPH[pillState('idle', true)!]).toBe(SIGN.limit);
-    expect(pillState('working')).toBeNull();
-    expect(pillState('idle')).toBeNull();
-    expect(pillState('done')).toBeNull();
-  });
-});
-
 describe('design v5: a waiting chat wears ONE amber dot in the sidebar, on its own row, and the bell counts it', () => {
   const now = Date.now();
   const state = {
@@ -71,12 +59,11 @@ describe('design v5: a waiting chat wears ONE amber dot in the sidebar, on its o
     attention: [makeAttention({ sessionId: 'w', projectId: 'p2', kind: 'permission', since: now - 5000 })],
     permissions: { w: [makePermission({ id: 'r', sessionId: 'w', ts: now - 5000, risk: { level: 'safe', reason: 'Reads files' } })] },
   };
-  it('ticket 1563: the waiting chat wears its amber dot on its list row and on its Needs you row; the project row has no glyph; the one count is on the Inbox row', () => {
+  it('ticket 1563: the waiting chat wears its amber dot on its list row only (ticket 1931); the project row has no glyph; the one count is on the Inbox button', () => {
     renderWithIdx(<Sidebar />, { state });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
-    expect(nav.querySelectorAll('[data-row-mark-kind="needs"]')).toHaveLength(2);
+    expect(nav.querySelectorAll('[data-row-mark-kind="needs"]')).toHaveLength(1);
     expect(nav.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
-    expect(nav.querySelector('[data-sidebar-section="needs-you"] [data-testid="next-up-open"][data-session="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     const projectRow = nav.querySelector('[data-project-row="p2"]')!;
     expect(projectRow.querySelector('[data-glyph]')).toBeNull();
     expect([...nav.querySelectorAll('[data-nav-count]')].map((e) => e.closest('[data-testid]')?.getAttribute('data-testid'))).toEqual(['nav-inbox']);

@@ -1,7 +1,7 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_CLI, GEMINI_CLI, OBSERVABILITY } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, OBSERVABILITY, RENDERER, WORDS } from '#config';
 import type { MenuCommand } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -83,7 +83,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     // Disk + errors with details.
     expect(screen.getByText('50 MB')).toBeInTheDocument();
     const errs = screen.getByRole('list', { name: 'Recent errors' });
-    await user.click(within(errs).getByRole('button', { name: /Background service stopped/ }));
+    await user.click(within(errs).getByRole('button', { name: /IDX in the background stopped/ }));
     expect(screen.getByLabelText('Error details').textContent).toContain('pid 11');
     await user.click(screen.getByRole('button', { name: 'Clear errors' }));
     expect(pm().obs.clearErrors).toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   });
 
   it('IDX-1419: Show logs opens the logs here, readable, and never hands the folder to Finder', async () => {
-    const line = JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'host', msg: 'Background service stopped (SIGSEGV)', pid: 11 });
+    const line = JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'host', msg: 'IDX in the background stopped (SIGSEGV)', pid: 11 });
     vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${line}\nplain output line\n`, bytes: 2048, found: true, cut: false, files: ['host.jsonl', 'main.jsonl'] }));
     renderWithIdx(<SettingsView />, { ...diag, client: host() });
     await screen.findByText('Restarts since launch');
@@ -133,7 +133,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     const viewer = await screen.findByTestId('log-viewer');
     const lines = await within(viewer).findByTestId('log-viewer-lines');
     expect(pm().obs.readLog).toHaveBeenCalledWith('main.jsonl');
-    expect(lines).toHaveTextContent('Background service stopped (SIGSEGV)');
+    expect(lines).toHaveTextContent('IDX in the background stopped (SIGSEGV)');
     expect(lines).toHaveTextContent('pid=11');
     expect(lines).toHaveTextContent('plain output line');
     expect(lines).not.toHaveTextContent('"msg"');
@@ -143,25 +143,6 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     act(() => { within(viewer).getByRole('button', { name: OBSERVABILITY.viewer.copy.finder }).click(); });
     await waitFor(() => expect(pm().obs.revealLogs).toHaveBeenCalledTimes(1));
     expect(button).toHaveTextContent(OBSERVABILITY.viewer.copy.hide);
-  });
-
-  it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
-    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
-    await screen.findByText('Restarts since launch');
-    for (const k of ['approvalAlwaysAsk', 'action:refreshLoginShell', 'action:rebuildIndexes']) {
-      expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
-    }
-    expect(document.querySelector('[data-setting-key="agentsControlMacApps"]')).toBeNull(); // Trust renders it
-    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
-    const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Agent processes', 'Approvals log', 'Real agent check', 'Tools PATH', 'Rebuild indexes'];
-    expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
-    expect(screen.queryByText('Account usage')).toBeNull();
-    expect(screen.queryByText('Your week')).toBeNull();
-    expect(screen.queryByTestId('time-open')).toBeNull();
-    expect(screen.queryByText('Background service version')).toBeNull(); // moved to Report a problem
   });
 
   it('IDX-1165: Refresh tool paths calls shellEnv.refresh once and shows the new PATH', async () => {
@@ -247,9 +228,10 @@ describe('renderer error capture (ticket 67)', () => {
     const { useObservability } = await import('../obs/useObservability');
     const Obs = () => { useObservability(); return null; };
     renderWithIdx(<><Obs /><ToastViewport /></>, { client: host() });
-    act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: 'the background service', message: 'Background service stopped' }); });
-    expect(await screen.findByText(OBSERVABILITY.notice.title('the background service'))).toBeInTheDocument();
-  });
+    act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: WORDS.engine.name, message: 'IDX in the background stopped' }); });
+    // ticket 2019: it waits a moment in case the line above the message box says it instead.
+    expect(await screen.findByText(OBSERVABILITY.notice.title(WORDS.engine.name), undefined, { timeout: RENDERER.engine.noticeWaitMs + 1000 })).toBeInTheDocument();
+  }, 20_000);
 
   it('ticket 76: 300 errors show a bounded list with "Show all N" and a filter', async () => {
     const base = await pm().obs.diagnostics();

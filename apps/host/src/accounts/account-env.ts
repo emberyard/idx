@@ -71,6 +71,16 @@ export function meteredAccount(kind: AccountKindId, extraEnvNames: readonly stri
   return byKind || extraEnvNames.some((k) => ACCOUNTS.meteredEnv.includes(k));
 }
 
+/**
+ * IDX-1821: is the built-in Gemini (your setup) account billed per token? `selectedType` is the CLI's own
+ * `security.auth.selectedType` (undefined = no setting, 'unreadable' = the file is there but cannot be read as JSON).
+ * Only a plain Google sign-in is a plan; anything unknown counts as billed. With no setting, a credential variable in the env means billed.
+ */
+export function geminiDefaultMetered(selectedType: string | undefined, envNames: readonly string[]): boolean {
+  if (selectedType === undefined) return envNames.some((k) => ACCOUNTS.geminiBilledEnv.includes(k));
+  return !ACCOUNTS.geminiPlanAuthTypes.includes(selectedType);
+}
+
 /** IDX-78: a custom endpoint's model ids, in the order typed (comma or newline separated, de-duplicated). */
 export function customModels(c: Pick<AccountConfig, 'models'>): string[] {
   return parseModelIds(c.models, ACCOUNTS.custom.modelsMax);

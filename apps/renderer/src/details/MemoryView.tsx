@@ -1,11 +1,14 @@
-import { CHAT_FORK, CHAT_MEMORY, CLI_MARK } from '#config';
-import { ExternalLink, Pencil, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react';
+import { FailedLine } from '../ui/FailedLine';
+import { CHAT_FORK, CHAT_MEMORY, CLI_MARK, plainChatText } from '#config';
+import { ExternalLink, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ContextEntry, ContextRecord, ForkLinks } from '../host/rpc';
 import { relativeAge, plainWhen } from '../lib/format';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { Button, IconButton, Segmented, Textarea, TextLink, toast, Tooltip, Truncate } from '../ui';
+import { useResync } from '../store/resync';
+import { RetryIcon } from '../ui/icons';
 
 type Scope = 'chat' | 'project';
 
@@ -15,11 +18,12 @@ function ForkLinksRow({ sessionId, projectId, nonce }: { sessionId: string; proj
   const actions = useActions();
   const store = useIdxStore();
   const [links, setLinks] = useState<ForkLinks | null>(null);
+  const sync = useResync('memory-forks');
   useEffect(() => {
     let live = true;
     client.call('context.forks', { chatId: sessionId }).then((r) => { if (live) setLinks(r); }, () => { if (live) setLinks(null); });
     return () => { live = false; };
-  }, [client, sessionId, nonce]);
+  }, [client, sessionId, nonce, sync]);
   if (!links || (!links.parent && links.children.length === 0)) return null;
   const cli = (k: string): string => CLI_MARK.names[k as keyof typeof CLI_MARK.names] ?? k;
   const open = (sid: string) => void actions.openChat(store.getState().sessions[sid]?.projectId ?? projectId, sid);
@@ -83,7 +87,7 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
             onChange={(ev) => setDraft(ev.target.value)}
             onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(false); setDraft(e.text); } }} />
         ) : (
-          <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{e.text}</span>
+          <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{plainChatText(e.text)}</span>
         )}
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {detail ? <span>{detail}</span> : null}
@@ -127,6 +131,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const entriesSync = useResync('memory-entries');
   useEffect(() => {
     let live = true;
     setError(null);
@@ -135,7 +140,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
       (e) => { if (live) setError(`${CHAT_MEMORY.copy.failed} ${errorMessage(e)}`.trim()); },
     );
     return () => { live = false; };
-  }, [client, sessionId, projectId, scope, nonce]);
+  }, [client, sessionId, projectId, scope, nonce, entriesSync]);
   useEffect(() => client.on('context.changed', (p) => {
     if (p.sessionId === sessionId || (scope === 'project' && p.projectId === projectId)) reload();
   }), [client, sessionId, projectId, scope, reload]);
@@ -146,12 +151,12 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
     <div data-testid="memory-view" data-scope={scope} className="flex flex-col gap-3 p-3">
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_MEMORY.copy.tip}</p>
-        <IconButton label={CHAT_MEMORY.copy.refresh} size="xs" variant="quiet" data-memory-refresh onClick={refresh}><RefreshCw /></IconButton>
+        <IconButton label={CHAT_MEMORY.copy.refresh} size="xs" variant="quiet" data-memory-refresh onClick={refresh}><RetryIcon /></IconButton>
       </div>
       <ForkLinksRow sessionId={sessionId} projectId={projectId} nonce={nonce} />
       <Segmented<Scope> label={CHAT_MEMORY.copy.title} value={scope} onValueChange={setScope}
         options={[{ value: 'chat', label: CHAT_MEMORY.copy.scopeChat }, { value: 'project', label: CHAT_MEMORY.copy.scopeProject }]} />
-      {error ? <p role="alert" className="text-xs text-danger-text">{error}</p> : null}
+      {error ? <FailedLine text={error} onRetry={reload} /> : null}
       {!error && !shown ? <p role="status" className="text-xs text-muted-foreground">{CHAT_MEMORY.copy.loading}</p> : null}
       {shown && shown.entries.length === 0 ? <p data-testid="memory-empty" className="text-xs text-muted-foreground">{scope === 'chat' ? CHAT_MEMORY.copy.empty : CHAT_MEMORY.copy.emptyProject}</p> : null}
       {shown ? CHAT_MEMORY.kinds.map((k) => {

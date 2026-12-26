@@ -7,14 +7,32 @@ import { redactCliOutput } from './observability.js';
  */
 
 /** What went wrong, in the few ways a start can fail. Everything unrecognised is `unknown`. */
-export type StartFailureKind = 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'network' | 'exited' | 'unknown';
+export type StartFailureKind = 'other-sign-in' | 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'network' | 'exited' | 'ended' | 'unknown';
 
 /** What "Fix it here" does for a kind: `none` hides the button. */
-export type StartFailureFix = 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'update' | 'none';
+export type StartFailureFix = 'continue-sign-in' | 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'update' | 'none';
+
+/**
+ * ticket 1865: Claude Code 2.1.341+ refuses to continue a conversation that was started under another sign-in (the person signed in again
+ * with another login, so the app's account id did not change). The words are from the 2.1.354 binary. The one exit resumes the chat once
+ * with `--allow-account-switch` and sends the message that was not sent, once.
+ */
+export const SIGN_IN_SWITCH = {
+  refused: /session belongs to another account|add --allow-account-switch/i,
+  /** The CLI's refusal when it is a whole reply row: only this exact text, alone, leaves a turn counted as not run. */
+  row: /^This session belongs to another account, so nothing was sent\. Send a message to choose which account to use\.$/,
+  title: 'This chat was started on another sign-in',
+  reason: 'The agent sent nothing, because this conversation began under a different sign-in than the one this account has now.',
+  button: 'Continue on this sign-in',
+  hint: 'Carries the same conversation on with the current sign-in and sends your message once.',
+  failed: "Couldn't continue on this sign-in",
+} as const;
 
 export const START_FAILURE = {
   /** Message text -> kind, first match wins. The host's own words (a `conflict` message, a spawn error, the CLI's refusal). */
   patterns: [
+    // ticket 1865: first, because the CLI's refusal can arrive as output the start could not read.
+    { kind: 'other-sign-in', re: SIGN_IN_SWITCH.refused },
     // IDX-551: the host's own sentences (see `describeStartProblem`) come first; a sample of the CLI's output must not steer them.
     // A chat that wanted its own copy of the project and could not have one: never started in the shared folder by itself.
     { kind: 'no-copy', re: /own copy of the project could not be made/i },
@@ -33,17 +51,19 @@ export const START_FAILURE = {
     { kind: 'exited', re: /exited with|exit code|terminated|crashed|killed by signal/i },
   ] as readonly { kind: StartFailureKind; re: RegExp }[],
   kinds: {
+    'other-sign-in': { title: SIGN_IN_SWITCH.title, reason: SIGN_IN_SWITCH.reason, fix: 'continue-sign-in', fixLabel: SIGN_IN_SWITCH.button, fixHint: SIGN_IN_SWITCH.hint },
     'no-copy': { title: 'This chat could not get its own copy', reason: 'New chats in this project work in their own copy, so they never change the project folder. The copy could not be made, so nothing has started.', fix: 'project-folder', fixLabel: 'Start in the project folder instead', fixHint: 'Only this chat works in the project folder. Other chats keep their own copies.' },
     'hung': { title: 'The agent did not answer', reason: 'It started but never said anything, so IDX stopped it.', fix: 'none', fixLabel: '', fixHint: '' },
-    'garbage': { title: 'The agent printed something unreadable', reason: 'It started but did not speak the way IDX expects.', fix: 'none', fixLabel: '', fixHint: '' },
+    'garbage': { title: 'The agent printed something unreadable', reason: `The agent sent something ${PRODUCT_NAME} cannot read.`, fix: 'none', fixLabel: '', fixHint: '' },
     'silent-exit': { title: 'The agent closed without answering', reason: 'It started and closed again without saying anything.', fix: 'none', fixLabel: '', fixHint: '' },
     'no-model': { title: 'No model to start on', reason: `This account lists no model that is included in your plan, and ${PRODUCT_NAME} never starts a billed model on its own.`, fix: 'model', fixLabel: 'Pick a model', fixHint: 'Pick one below, then it starts again.' },
     'cli-missing': { title: 'The agent is not installed', reason: `${PRODUCT_NAME} could not find the command on this Mac.`, fix: 'install', fixLabel: 'Install or set the path', fixHint: 'Install it, or point the app at where it lives.' },
-    'not-signed-in': { title: 'Not signed in', reason: `The agent is installed but has no login yet. ${PRODUCT_NAME} never signs in for you.`, fix: 'sign-in', fixLabel: 'How to sign in', fixHint: 'Sign in once in a terminal, then try again.' },
+    'not-signed-in': { title: 'Not signed in', reason: `The agent is installed but is not signed in yet. ${PRODUCT_NAME} never signs in for you.`, fix: 'sign-in', fixLabel: 'How to sign in', fixHint: 'Sign in once in a terminal, then try again.' },
     'trust': { title: 'The folder was not trusted', reason: `The agent asks to trust a folder the first time. ${PRODUCT_NAME} never answers that for you, so it stopped when you did not.`, fix: 'trust', fixLabel: 'About the trust question', fixHint: 'Start again and choose yes in the terminal when it asks.' },
-    'resume-failed': { title: 'Could not pick this chat up again', reason: `The agent process could not be reopened, often after ${PRODUCT_NAME} restarted. Your earlier work is still in the agent.`, fix: 'start-over', fixLabel: 'Start the agent over', fixHint: 'Same chat, new agent process.' },
+    'resume-failed': { title: 'Could not pick this chat up again', reason: 'This chat could not restart. Your earlier work is safe.', fix: 'start-over', fixLabel: 'Start the agent over', fixHint: 'Same chat, new agent process.' },
     'network': { title: "Couldn't connect", reason: "{cli} couldn't connect. Check your network, or update {cli}.", fix: 'update', fixLabel: 'Update {cli}', fixHint: 'A newer version is available. Your chats and settings are kept.' },
     'exited': { title: 'The agent stopped right away', reason: 'It started and then closed before you could use it.', fix: 'none', fixLabel: '', fixHint: '' },
+    'ended': { title: 'This terminal ended', reason: 'Nothing runs behind it any more, so what you type reaches nothing.', fix: 'none', fixLabel: '', fixHint: '' },
     'unknown': { title: 'Could not start', reason: 'Something went wrong while starting. The details below say what the agent reported.', fix: 'none', fixLabel: '', fixHint: '' },
   } as Readonly<Record<StartFailureKind, { title: string; reason: string; fix: StartFailureFix; fixLabel: string; fixHint: string }>>,
   /** A terminal that ends this soon after it was opened never started: with a non-zero code inside `earlyExitMs`, or any code inside `instantExitMs`. */
@@ -62,6 +82,9 @@ export const START_FAILURE = {
   exits: ['retry', 'fix', 'switch', 'cli', 'back', 'copy'] as readonly ('retry' | 'fix' | 'switch' | 'cli' | 'back' | 'copy')[],
   copy: {
     retry: 'Retry',
+    restart: 'Restart',
+    /** ticket 1862: the host's words for a write to a terminal it does not have. The `ended` kind is set by the view from the NotFound code, never read out of text. */
+    terminalEnded: 'This terminal ended.',
     retrying: 'Trying again…',
     switchToChat: 'Switch to Chat',
     switchToTerminal: 'Switch to Terminal',
@@ -87,7 +110,7 @@ export const START_FAILURE = {
     keys: 'Enter tries again. Esc goes back.',
     installCopy: 'Copy install command',
     setPath: 'Set path in Settings',
-    openAccounts: 'Open Accounts',
+    openAccounts: 'Open Agents',
     signInGeneric: 'Open the agent once in a terminal and sign in there.',
     removeChat: 'Remove this chat',
     sidebarState: 'Did not start',
@@ -114,6 +137,8 @@ export const COPY_FAILURE = {
   unknown: 'git refused to make it',
   /** The first line of the failure, which `classifyStartFailure` reads as `no-copy`. */
   message: (why: string): string => `This chat's own copy of the project could not be made: ${why}.`,
+  /** ticket 1933: the line in the chat when its removed copy was made again. */
+  restoredNote: 'This chat\'s own copy of the project had been removed. It is back from its branch; installed packages may need installing again.',
   /** The line in the chat once the person chose the project folder for it. */
   inFolderNote: 'This chat works in the project folder, not in its own copy.',
 } as const;

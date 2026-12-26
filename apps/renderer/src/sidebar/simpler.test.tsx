@@ -1,17 +1,17 @@
 import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SIMPLER, SNOOZE } from '#config';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { resetKept } from './listKeep';
+import { BackgroundEngines } from '../app/BackgroundEngines';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from '../palette/CommandPalette';
 import { buildChatActions, type ChatActionOps, type ChatFacts } from '../chat/chatActions';
 import { buildChatMenu, buildFullChatMenu } from '../chat/chatMenu';
 import { archiveMigrationPlan } from '../store/putAway';
-import { isSimpler, setSimplerForTest } from '../store/labs';
 import { effectiveChatSort, DEFAULT_NAV } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
 import { TurnTag } from '../chat/TurnTag';
@@ -32,12 +32,11 @@ const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-sectio
 const three = () => ({ a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) });
 
 beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayMigrated: now, putAwayArchived: now }); });
-afterEach(() => setSimplerForTest(null));
 
 const facts = (o: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 'a', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null, chatTerm: false,
   toggle: { state: 'shown', hint: '' } as unknown as ChatFacts['toggle'], hasMessages: true, lastPromptId: 'p', hasAnswer: true, hasShellBlock: false, hasResume: true,
-  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, simpler: true, ...o,
+  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, ...o,
 });
 const noop = () => undefined;
 const ops = (): ChatActionOps => ({
@@ -51,9 +50,6 @@ describe('the only layout', () => {
   it('has no Simpler switch and no way back to an old layout', () => {
     expect(LABS.features.find((f) => f.id === SIMPLER.labId)).toBeUndefined();
     expect(LABS.features.find((f) => f.id === 'chats.reopen-cost')).toBeUndefined();
-    expect(isSimpler()).toBe(true);
-    setSimplerForTest(false);
-    expect(isSimpler()).toBe(true);
   });
 });
 
@@ -99,7 +95,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('runs once from the host snooze list: put-away and parked chats are archived, the notice says how many, no chat is lost', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
     const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
-    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(calls(client, 'session.archive')).toEqual(['b', 'c']);
     expect(usePrefs.getState().parked).toEqual({});
@@ -109,7 +105,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('a put-away chat in a project this window never loaded is archived too, not left hidden', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: {} });
     const client = createFakeHost({ 'snooze.list': () => [{ sessionId: 'far', projectId: 'p9', wakeAt: null, since: now }] });
-    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three()) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(calls(client, 'session.archive')).toEqual(['far']);
   });
@@ -117,7 +113,7 @@ describe('the one-time move of put-away chats into Archive', () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { c: now } });
     const sessions = { ...three(), c: s('c', { archived: true }) };
     const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
-    renderWithIdx(<Sidebar />, { client, state: base(sessions, { snoozes: { c: z('c', null) } }) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(sessions, { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(calls(client, 'session.archive')).toEqual([]);
     expect(calls(client, 'snooze.wake')).toEqual([]);
@@ -126,7 +122,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('when the host cannot list put-away chats, nothing is marked done: the move runs again next time', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
     const client = createFakeHost({ 'snooze.list': (() => { throw new Error('host busy'); }) as never });
-    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three()) });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.list')).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
     expect(usePrefs.getState().putAwayArchived).toBeNull();
@@ -136,7 +132,7 @@ describe('the one-time move of put-away chats into Archive', () => {
   it('a chat that cannot be archived is brought back to the list, never hidden', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
     const client = createFakeHost({ 'snooze.list': () => [z('c', null)], 'session.archive': (() => { throw new Error('gone'); }) as never });
-    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(usePrefs.getState().parked).toEqual({});
     expect(calls(client, 'snooze.wake')).toEqual(['c']);
@@ -146,7 +142,7 @@ describe('the one-time move of put-away chats into Archive', () => {
 
 describe('Put away in the sidebar', () => {
   it('the row menu has Archive and none of Put away, Snooze, Done with this, Come back or Mark as handled', async () => {
-    const { user } = renderWithIdx(<Sidebar />, { state: base(three()) });
+    const { user } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     expect(screen.getByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.archive.label}`) })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
@@ -158,7 +154,7 @@ describe('Put away in the sidebar', () => {
 
   it('there is no "put away" fold: a chat an older build parked is listed like any other, until the one-time move archives it', () => {
     usePrefs.getState().update({ parked: { c: now } });
-    renderWithIdx(<Sidebar />, { state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: base(three()) });
     expect(document.querySelector('[data-put-away-chats]')).toBeNull();
     expect(screen.queryByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeNull();
     expect(rows()).toEqual(['a', 'b', 'c']);
@@ -166,15 +162,13 @@ describe('Put away in the sidebar', () => {
 
   it('no Watch list, no Your reply filter and no clock, even when their old switches are on', () => {
     usePrefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } });
-    renderWithIdx(<Sidebar />, { state: base(three()) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: base(three()) });
     expect(screen.queryByText('Watch')).toBeNull();
     expect(document.querySelector('[data-testid="time-button"]')).toBeNull();
     expect(document.querySelector('[data-turn-filter]')).toBeNull();
   });
 
   it('a stored "Your reply first" order reads as Latest activity', () => {
-    expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
-    setSimplerForTest(false);
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
   });
 
@@ -188,33 +182,14 @@ describe('Put away in the sidebar', () => {
   });
 });
 
-describe('one attention vocabulary', () => {
-  const info = (turn: 'you' | 'ai' | 'idle' | 'unknown', cause = 'approval') => ({ turn, cause, text: 'x', basis: 'exact', flagged: false, remindAt: null, reminderDue: false }) as unknown as Parameters<typeof TurnTag>[0]['info'];
-  it('the header says Needs you (never Your reply); an unfocused column says Working, Not sure, and nothing for idle', () => {
-    const { container, rerender } = render(<TurnTag info={info('you')} variant="header" now={now} />);
-    // The open chat already shows the request. The header does not repeat Needs you.
-    expect(container.textContent).toBe('');
-    rerender(<TurnTag info={info('unknown', 'none')} variant="header" now={now} column />);
-    expect(container.textContent).toBe('Not sure');
-    rerender(<TurnTag info={info('idle', 'none')} variant="header" now={now} column />);
-    expect(container.textContent).toBe('');
-    // IDX-755: an error is not a request: the header names it Error; a row carries no word (its dot; the Needs you list says what it needs).
-    rerender(<TurnTag info={info('you', 'error')} variant="header" now={now} />);
-    expect(container.textContent).toBe('Error');
-    rerender(<TurnTag info={info('you', 'question')} variant="row" now={now} />);
-    expect(container.textContent).toBe('');
-  });
-});
-
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists 8 sections, in this order; Diagnostics, Labs and What IDX can do are not in it', () => {
+  it('the nav lists 9 sections, in this order; Diagnostics, Labs and What IDX can do are not in it', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'Tools and memory', 'Phone', 'Data and about']);
-    expect(labels).toHaveLength(8);
-    expect(SIMPLER.copy.wayBackBody).toContain('Settings in 8 sections');
+    expect(labels).toEqual(['Agents and accounts', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about']);
+    expect(labels).toHaveLength(9);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(screen.queryByTestId('settings-nav-diagnostics')).toBeNull();
   });

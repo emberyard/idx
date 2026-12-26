@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { ENGINE_STAYS } from '@idx/protocol/config-engine';
 import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyBuildRef, type NightlyApplyFailure, type NightlyBuildInfo, type NightlyInfo, type NightlySeedRecord } from '@idx/protocol/config';
 
 /**
@@ -23,14 +24,22 @@ export function nightlyBuildFile(o: { resourcesPath: string; appPath: string }):
   return null;
 }
 
-export function readNightlyInfo(o: { resourcesPath: string; appPath: string; home: string; userData: string }): NightlyInfo {
+/** The build info on disk now. After a swap under an open app this is NOT the build that is running: main reads it once at start. */
+export function readNightlyBuild(o: { resourcesPath: string; appPath: string }): NightlyBuildInfo | null {
   const file = nightlyBuildFile(o);
-  const build = file ? readJson<NightlyBuildInfo>(file) : null;
+  return file ? readJson<NightlyBuildInfo>(file) : null;
+}
+
+/** `running` (ticket 1863): the build info main read when it started. `build` is then that, and a different one on disk is `swapped`. */
+export function readNightlyInfo(o: { resourcesPath: string; appPath: string; home: string; userData: string; running?: NightlyBuildInfo | null }): NightlyInfo {
+  const disk = readNightlyBuild(o);
+  const build = o.running ?? disk;
+  const swapped = o.running && disk && disk.sha !== o.running.sha ? { sha: disk.sha, builtAt: disk.builtAt, prs: disk.prs, ...(disk.buildOfDay === undefined ? {} : { buildOfDay: disk.buildOfDay }), ...(disk.baseVersion === undefined ? {} : { baseVersion: disk.baseVersion }) } : null;
   const m = readJson<Manifest>(join(channelDir(o.home), NIGHTLY_CHANNEL.manifestFile));
   const prevApp = join(channelDir(o.home), NIGHTLY_CHANNEL.previousDir);
-  const staged = m?.staged && m.staged.sha !== build?.sha ? m.staged : null;
+  const staged = m?.staged && m.staged.sha !== (disk ?? build)?.sha ? m.staged : null;
   const previous = m?.previous && existsSync(prevApp) ? m.previous : null;
-  return { build, staged, previous, seed: readJson<NightlySeedRecord>(join(o.userData, NIGHTLY_CHANNEL.seedRecord)), applyFailed: applyFailure(o.home, staged?.sha) };
+  return { build, ...(swapped ? { swapped } : {}), staged, previous, seed: readJson<NightlySeedRecord>(join(o.userData, NIGHTLY_CHANNEL.seedRecord)), applyFailed: applyFailure(o.home, staged?.sha) };
 }
 
 /** IDX-1363: the update script's last apply, when it was for this staged build and did not install it. */
@@ -41,7 +50,32 @@ export function applyFailure(home: string, stagedSha: string | undefined): Night
   return { sha: r.sha, at: r.at, why: r.why };
 }
 
-export interface Activity { pid: number; at: number; focused: boolean; lastFocusedAt: number; chats: number; jobs: number }
+export interface Activity { pid: number; at: number; focused: boolean; lastFocusedAt: number; chats: number; jobs: number;
+  /** IDX-1838: only while the engine may stay running: the build (full sha) that can be put in place without stopping the chats, or null. */
+  keeps?: string | null }
+
+/** IDX-1838: the build a restart would open (the staged one, or files already replaced under this app) and where its files are. */
+export function nextNightly(i: NightlyInfo, o: { home: string; bundle: string; appPath: string }): { sha: string; appPath: string } | null {
+  if (i.staged) return { sha: i.staged.sha, appPath: join(channelDir(o.home), NIGHTLY_CHANNEL.stagedDir, basename(o.bundle), o.appPath.slice(o.bundle.length)) };
+  return i.swapped ? { sha: i.swapped.sha, appPath: o.appPath } : null;
+}
+
+/** IDX-1838: the update script said, moments ago, that it is about to put this build in place. */
+export function isApplying(home: string, sha?: string, now: number = Date.now()): boolean {
+  const m = readJson<{ sha?: string; at?: number }>(join(channelDir(home), NIGHTLY_CHANNEL.applyingFile));
+  return m !== null && m !== undefined && (sha === undefined || m.sha === sha) && typeof m.at === 'number' && Math.abs(now - m.at) <= ENGINE_STAYS.applyMarkerMs;
+}
+
+/**
+ * IDX-1603: what the update script reads as "running". The power-blocker snapshot counts only chats that are Working and tracked jobs; the quit
+ * guard's answer (`activeChatLabels`) also names chats waiting on the person and idle chats with helpers or background jobs still running. An
+ * update cuts all of those, so the larger count wins. `labels` is null when the host could not say (a failed or timed-out check): that reads as
+ * one busy chat, never as nothing, so an unattended update waits.
+ */
+export function busyCounts(snapshot: { chats: number; jobs: number }, labels: readonly string[] | null): { chats: number; jobs: number } {
+  const cut = labels === null ? 1 : labels.length;
+  return { chats: Math.max(snapshot.chats, cut), jobs: snapshot.jobs };
+}
 
 /** Written every `activityEveryMs`; the update script installs by itself only when this says nobody is using Nightly. */
 export function writeActivity(home: string, a: Activity): void {

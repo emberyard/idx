@@ -6,7 +6,7 @@ import { APPROVALS, HOST_ORPHAN, HOST_RPC_SCOPE, COMPOSER, COVERAGE_FLUSH_MS, NE
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
-import { defaultAccountProbe, defaultCodexProbe, defaultCursorProbe, defaultKimiProbe, defaultOpenCodeProbe, defaultDrivers, defaultGeminiProbe, defaultGrokProbe, defaultModelProbe, defaultUsageReader } from './drivers.js';
+import { defaultAccountProbe, defaultCodexProbe, defaultCursorProbe, defaultKimiProbe, defaultOpenCodeProbe, defaultDrivers, defaultGeminiProbe, defaultGrokProbe, defaultModelProbe, defaultTitleCall, defaultUsageReader } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readLines } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
@@ -24,6 +24,8 @@ import { checkHealth } from './headless/health.js';
 import { detachAndWait } from './headless/detach.js';
 import { HostAlreadyRunningError, readLock } from './lockfile.js';
 import { startOrphanWatch } from './lifecycle/orphan-watch.js';
+import { engineMayStay } from './lifecycle/engine-stays.js';
+import { ENGINE_STAYS } from '@idx/protocol/config-engine';
 import { headlessSecretsKey } from './secrets/headless-key.js';
 
 // IDX-774: Node writes NODE_V8_COVERAGE only on a normal exit. The live harness stops this process by signal, so flush on a timer while coverage is on.
@@ -114,6 +116,8 @@ try {
     // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
     ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
     modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
+    // IDX-1763: chat titles from a light Claude model on the person's own plan (no tools, empty scratch folder); absent under the fake driver.
+    titleCall: ({ claudeCli, paths }) => defaultTitleCall(process.env, { ensureClaude: () => claudeCli.ensure(), dataRoot: paths.root }),
     accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
     // IDX-747: plan usage with no chat (the SDK's experimental usage call); absent under the fake driver.
     usageReader: ({ claudeCli, paths, resolveLaunch }) => defaultUsageReader(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root, resolveLaunch }),
@@ -174,7 +178,7 @@ const shutdown = (signal: string): void => {
 if (!headless) {
   const startPpid = process.ppid;
   startOrphanWatch({
-    ...HOST_ORPHAN, startPpid, selfPid: process.pid, now: Date.now, log: obs.log,
+    ...HOST_ORPHAN, ...(engineMayStay() ? { graceMs: ENGINE_STAYS.graceMs } : {}), startPpid, selfPid: process.pid, now: Date.now, log: obs.log,
     ppid: () => process.ppid,
     fullClients: () => host.context.server.fullClientCount(),
     busy: () => host.busy(),

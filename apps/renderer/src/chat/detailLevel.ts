@@ -26,11 +26,17 @@ export function foldDefaultOpen(kind: FoldKind, level: DetailLevelId, o: { faile
 export const hidesThinking = (level: DetailLevelId): boolean => level === 'summary';
 
 export const DetailLevelContext = createContext<DetailLevelId>(DETAIL_LEVEL.default);
+/** ticket 1877: a failed step kept in view beside a closed turn is one line, not its whole output. */
+export const QuietFailuresContext = createContext(false);
+/** ticket 1895: inside an opened turn each run of steps lists its steps at once: one click on the turn shows them, never a second summary to open. */
+export const OpenTurnContext = createContext(false);
 /** The level in force for the transcript below. */
 export const useDetailLevelInForce = (): DetailLevelId => useContext(DetailLevelContext);
 /** A fold's default at the level in force. */
 export function useFoldDefault(kind: FoldKind, o: { failed?: boolean; edit?: boolean } = {}): boolean {
-  return foldDefaultOpen(kind, useContext(DetailLevelContext), o);
+  const quietFailures = useContext(QuietFailuresContext);
+  const open = foldDefaultOpen(kind, useContext(DetailLevelContext), o);
+  return quietFailures && o.failed ? false : open;
 }
 
 /** The level for a chat: its own, else the Settings default; and where it came from. */
@@ -52,7 +58,7 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     else if (e.kind === 'thinking' && (e.text ?? '').trim() !== '') ids.push(`${base}:thinking:${i}`);
   });
   for (const item of items) {
-    if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); } }
+    if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); ids.push(`calm-${item.id}`); } }
     // ticket 258: a sub-agent is a chip; its steps live in Details (their folds keep these ids).
     else if (item.kind === 'agent') entries(item.id, item.steps);
     // ticket 253: a long code block in an answer is a fold too (Expand all / Collapse all reach it). ticket 940: an answer shown in full
@@ -62,7 +68,8 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     else if (item.kind === 'notice') {
       const group = item.group && item.group.length > 1 ? item.group : null;
       if (group) { ids.push(item.id); group.forEach((p, i) => { if (noticeDetail(p)) ids.push(`${item.id}:${i}`); }); }
-      else if (item.part.kind !== 'rewind' && item.part.kind !== 'stopped' && item.part.kind !== 'restarted' && !item.part.fresh && noticeDetail(item.part)) ids.push(item.id);
+      // ticket 1856: an allowed Run-without-asking line keeps its note closed (a click opens it); Expand all never turns every step into a wall of notes.
+      else if (item.part.bypassRan === undefined && item.part.kind !== 'rewind' && item.part.kind !== 'stopped' && item.part.kind !== 'restarted' && !item.part.fresh && noticeDetail(item.part)) ids.push(item.id);
     }
   }
   return ids;

@@ -1,12 +1,14 @@
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
+import { accountSignedOut, limitReadingExpired } from '@idx/protocol/limit-view';
 import { veniceIdOf } from '@idx/protocol/config-venice';
-import { limitBar, limitLeft, limitUsed, limitWindowName } from '@idx/protocol/limit-view';
+import { limitBar, limitLeft, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import {
   ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
-import type { AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
+import type { AccountStatus, AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { formatTokens } from '../../lib/format';
 import { chatReach, modelOfWindow, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
@@ -33,7 +35,13 @@ export const AGENT_ORDER: readonly AgentChoice[] = ['claude', 'codex', 'gemini',
 // ---------- limits ----------
 
 export type LimitTone = 'ok' | 'near' | 'limited' | 'pay' | 'none';
-export interface LimitState { tone: LimitTone; text: string; percentUsed?: number; /** ticket 1340: a plan account with no usage reading yet (never shown as room). */ unread?: boolean }
+export interface LimitState { tone: LimitTone; text: string; percentUsed?: number; /** The window and what is left, with no reset ("Week 61% left"). */ words?: string; /** ticket 1340: a plan account with no usage reading yet (never shown as room). */ unread?: boolean }
+
+/** The refusal in the one way every surface says it ("5-hour: limit reached"); undefined when the agent did not say which window. */
+export function reachSaid(r: LimitReach): string | undefined {
+  const id = r.windowId ?? Object.keys(LIMIT_REACHED.windowName).find((k) => LIMIT_REACHED.windowName[k] === r.name);
+  return id === undefined ? undefined : LIMIT_VIEW.copy.named(limitWindowShort(id), LIMIT_VIEW.copy.reached);
+}
 
 /**
  * One account's limit state at a glance, from its last usage reading. Never guessed: no reading says nothing. A plan account shows the
@@ -43,7 +51,7 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
   // ticket 1340: the caller may pass the reach the limit bar sees (usage plus the chat's own limit notice), so a row never shows room the bar denies.
   // ticket 1672: a cap on one model (reach.model) is not the account's limit: the row keeps the all-models figure; the cap is a quiet note beside it.
   const reach = known === undefined ? reachFromUsage(usage, now) : known;
-  if (reach && !reach.model) return { tone: 'limited', text: C.limit.limited(reach.resetsAt !== undefined ? when(reach.resetsAt) : null, reach.name === LIMIT_REACHED.fallbackName ? undefined : reach.name), percentUsed: 100 };
+  if (reach && !reach.model) return { tone: 'limited', text: C.limit.limited(reach.resetsAt !== undefined ? when(reach.resetsAt) : null, reachSaid(reach)), percentUsed: 100 };
   const caps = capabilitiesOf(account);
   if (caps.billing === 'per-token') return { tone: 'pay', text: C.limit.payPerUse };
   if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: '' };
@@ -51,8 +59,9 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
   const top = topWindow(usage && { ...usage, windows: usage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
   if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
   const used = limitUsed(top.percent)!;
-  const text = C.limit.left(limitLeft(used)!, limitWindowName(top.id, top.resetsAt), top.resetsAt !== undefined ? when(top.resetsAt) : null);
-  return { tone: limitBar({ percent: used, warning: top.status === 'allowed_warning' }).state === 'ok' ? 'ok' : 'near', text, percentUsed: used };
+  const short = limitWindowShort(top.id, top.resetsAt);
+  const text = C.limit.left(limitLeft(used)!, short, top.resetsAt !== undefined ? when(top.resetsAt) : null);
+  return { tone: limitBar({ percent: used, warning: top.status === 'allowed_warning' }).state === 'ok' ? 'ok' : 'near', text, words: LIMIT_VIEW.copy.named(short, LIMIT_VIEW.copy.figure(used)), percentUsed: used };
 }
 
 // ---------- agents and accounts ----------
@@ -60,6 +69,8 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
 export interface SwitchAccount {
   id: string; label: string; agent: AgentChoice; cliName: string; provider: ModelProvider; cli: ChatCli | null;
   profile: Profile; limit: LimitState; metered: boolean; mark?: string;
+  /** ticket 1864: signed out, refused, its last check failed, or only an old reading with no reset time: never suggested. */
+  unfit?: boolean;
   /** Ticket 1402: the account's short name among its agent's accounts ("Dubmate"); set by agentGroups. */
   short?: string;
 }
@@ -68,10 +79,12 @@ export interface AgentGroup { agent: AgentChoice; name: string; accounts: Switch
 export const providerOf = (p: Pick<Profile, 'provider'>): ModelProvider =>
   (p.provider in MODELS.providerLabel ? p.provider : 'claude') as ModelProvider;
 
-export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null): SwitchAccount {
+export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null, status?: AccountStatus): SwitchAccount {
   const agent = kindInfo(p).agent;
   const added = agent === 'acp';
+  const unfit = accountSignedOut(status, usage) || usage?.check?.ok === false || limitReadingExpired(usage, now);
   return {
+    ...(unfit ? { unfit } : {}),
     id: p.id, label: p.label, agent, cliName: added ? (p.config?.acpName ?? p.label) : AGENT_CHOICE_LABEL[agent], provider: providerOf(p), cli: chatCli(p.provider, isAntigravityAgent(p)),
     profile: p, limit: limitState(p, usage, now, when, known), metered: isMetered(p),
     ...(p.config?.acpMark ? { mark: p.config.acpMark } : {}),
@@ -517,19 +530,20 @@ export function chipNameOf(a: { current: string | null | undefined; menu: ModelM
   if (isAutoChoice(current, menu) || plain === MODELS.autoLabel) label = concreteChipLabel(current, menu, models, answered);
   else if (isUnresolvedModelId(current, models)) label = answered ? modelLabel(answered, models) : concreteChipLabel(null, menu, models, null);
   const text = label.trim();
-  // The agent's default with no name read yet says the agent, not "Auto" or "Default model".
-  if (text === '' || text === MODELS.unknownLabel || text === MODELS.autoLabel || text === menu.providerLabel) return agentName;
+  // ticket 1804: the agent's default with no name read yet says a quiet neutral word: the toolbar already names the agent, so it is never repeated here.
+  if (text === '' || text === MODELS.unknownLabel || text === MODELS.autoLabel || text === menu.providerLabel || text === agentName) return COMPOSER_PICKERS.copy.modelUnreadWord;
   return text;
 }
 
-/** v5: an agent's limit in the short form for its row ("22% left", "pay per use"); amber (`hot`) below `amberUnderLeft`. No reading, no text. */
+/** v5: an agent's limit in the short form for its row ("Week 22% left", "pay per use"); amber (`hot`) below `amberUnderLeft`. No reading, no text. */
 export function limitShort(l: LimitState): { text: string; hot: boolean } {
   if (l.tone === 'pay') return { text: C.short.pay, hot: false };
-  if (l.tone === 'limited') return { text: C.short.limited, hot: true };
+  // ticket 1820: a reached row keeps its reset time (or says none was reported).
+  if (l.tone === 'limited') return { text: l.text !== '' ? l.text : C.short.limited, hot: true };
   // ticket 1350: no reading, no words. "usage not reported" under every account said nothing (the row keeps its 40 px either way).
   if (l.percentUsed === undefined) return { text: '', hot: false };
   const left = limitLeft(limitUsed(l.percentUsed))!;
-  return { text: C.short.left(left), hot: left < MODEL_SWITCHER.amberUnderLeft };
+  return { text: l.words ?? C.short.left(left), hot: left < MODEL_SWITCHER.amberUnderLeft };
 }
 
 /**
@@ -627,10 +641,10 @@ export function chatsForReach(sessions: Record<string, Pick<Session, 'profileId'
  */
 export function roomyAccount(accounts: readonly SwitchAccount[], current: Pick<SwitchAccount, 'id' | 'agent'> | null | undefined): SwitchAccount | null {
   if (!current) return null;
-  const pool = accounts.filter((a) => a.id !== current.id && a.agent === current.agent && a.agent !== 'acp' && !a.metered && a.limit.tone !== 'limited' && a.limit.tone !== 'pay' && (a.limit.percentUsed ?? 0) < 100 && kindInfo(a.profile).signIn);
+  const pool = accounts.filter((a) => a.id !== current.id && a.agent === current.agent && a.agent !== 'acp' && !a.metered && !a.unfit && a.limit.tone !== 'limited' && a.limit.tone !== 'pay' && (a.limit.percentUsed ?? 0) < 100 && kindInfo(a.profile).signIn);
   const left = (a: SwitchAccount): number => limitLeft(limitUsed(a.limit.percentUsed)) ?? -1;
   return [...pool].sort((x, y) => left(y) - left(x))[0] ?? null;
 }
 
-/** "Claude · Work · 61% left": the suggested account's row. */
+/** "Claude · Work · Week 61% left": the suggested account's row. */
 export const suggestedLabel = (a: SwitchAccount): string => C.suggested(agentAccountName(a.cliName, a.short ?? a.label, ' · '), limitShort(a.limit).text);

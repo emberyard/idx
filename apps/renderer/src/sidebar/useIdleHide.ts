@@ -38,13 +38,14 @@ export function buildIdleFacts(st: IdleSlices, o: { now: number; hours: number |
     now: o.now, idleMs: idleMsOf(o.hours), quietMs: quietMsOf(o.days), busy: o.busy,
     front: frontSessionIds(st),
     waiting: new Set(waitingChats(st).map((w) => w.sessionId)),
-    unread: new Set(st.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId)),
+    unread: new Set(st.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId)),
     kept: keptIn,
     draft: (id) => {
       const hit = draftCache.get(id);
       if (hit !== undefined) return hit;
       const text = st.composerDrafts[id];
-      const has = (typeof text === 'string' && text.trim() !== '') || draftMemory.get(id) !== null;
+      // An old draft is still there when the chat opens; it just no longer keeps the chat or its project listed.
+      const has = draftMemory.recent(id) ?? (typeof text === 'string' && text.trim() !== '');
       draftCache.set(id, has);
       return has;
     },

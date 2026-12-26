@@ -1,4 +1,6 @@
 import { START_OVER } from '#config';
+import { MessageSquare } from 'lucide-react';
+import { EmptyState } from '../ui';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useChatSessionId } from '../store/chatScope';
@@ -31,8 +33,8 @@ export function NoMessagesYet() {
   const failed = useIdx((s) => (chatId ? s.sessions[chatId]?.status === 'error' : false));
   if (carried || failed) return <div aria-hidden className="flex-1" />;
   return (
-    <div role="status" data-no-messages className={cn('mx-auto flex w-full flex-1 flex-col items-center justify-center px-gutter py-6 text-center', width)}>
-      <p className="text-sm text-muted-foreground">{START_OVER.copy.noMessagesYet}</p>
+    <div data-no-messages className={cn('mx-auto flex w-full flex-1 flex-col px-gutter', width)}>
+      <EmptyState variant="page" icon={MessageSquare} title={START_OVER.copy.noMessagesYet} description={START_OVER.copy.noMessagesHint} testId="no-messages-empty" />
     </div>
   );
 }

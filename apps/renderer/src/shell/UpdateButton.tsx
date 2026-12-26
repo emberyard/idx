@@ -9,7 +9,7 @@ import { useClient } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Button, Check, Dialog, DialogFooter, Fold, IconButton, Loader, Popover, TextLink, Tooltip } from '../ui';
 import { startUpdate } from './UpdateCentre';
-import { requestRestart, useRestartSheet } from './restartSheetState';
+import { requestRestart } from './restartSheetState';
 import { showCard, useReadyCard } from './readyCardState';
 import { useUpdateStatus } from './UpdatePill';
 import { APP_ROW_ID, centreView, highlightsOf, itemsOf, pickedOf, setCentre, toggleTick, updateLabel, useCentre, type CentreView, type UpdateItem } from './updateCentreState';
@@ -31,7 +31,7 @@ export function UpdateButton() {
   const show = (view.ready && idle) || s.popover;
   // Ticket 1735: with the app's card folded away (or not opened because chats are running) the icon carries a calm dot, and a click shows the card.
   const card = useReadyCard();
-  const armed = useRestartSheet().armed;
+  const armed = app.state === 'ready' && app.waiting === true;
   const version = view.app?.version;
   const cardHidden = version !== undefined && !armed && card.openFor !== version;
   // The popover never shows an empty list: when the last thing is done, it closes.
@@ -167,7 +167,7 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
         <div className="mt-2 flex items-center gap-2">
           <p className="min-w-0 flex-1 type-meta text-muted-foreground">{hasApp ? `${P.chatsKeepWorking} ${P.appRestartsLast}` : P.chatsKeepWorking}</p>
           <Button size="sm" variant="quiet" onClick={() => setCentre({ popover: false })}>{P.later}</Button>
-          <Button ref={primary} size="sm" disabled={running || (!done && picked.count === 0)} onClick={start}>{label}</Button>
+          <Button variant="primary" ref={primary} size="sm" disabled={running || (!done && picked.count === 0)} onClick={start}>{label}</Button>
         </div>
       </div>
     </Popover>
@@ -195,7 +195,7 @@ export function UpdateDialog({ view, open }: { view: CentreView; open: boolean }
       </ul>
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={() => setCentre({ dialog: false })}>{D.cancel}</Button>
-        <Button disabled={items.length === 0} onClick={() => { setCentre({ popover: true }); void startUpdate(client, picked.ids, picked.withApp); }}>{D.update}</Button>
+        <Button variant="primary" disabled={items.length === 0} onClick={() => { setCentre({ popover: true }); void startUpdate(client, picked.ids, picked.withApp); }}>{D.update}</Button>
       </DialogFooter>
     </Dialog>
   );

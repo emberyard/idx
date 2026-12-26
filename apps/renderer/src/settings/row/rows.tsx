@@ -1,9 +1,10 @@
-import { ChevronDown, Ellipsis, Info, X } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
-import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, settingsOf, type SettingsEntryId } from '#config';
+import { ChevronDown, Ellipsis, Info, X, Inbox } from 'lucide-react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { cn } from '../../lib/cn';
-import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry, Tooltip } from '../../ui';
+import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry, Tooltip, EmptyState } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted, useSectionWanted, useSettingReveal } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -22,10 +23,6 @@ export const PageContext = createContext<SettingsEntryId | null>(null);
 
 /** The title above the groups. A group with the same words does not say them again. */
 export const PageTitleContext = createContext<string | null>(null);
-
-/** Which titled blocks a list row keeps. Null shows the stored page whole. */
-export interface SettingsFilter { only?: readonly string[]; except?: readonly string[] }
-export const SettingsFilterContext = createContext<SettingsFilter | null>(null);
 
 /** The slot between the label and the control. When the value differs, the words sit in the row. */
 export function ResetSlot({ changed, label, onReset }: { changed: boolean; label: string; onReset(): void }) {
@@ -91,26 +88,32 @@ export function SettingRow({ k, label, mark, help, more, changed = false, defaul
   const moreId = useId();
   const hasHelp = Boolean(w.help) || Boolean(error) || Boolean(legacyHelp);
   const dangerOn = marked(k, danger);
+  // Split rows keep the help in the label's own column, so the control centres against both; a stacked row keeps it under the control.
+  const helpLines = legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div>
+    : hasHelp && !legacyHelp ? (
+      <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-subtle-foreground')}>
+        <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
+        {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
+      </p>
+    ) : null;
+  // ticket 2036: a row drawn without a help line keeps its longer words behind the same info mark, after the label.
+  const tipOnly = help === '' && !error && Boolean(more ?? w.more);
   return (
-    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined} data-danger={dangerOn || undefined}
+    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-row-stacked-by-choice={stackProp ? '' : undefined} data-changed={changed || undefined} data-danger={dangerOn || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      data-reveal-group="" className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
+      data-reveal-group="" className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-separator px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
         stack ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
-        <span>{w.label}</span>
+        <span className="font-medium">{w.label}</span>
+        {tipOnly ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
         {mark ? <span className="ml-2 inline-flex align-middle empty:hidden">{mark}</span> : null}
         {dangerOn ? <span data-danger-mark className="ml-2 type-meta text-danger-text">{SETTINGS_LOOK.copy.danger}</span> : null}
         {changed ? <ChangedDot def={defaultLabel} /> : null}
+        {stack ? null : helpLines}
       </div>
       {onReset ? <ResetSlot changed={changed} label={w.label} onReset={onReset} /> : <span />}
       {children ? <div className={cn('flex min-w-0 items-center justify-end gap-2', stack && 'col-span-2 justify-start')}>{children}</div> : null}
-      {legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
-      {hasHelp && !legacyHelp ? (
-        <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
-          <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
-          {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
-        </p>
-      ) : null}
+      {stack ? helpLines : null}
       {open && (more ?? w.more) ? <div id={moreId} className="col-span-full pt-1 type-meta text-muted-foreground">{typeof (more ?? w.more) === 'string' ? <InlineCode text={(more ?? w.more) as string} /> : (more ?? w.more)}</div> : null}
       {below ? <div className="col-span-full pt-2">{below}</div> : null}
     </div>
@@ -182,11 +185,12 @@ export function SwitchRow({ k, label, help, more, enc, model, disabled, noReset,
 export interface Choice<V extends string> { value: V; label: string; hint?: string }
 
 /** At most 4 options of up to 14 characters each; more, or longer, use `SelectRow`. */
-export function SegmentedRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void }) {
+export function SegmentedRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange, inline = false }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void; /** The choices stay on the label's line, however long. */ inline?: boolean }) {
   const m = useModel<V>({ k, enc, model });
   const w = wordsOf(k, label, help);
+  const crowded = options.reduce((n, o) => n + o.label.length, 0) > SETTINGS_NAV.segmentedStackChars;
   return (
-    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
+    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()} stack={crowded && !inline}>
       <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...(disabled || !m.ready ? { disabled: true } : {}) }))}
         onValueChange={(v) => { if (disabled || !m.ready) return; (onChange ? onChange(v) : m.set(v)); }} />
     </SettingRow>
@@ -295,7 +299,7 @@ export function ListRow({ k, label, help, more, items, onAdd, onRemove, placehol
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error}
       below={(
         <div className="flex flex-col gap-1">
-          {items.length === 0 ? <p className="type-meta text-muted-foreground">{C.emptyList}</p> : (
+          {items.length === 0 ? <EmptyState compact icon={Inbox} title={C.emptyList} /> : (
             <ul className="flex flex-col">
               {items.map((it) => (
                 <li data-reveal-group="" key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
@@ -374,30 +378,32 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
   );
 }
 
+/** ticket 2036: inside a card that opened in place, a block draws no card of its own. */
+export const FlatSections = createContext(false);
+
 /**
- * A titled block: a heading (13/18, 500, muted). Sections sit 32 apart. The rows sit on the dialog surface, flush with
+ * A titled block: a heading (the card title role: it leads the rows under it). Sections sit 32 apart. The rows sit on the dialog surface, flush with
  * the heading (no inner inset, no card fill). Each row's hairline is the divider. An optional menu at the heading's
  * right edge holds the section's resets. `name` is what a deep link and a search result scroll to. `bare` keeps a gap
  * for blocks that are already their own cards.
  */
 export function Section({ name, title, mark, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; /** ticket 1628: a mark beside the heading (the Beta tag). */ mark?: ReactNode; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
-  const filter = useContext(SettingsFilterContext);
   const pageTitle = useContext(PageTitleContext);
-  if (filter?.only && !filter.only.includes(name)) return null;
-  if (filter?.except?.includes(name)) return null;
   const label = title ?? name;
   const showHeading = heading && label !== pageTitle;
+  const dense = useContext(DenseContext);
+  const flat = useContext(FlatSections);
   return (
-    <section data-settings-section={name} aria-label={label} className="flex flex-col gap-2">
-      <div className={cn('flex h-7 items-center justify-between gap-2', !showHeading && !menu?.length && 'hidden')}>
-        {showHeading ? <span className="flex min-w-0 items-center gap-2"><h2 data-settings-section-title className="group-label text-muted-foreground">{label}</h2>{mark}</span> : <span />}
+    <section data-settings-section={name} aria-label={label} className={cn('flex flex-col', dense ? 'gap-3' : 'gap-2')}>
+      <div className={cn('flex items-center justify-between gap-2', dense ? 'h-6' : 'h-7', !showHeading && !menu?.length && 'hidden')}>
+        {showHeading ? <span className="flex min-w-0 items-center gap-2"><h2 data-settings-section-title className="card-title">{label}</h2>{mark}</span> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
+      {bare || flat ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
     </section>
   );
 }
@@ -405,34 +411,58 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
 /** The Beta features section: a route that names it opens the page's Advanced fold. */
 export const BETA_SECTION = 'Beta features';
 
+interface More { open: boolean; setOpen(open: boolean): void; slot: HTMLElement | null; add(): () => void }
+const MoreContext = createContext<More | null>(null);
+
 /**
- * One per page, after the last section: "Advanced · n settings", closed by default and opened by a search result. It holds titled sections with the same
- * card and row anatomy, so its children are `Section`s.
+ * ticket 1928: one closed "More settings" row per page, after the last section, however many stored pages are drawn on it. Each stored page puts its own
+ * rarely used sections into it with `AdvancedFold`; a search result or a link that names one opens it.
  */
-export function AdvancedFold({ count, children }: { count: number; children: ReactNode }) {
+export function MoreRow({ page, children }: { page: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const page = useContext(PageContext);
-  const filter = useContext(SettingsFilterContext);
-  const wanted = useFoldWanted(page ?? '');
-  const betaWanted = useSectionWanted(BETA_SECTION);
-  useEffect(() => { if (wanted || betaWanted) setOpen(true); }, [wanted, betaWanted]);
+  const [count, setCount] = useState(0);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const id = useId();
-  if (filter && page) {
-    const names = [...new Set(settingsOf(page).filter((row) => row.home.advanced).map((row) => row.home.section))];
-    if (filter.only && !names.some((name) => filter.only!.includes(name))) return null;
-    if (filter.except && names.length > 0 && names.every((name) => filter.except!.includes(name))) return null;
-  }
+  const add = useCallback(() => { setCount((n) => n + 1); return () => setCount((n) => n - 1); }, []);
+  const value = useMemo(() => ({ open, setOpen, slot, add }), [open, slot, add]);
   return (
-    <div data-advanced={page ?? 'page'} className="flex flex-col gap-8">
-      <FoldToggle open={open} controls={id} data-advanced-toggle={page ?? 'page'} onToggle={() => setOpen(!open)} className="w-full text-left">
-        <span>{C.advancedFold(count)}</span>
-      </FoldToggle>
-      {open ? <div id={id} data-advanced-rows className="flex flex-col gap-8">{children}</div> : null}
-    </div>
+    <MoreContext.Provider value={value}>
+      {children}
+      {count > 0 ? (
+        <div data-advanced={page} className="flex flex-col gap-8">
+          <FoldToggle open={open} controls={id} data-advanced-toggle={page} onToggle={() => setOpen(!open)} className="w-full text-left"><span>{C.moreSettings}</span></FoldToggle>
+          {open ? <div id={id} ref={setSlot} data-advanced-rows className="flex flex-col gap-8" /> : null}
+        </div>
+      ) : null}
+    </MoreContext.Provider>
   );
 }
 
+interface FoldProps { /** Sections behind the row that a link may name. */ sections?: readonly string[]; /** Rows behind it that a link may name although their home is not marked advanced. */ keys?: readonly string[]; children: ReactNode }
+
+function FoldPart({ more, sections = [], keys = [], children }: FoldProps & { more: More }) {
+  const page = useContext(PageContext);
+  const wanted = useFoldWanted(page ?? '');
+  const betaWanted = useSectionWanted(BETA_SECTION);
+  const named = useSettingReveal((s) => (s.target?.section !== undefined && sections.includes(s.target.section)) || (s.target?.key !== undefined && keys.includes(s.target.key)));
+  const { add, setOpen } = more;
+  useEffect(() => add(), [add]);
+  useEffect(() => { if (wanted || betaWanted || named) setOpen(true); }, [wanted, betaWanted, named, setOpen]);
+  return more.open && more.slot ? createPortal(<>{children}</>, more.slot) : null;
+}
+
+/** A stored page's share of the page's "More settings" row. A page drawn on its own (no `MoreRow` above) gets one of its own. */
+export function AdvancedFold(props: FoldProps) {
+  const more = useContext(MoreContext);
+  const page = useContext(PageContext);
+  if (!more) return <MoreRow page={page ?? 'page'}><AdvancedFold {...props} /></MoreRow>;
+  return <FoldPart more={more} {...props} />;
+}
+
+/** ticket 2036: the blocks of this page stand closer (16 card to heading, 12 heading to card). */
+const DenseContext = createContext(false);
+
 /** ticket 1259: 28 px between groups, so each titled card reads as its own block. */
-export function Sections({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-7">{children}</div>;
+export function Sections({ children, dense = false }: { children: ReactNode; dense?: boolean }) {
+  return <DenseContext.Provider value={dense}><div className={cn('flex flex-col', dense ? 'gap-4' : 'gap-7')}>{children}</div></DenseContext.Provider>;
 }

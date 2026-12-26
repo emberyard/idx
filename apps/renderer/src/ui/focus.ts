@@ -1,4 +1,5 @@
 import { type RefObject, useEffect } from 'react';
+import { mayMoveFocus } from './focusPolicy';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -30,14 +31,15 @@ export function focusAfter(from: HTMLElement | null, backward: boolean): void {
   (next ?? from).focus();
 }
 
-export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean, initial?: RefObject<HTMLElement | null>) {
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean, initial?: RefObject<HTMLElement | null>, unasked = false) {
   useEffect(() => {
     if (!active) return;
     const root = ref.current;
     if (!root) return;
     const previous = document.activeElement as HTMLElement | null;
     const items = () => focusableIn(root);
-    (initial?.current ?? items()[0] ?? root).focus();
+    // ticket 1882: a dialog nobody pressed for does not take the keyboard from someone who is typing.
+    if (!unasked || mayMoveFocus()) (initial?.current ?? items()[0] ?? root).focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
       const list = items();
@@ -59,11 +61,12 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
       // to this layer's opener pulled focus out of the newer dialog onto the message box.
       const now = document.activeElement;
       if (now instanceof HTMLElement && now !== document.body && !root.contains(now) && now.closest('[role="dialog"], [role="alertdialog"]')) return;
+      if (unasked && !focusIsLost() && !(now && root.contains(now))) return; // the person is somewhere else: leave them there
       // ticket 1353: the opener, or the message box when the opener left with the menu that held it; never the page body.
       returnFocus(previous && previous !== document.body ? previous : null);
       returnFocusIfLost(previous);
     };
-  }, [ref, active, initial]);
+  }, [ref, active, initial, unasked]);
 }
 
 /**
@@ -72,7 +75,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
  * any pointer press; styles.css hides the ring on text fields while it is absent. A field you click into shows its caret and border, not the ring.
  */
 export const FOCUS_KBD_ATTR = 'data-focus-kbd';
-const FOCUS_MOVING_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+const FOCUS_MOVING_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', ' ']);
 export function installFocusModality(doc: Document = document): () => void {
   const root = doc.documentElement;
   const onKey = (e: KeyboardEvent) => {
@@ -116,6 +119,11 @@ export function wasJustHandedBack(el: EventTarget | null | undefined): boolean {
   if (yes) handedBack = null; // one focus event is one hand-back: reaching the control again by the keyboard is the person's own move
   return yes;
 }
+/** ticket 2049: focus the app moves for the person (a page opened by its key): the control is ready, and its tooltip stays away until they point or move to it. */
+export function focusQuietly(el: HTMLElement): void {
+  handedBack = { el, at: Date.now() };
+  el.focus();
+}
 /**
  * ticket 1353: after a menu, popover, sheet or dialog closes, focus goes back to the control that opened it. When that control is gone (the row
  * it belonged to was archived, the menu that opened the dialog has closed), it goes to the message box; never to the page body.
@@ -127,6 +135,8 @@ export function returnFocus(opener: HTMLElement | null | undefined, fallback?: H
     el.focus({ preventScroll: true });
     if (document.activeElement === el) return;
   }
+  // ticket 2035: beside the Inbox list the keyboard stays free, so the page's keys and the next card go on; the message box takes it only when it is pressed.
+  if (document.querySelector('[data-inbox-reader]')) return;
   const box = [...document.querySelectorAll<HTMLElement>('textarea[aria-label="Message"]')].find(canTake);
   if (box) { box.focus({ preventScroll: true }); return; }
   const main = document.querySelector<HTMLElement>('main [tabindex], main');
@@ -148,6 +158,9 @@ export function installFocusKeeper(doc: Document = document): () => void {
   let last: Element | null = null;
   const onIn = (e: FocusEvent) => { if (e.target instanceof HTMLElement && e.target !== doc.body) last = e.target; };
   doc.addEventListener('focusin', onIn, true);
+  // ticket 1882: a click somewhere else since: the person has moved on, so nothing is handed back for the one they left.
+  const onDown = (e: Event) => { if (last && !(e.target instanceof Node && last.contains(e.target))) last = null; };
+  doc.addEventListener('pointerdown', onDown, true);
   const mo = new MutationObserver(() => {
     if (!last || last.isConnected || !focusIsLost(doc)) return;
     const gone = last;
@@ -157,6 +170,6 @@ export function installFocusKeeper(doc: Document = document): () => void {
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(run)); else setTimeout(run, 0);
   });
   mo.observe(doc.body, { childList: true, subtree: true });
-  return () => { doc.removeEventListener('focusin', onIn, true); mo.disconnect(); };
+  return () => { doc.removeEventListener('focusin', onIn, true); doc.removeEventListener('pointerdown', onDown, true); mo.disconnect(); };
 }
 if (typeof document !== 'undefined' && document.body) installFocusKeeper();

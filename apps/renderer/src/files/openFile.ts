@@ -1,10 +1,12 @@
+import { VIEWER } from '@idx/protocol/config-viewer';
 import { FILE_OPEN, editorLabel, otherClickHint, revealInFolderLabel, type EditorChoice } from '#config';
-import { AtSign, Code, Copy, ExternalLink, FolderOpen, PanelRight } from 'lucide-react';
+import { AtSign, Code, Copy, ExternalLink, FolderOpen, FolderTree, PanelRight } from 'lucide-react';
 import { create } from 'zustand';
-import { fileOpenTarget, insideProject, isHtmlPath } from '../chat/links';
-import { fileKindOf, isTextKind } from '../details/fileKinds';
+import { fileHref, fileOpenTarget, insideProject } from '../chat/links';
+import { extOf, fileKindOf, isTextKind } from '../details/fileKinds';
 import { showInDetails } from '../details/useDetails';
 import { openPlaceNow } from './openPlace';
+import { revealInTree } from './filesReveal';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { uiPlatform } from '../lib/format';
@@ -50,6 +52,8 @@ export interface FileOpenDeps {
   projectId: string | null;
   /** The project folder; relative paths and the "inside the project" test use it. */
   root: string;
+  /** Ticket 1784: the menu is the Files tree's own, so it does not offer Reveal in Files. */
+  inFiles?: boolean | undefined;
 }
 export interface OpenOptions {
   /** ⌘-click: the other way than the setting. */
@@ -68,29 +72,31 @@ export function currentEditor(): { choice: EditorChoice; label: string } {
 }
 
 /**
- * Show a file here. The rule is OPEN_PLACE (ticket 523): a web page, and a text-like file Details cannot read (outside the project), open in the
- * Browser tab (ticket 510); every other file opens in its one place, Details (or the Files tab if the person pinned it there). The single
- * exception is stated in OPEN_PLACE: with no chat to hold it, Details is not available and the Files tab shows the file (same viewer).
+ * Show a file here. The rule is OPEN_PLACE (ticket 523): every file opens in its one place, the viewer in Opened (or the Files tab if the person
+ * pinned it there). ticket 1899: that is true of an HTML report too (a real page in the viewer) and of a report, note or table outside the project;
+ * only a source file outside the project, which the viewer does not read, opens in the Browser tab. The single exception is stated in
+ * OPEN_PLACE: with no chat to hold it, Opened is not available and the Files tab shows the file (same viewer).
  * `inDetails` forces Details (the "no longer there" fallback after the editor failed), where the calm note lives.
  */
 export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboard' = 'mouse', inDetails = false): void {
   useFileLine.getState().set(t.abs, t.line);
   const target = fileOpenTarget(d.root, t.abs);
-  // Details itself shows a picture, PDF or video from anywhere on disk; only text-like files outside the project (and HTML) are a dead end there.
-  // ticket 917: a markdown note outside the project opens in Details too, as a page (the desktop reads it); raw text in the Browser tab was not readable.
-  const detailsCan = target.kind === 'files' || (!isHtmlPath(t.abs) && (!isTextKind(fileKindOf(t.abs)) || fileKindOf(t.abs) === 'markdown'));
+  const inside = insideProject(d.root, t.abs);
+  const detailsCan = inside !== null || !isTextKind(fileKindOf(t.abs)) || VIEWER.readsOutside.includes(`.${extOf(t.abs)}`);
   if (!inDetails && !detailsCan) {
-    if (d.projectId) d.actions.openUrlInPanel(d.projectId, target.url, d.chat);
+    if (d.projectId) d.actions.openUrlInPanel(d.projectId, fileHref(t.abs), d.chat);
     return;
   }
+  // Ticket 1784: whichever way it opens, the Files tree opens down to the file and marks its row (Files options > Reveal the open file).
+  if (inside !== null && d.projectId && usePrefs.getState().filesAutoReveal) revealInTree(d.projectId, inside);
   const place = inDetails ? 'details' : openPlaceNow('file');
   // The Files tab reads only inside the project and needs a project; anything else is Details'.
-  if (place === 'files' && d.projectId && target.kind === 'files') { d.actions.openFileInPanel(d.projectId, target.rel, t.line); return; }
+  if (place === 'files' && d.projectId && inside !== null) { d.actions.openFileInPanel(d.projectId, inside, t.line); return; }
   if (d.chat) { showInDetails(d.actions, d.chat, { kind: 'file', id: t.abs }, by); return; }
   // No chat: the Files tab for a project file; a picture or PDF from outside the project has no tab of its own, so the Browser shows it.
   if (!d.projectId) return;
   if (target.kind === 'files') d.actions.openFileInPanel(d.projectId, target.rel, t.line);
-  else d.actions.openUrlInPanel(d.projectId, target.url, d.chat);
+  else d.actions.openUrlInPanel(d.projectId, fileHref(t.abs), d.chat);
 }
 
 /** The editor (or macOS default app). If the system cannot open it (the file is gone), the file shows its calm "no longer there" state in the app instead; no error toast. */
@@ -122,6 +128,8 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
   const editor = currentEditor();
   const primary = usePrefs.getState().fileOpen;
   const other = otherClickHint(uiPlatform());
+  // Ticket 1784: Reveal in Files, for a file inside the project.
+  const revealable = d.projectId && !d.inFiles ? insideProject(d.root, t.abs) : null;
   const app: MenuEntry = { kind: 'item', id: 'file-open-idx', label: C.openIn, icon: PanelRight, ...(primary === 'idx' ? { tooltip: 'Click' } : { tooltip: other }), onSelect: () => openFile(d, t, { way: 'idx' }) };
   const ed: MenuEntry = { kind: 'item', id: 'file-open-editor', label: C.openInEditor(editor.label), icon: Code, ...(primary === 'editor' ? { tooltip: 'Click' } : { tooltip: other }), onSelect: () => openFile(d, t, { way: 'editor' }) };
   return [
@@ -129,6 +137,7 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
     // ticket 634: the macOS default app for the file type, one row away when the editor setting is something else.
     ...(editor.choice !== 'default' ? [{ kind: 'item' as const, id: 'file-open-default', label: C.openWithDefault, icon: ExternalLink, onSelect: () => { void preload().openInEditor(t.abs, 'default'); } }] : []),
     { kind: 'separator', id: 'file-sep-reveal' },
+    ...(revealable ? [{ kind: 'item' as const, id: 'file-reveal-files', label: C.revealInFiles, icon: FolderTree, onSelect: () => { d.actions.openPanel('files', 'files'); revealInTree(d.projectId!, revealable); } }] : []),
     { kind: 'item', id: 'file-reveal', label: revealInFolderLabel(uiPlatform()), icon: FolderOpen, onSelect: () => { void preload().revealInFinder(t.abs); } },
     { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(t.abs, 'Path'); } },
     ...(t.line !== undefined ? [{ kind: 'item' as const, id: 'file-copy-path-line', label: C.copyPathLine, icon: Copy, onSelect: () => { void copyText(pathWithLine(t), 'Path'); } }] : []),

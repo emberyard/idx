@@ -5,28 +5,26 @@ import { FIELD_VARIANTS, INPUT_SIZES, INPUT_VARIANTS, SEARCH_SIZES, SEARCH_VARIA
 import { ROW_SIZES, ROW_VARIANTS } from './Row';
 import { SHEET_SIZES, SHEET_VARIANTS } from './Sheet';
 import { CARD_SIZES, CARD_VARIANTS, EMPTY_VARIANTS, LOADER_SIZES, LOADER_VARIANTS, METER_SIZES, METER_VARIANTS, NOTICE_SIZES, NOTICE_VARIANTS, SKELETON_VARIANTS, TOAST_VARIANTS } from './Surfaces';
-import { TABS_SIZES, TABS_VARIANTS } from './Tabs';
 
 export { T, Chevron, Icon, type IconName } from './base';
 export { SF_SYMBOL } from './symbols';
-export { ContextMenu, MenuArea, MenuRow, MenuSheet, type MenuItem } from './ContextMenu';
+export { HeldMenu, heldOnly, MenuArea, MenuRow, MenuSheet, PressMenu, commandSheet, itemActions, menuAccess, type MenuItem } from './ContextMenu';
 export { MenuButton, menuActions, runChoice, type MenuChoice, type MenuGroup } from './MenuButton';
-export { SHEET_FORM } from './Sheet';
 export { Button, IconButton, StopButton, buttonColors, type ButtonVariant, type ButtonSize } from './Button';
 export { ActionRow, type RowAction } from './ActionRow';
 export { Badge, Chip, badgeColors, type BadgeTone } from './Chip';
 export { Field, Input, SearchField, Segmented, Switch as SwitchRow, Textarea } from './Fields';
-export { CliMark, InfoRow, MetaPath, Row, markText, type RowProps, type RowVariant } from './Row';
+export { CliMark, cliName, InfoRow, MetaPath, Row, RowLine, hitText, markText, type RowProps, type RowVariant } from './Row';
 export { Sheet, type SheetDetent } from './Sheet';
-export { Card, EmptyState, Lift, Loader, Notice, Skeleton, Toast, TopLight } from './Surfaces';
-export { LimitRow, Meter, limitTone, limitWords } from './LimitBar';
-export { ENTER, EnterFade, PRESS, enterEasing, usePressFx } from './Motion';
+export { Card, EmptyState, Inset, Lift, Loader, Notice, Rail, Skeleton, Toast, TopLight, useInset, type RailColor } from './Surfaces';
+export { LimitChip, LimitRow, Meter, limitTone, limitWords } from './LimitBar';
+export { ENTER, EnterFade, PRESS, usePressFx } from './Motion';
 export { Press, TextButton } from './Press';
-export { Tabs, type TabItem } from './Tabs';
-export { MacCard, RiskChip, StatusChip, type RiskLevel } from './widgets';
-export { BarIcon, FLOATING_CLEARANCE, FloatingAction, GlassButton, Grouped, NavBar, Section } from './Layout';
-export { JumpButton, RoundButton, ROUND_PT, type RoundTone } from './Chat';
-export { Bubble, CodeWell, RiskLine, StepRow, StripeCard, WorkLine } from './Thread';
+export { MacCard } from './widgets';
+export { GlassButton, Grouped, NavBar, Section, SubLine } from './Layout';
+export { RoundButton, type RoundTone } from './Chat';
+export { HoldButton } from './HoldButton';
+export { Bubble, CodeWell, RailBlock, StripeCard, WorkLine } from './Thread';
 
 /**
  * ticket 1164 (wave 3 kit): the native kit's manifest, built from the variant and size tables the components themselves use. `test/kitContract.test.tsx`
@@ -44,7 +42,6 @@ export const KIT_IMPL: KitImpl = {
   Field: { variants: FIELD_VARIANTS, sizes: {} },
   Switch: { variants: SWITCH_VARIANTS, sizes: SWITCH_SIZES },
   Segmented: { variants: SEGMENTED_VARIANTS, sizes: SEGMENTED_SIZES },
-  Tabs: { variants: TABS_VARIANTS, sizes: TABS_SIZES },
   Row: { variants: ROW_VARIANTS, sizes: ROW_SIZES },
   Card: { variants: CARD_VARIANTS, sizes: CARD_SIZES },
   Notice: { variants: NOTICE_VARIANTS, sizes: NOTICE_SIZES },

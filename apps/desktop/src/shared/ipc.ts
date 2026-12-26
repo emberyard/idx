@@ -31,6 +31,7 @@ export const IPC = {
   windowButtons: 'idx:window:buttons',
   windowButtonsChanged: 'idx:window:buttons-changed',
   browserOpen: 'idx:browser:open',
+  browserOpenViewer: 'idx:browser:open-viewer',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',
   browserMove: 'idx:browser:move',
@@ -70,11 +71,14 @@ export const IPC = {
   saveClipboardImage: 'idx:shell:save-clipboard-image',
   prepareAttachments: 'idx:shell:prepare-attachments',
   revealInFinder: 'idx:shell:reveal-in-finder',
+  /** IDX-1764: put one stored attachment on the system clipboard (a picture as an image, a file as a file reference). */
+  copyFileToClipboard: 'idx:shell:copy-file-to-clipboard',
   openInEditor: 'idx:shell:open-in-editor',
   /** IDX-634: is each path a readable file or folder (a chat path becomes a link only then)? Stat only, never reads or runs. */
   pathInfo: 'idx:shell:path-info',
   /** IDX-917: the text of a markdown note outside every project, so it opens as a page (read only, markdown files only). */
   readMarkdown: 'idx:shell:read-markdown',
+  viewFile: 'idx:shell:view-file',
   fileThumbnail: 'idx:shell:file-thumbnail',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
@@ -86,10 +90,13 @@ export const IPC = {
   dataRemoveAll: 'idx:data:remove-all',
   /** IDX-549: a Recovery screen exit (restore, start fresh, open anyway, retry, open folder, quit). */
   recoveryRun: 'idx:recovery:run',
+  /** ticket 2023: restart a background service that does not answer (never one that does). */
+  hostRestartSilent: 'idx:host:restart-silent',
   /** IDX-549: Settings > Data > Restore…: the backup is applied by the next start, which main triggers by restarting the app. */
   dbRestore: 'idx:db:restore',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
+  updateArm: 'idx:update:arm',
   updateSkip: 'idx:update:skip',
   updateGetStatus: 'idx:update:get-status',
   /** IDX-708: Install previous version. */
@@ -141,6 +148,17 @@ export const IPC = {
   obsNotice: 'idx:obs:notice',
   /** IDX-549: the Recovery screen's report (or null: it is over). */
   recoveryChanged: 'idx:recovery:changed',
+  /** ticket 1908 Quick entry: main -> its page (shown, put away) and its page -> main. */
+  quickShow: 'idx:quick:show',
+  quickHidden: 'idx:quick:hidden',
+  quickHide: 'idx:quick:hide',
+  quickOpen: 'idx:quick:open',
+  quickPassClicks: 'idx:quick:pass-clicks',
+  quickNotStarted: 'idx:quick:not-started',
+  /** Any window: open it, and how its key stands. */
+  quickSummon: 'idx:quick:summon',
+  quickKeyState: 'idx:quick:key-state',
+  quickKeyChanged: 'idx:quick:key-changed',
   hostsList: 'idx:hosts:list',
   hostsCurrent: 'idx:hosts:current',
   hostsAddAddress: 'idx:hosts:add-address',

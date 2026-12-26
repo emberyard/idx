@@ -33,16 +33,18 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     // What ran once, the result, and the newest lines (no second fold inside the open step).
     expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
     expect(container.querySelector('[data-part="what-ran"] pre')?.textContent).toBe('seq 30');
-    expect(container.querySelector('[data-step-result]')).toHaveTextContent('Passed');
+    // ticket 1899: the row's mark says it passed; the open step does not say it again
+    expect(container.querySelector('[data-result-mark="passed"]')).not.toBeNull();
+    expect(container.querySelector('[data-step-result]')).toBeNull();
     const tail = container.querySelector('[data-part="last-lines"] pre')!.textContent!;
     expect(tail.split('\n')).toEqual(Array.from({ length: 8 }, (_, i) => `row ${23 + i}`));
   });
   it('a failed Bash step opens by default and reads as an error with its exit code', () => {
     const { container } = step({ input: { command: 'ls nope' }, output: 'Exit code 2\nls: nope: No such file or directory', isError: true });
     expect(container.querySelector('[data-tool-step]')).toHaveAttribute('data-status', 'error');
-    expect(container.querySelector('[data-failed]')).toHaveTextContent('Failed · exit code 2');
+    expect(container.querySelector('[data-failed]')).toHaveTextContent('Failed · exit code 2'); // on the row, once (ticket 1899)
     expect(container.querySelector('[data-result-mark="failed"]')).not.toBeNull();
-    expect(container.querySelector('[data-step-result="failed"]')).toHaveTextContent('Failed · exit code 2');
+    expect(container.querySelector('[data-step-result]')).toBeNull();
     const out = container.querySelector('[data-part="last-lines"] [data-output][data-error]');
     expect(out).toHaveTextContent('ls: nope: No such file or directory');
     expect(out).not.toHaveTextContent('Exit code 2');

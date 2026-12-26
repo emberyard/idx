@@ -1,9 +1,11 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { REFUSAL, STOP_ERROR, SIGN_IN_STOP, refusalMessage } from '#config';
+import { useSignIn } from '../accounts/signin';
 import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { waitingChats } from '../store/needsYou';
@@ -22,6 +24,31 @@ const state = (lastError: string, withPrompt = true) => ({
   projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError }) },
   messages: { s1: withPrompt ? [{ id: 'u1', sessionId: 's1', role: 'user' as const, parts: [{ type: 'text' as const, text: 'Run the tests' }], ts: 1 }] : [] },
+});
+
+describe('IDX-1775: Details expands in place and never navigates', () => {
+  it('Details shows the output in the card and leaves the view alone; the Diagnostics jump is a separate quiet link inside', () => {
+    const { store } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    const before = store.getState().view;
+    expect(screen.queryByTestId('stop-log-link')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
+    expect(store.getState().view).toBe(before);
+    expect(store.getState().settingsSection).not.toBe('diagnostics');
+    fireEvent.click(screen.getByTestId('stop-log-link'));
+    expect(store.getState().settingsSection).toBe('diagnostics');
+  });
+  it('a short message with no separate detail still shows the raw output on Details', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('Claude Code stopped with an error') });
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('Claude Code stopped with an error');
+  });
+  it('after a retry the chat works again and the card is gone', () => {
+    const { store } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.getByTestId('session-stopped')).toBeInTheDocument();
+    act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'working' } } })); });
+    expect(screen.queryByTestId('session-stopped')).toBeNull();
+  });
 });
 
 describe('ticket 926: stop error card', () => {
@@ -165,6 +192,26 @@ describe('ticket 1743: a chat that says it is signed out asks the account before
     await user.click(screen.getByRole('button', { name: SIGN_IN_STOP.copy.signIn }));
   });
 
+  it('in a popped-out window Sign in opens Accounts and starts the sign-in there (there is no terminal panel)', async () => {
+    const client = createFakeHost(status('not-signed-in'));
+    const { user, store } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: { ...withAccount('Not logged in · Please run /login'), windowKind: 'view' } });
+    await user.click(await screen.findByRole('button', { name: SIGN_IN_STOP.copy.signIn }));
+    expect(store.getState().view).toBe('settings');
+    expect(store.getState().terminals).toEqual({});
+    expect(Object.values(useSignIn.getState().byAccount)).toMatchObject([{ phase: 'running' }]);
+  });
+
+  it('ticket 1995: when the sign-in ends, the card looks again by itself', async () => {
+    let now: SignState = 'not-signed-in';
+    const client = createFakeHost({ 'account.status': () => ({ id: 'a1', state: now, checkedAt: 1 }) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount('Not logged in · Please run /login') });
+    await screen.findByRole('button', { name: SIGN_IN_STOP.copy.signIn });
+    now = 'signed-in';
+    act(() => { useSignIn.setState({ byAccount: { a1: { accountId: 'a1', mode: 'login', terminalId: 't1', phase: 'signed-in', startedAt: 1, endedAt: 2, shown: false } } }); });
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: SIGN_IN_STOP.copy.signIn })).toBeNull());
+    act(() => { useSignIn.setState({ byAccount: {} }); });
+  });
+
   it('a check that fails or times out never says signed out', async () => {
     const client = createFakeHost({ 'account.status': () => ({ id: 'a1', state: 'unknown' as const, problem: 'timed-out' as const, checkedAt: 1 }) });
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount('API Error: 401 {"type":"error"}') });
@@ -185,17 +232,31 @@ describe('ticket 1750: a refused prompt', () => {
     st.sessions.s1 = makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: message, model: 'deepseek-v3', lastStop: { kind: 'refusal', ...(model ? { model } : {}) } });
     return st;
   };
-  it('says the reason, keeps Retry and Details, offers Choose another model, and Details name the stop reason, the model in use and the raw message', () => {
+  it('says the reason, keeps Retry and Details, offers Choose another model, and Details name the stop reason, the model in use and the raw message', async () => {
     const msg = refusalMessage('deepseek-v3', 'OpenCode');
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: refusedState(msg, 'deepseek-v3') });
     expect(screen.getByTestId('stop-reason')).toHaveTextContent("deepseek-v3's provider refused this prompt");
     expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('refusal-choose-model'));
-    expect(useSwitcher.getState().nonce).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(useSwitcher.getState().nonce).toBeGreaterThan(0)); // the chat is opened first
     fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.stopReason);
     expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.modelLine('deepseek-v3'));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('usually its content filter');
+  });
+  it('ticket 1774: Retry clicked again and again sends the message once and stays busy until that send is settled', async () => {
+    let settle: () => void = () => undefined;
+    const client = createFakeHost({ 'session.send': () => new Promise<void>((r) => { settle = r; }) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: refusedState(refusalMessage('deepseek-v3', 'OpenCode'), 'deepseek-v3') });
+    const retry = screen.getByTestId('stop-retry');
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1));
+    expect(retry).toBeDisabled();
+    settle();
+    await vi.waitFor(() => expect(screen.getByTestId('stop-retry')).not.toBeDisabled());
+    expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
   });
   it('also offers Continue in a new chat, which asks for the chat recap and sends nothing', async () => {
     const client = createFakeHost({ 'session.recap': () => ({ sessionId: 's1', kind: 'claude', firstAsks: ['hi'], lastAsks: ['hi'], lastReply: 'ok', files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null, contextTokens: null, compacted: false, transcriptPath: null, messageCount: 2 }), 'defaults.texts': () => ({}) });
@@ -205,7 +266,8 @@ describe('ticket 1750: a refused prompt', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
   });
   it('a plain error that happens to say the refusal words is not a refusal (no stop was named)', () => {
-    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(refusalMessage('x', 'OpenCode')) });
+    // Only the driver's own sentence from its first word is read back (IDX-1906, after a restart); the same words inside another error are not.
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`API Error: ${refusalMessage('x', 'OpenCode')}`) });
     expect(screen.queryByTestId('refusal-choose-model')).toBeNull();
     expect(screen.queryByTestId('refusal-continue-new')).toBeNull();
   });
@@ -259,5 +321,17 @@ describe('ticket 1753: Dismiss clears a failed chat from Needs you', () => {
     const dim = buildChatActions('sidebar', off, ops).find((a) => a.id === 'dismissError')!;
     expect(dim.disabled).toBe(true);
     expect(dim.reason).toBeTruthy();
+  });
+});
+
+describe('ticket 1865: the CLI refused the sign-in', () => {
+  it('offers one exit, Continue on this sign-in, and asks the host once', async () => {
+    const client = createFakeHost({ 'session.continueOnSignIn': () => ({ session: makeSession({ id: 's1', projectId: 'p1', status: 'working' }), resent: true }) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: state('This session belongs to another account, so nothing was sent. Send a message to choose which account to use.') });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent(SIGN_IN_SWITCH.title);
+    expect(screen.queryByTestId('stop-retry')).toBeNull();
+    fireEvent.click(screen.getByTestId('stop-continue-sign-in'));
+    await vi.waitFor(() => expect(client.calls.filter((c) => c.method === 'session.continueOnSignIn')).toHaveLength(1));
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
   });
 });

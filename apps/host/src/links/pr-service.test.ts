@@ -63,7 +63,7 @@ describe('pr.plan: what the Ship sheet shows, and the plain refusals (nothing is
     expect(p.body.split('\n')[0]).not.toBe(p.title);
     expect(p.body).toContain('Files: 1 (+1 −3)');
     expect(p.body).toContain('- src/a.txt +1 −3');
-    expect(p.body).toContain('Checks run in the chat: none recorded');
+    expect(p.body).toContain('No check ran in the chat');
     expect(p.token).toMatch(/^[0-9a-f]{32}$/);
     // Reading only: gh was asked about the repository, nothing was pushed or created.
     expect(ghWrites()).toEqual([]);
@@ -129,7 +129,7 @@ describe('pr.plan: what the Ship sheet shows, and the plain refusals (nothing is
     await refuses(e.pr.plan(e.sid), /no remote called origin/);
     e.fx.git(['remote', 'add', 'origin', `file://${e.fx.remote}`]);
     e.fx.git(['checkout', '-q', '--detach']);
-    await refuses(e.pr.plan(e.sid), /detached HEAD/);
+    await refuses(e.pr.plan(e.sid), /not on a branch/);
   });
 
   it('the base remembered for the project, and "Open as draft", come back next time', async () => {
@@ -157,10 +157,10 @@ describe('pr.create: nothing is pushed and no PR is opened without a matching pl
     await onBranch();
     const plan = await e.pr.plan(e.sid);
     const base = { sessionId: e.sid, base: 'main', title: plan.title, body: 'b', draft: false };
-    await refuses(e.pr.create({ ...base, planToken: 'deadbeefdeadbeefdeadbeefdeadbeef' }), /not the one IDX made/);
-    await refuses(e.pr.create({ ...base, planToken: '' }), /not the one IDX made/);
+    await refuses(e.pr.create({ ...base, planToken: 'deadbeefdeadbeefdeadbeefdeadbeef' }), /Something changed\. Open Commit again/);
+    await refuses(e.pr.create({ ...base, planToken: '' }), /Something changed\. Open Commit again/);
     const fresh = await e.pr.plan(e.sid);
-    await refuses(e.pr.create({ ...base, planToken: plan.token! }), /not the one IDX made/); // the first plan was replaced by the second
+    await refuses(e.pr.create({ ...base, planToken: plan.token! }), /Something changed\. Open Commit again/); // the first plan was replaced by the second
     expect(fresh.token).not.toBe(plan.token);
     expect(pushes()).toEqual([]);
     expect(ghWrites()).toEqual([]);

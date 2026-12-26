@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/useAsync';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import type { VoiceConfig } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
@@ -5,6 +6,7 @@ import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
 import { Button, Input } from '../ui';
 import { Section, SettingRow } from './row';
+import { useResync } from '../store/resync';
 
 const S = VOICE_NOTES.copy.settings;
 
@@ -22,17 +24,18 @@ export function VoiceNotesCard({ name = 'Voice notes', title = S.title, intro = 
   const [test, setTest] = useState<{ ok: boolean; line: string } | null>(null);
   const [testing, setTesting] = useState(false);
 
+  const sync = useResync('voice-config');
   useEffect(() => {
     let alive = true;
     // A host without voice notes (an older build or a test host) answers nothing usable: the card stays hidden.
     client.call('voice.config', {}).then((r) => { if (alive && r && typeof r === 'object' && 'engine' in r) { setCfg(r); } }, () => undefined);
     return () => { alive = false; };
-  }, [client, lab.state]);
+  }, [client, lab.state, sync]);
 
   const run = async (f: () => Promise<VoiceConfig>, after?: () => void): Promise<void> => {
     setBusy(true);
     setError(null);
-    try { const r = await f(); setCfg(r); after?.(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    try { const r = await f(); setCfg(r); after?.(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
   const runTest = async (): Promise<void> => {
     if (!cfg) return;
@@ -42,7 +45,7 @@ export function VoiceNotesCard({ name = 'Voice notes', title = S.title, intro = 
     try {
       const r = await client.call('voice.test', {});
       setTest(r.ok && r.text ? { ok: true, line: S.testOk(r.text, (r.ms / 1000).toFixed(1)) } : { ok: false, line: r.message ?? VOICE_NOTES.copy.errors.failed });
-    } catch (e) { setTest({ ok: false, line: e instanceof Error ? e.message : String(e) }); } finally { setTesting(false); }
+    } catch (e) { setTest({ ok: false, line: errorMessage(e) }); } finally { setTesting(false); }
   };
   if (!cfg) return null;
   const status = lab.state === 'off' ? S.labOff : cfg.status.ready && cfg.status.engine ? S.ready(S.engines[cfg.status.engine]) : S.notReady;

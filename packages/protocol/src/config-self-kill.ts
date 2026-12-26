@@ -32,8 +32,8 @@ export const SELF_KILL = {
     window: 'This would close an IDX window.',
     app: 'This would quit IDX.',
     helper: 'This would stop part of IDX (one of its helper processes).',
-    host: 'This would stop IDX’s background service, and every chat running in it.',
-    mcp: 'This would stop the link IDX gives its chats (idx-mcp).',
+    host: 'This would stop the app and every chat that is working.',
+    mcp: 'This would cut the chats off from the app.',
     unreadable: 'IDX could not tell which processes this would stop, so it asks first.',
     /** `what` is one of the lines above, `pattern` the part of the command that matched (left out when unknown). */
     held: (what: string, pattern?: string): string => (pattern === undefined || pattern === '' ? what : `${what} It matches “${pattern}”.`),

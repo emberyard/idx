@@ -25,8 +25,24 @@ export const EVENT_FEED = {
   tickMs: 30_000,
   /** The first pass after a start reads this many past local days (a crash-closed span or a late record lands in its own day's file). */
   startLookbackDays: 7,
+  /** ticket 1905: the first pass after a start waits this long; the settings row with the time of the last whole pass, saved this often. */
+  firstPassMs: 20_000,
+  /** The whole window is read in pieces: this much of one chat at a time, this long (ms) before a pause of this long. */
+  collectSliceMs: 15 * 60_000,
+  collectBudgetMs: 12,
+  collectPauseMs: 8,
+  passKey: 'eventFeed.lastPass',
+  passSaveMs: 5 * 60_000,
   /** Every later pass reads today and this many days before it. */
   tickLookbackDays: 1,
+  /** Ticket 1851: after the first pass, the tool-call scan (it reads every tool row of every active chat) looks back only this far; a tool call that runs longer is still written by the start-up pass. */
+  toolWindowMs: 6 * 60 * 60 * 1000,
+  /**
+   * IDX-1900: a pass reads only the messages stored since the last one, going back this much further (a row can still be rewritten shortly
+   * after it was stored). Every `toolFullMs` one pass reads the whole `toolWindowMs` again, for anything rewritten later than that.
+   */
+  toolOverlapMs: 5 * 60 * 1000,
+  toolFullMs: 30 * 60 * 1000,
   /** The first time the feed is on it writes what the records hold for this many past days; after an Off it starts again from the moment it is back On. */
   backfillDays: 7,
   /** The settings-table row that holds the earliest time the feed may write (`"off"` while it is off). Not a person-facing setting. */
@@ -72,8 +88,8 @@ export const EVENT_FEED = {
   /** `idx_events`: most days one call may span, default and most rows. */
   tools: { rangeMaxDays: 31, limitDefault: 100 },
   copy: {
-    eventsHelp: 'Lines of the daily event file (events/YYYY-MM-DD.jsonl): replies, tool calls, tests, builds, file changes, commits, approvals, waits on the person, agent time, jobs, limit hits, errors, crashes. Ids, times, counts and cost only, never text. Filter by day or since/until (ms), kinds, project, chat. Pages: pass nextCursor as cursor.',
-    summaryHelp: 'One local day in numbers, computed from the same lines as the daily event file: replies, tool calls, tests and builds (and how many failed), approvals asked and answered, time waiting on the person, time agents worked, tokens and cost where the agent reported them (null = not reported), errors and crashes. Totals, per project and per agent.',
+    eventsHelp: 'Lines of the daily event file: replies, tool calls, tests, builds, file changes, commits, approvals, waits, agent time, jobs, limit hits, errors. Ids, times, counts and cost only, never text. Filter by day, since/until (ms), kinds, chat. Pass nextCursor as cursor.',
+    summaryHelp: 'One local day in numbers, from the daily event file: replies, tool calls, tests and builds (and failures), approvals, time waiting on the person, time agents worked, tokens and cost where reported (null = not reported), errors. Totals, per project and per agent.',
     off: 'The event feed is off: it is written only while both Record usage and Daily event file are on in Settings.',
     badDay: 'day must be a date like 2026-12-13.',
     badRange: (max: number) => `since must be before until, and the range at most ${max} days.`,

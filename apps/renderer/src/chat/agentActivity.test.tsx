@@ -1,9 +1,8 @@
-import { useWorkOpen } from '../agentruns/agentsMemory';
-import { CLI_MARK, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
+import { WorkTab } from '../info/WorkTab';
+import { CLI_MARK, LIMIT_REACHED, LIMIT_VIEW } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { whenText } from '../accounts/limit';
 import type { Message, Part } from '../host/rpc';
 import { applySessionEvent } from '../store/reduce';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -131,19 +130,19 @@ const chatState = (messages: Message[], status: 'working' | 'done' = 'done', ext
 });
 
 describe('ticket 62 rendering', () => {
-  it('renders a live agent as a row of the reply\'s one block: state, task, what it does now; a click opens it in the Agents group', async () => {
-    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
-    const block = document.querySelector('[data-agents-block]') as HTMLElement;
-    expect(block.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 working');
-    const row = block.querySelector('[data-run-row]') as HTMLElement;
-    expect(row).toHaveAttribute('data-run-state', 'working');
-    expect(within(row).getByText('List project files')).toBeInTheDocument();
-    expect(row.querySelector('[data-run-line]')).toHaveTextContent('Using Bash');
-    expect(row).not.toHaveTextContent('29.5k tokens');
-    expect(row).not.toHaveTextContent('find .'); // the steps live in the opened run, not in the thread
-    await user.click(row);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' }); // ticket 1600: the Agents group is the Work tab of Details
-    expect(useWorkOpen.getState().byChat['s1']).toBe('toolu_A');
+  it('a live agent is in the thread at once and a row of the Work list: state, task, what it does now; a click opens it in place', async () => {
+    const { user } = renderWithIdx(<><Transcript sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { state: chatState(subagentTurn(task()), 'working') });
+    const block = document.querySelector('[data-working-helpers]') as HTMLElement; // ticket 2031: the working block lists it
+    expect(block).toHaveTextContent('List project files');
+    expect(block).toHaveTextContent('Using Bash');
+    const row = document.querySelector('[data-roster-row="toolu_A"]') as HTMLElement;
+    const title = row.querySelector('[data-run-row]') as HTMLElement;
+    expect(title).toHaveAttribute('data-run-state', 'working');
+    expect(row).toHaveTextContent('List project files');
+    expect(row).toHaveTextContent('Using Bash');
+    expect(row).not.toHaveTextContent('find .'); // the steps live in the opened run
+    await user.click(title);
+    expect(document.querySelector('[data-work-detail="toolu_A"]')).not.toBeNull();
   });
 
   it('ticket 518: a running worker keeps its live line at Summary level, and says Background and failed steps', async () => {
@@ -206,10 +205,10 @@ describe('ticket 62 rendering', () => {
     const { user, client } = renderWithIdx(<><RunningTray sessionId="s1" /><ContextMeter sessionId="s1" /></>, { state: chatState(msgs) });
     await user.click(screen.getByTestId('running-badge'));
     expect(screen.getByTestId('running-badge')).toHaveTextContent('1 running');
-    const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
+    const tray = screen.getByRole('dialog', { name: 'Helpers and background tasks of this chat' });
     const row = tray.querySelector('[data-task="b1"]') as HTMLElement;
     expect(row).toHaveTextContent('npm test');
-    expect(row).toHaveTextContent('Shell · background');
+    expect(row).toHaveTextContent('Background task · background');
     expect(within(row).getByRole('button', { name: 'View log: npm test' })).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Stop npm test' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'b1' });
@@ -247,7 +246,8 @@ describe('ticket 62 rendering', () => {
     const soon = Date.now() + 3_600_000;
     const msgs = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: soon, tone: 'error' }] })];
     const { unmount } = renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(msgs) });
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(LIMIT_CONTINUE_COPY.cardTitle(CLI_MARK.names.claude, LIMIT_REACHED.fallbackAccount, whenText(soon)));
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(LIMIT_VIEW.copy.reached);
+    expect(screen.getByTestId('limit-line')).toHaveTextContent(`${CLI_MARK.names.claude} · ${LIMIT_REACHED.fallbackAccount}, 5-hour window. Resets in `);
     unmount();
     const past = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'x', limitStatus: 'rejected', resetsAt: Date.now() - 1 }] })];
     renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(past) });
@@ -263,7 +263,7 @@ describe('Running tray wording (design review, 13 Oct)', () => {
     // ticket 632 (H3): finished jobs only: no chip; the chat menu opens the same tray (here: opened through its props, anchored elsewhere).
     renderWithIdx(<RunningTray sessionId="s1" open anchor={{ current: document.body }} />, { state: chatState(msgs) });
     expect(screen.queryByTestId('running-badge')).toBeNull();
-    const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
+    const tray = screen.getByRole('dialog', { name: 'Helpers and background tasks of this chat' });
     expect(tray).not.toHaveTextContent('Background command "Sleep 20 seconds" completed');
     expect(tray).toHaveTextContent('42 tests passed');
   });

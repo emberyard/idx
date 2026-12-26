@@ -2,7 +2,7 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { CHAT_SYNC } from '@idx/protocol/config'
 import { isSafeId, isSafeSegment, joinInside } from '@idx/protocol/safe-path'
-import { classifyUserText } from '@idx/protocol/cli-markup'
+import { classifyUserText, withoutHiddenContext } from '@idx/protocol/cli-markup'
 import type { DriverMessage, Part } from '@idx/protocol/driver'
 
 /**
@@ -149,10 +149,15 @@ export async function readGeminiSummary(file: string): Promise<string | undefine
 
 /** Plain text of a record's `content` (a string, or Part[] where `thought: true` parts are thinking, not reply). */
 function contentText(content: unknown, thought: boolean): string {
-  if (typeof content === 'string') return thought ? '' : content
+  // IDX-1825: the CLI's "binary content omitted" stand-in for an old picture is not text anyone wrote.
+  const strip = (t: string): string => t.split(CHAT_SYNC.gemini.omittedPlaceholder).join('')
+  if (typeof content === 'string') return thought ? '' : strip(content)
   if (!Array.isArray(content)) return ''
-  return content.map((p) => (isObj(p) && typeof p.text === 'string' && (p.thought === true) === thought ? p.text : '')).join('')
+  return content.map((p) => (isObj(p) && typeof p.text === 'string' && (p.thought === true) === thought ? strip(p.text) : '')).join('')
 }
+
+/** The person's part of a user record: the hidden block IDX put ahead of it is not theirs. */
+const userText = (content: unknown): string => withoutHiddenContext(contentText(content, false))
 
 const isIgnoredUser = (text: string): boolean => {
   const t = text.trim()
@@ -161,7 +166,7 @@ const isIgnoredUser = (text: string): boolean => {
 
 /** Records a `--resume` would replay as conversation (the CLI's isResumableMessageRecord). */
 export function isConversationRecord(r: GeminiRecord): boolean {
-  if (r.type === 'user') return !isIgnoredUser(contentText(r.content, false))
+  if (r.type === 'user') return !isIgnoredUser(userText(r.content))
   if (r.type === 'gemini') return contentText(r.content, false).trim().length > 0 || (r.toolCalls?.length ?? 0) > 0 || (r.thoughts?.length ?? 0) > 0
   return false
 }
@@ -185,8 +190,8 @@ export function geminiRecordsToMessages(records: readonly GeminiRecord[], sessio
   for (const r of records) {
     if (!isConversationRecord(r)) continue
     if (r.type === 'user') {
-      // IDX-357: the commands the user ran with `!` ride ahead of the prompt inside a system-reminder; a replay shows only the prompt.
-      const raw = contentText(r.content, false)
+      // IDX-357: what IDX sends ahead of the prompt rides inside a system-reminder; a replay shows only the prompt.
+      const raw = userText(r.content)
       const cli = raw.includes('<') ? classifyUserText(raw) : null
       out.push({ id: geminiFileMessageId(r.id), sessionId, role: 'user', ts, parts: [{ type: 'text', text: cli?.kind === 'prompt' ? cli.text : raw }] })
       continue

@@ -1,4 +1,5 @@
 import type { Db } from '../db/database.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /** IDX-566: one detached background job as recorded in `background_jobs`. */
 export interface LedgerJob {
@@ -40,7 +41,7 @@ export class JobLedger {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running')
        ON CONFLICT(id) DO UPDATE SET pid = excluded.pid, command = excluded.command, cwd = excluded.cwd, log_path = excluded.log_path, proc_started_at = excluded.proc_started_at, pgid = excluded.pgid
        WHERE background_jobs.status = 'running'`,
-    ).run(j.id, j.sessionId, j.messageId, j.pid, j.command, j.cwd, j.logPath, j.startedAt, j.procStartedAt, j.pgid);
+    ).run(j.id, j.sessionId, j.messageId, j.pid, hideSecrets(j.command), j.cwd, j.logPath, j.startedAt, j.procStartedAt, j.pgid);
   }
 
   get(id: string): LedgerJob | undefined {
@@ -54,7 +55,7 @@ export class JobLedger {
 
   /** Mark a job finished (only a running one changes; a finished row keeps its first outcome). */
   finish(id: string, status: 'ended' | 'stopped', at: number, reason: string | null, lastOutput: string | null): void {
-    this.db.prepare(`UPDATE background_jobs SET status = ?, ended_at = ?, end_reason = ?, last_output = ? WHERE id = ? AND status = 'running'`).run(status, at, reason, lastOutput, id);
+    this.db.prepare(`UPDATE background_jobs SET status = ?, ended_at = ?, end_reason = ?, last_output = ? WHERE id = ? AND status = 'running'`).run(status, at, reason, lastOutput === null ? null : hideSecrets(lastOutput), id);
   }
 
   /** Drop finished rows older than `before` (running rows are never pruned). */

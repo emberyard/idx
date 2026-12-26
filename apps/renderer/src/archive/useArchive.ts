@@ -3,13 +3,13 @@ import { useCallback, useMemo } from 'react';
 import type { Project } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { projectLabel } from '../store/selectors';
+import { isQuickChat, projectLabel } from '../store/selectors';
 import { toast } from '../ui';
-import { type ArchiveEntry, buildArchive } from './entries';
+import { type ArchiveEntry, buildArchive, chatsInArchivedProjects } from './entries';
 
 type Client = ReturnType<typeof useClient>;
 
-export interface ArchiveData { entries: ArchiveEntry[]; idleDays: number }
+export interface ArchiveData { entries: ArchiveEntry[]; /** Chats that are out of sight because their project is archived. */ inArchivedProjects: ArchiveEntry[]; idleDays: number }
 
 /** ticket 174: every archived project and chat (the host hides them from every other list), plus the idle-sweep setting. */
 export async function loadArchive(client: Client): Promise<ArchiveData> {
@@ -18,7 +18,7 @@ export async function loadArchive(client: Client): Promise<ArchiveData> {
     client.call('session.list', { includeArchived: true }),
     client.call('settings.get', {}).catch(() => null),
   ]);
-  return { entries: buildArchive(projects, sessions), idleDays: settings?.sandboxCleanupDays ?? 0 };
+  return { entries: buildArchive(projects, sessions), inArchivedProjects: chatsInArchivedProjects(projects, sessions), idleDays: settings?.sandboxCleanupDays ?? 0 };
 }
 
 /** The archive, reloaded whenever something is archived, restored or deleted (`archiveRev`). */
@@ -38,6 +38,8 @@ export function useArchiveOps() {
   const restore = useCallback(async (entries: readonly ArchiveEntry[], opts: { open?: boolean } = {}): Promise<ArchiveEntry[]> => {
     const done: ArchiveEntry[] = [];
     let failure: unknown = null;
+    // ticket 1973: restoring a chat also brings its archived project back; say which.
+    const hidden = entries.some((e) => e.kind === 'session') ? await client.call('project.list', { includeArchived: true }).then((all) => all.filter((p) => p.archived && !isQuickChat(p)), () => [] as Project[]) : [];
     for (const e of entries) {
       try {
         if (e.kind === 'project') {
@@ -62,11 +64,13 @@ export function useArchiveOps() {
       bump();
       const first = done[0]!;
       const open = () => void actions.openChat(first.projectId, first.kind === 'session' ? first.id : undefined);
+      const back = hidden.filter((p) => done.some((e) => e.kind === 'session' && e.projectId === p.id)).map(projectLabel);
       if (opts.open) open();
       else {
         toast({
           title: done.length === 1 ? `Restored “${first.title}”` : `Restored ${done.length} items`,
-          description: done.length === 1 && first.session?.fromProject ? ARCHIVE_PAGE.restoredWithProject(first.session.fromProject)
+          description: back.length > 0 ? ARCHIVE_PAGE.projectsBack(back)
+            : done.length === 1 && first.session?.fromProject ? ARCHIVE_PAGE.restoredWithProject(first.session.fromProject)
             : done.length === 1 ? `Back in ${first.kind === 'session' ? first.where : first.group === 'Chats' ? GLOSSARY.chats : first.group}, where it was.` : 'Back where they were.',
           tone: 'success', action: { label: 'Open', onClick: open },
         });

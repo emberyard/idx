@@ -1,8 +1,7 @@
 import { CHAT_PILL } from '#config';
 import { COLOR_ROLES } from '@idx/tokens';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ChatStatusPill } from '../chat/ChatStatusPill';
 import { CommandPalette } from '../palette/CommandPalette';
 import { AppShell } from '../shell/AppShell';
 import { TopBar } from '../shell/TopBar';
@@ -15,7 +14,7 @@ import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { rowDot } from '../sidebar/rowDot';
 import { Badge, type BadgeTone } from './Badge';
-import { type GlyphKind, StatusGlyph, WaitingMark } from './StatusGlyph';
+import { type GlyphKind, StatusGlyph } from './StatusGlyph';
 
 /*
  * IDX-1172 (colour lane S): ONE colour per meaning, ONE meaning per colour, always with a shape and a word. This renders EVERY chat state in EVERY
@@ -120,9 +119,6 @@ describe('IDX-1172: greyscale - with colour removed every meaning keeps its own 
     }
     expect(byShape.get('triangle')!.sort()).toEqual(['answer', 'approval', 'input', 'plan']);
   });
-  it('the header pill carries a word in every state, besides its mark and hue', () => {
-    expect(Object.values(CHAT_PILL.label).every((w) => w.length > 2)).toBe(true);
-  });
 });
 
 describe('IDX-1172: Badge tones', () => {
@@ -138,28 +134,6 @@ describe('IDX-1172: Badge tones', () => {
     const { container } = render(<>{(['neutral', 'primary', 'ok', 'attn', 'danger'] as BadgeTone[]).map((t) => <Badge key={t} tone={t}>x</Badge>)}</>);
     expect(container.innerHTML).not.toMatch(/info|blue|status-input|status-plan/);
   });
-  it('the waiting count is the attn badge next to the Needs-you mark', () => {
-    const { container } = render(<WaitingMark count={3} />);
-    expect(container.querySelector('[data-badge]')).toHaveAttribute('data-badge-tone', 'attn');
-    expect(markOf(container)).toMatchObject({ shape: 'triangle', hue: 'attn' });
-  });
-});
-
-describe('IDX-1172: the header pill', () => {
-  const EXPECT: Record<string, { shape: string; hue: Mark['hue']; tone: string; word: string }> = {
-    needs_you: { shape: 'triangle', hue: 'attn', tone: 'bg-attn-surface text-attn-text', word: 'Needs you' },
-    error: { shape: 'cross', hue: 'danger', tone: 'bg-danger-surface text-danger-text', word: 'Failed' },
-  };
-  for (const [status, want] of Object.entries(EXPECT)) {
-    it(`${status}: ${want.word} with a ${want.shape}, in ${want.hue}`, () => {
-      renderWithIdx(<ChatStatusPill sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', status: status as never }) } } });
-      const pill = screen.getByTestId('chat-status-pill');
-      expect(pill).toHaveTextContent(want.word);
-      for (const c of want.tone.split(' ')) expect(pill.className).toContain(c);
-      expect(markOf(pill)).toMatchObject({ shape: want.shape, hue: want.hue === 'ink' ? 'ink' : want.hue });
-      expect(pill.className).not.toMatch(/status-working|bg-hover|warning|error-surface|success/);
-    });
-  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -216,12 +190,16 @@ describe('IDX-1172 / design v5: a waiting chat wears ONE colour on its sidebar r
   it('the same hue in both places, for every reason (approval of each risk, question, failure): amber for waiting, red for failed', () => {
     renderWithIdx(ui, { state: world });
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
-    const palette = screen.getByRole('group', { name: 'Needs you' });
+    // ticket 1941: the palette pushes no Needs you group; a waiting chat is an ordinary chat row wearing its mark.
+    expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
+    const palette = screen.getByRole('dialog', { name: 'Search' });
+    fireEvent.keyDown(within(palette).getByRole('textbox'), { key: 'Tab' }); // ticket 2048: the empty box shows four chats; the Chats filter shows them all
     for (const [id, want] of Object.entries(WAITING)) {
       const row = screen.getByRole('navigation', { name: 'Sidebar' }).querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-kind]'), `sidebar row: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
-      const paletteRow = palette.querySelector(`[data-testid="palette-needs-you"][data-session="${id}"]`)!.closest('[role=option]')!;
-      expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(want); // IDX-1183 (R2A2): the palette reads the same list mark, so low risk is the filled triangle there too
+      const paletteRow = within(palette).getByRole('option', { name: new RegExp(sessions[id as keyof typeof sessions].title) });
+      // ticket 2043: the palette draws the sidebar's own row mark, so one state has one mark on the screen.
+      expect(paletteRow.querySelector('[data-row-mark-kind]'), `palette: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
     }
   });
   it('Needs you is amber in no more than one shape per risk and never blue, teal or a second amber token', () => {
@@ -273,7 +251,7 @@ describe('IDX-1172: the sidebar row picks the mark by state, and every pick land
     });
   }
   it('a chat that needs you is a blocker whatever it waits for; a failed start is red, not amber', () => {
-    for (const reason of ['approve', 'answer', 'stuck', 'failing'] as const) {
+    for (const reason of ['approve', 'answer', 'quiet', 'unsent'] as const) {
       const d = rowDot({ ...base, attn: { state: 'needs_you', reason } });
       expect(d.blocker).toBe(true);
       expect(GLYPHS[d.kind].hue).toBe('attn');

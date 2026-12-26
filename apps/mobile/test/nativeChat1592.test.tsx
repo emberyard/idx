@@ -1,12 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Dimensions, Keyboard, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
-import { CHAT_ACTIONS } from '@idx/protocol/config';
+import { ALL_CHATS, CHAT_ACTIONS, PERMISSION_ANSWER } from '@idx/protocol/config';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
-import { ChatV2, phoneOutbox } from '../src/screens/ChatV2';
+import { ChatV2 } from '../src/screens/ChatV2';
+import { APPROVAL_TEST_IDS } from '@idx/phone-core';
+import { dropMac, liveMac, macBack } from './liveMac';
+import { cardIs, roomIs } from './requestCard';
+import { sendQueue } from '../src/sender';
+import { resetPendingAllows } from '../src/safeAllow';
 import { setChat, useApp } from '../src/store';
+
+/** Messages of a chat still on this phone, not yet taken by the Mac. */
+const held = (id: string): string[] => sendQueue.items().filter((m) => m.chatId === id && m.state !== 'sent').map((m) => m.text);
 
 /** IDX-1592 lane M2: the native Chat screen matches the web phone app, and its core flows hold. */
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -40,128 +48,141 @@ const view = (conn: Connection) => render(<SafeAreaProvider initialMetrics={fram
 
 /** The keyboard events the screen listens to. */
 function keyboard() {
-  const handlers: Record<string, () => void> = {};
-  jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: () => void) => { handlers[name] = fn; return { remove: () => undefined }; }) as never);
+  // Several parts of the screen listen (ticket 2015): every one hears it.
+  const handlers: Record<string, Array<(e: object) => void>> = {};
+  jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: (e: object) => void) => { (handlers[name] ??= []).push(fn); return { remove: () => undefined }; }) as never);
   return {
-    up: async () => { await act(async () => { handlers.keyboardWillShow?.(); }); },
-    down: async () => { await act(async () => { handlers.keyboardWillHide?.(); }); },
+    up: async () => { await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); }); },
+    down: async () => { await act(async () => { handlers.keyboardWillHide?.forEach((f) => f({ endCoordinates: { height: 336 } })); }); },
   };
 }
 
 describe('native Chat screen (IDX-1592 lane M2)', () => {
   jest.setTimeout(30_000);
-  beforeEach(() => { for (const id of Object.keys(phoneOutbox.all())) while (phoneOutbox.shift(id)) { /* empty */ } });
-  afterEach(async () => { await cleanup(); jest.restoreAllMocks(); Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 }, screen: { width: 390, height: 844, scale: 3, fontScale: 1 } }); useApp.setState({ conn: 'online', compat: null }); });
+  afterEach(async () => { await cleanup(); dropMac(); resetPendingAllows(); jest.restoreAllMocks(); Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 }, screen: { width: 390, height: 844, scale: 3, fontScale: 1 } }); useApp.setState({ conn: 'online', compat: null }); });
 
   describe('keyboard-open composer', () => {
-    it('with the keyboard up the box is the text and Send only; add and mic come back with the keyboard down', async () => {
+    it('add and mic stay in the box with the keyboard up (ticket 1899)', async () => {
       const k = keyboard();
       open();
       await view(fakeConn().conn);
       expect(screen.getByTestId('composer-options')).toBeTruthy();
       await k.up();
-      expect(screen.queryByTestId('composer-options')).toBeNull();
-      expect(screen.queryByTestId('composer-mic-slot')).toBeNull();
+      expect(screen.getByTestId('composer-options')).toBeTruthy();
+      expect(screen.getByTestId('composer-mic-slot')).toBeTruthy();
       await fireEvent.changeText(screen.getByTestId('composer'), 'hello');
       expect(screen.getByTestId('send')).toBeTruthy();
-      await k.down();
-      expect(screen.getByTestId('composer-options')).toBeTruthy();
     });
 
-    it('a request waiting is pinned above the box only while the person types a reply (never from the card\'s own Other field)', async () => {
+    // Ticket 1929: the request stands on the message box itself; the pinned copy above the box is gone.
+    const typing = async (pending: Permission[]) => {
       const k = keyboard();
+      open({ status: 'needs_you' }, pending);
+      const fake = fakeConn();
+      liveMac(fake.conn);
+      await view(fake.conn);
+      await k.up();
+      await fireEvent(screen.getByTestId('composer'), 'focus');
+      return () => fake.calls.filter(([m]) => m === 'session.answerPermission');
+    };
+
+    it('while the person types the request is the smaller card: the whole command, Deny, and Allow only once it is measured to fit (ticket 2039)', async () => {
+      const sent = await typing([tool('t1', { risk: { level: 'safe', reason: 'Reads.' } } as never)]);
+      expect(screen.getByTestId('command')).toBeTruthy();
+      await roomIs(300);
+      await cardIs(400);
+      expect(screen.queryByTestId('command')).toBeNull();
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+      expect(sent()).toHaveLength(0);
+    });
+
+    it('while the person types a medium request is Review only: a tap allows nothing (ticket 2025)', async () => {
+      const sent = await typing([tool('t1')]);
+      expect(screen.queryByTestId('command')).toBeNull();
+      expect(screen.getByTestId('risk-reason')).toBeTruthy();
+      await roomIs(900);
+      await cardIs(120);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+      expect(sent()).toHaveLength(0);
+    });
+
+    it('typed words refuse the request and go with the refusal; Send after answer sends them as a message (ticket 2039)', async () => {
+      const sent = await typing([tool('t9')]);
+      expect(screen.getByTestId('composer').props.placeholder).toBe('Or say what to do instead');
+      await fireEvent.changeText(screen.getByTestId('composer'), 'keep the old names');
+      expect(screen.getByTestId('send')).toHaveTextContent('Deny and send');
+      expect(screen.getByTestId('send-after')).toHaveTextContent('Send after answer');
+      await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
+      expect(sent()).toEqual([['session.answerPermission', { id: 's', permissionId: 't9', decision: 'deny', message: `${PERMISSION_ANSWER.denyReasonPrefix}\nkeep the old names` }]]);
+      expect(screen.getByTestId('composer').props.value).toBe('');
+    });
+
+    it('a command that does not fit the room is not allowed from the card: Review; one that fits is one tap', async () => {
       open({ status: 'needs_you' }, [tool('t1')]);
-      await view(fakeConn().conn);
-      expect(screen.getByTestId('flow-approval')).toBeTruthy();
-      await k.up();
-      expect(screen.queryByTestId('reply-pin')).toBeNull();
-      await fireEvent(screen.getByTestId('composer'), 'focus');
-      expect(screen.getByTestId('reply-pin')).toBeTruthy();
-      expect(screen.getByTestId('reply-pin-command')).toHaveTextContent('pnpm -r test');
-      expect(screen.queryByTestId('flow-approval')).toBeNull();
-      await fireEvent(screen.getByTestId('composer'), 'blur');
-      expect(screen.queryByTestId('reply-pin')).toBeNull();
-      expect(screen.getByTestId('flow-approval')).toBeTruthy();
+      const fake = fakeConn();
+      liveMac(fake.conn);
+      await view(fake.conn);
+      await roomIs(500);
+      await cardIs(120);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Allow tests');
+      await cardIs(400);
+      await cardIs(380);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
     });
 
-    it('the pin: Allow is one tap where the card has one tap (medium risk, the whole command)', async () => {
-      const k = keyboard();
-      open({ status: 'needs_you' }, [tool('t1')]);
-      const { conn, calls } = fakeConn();
-      await view(conn);
-      await k.up();
-      await fireEvent(screen.getByTestId('composer'), 'focus');
-      await act(async () => { await fireEvent.press(screen.getByTestId('reply-pin-allow')); });
-      expect(calls.filter(([m]) => m === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 't1', decision: 'allow' }]]);
+    it('with the keyboard up a low request sends nothing by being typed under; Deny is one tap', async () => {
+      const sent = await typing([tool('t2', { risk: { level: 'safe', reason: 'Reads.' } } as never)]);
+      expect(sent()).toHaveLength(0);
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.deny)); });
+      expect(sent()).toEqual([['session.answerPermission', { id: 's', permissionId: 't2', decision: 'deny' }]]);
     });
 
-    it('the pin: a low request says Review and sends nothing; Deny is one tap', async () => {
-      const k = keyboard();
-      open({ status: 'needs_you' }, [tool('t2', { risk: { level: 'safe', reason: 'Reads.' } } as never)]);
-      const { conn, calls } = fakeConn();
-      await view(conn);
-      await k.up();
-      await fireEvent(screen.getByTestId('composer'), 'focus');
-      expect(screen.queryByTestId('reply-pin-allow')).toBeNull();
-      await fireEvent.press(screen.getByTestId('reply-pin-review'));
-      expect(calls.filter(([m]) => m === 'session.answerPermission')).toHaveLength(0);
-      await act(async () => { await fireEvent.press(screen.getByTestId('reply-pin-deny')); });
-      expect(calls.filter(([m]) => m === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 't2', decision: 'deny' }]]);
-    });
-
-    it('a question keeps its words above the box and no buttons', async () => {
-      const k = keyboard();
-      open({ status: 'needs_you' }, [question]);
-      await view(fakeConn().conn);
-      await k.up();
-      await fireEvent(screen.getByTestId('composer'), 'focus');
-      expect(screen.getByTestId('reply-pin-title')).toHaveTextContent('Which branch should I use?');
-      expect(screen.queryByTestId('reply-pin-deny')).toBeNull();
+    it('a question keeps its words above the box while typing, and nothing is sent', async () => {
+      const sent = await typing([question]);
+      expect(screen.getByTestId('flow-approval')).toHaveTextContent(/Which branch should I use\?/);
+      expect(screen.queryByTestId(APPROVAL_TEST_IDS.deny)).toBeNull();
+      expect(sent()).toHaveLength(0);
     });
   });
 
-  describe('header, menu and Details', () => {
-    it('the title takes up to two lines', async () => {
+  describe('header, menu and This chat', () => {
+    it('the whole title stands beside Back, two lines at most (ticket 2038)', async () => {
       open({ title: 'Release v0.1.89 and push the tag to the remote when the checks are green' });
       await view(fakeConn().conn);
-      expect(screen.getByRole('header', { name: /Release v0.1.89/ }).props.numberOfLines).toBe(2);
+      expect(screen.getByTestId('chat-title-text').props.numberOfLines).toBe(2);
+      expect(screen.getByTestId('chat-title-text')).toHaveTextContent(/Release v0.1.89/);
     });
 
-    it('on its side with a request waiting only Back stays in the bar; it returns once the request is answered', async () => {
-      Dimensions.set({ window: { width: 844, height: 390, scale: 3, fontScale: 1 }, screen: { width: 844, height: 390, scale: 3, fontScale: 1 } });
-      open({ status: 'needs_you' }, [tool('t1')]);
-      await view(fakeConn().conn);
-      expect(screen.getByTestId('bar-back')).toBeTruthy();
-      expect(screen.queryByTestId('chat-menu-open')).toBeNull();
-      await act(async () => { useApp.setState((s) => ({ chats: { ...s.chats, s: { ...s.chats.s!, pending: [] } } })); });
-      expect(screen.getByTestId('chat-menu-open')).toBeTruthy();
-    });
+    /** "This chat": opened by "..." or the title; its actions are the row at the top. */
+    const sheet = async () => { await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-open')); }); };
+    const action = (id: string) => screen.getByTestId(`chat-action-${id}`);
+    const tap = async (id: string) => { await sheet(); await act(async () => { await fireEvent.press(action(id)); }); };
 
-    it('the menu names the actions as the Mac does, in the mock order; Stop only while it works', async () => {
+    it('the actions are named to a screen reader as the Mac names them; Stop only while it works', async () => {
       open();
       await view(fakeConn().conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
+      await sheet();
       for (const [id, label] of [['pin', CHAT_ACTIONS.pin.label], ['rename', CHAT_ACTIONS.rename.label], ['copyAnswer', CHAT_ACTIONS.copyAnswer.label], ['archive', CHAT_ACTIONS.archive.label]] as const) {
-        expect(screen.getByTestId(`chat-menu-${id}`)).toHaveTextContent(label);
+        expect(action(id)).toHaveAccessibleName(label);
       }
-      expect(screen.queryByTestId('chat-menu-stop')).toBeNull();
+      expect(screen.queryByTestId('chat-action-stop')).toBeNull();
     });
 
-    it('Pin and Archive call the Mac and the row follows; Bring back undoes the archive', async () => {
+    it('Pin and Archive call the Mac and the row follows; Restore undoes the archive', async () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-pin')); });
+      await tap('pin');
       expect(calls).toContainEqual(['session.setPinned', { id: 's', pinned: true }]);
       expect(useApp.getState().sessions.s?.pinned).toBe(true);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-archive')); });
+      await tap('archive');
       expect(calls).toContainEqual(['session.archive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(true);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      expect(screen.getByTestId('chat-menu-archive')).toHaveTextContent(CHAT_ACTIONS.bringBack.label);
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-archive')); });
+      await sheet();
+      expect(action('archive')).toHaveAccessibleName(ALL_CHATS.copy.restore);
+      await act(async () => { await fireEvent.press(action('archive')); });
       expect(calls).toContainEqual(['session.unarchive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(false);
     });
@@ -170,8 +191,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await fireEvent.press(screen.getByTestId('chat-menu-rename'));
+      await tap('rename');
       await fireEvent.changeText(screen.getByTestId('rename-input'), '   ');
       expect(screen.getByTestId('rename-save').props.accessibilityState).toMatchObject({ disabled: true });
       await fireEvent.changeText(screen.getByTestId('rename-input'), '  Ship it  ');
@@ -185,41 +205,37 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       useApp.setState({ compat: { features: new Set(), source: 'hello' } as never });
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      expect(screen.getByTestId('chat-menu-pin').props.accessibilityState).toMatchObject({ disabled: true });
-      await fireEvent.press(screen.getByTestId('chat-menu-pin'));
+      await tap('pin');
       expect(calls.some(([m]) => m === 'session.setPinned')).toBe(false);
     });
 
-    it('Stop in the menu interrupts a working chat', async () => {
+    it('Stop in This chat interrupts a working chat', async () => {
       open({ status: 'working' });
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-stop')); });
+      await tap('stop');
       expect(calls).toContainEqual(['session.interrupt', { id: 's' }]);
     });
 
-    it('Details is read only: changed files with counts, a note that undo stays on the Mac, and Open in Changes goes to the diff', async () => {
+    it('This chat has Later, the last answer\'s pictures and its own title', async () => {
       open();
-      const result = { files: { count: 3, list: [{ path: 'apps/phone/src/a.ts', add: 4, del: 1 }, { path: 'docs/x.png', add: 0, del: 0 }], diff: true }, summaryId: 'sum1', detail: { checks: [{ id: 'c1', label: 'typecheck', ok: true }] } };
-      const { conn, calls } = fakeConn((m) => (m === 'session.result' ? result : {}));
+      const result = { files: { count: 1, list: [{ path: 'docs/x.png', add: 0, del: 0 }], diff: false }, detail: { checks: [{ id: 'c1', label: 'typecheck', ok: true }] } };
+      const { conn, calls } = fakeConn((m) => (m === 'session.result' ? result : m === 'snooze.set' ? [] : {}));
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await fireEvent.press(screen.getByTestId('chat-menu-details'));
-      await waitFor(() => expect(screen.getAllByTestId('details-file')).toHaveLength(2));
+      await tap('later');
+      expect(calls).toContainEqual(['snooze.set', { sessionId: 's', wakeAt: null }]);
+      await fireEvent.press(screen.getByTestId('chat-title'));
+      expect(screen.getByTestId('settings-sheet-title')).toHaveTextContent('Chat');
+      await waitFor(() => expect(screen.getByTestId('sheet-pictures')).toBeTruthy());
+      await fireEvent.press(screen.getByTestId('sheet-pictures'));
+      expect(screen.getByText(/docs\/x\.png/)).toBeTruthy();
       expect(calls).toContainEqual(['session.result', { id: 's', detail: true }]);
-      expect(screen.getByTestId('details-mac-note')).toBeTruthy();
-      await fireEvent.press(screen.getByTestId('details-tabs-outputs'));
-      expect(screen.getByTestId('details-outputs')).toHaveTextContent(/typecheck/);
-      await fireEvent.press(screen.getByTestId('details-open-changes'));
-      expect(useApp.getState().route).toMatchObject({ name: 'changes', id: 's', summaryId: 'sum1' });
     });
   });
 
   describe('answer buttons keep their whole labels', () => {
     it('side by side when they fit; one under the other on a narrow row or a large text size', async () => {
-      open({ status: 'needs_you' }, [question]);
+      open({ status: 'needs_you' }, [tool('t1')]);
       await view(fakeConn().conn);
       const row = () => StyleSheet.flatten(screen.getByTestId('answer-row').props.style) as { flexDirection?: string };
       await act(async () => { fireEvent(screen.getByTestId('answer-row'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 330, height: 52 } } }); });
@@ -255,22 +271,23 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const sends: unknown[] = [];
       let drop = true;
-      const { conn, fire } = fakeConn((m, p) => {
+      const { conn } = fakeConn((m, p) => {
         if (m === 'session.send') { sends.push(p); if (drop) throw new Error('offline'); }
         return {};
       });
+      liveMac(conn);
       await view(conn);
       await fireEvent.changeText(screen.getByTestId('composer'), 'run the checks');
       await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
-      expect(phoneOutbox.replay('s')).toEqual(['run the checks']);
+      expect(held('s')).toEqual(['run the checks']);
       await act(async () => { await Promise.resolve(); });
       const before = sends.length;
       // The Mac had it: the reload shows the user message.
       drop = false;
       useApp.setState((s) => ({ chats: { ...s.chats, s: { ...s.chats.s!, messages: [...s.chats.s!.messages, msg('u9', 'user', 'run the checks', Date.now() + 5)] } } }));
-      await act(async () => { fire(); });
+      await act(async () => { macBack(); });
       await act(async () => { await Promise.resolve(); });
-      await waitFor(() => expect(phoneOutbox.replay('s')).toEqual([]));
+      await waitFor(() => expect(held('s')).toEqual([]));
       expect(sends).toHaveLength(before);
     });
 
@@ -278,18 +295,19 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const sends: unknown[] = [];
       let drop = true;
-      const { conn, fire } = fakeConn((m, p) => {
+      const { conn } = fakeConn((m, p) => {
         if (m === 'session.send') { sends.push(p); if (drop) throw new Error('offline'); }
         return {};
       });
+      liveMac(conn);
       await view(conn);
       await fireEvent.changeText(screen.getByTestId('composer'), 'only once');
       await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
       await act(async () => { await Promise.resolve(); });
       const before = sends.length;
       drop = false;
-      await act(async () => { fire(); });
-      await waitFor(() => expect(phoneOutbox.replay('s')).toEqual([]));
+      await act(async () => { macBack(); });
+      await waitFor(() => expect(held('s')).toEqual([]));
       expect(sends).toHaveLength(before + 1);
     });
 

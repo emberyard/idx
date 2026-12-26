@@ -116,7 +116,7 @@ export const DB_SAFETY = {
   /**
    * IDX-1676: the startup check reads the whole file on the host's one thread before anything else starts (2.3 s at 342 MB, measured 8 Dec 2026; the owner's
    * file is 894 MB). It is skipped when ALL of these hold: the last stop was clean (the marker says so), idx.db has the same size and modified time it had at that
-   * stop, there is no write-ahead file with content, the schema is the same, and a full check passed less than this long ago. Any doubt = the check runs as before.
+   * stop, there is no write-ahead file with content, the schema is not newer than this build, and a full check passed less than this long ago. Any doubt = the check runs as before.
    * 0 turns the shortcut off.
    */
   startCheckSkipMs: 24 * 60 * 60 * 1000,
@@ -190,18 +190,18 @@ const exit = (label: string, hint = '') => ({ label, hint });
 /** Every word of the Recovery screen and the Settings > Data and about backup card, in one place. */
 export const DB_RECOVERY = {
   kinds: {
-    empty: { title: 'Your chats file is empty', reason: `${PRODUCT_NAME} found idx.db with no data in it (0 bytes). It did not start a blank copy, so nothing is overwritten.`, warn: false },
-    missing: { title: 'Your chats file is missing', reason: `${PRODUCT_NAME} has started before, but idx.db is not in its data folder now. It did not start a blank copy.`, warn: false },
-    'not-sqlite': { title: 'Your chats file is damaged', reason: `idx.db is not a readable database any more. ${PRODUCT_NAME} did not touch it.`, warn: false },
-    corrupt: { title: 'Your chats file is damaged', reason: `idx.db failed its safety check. ${PRODUCT_NAME} did not touch it.`, warn: false },
+    empty: { title: 'Your chats file is empty', reason: `Your chats file is empty. ${PRODUCT_NAME} left it alone and did not start a new one.`, warn: false },
+    missing: { title: 'Your chats file is missing', reason: `${PRODUCT_NAME} cannot find your chats file. It did not start a new one.`, warn: false },
+    'not-sqlite': { title: 'Your chats file is damaged', reason: `Your chats file is damaged. ${PRODUCT_NAME} has not touched it.`, warn: false },
+    corrupt: { title: 'Your chats file is damaged', reason: `Your chats file failed its safety check. ${PRODUCT_NAME} has not touched it.`, warn: false },
     newer: { title: `This data is from a newer ${PRODUCT_NAME}`, reason: `It was saved by a newer version than this one. Update ${PRODUCT_NAME} to open it. This version leaves it as it is.`, warn: false },
     shrunk: { title: 'Your chats file is much smaller than last time', reason: 'It opens, but it holds far less than at the last start. Check it before going on, or restore a backup.', warn: true },
-    locked: { title: 'Your chats file is in use', reason: `Another copy of ${PRODUCT_NAME} or another program has idx.db open. Close it, then try again.`, warn: false },
-    unreadable: { title: 'Your chats file cannot be read', reason: `The Mac refused to read idx.db (permissions or a disk error). ${PRODUCT_NAME} did not touch it.`, warn: false },
+    locked: { title: 'Your chats file is in use', reason: 'Another program has your chats open. Close it, then try again.', warn: false },
+    unreadable: { title: 'Your chats file cannot be read', reason: `The Mac would not let ${PRODUCT_NAME} read your chats file. It was not touched.`, warn: false },
     'backup-failed': { title: 'No safety copy could be made', reason: `${PRODUCT_NAME} makes a copy of your data before it upgrades it, and that copy failed (often a full disk). Free some space and try again.`, warn: true },
-    'host-silent': { title: 'The background service did not start', reason: `${PRODUCT_NAME} started its service, but it never said it was ready, so no windows were restored. Your chats and data were not touched.`, warn: false },
+    'host-silent': { title: `${PRODUCT_NAME} did not start`, reason: 'The part that runs your chats did not answer. Your chats are safe.', warn: false },
     'restore-failed': { title: 'The backup could not be restored', reason: 'Your current data was not changed.', warn: true },
-    'synced-folder': { title: 'Your data folder is in a synced folder', reason: `${PRODUCT_NAME} keeps your chats in a database that can be damaged when a sync service copies it while it is open, or when two Macs open it. Nothing was changed.`, warn: true },
+    'synced-folder': { title: 'Your data folder is in a synced folder', reason: 'A sync service can damage your chats while the app is open. Keep the data folder outside it. Nothing was changed.', warn: true },
   },
   /** Labels, in the fixed order of the screen. */
   exits: {
@@ -232,12 +232,12 @@ export const DB_RECOVERY = {
     detailsLabel: 'Details',
     foldersLine: (dir: string) => `Your data folder: ${dir}`,
     noBackups: 'There is no backup yet.',
-    kept: 'Messages are never deleted. Old tool output is shortened only after a backup. The spare copy never replaces the open chats file.',
+    kept: 'Your messages are never deleted. Long command results may be shortened, after a backup.',
     latest: (when: string, size: string) => `Latest backup: ${when} (${size})`,
     pickerTitle: 'Choose a backup',
     pickerHint: 'The damaged file is moved aside and kept, not deleted.',
     selectedTitle: 'This copy',
-    selectedBody: 'Restoring moves the damaged file aside and opens this copy. Messages in the copy stay. The spare maintenance file is never the one that opens.',
+    selectedBody: `Your current file is kept aside. ${PRODUCT_NAME} opens this backup.`,
     pickerRestore: 'Restore this one',
     pickerCancel: 'Back',
     busy: 'Working…',
@@ -256,6 +256,7 @@ export const DB_RECOVERY = {
     /** What maintenance will never do. Shown under Backups so the quiet job is not a surprise. */
     maintenanceLabel: 'Old tool output',
     maintenanceLine: (when: string, messages: number, permissions: number, compact = true): string => `Last quiet pass ${when}: ${messages} tool result${messages === 1 ? '' : 's'} and ${permissions} approval${permissions === 1 ? '' : 's'} shortened. Messages were not touched.${compact ? '' : ' The chats file itself was not rewritten.'}`,
+    dailyFailed: (when: string, why: string): string => `The daily backup failed ${when} ago: ${why}`,
     schemaOf: (n: number): string => `database version ${n}`,
     messagesLabel: 'Messages',
     chatsStay: 'Never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
@@ -281,11 +282,11 @@ export const DB_RECOVERY = {
     failed: 'Backup failed',
     reason: { 'pre-migration': 'before an upgrade', daily: 'daily', manual: 'by you', 'before-restore': 'before a restore', maintenance: 'before shortening old tool output', unknown: '' } as Readonly<Record<BackupReason | 'unknown', string>>,
     restoreTitle: 'Restore a backup',
-    restoreBody: (when: string) => `Restore the backup from ${when}? ${PRODUCT_NAME} restarts, and your current data is kept next to it as idx.db.replaced-…, not deleted.`,
+    restoreBody: (when: string) => `Restore the backup from ${when}? ${PRODUCT_NAME} restarts, and your current file is kept, not deleted.`,
     restoreButton: 'Restore and restart',
     restoreCancel: 'Keep current chats',
     restoreStopFirst: (n: number) => `${n} chat${n === 1 ? ' is' : 's are'} still working. Stop or finish ${n === 1 ? 'it' : 'them'} first.`,
-    asideLine: (n: number) => `${n} older file${n === 1 ? '' : 's'} kept aside from earlier recoveries (idx.db.broken-… or idx.db.replaced-…).`,
+    asideLine: (n: number) => `${n} older file${n === 1 ? '' : 's'} kept aside from earlier recoveries.`,
     openFolder: 'Open backups folder',
   },
 } as const;

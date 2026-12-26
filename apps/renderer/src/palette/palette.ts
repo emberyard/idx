@@ -1,15 +1,12 @@
-import { DAY_MS, OUTSIDE_CHATS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
+import { DAY_MS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
-import type { GlyphKind } from '../ui';
+import { titleHas } from '../browse/allChats';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
   id: string;
-  /** ticket 1163: 'Needs you' = every waiting chat, from the one Needs you list; first section, never capped. */
-  group: 'Needs you' | 'Projects' | 'Chats' | 'Settings' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
-  /** ticket 1163: a Needs you row's state mark (the shape of its most serious request). */
-  glyph?: { kind: GlyphKind; label: string };
+  group: 'Projects' | 'Chats' | 'Settings' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
   /** ticket 935: the heading the row is drawn under when it is not the group's own name (a chat under "Chats in billing-api"). */
   heading?: string;
   label: string;
@@ -61,7 +58,7 @@ export interface PaletteItem {
   /** ticket 1327: how many identical hits this row stands for (absent = one). */
   repeats?: number;
 }
-const GROUP_ORDER = { 'Needs you': 0, Projects: 1, Chats: 2, Settings: 3, 'From terminal': 4, Commands: 5, Messages: 6, 'Past chats': 7, Archive: 8 } as const;
+const GROUP_ORDER = { Projects: 0, Chats: 1, Settings: 2, 'From terminal': 3, Commands: 4, Messages: 5, 'Past chats': 6, Archive: 7 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 /** ticket 539: what a habit adds to a typed match (small and capped: a better match still wins). */
@@ -170,11 +167,8 @@ const withMarks = (i: PaletteItem, query: string): PaletteItem => {
 };
 
 const core = (s: string): string => s.trim().replace(/(\u2026|\.\.\.)$/, '').trim();
-/**
- * ticket 1327: a group whose name on screen is not its id. Chats an agent saved outside the app are "Chats started elsewhere", the words Settings
- * uses for the same thing ("From terminal" named one of five sources and matched no setting).
- */
-export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { 'From terminal': OUTSIDE_CHATS.copy.settingName };
+/** A group whose name on screen is not its id: chats an agent saved outside the app are "Outside", the word All chats uses (ticket 1954). */
+export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { 'From terminal': PALETTE_VIEW.copy.kinds.elsewhere, 'Past chats': PALETTE_VIEW.copy.kinds.elsewhere };
 /** ticket 935: the heading a row is drawn under (its own `heading`, else its group's name on screen). */
 export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? GROUP_HEADINGS[i.group] ?? i.group;
 
@@ -199,7 +193,7 @@ export function oncePerChat<T extends Pick<PaletteItem, 'chatKey' | 'repeats'>>(
  */
 export function foldHitsIntoChats(top: readonly PaletteItem[], hits: readonly PaletteItem[]): { top: PaletteItem[]; hits: PaletteItem[] } {
   const merged = oncePerChat(hits);
-  const listed = new Set(top.filter((r) => r.group === 'Chats' || r.group === 'Needs you').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
+  const listed = new Set(top.filter((r) => r.group === 'Chats').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
   const folded = new Map<string, PaletteItem>();
   const rest: PaletteItem[] = [];
   for (const h of merged) {
@@ -239,6 +233,41 @@ export function inDrawnOrder<T extends Pick<PaletteItem, 'group' | 'heading'>>(r
   return [...by.values()].flat();
 }
 
+/**
+ * ticket 2043: a typed search shows chats found by name (`titles`, one line each) and found by what was said (`inMessages`, with that line).
+ * A chat found by something else (its project, model, tags, a label) stays under "Chats", after both. The "Show N more" row of the chats stays last.
+ */
+export function byWhereMatched(rows: readonly PaletteItem[], query: string): PaletteItem[] {
+  const { titles: byName, inMessages } = PALETTE_VIEW.copy;
+  const chats = rows.map((r): PaletteItem => {
+    if (r.group === 'Messages') return { ...r, heading: inMessages };
+    if (r.group !== 'Chats' || r.heading || r.more) return r;
+    if (r.snippet && !titleHas(query, r.label)) return { ...r, heading: inMessages };
+    const { snippet: _said, ...rest } = r;
+    return query.trim() && matchScore(query, r.label) !== null ? { ...rest, heading: byName } : rest;
+  });
+  const sections: string[] = [byName, inMessages, headingOf({ group: 'Chats' })];
+  const found = sections.map((h) => chats.filter((r) => !r.more && headingOf(r) === h));
+  found[1]!.sort((a, b) => b.recency - a.recency); // what was said reads newest first
+  const last = sections.findLast((_, i) => found[i]!.length > 0);
+  const headed = chats.map((r) => (r.group === 'Chats' && r.more && last ? { ...r, heading: last } : r));
+  const first = headed.findIndex((r) => sections.includes(headingOf(r)));
+  if (first < 0) return inDrawnOrder(headed);
+  const others = (from: number, to?: number) => headed.slice(from, to).filter((r) => !sections.includes(headingOf(r)));
+  return inDrawnOrder([...others(0, first), ...sections.flatMap((h, i) => [...found[i]!, ...headed.filter((r) => r.more && headingOf(r) === h)]), ...others(first)]);
+}
+
+/**
+ * ticket 2043: among the Chats rows, names first (in rank order), then what was said, newest first, then the rest. Run before the caps, so the
+ * newest hit is among the rows drawn.
+ */
+export function newestSaidFirst(rows: readonly PaletteItem[], query: string): PaletteItem[] {
+  const rank = (r: PaletteItem): number => (r.snippet && !titleHas(query, r.label) ? 1 : matchScore(query, r.label) !== null ? 0 : 2);
+  const inPlace = rows.filter((r) => r.group === 'Chats' && !r.more).sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? b.recency - a.recency : 0));
+  let next = 0;
+  return rows.map((r) => (r.group === 'Chats' && !r.more ? inPlace[next++]! : r));
+}
+
 /** Which filter a row belongs to. Chats started elsewhere have their own filter only while that Labs switch is on; else they are chats. */
 export function kindOf(i: Pick<PaletteItem, 'group' | 'id'>, elsewhereOn: boolean): Exclude<PaletteKind, 'all'> {
   switch (i.group) {
@@ -274,7 +303,8 @@ export function capWithMore(rows: readonly PaletteItem[], caps: Partial<Record<P
 export function paletteCounts(rows: readonly PaletteItem[], elsewhereOn: boolean): Partial<Record<'chats' | 'messages' | 'projects' | 'commands' | 'settings' | 'elsewhere', number>> {
   const c: Partial<Record<'chats' | 'messages' | 'projects' | 'commands' | 'settings' | 'elsewhere', number>> = {};
   for (const r of rows) {
-    if (r.more) continue;
+    // "Show N more" and the All chats door are not results.
+    if (r.more || (r.group === 'Chats' && r.id === 'cmd:chats.go')) continue;
     const k = r.group === 'Settings' ? 'settings' : r.group === 'Messages' && !r.sessionId && kindOf(r, elsewhereOn) === 'chats' ? 'messages' : kindOf(r, elsewhereOn);
     c[k] = (c[k] ?? 0) + 1;
   }

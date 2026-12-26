@@ -1,4 +1,7 @@
-import { getSessionInfo, getSessionMessages, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionInfo, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
+import type { getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
+import { boundedSessionMessages } from './transcript-read.js';
+import { readHelperRows } from './helper-rows.js';
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { spawnGroup } from '@idx/protocol/proc';
 import { PassThrough, type Readable } from 'node:stream';
@@ -58,6 +61,11 @@ export interface QueryRuntimeExtras {
    * `get_usage`): plan rate-limit windows without any turn. Optional and `unknown`-typed, so a build that renames or drops it degrades to "Could not check".
    */
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: ((opts?: { skipBehaviors?: boolean }) => Promise<unknown>) | undefined;
+  /**
+   * ticket 1887: control request `side_question` (what `/btw` sends). In 0.3.348 `sdk.mjs`, not in `sdk.d.ts`; measured against CLI
+   * 2.1.355 (config-side-question.ts). Answers without a turn and without writing to the transcript.
+   */
+  askSideQuestion?: ((question: string, opts?: { history?: { question: string; response: string }[]; signal?: AbortSignal }) => Promise<{ response: string; synthetic: boolean } | null>) | undefined;
   enableRemoteControl?: ((enabled: boolean, name?: string) => Promise<{ session_url?: unknown } | null | undefined>) | undefined;
 }
 
@@ -101,10 +109,33 @@ export const realQuery: QueryFn = (params) => sdkQuery({
 export interface SessionStoreFns {
   listSessions: typeof listSessions;
   getSessionInfo: typeof getSessionInfo;
-  getSessionMessages: typeof getSessionMessages;
+  getSessionMessages: typeof getSessionMessages; // ticket 1983: may also take ReadHints
   /** IDX-270: a sub-agent's steps live in `<session>/subagents/agent-<id>.jsonl`, not in the main chain. Optional: a fake without them restores none. */
   listSubagents?: typeof listSubagents;
   getSubagentMessages?: typeof getSubagentMessages;
+  /** Ticket 1998: every helper's new rows in one walk; used instead of the two above when there. */
+  helperRows?: typeof readHelperRows;
 }
 
-export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages };
+export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages: boundedSessionMessages, listSubagents, getSubagentMessages, helperRows: readHelperRows };
+
+/**
+ * IDX-1667: the Agent SDK's session readers take no config folder: they read `CLAUDE_CONFIG_DIR` (else ~/.claude) of the host process
+ * at the moment of the call (resolved before the call's first await). These fns run each call with that variable set to `configDir`
+ * and put it back before any await, so nothing else in the host ever sees the changed value. Read-only.
+ */
+export function scopedSessionFns<T extends object>(base: T, configDir: string): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, fn] of Object.entries(base)) {
+    if (typeof fn !== 'function') continue;
+    out[k] = (...args: unknown[]) => {
+      const had = Object.prototype.hasOwnProperty.call(process.env, 'CLAUDE_CONFIG_DIR');
+      const prev = process.env.CLAUDE_CONFIG_DIR;
+      process.env.CLAUDE_CONFIG_DIR = configDir;
+      try { return (fn as (...a: unknown[]) => unknown)(...args); } finally {
+        if (had) process.env.CLAUDE_CONFIG_DIR = prev; else delete process.env.CLAUDE_CONFIG_DIR;
+      }
+    };
+  }
+  return out as T;
+}

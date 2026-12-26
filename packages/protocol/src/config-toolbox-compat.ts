@@ -140,7 +140,7 @@ const MATRIX: Record<ToolboxCapability, Record<string, ToolboxCompatCell>> = {
   browser: {
     claude: native('Claude can control Chrome with the signed-in browser. The app browser pane is separate and is also available in a Claude chat.', D.claudeChrome),
     gemini: through('The app browser pane can be used from a Gemini chat. No Gemini page named a browser tool to copy.', D.geminiMcp),
-    cursor: native('Cursor documents a browser_use subagent. The app browser pane is separate.', D.cursorAcp),
+    cursor: native('Cursor documents a browser_use helper. The app browser pane is separate.', D.cursorAcp),
     grok: through('The app browser pane can be used from a Grok chat. Grok\'s own browser is a cloud computer and is not copied.', D.grokCommands),
     kimi: through('The app browser pane can be used from a Kimi chat. A browser tool is a local server the person adds, not a built-in file to copy.', D.kimiMcp),
     opencode: through('The app browser pane can be used from an OpenCode chat. No OpenCode page named a browser tool to copy.', D.opencodeMcp),

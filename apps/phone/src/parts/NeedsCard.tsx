@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { bindOutbox, sendQueue } from '../outbox';
 import { flushSync } from 'react-dom';
 import { commandClippedOnCard, riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
@@ -12,9 +13,10 @@ import { questionsOf, requestDetail } from '../steps';
 import { requestTitle } from './requestTitle';
 import { PrChip } from './PrChip';
 import { usePr } from '../ship';
-import { phoneShip } from '@idx/phone-core';
+import { lastSentByPerson, phoneShip } from '@idx/phone-core';
 import { filesLine } from './ResultCard';
 import { RiskPill, RiskReason, ToolActions } from './Approve';
+import { useStillReading } from '../stillReading';
 import { CliMark, when } from './ui';
 import { BareButton, Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -64,6 +66,8 @@ export function NeedsCard({ row, now, quiet = false, current = false, result, co
     : failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
+  // Ticket 1994: a question listed with its options here is being read, so Answer for me waits.
+  useStillReading(conn, row.session.id, !compact && shown.length > 0);
   const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
   // IDX-1592: in a compact row Review (high risk, or a command the row cuts) opens the full card here, never a one-tap Allow.
   const review = compact && onExpand ? onExpand : open;
@@ -71,7 +75,8 @@ export function NeedsCard({ row, now, quiet = false, current = false, result, co
     ? <div className="actions actions-row"><Button variant="primary" data-testid="review" disabled={!online} onClick={review}>{PHONE_WORDS.buttons.review}</Button></div>
     : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
     ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={review} primaryOnly={compact} />
-    : failed || kind === 'question' || kind === 'plan' ? (
+    : failed ? <FailedActions sessionId={row.session.id} online={online} onOpen={open} />
+    : kind === 'question' || kind === 'plan' ? (
       <div className="actions actions-row">
         <Button variant="primary" data-testid="open" disabled={!online && !failed} onClick={kind === 'question' && compact && onExpand ? onExpand : open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
       </div>
@@ -112,10 +117,50 @@ export function NeedsCard({ row, now, quiet = false, current = false, result, co
           </ul>
         ) : null}
         {p && (kind === 'low' || kind === 'medium' || kind === 'high') ? <RiskReason p={p} risk={kind} /> : null}
-        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 3 }}><code>{command}</code></pre> : null}
+        {/* Ticket 2012: the one-line cut is only for a command that gets Review. One that may be allowed here is drawn whole. */}
+        {command ? <pre className={clipped ? 'cmd-text cmd-compact' : 'cmd-text'} style={clipped ? { WebkitLineClamp: 3 } : undefined}><code>{command}</code></pre> : null}
         {actions}
         {onCollapse ? <Button variant="quiet" small data-testid="needs-collapse" onClick={onCollapse}>{A2.less}</Button> : null}
     </SwipeLater>
+  );
+}
+
+/**
+ * Ticket 1827: a failed chat's card has Open, Retry and Dismiss, as on the Mac. Retry sends the person's last message again (the same
+ * text, no picture paths); Dismiss clears the item with `attention.dismiss` and never opens the chat.
+ */
+function FailedActions({ sessionId, online, onOpen }: { sessionId: string; online: boolean; onOpen: () => void }) {
+  const conn = useConn();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const retry = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const page = await conn.call('session.messages', { id: sessionId, limit: PHONE_REMOTE.app.pageSize });
+      const last = lastSentByPerson(page.messages);
+      const text = last?.parts.map((q) => (q.type === 'text' ? q.text : '')).join('\n').trim();
+      if (!text) throw new Error('nothing to send');
+      // Ticket 1920: through the one queue, so a cut try is repeated as the same message.
+      bindOutbox(conn);
+      if (!sendQueue.add(sessionId, { text, once: true }).ok) throw new Error('not taken');
+    } catch { setNote(N.failedRetryFailed); } finally { setBusy(false); }
+  };
+  const dismiss = async () => {
+    setBusy(true); setNote(null);
+    try {
+      await conn.call('attention.dismiss', { sessionId });
+      usePhone.setState((s) => ({ attention: s.attention.filter((a) => !(a.sessionId === sessionId && a.kind === 'error')) }));
+    } catch { setNote(N.failedDismissFailed); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      {note ? <Notice role="alert" data-testid="failed-note">{note}</Notice> : null}
+      <div className="actions actions-row">
+        <Button variant="primary" data-testid="open" onClick={onOpen}>{N.open}</Button>
+        <Button data-testid="failed-retry" disabled={!online || busy} onClick={() => void retry()}>{N.failedRetry}</Button>
+        <Button variant="quiet" data-testid="failed-dismiss" disabled={!online || busy} onClick={() => void dismiss()}>{N.failedDismiss}</Button>
+      </div>
+    </>
   );
 }
 

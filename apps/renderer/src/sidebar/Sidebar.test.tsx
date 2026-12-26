@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { usePrefs } from '../theme/prefs';
-import { ACTION_COPY, appIdentity, CHAT_LIST, devBadgeLabel, SIDEBAR_COLUMN } from '#config';
+import { appIdentity, CHAT_LIST, devBadgeLabel, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -78,10 +78,9 @@ describe('Sidebar (ticket 66): project-first', () => {
     const recents = screen.getByRole('region', { name: SIDEBAR_COLUMN.chats });
     expect(within(recents).getByRole('button', { name: /Quick one/ })).toBeInTheDocument();
     expect(within(recents).getByTestId('chats-head-menu')).toBeInTheDocument(); // ticket 1757: + and a ⋯ menu (the All chats page is an entry in it)
-    expect(within(recents).getByTestId('chats-head-new')).toBeInTheDocument();
     expect(within(recents).queryByTestId('chats-head-all-chats')).toBeNull();
     expect(within(recents).getByTestId('recents-head')).toHaveTextContent(SIDEBAR_COLUMN.chats);
-    expect(within(recents).getByTestId('recents-head').querySelector('[data-section-count]')).toHaveTextContent('1'); // only the chats with no project
+    expect(within(recents).getByTestId('chats-head-new')).toBeInTheDocument();
     for (const gone of ['Show more', 'View all chats']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(document.querySelector('[data-sandbox-badge]')).toBeNull();
   });
@@ -98,12 +97,9 @@ describe('Sidebar (ticket 66): project-first', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: base });
     const open = document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement;
     expect(open).toHaveAttribute('aria-expanded', 'false');
-    expect(document.querySelector('[data-project-row="p1"] [data-kind="repo"]')).not.toBeNull(); // ticket 1757: the folder icon is the only mark (no chevron)
-    expect(document.querySelector('[data-project-row="p1"] .lucide-folder')).not.toBeNull();
     await user.click(open);
     expect(store.getState().nav.expanded).toEqual(['p1']);
     expect(open).toHaveAttribute('aria-expanded', 'true');
-    expect(document.querySelector('[data-project-row="p1"] .lucide-folder-open')).not.toBeNull();
     const row = open.closest('li')!;
     const titles = within(row).getAllByRole('button').map((b) => b.textContent ?? '').filter((t) => /Fix login|Write docs/.test(t));
     expect(titles[0]).toMatch(/Write docs/);
@@ -128,10 +124,10 @@ describe('Sidebar (ticket 66): project-first', () => {
     const addProject = iconOf(screen.queryByTestId('projects-add'));
     const inProject = iconOf(document.querySelector('[data-project-row="p1"] [data-row-new-chat]'));
     expect(newChat).toBe('lucide-square-pen');
-    expect(addProject).toBe('lucide-plus'); // ticket 1757: the shelf header's + adds; the pen on a project row (on hover) starts a chat there, like New chat on top
+    expect(addProject).toBe('lucide-folder-plus'); // ticket 1772: the shelf header's folder-with-plus opens a project folder (it was a bare +); the pen on a project row (on hover) starts a chat there, like New chat on top
     expect(inProject).toBe('lucide-square-pen');
     expect(addProject).not.toBe(newChat);
-    expect(screen.getByTestId('projects-add')).toHaveAccessibleName(ACTION_COPY.addFolderAsProject);
+    expect(screen.getByTestId('projects-add')).toHaveAccessibleName(SIDEBAR_NAV.copy.openProjectFolder);
     expect(screen.getByTestId('sidebar-new-chat')).toHaveAccessibleName(/^New chat/);
   });
 
@@ -147,9 +143,8 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(document.querySelector('[data-project-row="p1"] [data-reveal-narrow]')).toBeNull();
   });
 
-  it('design v5 + ticket 1563: an open waiting chat is current once, in its project list, with the amber dot; the Needs you section above lists it too', () => {
+  it('design v5 + ticket 1563: an open waiting chat is current once, in its project list, with the amber dot', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'question', since: now })] } });
-    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
     const current = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true' && /Fix login/.test(b.textContent ?? ''));
     expect(current).toHaveLength(1);
     expect(current[0]!.closest('[data-chat-row="a"]')).not.toBeNull();
@@ -224,11 +219,10 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(store.getState().view).toBe('chats');
   });
 
-  it('design v5 + ticket 1563: a quick chat waiting on you stays in Chats with the amber dot, and the Needs you section lists it too', () => {
+  it('design v5 + ticket 1563: a quick chat waiting on you stays in Chats with the amber dot', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
-    expect(screen.getByRole('region', { name: 'Next up' })).toHaveAttribute('data-count', '1');
     expect(document.querySelector('[data-quick-chat="c5"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
@@ -277,14 +271,14 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     const rows = [...document.querySelectorAll('[data-sidebar-edge] > div > [data-kit="row"], [data-sidebar-edge] > div [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
     expect(rows).toEqual(['New chat', 'Search']);
     expect(screen.queryByTestId('nav-inbox')?.closest('[data-kit="row"]') ?? null).toBeNull();
-    expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘N');
+    expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘T'); // ticket 2003: a chat of p1 is in front
     expect(screen.getByTestId('nav-search').querySelector('[data-nav-key]')).toHaveTextContent('⌘K');
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');
     const icons = [...footer.querySelectorAll('button')];
-    expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'memory-button', 'settings-button', 'phone-entry-button']);
+    expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'settings-button']);
     // Every icon is the same kit size, has a name, and is a normal Tab stop.
-    for (const b of icons) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'md'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
+    for (const b of icons.filter((x) => x.getAttribute('data-testid') !== 'nav-inbox')) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'xs'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
     expect(screen.queryByTestId('activity-button')).toBeNull();
     expect(screen.queryByTestId('scheduled-button')).toBeNull();
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
@@ -296,8 +290,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
   });
   it('the Projects list button and the Activity icon open their pages and the Activity icon marks itself current there', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
-    await user.click(screen.getByTestId('projects-head-menu'));
-    await user.click(await screen.findByRole('menuitem', { name: /Projects/ }));
+    await user.click(screen.getByTestId('projects-page'));
     expect(store.getState().view).toBe('projects');
     await user.click(screen.getByTestId('nav-activity'));
     expect(store.getState().view).toBe('activity');
@@ -322,13 +315,13 @@ describe('IDX-1259: no status strip; the Activity icon carries the limit warning
     const dot = screen.getByTestId('nav-activity').querySelector<HTMLElement>('[data-limit-dot]');
     expect(dot).not.toBeNull();
     await user.hover(screen.getByTestId('nav-activity'));
-    expect(await screen.findByText('Activity, Claude · weekly · 20% left')).toBeInTheDocument();
+    expect(await screen.findByText('Usage, Claude · Week 20% left')).toBeInTheDocument();
   });
   it('ticket 1352: the tooltip names the window, so a weekly and a 5-hour limit never read alike', async () => {
     useAccountMeta.setState({ usage: { a: { accountId: 'a', current: 'five_hour', updatedAt: Date.now(), windows: [{ id: 'five_hour', percent: 100, resetsAt: Date.now() + 3_600_000 }] } } as never });
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     await user.hover(screen.getByTestId('nav-activity'));
-    expect(await screen.findByText('Activity, Claude · 5-hour · 0% left')).toBeInTheDocument();
+    expect(await screen.findByText('Usage, Claude · 5-hour 0% left')).toBeInTheDocument();
   });
   it('no dot at 30% left or more', () => {
     useAccountMeta.setState({ usage: use(70) });

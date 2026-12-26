@@ -1,3 +1,4 @@
+import { registerSource } from './resync';
 import { UI_HOST_PREFS, UI_HOST_PREF_KEYS, UI_PREFS_IMPORTED_KEY } from '@idx/protocol/config-control';
 import type { HostSettings } from '@idx/protocol/schemas';
 import type { HostClient } from '../host/rpc';
@@ -41,7 +42,7 @@ function apply(settings: Partial<HostSettings>): void {
 }
 
 let flight: Promise<void> | null = null;
-let sawClosed = false;
+let failed = false;
 
 function load(client: Pick<HostClient, 'call'>): Promise<void> {
   if (flight) return flight;
@@ -53,15 +54,15 @@ function load(client: Pick<HostClient, 'call'>): Promise<void> {
         if (handed && typeof handed === 'object') settings = handed;
       }
       apply(settings);
-    } catch { /* the host is not there (yet): the local copy stays what the window shows */ } finally { flight = null; }
+      failed = false;
+    } catch { failed = true; /* the host is not there (yet): the local copy stays what the window shows */ } finally { flight = null; }
   })();
   flight = run;
   return run;
 }
 
 /** Connects this window to the host's sidebar prefs. Resolves (never rejects) once the first answer is in or failed. Returns `off`. */
-export function startUiPrefsFeed(client: Pick<HostClient, 'call' | 'on' | 'onStatus'>): { ready: Promise<void>; off: () => void } {
-  sawClosed = false;
+export function startUiPrefsFeed(client: Pick<HostClient, 'call' | 'on'>): { ready: Promise<void>; off: () => void } {
   const ready = load(client);
   setUiHostSink((patch) => {
     client.call('settings.set', patch as Partial<HostSettings>).catch(() => { void load(client); });
@@ -71,9 +72,9 @@ export function startUiPrefsFeed(client: Pick<HostClient, 'call' | 'on' | 'onSta
     client.on('settings.changed', (ev) => {
       if (ev.keys.some((k) => hostKeys.has(k))) apply(ev.settings);
     }),
-    client.onStatus((s) => {
-      if (s === 'closed') sawClosed = true;
-      else if (s === 'open' && sawClosed) { sawClosed = false; void load(client); }
+    registerSource('sidebar-prefs', async () => {
+      await load(client);
+      if (failed) throw new Error('settings unreachable');
     }),
   ];
   return { ready, off: () => { offs.forEach((o) => o()); setUiHostSink(null); } };

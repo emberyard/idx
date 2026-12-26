@@ -12,13 +12,17 @@
  *  - Gemini, Cursor: a second prompt aborts the running one, so IDX holds the message and sends it when the turn ends. Method `queue`.
  *  - Antigravity (agy): terminal only, IDX never types into it. Not offered, with the reason.
  */
-import { MODELS, PRODUCT_NAME, SEND_MODE, isSendingKind, type SendingKind } from './config.js';
+import { MODELS, PRODUCT_NAME, SEND_MODE, isSendingKind, sendingCopy, type SendingKind } from './config.js';
 
 export const CORRECT_COURSE = {
   /** Labs switch id (`LABS.features`). Off = the action is not shown. */
   labId: 'chats.correct-course',
   copy: {
     label: 'Correct course',
+    /** ticket 2003: the Send menu's line under the name: what differs from Send now, nothing else. */
+    menuNow: 'Reworded as a change of direction, then sent now.',
+    menuStep: 'Reworded as a change of direction. Read at the next step.',
+    menuLater: 'Reworded as a change of direction. Read after this reply.',
     /** The composer button's hover text starts with this; the per-CLI sentence follows. */
     tooltip: 'Turn what you typed into a short correction and send it the strongest safe way for this agent. Nothing is stopped.',
     redirectNote: 'To stop the reply and send, use Redirect (⌘↵).',
@@ -52,6 +56,8 @@ export type CorrectionState = keyof typeof CORRECT_COURSE.state;
 export interface CorrectionPlan {
   /** `now` = Send now (read in the same turn), `queue` = the normal mid-turn send (CLI queue, or held by IDX). Never `redirect`. */
   method: 'now' | 'queue';
+  /** A queued message is read at the agent's next step; otherwise only when the reply ends. */
+  nextStep?: boolean;
   /** One sentence for the hover text: when the agent gets it. */
   when: string;
 }
@@ -63,6 +69,7 @@ export function correctionPlan(kind: string | undefined): { ok: true; plan: Corr
   }
   const name = MODELS.providerLabel[kind];
   const mode = SEND_MODE[kind as SendingKind];
+  if (mode === 'steer' && sendingCopy(kind as SendingKind).noNow !== undefined) return { ok: true, plan: { method: 'queue', nextStep: true, when: `${name} reads it at its next step. ${CORRECT_COURSE.copy.redirectNote}` } };
   if (mode === 'steer') return { ok: true, plan: { method: 'now', when: `${name} reads it in this reply; a running command or agent moves to the background and keeps running.` } };
   if (mode === 'native-queue') return { ok: true, plan: { method: 'queue', when: `${name} queues it and runs it when this reply ends (it cannot take one mid-step yet). ${CORRECT_COURSE.copy.redirectNote}` } };
   return { ok: true, plan: { method: 'queue', when: `${name} cannot take a message midway, so IDX holds it and sends it when the reply ends. ${CORRECT_COURSE.copy.redirectNote}` } };

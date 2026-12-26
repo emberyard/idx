@@ -1,14 +1,14 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '#config';
 import type { AccountUsage, Profile } from '../host/rpc';
 import { SettingsView } from '../settings/SettingsView';
 import { createFakeHost } from '../test/fakeHost';
-import { makeMessage, makeProfile, makeSession } from '../test/fixtures';
+import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { resetUsageAnnouncements, useAccountMeta } from './meta';
+import { useAccountMeta } from './meta';
 import { useSignIn } from './signin';
-import { UsageWarning } from './UsageWarning';
+import { openAccountInfo, pickFromAdd } from '../test/addMenu';
 
 const FUTURE = Date.now() + 3 * 3_600_000;
 const usage = (id: string, five: number, week: number): AccountUsage => ({
@@ -55,10 +55,14 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     const { client } = host();
     const { user } = open(client);
     const row = (await screen.findByText('Personal', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
-    expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
-    expect(await within(row).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '42');
-    expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
-    expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
+    expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Max · me@example.com');
+    // ticket 2036: one line on the row; the bars are in its Info.
+    await waitFor(() => expect(within(row).getByTestId('account-health')).toHaveTextContent('5-hour 58% left · Week 39% left'));
+    const box = await openAccountInfo(user, 'Personal');
+    expect(await within(box).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '58');
+    expect(within(box).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '39');
+    expect(within(box).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
+    await user.click(within(box).getByRole('button', { name: 'Close' }));
     await user.click(within(row).getByRole('button', { name: 'Personal: more' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
     const field = within(row).getByRole('textbox', { name: 'Rename Personal' });
@@ -84,7 +88,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
   it('adds a custom endpoint from the Ollama preset: Check lists the served models, "Use these" fills Models, Local is not metered', async () => {
     const { client } = host();
     const { user } = open(client);
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
     await user.click(within(dialog).getByRole('radio', { name: /^Cloud or enterprise/ }));
     await user.click(within(dialog).getByRole('radio', { name: /Your own gateway/ }));
@@ -116,38 +120,6 @@ describe('ticket 198: accounts with no plan limit say why in one line', () => {
   });
 });
 
-describe('ticket 78: the calm usage warning near the composer', () => {
-  it('appears when a window first crosses 80% while the chat is open, with the reset time, and not below', () => {
-    resetUsageAnnouncements();
-    const s = makeSession({ id: 's1', profileId: 'personal' });
-    const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
-    useAccountMeta.setState({ usage: { personal: usage('personal', 79, 50) } });
-    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: s }, profiles } });
-    expect(screen.queryByTestId('usage-warning')).toBeNull();
-    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 84, 50) } }));
-    // Spend alerts left Labs and stay on, so a window that runs out before its reset uses the pace line.
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 16% left\. At this pace it runs out ~.+?, before the .+ reset\./);
-    // ticket 81: the weekly window reads as a plain phrase. A further rise does not invent a second line.
-    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 10, 90) } }));
-    expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Approaching your weekly limit/);
-  });
-
-  it('uses the account reading, not the percent frozen in an older notice (ticket 754)', () => {
-    resetUsageAnnouncements();
-    const s = makeSession({ id: 's1', profileId: 'personal' });
-    const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
-    const limit = makeMessage({ id: 'l1', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Approaching your 5-hour limit · 86% used', limitStatus: 'allowed_warning', resetsAt: FUTURE, tone: 'warning' }] });
-    useAccountMeta.setState({ usage: { personal: usage('personal', 70, 40) } });
-    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: s }, profiles, messages: { s1: [limit] } } });
-    expect(screen.queryByTestId('usage-warning')).toBeNull();
-    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 96, 50) } }));
-    expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 4% left\. At this pace it runs out/);
-    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('86%');
-    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('Personal has used');
-  });
-});
 
 describe('IDX-1688: gateway address on a Claude subscription account', () => {
   it('lives under Advanced in Edit, saves with the account, and Check says Reachable or Not reachable', async () => {

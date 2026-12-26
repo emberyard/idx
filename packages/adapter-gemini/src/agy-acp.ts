@@ -1,8 +1,18 @@
 import { AcpHarnessDriver, type AcpHarnessConfig, type AcpHarnessDeps } from '@idx/acp'
 import { AGY_CHAT, AGY_UNAVAILABLE_MODES } from '@idx/protocol/config'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
-import type { AgyStreamDeps } from './agy-stream-driver.js'
+import type { AcpSpawn } from '@idx/acp'
 import { classifyGeminiError } from './acp-map.js'
+
+export interface AgyDeps {
+  /** The resolved `agy` executable. */
+  agyPath: () => string | Promise<string>
+  spawn?: AcpSpawn | undefined
+  baseEnv?: Record<string, string | undefined> | undefined
+  newId?: (() => string) | undefined
+  now?: (() => number) | undefined
+  quietHintMs?: number | undefined
+}
 
 /**
  * IDX-1230: Antigravity in the chat view over ACP (`agy acp`), captured on agy 1.4.12
@@ -72,7 +82,7 @@ export const AGY_HARNESS: AcpHarnessConfig = {
   isResumeId: (id) => id.startsWith('agy:') && id.length > 4,
 }
 
-export function createAgyAcpDriver(sessionId: string, deps: AgyStreamDeps): AcpHarnessDriver {
+export function createAgyAcpDriver(sessionId: string, deps: AgyDeps): AcpHarnessDriver {
   const harness: AcpHarnessDeps = {
     binaryPath: deps.agyPath,
     ...(deps.spawn ? { spawn: deps.spawn } : {}),

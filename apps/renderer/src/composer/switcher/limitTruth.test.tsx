@@ -4,7 +4,7 @@ import { LIMIT_CONTINUE_COPY, MODEL_SWITCHER } from '#config';
 import type { AccountUsage, Message, ModelInfo } from '../../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../../test/fixtures';
 import { createFakeHost } from '../../test/fakeHost';
-import { openModelTray } from '../../test/modelTray';
+import { openModelTray, findModelWord, MODEL_WORD, openAccountList } from '../../test/modelTray';
 import { renderWithIdx } from '../../test/render';
 import { chatReach } from '../../accounts/limit';
 import { useAccountMeta } from '../../accounts/meta';
@@ -43,17 +43,17 @@ describe('C: a row never shows room the limit bar denies', () => {
     const groups = agentGroups([personal, work], u, [], now, when, reaches);
     const [p, w] = groups[0]!.accounts;
     expect(p!.limit.tone).toBe('limited');
-    expect(limitShort(p!.limit).text).toBe('Limit reached');
+    expect(limitShort(p!.limit).text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toContain('reset time not reported');
     expect(w!.limit).toMatchObject({ tone: 'ok', percentUsed: 39 });
-    expect(w!.limit.text).toBe(C.limit.left(61, 'This week', when(now + 50 * HOUR)));
+    expect(w!.limit.text).toBe(C.limit.left(61, 'Week', when(now + 50 * HOUR)));
   });
 
   it('a limited row names the window and its reset when known', () => {
     const at = Date.now() + 3 * HOUR;
     const s = limitState(personal, usage('personal', [{ id: 'seven_day', percent: 100, status: 'rejected', resetsAt: at }]), Date.now(), when);
-    expect(s).toMatchObject({ tone: 'limited', text: `Weekly limit reached · resets ${when(at)}` });
+    expect(s).toMatchObject({ tone: 'limited', text: `Week: limit reached · resets ${when(at)}` });
     // Without a reach passed, the usage alone decides (old behaviour kept for callers that have no chat).
     expect(limitState(personal, roomReport, Date.now(), when).tone).toBe('ok');
     // A reach passed explicitly wins over a report that still shows room.
@@ -69,19 +69,15 @@ describe('C: a row never shows room the limit bar denies', () => {
     } as never;
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
-    // ticket 1707: the limit state is a figure in the folder row above the box, in the one limit colour; the Account word's menu marks the account in use.
-    const chip = await screen.findByRole('button', { name: /^Account: Personal/ });
-    await vi.waitFor(() => expect(document.querySelector('[data-figure="plan"]')).toHaveAttribute('data-tone', 'reached'));
-    expect(document.querySelector('[data-figure="plan"]')!.className).toContain('text-danger-text');
-    await user.click(chip);
-    const menu = await screen.findByRole('radiogroup', { name: C.account.menuLabel });
+    // ticket 1944: the figure row under a started chat is gone (the limit bar above the box says reached); the account row at the foot of the list says it too.
+    const menu = await openAccountList(user);
     const mine = within(menu).getByRole('radio', { name: /^Personal/ });
     expect(mine).toHaveAttribute('data-in-use');
     const left = mine.querySelector('[data-account-left]')!;
-    expect(left.textContent).toBe(C.account.reached);
+    expect(left.textContent).toMatch(/^Limit reached · /);
     expect(left.className).toContain('text-danger-text');
     expect(left.className).not.toMatch(/attn/);
-    // Its bar is the one limit bar: an empty red track (nothing left) that fills with what is USED.
+    // Its bar is the one limit bar: an empty red track (nothing left) .
     expect(mine.querySelector('[data-account-bar]')).toHaveAttribute('data-state', 'reached');
     expect(within(menu).getByRole('radio', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
     await user.keyboard('{Escape}');
@@ -91,13 +87,13 @@ describe('C: a row never shows room the limit bar denies', () => {
 });
 
 describe('D: Switch agent offers another account of the same agent first', () => {
-  it('roomy account: same agent, not this one, not limited, not pay per use; labelled "Claude · Work · 61% left"', () => {
+  it('roomy account: same agent, not this one, not limited, not pay per use; labelled "Claude · Work · 5-hour 61% left"', () => {
     const now = Date.now();
-    const a = [switchAccount(personal, undefined, now, when, { windowId: null, name: 'Usage', resetsAt: undefined }), switchAccount(work, usage('work', [{ id: 'five_hour', percent: 39 }]), now, when)];
+    const a = [switchAccount(personal, undefined, now, when, { windowId: null, name: 'Usage', resetsAt: undefined }), switchAccount(work, usage('work', [{ id: 'five_hour', percent: 39 }], Date.now()), now, when)];
     const pick = roomyAccount(a, a[0]);
     expect(pick?.id).toBe('work');
-    expect(suggestedLabel(pick!)).toBe('Claude · Work · 61% left');
-    expect(roomyAccount([a[0]!, switchAccount(work, usage('work', [{ id: 'five_hour', percent: 100, status: 'rejected' }]), now, when)], a[0])).toBeNull();
+    expect(suggestedLabel(pick!)).toBe('Claude · Work · 5-hour 61% left');
+    expect(roomyAccount([a[0]!, switchAccount(work, usage('work', [{ id: 'five_hour', percent: 100, status: 'rejected' }], Date.now()), now, when)], a[0])).toBeNull();
     const aws = makeProfile({ id: 'aws', label: 'AWS', kind: 'claude-bedrock', metered: true });
     expect(roomyAccount([a[0]!, switchAccount(aws, undefined, now, when)], a[0])).toBeNull();
   });
@@ -119,7 +115,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(unread.limit.unread).toBe(true);
     expect(suggestedLabel(unread)).toBe('Claude · Side');
     expect(roomyAccount([cur, unread], cur)?.id).toBe('side');
-    const known = switchAccount(work, usage('work', [{ id: 'five_hour', percent: 90 }]), now, when);
+    const known = switchAccount(work, usage('work', [{ id: 'five_hour', percent: 90 }], Date.now()), now, when);
     expect(roomyAccount([cur, unread, known], cur)?.id).toBe('work');
     // A pay-per-use account with no reading still says how it is paid.
     expect(limitShort(switchAccount(makeProfile({ id: 'k', label: 'Key', kind: 'claude-api-key', metered: true }), undefined, now, when).limit).text).toBe(C.short.pay);
@@ -131,8 +127,8 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(planSwitch({ hasChat: false, currentAccountId: 'personal', currentAgent: 'claude', target, ready: true, hasMessages: false })).toEqual({ kind: 'draft' });
   });
 
-  it('the limit bar shows Switch agent with only Claude accounts, and opens the picker on the roomy account, first and selected', async () => {
-    useAccountMeta.setState({ usage: { personal: roomReport, work: usage('work', [{ id: 'five_hour', percent: 39 }]) } });
+  it('the limit card names the roomy account, and Switch agent in its menu opens the picker on the roomy account, first and selected', async () => {
+    useAccountMeta.setState({ usage: { personal: roomReport, work: usage('work', [{ id: 'five_hour', percent: 39 }], Date.now()) } });
     const state = {
       activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/w' }) }, profiles: [personal, work],
       activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'personal', permissionMode: 'bypass' }) },
@@ -141,10 +137,12 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<><LimitReached sessionId="s1" /><Composer /></>, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
     // No reset known: the bar says so once.
-    expect(screen.getByTestId('limit-title').textContent).toBe('Claude Personal hit its limit · reset time not reported');
-    const btn = screen.getByTestId('limit-handoff');
+    expect(screen.getByTestId('limit-line').textContent).toMatch(/^Claude · Personal.*\. Reset time not reported\.$/);
+    const btn = screen.getByTestId('limit-continue-account');
     expect(btn.getAttribute('data-suggest')).toBe('work');
-    await user.click(btn);
+    expect(btn).toHaveTextContent('Continue with Work · 5-hour 61% left');
+    await user.click(screen.getByTestId('limit-more'));
+    await user.click(screen.getByRole('menuitem', { name: /^Switch agent/ }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     // ticket 1573: the list opens on the suggested account's models, the first one highlighted.
     const first = within(within(tray).getByRole('listbox')).getAllByRole('option')[0]!;
@@ -153,7 +151,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
   });
 
   it('the Run without asking note says what to press, and keeps the rule', () => {
-    expect(LIMIT_CONTINUE_COPY.unattended).toBe('It will not switch account by itself in Run without asking. Press Switch agent to continue.');
+    expect(LIMIT_CONTINUE_COPY.unattended).toBe('It will not switch account or agent by itself in Run without asking or Auto.');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', undefined, true)).toBe('Claude Personal hit its limit · reset time not reported');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', '3:30pm', true)).toBe('Claude Personal hit its limit · resets 3:30pm');
   });
@@ -168,15 +166,14 @@ describe('E: the account control names the account when the agent has several', 
   }) as never;
   it('"Opus · Work" with two Claude accounts', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([personal, work], 'work') });
-    const chip = await screen.findByRole('button', { name: 'Model: Opus' });
-    expect(chip.querySelector('[data-picker-account]')).toBeNull();
-    const account = await screen.findByRole('button', { name: /^Account: Work/ });
-    expect(account.querySelector('[data-picker-label]')!.textContent).toBe('Work');
-    expect(account.querySelector('[data-picker-label]')!.className).toContain('truncate');
+    const chip = await findModelWord('Opus');
+    const account = chip.querySelector('[data-picker-account]')!;
+    expect(account.textContent).toBe('Work'); // ticket 1953: on the one word, when it is not the usual account
+    expect(account.className).toContain('truncate');
   });
   it('no account on the chip with one Claude account, even beside a Gemini and two Antigravity accounts', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([personal, gem, agyA, agyB], 'personal') });
-    const chip = await screen.findByRole('button', { name: 'Model: Opus' });
+    const chip = await findModelWord('Opus');
     expect(chip.querySelector('[data-picker-account]')).toBeNull();
   });
 });

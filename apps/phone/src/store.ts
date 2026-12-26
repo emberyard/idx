@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { attentionLoad, needsYou as coreNeedsYou, splitSnoozed, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
+import { attentionLoad, continued, needsYou as coreNeedsYou, splitSnoozed, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze, LimitResume } from '@idx/protocol/schemas';
@@ -31,6 +31,8 @@ export interface PhoneState {
   results: Record<string, ChatResult | null>;
   /** IDX-674 P0: what finished since you last cleared the catch-up list, newest first. */
   catchUp: ChatResult[];
+  /** Ticket 1818: true once the Mac has answered the catch-up read (an empty list is then a real answer). */
+  catchUpLoaded?: boolean;
   /**
    * IDX-922: when the lists were last read from the Mac (null = not yet, this visit or a kept copy). An empty list means "nothing"
    * only when this is set and `fromCache` is false; otherwise the screen says it does not know yet.
@@ -236,9 +238,13 @@ export function applySessionEvent(s: PhoneState, sessionId: string, e: SessionEv
       const messages = i >= 0 ? c.messages.map((m, j) => (j === i ? e.message : m)) : [...c.messages, e.message];
       return put({ ...c, messages, streaming });
     }
-    case 'delta':
+    case 'delta': {
+      // IDX-1870: a page read mid-turn holds the message being written (`partial`): the stream continues on that row.
+      const open = c.messages.find((m) => m.id === e.messageId && m.partial);
+      if (open) return put({ ...c, messages: c.messages.map((m) => (m === open ? continued(m, e.kind, e.text) : m)) });
       if (e.kind !== 'text') return {};
       return put({ ...c, streaming: { ...c.streaming, [e.messageId]: (c.streaming[e.messageId] ?? '') + e.text } });
+    }
     case 'message_removed':
       return put({ ...c, messages: c.messages.filter((m) => m.id !== e.messageId) });
     case 'permission': {
@@ -312,7 +318,7 @@ export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partia
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
     // IDX-698: a snoozed chat's reply waits for its wake-up (the Mac shows no dot for it either).
-    if (a.kind === 'done' && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
+    if (a.kind === 'done' && !a.seen && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }

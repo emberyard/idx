@@ -1,11 +1,11 @@
 import type { ABOUT, CHAT_STOP, PanelMenuCommand, ProjectMenuCommand, WHATS_NEW, BrowserLoadErrorKind, BrowserThrottleId, ChatMenuCommand, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL, DOCK_MENU, UPDATE_RESTART_SHEET } from '@idx/protocol/config-desktop';
-import type { GUIDE } from '@idx/protocol/config-guide';
 import type { TILES } from '@idx/protocol/config-tiles';
 import type { NightlyAction, NightlyInfo, PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
 import type { ErrorRecord } from '@idx/protocol/observability';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
+import type { QuickKeyState } from '@idx/protocol/config-quick-entry';
 import type { AnnotateTake } from '@idx/protocol/annotate-page';
 export type { AnnotateTake, AnnotatePick } from '@idx/protocol/annotate-page';
 /** IDX-516: the box of an Annotate pick in the page's CSS px (viewport-relative), and the viewport's width (to scale the screenshot). */
@@ -145,7 +145,9 @@ export interface BrowserTab {
 }
 /** ticket 341: where a browser tab goes in its project's strip: one place left (-1) or right (1), or right before / after another tab of that project. */
 export type BrowserTabMove = { by: -1 | 1 } | { before: string } | { after: string };
-export interface BrowserTabsEvent { projectId: string; tabs: BrowserTab[]; recent: string[] }
+export interface BrowserTabsEvent { projectId: string; tabs: BrowserTab[]; recent: string[]; /** IDX-1899: pages the file viewer shows (never in a tab strip). */ viewers?: BrowserTab[] }
+/** IDX-1899: a file the person has open in the viewer: when it last changed and its size. */
+export interface FileStamp { kind: 'file' | 'dir'; mtime: number; size: number }
 /** IDX-658: one local HTML report of a project (Browser panel ▸ Reports). `mtime` = the file's change time (0 = gone). */
 export interface BrowserReport { path: string; url: string; title: string; mtime: number; gone: boolean }
 /** IDX-65 page-level actions on one tab. */
@@ -168,7 +170,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
 export type TileMenuCommand = (typeof TILES.commands)[keyof typeof TILES.commands];
-export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | `select-project-${ProjectSlot}` | `select-session-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof OBSERVABILITY)['diagnosticsCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof UPDATE_RESTART_SHEET)['menuCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | (typeof GUIDE)['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
+export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | `select-project-${ProjectSlot}` | `select-session-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof OBSERVABILITY)['diagnosticsCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof UPDATE_RESTART_SHEET)['menuCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {
@@ -235,7 +237,7 @@ export type UpdateStatus =
    */
   /** `notes`: the update's one or two headline changes (from its release notes), shown before restarting. */
   /** `applyError` (IDX-1363, Nightly): Restart was clicked but the update did not install; plain-words reason, offer "Try again". */
-  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string }
+  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string; /** ticket 1863: the new files are already in place; this run is the older build. */ restartOnly?: boolean; /** IDX-1838: this restart leaves the working chats running, so nothing is asked about them. */ keepsChats?: boolean; /** IDX-1958: "When they finish" was chosen; main restarts by itself. */ waiting?: boolean; /** IDX-1958: what it still waits for, in words. */ why?: string }
   | { phase: 'installing'; version: string }
   /** `version`: the update whose download failed (Retry checks again). */
   | { phase: 'error'; message: string; version?: string; failedAt?: number };
@@ -263,6 +265,11 @@ export type RollbackResult = { ok: true } | { ok: false; cancelled?: true; fallb
 export interface PermissionState { id: string; status: PermissionStatus; detail?: string | undefined }
 
 /** Exposed by the preload as `window.idx`. Every window gets the same API. */
+/** ticket 1908: the panel is on screen; `zoom` is the page zoom it shares with the app's windows. */
+export interface QuickShow { zoom: number }
+/** What the panel opens in the main window. */
+export type QuickTarget = { to: 'chat'; projectId: string; sessionId: string } | { to: 'settings' };
+
 export interface IdxBridge {
   /** False when the window opened before the host was ready: connect on the first `onHost` instead. */
   readonly hostReady: boolean;
@@ -357,6 +364,8 @@ export interface IdxBridge {
   /** Per-project browser. setPanel(rect) attaches/resizes; setPanel(null) detaches. */
   readonly browser: {
     open(projectId: string, url?: string): Promise<string>;
+    /** IDX-1899: the page of one local file, for the file viewer; its id (placed with `setTabPanel`). Optional: an older main has none. */
+    openViewer?(projectId: string, url: string): Promise<string>;
     close(tabId: string): Promise<void>;
     activate(tabId: string): Promise<void>;
     /** ticket 341: move a tab within its project's strip (one place, or next to another tab of the same project). */
@@ -402,6 +411,18 @@ export interface IdxBridge {
   /** IDX-314: "notify me when it resets": main shows a local notification at `at` (while IDX is open); false when refused (past, too far, too many). */
   /** IDX-636: this window's Needs you list (chat ids) for the Dock badge; main counts the union over its windows. */
   readonly attention?: { report(sessionIds: string[]): Promise<void> };
+  /** ticket 1908 Quick entry. `onShow` / `hide` / `open` / `passClicks` / `notStarted` are for its own page; every window may summon it and read its key. */
+  readonly quickEntry?: {
+    summon(): Promise<void>;
+    keyState(): Promise<QuickKeyState>;
+    onKeyState(cb: (s: QuickKeyState) => void): Unsubscribe;
+    onShow(cb: (s: QuickShow) => void): Unsubscribe;
+    onHidden(cb: () => void): Unsubscribe;
+    hide(): Promise<void>;
+    open(t: QuickTarget): Promise<void>;
+    passClicks(on: boolean): Promise<void>;
+    notStarted(): Promise<void>;
+  };
   readonly reminders?: {
     set(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
     cancel(key: string): Promise<void>;
@@ -422,11 +443,15 @@ export interface IdxBridge {
     pathForFile(file: File): string;
     /** Reveal a file/folder in Finder. */
     revealInFinder(absPath: string): Promise<void>;
+    /** IDX-1764: copy one file to the system clipboard (`image`: as a picture; `file`: as a file reference). Optional: an older main has none. */
+    copyFileToClipboard?(absPath: string, as: 'image' | 'file'): Promise<{ ok: true } | { ok: false; reason: 'missing' | 'not-a-file' | 'unreadable-image' }>;
     /** Open in one of EDITORS (CLI if on PATH, else `open -a`) or the OS default; false if nothing worked. */
     openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
     /** IDX-634: per path (absolute or `~/…`): a readable file or folder, or null. Optional: an older main has none. */
     pathInfo?(paths: string[]): Promise<(PathInfo | null)[]>;
     /** IDX-917: the text of a markdown note outside every project. Optional: an older main has none. */
+    /** IDX-1899: the file the person has open: its change time and size, null when it is gone. The viewer may then show it from outside a project folder. Optional: an older main has none. */
+    viewFile?(absPath: string): Promise<FileStamp | null>;
     readMarkdown?(absPath: string): Promise<MarkdownRead | null>;
     /** ticket 1247 r2: a PDF's first page as a data URL, or null. Optional: an older main has none. */
     fileThumbnail?(absPath: string): Promise<string | null>;
@@ -440,6 +465,8 @@ export interface IdxBridge {
      */
     previewUrl(absPath: string): string;
   };
+  /** ticket 2023: restart a background service that does not answer. False = it answered and was left alone. */
+  restartSilentHost?(): Promise<boolean>;
   readonly secrets: {
     /** Settings ▸ Reset saved keys…: main wipes every saved key on the host and deletes the wrapped key file. */
     reset(): Promise<{ ok: true } | { ok: false; message: string }>;
@@ -487,6 +514,8 @@ export interface IdxBridge {
     check(): Promise<void>;
     /** IDX-1558: `confirmed` = the window already asked the person (its own sheet), so main shows no native question. */
     install(opts?: { confirmed: true }): Promise<void>;
+    /** IDX-1958: "When they finish" (true) or its Cancel (false). Held in main, shown as `waiting` on the status. */
+    arm(on: boolean): Promise<void>;
     /** IDX-226: "Skip this version": the ready update stops asking until an even newer one appears. */
     skip(): Promise<void>;
     getStatus(): Promise<UpdateStatus>;

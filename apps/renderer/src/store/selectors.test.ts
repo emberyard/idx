@@ -130,10 +130,10 @@ describe('windowTitle (IDX-41, IDX-159)', () => {
     expect(windowTitle({ ...base, activeProjectId: 'p2', activeSessionByProject: { p2: 's2' } }, 'IDX')).toBe('Explain DMG layouts');
     expect(windowTitle({ ...base, activeProjectId: 'p2' }, 'IDX')).toBe('IDX');
   });
-  it('is "Sandbox · <name>" for a sandbox project, never "Untitled"', () => {
-    expect(windowTitle({ ...base, activeProjectId: 'p3' }, 'IDX')).toBe('Sandbox · dmg-notes');
-    expect(windowTitle({ ...base, activeProjectId: 'p4', activeSessionByProject: { p4: 's4' } }, 'IDX')).toBe('Sandbox · Try a layout');
-    expect(windowTitle({ ...base, activeProjectId: 'p4' }, 'IDX')).toBe('Sandbox');
+  it('is "Scratch · <name>" for a sandbox project, never "Untitled"', () => {
+    expect(windowTitle({ ...base, activeProjectId: 'p3' }, 'IDX')).toBe('Scratch · dmg-notes');
+    expect(windowTitle({ ...base, activeProjectId: 'p4', activeSessionByProject: { p4: 's4' } }, 'IDX')).toBe('Scratch · Try a layout');
+    expect(windowTitle({ ...base, activeProjectId: 'p4' }, 'IDX')).toBe('Scratch folder');
   });
 });
 
@@ -199,5 +199,22 @@ describe('IDX-1587: a CEO or Team Lead window is named by its role and found by 
     expect(poppedSession(st, 'p1', 'm1')?.id).toBe('v1');
     expect(poppedSession({ ...st, views: { v1: view({ master: 'app' }, 'hidden') } }, 'hidden', 'c1')?.id).toBe('v1');
     expect(poppedSession({ ...st, windowId: 'vw1' }, 'p1', 'm1')).toBeNull(); // the window that shows it is not "elsewhere"
+  });
+});
+
+describe('ticket 1762: a rename or other metadata change never moves a chat in the sidebar', () => {
+  const quiet = makeSession({ id: 'q1', title: 'Old name', createdAt: T0, lastActivityAt: T0 + DAY, lastEventAt: T0 + DAY, updatedAt: T0 + DAY });
+  const busy = makeSession({ id: 'q2', title: 'Busy', createdAt: T0 + 1, lastActivityAt: T0 + 2 * DAY, lastEventAt: T0 + 2 * DAY, updatedAt: T0 + 2 * DAY });
+  const order = (list: readonly ReturnType<typeof makeSession>[]) => list.slice().sort(byActivity).map((x) => x.id);
+
+  it('keeps the order and the age when only the title and updatedAt change', () => {
+    const renamed = { ...quiet, title: 'Brand new name', titleSource: 'user' as const, updatedAt: T0 + 5 * DAY, pinned: false };
+    expect(order([quiet, busy])).toEqual(['q2', 'q1']);
+    expect(order([renamed, busy])).toEqual(['q2', 'q1']);
+    expect(activityAt(renamed)).toBe(activityAt(quiet));
+  });
+
+  it('a real message still moves it up', () => {
+    expect(order([{ ...quiet, lastActivityAt: T0 + 3 * DAY }, busy])).toEqual(['q1', 'q2']);
   });
 });

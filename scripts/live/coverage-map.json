@@ -296,7 +296,7 @@
     "apps/mobile/src/screens/NewChat.tsx",
     "apps/mobile/src/screens/Pair.tsx",
     "apps/mobile/src/screens/ProjectDetail.tsx",
-    "apps/mobile/src/screens/Projects.tsx",
+    "apps/mobile/src/screens/Chats.tsx",
     "apps/mobile/src/screens/Results.tsx",
     "apps/mobile/src/screens/Search.tsx",
     "apps/mobile/src/screens/UpdateNeeded.tsx",

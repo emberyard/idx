@@ -56,6 +56,29 @@ export function placeFloating(a: Rect, f: { width: number; height: number }, o: 
   return { left, top, side, maxHeight, maxWidth };
 }
 
+/**
+ * ticket 2044: a submenu's place: beside the menu that holds its row, level with the row, 4 px away. The right side when it fits there, else the
+ * left, else the roomier of the two, over the menu's edge. It never leaves the window.
+ */
+export function placeBeside(row: Rect, menu: Rect, f: { width: number; height: number }, view: Viewport): Placement {
+  const m = layout.viewportMargin;
+  const right = view.width - m - (menu.left + menu.width + BESIDE_GAP);
+  const left = menu.left - BESIDE_GAP - m;
+  const onRight = right >= f.width || (left < f.width && right >= left);
+  const maxHeight = Math.max(0, view.height - 2 * m);
+  const h = Math.min(f.height, maxHeight);
+  const maxWidth = Math.max(0, view.width - 2 * m);
+  const x = onRight ? menu.left + menu.width + BESIDE_GAP : menu.left - BESIDE_GAP - f.width;
+  return {
+    left: clamp(x, m, Math.max(m, view.width - m - f.width)),
+    // The first row stands level with the row that opened it: the box's own edge and padding stand above it.
+    top: clamp(row.top - BESIDE_LIFT, m, Math.max(m, view.height - m - h)),
+    side: 'bottom', maxHeight, maxWidth,
+  };
+}
+const BESIDE_GAP = 4;
+const BESIDE_LIFT = 5;
+
 const viewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
 const same = (a: Placement | null, b: Placement) => !!a && a.left === b.left && a.top === b.top && a.side === b.side && a.maxHeight === b.maxHeight && a.maxWidth === b.maxWidth;
 
@@ -124,12 +147,31 @@ export function useFloating(
       if (!a || !el || !f) return;
       // Natural height: a capped (scrolling) element reports its full content in scrollHeight.
       const placed = { side: opts.side, align: opts.align, viewport: viewport(), ...(opts.gap === undefined ? {} : { gap: opts.gap }) };
-      const p = placeFloating(a, { width: f.width, height: Math.max(f.height, el.scrollHeight) }, placed);
+      // The laid-out width: an entrance animation scales the box while it is measured, which pushed end-aligned menus past their button.
+      const p = placeFloating(a, { width: el.offsetWidth || f.width, height: Math.max(f.height, el.scrollHeight) }, placed);
       setPos((prev) => (same(prev, p) ? prev : p));
     };
     update();
     return watch(update, [anchor.current, floating.current]);
   }, [anchor, floating, open, opts.side, opts.align, opts.gap]);
+  return pos;
+}
+
+/** `placeBeside`, kept while the submenu is open. `row` is the row that opened it. */
+export function useBeside(row: HTMLElement | null, floating: RefObject<HTMLElement | null>, open: boolean): Placement | null {
+  const [pos, setPos] = useState<Placement | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !row) return undefined;
+    const update = () => {
+      const el = floating.current;
+      const menu = row.closest<HTMLElement>('[role="menu"]');
+      if (!el || !menu) return;
+      const p = placeBeside(row.getBoundingClientRect(), menu.getBoundingClientRect(), { width: el.offsetWidth, height: Math.max(el.offsetHeight, el.scrollHeight) }, viewport());
+      setPos((prev) => (same(prev, p) ? prev : p));
+    };
+    update();
+    return watch(update, [row, floating.current]);
+  }, [row, floating, open]);
   return pos;
 }
 

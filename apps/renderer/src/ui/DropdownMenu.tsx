@@ -1,12 +1,12 @@
 import { MENUS, MODEL_MENU, MODEL_SWITCHER } from '#config';
 import type { LucideIcon } from 'lucide-react';
 import { modelQueryRank } from '@idx/protocol/model-search';
-import { Check, ChevronLeft, ChevronRight, ShieldAlert, Star, X } from 'lucide-react';
+import { Check, ChevronRight, Star, X } from 'lucide-react';
 import { Loader } from './Loader';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
-import { useFloating } from './floating';
+import { useBeside, useFloating } from './floating';
 import { InlineCode } from './InlineCode';
 import { optionDomId } from './Listbox';
 import { hintShortcut } from '../keys/hints';
@@ -17,9 +17,10 @@ import { focusAfter, returnFocus, returnFocusIfLost } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
 import { usePresence } from './presence';
+import { RiskIcon } from './icons';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; /** One truncated line; the full text stays on `tooltip`. */ oneLine?: boolean; /** The label wraps in full. A warning is never cut short. */ wrap?: boolean; /** No selected fill until the pointer or the keyboard is on it. */ rest?: boolean; /** A control under the description (a link). Clicks do not choose the row. */ extra?: ReactNode; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Red row, like a destructive one (Bypass: a mode that never asks). ticket 1171: never amber, amber is Needs you. */ caution?: boolean; /** ticket 1171: a small glyph at the end of the row, before the tick (the mode bars). */ trailing?: ReactNode; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** The raw model id, shown small and used by id search. */ code?: string; /** A quiet count, not part of the name. */ quiet?: string; /** Extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; /** One truncated line; the full text stays on `tooltip`. */ oneLine?: boolean; /** The label wraps in full. A warning is never cut short. */ wrap?: boolean; /** No selected fill until the pointer or the keyboard is on it. */ rest?: boolean; /** A control under the description (a link). Clicks do not choose the row. */ extra?: ReactNode; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; /** ticket 1879: a dimmed row an action menu keeps (its reason is the point). */ stays?: boolean; destructive?: boolean; /** Red row, like a destructive one (Bypass: a mode that never asks). ticket 1171: never amber, amber is Needs you. */ caution?: boolean; /** ticket 1171: a small glyph at the end of the row, before the tick (the mode bars). */ trailing?: ReactNode; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** The raw model id, shown small and used by id search. */ code?: string; /** A quiet count, not part of the name. */ quiet?: string; /** Extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean; /** Ticket 813: a company mark beside the heading. */ glyph?: ReactNode };
 
@@ -44,9 +45,9 @@ export function typeaheadMatch(labels: readonly string[], active: number, state:
   return null;
 }
 
-/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.menu-item` (32). */
+/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.control-sm` (28). */
 export const DROPDOWN_MENU_VARIANTS = ['menu', 'sections'] as const;
-export const DROPDOWN_MENU_SIZE_TOKENS = { md: 'menu-item' } as const;
+export const DROPDOWN_MENU_SIZE_TOKENS = { md: 'control-sm' } as const;
 
 export interface MenuTriggerProps {
   ref: (el: HTMLElement | null) => void;
@@ -63,6 +64,8 @@ export interface DropdownMenuProps {
   onOpenChange?: (open: boolean) => void;
   side?: 'top' | 'bottom';
   align?: 'start' | 'end';
+  /** ticket 2030: the space between the trigger and the menu (px), when it is not the usual one. */
+  gap?: number;
   /**
    * ticket 632: where the keyboard cursor (and so the scroll) starts. `checked` (default) suits a picker (the current model, mode…);
    * an action menu whose checked rows are settings far down (the chat menu) opens on its first row, so it never opens scrolled.
@@ -80,8 +83,13 @@ export interface DropdownMenuProps {
    * The model menu is at least `size.model-menu` and grows with its line up to `size.model-menu-max`. Radius stays xl.
    * A checked row is a tick only (no selected fill). Other menus stay on the shared menu metrics.
    */
-  shape?: 'model';
+  shape?: 'model' | 'chat';
+  /** ticket 2036: a menu drawn wider than the usual minimum (styles.css). */
+  width?: 'wide';
 }
+
+/** True inside a submenu: it is a box of its own, beside the menu it belongs to. */
+const inSubmenu = (t: Node): boolean => t instanceof Element && t.closest('[data-submenu]') !== null;
 
 /** ticket 143: the menu open right now (its close), app-wide. */
 const openMenu: { current: (() => void) | null } = { current: null };
@@ -103,7 +111,12 @@ function onRowExtraKey(e: KeyboardEvent<HTMLButtonElement>, menuEl: HTMLElement 
   }
 }
 
-export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline', search, shape }: DropdownMenuProps) {
+/** ticket 2044: a submenu: the row that opened it, how it hands the keyboard back, and how a choice in it closes everything. */
+interface Nested { row: HTMLElement; /** Opened from the keyboard: its first row is lit at once. */ byKey: boolean; back(): void; done(refocus: boolean): void }
+
+export function DropdownMenu(props: DropdownMenuProps) { return <MenuBox {...props} />; }
+
+function MenuBox({ nested, label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', gap, openOn = 'checked', descriptions = 'inline', search, shape, width }: DropdownMenuProps & { nested?: Nested }) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback((o: boolean) => {
@@ -123,22 +136,23 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const menu = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
   // ticket 1339: the menu closes when its trigger scrolls out of sight or is removed (it used to stay, pinned to nothing).
-  const pos = useFloating(anchor, menu, mounted, { side, align, avoid: true, onLost: () => { if (open) setOpen(false); } });
-  // ticket 204: one level of drill-down inside the same popup (no flyout to place), so it anchors and scrolls like the menu itself.
-  // ticket 639: a submenu can hold submenus (Project settings ▸ Colour ▸); Back and ← return one level, not to the top.
-  const [subs, setSubs] = useState<Array<{ label: string; entries: MenuEntry[] }>>([]);
-  const sub = subs.at(-1) ?? null;
-  const back = () => setSubs((l) => l.slice(0, -1));
-  useEffect(() => { if (!open) setSubs([]); }, [open]);
-  const shown = useMemo<MenuEntry[]>(() => (sub
-    ? [{ kind: 'item', id: '__back', label: sub.label, icon: ChevronLeft, keepOpen: true, onSelect: back }, { kind: 'separator', id: '__back-sep' }, ...sub.entries]
-    : entries), [sub, entries]);
+  const beside = useBeside(nested?.row ?? null, menu, mounted);
+  const under = useFloating(anchor, menu, mounted && !nested, { side, align, ...(gap === undefined ? {} : { gap }), avoid: true, onLost: () => { if (open) setOpen(false); } });
+  const pos = nested ? beside : under;
+  // ticket 2044: a submenu opens beside its row and the menu it came from stays, with that row lit. A submenu can hold submenus
+  // (Project settings, then Colour); the left arrow closes one level. The rows are read from `entries`, so they are never an old copy.
+  const [subId, setSubId] = useState<string | null>(null);
+  const subRow = useRef<HTMLElement | null>(null);
+  const subByKey = useRef(false);
+  const subEntry = open && subId !== null ? entries.find((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && e.id === subId && e.submenu !== undefined) ?? null : null;
+  useEffect(() => { if (!open) setSubId(null); }, [open]);
+  const shown = entries;
   const menuId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   useEffect(() => { if (!open) { setQuery(''); setKeyNav(false); } }, [open]);
   // Ticket 812: the search box filters the body. A pinned row (the effort line) stays, unfiltered, under the list.
-  const filtering = search !== undefined && !sub;
+  const filtering = search !== undefined;
   const pinned = filtering ? shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && e.pin === 'end') : [];
   const body = useMemo(() => {
     const base = filtering ? shown.filter((e) => !(e.kind === 'item' && e.pin === 'end')) : shown;
@@ -182,14 +196,15 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
   useOverlayRegistration(open, menu);
   const itemKey = items.map((i) => i.id).join('\n');
   // Opens on the checked item when there is one (the current model, mode…), else the first.
-  const initial = !sub && openOn === 'first' ? 0 : Math.max(sub ? 1 : 0, items.findIndex((i) => i.checked));
+  const initial = !nested && openOn === 'first' ? 0 : Math.max(0, items.findIndex((i) => i.checked));
   useEffect(() => { setActive(initial); }, [itemKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const typeahead = useRef({ text: '', at: 0 });
   // ticket 162: in a menu where rows have icons, a row without one keeps the icon column, so labels line up.
   const anyIcon = shown.some((e) => e.kind === 'item' && (e.icon || e.glyph));
-  /** Runs a row: a submenu row opens its entries in place, any other row closes the menu (unless keepOpen) and acts. */
-  const choose = (it: Extract<MenuEntry, { kind: 'item' }>) => {
-    if (it.submenu) { const next = { label: it.label, entries: it.submenu }; setSubs((l) => [...l, next]); return; }
+  /** Runs a row: a submenu row opens its entries beside it (again: closes them), any other row closes the menu (unless keepOpen) and acts. */
+  const choose = (it: Extract<MenuEntry, { kind: 'item' }>, byKey = false) => {
+    if (it.submenu) { subByKey.current = byKey; subRow.current = document.getElementById(optionDomId(menuId, it.id)); setSubId((id) => (id === it.id ? null : it.id)); return; }
+    setSubId(null);
     if (!it.keepOpen) close(true);
     it.onSelect();
     hintShortcut(it.keys, it.label);
@@ -198,7 +213,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
   // ticket 143: one menu at a time. Opening a menu (right-click on another row, a shortcut, the keyboard menu key) closes
   // whichever was open, so two row menus never stack over the sidebar.
   useEffect(() => {
-    if (!open) return;
+    if (!open || nested) return;
     const close = () => setOpen(false);
     openMenu.current?.();
     openMenu.current = close;
@@ -210,15 +225,16 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     if (!open) return;
     priorFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setActive(initial);
+    if (nested) return; // the menu it belongs to watches the pointer and Esc for both
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!menu.current?.contains(t) && !anchor.current?.contains(t) && !triggerEl.current?.contains(t)) setOpen(false);
+      if (!inSubmenu(t) && !menu.current?.contains(t) && !anchor.current?.contains(t) && !triggerEl.current?.contains(t)) setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
     // ticket 373: Esc closes the menu even when focus stayed outside it (a terminal keeps focus on its own input, so the menu's
     // own key handler never saw the key and the right-click menu stayed open).
     const onEsc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || menu.current?.contains(e.target as Node)) return;
+      if (e.key !== 'Escape' || menu.current?.contains(e.target as Node) || inSubmenu(e.target as Node)) return;
       e.preventDefault(); e.stopPropagation(); setOpen(false);
     };
     document.addEventListener('keydown', onEsc, true);
@@ -240,14 +256,14 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open) { wasOpen.current = true; return; }
-    if (!wasOpen.current) return;
+    if (!wasOpen.current || nested) return;
     wasOpen.current = false;
     returnFocusIfLost(anchor.current ?? triggerEl.current, priorFocus.current);
   }, [open, anchor]);
   // A menu its owner unmounts while it is open (rendered only while open) has no closing render: it hands focus back as it goes.
   const openNow = useRef(open);
   openNow.current = open;
-  useEffect(() => () => { if (openNow.current) returnFocusIfLost(anchor.current ?? triggerEl.current, priorFocus.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (openNow.current && !nested) returnFocusIfLost(anchor.current ?? triggerEl.current, priorFocus.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the active row visible when the list scrolls inside its cap (keyboard or type-ahead).
   useEffect(() => {
@@ -257,6 +273,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
   }, [active, mounted, pos?.maxHeight]);
 
   const close = (refocus: boolean) => {
+    if (nested) { nested.done(refocus); return; }
     setOpen(false);
     const trigger = anchor.current;
     const area = trigger?.closest('[data-pickers]')?.closest('form')?.querySelector('textarea');
@@ -290,20 +307,20 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
       if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); searchRef.current?.focus(); return; }
     }
     if (e.key === 'ArrowDown') { e.preventDefault(); setKeyNav(true); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (nested) setKeyNav(true); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
     else if (e.key === 'End') { e.preventDefault(); setActive(last); }
     else if (e.key === 'PageDown') { e.preventDefault(); setActive((i) => Math.min(last, i + MENUS.pageStep)); }
     else if (e.key === 'PageUp') { e.preventDefault(); setActive((i) => Math.max(0, i - MENUS.pageStep)); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) choose(it); }
-    else if (e.key === 'ArrowRight' && items[active]?.submenu) { e.preventDefault(); choose(items[active]!); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) choose(it, true); }
+    else if (e.key === 'ArrowRight' && items[active]?.submenu) { e.preventDefault(); if (subId !== items[active]!.id) choose(items[active]!, true); }
     else if (e.key === 'ArrowRight') {
       const it = items[active];
       const row = it ? document.getElementById(optionDomId(menuId, it.id)) : null;
       const extra = row?.querySelector('button');
       if (extra) { e.preventDefault(); extra.focus(); }
     }
-    else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); back(); }
+    else if (e.key === 'ArrowLeft' && nested) { e.preventDefault(); nested.back(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') {
       // From the search box, Tab reaches the sort radios before it leaves the menu.
@@ -313,6 +330,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
       }
       // Tab leaves the menu and continues from the control that opened it, not from the portal at the end of the page.
       e.preventDefault();
+      if (nested) { nested.back(); return; }
       const trigger = anchor.current ?? priorFocus.current;
       const backward = e.shiftKey;
       close(false);
@@ -343,17 +361,18 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
           <div
             ref={menu}
             role="menu"
-            data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'} data-menu-shape={shape}
+            data-menu-width={width} data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'} data-menu-shape={shape}
             data-closing={closing || undefined}
             aria-hidden={closing || undefined}
             aria-label={label}
+            data-submenu={nested ? '' : undefined}
             id={menuId}
             tabIndex={-1}
             // ticket 587: focus stays on this container; the screen reader follows the active row (same model as the listboxes).
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: shape === 'model' && pos?.maxHeight !== undefined ? `min(${MODEL_SWITCHER.listVh}vh, ${pos.maxHeight}px)` : pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed layer-menu min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
+            className={cn('app-no-drag fixed layer-menu min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', shape === 'chat' && 'min-w-chat-menu', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input
@@ -382,10 +401,10 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             ) : null}
             <div className={filtering ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'contents'}>
             {rows.map((e) => {
-              if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
+              if (e.kind === 'separator') return <div key={e.id} role="separator" className="mx-1 my-1 h-px bg-separator" />;
               if (e.kind === 'label') {
                 return (
-                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-muted-foreground">
+                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 sidebar-head text-subtle-foreground">
                     {e.glyph ?? null}{e.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}{e.label}
                   </div>
                 );
@@ -393,7 +412,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
               const idx = items.indexOf(e);
               // ticket 587: a destructive row carries a shield in the danger colour in place of its own icon. In a menu with no icons it keeps
               // the red label only (ticket 1355: the shield alone gave one row an icon, so the labels sat on two edges).
-              const Icon = e.destructive && anyIcon ? ShieldAlert : e.icon;
+              const Icon = e.destructive && anyIcon ? RiskIcon : e.icon;
               const domId = optionDomId(menuId, e.id);
               const dim = e.disabled && 'opacity-(--idx-effect-disabled-opacity)';
               // ticket 1191: the hover text is the kit tooltip on the row (it was a browser title on the row and on a one-line description).
@@ -410,19 +429,21 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={e.checked}
                   aria-disabled={e.disabled || undefined}
-                  data-active={(idx === active && (!e.rest || keyNav)) || undefined}
+                  data-active={(idx === active && (keyNav || (!e.rest && (!nested || nested.byKey)))) || undefined}
+                  data-sub-open={e.id === subEntry?.id || undefined}
+                  {...(e.submenu ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': e.id === subEntry?.id } : {})}
                   onMouseEnter={() => { if (idx >= 0) { setKeyNav(true); setActive(idx); } }}
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
-                    'group/mi flex min-h-menu-item min-w-0 max-w-full cursor-default gap-2 rounded-sm px-2 py-1 transition-quick',
+                    'group/mi flex min-h-control-sm min-w-0 max-w-full cursor-default gap-2 rounded-md px-2 py-1 transition-quick',
                     e.wrap ? 'items-start whitespace-normal' : 'items-center',
-                    'data-[active]:bg-overlay-selected [&_svg]:size-icon',
+                    'data-[active]:bg-overlay-selected data-[sub-open]:bg-overlay-selected [&_svg]:size-icon-sm',
                     e.destructive || e.caution ? 'text-danger-text [&_svg]:text-danger-text' : '[&_svg]:text-muted-foreground',
                   )}
                 >
                   {(e.glyph || Icon || anyIcon) ? (
-                    <span className={cn('flex size-4 shrink-0 items-center justify-center', (e.description && descriptions !== 'tooltip') || e.extra ? 'self-start mt-0.5' : '')}>
-                      {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : <span aria-hidden className="size-4 shrink-0" />)}
+                    <span className={cn('flex size-icon-sm shrink-0 items-center justify-center', (e.description && descriptions !== 'tooltip') || e.extra ? 'self-start mt-0.5' : '')}>
+                      {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : <span aria-hidden className="size-icon-sm shrink-0" />)}
                     </span>
                   ) : null}
                   <span data-menu-label className={cn('flex min-w-0 max-w-full flex-col', shape === 'model' ? 'w-full' : 'flex-1')}>
@@ -479,7 +500,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       data-pin="end"
                       onMouseEnter={() => idx >= 0 && setActive(idx)}
                       onClick={() => { if (!e.disabled) choose(e); }}
-                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-overlay-selected"
+                      className="flex min-h-control-sm cursor-default items-center gap-2 rounded-md px-2 py-1 data-[active]:bg-overlay-selected"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
                       {e.trailing ?? null}
@@ -491,6 +512,10 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             ) : null}
           </div>
         </Portal>
+      ) : null}
+      {subEntry && subRow.current ? (
+        <MenuBox key={subEntry.id} label={subEntry.label} entries={subEntry.submenu!} open descriptions={descriptions}
+          nested={{ row: subRow.current, byKey: subByKey.current, back: () => { setSubId(null); returnFocus(searchRef.current ?? menu.current); }, done: (refocus) => { setSubId(null); close(refocus); } }} />
       ) : null}
     </>
   );

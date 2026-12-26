@@ -10,6 +10,7 @@ import { RulesService } from '../src/rules/rules-service.js';
 import { AppMemoryService } from '../src/memory/app-memory-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { LimitContinueService } from '../src/sessions/limit-continue.js';
+import { runHandover } from '../src/context/handover.js';
 import { LimitResumeService } from '../src/sessions/resume-at-reset.js';
 import { MasterService } from '../src/work/master-service.js';
 import { AsksService } from '../src/work/asks-service.js';
@@ -39,6 +40,8 @@ export interface SessionEnv extends TestEnv {
 }
 
 export function makeSessionEnv(opts: {
+  /** ticket 1925: any other dependency a test stands in for. */
+  deps?: Partial<SessionServiceDeps>;
   autoReply?: boolean; holdPrefix?: string; configure?: (d: FakeDriver) => void; claudeCli?: SessionServiceDeps['claudeCli'];
   /** IDX-63 */
   claudeDefaults?: SessionServiceDeps['claudeDefaults']; settings?: SessionServiceDeps['settings']; claudeSessions?: SessionServiceDeps['claudeSessions']; checkTranscripts?: boolean;
@@ -88,6 +91,9 @@ export function makeSessionEnv(opts: {
   shellBaseEnv?: NodeJS.ProcessEnv;
   /** IDX-702: the branch the label rules see (default: none, so a test never shells out to git). */
   labelBranch?: SessionServiceDeps['labelBranch'];
+  /** ticket 1864 */
+  modelProbe?: SessionServiceDeps['modelProbe'];
+  claudeVersion?: SessionServiceDeps['claudeVersion'];
   /** IDX-460: the chat memory record (scheduled after each turn). */
   memory?: SessionServiceDeps['memory'];
   /** IDX-827: remember what each CLI was last used with (a real store over the test db), and the account's model list. */
@@ -96,6 +102,8 @@ export function makeSessionEnv(opts: {
   ship?: SessionServiceDeps['ship'];
   /** Wire usage-limit continue (wait, another account, or another agent) over this env. */
   wireLimit?: boolean;
+  /** IDX-1763: the one small Claude call for chat titles. */
+  titleCall?: SessionServiceDeps['titleCall'];
   /** IDX-1497 */
   linkChats?: (parentId: string, childId: string) => void;
   limitSettings?: () => {
@@ -153,13 +161,17 @@ export function makeSessionEnv(opts: {
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     messages: (id) => sessions.messages(id, { limit: 80 }).messages,
     profiles: () => profiles.list(),
-    setAccount: (id, profileId) => sessions.setAccount(id, profileId),
+    setAccount: (id, profileId, consent) => sessions.setAccount(id, profileId, consent),
+    stoppedAtLimit: (id) => sessions.atPlanLimit(id),
     send: (id, text) => sessions.send(id, { text }),
-    create: (input) => sessions.create(input),
+    handOff: async (fromChatId, to) => {
+      const { session } = await runHandover({ sessions, ledger: { forks: () => ({ parent: null }) } }, { fromChatId, ...to, permissionMode: 'ask' });
+      opts.linkChats?.(fromChatId, session.id);
+      return session;
+    },
     addRow: (id, message) => sessions.addRow(id, message),
-    limitHit: (id, hit) => { arming.current = true; try { limitResume?.limitHit(id, hit); } finally { arming.current = false; } },
+    limitHit: (id, hit, arm) => { arming.current = arm; try { return limitResume?.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => opts.parentOf?.(id),
-    ...(opts.linkChats ? { linkChats: opts.linkChats } : {}),
   }) : undefined;
   const appMemory = opts.appMemory ? new AppMemoryService({
     root: env.deps.paths.root, home: join(env.root, 'home'), now: env.deps.now, log: () => undefined,
@@ -182,7 +194,7 @@ export function makeSessionEnv(opts: {
   }) : undefined;
   freshRef = fresh;
   sessions = new SessionService({
-    ...env.deps, drivers, ...(master ? { master } : {}),
+    ...env.deps, ...(opts.deps ?? {}), drivers, ...(master ? { master } : {}),
     ...(opts.fresh ? { fresh: { turnEnded: (id: string) => { freshRef?.turnEnded(id); }, beforeSend: async (id: string) => { await freshRef?.beforeSend(id); }, takeBrief: (id: string) => freshRef?.takeBrief(id) } } : {}), ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
@@ -199,10 +211,13 @@ export function makeSessionEnv(opts: {
     ...(opts.lifecycle ? { lifecycle: opts.lifecycle } : {}),
     ...(opts.approvals ? { approvals: opts.approvals } : {}),
     labelBranch: opts.labelBranch ?? (async () => undefined),
+    ...(opts.modelProbe ? { modelProbe: opts.modelProbe } : {}),
+    ...(opts.claudeVersion ? { claudeVersion: opts.claudeVersion } : {}),
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
     ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),
     ...(opts.ship ? { ship: opts.ship } : {}),
+    ...(opts.titleCall ? { titleCall: opts.titleCall } : {}),
     ...(limitResume ? { limitResume } : {}),
     ...(limitContinue ? { limitContinue } : {}),
   });
@@ -216,4 +231,16 @@ export function makeSessionEnv(opts: {
       return d;
     },
   };
+}
+
+/** ticket 1878: the paused messages of a chat (or every chat), as the windows read them, grouped by chat. */
+export function pausedMessages(sessions: SessionService, id?: string): Array<{ sessionId: string; messages: Array<{ id: string; text: string; images: string[]; reason: string; clientId?: string }> }> {
+  const ids = id !== undefined ? [id] : sessions.list({ includeArchived: true }).map((s) => s.id);
+  return ids.map((sessionId) => ({
+    sessionId,
+    messages: sessions.messages(sessionId, { limit: 500 }).messages.filter((m) => m.paused !== undefined).map((m) => ({
+      id: m.id, text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
+      images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])), reason: m.paused!.reason, ...(m.clientId ? { clientId: m.clientId } : {}),
+    })),
+  })).filter((g) => g.messages.length > 0);
 }

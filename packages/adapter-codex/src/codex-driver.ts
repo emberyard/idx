@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { basename, dirname } from 'node:path'
-import { picturesLeftOut, resolvedChangePath } from '@idx/protocol'
+import { picturesLeftOut, resolvedChangePath, SteeredMessages } from '@idx/protocol'
 import { CODEX_CLI, INTERRUPT } from '@idx/protocol/config'
 import type {
   DriverEvents, DriverMessage, DriverPermission, EffortId, FileChange, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput,
-  SessionDriver, SessionStatus, StartOptions,
+  SessionDriver, SessionStatus, StartOptions, TaskPartShape,
 } from '@idx/protocol/driver'
 import { realAcpSpawn, type AcpSpawn } from '@idx/acp'
 import { assertSafeRequest, classifyCodexError, effectiveMode, modeNote, modeRefusal, NO_GATE, offeredModes, type CodexGate, parseCodexVersion, safetyOf, stderrTail, threadParams, turnParams, versionSupported } from './codex-config.js'
@@ -14,8 +14,8 @@ import {
   type ItemInfo, type TurnInfo,
 } from './codex-guards.js'
 import {
-  answerOf, cancelOf, cardOf, clip, editsInsideProject, fileChangesOf, insideProject, isApprovalMethod, readApproval, resultOf, stepOf, wantsFileAccess, describePermissions,
-  type ApprovalRequest,
+  answerOf, cancelOf, cardOf, clip, editsInsideProject, fileChangesOf, insideProject, isApprovalMethod, readApproval, resultOf, stepOf, wantsFileAccess, describePermissions, helperChanges, helperName,
+  type ApprovalRequest, type HelperEnd,
 } from './codex-map.js'
 import { CodexClosedError, CodexConnection, CodexRequestError } from './codex-rpc.js'
 import { KNOWN_ITEM_TYPES, KNOWN_NOTIFICATIONS, REFUSED_REQUESTS, USED_NOTIFICATIONS, APPROVAL_METHODS, type CodexModel, type FileUpdateChange, type JsonObject, type RpcId, type ThreadTokenUsage } from './codex-types.js'
@@ -60,6 +60,8 @@ interface Turn {
   /** Items IDX answered Allow for (by a card, by Bypass, or by Accept edits). A file change that completes without one is flagged. */
   approved: Set<string>
   interrupted: boolean
+  /** The person's own Stop ended it (a redirect also interrupts, and writes no "Stopped" row). */
+  stopped?: boolean
   /** Set when a message did not match the schema: the turn is being stopped, nothing more from it is shown, every request is cancelled. */
   aborted: string | undefined
   usage: ThreadTokenUsage | undefined
@@ -105,6 +107,8 @@ export class CodexDriver implements SessionDriver {
   #turn: Turn | null = null
   #permissions = new Map<string, Pending>()
   #items = new Map<string, JsonObject>()
+  /** Helpers still running, by agent thread id. */
+  #helpers = new Map<string, TaskPartShape>()
   #stopping = false
   #totalTokens = 0
   #lastTotal: ThreadTokenUsage['total'] | undefined
@@ -112,6 +116,13 @@ export class CodexDriver implements SessionDriver {
   #usage: CodexUsageInfo | undefined
   #limitResetsAt: number | undefined
   readonly #logged = new Set<string>()
+  /** ticket 1956: follow-ups handed to the running turn, queued until Codex echoes them back as part of the chat. */
+  readonly #steered = new SteeredMessages({
+    message: (m) => { this.events.emit('message', m) },
+    returned: (r) => { this.events.emit('messageReturned', r) },
+    // It stands where Codex took it in: the reply being written closes, so what the agent says next is below.
+    delivering: (m) => { if (this.#turn) this.#closeOpen(this.#turn); return { ...m, ts: (this.#d.now ?? Date.now)() } },
+  })
 
   constructor(sessionId: string, deps: CodexDeps) {
     this.sessionId = sessionId
@@ -135,31 +146,32 @@ export class CodexDriver implements SessionDriver {
     this.#require()
     if (this.#turn) {
       if (input.redirect === true) {
-        await this.interrupt()
+        await this.interrupt({ redirect: true })
         await this.#turn?.done
       } else return this.#steer(input)
     }
     await this.#assertMode(this.#mode) // the setup may have changed since the chat started (an allow rule or an MCP tool was added)
-    const { messageId, items } = this.#message(input)
+    const { messageId, items, message } = this.#message(input)
+    this.events.emit('message', message)
     this.#begin(items)
     return { messageId }
   }
 
-  /** Builds the user message (shown at once) and the `turn/start` input items. */
-  #message(input: SendInput): { messageId: string; items: JsonObject[] } {
+  /** Builds the user message and the `turn/start` input items. */
+  #message(input: SendInput): { messageId: string; items: JsonObject[]; message: DriverMessage } {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     const attached = input.imagePaths ?? []
     const canSee = attached.length > 0 && this.#imagesAllowed()
     const parts: Part[] = [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))]
     if (attached.length > 0 && !canSee) parts.push({ type: 'notice', kind: 'info', title: `${CODEX_CLI.copy.noImages}. ${picturesLeftOut(CODEX_CLI.copy.provider, attached)}`, tone: 'warning' })
-    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', parts, ts: now() })
+    const message: DriverMessage = { id: messageId, sessionId: this.sessionId, role: 'user', parts, ts: now() }
     const items: JsonObject[] = []
     if (input.context) items.push({ type: 'text', text: input.context, text_elements: [] })
     items.push({ type: 'text', text: input.text, text_elements: [] })
     // UserInput.ts: `{ type: "localImage", path }`. Sent only when the model list says the model takes images.
     if (canSee) for (const path of attached) items.push({ type: 'localImage', path })
-    return { messageId, items }
+    return { messageId, items, message }
   }
 
   #imagesAllowed(): boolean {
@@ -196,27 +208,49 @@ export class CodexDriver implements SessionDriver {
   /** `turn/steer` (TurnSteerParams.ts: needs the active turn id). When Codex will not take it, it waits for the turn to end and goes as the next turn: never lost. */
   async #steer(input: SendInput): Promise<{ messageId: string }> {
     const turn = this.#turn!
-    const { messageId, items } = this.#message(input)
+    const { messageId, items, message } = this.#message(input)
+    this.#steered.hold(message, { id: messageId, text: input.text, images: [...(input.imagePaths ?? [])] })
     void (async () => {
       await turn.ready
-      if (this.#turn !== turn || turn.id === undefined || turn.aborted !== undefined) { await turn.done; if (!this.#stopping && this.#conn && !this.#conn.closed) this.#begin(items); return }
+      if (!this.#steered.has(messageId)) return // a Stop already gave it back
+      if (this.#turn !== turn || turn.id === undefined || turn.aborted !== undefined) { this.#goNext(turn, messageId, items); return }
+      this.#steered.sending(messageId)
       try {
-        await this.#request(this.#require(), 'turn/steer', { threadId: this.#threadId!, input: items, expectedTurnId: turn.id })
+        await this.#request(this.#require(), 'turn/steer', { threadId: this.#threadId!, clientUserMessageId: messageId, input: items, expectedTurnId: turn.id })
+        this.#steered.accepted(messageId)
       } catch (e) {
+        // ticket 1926: only an error answer says "not taken": after anything else Codex may have it, so it is not sent again.
+        if (!(e instanceof CodexRequestError)) { this.#steered.delivered(messageId); return }
         if (this.#stopping) return
+        this.#steered.refused(messageId)
+        if (!this.#steered.has(messageId)) return
         this.#note(`Codex did not take the message into the running turn (${errMsg(e)}); it will go as the next turn.`)
-        await turn.done
-        if (!this.#stopping && this.#conn && !this.#conn.closed) this.#begin(items)
+        this.#goNext(turn, messageId, items)
       }
-    })()
+    })().catch(() => undefined)
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  /** Refused steers take their turn one at a time, so a second never replaces the turn the first one started. */
+  #nextSends: Promise<void> = Promise.resolve()
+
+  /** A message Codex did not take goes as the next turn. After a Stop it has already gone back to the person (`#endTurn`). */
+  #goNext(missed: Turn, id: string, items: JsonObject[]): void {
+    this.#nextSends = this.#nextSends.then(async () => {
+      let last = missed
+      while (this.#turn) { last = this.#turn; await last.done }
+      if (!this.#steered.has(id) || !this.#conn || this.#conn.closed) return
+      this.#steered.delivered(id)
+      this.#begin(items)
+    }).catch((e: unknown) => { this.#note(`Codex did not take the message: ${errMsg(e)}`) })
+  }
+
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     const conn = this.#conn
     if (!turn || !conn) return
     turn.interrupted = true
+    if (opts?.redirect !== true) turn.stopped = true
     this.#cancelPending()
     this.#armEnd(turn, this.#d.cancelGraceMs ?? CODEX_CLI.cancelGraceMs)
     await turn.ready
@@ -228,7 +262,7 @@ export class CodexDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    const result = answerOf(p.req.method, answer, p.req.params, p.card)
+    const result = answerOf(p.req.method, answer, p.req.params)
     const allowed = answer.decision === 'allow' || answer.decision === 'always'
     if (allowed && p.req.itemId !== undefined) this.#turn?.approved.add(p.req.itemId)
     p.resolve(result)
@@ -281,6 +315,9 @@ export class CodexDriver implements SessionDriver {
     this.#stopping = true
     this.#cancelPending()
     const turn = this.#turn
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
+    this.#steered.turnEnded('stopped') // nothing can read them now: they pause in the chat, whoever stopped the process
+    this.#endHelpers('stopped')
     this.#teardown()
     turn?.finish()
     turn?.markReady()
@@ -466,8 +503,8 @@ export class CodexDriver implements SessionDriver {
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: card.tool, input: card.input, suggestions: [], toolUseId: req.itemId ?? req.key, title: card.title, displayName: card.tool,
       ...(card.description !== undefined ? { description: card.description } : {}), ...(card.blockedPath !== undefined ? { blockedPath: card.blockedPath } : {}),
-      // "Always" is not offered: a Codex-side "for the session" answer would stop its next request from reaching IDX.
-      allowAlways: false, defaultToNo: card.defaultToNo, isQuestion: false,
+      // ticket 1956: "Always allow" is the host's memory (answered Allow once here), so the next request still reaches IDX.
+      allowAlways: method === APPROVAL_METHODS.command || (method === APPROVAL_METHODS.fileChange && req.params.grantRoot == null), defaultToNo: card.defaultToNo, isQuestion: false,
     }
     return new Promise<JsonObject>((resolve) => {
       this.#permissions.set(id, { rpcId, req, card: permission, resolve })
@@ -560,9 +597,18 @@ export class CodexDriver implements SessionDriver {
     if (!KNOWN_ITEM_TYPES.has(item.type)) { this.#violation(`Codex sent a step of a type IDX does not know (${item.type}).`); return }
     this.#items.set(item.id, item.raw)
     if (this.#items.size > ITEMS_KEPT) this.#items.delete(this.#items.keys().next().value as string)
-    if (!turn || turn.aborted !== undefined || item.type === 'userMessage') return
+    // ticket 1956: Codex echoes a steered message as a step of the chat when it takes it in.
+    if (item.type === 'userMessage') { this.#echoed(item); return }
+    if (!turn || turn.aborted !== undefined) return
     if (started) { this.#itemStarted(turn, item); return }
     this.#itemCompleted(turn, item)
+  }
+
+  #echoed(item: ItemInfo): void {
+    const clientId = optStr(item.raw.clientId)
+    if (clientId !== undefined) { this.#steered.delivered(clientId); return }
+    const content = Array.isArray(item.raw.content) ? item.raw.content : []
+    this.#steered.deliveredByText(content.flatMap((c) => (typeof (c as { text?: unknown } | null)?.text === 'string' ? [(c as { text: string }).text] : [])))
   }
 
   #itemStarted(turn: Turn, item: ItemInfo): void {
@@ -600,9 +646,39 @@ export class CodexDriver implements SessionDriver {
     if (item.type === 'plan') { const text = optStr(item.raw.text) ?? ''; if (text !== '') this.#append(turn, 'text', `**Plan**\n\n${text}`); return }
     if (item.type === 'contextCompaction') { this.events.emit('message', { id: `codex-compact:${item.id}`, sessionId: this.sessionId, role: 'system', ts: now(), parts: [{ type: 'notice', kind: 'compact', title: 'Codex compacted this chat to free up context' }] }); return }
     if (item.type === 'fileChange') this.#fileChangeDone(turn, item)
+    this.#trackHelpers(item)
     const result = resultOf(item)
     if (!result) return
     this.events.emit('message', { id: `tool:${item.id}`, sessionId: this.sessionId, role: 'tool', ts: now(), parts: [{ type: 'tool_result', id: item.id, output: result.output, isError: result.isError }] })
+  }
+
+  /** One helper row per spawned agent, running until Codex says it ended (or its turn or the chat ends). */
+  #trackHelpers(item: ItemInfo): void {
+    const { spawned, ended } = helperChanges(item)
+    for (const id of spawned) {
+      const part: TaskPartShape = {
+        type: 'task', taskId: `codex-agent:${id}`, toolUseId: item.id, taskType: 'local_agent', description: helperName(optStr(item.raw.prompt)),
+        status: 'running', background: false, startedAt: (this.#d.now ?? Date.now)(),
+      }
+      this.#helpers.set(id, part)
+      this.#putHelper(part)
+    }
+    for (const [id, end] of ended) this.#endHelper(id, end)
+  }
+
+  #endHelper(id: string, status: HelperEnd): void {
+    const part = this.#helpers.get(id)
+    if (!part) return
+    this.#helpers.delete(id)
+    this.#putHelper({ ...part, status, endedAt: (this.#d.now ?? Date.now)() })
+  }
+
+  #endHelpers(status: HelperEnd): void {
+    for (const id of [...this.#helpers.keys()]) this.#endHelper(id, status)
+  }
+
+  #putHelper(part: TaskPartShape): void {
+    this.events.emit('message', { id: `task:${part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [part], ts: part.startedAt })
   }
 
   #fileChangeDone(turn: Turn, item: ItemInfo): void {
@@ -686,6 +762,9 @@ export class CodexDriver implements SessionDriver {
     this.#turn = null
     this.#cancelPending()
     turn.markReady()
+    // Before the status below: the host reads its queue when it hears the turn is over.
+    const failed = err !== undefined || turn.aborted !== undefined || info?.status === 'failed'
+    this.#steered.turnEnded(turn.interrupted || info?.status === 'interrupted' ? 'stopped' : failed ? 'failed' : 'done')
     const now = this.#d.now ?? Date.now
     const durationMs = Math.max(0, now() - turn.startedAt)
     const parts: Part[] = []
@@ -694,7 +773,8 @@ export class CodexDriver implements SessionDriver {
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     parts.push(...this.#usageParts(turn, durationMs))
     const interrupted = turn.interrupted || info?.status === 'interrupted'
-    if (err === undefined && interrupted && turn.aborted === undefined) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    this.#endHelpers(interrupted || failed ? 'stopped' : 'completed')
+    if (err === undefined && (turn.stopped === true || (!turn.interrupted && interrupted)) && turn.aborted === undefined) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     turn.finish()
     if (this.#stopping) return

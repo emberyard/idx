@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { cpus, loadavg } from 'node:os';
 import { basename } from 'node:path';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
+import { section } from '../health/loop-watch.js';
 import type { Db } from '../db/database.js';
 import { readHead, readLinesFrom } from '../recall/lines.js';
-import { listChatFiles, type ChatFile, type RecallHomes } from '../recall/sources.js';
+import { listChatFiles, listSessionFiles, type ChatFile, type RecallHomes } from '../recall/sources.js';
 import { claudeUsageLine } from './claude-file-lines.js';
 import type { MessageLedger, MessageRowInput } from './message-ledger.js';
 
@@ -96,6 +97,20 @@ export class FileScan {
     return p;
   }
 
+  /** Ticket 1986: one conversation and its helpers, now (a chat in its terminal). Rows dedupe, so a pass running beside it is harmless. */
+  async readSession(folder: string, sessionId: string): Promise<void> {
+    if (this.#stopped || !this.d.ledger.enabled() || this.d.skip?.().has('claude')) return;
+    let sliceAt = Date.now();
+    for (const f of await listSessionFiles(this.d.homes(), folder, sessionId)) {
+      const key = keyOf(f.path);
+      const cur = this.#cursor(key);
+      if (Date.now() - sliceAt >= W.sliceMs) { await this.#pause(W.pauseMs); sliceAt = Date.now(); if (this.#stopped) return; }
+      if (cur && cur.size === f.size && cur.mtime_ms === f.mtimeMs) continue;
+      await this.#file(f, key, cur);
+    }
+    // Ticket 1998: no after-pass step here: it goes through every stored usage reading, and the next full pass does it.
+  }
+
   #has(key: string): boolean { try { return this.d.db.prepare('SELECT 1 FROM usage_file_cursor WHERE file_key = ?').get(key) !== undefined; } catch { return false; } }
 
   async #pause(ms: number): Promise<void> {
@@ -166,7 +181,7 @@ export class FileScan {
     let project: string | null | undefined = held?.projectId;
     const flush = (): void => {
       if (batch.length === 0) return;
-      rows += this.d.ledger.upsertMany(batch);
+      rows += section('usage file scan: save replies', () => this.d.ledger.upsertMany(batch));
       batch.length = 0;
     };
     const maybeYield = async (): Promise<void> => {
@@ -191,7 +206,7 @@ export class FileScan {
       await maybeYield();
     }, { chunkBytes: W.chunkBytes, maxLineBytes: W.maxLineBytes });
     flush();
-    for (const [chat, ts] of chats) this.d.ledger.dropTurnRows(chat, ts + 60_000);
+    for (const [chat, ts] of chats) section('usage file scan: drop whole-turn rows', () => this.d.ledger.dropTurnRows(chat, ts + 60_000));
     const headSum = sum(await readHead(f.path, Math.min(headLen, read.offset)).catch(() => ''));
     this.d.db.prepare(`INSERT INTO usage_file_cursor (file_key, agent, ino, size, mtime_ms, read_offset, head_sum, lines_too_long, seen_at) VALUES (?,?,?,?,?,?,?,?,?)
       ON CONFLICT(file_key) DO UPDATE SET ino = excluded.ino, size = excluded.size, mtime_ms = excluded.mtime_ms, read_offset = excluded.read_offset, head_sum = excluded.head_sum,

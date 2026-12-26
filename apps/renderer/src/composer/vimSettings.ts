@@ -1,7 +1,9 @@
+import { loadShellSettings, useShellSettings } from './shellMode';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { useClient } from '../store/context';
 import type { HostClient } from '../host/rpc';
+import { useCatchUp } from '../store/resync';
 
 /** Ticket 359: vim keys in the message box. Absent on the host means off. */
 export const useVimSettings = create<{ enabled: boolean; loaded: boolean }>(() => ({ enabled: false, loaded: false }));
@@ -12,6 +14,11 @@ let saves = 0;
 export function VimSettingsLoad(): null {
   const client = useClient();
   useEffect(() => { void loadVimSettings(client); }, [client]);
+  // ticket 1876: the composer's host settings (Vim keys, `!` shell mode), read again after a reconnect.
+  useCatchUp('composer-settings', async () => {
+    await loadVimSettings(client);
+    if (useShellSettings.getState().loaded) await loadShellSettings(client);
+  });
   return null;
 }
 

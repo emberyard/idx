@@ -1,8 +1,11 @@
-import { CLAUDE_SIGNINS, CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, agyChatDeclared, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
-import { plainError, plainText } from '../lib/plainError';
+import { CLAUDE_SIGNINS, CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, agyChatDeclared, ANTIGRAVITY, CURSOR_CLI, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { forPeople, plainError, plainText } from '../lib/plainError';
+import { usageWhy } from '@idx/protocol/config-acp-agents';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
+import { USAGE_ACTIVITY, USAGE_STRIP } from '#config';
+import { limitTextTone } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
-import { Check, Circle, Ellipsis, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
+import { Check, Circle, Ellipsis, TriangleAlert, CircleAlert } from 'lucide-react';
 import { createContext, Fragment, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -12,8 +15,17 @@ import { usePrefs } from '../theme/prefs';
 import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { openLink } from '../links/openLink';
-import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
+import { LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, clockText, stateLabel } from '../accounts/parts';
+import { limitColumns } from '../usage/barModel';
+import { CREDIT_ROLES, stripAccounts, type StripWindow } from '../usage/stripModel';
+import { useRecheck } from '../usage/UsageBar';
+import { limitAgeText, limitWindowShort } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
+import { windowBar } from '../activity/limitsModel';
+import { useNow } from '../lib/useNow';
+import { StackContext } from './row/context';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
+import type { AccountDetails } from '../host/rpc';
 import { SignInPanel } from '../accounts/SignInPanel';
 import { AccountInfoPanel } from '../accounts/AccountInfoPanel';
 import { glanceEntries, glanceText } from '../accounts/info';
@@ -22,7 +34,7 @@ import { ExistingFolder } from '../accounts/ExistingFolder';
 import { ClaudeSignInsOnMac, type PickedSignIn } from '../accounts/ClaudeSignInsOnMac';
 import { ShareSetup } from '../accounts/ShareSetup';
 import { isolationOf, ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
-import { CapabilityFold, UsageArea } from '../accounts/capabilities';
+import { UsageArea, capabilitiesOf } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
 import { ProfileEnvEditor } from './ProfileEnv';
@@ -31,6 +43,8 @@ import { useOptimisticFlag } from './useOptimisticFlag';
 import { SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
 import { useCliReadiness } from '../home/cliReadinessStore';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
+import { useCatchUp } from '../store/resync';
+import { RetryIcon } from '../ui/icons';
 
 const GW = ACCOUNTS.gateway.copy;
 type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string; existingOnly?: boolean };
@@ -108,6 +122,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
 
 /** ticket 1350: never raw error text on screen (a stack, a code, JSON). */
 const errText = (e: unknown): string => plainError(e);
+const CHECKED = (at: string): string => `checked ${at}`;
 
 /** Gemini accounts that sign in with Google (not a key or Vertex): agy can use the same login (ticket 70). */
 const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google', 'antigravity-default', 'antigravity-google'];
@@ -409,12 +424,63 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" disabled={busy} onClick={close}>Cancel</Button>
-            <Button type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk) || (fromMac && !onMac)}>Add</Button>
+            <Button variant="primary" type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk) || (fromMac && !onMac)}>Add</Button>
           </div>
         </form>
       </Dialog>
     </>
   );
+}
+
+/** The one grid of the table: account, what is left on its plan, the row's action. */
+export const ACCOUNT_GRID = 'grid grid-cols-[minmax(0,1fr)_calc(var(--spacing)*75)_calc(var(--spacing)*20)] items-center gap-x-4';
+
+/** ticket 2036: one line of what the plan has left ("5-hour 54% left · Week 60% left"). Bars and reset times are on Usage. Nothing read = said so, never 0. */
+function HealthLine({ account }: { account: Profile }) {
+  const usage = useAccountMeta((s) => s.usage[account.id]);
+  const details = useAccountMeta((s) => s.details[account.id]);
+  const now = useNow(USAGE_STRIP.tickMs);
+  const a = stripAccounts([account], { [account.id]: usage }, { [account.id]: details }, now)[0];
+  const { session, weekly } = limitColumns(a);
+  const pair = [session, weekly].filter((w): w is StripWindow => w !== null);
+  // Any other window that is low or reached is said too, under its own name; with neither of the two, every window is.
+  const rest = (a?.windows ?? []).filter((w) => !pair.includes(w) && !CREDIT_ROLES.has(w.role) && (w.percent !== undefined || w.reached));
+  const shown = [...pair, ...rest.filter((w) => pair.length === 0 || windowBar(w).state !== 'ok')];
+  const failed = usage?.check?.ok === false ? usage.check.failure?.message : undefined;
+  if (shown.length === 0 || !usage) {
+    return <p data-testid={failed ? 'usage-failure' : 'account-health'} className="type-meta text-subtle-foreground">{failed ?? USAGE_ACTIVITY.copy.notReported}</p>;
+  }
+  const bars = shown.map((w) => ({ w, bar: windowBar(w) }));
+  const worst = bars.find((x) => x.bar.state === 'reached') ?? bars.find((x) => x.bar.state === 'near');
+  // An old figure says its age, so a fresh "Checked" above never vouches for it.
+  const readAt = Math.min(...shown.map((w) => usage.windows.find((x) => x.id === w.id)?.at ?? usage.updatedAt));
+  const age = now - readAt >= ACCOUNTS.usage.staleAfterMs ? LIMIT_VIEW.copy.asOf(limitAgeText(now - readAt)) : undefined;
+  return (
+    <>
+      <Tooltip label={ACCOUNTS.copy.healthTip}>
+        <p data-testid="account-health" data-state={worst?.bar.state ?? 'ok'} className={cn('type-meta', worst ? cn('font-medium', limitTextTone(worst.bar.state)) : 'text-muted-foreground')}>
+          {[...bars.map(({ w, bar }) => LIMIT_VIEW.copy.named(limitWindowShort(w.id, w.resetsAt), bar.figure)), ...(worst?.bar.word ? [worst.bar.word] : []), ...(age ? [age] : [])].join(' · ')}
+        </p>
+      </Tooltip>
+      {failed ? <p data-testid="usage-failure" className="type-meta text-muted-foreground">{failed}</p> : null}
+    </>
+  );
+}
+
+/** How much of each address is shown: masked as everywhere, but long enough to tell the accounts here apart. */
+function toldApart(email: string, all: readonly string[]): string {
+  const [user = '', domain] = email.split('@');
+  const twins = all.filter((e) => e !== email && e.endsWith(`@${domain}`)).map((e) => e.split('@')[0]!);
+  let n = 3;
+  while (n < user.length && twins.some((o) => o.slice(0, n) === user.slice(0, n) && (n < o.length || o.length > 3))) n += 1;
+  return domain && user ? `${n < user.length ? `${user.slice(0, n)}…` : user}@${domain}` : email;
+}
+
+/** ticket 2036: under the name, the plan and who is signed in; the agent is the row above. */
+function identityLine(account: Profile, d: AccountDetails | undefined, emails: readonly string[]): string {
+  if (!d) return kindInfo(account).label;
+  const who = d.email ? toldApart(d.email, emails) : d.endpoint ?? d.project ?? d.organization;
+  return [d.plan, who, d.endpoint && d.project ? d.project : undefined].filter(Boolean).join(' · ') || kindInfo(account).label;
 }
 
 function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose, sameEmailAs, sameNameAs }: {
@@ -437,6 +503,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const builtIn = !info.addable && !(ACP_OWN_FOLDER_KINDS as readonly string[]).includes(kind);
   const details = useAccountMeta((s) => s.details[account.id]);
   const usage = useAccountMeta((s) => s.usage[account.id]);
+  const stack = useContext(StackContext);
   const signedIn = status?.state === 'signed-in' || (status?.state === 'configured' && info.signIn);
   useEffect(() => { if (editing) setName(account.label); }, [editing, account.label]);
   const rename = async (next: string | null) => {
@@ -477,7 +544,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   };
   const problem = !checking && status?.problem ? (
     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-problem">
-      {problemReason(status) ? <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span> : null}
+      {problemReason(status, info.agent) ? <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status, info.agent)}</span> : null}
       <Button size="sm" variant="secondary" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
       {info.signIn ? null : <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
     </span>
@@ -487,7 +554,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
     ...(info.signIn && signedIn ? [
       { kind: 'item' as const, id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the agent\'s own sign-in again', onSelect: () => startSignIn(client, account) },
       ...(info.provider === 'claude'
-        ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs `claude auth logout` for this account', onSelect: () => startSignIn(client, account, 'logout') }]
+        ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs the agent\'s own sign-out for this account', onSelect: () => startSignIn(client, account, 'logout') }]
         : []),
       { kind: 'separator' as const, id: 'sep-sign-in' },
     ] : []),
@@ -501,51 +568,82 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
       { kind: 'item' as const, id: 'remove', label: 'Remove…', destructive: true, onSelect: () => setRemoving(true) },
     ]),
   ];
+  // A signed-out account has no limits to show; a signed-in one says nothing about being signed in (that is what its plan line means).
+  const signedOut = status?.state === 'not-signed-in' || status?.state === 'expired';
+  // An old build is a warning, not who is signed in: it stays on the row.
+  const quiet = !checking && status?.state === 'signed-in' && !status.detail?.includes(CURSOR_CLI.updateCommand);
+  const needsSignIn = info.signIn && !signedIn;
+  const allDetails = useAccountMeta((s) => s.details);
+  const emails = Object.values(allDetails).flatMap((d) => (d?.email ? [d.email] : []));
+  const identity = identityLine(account, details, emails);
+  const planWindows = capabilitiesOf(account).usageStyle === 'plan-windows';
+  const alone = useAccountsCtx().accounts.filter((a) => kindInfo(a).agent === info.agent).length === 1;
+  // ticket 2036: a signed-out account is one line. Why, how to sign in and when it was checked are its hover text and its Info.
+  // Whether Antigravity is signed in cannot be asked without starting it: its only account is one line too, and says that it is not known.
+  const notKnown = status?.detail === ANTIGRAVITY.copy.unknownCheck && builtIn && alone;
+  const outLine = (signedOut || notKnown) && !checking && !status?.problem && !signIn;
+  const why = outLine && status ? [notKnown ? '' : forPeople(status.detail ?? ''), planWindows ? '' : usageWhy(account.kind ?? account.provider) ?? '', CHECKED(clockText(status.checkedAt))].filter(Boolean).join(' · ') : '';
   return (
-    <div data-account={account.id} data-account-kind={kind} className="flex flex-col gap-2 border-b border-border/70 px-4 py-3 last:border-b-0">
-      <div className="flex items-start gap-3">
-        <AccountIcon account={account} className="mt-2 text-foreground" />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
-          <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
+    <div data-account={account.id} data-account-kind={kind} data-reveal-group="" className="mx-4 flex flex-col gap-2 border-t border-separator py-2">
+      <div className={cn('min-h-12', stack ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1' : ACCOUNT_GRID)}>
+        <div className="flex min-w-0 flex-col">
+          {/* ticket 82: the row keeps one height, so starting a rename never shifts it. */}
+          <p className="flex min-w-0 items-center gap-2 type-verb">
             {renaming
-              ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
-              : <Truncate data-testid="account-name" text={account.label} />}
+              ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} />
+              : outLine && status && builtIn && alone ? null : <Truncate data-testid="account-name" text={account.label} />}
+            {outLine && status ? (
+              <>
+                {builtIn && alone ? null : <span aria-hidden>·</span>}
+                <Tooltip label={why}><span data-testid="account-state" className="shrink-0">{notKnown ? ACCOUNTS.copy.signInNotKnown : stateLabel(status, info.agent)}</span></Tooltip>
+              </>
+            ) : null}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
             {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="neutral">{route.label}</Badge></span></Tooltip> : null}
           </p>
           {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
-          <Tooltip bare label={info.label ?? ''}>
-          <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground">
-            {autoLabel(account, details)}
-          </p>
-          </Tooltip>
-          {/* ticket 82: the status line drops what the line above already says (plan, email). */}
-          <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
+          {outLine || (!details && builtIn && alone) || identity === account.label || identity === AGENT_CHOICE_LABEL[info.agent] ? null : (
+            <Tooltip bare label={info.label ?? ''}>
+              <p data-testid="account-auto-label" className="type-meta text-subtle-foreground [overflow-wrap:anywhere]">{identity}</p>
+            </Tooltip>
+          )}
+          {/* ticket 2036: a plain "Signed in" is not drawn (the line above says who), nor an unknown the limits column says; Info shows both with their time. */}
+          <div className={quiet || outLine || status?.detail === ANTIGRAVITY.copy.unknownCheck ? 'sr-only' : 'flex min-w-0'}><StatusLine wrap status={status} agent={info.agent} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} /></div>
           {problem}
-          <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
-          {isolationOf(kind) ? <p data-testid="account-isolation" className="text-xs text-muted-foreground">{isolationOf(kind)}</p> : null}
+          <AccountFolder account={account} facts={false} hideSameIdentity={Boolean(sameEmailAs)} />
           {/* ticket 290: accounts from before the name guard can share a name; say so once, with the way out. */}
           {sameNameAs && !renaming ? (
-            <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 type-meta text-muted-foreground">
               <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
               <Button size="sm" variant="secondary" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
             </span>
           ) : null}
-          {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
-          {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
-          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} asOf className="mt-1 max-w-md" />} />}
-          <CapabilityFold account={account} />
+          {sameEmailAs ? <span data-testid="account-same-email" className="type-meta text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {info.signIn && !signedIn ? (
+        <div className={cn('min-w-0', stack && 'col-start-1')}>
+          {signedOut
+            ? <p className="type-meta text-subtle-foreground">{planWindows ? ACCOUNTS.copy.healthAfterSignIn : USAGE_ACTIVITY.copy.notReported}</p>
+            : <UsageArea account={account} meter={<HealthLine account={account} />} />}
+        </div>
+        <div className={cn('flex shrink-0 items-center justify-end gap-1', stack && 'col-start-2 row-start-1')}>
+          {needsSignIn ? (
             <Button size="sm" variant="secondary" aria-label={`Sign in ${account.label}`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
           ) : null}
+          {!info.signIn && signedOut ? (
+            <Button size="sm" variant="secondary" aria-label={`${ACCOUNTS.copy.howToSignIn}: ${account.label}`} onClick={() => setShowInfo(true)}>{ACCOUNTS.copy.howToSignIn}</Button>
+          ) : null}
           <DropdownMenu label={`${account.label} menu`} align="end" entries={entries}
-            trigger={(p) => <IconButton {...p} label={`${account.label}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(needsSignIn || (!info.signIn && signedOut) ? { 'data-reveal': '' } : {})} label={`${account.label}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         </div>
       </div>
-      <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
+      {/* ticket 2036: what the row no longer spells out: the check, the folder, the bars with their reset times. */}
+      <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)}>
+        <StatusLine status={status} agent={info.agent} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
+        <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
+        {isolationOf(kind) ? <p data-testid="account-isolation" className="text-xs text-muted-foreground">{isolationOf(kind)}</p> : null}
+        {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
+        {signedOut ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} asOf />} />}
+      </AccountInfoPanel>
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
       <Dialog open={editing} onOpenChange={(o) => { if (o) setEditing(true); else closeEdit(); }} title={`Edit ${account.label}`}>
         <div className="flex flex-col gap-3 p-4">
@@ -564,7 +662,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </Fold>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={closeEdit}>Cancel</Button>
-            <Button onClick={() => void save()}>Save</Button>
+            <Button variant="primary" onClick={() => void save()}>Save</Button>
           </div>
         </div>
       </Dialog>
@@ -609,17 +707,14 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
 const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
 
 /** The status line already says the short label. The failure line keeps only the rest. */
-function problemReason(status: AccountStatus): string {
+function problemReason(status: AccountStatus, agent?: AgentChoice): string {
   const detail = status.detail ?? '';
-  const label = stateLabel(status);
+  const label = stateLabel(status, agent);
   if (detail.toLowerCase().startsWith(label.toLowerCase())) return plainText(detail.slice(label.length).replace(/^[\s:·—-]+/, ''), '');
   return plainText(detail, ''); // ticket 1350: raw detail says nothing more than the label beside it; Retry and Diagnose are the next steps
 }
 
-/** The usual new account for each CLI's card foot: the wizard opens on it. */
-const FOOT_KIND: Record<'claude' | 'gemini' | 'antigravity', AccountKindId> = { claude: 'claude-subscription', gemini: 'gemini-google', antigravity: 'antigravity-google' };
-
-interface AccountsCtx { accounts: Profile[]; statuses: Record<string, AccountStatus>; row(a: Profile): ReactNode; openAdd(kind?: AccountKindId): void; refresh(): void }
+interface AccountsCtx { accounts: Profile[]; statuses: Record<string, AccountStatus>; checking: Record<string, boolean>; check(id: string): void; row(a: Profile): ReactNode; openAdd(kind?: AccountKindId): void; refresh(): void }
 const AccountsContext = createContext<AccountsCtx | null>(null);
 function useAccountsCtx(): AccountsCtx {
   const c = useContext(AccountsContext);
@@ -641,7 +736,6 @@ export function AccountList({ provider, match, title }: { provider: AgentChoice;
   if (mine.length === 0) return null;
   return (
     <div data-agent={provider} className="flex flex-col">
-      {provider === 'antigravity' ? <div className="border-b border-border/70 px-4 py-3"><AntigravityNote /></div> : null}
       {list.filterable ? <div className="border-b border-border/70 px-4 py-2"><ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /></div> : null}
       <NoMatches list={list} noun={`${name} accounts`} />
       {list.shown.map(row)}
@@ -650,14 +744,10 @@ export function AccountList({ provider, match, title }: { provider: AgentChoice;
   );
 }
 
-/** "Add account": the page head's button (the usual kind), or a card's foot (that CLI's kind). Both open the one wizard. */
-export function AddAccountButton({ provider, foot = false }: { provider?: 'claude' | 'gemini' | 'antigravity'; foot?: boolean }) {
+/** Opens the one "Add an account" wizard (the page's Add menu). */
+export function useOpenAddAccount(): () => void {
   const { openAdd } = useAccountsCtx();
-  const name = provider ? AGENT_CHOICE_LABEL[provider] : null;
-  return (
-    <Button size="sm" variant="secondary" {...(name ? { 'aria-label': `Add account to ${name}` } : {})} data-testid={foot ? 'cli-card-add-account' : 'accounts-add-account'}
-      onClick={() => openAdd(provider ? FOOT_KIND[provider] : undefined)}><Plus />Add account</Button>
-  );
+  return () => openAdd();
 }
 
 /** The accounts' state shared by the page: their statuses and checks, the "Add account" wizard and the Diagnose dialog (both open from anywhere on the page). */
@@ -699,6 +789,10 @@ export function AccountsController({ children }: { children: ReactNode }) {
     client.call('account.lastStatus', {}).then((list) => { if (live && Array.isArray(list)) setStatuses((cur) => ({ ...Object.fromEntries(list.map((st) => [st.id, st])), ...cur })); }, () => undefined);
     return () => { live = false; };
   }, [client]);
+  useCatchUp('account-status', async () => {
+    const list = await client.call('account.lastStatus', {});
+    if (Array.isArray(list)) setStatuses((cur) => ({ ...cur, ...Object.fromEntries(list.map((st) => [st.id, st])) }));
+  });
   useEffect(() => { for (const id of ids.split(',').filter(Boolean)) check(id); }, [ids, check]);
   // The check that follows a finished sign-in is the newest word on the account: the row shows it at once.
   const signIns = useSignIn((s) => s.byAccount);
@@ -716,7 +810,7 @@ export function AccountsController({ children }: { children: ReactNode }) {
   const details = useAccountMeta((s) => s.details);
   const refresh = useCallback(() => { void actions.refreshProfiles(); }, [actions]);
   const value: AccountsCtx = {
-    accounts, statuses, refresh, openAdd: (kind) => setAdd({ open: true, kind: kind ?? 'claude-subscription' }),
+    accounts, statuses, checking, check: (id) => check(id), refresh, openAdd: (kind) => setAdd({ open: true, kind: kind ?? 'claude-subscription' }),
     row: (a) => {
       const mail = details[a.id]?.email?.toLowerCase();
       const other = mail ? accounts.find((o) => o.id !== a.id && kindInfo(o).agent === kindInfo(a).agent && details[o.id]?.email?.toLowerCase() === mail) : undefined;
@@ -734,22 +828,31 @@ export function AccountsController({ children }: { children: ReactNode }) {
   );
 }
 
-/** What sits above the cards: the setup notice, the secret store's state, the accounts at a glance and what chats use by default. */
-export function AccountsIntro() {
-  const { accounts } = useAccountsCtx();
-  const secrets = useSecretsStatus();
-  const notSetUp = useCliReadiness((r) => r.notSetUp);
+/** ticket 2036: the head's "Checked 14:46" (what chats use by default is its tooltip) and "Re-check all" over every account. */
+export function RecheckAll() {
+  const { accounts, statuses, checking, check } = useAccountsCtx();
+  const at = Math.max(0, ...accounts.map((a) => statuses[a.id]?.checkedAt ?? 0));
+  // The head stands over the Limits column too, so it reads the plan limits again, not only who is signed in.
+  const limits = useRecheck();
+  const busy = limits.busy !== null || accounts.some((a) => checking[a.id]);
   return (
-    <div className="flex flex-col gap-3">
-      {/* ticket 1162: moved here from under the New chat message box. */}
-      {notSetUp.length > 0 ? <p data-testid="cli-not-set-up" className="text-xs text-muted-foreground">{CLI_READINESS.notSetUp(notSetUp.map((c) => AGENT_CHOICE_LABEL[c]).join(', '))}</p> : null}
-      {/* ticket 1183 r2: the test-key note names an env variable (developer text), so it sits behind Details; a real problem keeps its line. */}
-      {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service'
-        ? (secrets.state === 'insecure' || secrets.state === 'keyfile' ? <Fold id="accounts-secrets-note" label="Saved keys"><div className="pt-1"><SecretsNote status={secrets} /></div></Fold> : <SecretsNote status={secrets} />)
-        : null}
-      <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
-    </div>
+    <>
+      {at > 0 ? (
+        <Tooltip label={`Chats use your own Claude and Gemini setup unless you pick another account in the composer. ${ACCOUNTS.signIn.honestNote}`}>
+          <span data-testid="accounts-checked" className="type-meta text-subtle-foreground">{ACCOUNTS.copy.checkedAt(clockText(at))}</span>
+        </Tooltip>
+      ) : null}
+      <Button size="sm" variant="secondary" disabled={busy || accounts.length === 0} onClick={() => { void limits.run(); accounts.forEach((a) => check(a.id)); }}><RetryIcon aria-hidden />{ACCOUNTS.copy.recheckAll}</Button>
+    </>
   );
+}
+
+/** What sits above the table: the secret store's state, only when there is something to say about it. */
+export function AccountsIntro() {
+  const secrets = useSecretsStatus();
+  // ticket 1183 r2: the test-key note names an env variable (developer text), so it sits behind Details; a real problem keeps its line.
+  if (!secrets || secrets.state === 'keychain' || secrets.state === 'locked' || secrets.state === 'secret-service') return null;
+  return secrets.state === 'insecure' || secrets.state === 'keyfile' ? <Fold id="accounts-secrets-note" label="Saved keys"><div className="pt-1"><SecretsNote status={secrets} /></div></Fold> : <SecretsNote status={secrets} />;
 }
 
 /** Advanced › Share setup: each account that can share your own CLI setup (ticket 279), with its mode and what it inherits. */
@@ -839,7 +942,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
                       <div data-testid="repair-ask" className="mt-2 flex flex-col gap-2 rounded-md bg-muted p-2">
                         <p>{C.repairAsk(f.repair.willDo)}</p>
                         <div className="flex gap-2">
-                          <Button size="sm" onClick={() => { if (target && d.id === target.id) repair(target.id, f.repair!.id); }}>{C.repairConfirm}</Button>
+                          <Button variant="primary" size="sm" onClick={() => { if (target && d.id === target.id) repair(target.id, f.repair!.id); }}>{C.repairConfirm}</Button>
                           <Button size="sm" variant="secondary" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
                         </div>
                       </div>
@@ -858,7 +961,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={!text} onClick={() => { void navigator.clipboard?.writeText(text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
           <Button variant="secondary" disabled={report.busy || !target} onClick={() => target && run(target.id)}>Run again</Button>
-          <Button ref={close} onClick={onClose}>Close</Button>
+          <Button variant="primary" ref={close} onClick={onClose}>Close</Button>
         </div>
       </div>
     </Dialog>

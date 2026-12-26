@@ -52,11 +52,11 @@ describe('Inbox: every waiting request, most urgent first', () => {
       if (buttons.includes('deny')) expect(buttons[buttons.length - 2]).toBe('deny');
     }
   });
-  it('puts the newest request first, whatever its risk', () => {
+  it('puts the request that waits longest first, whatever its risk, as the Mac does', () => {
     seed();
     withConn(<Home />);
     const order = screen.getAllByTestId('needs-card').map((c) => c.getAttribute('data-risk'));
-    expect(order).toEqual(['medium', 'low', 'question', 'high', 'medium', 'low']);
+    expect(order).toEqual(['low', 'medium', 'high', 'question', 'low', 'medium']);
   });
   it('a question card says the question and its first three options, and counts the rest', () => {
     seed();
@@ -296,7 +296,7 @@ describe('delivery label and Not sent', () => {
     fireEvent.change(screen.getByTestId('composer'), { target: { value: 'ship it' } });
     fireEvent.submit(screen.getByTestId('composer').closest('form')!);
     const state = await screen.findByTestId('send-state');
-    expect(state.textContent).toMatch(/Not sent/);
+    await vi.waitFor(() => expect(state.textContent).toMatch(/Not sent/));
     fail = false;
     fireEvent.click(within(state).getByTestId('send-retry'));
     await vi.waitFor(() => expect(screen.queryByTestId('send-state')).toBeNull());
@@ -317,5 +317,31 @@ describe('the Inbox tab badge', () => {
     usePhone.setState({ projects: [project], sessions: { d: session('d', { status: 'idle' }) }, attention: [{ sessionId: 'd', projectId: 'p1', kind: 'done', since: 1 } as Attention], profiles: [] });
     render(<TabBar current="home" />);
     expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe('Inbox');
+  });
+});
+
+describe('ticket 1878: a message the agent never read stays in the chat, paused', () => {
+  const paused = (id: string, text: string, ts: number) => ({ id, clientId: `c-${id}`, sessionId: 'r', role: 'user', ts, queued: true, paused: { reason: 'Stopped before the agent read it.' }, parts: [{ type: 'text', text }] }) as Message;
+  const rows = [paused('q1', 'first one', now - 2), paused('q2', 'second one', now - 1)];
+  const seed = () => usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages: rows, pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  const host = () => ({ call: vi.fn(async (m: string) => (m === 'session.messages' ? { messages: rows, pendingPermissions: [] } : {})), retryNow: vi.fn() }) as unknown as Connection;
+  it('shows each with Resume, Edit and Remove, and Resume all once on the newest', () => {
+    seed();
+    render(<ConnContext.Provider value={host()}><ChatScreen id="r" /></ConnContext.Provider>);
+    expect(screen.getAllByTestId('paused-message')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-resume')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-edit')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-remove')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-resume-all')).toHaveLength(1);
+    expect(screen.queryByTestId('queue-edit')).toBeNull();
+  });
+  it('Resume all sends them oldest first, each with its own id, marked as a resume', async () => {
+    seed();
+    const c = host();
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('paused-resume-all'));
+    await vi.waitFor(() => expect(vi.mocked(c.call).mock.calls.filter(([m]) => m === 'session.send')).toHaveLength(2));
+    const sent = vi.mocked(c.call).mock.calls.filter(([m]) => m === 'session.send').map(([, p]) => (p as { input: unknown }).input);
+    expect(sent).toEqual([{ text: 'first one', resume: true, clientId: 'c-q1' }, { text: 'second one', resume: true, clientId: 'c-q2' }]);
   });
 });

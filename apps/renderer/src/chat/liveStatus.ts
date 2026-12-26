@@ -52,6 +52,8 @@ export interface LiveStatus {
   sentence?: boolean | undefined;
   /** The step's name without its summary (Detail level Summary). */
   stepShort?: string | undefined;
+  /** ticket 2047: the shell command that runs: its name (the agent's words, else its first line) and the whole text. */
+  command?: { name: string; described: boolean; text: string } | undefined;
   /** When this step began; the line shows the time since. */
   since: number | null;
   /** Kept off the status line. Context, when shown, is the meter's own sentence. */
@@ -156,9 +158,14 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
       const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
       // ticket 394: a command Claude described reads as that sentence ("Encoding proxies"), not as the shell line.
       const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
-      if (description) return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: description, stepShort: description, sentence: true, since: call.startedAt ?? null };
+      const short = call.name === 'Bash' ? (call.input as { short?: unknown } | null)?.short : undefined;
+      const named = description || (typeof short === 'string' ? short : '');
+      const text = call.name === 'Bash' && typeof (call.input as { command?: unknown } | null)?.command === 'string' ? (call.input as { command: string }).command : '';
+      const command = text === '' ? undefined : { name: named || bashHeadline(call.input), described: named !== '', text };
+      if (description) return { ...base, command, kind: 'tool', label: LIVE_STATUS.copy.working, step: description, stepShort: description, sentence: true, since: call.startedAt ?? null };
       // ticket 1656: a running shell command is named by its own row above, so the line says only that a command runs, and for how long. The raw command is never printed a second time.
-      if (call.name === 'Bash') return { ...base, kind: 'tool', label: LIVE_STATUS.copy.runningCommand, since: call.startedAt ?? null };
+      // ticket 1906: an agent whose commands often carry no description (OpenCode) hands over a short form: with the steps folded nothing else says what runs.
+      if (call.name === 'Bash') return { ...base, command, kind: 'tool', label: typeof short === 'string' && short !== '' ? LIVE_STATUS.copy.runningNamed(short) : LIVE_STATUS.copy.runningCommand, since: call.startedAt ?? null };
       const detail = toolSummary(call.name, call.input).trim();
       return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: plainMcpStep(call.name) ?? (detail ? `${call.name} ${detail}` : call.name), stepShort: plainMcpStep(call.name) ?? call.name, since: call.startedAt ?? null };
     }

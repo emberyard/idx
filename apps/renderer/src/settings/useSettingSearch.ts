@@ -8,6 +8,7 @@ import { useTheme } from '../theme/theme';
 import { lookById, lookForHome, useSettingsLook } from './look';
 import { labEntries, searchSettings, settingEntries, type SettingEntry, whereOf } from './settingsIndex';
 import { useSettingReveal } from './reveal';
+import { useCatchUp } from '../store/resync';
 
 export interface SettingResult { entry: SettingEntry; score: number; where: string; value: string | null }
 
@@ -28,6 +29,7 @@ export function useSettingSearch(query: string, limit: number, active: boolean):
     client.call('settings.get', {}).then((h) => { if (live) setHost(h ?? null); }, () => undefined);
     return () => { live = false; };
   }, [client, wanted, host]);
+  useCatchUp('setting-search', () => setHost(null));
   const entries = useMemo(() => [...settingEntries(), ...labEntries(labs?.features ?? [])], [labs]);
   return useMemo(() => {
     if (!wanted) return [];
@@ -40,14 +42,14 @@ export function useSettingSearch(query: string, limit: number, active: boolean):
   }, [wanted, entries, query, limit, prefs, theme, host]);
 }
 
-/** Opens the entry's page and shows it there (fold opened, scrolled to, ringed). A place result opens Activity or Projects instead. */
+/** Opens the entry's page and shows it there (fold opened, scrolled to, ringed). A place result opens Activity or All chats instead. */
 export function useOpenSetting(): (e: SettingEntry) => void {
   const actions = useActions();
   return (e) => {
     if (e.place) {
       const r = e.place.route;
       if (r.view === 'activity') actions.openActivity(r.region);
-      else if (r.view === 'projects') actions.openProjects(r.tab);
+      else if (r.view === 'chats') { if (r.filter === 'archived') actions.openArchive(); else actions.openAllChats(null, r.filter); }
       return;
     }
     const id = e.lens ?? lookForHome(e.page, e.section);

@@ -58,6 +58,8 @@ export const CompareLane = z.object({
   risks: z.array(z.string()),
   /** Waiting for a free slot. Absent on older hosts. */
   queued: z.boolean().optional(),
+  /** ticket 1919: queued only because this Mac is full. */
+  waitingRoom: z.boolean().optional(),
   /** Stopped before it finished. Absent on older hosts. */
   halted: z.boolean().optional(),
   /** First sentence of the answer, when there is one. */
@@ -90,6 +92,8 @@ export const CompareRun = z.object({
   testDetected: z.boolean().optional(),
   /** What bringing the winner in said, when that has happened. */
   broughtIn: z.string().nullable().optional(),
+  /** Only on the answer to Keep: run `n` was not applied (protected branch); it can be applied as unsaved changes. */
+  applyOffer: z.object({ n: z.number().int(), message: z.string() }).strict().optional(),
 });
 export type CompareRun = z.infer<typeof CompareRun>;
 

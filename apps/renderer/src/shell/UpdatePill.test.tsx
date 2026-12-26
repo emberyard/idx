@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RENDERER, UPDATE_PILL } from '#config';
+import { NIGHTLY_CHANNEL, RENDERER, UPDATE_PILL } from '#config';
 import type { UpdateStatus } from '../host/preload';
 import { getPreloadMock as preloadMock } from '../test/preloadMock';
 import { UpdatePill } from './UpdatePill';
@@ -30,6 +30,13 @@ describe('UpdatePill (IDX-48)', () => {
     push({ state: 'ready', version: '0.2.0' });
     expect(screen.getByRole('status', { name: UPDATE_PILL.label('0.2.0') })).toBeTruthy();
     expect(screen.getByText('Update 0.2.0 ready')).toBeTruthy();
+  });
+
+  it('ticket 1863: files replaced under the open app read as an older build, with Restart', async () => {
+    withStatus({ state: 'ready', version: '0.2.0', restartOnly: true });
+    render(<UpdatePill />);
+    expect(await screen.findByRole('status', { name: NIGHTLY_CHANNEL.words.olderBuild })).toBeTruthy();
+    expect(screen.getByRole('button', { name: UPDATE_PILL.restart })).toBeTruthy();
   });
 
   it('a window opened after the download still offers it (initial status)', async () => {

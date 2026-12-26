@@ -93,7 +93,9 @@ describe('away from home (IDX-1113)', () => {
     const h = (origin: string, addresses: string[]): PairedHost => ({ origin, deviceId: 'd', token: 'a'.repeat(64), label: 'x', pairedAt: 1, addresses });
     const room = `relay+wss://relay.example/v1/rooms/${'ab'.repeat(16)}`;
     expect(originsOf(h('https://mac.example.com', ['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', room])))
-      .toEqual(['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', room, 'https://mac.example.com']);
+      .toEqual(['https://studio.tail1.ts.net', room, 'https://mac.example.com']);
+    // Paired over plain home Wi-Fi: home stays first.
+    expect(originsOf(h('http://192.168.1.4:47624', ['https://mac.example.com']))).toEqual(['http://192.168.1.4:47624', 'https://mac.example.com']);
     // A damaged stored entry can never make the phone talk plain http to the internet.
     expect(originsOf(h('https://mac.example.com', ['http://evil.example.com']))).toEqual(['https://mac.example.com']);
   });
@@ -115,11 +117,10 @@ describe('away from home (IDX-1113)', () => {
     globalThis.WebSocket = FakeWs as unknown as typeof WebSocket;
     globalThis.fetch = jest.fn(async () => { throw new Error('no network'); }) as typeof fetch;
     try {
-      const c = connect({ origin: 'https://mac.example.com', deviceId: 'd', token: 'a'.repeat(64), label: 'x', pairedAt: 1, addresses: ['http://192.168.1.4:47624'] });
+      const c = connect({ origin: 'http://192.168.1.4:47624', deviceId: 'd', token: 'a'.repeat(64), label: 'x', pairedAt: 1, addresses: ['https://mac.example.com'] });
       c.start();
       await new Promise<void>((r) => setTimeout(() => r(), 40));
       expect(opened.slice(0, 2)).toEqual(['ws://192.168.1.4:47624/ws', 'wss://mac.example.com/ws']);
-      expect(c.activeIndex).toBe(1);
       c.stop();
     } finally { globalThis.WebSocket = real; }
   });

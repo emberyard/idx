@@ -1,13 +1,10 @@
-import { act, screen } from '@testing-library/react';
+import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PlanUsageChip } from './PlanUsageChip';
-import { LimitReached } from './LimitReached';
 import { chatReach, reachFromUsage, settleUsage } from './limit';
 import { isReached, limitWhy, usageGlance, whenText, resetText } from './meta';
 import { stripAccounts } from '../usage/stripModel';
 import type { AccountUsage, Message } from '../host/rpc';
-import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { renderWithIdx } from '../test/render';
+import { makeMessage, makeProfile, textPart } from '../test/fixtures';
 import { useAccountMeta } from './meta';
 
 const H = 3_600_000;
@@ -80,30 +77,7 @@ describe('ticket 364: one reset-time format, one source of state for strip, plac
     const at = NOW + 3 * 24 * H;
     expect(resetText(at, NOW)).toBe(whenText(at, NOW));
   });
-  const state = (u: AccountUsage, messages: Message[] = []) => ({
-    activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'fit', kind: 'repo', path: '/x/fit' }) },
-    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'personal', providerSessionId: 'prov' }) }, profiles: [personal],
-    messages: { s1: messages },
-  });
   beforeEach(() => { act(() => useAccountMeta.setState({ usage: {}, details: {}, loaded: true })); });
-  it('stale persisted rejection + a fresh reply: no strip and no red chip; without the reply: both', () => {
-    const stale = usage([win({ id: 'seven_day', percent: 100, status: 'rejected', resetsAt: NOW + 5 * 24 * H })], NOW - 3 * 24 * H);
-    act(() => useAccountMeta.setState({ usage: { personal: stale } }));
-    const a = renderWithIdx(<><LimitReached sessionId="s1" /><PlanUsageChip profileId="personal" sessionId="s1" /></>, { state: state(stale, [makeMessage({ id: 'a', sessionId: 's1', role: 'assistant', ts: NOW - 500, parts: [textPart('hello')] })]) });
-    expect(screen.queryByTestId('limit-banner')).toBeNull();
-    expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'approaching');
-    a.unmount();
-    renderWithIdx(<><LimitReached sessionId="s1" /><PlanUsageChip profileId="personal" sessionId="s1" /></>, { state: state(stale) });
-    expect(screen.getByTestId('limit-banner')).toBeInTheDocument();
-    expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'reached');
-  });
-  it('a warning shows the calm chip with the hint, no strip', () => {
-    const warn = usage([win({ id: 'seven_day', percent: 85, status: 'allowed_warning', resetsAt: NOW + 2 * 24 * H })]);
-    act(() => useAccountMeta.setState({ usage: { personal: warn } }));
-    renderWithIdx(<><LimitReached sessionId="s1" /><PlanUsageChip profileId="personal" sessionId="s1" /></>, { state: state(warn) });
-    expect(screen.queryByTestId('limit-banner')).toBeNull();
-    expect(screen.getByTestId('plan-usage')).toHaveAccessibleName(/15% left of this week's limit · resets/);
-  });
 });
 
 describe('ticket 364: the transcript notice follows the same scope rule', () => {
@@ -127,11 +101,6 @@ describe('ticket 370: limitWhy explains a shown limit in one line', () => {
     expect(why).toContain('resets');
     expect(limitWhy(usage([win({ id: 'seven_day', percent: 40, status: 'allowed', resetsAt: NOW + H })]), NOW)).toBeUndefined();
     expect(limitWhy(undefined, NOW)).toBeUndefined();
-  });
-  it('the Home composer chip carries it in its tooltip', () => {
-    useAccountMeta.setState({ usage: { personal: usage([win({ id: 'seven_day', status: 'rejected', statusAt: NOW - H, resetsAt: NOW + 24 * H })]) } });
-    renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles: [personal] } });
-    expect(screen.getByTestId('plan-usage').getAttribute('title')).toContain('Claude reported');
   });
 });
 

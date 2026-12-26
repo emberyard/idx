@@ -1,27 +1,26 @@
-import { ChevronLeft, Ellipsis, Search } from 'lucide-react';
+import { ChevronLeft, Search } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { create } from 'zustand';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, DropdownMenu, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { useShell } from '../shell/AppShell';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
 import type { LookId } from '@idx/protocol/config-settings-look';
 import { PAGES } from './pages';
-import { LookExtras } from './LookExtras';
-import { HostSettingsProvider, PageContext, PageTitleContext, SettingsFilterContext, type SettingsFilter } from './row';
+import { HostSettingsProvider, MoreRow, PageContext, PageTitleContext } from './row';
 import { StackContext } from './row/context';
 import { HeadSlotContext } from './pages/headSlot';
-import { useRevealOnPage, useSettingReveal } from './reveal';
+import { useRevealOnPage } from './reveal';
 import { pageLabel } from './settingsIndex';
-import { SettingsNav, useBackLabel } from './SettingsNav';
+import { SettingsNav, useBackWords } from './SettingsNav';
 import { SettingsSearch, SettingsSearchResults } from './SettingsSearch';
 import { useSettingsSearch } from './searchStore';
-import { useSettingsReset } from './SettingsReset';
 
 /** Is the keyboard in a place that owns Esc itself (a text field, a menu, a dialog)? */
 const isTyping = (t: EventTarget | null): boolean => t instanceof HTMLElement && !t.closest('[data-settings-search]') && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
@@ -37,50 +36,21 @@ function lookTitle(section: SettingsSection, lens: LookId | null): string {
   return pageLabel(section);
 }
 
-function Filtered({ page, filter, children }: { page: SettingsSection; filter: SettingsFilter | null; children: ReactNode }) {
-  return (
-    <SettingsFilterContext.Provider value={filter}>
-      <PageContext.Provider value={page}>{children}</PageContext.Provider>
-    </SettingsFilterContext.Provider>
-  );
-}
-
-/**
- * ticket 1327: a page drawn under another page's title that stays behind one row, named after it, until asked for: a click, a search result that
- * lands on it, or a link that opens that page by name. Closed, the page is not mounted, so it reads nothing.
- */
-function AlsoFold({ page, asked, children }: { page: SettingsSection; asked: boolean; children: ReactNode }) {
-  const wanted = useSettingReveal((s) => s.target?.page === page);
-  const [open, setOpen] = useState(asked);
-  useEffect(() => { if (asked || wanted) setOpen(true); }, [asked, wanted]);
-  const id = useId();
-  return (
-    <div data-also-fold={page} className="flex flex-col gap-7">
-      <FoldToggle open={open} controls={id} data-also-toggle={page} onToggle={() => setOpen(!open)} className="w-full text-left"><span>{pageLabel(page)}</span></FoldToggle>
-      {open ? <div id={id} className="flex flex-col gap-7">{children}</div> : null}
-    </div>
-  );
-}
-
+/** The stored pages of the list row that is showing, one under the other, with the one "More settings" row after the last. */
 function LookBodies({ section }: { section: SettingsSection }) {
   const active = useSettingsLook((s) => s.active);
   const lens = useSettingsLook((s) => (active ? s.lens : null));
+  const sub = useIdx((s) => s.settingsSub);
   const spec = lens && lookFits(lens, section) ? lookById(lens) : null;
-  if (!spec) {
-    const Body = PAGES[section] ?? PAGES.general;
-    return <Filtered page={section} filter={null}><Body /></Filtered>;
-  }
-  const pages: SettingsSection[] = [spec.section, ...(spec.also ?? [])];
-  const closed: readonly string[] = spec.closedPages ?? [];
+  // Third-party notices is a view of its own inside About.
+  const pages: SettingsSection[] = sub === 'notices' && section === 'about' ? ['about'] : spec ? [spec.section, ...(spec.also ?? [])] : [PAGES[section] ? section : 'general'];
   return (
-    <>
+    <MoreRow key={lens ?? section} page={pages[0]!}>
       {pages.map((id) => {
         const Body = PAGES[id];
-        const body = <Filtered key={id} page={id} filter={null}><Body /></Filtered>;
-        return closed.includes(id) ? <AlsoFold key={id} page={id} asked={section === id}>{body}</AlsoFold> : body;
+        return <PageContext.Provider key={id} value={id}><Body /></PageContext.Provider>;
       })}
-      <LookExtras spec={spec} />
-    </>
+    </MoreRow>
   );
 }
 
@@ -109,22 +79,8 @@ function TopNav({ section }: { section: SettingsSection }) {
   );
 }
 
-/** The page's ⋯ menu: Reset this page…, only while something in it differs from its default. */
-function PageMenu({ section, title }: { section: string; title: string }) {
-  const reset = useSettingsReset(section, title);
-  if (reset.count === 0) return null;
-  return (
-    <>
-      <DropdownMenu label={SETTINGS_NAV.copy.pageMenu} align="end"
-        entries={[{ kind: 'item', id: 'reset-page', label: SETTINGS_NAV.copy.resetPage, onSelect: reset.open }]}
-        trigger={(p) => <IconButton {...p} label={SETTINGS_NAV.copy.pageMenu} size="sm" variant="quiet" data-testid="settings-reset"><Ellipsis aria-hidden /></IconButton>} />
-      {reset.dialog}
-    </>
-  );
-}
-
 /**
- * ticket 1165: Settings is one 760 column, centred, with the page's title and ⋯ menu, then its sections. No group tabs, no wide mode. Esc, ⌘W and Back leave it for the
+ * ticket 1165: Settings is one column, centred, with the page's title and its buttons, then its sections. No group tabs, no wide mode. Esc, ⌘W and Back leave it for the
  * view it was opened from. A page the search opened scrolls to its row, ringed.
  */
 /** The page area of Settings (the only place a page is shown). */
@@ -156,18 +112,15 @@ export function SettingsView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions]);
   return (
-    <div ref={outer} onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className="scrollbar-gutter-stable edge-fade-y @container h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: width >= LAYOUT.settingsLargeFrom ? LAYOUT.settingsColumnWidthLarge : LAYOUT.settingsColumnWidth }}
-        className="mx-auto flex w-full min-w-0 flex-col gap-6 px-8 pt-7 pb-12">
+    <div ref={outer} data-settings-scroller onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className="scrollbar-gutter-stable edge-fade-y @container h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={page} data-page-column data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: width >= LAYOUT.settingsLargeFrom ? LAYOUT.settingsColumnWidthLarge : LAYOUT.settingsColumnWidth }}
+        className="mx-auto box-content flex min-w-0 flex-col gap-6 px-8 pt-6 pb-12">
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>
             <div className="flex items-center justify-between gap-2">
               <h1 data-settings-page-title className="min-w-0 break-words section-title">{title}</h1>
-              <div className="flex items-center gap-2">
-                <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
-                <PageMenu section={section} title={title} />
-              </div>
+              <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
             </div>
             <StackContext.Provider value={stack}>
               <HeadSlotContext.Provider value={headSlot}>
@@ -183,23 +136,64 @@ export function SettingsView() {
   );
 }
 
+/** True while the list stands in the sidebar's place; until then the page draws it itself, so it is never nowhere. */
+const useListHost = create<{ hosted: boolean }>(() => ({ hosted: false }));
+
+/** Whether the sidebar has room for the list: a docked sidebar, on a window wide enough for a list at all. */
+function useSidebarRoom(): boolean {
+  const { wide } = useShell();
+  const { width } = useWindowSize();
+  return useIdx((s) => wide && s.sidebarOpen) && width >= LAYOUT.settingsTopNavBelow;
+}
+
+/** The way back: the words say where to ("Back to chat"); the hover names the chat. */
+function WayBack() {
+  const actions = useActions();
+  const { label, full } = useBackWords();
+  return (
+    <Tooltip label={full} keys="esc" side="bottom" className="min-w-0 flex-1">
+      <Button look="text" variant="ghost" size="sm" data-testid="settings-back" aria-label={label} className="app-no-drag w-full min-w-0 justify-start gap-2 [&_svg]:size-icon-status!" onClick={() => actions.closeSettings()}>
+        <ChevronLeft aria-hidden /><Truncate text={label} /><Kbd keys="esc" className="ml-auto border-0 bg-transparent text-subtle-foreground" />
+      </Button>
+    </Tooltip>
+  );
+}
+
+/**
+ * ticket 2036: what the sidebar shows while Settings is open: the way back, search and the sections. The project sidebar stays mounted under it
+ * (its scroll and folds keep). Nothing where the page draws the list itself.
+ */
+export function SettingsSidebar() {
+  const room = useSidebarRoom();
+  useLayoutEffect(() => {
+    if (!room) return undefined;
+    useListHost.setState({ hosted: true });
+    return () => useListHost.setState({ hosted: false });
+  }, [room]);
+  if (!room) return null;
+  return (
+    <div data-settings-nav-slot className="absolute inset-0 layer-raised flex flex-col overflow-y-auto border-e border-sidebar-border bg-sidebar">
+      <div className="flex shrink-0 items-center px-2"><WayBack /></div>
+      <SettingsNav />
+    </div>
+  );
+}
+
 /**
  * ticket 1577: Settings is a page of the main window's content area, not a takeover. It draws over the work sheet (the shell passes it in as the
- * overlay of its content column), so the main sidebar stays as it was: same width, scroll and folds, and a click on a chat or project in it leaves
- * Settings for that chat. The section list is a column inside this page, with the search box on top; under `LAYOUT.settingsTopNavBelow` it is the
- * Select at the top of the page. The header is a normal content header: the way back ("Back to <where you were>", Esc), the title and the section.
+ * overlay of its content column). ticket 2036: the section list takes the docked sidebar's place (`SettingsSidebar`), else it is a column inside this
+ * page; under `LAYOUT.settingsTopNavBelow` it is the Select at the top of the page. The way back heads the list; the page names itself once, below.
  * Nothing behind it takes focus (the shell makes the page and its header inert), and the chat stays mounted, so Back finds it as it was.
  */
 export function SettingsShell() {
   const { width } = useWindowSize();
   const topNav = width < LAYOUT.settingsTopNavBelow;
-  const actions = useActions();
-  const back = useBackLabel();
   const body = useRef<HTMLDivElement>(null);
   const section = useIdx((s) => s.settingsSection);
-  const lens = useSettingsLook((s) => (s.active ? s.lens : null));
   const { wide, rail } = useShell();
   const sidebarDocked = useIdx((s) => wide && s.sidebarOpen);
+  // ticket 2036: with a docked sidebar the section list stands in its place (`SettingsSidebar`), so the page is the page alone.
+  const inSidebar = useListHost((s) => s.hosted);
   // The header sits beside the window buttons only while no sidebar (or rail) holds them; then it keeps the toggle and the buttons' row height.
   const besideButtons = !sidebarDocked && !rail;
   useLayoutEffect(() => {
@@ -212,25 +206,20 @@ export function SettingsShell() {
   useEffect(() => () => useSettingsLook.getState().clear(), []);
   // Focus starts on the page body, so opening Settings shows no focus ring and no tooltip on the way back; Tab goes to search.
   useEffect(() => { body.current?.focus({ preventScroll: true }); }, []);
+  const wayBack = <WayBack />;
   return (
     <div ref={body} tabIndex={-1} role="region" aria-label={SETTINGS_NAV.copy.title} data-settings-page data-settings-pane="content"
       className="absolute inset-0 layer-sticky flex min-h-0 min-w-0 flex-col bg-background text-foreground outline-none">
-      <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row' : 'pl-3')} style={besideButtons ? { paddingLeft: 'var(--chrome-w)' } : undefined}>
-        <Tooltip label={back} keys="esc" side="bottom">
-          <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 shrink" onClick={() => actions.closeSettings()}>
-            <ChevronLeft aria-hidden /><Truncate text={back} />
-          </Button>
-        </Tooltip>
-        <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
-        <span aria-hidden className="shrink-0 type-ui text-subtle-foreground">/</span>
-        <span data-testid="settings-header-section" aria-hidden className="min-w-0 truncate type-ui text-subtle-foreground">{lookTitle(section, lens)}</span>
-        <span className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
-          <Kbd keys="esc" className="hidden md:inline-flex" />
-        </span>
-      </div>
+      {/* ticket 2036: the way back heads the section list. A header of its own is drawn only where the window buttons sit over the page, or there is no list column. */}
+      {besideButtons || topNav ? (
+        <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row' : 'pl-3')} style={besideButtons ? { paddingLeft: 'var(--chrome-w)' } : undefined}>
+          <div data-flip-deep="left" className="flex min-w-0 items-center gap-1">{wayBack}</div>
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1">
-        {topNav ? null : (
-          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
+        {topNav || inSidebar ? null : (
+          <div data-settings-nav-slot data-flip-deep="left" className="flex w-settings-nav shrink-0 flex-col overflow-y-auto border-e border-border bg-sidebar">
+            {besideButtons ? null : <div data-settings-header className="app-drag flex shrink-0 items-center px-1 pt-2">{wayBack}</div>}
             <SettingsNav />
           </div>
         )}

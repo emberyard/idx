@@ -197,3 +197,14 @@ it('IDX-1207: an empty Terminal panel still starts a Claude chat in a terminal i
   await user.click(screen.getByRole('button', { name: PANEL_EMPTY.terminal.claude }));
   await waitFor(() => expect(client.calls.find((c) => (c.method as string) === 'session.create')?.params).toMatchObject({ projectId: 'p1', profileId: claude.id, deferStart: true }));
 });
+
+it('ticket 1805: the empty terminal offers two kit buttons side by side, primary then secondary, in the EmptyState actions', () => {
+  setup();
+  const row = screen.getByTestId('terminal-empty-actions');
+  const [a, b] = Array.from(row.querySelectorAll('button'));
+  expect(a).toHaveAttribute('data-testid', 'terminal-empty-new');
+  expect(a).toHaveAttribute('data-variant', 'primary');
+  expect(b).toHaveAttribute('data-testid', 'terminal-empty-claude');
+  expect(b).toHaveAttribute('data-variant', 'secondary');
+  expect(row.className).not.toMatch(/flex-col/);
+});

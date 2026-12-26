@@ -1,6 +1,6 @@
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { formatAge } from '../lib/format';
+import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { ChatResult } from '@idx/protocol/schemas';
 import type { AttentionItem, ChatAgentProc, Permission, Project, ProjectCard, Session } from '../host/rpc';
 import { runningChatAgents } from '../chat/chatAgents';
@@ -31,11 +31,6 @@ export function startOfLocalDay(now: number): number {
   return d.getTime();
 }
 
-/** How many columns a main area of `width` CSS px holds; unknown (not measured yet) is treated as roomy. */
-export function columnsFor(_width: number | null): 1 {
-  return 1; // ticket 1183: one 960 px column at every width (Needs you, then Working, then Done today); three unequal columns left most of the page empty.
-}
-
 /* ── risk ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export type RiskTier = 'low' | 'medium' | 'high';
@@ -47,14 +42,6 @@ export type RiskTier = 'low' | 'medium' | 'high';
 export function riskTier(p: Pick<Permission, 'risk' | 'held' | 'tool' | 'input' | 'judgeCwd' | 'judgeHome'>): RiskTier {
   return commandTier(p);
 }
-export const riskWord = (tier: RiskTier): string => PHONE_V2.copy.risk[tier];
-
-/** The consequence in plain words: the judge's reason, or the Bypass held line (which counts as High). */
-export function consequence(p: Pick<Permission, 'risk' | 'held'>): string | null {
-  if (p.held) return BYPASS_HELD.copy.heldLine(p.held.reason);
-  return p.risk?.reason ?? null;
-}
-
 /* ── what a waiting chat asks ───────────────────────────────────────────────────────────────────────────────── */
 
 /**
@@ -65,13 +52,19 @@ export function consequence(p: Pick<Permission, 'risk' | 'held'>): string | null
  * - `error`: the chat stopped with an error; `terminal`: waiting with no request (a prompt in the terminal)
  * - `loading`: waiting on a request that is not in the store yet (fetched; never shows Allow until it is there)
  */
-export type NeedsKind = 'tool' | 'edit' | 'question' | 'questions' | 'plan' | 'form' | 'error' | 'terminal' | 'loading';
+export type NeedsKind = 'tool' | 'edit' | 'question' | 'questions' | 'plan' | 'form' | 'error' | 'quiet' | 'unsent' | 'terminal' | 'loading';
 
 export const isQuestionRequest = (p: Pick<Permission, 'tool' | 'isQuestion'>): boolean => p.isQuestion === true || p.tool === 'AskUserQuestion';
 
+/**
+ * ticket 2035: the request a waiting chat's row is about: the one asked first, which is the one its chat shows (chat/slot: the first registered). So the
+ * row, its risk word and the card that opens are the same request, and a newer one never takes the row from under the pointer.
+ */
+export const firstAsked = (requests: readonly Permission[]): Permission | undefined => requests.reduce<Permission | undefined>((a, b) => (a === undefined || b.ts < a.ts ? b : a), undefined);
+
 /** `fetched`: chat ids whose pending request was already asked for (so an empty answer means a terminal prompt, not "still loading"). */
 export function needsKind(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId'>, fetched: ReadonlySet<string>): NeedsKind {
-  const p = w.requests[0];
+  const p = firstAsked(w.requests);
   if (p) {
     if (p.elicitation !== undefined) return 'form';
     if (p.tool === 'ExitPlanMode') return 'plan';
@@ -81,7 +74,7 @@ export function needsKind(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention
     }
     return EDIT_TOOLS.includes(p.tool) ? 'edit' : 'tool';
   }
-  if (w.cause === 'error') return 'error';
+  if (w.cause === 'error' || w.cause === 'quiet' || w.cause === 'unsent') return w.cause;
   return w.attention !== undefined && !fetched.has(w.sessionId) ? 'loading' : 'terminal';
 }
 
@@ -172,13 +165,28 @@ export function quietMs(lastSignalAt: number | undefined, now: number): number |
   return q >= HOME_PAGE.quietAfterMs ? q : null;
 }
 
+const hasQueued = new WeakMap<readonly unknown[], boolean>();
+/**
+ * ticket 1960: the chats with a message waiting to go, sorted. Each list is looked through once, so a streamed word in one chat
+ * does not rescan the others (select it with `useShallow`).
+ */
+export function queuedChatIds(messages: Readonly<Record<string, readonly { queued?: boolean | undefined; paused?: unknown }[]>>): string[] {
+  const ids: string[] = [];
+  for (const [id, list] of Object.entries(messages)) {
+    let has = hasQueued.get(list);
+    if (has === undefined) { has = list.some((m) => m.queued === true && !m.paused); hasQueued.set(list, has); }
+    if (has) ids.push(id);
+  }
+  return ids.sort();
+}
+
 /* ── done today ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export interface DoneRow { result: ChatResult; session: Session; projectId: string; unread: boolean }
 
 /** Done today: newest first, one row per chat. Failed and still-working (including a queued send) stay out, and so does a chat an older build put away or parked (until the move to Archive takes it). */
 export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string>; queued?: ReadonlySet<string>; away?: ReadonlySet<string> }): DoneRow[] {
-  const unread = new Set(f.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const unread = new Set(f.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId));
   const seen = new Set<string>();
   const out: DoneRow[] = [];
   for (const r of [...results].sort((a, b) => b.finishedAt - a.finishedAt)) {
@@ -210,7 +218,7 @@ const RANK: Readonly<Record<TicketState, number>> = { needs_you: 3, running: 2, 
 
 /** My tickets: every ticket the chats name, newest activity first; each with its chats and the loudest state among them. */
 export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<string>; attention: readonly AttentionItem[]; now: number }): TicketRow[] {
-  const unread = new Set(f.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const unread = new Set(f.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId));
   const by = new Map<string, Session[]>();
   for (const x of chats) {
     const key = x.labels?.ticket;
@@ -232,23 +240,8 @@ export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<
 /* ── the keyboard order across columns ──────────────────────────────────────────────────────────────────────── */
 
 /** Rows in reading order, top to bottom across the columns: Needs you, Working, Done today. J / K walk this list. */
-export function walkOrder(needs: readonly string[], working: readonly string[], done: readonly string[]): string[] {
-  return [...needs.map((id) => `n:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
-}
-
-/**
- * ticket 1259: the one order of Needs you, used by the Inbox and the sidebar's Needs you group alike. By urgency (a dangerous request first, then one
- * that needs care, then questions, plans and forms, then low-risk requests that "Allow all safe" can clear at once, then failed chats), then by age (the one
- * that has waited longest first). `fetched` is the Inbox's set of chats whose request was asked for; the sidebar passes none.
- */
-export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; since: number; sessionId: string }>(list: readonly T[], fetched: ReadonlySet<string> = new Set()): T[] {
-  const rank = (e: T): number => {
-    const k = needsKind(e.waiting, fetched);
-    const r = e.waiting.requests[0];
-    if (r && (k === 'tool' || k === 'edit')) { const t = riskTier(r); return t === 'high' ? 0 : t === 'medium' ? 1 : 3; }
-    return k === 'error' ? 4 : 2;
-  };
-  return list.map((e) => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r || a.e.since - b.e.since || a.e.sessionId.localeCompare(b.e.sessionId)).map((x) => x.e);
+export function walkOrder(needs: readonly string[], review: readonly string[], working: readonly string[], done: readonly string[]): string[] {
+  return [...needs.map((id) => `n:${id}`), ...review.map((id) => `d:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
 }
 
 /* ── ticket 1602: the one-line words of the Home list ───────────────────────────────────────────────────────────── */
@@ -257,21 +250,27 @@ export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; 
  * What a waiting chat asks, in one line, from the request the store holds (never a model, never the chat text). A tool says its command or file,
  * a question its first question, and the rest say what kind of wait it is. Words are `HOME_PAGE.copy.list`.
  */
-export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId'>, kind: NeedsKind, stated: string | null): string {
+export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId' | 'since'>, kind: NeedsKind, stated: string | null): string {
   const L = HOME_PAGE.copy.list;
-  const p = w.requests[0];
+  const p = firstAsked(w.requests);
   if (p && (kind === 'tool' || kind === 'edit')) return askText(p).split('\n')[0]!.slice(0, HOME_PAGE.summaryChars);
   if (p && kind === 'question') return singleQuestion(p)?.question ?? L.askQuestions;
   if (p && kind === 'questions') return parseQuestions(p.input)[0]?.question ?? L.askQuestions;
   if (kind === 'plan') return L.askPlan;
   if (kind === 'form') return p?.title ?? p?.elicitation?.message ?? L.askForm;
   if (kind === 'loading') return L.askLoading;
+  if (kind === 'quiet') return WORK_COLUMN.copy.stall.silent(formatAge(Math.max(0, Date.now() - w.since)));
+  if (kind === 'unsent') return WORK_COLUMN.copy.stall.unsent;
   if (kind === 'error') return stated && stated.trim() !== '' ? stated : L.askFailed;
   return stated && stated.trim() !== '' ? stated : L.askTerminal;
 }
 
-/** The finished line: the first sentence of the written answer, else the plain "no written answer". */
+/** ticket 2019: an answer that opens with a bare "Done." says nothing a finished row does not: the row starts at what follows it. */
+const BARE_DONE = /^\s*(?:all )?done\s*(?:[.!]+(?=\s|$)|$)\s*/i;
+
+/** The finished line: the first sentence of the written answer, else the plain "no written answer"; nothing when all it said was "Done.". */
 export function finishedLine(r: Pick<ChatResult, 'spokenSummary' | 'outcome'>): string {
-  const said = firstSentence(r.spokenSummary);
-  return said ?? (r.outcome === 'failed' ? HOME_PAGE.copy.failedLine : HOME_PAGE.copy.list.noSummary);
+  const said = firstSentence(r.spokenSummary?.replace(BARE_DONE, ''));
+  if (said) return said;
+  return r.outcome === 'failed' ? HOME_PAGE.copy.failedLine : r.spokenSummary?.trim() ? '' : HOME_PAGE.copy.list.noSummary;
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { quickKeysAllowed } from '../config-quick-entry.js';
 import { AWAY_ANSWER } from '../config-away.js';
 import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
@@ -136,7 +137,7 @@ export const Profile = z.object({
   sharingMode: z.enum(['share', 'clean', 'selected']).optional(),
   /** Ticket 1384: false when this account's agent is not installed or does not work on this Mac. Absent = usable or not known yet. */
   available: z.boolean().optional(),
-  /** Ticket 1387: the person switched this account's agent off (Settings › Agents). Also `available: false`. Old phones ignore it. */
+  /** Ticket 1387: the person switched this account's agent off (Settings › Agents and accounts). Also `available: false`. Old phones ignore it. */
   off: z.boolean().optional(),
 });
 export type Profile = z.infer<typeof Profile>;
@@ -394,6 +395,8 @@ export const ChatOptions = z.object({
   outputStyle: z.string().min(1).max(100).optional(),
   /** IDX-557: Grok only. The window asked for on session/new (`GROK_CONTEXT`). */
   contextWindow: z.union([z.literal(256_000), z.literal(500_000)]).optional(),
+  /** ticket 2009: Claude only. `autoCompactWindow` for this chat (`CONTEXT_RING.summarise`); absent = the agent's own default. */
+  autoCompactWindow: z.number().int().min(100_000).max(1_000_000).optional(),
 });
 export type ChatOptions = z.infer<typeof ChatOptions>;
 /** IDX-702: rule-derived facts about one chat. Every field is optional; an empty object is never stored. */
@@ -411,13 +414,13 @@ export const ChatLabels = z.object({
 export type ChatLabels = z.infer<typeof ChatLabels>;
 /** IDX-1132: one saved smart pass, plus the few versions before it. */
 export const ChatSmartVersion = z.object({
-  title: z.string().max(SMART_TITLES.titleMax).optional(),
+  title: z.string().max(SMART_TITLES.titleStoredMax).optional(),
   summary: z.string().max(SMART_TITLES.summaryMax),
   tags: z.array(z.string().max(SMART_TITLES.tagMax)).max(SMART_TITLES.tagsMax),
   at: Timestamp,
 });
 export const ChatSmart = z.object({
-  title: z.string().max(SMART_TITLES.titleMax).optional(),
+  title: z.string().max(SMART_TITLES.titleStoredMax).optional(),
   summary: z.string().max(SMART_TITLES.summaryMax),
   tags: z.array(z.string().max(SMART_TITLES.tagMax)).max(SMART_TITLES.tagsMax),
   updatedAt: Timestamp,
@@ -471,7 +474,7 @@ export const Session = z.object({
    * IDX-77: the chat is continuing in a terminal (one writer at a time). While set, IDX never runs or sends to this
    * chat; Return to chat (or closing that terminal tab) clears it. Survives a relaunch.
    */
-  handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp, /** IDX-1669: the CLI typed into the tab: starting until its hooks report it, failed after the wait. */ agent: z.enum(['starting', 'started', 'failed']).optional() }).optional(),
+  handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp, /** IDX-1669: the CLI typed into the tab: starting until its hooks report it, failed after the wait. */ agent: z.enum(['starting', 'started', 'failed']).optional(), /** IDX-1847: why the start is called failed (plain words, from the tab's own screen). */ agentWhy: z.string().max(600).optional(), /** IDX-1847: the tab's last printable line, cleaned and clipped; shown only as text in its own block. */ agentLastLine: z.string().max(400).optional() }).optional(),
   /**
    * IDX-422: the chat was working or waiting when IDX restarted (update, quit, crash, host restart): "Interrupted by restart" with
    * a Continue action. `was`: 'working' = a turn was running; 'waiting' = it waited on an approval or an answer (asked again, never
@@ -479,9 +482,15 @@ export const Session = z.object({
    * Ticket 1382: `last` = the chat's last activity before the restart (the stale window is measured from it); `held` = why it was not
    * carried on by itself (absent while it may still be, or once Continue ran). A chat with `held` shows under Needs you on the phone.
    */
+  /** ticket 1959: messages of this chat that did not go and wait for the person. Absent = none. */
+  unsent: z.number().int().positive().optional(),
   restartInterrupt: z.object({
     at: Timestamp, was: z.enum(['working', 'waiting']), last: Timestamp.optional(),
     held: z.enum(['off', 'stale', 'app-loop', 'chat-loop', 'stopped', 'metered', 'antigravity', 'terminal', 'no-resume', 'failed', 'limit']).optional(),
+    /** Ticket 1916: the finished chat had only servers or watchers running: never carried on by itself. */
+    endless: z.literal(true).optional(),
+    /** ticket 1921: the person dismissed the Needs you row; the mark (Continue) stays. */
+    seen: z.literal(true).optional(),
   }).optional(),
   /** IDX-702: facts the host read from this chat by rules (no model). Absent = not read yet or nothing found. */
   labels: ChatLabels.optional(),
@@ -519,7 +528,7 @@ export type BypassNoticeLogEntry = z.infer<typeof BypassNoticeLogEntry>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
 export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
 export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
-export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean().default(true), limit: z.boolean().default(true), bypass: z.boolean().default(true) });
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean().default(true), limit: z.boolean().default(true), bypass: z.boolean().default(true) } satisfies Record<PhoneAlertKind, z.ZodType>);
 export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
 /** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
 export const PhoneAlertState = z.object({
@@ -740,10 +749,12 @@ export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name:
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
   /** IDX-1656: the output so far of a command still running (never stored); the real result replaces it. */
   streaming: z.boolean().optional(),
-  /** ticket 243: the tool's structured result when it holds task facts (Claude TaskCreate / TaskList / TaskGet / TaskUpdate), small. */
+  /** ticket 243: the tool's structured result, small, for the tools the app reads (task rows, CronCreate / CronDelete / CronList / ScheduleWakeup). */
   data: z.unknown().optional(),
   /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), as files in IDX's image folder. */
-  images: z.array(z.object({ path: z.string().min(1), mime: z.string().min(1) })).max(20).optional() });
+  images: z.array(z.object({ path: z.string().min(1), mime: z.string().min(1) })).max(20).optional(),
+  /** IDX-1899: only on the copy a phone gets (never stored): `output` is just the end; `lines` and `chars` are the whole output's size, `failure` a failed step's plain sentence read from all of it. */
+  cut: z.object({ lines: z.number().int().nonnegative(), chars: z.number().int().nonnegative(), failure: z.string().optional() }).optional() });
 export const ThinkingPart = z.object({ type: z.literal('thinking'), text: z.string() });
 export const WorkedPart = z.object({
   type: z.literal('worked'),
@@ -790,6 +801,8 @@ export const UsagePart = z.object({
    * beside the real `model` so the footer can say "Auto → <model>" and an audit can see a request that was not honoured.
    */
   requestedModel: z.string().min(1).optional(),
+  /** ticket 1860: set by the host on the one turn where the chat's alias first answered as a newer model: the id it answered as before. */
+  previousModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
   /**
@@ -811,6 +824,10 @@ export const FileChange = z.object({
   path: z.string().min(1),
   add: z.number().int().nonnegative(),
   del: z.number().int().nonnegative(),
+  /** ticket 1918: found on disk after the turn, not from an edit the agent reported (a command, a script). */
+  found: z.boolean().optional(),
+  /** ticket 1918: another chat worked in the folder during the turn, or hand edits cannot be ruled out: not counted as this chat's. */
+  shared: z.boolean().optional(),
 });
 export type FileChange = z.infer<typeof FileChange>;
 export const FilesChangedPart = z.object({
@@ -886,6 +903,9 @@ export const TaskPart = z.object({
     transcriptDir: z.string().optional(),
     scriptPath: z.string().optional(),
   }).optional(),
+  /** IDX-1886: started by the Monitor tool; `persistent` = it runs until the session ends (the tool's own result says so). */
+  monitor: z.boolean().optional(),
+  persistent: z.boolean().optional(),
   /** IDX-398: a job a shell command left running (`… &`); IDX found it in the command and watches its process, the agent does not track it. */
   detached: z.boolean().optional(),
   /** IDX-398: the detached job's process id (printed by the call, or matched by command and start time). */
@@ -936,6 +956,13 @@ export const NoticePart = z.object({
   detail: z.string().optional(),
   tone: z.enum(['info', 'warning', 'error']).optional(),
   taskId: z.string().optional(),
+  /** IDX-1886: `/clear` started a new conversation here: a divider, and the context figures before it no longer apply. */
+  cleared: z.boolean().optional(),
+  /** IDX-1888: what Claude recorded about the chat's `/goal`. `set` / `progress` = active (not drawn in the chat); the rest ended it. */
+  goal: z.object({ state: z.enum(['set', 'progress', 'met', 'failed', 'cleared']), condition: z.string(), reason: z.string().optional() }).optional(),
+  /** IDX-1886: a background task's end: its previous process left it behind / it was a sub-agent. */
+  orphan: z.boolean().optional(),
+  agent: z.boolean().optional(),
   /** IDX-227 rewind: the other branch (the chat this one was rewound from, or the new chat), so it stays one click away. */
   linkSessionId: z.string().optional(),
   linkLabel: z.string().optional(),
@@ -995,6 +1022,10 @@ export const ContextPart = z.object({
   maxTokens: z.number().int().nonnegative(),
   /** 0–100, as the CLI reports it. */
   percentage: z.number().nonnegative(),
+  /** ticket 2009: the tokens at which the CLI said it summarises by itself; absent = not reported. */
+  compactAt: z.number().int().positive().optional(),
+  /** ticket 2009: why a chat's own choice would do nothing: the person's environment variable outranks it, or summarising is off. */
+  compactBlock: z.enum(['env', 'off']).optional(),
 });
 export type ContextPart = z.infer<typeof ContextPart>;
 export const Part = z.discriminatedUnion('type', [
@@ -1015,8 +1046,15 @@ export const Message = z.object({
   checkpointId: z.string().min(1).optional(),
   /** IDX-63: sent while a turn ran and not yet delivered to Claude (never stored; editable/cancellable). */
   queued: z.boolean().optional(),
+  /**
+   * ticket 1878: with `queued`: the agent never read this and nothing sends it by itself; it waits in its place for the person (Resume, Edit,
+   * Remove). `resumeAt` = it goes out on its own at that limit reset (the chat's continue-at-reset is set).
+   */
+  paused: z.object({ reason: z.string(), resumeAt: Timestamp.optional() }).optional(),
   /** IDX-199: how a queued message was sent: 'next' = folded in at the agent's next step, 'now' = cuts the response being written. */
   queuedAs: z.enum(['next', 'now']).optional(),
+  /** ticket 1874: a user row's sender id (see `UserInput.clientId`). */
+  clientId: z.string().optional(),
   /** IDX-199: who holds a queued message: the agent's CLI (default) or IDX itself (an agent that cannot take a message mid-turn: Gemini). */
   heldBy: z.enum(['cli', 'host']).optional(),
   /** IDX-505: with `queued` in an agent that has its own queue (Grok): queued messages ahead of this one (0 = runs next). */
@@ -1025,6 +1063,8 @@ export const Message = z.object({
   delivered: z.boolean().optional(),
   /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
   parentToolUseId: z.string().min(1).optional(),
+  /** IDX-1870: still being written (in the host's memory, not stored yet). Only in `session.messages`; later deltas continue it. */
+  partial: z.boolean().optional(),
 });
 export type Message = z.infer<typeof Message>;
 
@@ -1077,6 +1117,8 @@ export const Permission = z.object({
   isQuestion: z.boolean().optional(),
   /** IDX-1736 (Claude Auto mode): the mode's own safety check did not run for this call; never answered by a timer. */
   autoModeUnchecked: z.boolean().optional(),
+  /** ticket 1921: the helper (sub-agent) that asks. */
+  worker: z.string().optional(),
   /** ticket 190: when the judge will allow this request itself (a SAFE one, after the timeout); absent = it waits for the user. Not stored. */
   autoAllowAt: Timestamp.optional(),
   /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */
@@ -1149,6 +1191,10 @@ export const Attention = z.object({
   summary: z.string().optional(),
   /** IDX-1627: the failed background job this `error` item is about (so Tell the agent / View log act on that job). */
   jobId: z.string().optional(),
+  /** ticket 1879: a `done` item the person asked for (Mark unread): it stays until the chat is opened again. */
+  marked: z.boolean().optional(),
+  /** ticket 1918: a `done` item the person has had in front: no unread mark any more, still to review until they judge it. */
+  seen: z.boolean().optional(),
   /** IDX-1627: that job's plain name (for Tell the agent). */
   jobName: z.string().optional(),
 });
@@ -1185,17 +1231,12 @@ export const UserInput = z.object({
   delivery: z.enum(['queue', 'now', 'redirect']).optional(),
   /** ticket 823: set by the phone gateway; the prompt is then marked as typed on the phone. */
   via: z.enum(['phone']).optional(),
+  /** ticket 1874: the sender's name for this message. The same one again for the same chat is the same message, never a second turn. Absent (older phones, tools): the host makes one. */
+  clientId: z.uuid().optional(),
+  /** ticket 1878: the person pressed Resume: the paused message with this `clientId` is sent now. Without it the same id sends nothing. */
+  resume: z.boolean().optional(),
 });
 export type UserInput = z.infer<typeof UserInput>;
-
-/** IDX-199: a message that had not reached the agent when its chat stopped (crash, quit, CLI exit): handed back, never dropped. */
-export const ReturnedMessage = z.object({
-  id: Id,
-  text: z.string(),
-  images: z.array(z.string().min(1)),
-  reason: z.string(),
-});
-export type ReturnedMessage = z.infer<typeof ReturnedMessage>;
 
 export const FileEntry = z.object({
   name: z.string(),
@@ -1204,11 +1245,15 @@ export const FileEntry = z.object({
   kind: z.enum(['file', 'dir', 'other']),
   size: z.number().int().nonnegative().optional(),
   mtimeMs: z.number().optional(),
+  /** Ticket 1779: this entry is a symbolic link. `target` is what it points at as written; `outside` = it leads out of the project; `broken` = nothing is there. */
+  link: z.object({ target: z.string(), outside: z.boolean(), broken: z.boolean() }).optional(),
+  /** Ticket 1782: git (or the default heavy folders) ignores this entry; the tree shows it dimmed. Absent = not ignored. */
+  ignored: z.boolean().optional(),
 });
 export type FileEntry = z.infer<typeof FileEntry>;
 
 /** One watched-filesystem change, path relative to the watched root. */
-export const FsChange = z.object({ type: z.enum(['add', 'change', 'unlink', 'addDir', 'unlinkDir']), path: z.string() });
+export const FsChange = z.object({ type: z.enum(['add', 'change', 'unlink', 'addDir', 'unlinkDir']), path: z.string(), /** Ticket 1782: the path is ignored by git (its row shows dimmed). */ ignored: z.boolean().optional() });
 export type FsChange = z.infer<typeof FsChange>;
 
 const SafeProviderId = z.string().regex(/^[A-Za-z0-9-]+$/);
@@ -1315,6 +1360,9 @@ export const HostLock = z.object({
   /** IDX-701: the address the host listens on (absent = 127.0.0.1) and this data folder's stable host id. */
   address: z.string().optional(),
   hostId: z.string().optional(),
+  /** IDX-1838: this engine may outlive the app that started it, and the main file it runs (which build it is). */
+  stays: z.literal(true).optional(),
+  entry: z.string().optional(),
 });
 export type HostLock = z.infer<typeof HostLock>;
 /** IDX-1334: the full token a lockfile holds: only an older host's (`token` without a matching `bridgeToken`). */
@@ -1517,6 +1565,10 @@ export const FileDiff = z.object({
   generated: z.boolean().optional(),
   /** IDX-1166: sha1 of each hunk's text, in order; a revert or accept sends one so a changed diff is refused, never misapplied. */
   hunkHashes: z.array(z.string().min(1)).optional(),
+  /** ticket 1918: see `FileChange.found`. No copy from before the edit is kept, so it is not put back one file at a time. */
+  found: z.boolean().optional(),
+  /** ticket 1918: sha1 of the file's bytes now ('absent' = gone). A revert against the last commit sends it back and is refused if it moved. */
+  nowHash: z.string().optional(),
 });
 export type FileDiff = z.infer<typeof FileDiff>;
 
@@ -1563,6 +1615,8 @@ export const HostSettings = z.object({
   mcpOrchestrate: z.boolean().optional(),
   /** How many workers one chat runs at once. Absent = the default. */
   workersAtOnce: z.number().int().min(LEAD.capMin).max(LEAD.capMax).optional(),
+  /** ticket 1889: tell an idle lead chat when its workers end or ask. It costs tokens. Absent = on. */
+  tellLeadAboutWorkers: z.boolean().optional(),
   /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
   mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
@@ -1570,7 +1624,9 @@ export const HostSettings = z.object({
   recallTools: z.boolean().optional(),
   /** IDX-1127: a chat may search and read its own project's chats and text files. Absent = on. */
   projectMemory: z.boolean().optional(),
-  /** IDX-1132: smart titles. Absent = off. */
+  /** IDX-1763: the one-time offer to turn titles on when the stored engine is Off. Absent = not answered. */
+  smartTitlesOffer: z.enum(['yes', 'no']).optional(),
+  /** IDX-1132: smart titles. Absent = the default engine (Claude when usable, else local). */
   smartTitles: z.enum(SMART_TITLES.engines).optional(),
   /** IDX-1553: which installed Ollama model writes smart titles. Null or absent = Automatic (the smallest installed chat model). */
   smartTitlesModel: z.string().min(1).max(SMART_TITLES.modelNameMax).nullable().optional(),
@@ -1586,7 +1642,7 @@ export const HostSettings = z.object({
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
   /** Kimi is listed unless this is stored false. A missing value means listed. */
   kimiEnabled: z.boolean().optional(),
-  /** Ticket 1387: agents the person switched off (Settings › Agents). Off = never looked for, never offered, never run. Kept across updates. */
+  /** Ticket 1387: agents the person switched off (Settings › Agents and accounts). Off = never looked for, never offered, never run. Kept across updates. */
   agentsOff: z.array(z.string().max(32)).max(24).optional(),
   /** Ticket 1387: the model picker's old Hide list was moved into `agentsOff` once. */
   agentsOffMigrated: z.boolean().optional(),
@@ -1618,6 +1674,13 @@ export const HostSettings = z.object({
   approvalCautionWhenAway: z.boolean().optional(),
   /** IDX-742: the global trust level "Autonomous" (Bypass + the held list) is what the person chose, not plain Bypass. */
   autonomousStart: z.boolean().optional(),
+  /** ticket 1860: per account, per alias, the exact model that last answered. Written by the host only. */
+  modelSeen: z.record(z.string().max(100), z.record(z.string().max(40), z.object({
+    model: z.string().max(200),
+    at: z.number(),
+    tops: z.record(z.string().max(100), z.string().max(200)),
+    change: z.object({ model: z.string().max(200), was: z.string().max(200), at: z.number(), messageId: z.string().max(200).optional() }).optional(),
+  }))).optional(),
   /** IDX-742: the one-time "Start new chats in Autonomous?" card: yes, or not now (absent = not shown yet). */
   autonomousOffer: z.enum(['yes', 'later']).optional(),
   /** IDX-742 / IDX-786: minutes a non-critical question or plan waits while the person is away. 0 or absent = wait for the person. */
@@ -1696,6 +1759,8 @@ export const HostSettings = z.object({
   notifyQuietEnd: z.number().int().min(0).max(23).nullable().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
+  /** ticket 1908: the key that opens Quick entry from any app, as the app writes keys ("ctrl+alt+space"). Absent = the default; null = no key. */
+  quickEntryKey: z.string().max(40).refine(quickKeysAllowed, 'not a usable key').nullable().optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
   /** IDX-739: per project, the held kinds (learn keys) the person told Bypass to stop asking for. Never secrets, spending or deletes outside. */
@@ -1716,6 +1781,8 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
+  /** IDX-1899: after a passing error (busy service, network) the chat carries on by itself, at most twice. Absent or true = on. */
+  retryPassingErrors: z.boolean().optional(),
   /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. Kept so an old value still parses. The continue mode below decides; this switch no longer arms a wait. */
   limitAutoContinue: z.boolean().optional(),
   /** When a usage limit hits: ask, or follow the project's fallback order. Absent = ask. */

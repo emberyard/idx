@@ -7,7 +7,7 @@ import { GeminiPreflight } from '../gemini/GeminiPreflight';
 import { GrokPreflight } from '../grok/GrokPreflight';
 import { CursorPreflight } from '../cursor/CursorPreflight';
 import { HomeAccounts } from '../accounts/HomeAccounts';
-import { useIdx } from '../store/context';
+import { useIdx, useIdxStore } from '../store/context';
 import { useReadingWidth } from '../lib/readingWidth';
 import { cn } from '../lib/cn';
 
@@ -57,11 +57,20 @@ export function HomeHero({ inProject = false }: { inProject?: boolean } = {}) {
   const blocked = holdable && problems[holdable] ? holdable : null;
   const held = useCliReadiness((r) => r.held);
   useEffect(() => { useCliReadiness.setState({ blocked }); }, [blocked]);
+  // ticket 1917: signing in happens in the browser: coming back to the window looks again, so the notice and the hold go away by themselves.
+  const store = useIdxStore();
+  const anyProblem = Object.values(problems).some(Boolean);
+  useEffect(() => {
+    if (!anyProblem) return undefined;
+    const again = () => store.setState((s) => ({ claudeCheckNonce: s.claudeCheckNonce + 1 }));
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [anyProblem, store]);
   useEffect(() => () => useCliReadiness.setState({ blocked: null, held: false }), []);
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
   const readingWidth = useReadingWidth();
   return (
-    <div data-preflights data-blocked={blocked ?? undefined} className={cn('mx-auto flex w-full flex-col items-start gap-1 rounded-lg px-gutter pb-3 text-left data-[attention]:ring-2 data-[attention]:ring-attn', readingWidth)}>
+    <div data-preflights data-flip-deep data-blocked={blocked ?? undefined} className={cn('mx-auto flex w-full flex-col items-start gap-1 rounded-lg px-gutter pb-3 text-left [&:not(:has(>:not(.sr-only)))]:pb-0 data-[attention]:ring-2 data-[attention]:ring-attn', readingWidth)}>
       {/* ticket 1162: the visible "New chat" label under the box is gone (the sidebar and the box already say it); the heading stays for screen readers. */}
       {inProject ? null : <h1 className="sr-only">{NEW_CHAT_TITLE}</h1>}
       {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}

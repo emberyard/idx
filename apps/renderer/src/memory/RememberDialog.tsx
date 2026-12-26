@@ -4,6 +4,7 @@ import { maskMemoryText } from '@idx/protocol/app-memory';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
+import { projectLabel } from '../store/selectors';
 import { Button, Dialog, DialogFooter, Segmented } from '../ui';
 import { Textarea } from '../ui/Textarea';
 
@@ -12,6 +13,7 @@ export function RememberDialog() {
   const draft = useIdx((s) => s.remember);
   const actions = useActions();
   const client = useClient();
+  const projectName = useIdx((s) => projectLabel(draft?.projectId ? s.projects[draft.projectId] : undefined)) || APP_MEMORY.scope.project;
   const [text, setText] = useState('');
   const [scope, setScope] = useState<'you' | 'project'>('you');
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export function RememberDialog() {
         <form className="flex flex-col gap-3 p-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope} onValueChange={setScope} options={[
             { value: 'you', label: APP_MEMORY.scope.you, hint: APP_MEMORY.copy.youHelp },
-            { value: 'project', label: APP_MEMORY.scope.project, disabled: !draft.projectId, hint: draft.projectId ? APP_MEMORY.copy.projectHelp : APP_MEMORY.copy.noProject },
+            { value: 'project', label: projectName, disabled: !draft.projectId, hint: draft.projectId ? APP_MEMORY.copy.projectHelp : APP_MEMORY.copy.noProject },
           ]} />
           <Textarea aria-label={APP_MEMORY.copy.rememberTitle} data-testid="remember-text" rows={4} maxLength={APP_MEMORY.textMax} value={text} onChange={(e) => setText(e.target.value)} />
           {masked.refused ? <p className="flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{APP_MEMORY.copy.secretRefused}</p> : null}

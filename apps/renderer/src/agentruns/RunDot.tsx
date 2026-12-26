@@ -1,4 +1,4 @@
-import { Loader } from '../ui';
+import { Loader, Tooltip } from '../ui';
 import { cn } from '../lib/cn';
 import type { RunState } from './runs';
 
@@ -8,10 +8,12 @@ import type { RunState } from './runs';
  */
 export function RunDot({ state, label }: { state: RunState; label: string }) {
   return (
-    <span data-run-dot={state} role="img" aria-label={label} title={label} className="inline-grid size-icon-sm shrink-0 place-items-center">
-      {state === 'working' ? <Loader still />
-        : <span className={cn('size-dot-state rounded-full', state === 'needs' ? 'bg-attn ring-3 ring-attn/15' : state === 'stopped' ? 'bg-danger' : 'bg-status-idle')} />}
-    </span>
+    <Tooltip bare label={label}>
+      <span data-run-dot={state} role="img" aria-label={label} className="inline-grid size-icon-sm shrink-0 place-items-center">
+        {state === 'working' ? <Loader still />
+          : <span className={cn('size-dot-state rounded-full', state === 'needs' ? 'bg-attn ring-3 ring-attn/15' : state === 'stopped' ? 'bg-danger' : 'bg-status-idle')} />}
+      </span>
+    </Tooltip>
   );
 }
 

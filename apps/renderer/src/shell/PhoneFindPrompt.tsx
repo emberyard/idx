@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Dialog, DialogFooter, toast } from '../ui';
+import { useCatchUp } from '../store/resync';
 
 const F = PHONE_FIND.copy;
 type FindRequest = NonNullable<PhoneRemoteStatus['findRequest']>;
@@ -25,10 +26,10 @@ function useFindRequest(): [FindRequest | null, (s: PhoneRemoteStatus) => void] 
     };
     read();
     const offChanged = client.on('phone.changed', (s) => setRequest(s.findRequest ?? null));
-    // A host that restarted may hold (or have dropped) a request this window never heard about.
-    const offStatus = client.onStatus((st) => { if (st === 'open') read(); });
-    return () => { stop = true; offChanged(); offStatus(); };
+    return () => { stop = true; offChanged(); };
   }, [client]);
+  // A host that restarted may hold (or have dropped) a request this window never heard about.
+  useCatchUp('phone-find', async () => { setRequest((await client.call('phone.status', {}))?.findRequest ?? null); });
   useEffect(() => {
     if (!request) return undefined;
     setNow(Date.now());
@@ -104,7 +105,7 @@ export function PhoneFindPrompt() {
   const later = () => { if (owned) void run(owned.id, () => client.call('phone.find.later', { id: owned.id })); };
   const off = busy !== null || !owned || !armed;
   return (
-    <Dialog open={owned !== null} onOpenChange={(open) => { if (!open) later(); }} title={F.promptTitle} variant="confirm" initialFocusRef={bodyRef} inFront>
+    <Dialog open={owned !== null} onOpenChange={(open) => { if (!open) later(); }} title={F.promptTitle} variant="confirm" initialFocusRef={bodyRef} inFront unasked>
       {shown ? (
         <div key={shown.id} className="flex flex-col gap-4 px-4 pt-2" data-testid="phone-find-prompt" data-request={shown.id} data-armed={armed ? '1' : '0'}>
           <p className="type-ui text-muted-foreground" data-testid="phone-find-name">{F.promptName}: <span className="text-foreground">“{plainPhoneName(shown.name)}”</span></p>

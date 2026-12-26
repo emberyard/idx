@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SUGGEST } from '#config';
+import { SUGGEST, WORDS } from '#config';
 import type { ChatSuggestion } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -27,14 +27,18 @@ function setup(handler: () => ChatSuggestion[]) {
 }
 
 describe('New chat suggestions', () => {
-  it('asks the host after a pause with the typed text and this project, and shows the chips, words tier dimmer', async () => {
-    const { client } = setup(() => [hit(), hit({ sessionId: 's2', tier: 'words', matched: ['socket', 'retry'] })]);
+  const openList = async (user: ReturnType<typeof setup>['user']) => user.click(await screen.findByRole('button', { name: /like this/ }));
+  const rows = () => screen.getAllByRole('menuitem');
+
+  it('asks the host after a pause with the typed text and this project; one chip counts them and its list names them', async () => {
+    const { user, client } = setup(() => [hit(), hit({ sessionId: 's2', tier: 'words', matched: ['socket', 'retry'] })]);
     act(() => { useNewChatText.setState({ key: P, text: 'continue IDX-702 please', attachments: 0 }); });
-    const chips = await screen.findAllByRole('button');
-    expect(chips.map((c) => c.getAttribute('data-suggestion-tier'))).toEqual(['ticket', 'words']);
-    expect(chips[0]).toHaveTextContent(SUGGEST.copy.chip('Chat labels'));
+    const chip = await screen.findByRole('button', { name: /like this/ });
+    expect(chip).toHaveTextContent(WORDS.newChat.pastLikeThis(2));
+    await user.click(chip);
+    expect(rows()[0]).toHaveTextContent(SUGGEST.copy.chip('Chat labels'));
+    expect(rows()[1]).toHaveTextContent(SUGGEST.copy.tier.words);
     expect(client.calls.find((c) => c.method === 'session.suggest')?.params).toEqual({ text: 'continue IDX-702 please', projectId: P });
-    expect(chips[1]!.className).toContain('text-muted-foreground');
   });
 
   it('shows nothing for an empty box, another draft, or with the setting off', async () => {
@@ -49,23 +53,22 @@ describe('New chat suggestions', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('a chip is disabled while attachments are in the box (they would be left behind)', async () => {
-    setup(() => [hit()]);
+  it('a row is disabled while attachments are in the box (they would be left behind)', async () => {
+    const { user } = setup(() => [hit()]);
     act(() => { useNewChatText.setState({ key: P, text: 'IDX-702', attachments: 1 }); });
-    const [chip] = await screen.findAllByRole('button');
-    expect(chip).toBeDisabled();
-    expect(chip).toHaveAccessibleName(expect.stringContaining(SUGGEST.copy.attachmentsBlock));
-    expect(chip).not.toHaveAttribute('title');
+    await openList(user);
+    expect(rows()[0]).toHaveAttribute('aria-disabled', 'true');
+    expect(rows()[0]).toHaveTextContent(SUGGEST.copy.attachmentsBlock);
   });
 
-  it('choosing a chip opens that chat and sends the text there; nothing is sent before', async () => {
+  it('choosing a row opens that chat and sends the text there; the chip alone sends nothing', async () => {
     const { user, client, store } = setup(() => [hit()]);
     act(() => { useNewChatText.setState({ key: P, text: 'continue IDX-702 please', attachments: 0 }); });
-    const [chip] = await screen.findAllByRole('button');
+    await openList(user);
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     const clears: string[] = [];
     window.addEventListener('idx:composer-clear', (e) => clears.push((e as CustomEvent<string>).detail));
-    await user.click(chip!);
+    await user.click(rows()[0]!);
     await waitFor(() => expect(store.getState().activeSessionByProject[P]).toBe('s1'));
     expect(clears).toEqual([P]);
   });

@@ -79,12 +79,13 @@ describe('ticket 314: the strip above the composer', () => {
     expect(screen.queryByTestId('limit-banner')).toBeNull(); // nothing reached
     setUsage(weekly(at));
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Claude Personal hit its limit · resets ${whenText(at)}`);
+    expect(screen.getByTestId('limit-title')).toHaveTextContent('Limit reached');
+    expect(screen.getByTestId('limit-line')).toHaveTextContent(`Claude · Personal, this week. Resets ${whenText(at)}.`);
     // R2-15 / RM-65: a plain banner (no tinted fill, no left bar); the title is the limit and its reset time, never red.
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
     expect(banner.innerHTML).not.toMatch(/border-l-2|bg-attn-surface|border-attn-border/);
     expect(banner.className).not.toMatch(/error|destructive|red/);
-    expect(banner.querySelector('[role="status"]')).not.toBeNull();
+    expect(banner.querySelector('[role="alert"]')).toBeNull();
   });
   it('clears itself once the reset time passes', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', Date.now() + 60_000)]) });
@@ -95,11 +96,13 @@ describe('ticket 314: the strip above the composer', () => {
   it('offers Switch account only when another sign-in exists, and it is the user\'s own pick (nothing switches by itself)', async () => {
     setUsage(weekly(at));
     const one = renderWithIdx(<LimitReached sessionId="s1" />, { state: base([personal, aws, gem]) });
-    expect(screen.queryByRole('button', { name: C.switchAccount })).toBeNull();
+    await one.user.click(screen.getByTestId('limit-more'));
+    expect(screen.queryByRole('menuitem', { name: new RegExp(C.switchAccount) })).toBeNull();
     one.unmount();
     const client = createFakeHost();
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: base([personal, work]) });
-    await user.click(screen.getByRole('button', { name: new RegExp(C.switchAccount) }));
+    await user.click(screen.getByTestId('limit-more'));
+    await user.click(screen.getByRole('menuitem', { name: new RegExp(C.switchAccount) }));
     expect(client.calls.some((c) => c.method === 'session.setAccount')).toBe(false);
     expect(screen.getByRole('menuitem', { name: /Work/ })).toBeInTheDocument();
   });
@@ -107,19 +110,21 @@ describe('ticket 314: the strip above the composer', () => {
     setUsage(weekly(at));
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { state: base() });
     expect(pm().setReminder).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }));
+    const tell = async () => { await user.click(screen.getByTestId('limit-more')); return screen.getByRole('menuitemcheckbox', { name: new RegExp(LIMIT_CARD.copy.whenTell) }); };
+    await user.click(await tell());
     expect(pm().setReminder).toHaveBeenCalledWith({ key: reminderKey('personal'), at, title: C.notifyTitle('Personal'), body: C.notifyBody('Weekly'), projectId: 'p1', sessionId: 's1' });
-    await waitFor(() => expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'true'));
-    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }).getAttribute('aria-description')).toContain(C.waiting(whenText(at)));
-    expect(tipOf(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }))).toContain(C.waiting(whenText(at)));
-    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })); // pressing the picked option again cancels the reminder
+    await waitFor(() => expect(screen.getByTestId('limit-line')).toHaveTextContent(C.waiting(whenText(at)))); // the card itself says the reminder is set
+    const on = await tell();
+    expect(on).toHaveAttribute('aria-checked', 'true');
+    await user.click(on); // picking it again cancels the reminder
     expect(pm().cancelReminder).toHaveBeenCalledWith(reminderKey('personal'));
-    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByTestId('limit-line')).not.toHaveTextContent(C.waiting(whenText(at)));
   });
   it('Open usage settings opens Claude\'s usage page through the link rules (default browser when no panel)', async () => {
     setUsage(weekly(at));
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { state: base() });
-    await user.click(screen.getByRole('button', { name: C.openUsage }));
+    await user.click(screen.getByTestId('limit-more'));
+    await user.click(screen.getByRole('menuitem', { name: C.openUsage }));
     expect(pm().openExternal).toHaveBeenCalledWith(LIMIT_REACHED.usageUrl);
   });
   it('the message box keeps working and shows a quiet hint; the sidebar tooltip names the limit', async () => {

@@ -9,10 +9,13 @@ describe('primitives', () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Start</Button>);
     const b = screen.getByRole('button', { name: 'Start' });
-    expect(b.className).toContain('bg-primary'); // one primary: the ink fill, never blue
+    expect(b.className).toContain('bg-overlay-hover'); // ticket 1938: secondary by default
+    expect(b.className).not.toContain('bg-primary');
     expect(b.className).toMatch(/\bmin-h-control\b/);
     await userEvent.click(b);
     expect(onClick).toHaveBeenCalledOnce();
+    render(<Button variant="primary">Send</Button>);
+    expect(screen.getByRole('button', { name: 'Send' }).className).toContain('bg-primary'); // one primary: the ink fill, never blue
   });
   it('IconButton requires an accessible label', () => {
     render(<IconButton label="New session"><Plus /></IconButton>);

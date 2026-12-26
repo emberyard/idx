@@ -31,27 +31,27 @@ export const RUN_WATCH = {
   rules: {
     long: {
       word: 'Long run', label: 'Has run for hours',
-      help: 'Alive for longer than this. Time the Mac slept is not counted. A chat counts only while a reply is being written, not while it waits for you.',
+      help: 'Running longer than this. Sleep and time spent waiting for you do not count.',
       unit: 'hours', defaultValue: 6, limits: limits(1, 720), push: false,
     },
     silent: {
       word: 'Silent', label: 'Alive, but nothing new',
-      help: 'Alive with no sign of activity for this long. Not applied to a thing whose activity the app cannot see; those say "activity not observed".',
+      help: 'Nothing new for this long.',
       unit: 'minutes', defaultValue: 30, limits: limits(1, 1_440), push: false,
     },
     orphan: {
       word: 'No owner', label: 'Its parent chat is gone',
-      help: 'The chat that started it is archived, deleted or gone, or the Team Lead or CEO that leads this Worker no longer exists.',
+      help: 'The chat that started it is gone.',
       unit: '', defaultValue: 0, limits: limits(0, 0), push: true,
     },
     token: {
       word: 'Token cap', label: 'Used a lot of tokens',
-      help: 'A helper or Worker has used more than this many tokens (input and output, from the per-reply usage record). 0 = no cap.',
+      help: 'A helper has used more than this many tokens (input and output, from the per-reply usage record). 0 = no cap.',
       unit: 'thousand tokens', defaultValue: 5_000, limits: limits(0, 1_000_000), push: true,
     },
     leftover: {
       word: 'Leftover', label: 'Marked running, nothing alive',
-      help: 'A record still says it is running, but no process or sign of life backs it. Clear removes only the stale record.',
+      help: 'Listed as running, but it has stopped. Clear removes it from the list.',
       unit: '', defaultValue: 0, limits: limits(0, 0), push: false,
     },
   } as Readonly<Record<RunRuleId, RuleRow>>,
@@ -76,12 +76,73 @@ export const RUN_WATCH = {
   /** Diagnostics reads the list again this often while it is open (ms). */
   uiRefreshMs: 5_000,
   kinds: ['chat', 'helper', 'worker', 'job', 'detached', 'agent'] as const,
+  /**
+   * ticket 1792: "Running on this Mac", the calm page of the background programs chats started (background shells, detached jobs, detached
+   * agents). Reads the same list; adds the processor, memory and port of the KNOWN pids only (never a scan of other processes). Nothing here
+   * stops anything by itself; Stop asks once. A long run (the `long` rule's limit, 6 h by default) is a quiet word, never amber.
+   */
+  view: {
+    labId: 'run.watch',
+    /** The kinds the page lists. Chat programs, replies, helpers and Workers have their own homes. */
+    kinds: ['job', 'detached', 'agent'] as const,
+    /** The page reads again this often while it is open (ms), besides when the host says the list changed. */
+    refreshMs: 5_000,
+    /** The process list and the listening-port look are asked again at most this often (ms). */
+    resourcesCacheMs: 4_000,
+    /** At most this many pids per look. */
+    pidsMax: 200,
+    probeTimeoutMs: 4_000,
+    /** ticket 1912: a preview older than this is offered by "Stop old previews". */
+    oldPreviewMs: 24 * 60 * 60_000,
+    /** Processor and memory are named only from here on: 40 rows of "0.0% CPU, 10 MB" say nothing. */
+    cpuShownFrom: 5,
+    rssShownFrom: 100 * 1024 * 1024,
+    /** Programs stopped at the same time by "Stop old previews". */
+    stopAtOnce: 4,
+    copy: {
+      title: 'Running on this Mac',
+      command: 'Running on this Mac',
+      intro: 'Programs your chats left running. They stay until you stop them.',
+      sum: (n: number, memory: string | null): string => [`${n} ${n === 1 ? 'program' : 'programs'} your chats left running`, ...(memory ? [`${memory} of memory`] : [])].join(' · '),
+      empty: 'Your chats left no programs running. Agents are in Settings, This Mac.',
+      off: 'Run watch is off, so this list is empty.',
+      startedBy: 'Started by',
+      noChat: 'A chat that is gone',
+      address: (port: number): string => `localhost:${port}`,
+      morePorts: (n: number): string => `+${n}`,
+      open: 'Open',
+      openHelp: (port: number): string => `Open localhost:${port}`,
+      cpu: (pct: number): string => `${Math.round(pct)}% CPU`,
+      network: 'Open to your network',
+      networkHelp: 'Other devices on the same network can reach this too, not only this Mac.',
+      stop: 'Stop',
+      stopAsk: (name: string): string => `Stop ${name}?`,
+      stopBody: 'Nothing is deleted. Ask the chat to start it again if you need it.',
+      stopAppBody: 'This is an app of its own. Other things on this Mac may be using it.',
+      stopConfirm: 'Stop it',
+      stopKeep: 'Keep it running',
+      stopped: 'Stopped',
+      oldButton: (n: number): string => `Stop old previews (${n})`,
+      oldTitle: 'Stop old previews?',
+      oldBody: 'Running for more than a day. Nothing is deleted, and a chat can start one again. Untick what you want to keep.',
+      oldConfirm: (n: number): string => (n === 1 ? 'Stop 1 preview' : `Stop ${n} previews`),
+      oldCancel: 'Cancel',
+      oldBusy: 'Stopping\u2026',
+      oldDone: (n: number): string => (n === 1 ? '1 preview stopped' : `${n} previews stopped`),
+      oldFailed: (n: number): string => `${n} could not be stopped`,
+      stopFailed: 'Could not stop it',
+      notRunning: 'It is not running any more.',
+      openChat: 'Open the chat',
+      diagnosticsLink: 'Open the Running on this Mac page',
+      projectNone: 'No project',
+    },
+  },
   copy: {
     section: 'Running now',
-    hint: 'Everything the app started that is running: chat programs, replies, helpers, Workers and background jobs. A flag says what it saw; nothing here stops anything by itself.',
+    hint: 'Everything the app started that is running: chat programs, replies, helpers and background tasks. A mark only says what was seen; it stops nothing.',
     empty: 'Nothing is running.',
     off: 'Run watch is off.',
-    kind: { chat: 'Chat', helper: 'Helper', worker: 'Worker', job: 'Background job', detached: 'Detached job', agent: 'Detached agent' } as Readonly<Record<'chat' | 'helper' | 'worker' | 'job' | 'detached' | 'agent', string>>,
+    kind: { chat: 'Chat', helper: 'Helper', worker: 'Helper', job: 'Background task', detached: 'Background task', agent: 'Helper' } as Readonly<Record<'chat' | 'helper' | 'worker' | 'job' | 'detached' | 'agent', string>>,
     startedBy: (who: string): string => `started by ${who}`,
     /** IDX-1620: "Team Lead api", but never "Team Lead Team Lead": a chat whose own name already starts with the role word is named as it is. */
     leadBy: (role: 'ceo' | 'team_lead' | null, who: string): string => {
@@ -121,7 +182,7 @@ export const RUN_WATCH = {
     // The quit and restart dialogs.
     settingsTitle: 'Run watch rules',
     pauseTitle: 'Pause and ask at the token cap',
-    pauseHelp: 'When a Worker passes the token cap, stop its current reply and ask you. Off by default. A helper inside a chat cannot be paused alone.',
+    pauseHelp: 'When a helper chat passes its usage cap, stop it and ask you.',
     on: 'On', off2: 'Off',
     reset: 'Reset to default',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
@@ -130,6 +191,7 @@ export const RUN_WATCH = {
     cleared: 'Stale record cleared',
     notFound: 'It is not running any more.',
     tool: {
+      stopHelp: 'Stop one background program a chat started (a background task, or a helper left running) by its id from idx_running_list. The chat that started it stays. Logged. It never stops a chat or a helper chat (use the chat and helper tools); a Team Lead reaches only its own project.',
       help: 'Everything the app started that is running now: kind, name, who started it, project, when, last activity, tokens, whether its parent is alive, and flags (long run, silent, no owner, token cap, leftover). A Team Lead sees its own project; the CEO sees all.',
     },
   },

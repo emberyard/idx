@@ -1,4 +1,5 @@
-import { finishedLab, GUIDE, LABS } from '#config';
+import { registerSource } from './resync';
+import { finishedLab, LABS } from '#config';
 import { labAllows, labRow } from '@idx/protocol/labs';
 import type { LabState } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -38,18 +39,6 @@ export function useLab(id: string): LabHandle {
   return handle(row ? { features: [row] } : null, id);
 }
 
-/** ticket 205: the guide ships On, so it stays available until the host says Off. */
-const guideFrom = (row: LabRow | undefined): boolean => (row ? !row.retired && row.state !== 'off' : true);
-export const isGuideOn = (): boolean => guideFrom(labRow(useLabsStore.getState().snapshot, GUIDE.labId));
-export function useGuideOn(): boolean {
-  return useLabsStore((s) => guideFrom(labRow(s.snapshot, GUIDE.labId)));
-}
-/** The only layout. There is no old-layout switch. */
-export const isSimpler = (): boolean => true;
-export function useSimpler(): boolean { return true; }
-/** Kept so older tests compile. The layout cannot be turned off. */
-export function setSimplerForTest(_on: boolean | null): void { /* no second layout */ }
-
 let client: Pick<HostClient, 'call'> | null = null;
 const apply = (snapshot: LabsSnapshot): void => { useLabsStore.setState({ snapshot, load: 'ready' }); };
 
@@ -67,12 +56,15 @@ export async function setLab(params: { id: string; state?: LabState; projects?: 
 }
 
 /** Connects this window to the host's switches: first answer, then `labs.changed` from any window, and a re-read after a reconnect. */
-export function startLabsFeed(c: Pick<HostClient, 'call' | 'on' | 'onStatus'>): () => void {
+export function startLabsFeed(c: Pick<HostClient, 'call' | 'on'>): () => void {
   client = c;
   void load(c);
   const offs = [
     c.on('labs.changed', apply),
-    c.onStatus((s) => { if (s === 'open') void load(c); }),
+    registerSource('labs', async () => {
+      await load(c);
+      if (useLabsStore.getState().load === 'unreachable') throw new Error('labs unreachable');
+    }),
   ];
   return () => { offs.forEach((o) => o()); if (client === c) client = null; };
 }

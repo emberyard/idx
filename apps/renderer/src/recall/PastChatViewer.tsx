@@ -1,4 +1,4 @@
-import { LAYOUT, RECALL, recallWords } from '#config';
+import { LAYOUT, RECALL, recallWords, plainChatText } from '#config';
 import { Copy, ExternalLink, Quote } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RecallRead } from '../host/rpc';
@@ -9,6 +9,7 @@ import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/s
 import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
 import { closePastChat, continueHere, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
+import { moveFocus } from '../ui/focusPolicy';
 
 /**
  * ticket 920: the read-only reader of a past chat (from ⌘K). Shows the messages around the hit with the words that found it marked; a message can
@@ -46,7 +47,7 @@ export function PastChatViewer() {
     if (state !== 'ready' || !open || data?.id !== open.id || !data.messages.some((m) => m.seq === open.seq) || scrolled.current === `${open.id}:${open.seq}`) return;
     scrolled.current = `${open.id}:${open.seq}`;
     // After the messages are laid out: the hit is in view and has focus (Enter picks nothing new; Tab reaches the actions).
-    requestAnimationFrame(() => { hitRef.current?.focus({ preventScroll: true }); hitRef.current?.scrollIntoView?.({ block: 'start' }); });
+    requestAnimationFrame(() => { moveFocus(hitRef.current); hitRef.current?.scrollIntoView?.({ block: 'start' }); });
   }, [state, open, data]);
 
   const words = useMemo(() => recallWords(open?.query ?? ''), [open?.query]);
@@ -122,7 +123,7 @@ export function PastChatViewer() {
                     <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{m.role === 'user' ? C.you : C.reply}</span>
                     {/* The picked message shows whole, with the remembered words marked; the others stay short until picked. */}
                     <span className={cn('block whitespace-pre-wrap break-words type-read', !on && 'line-clamp-(--past-chat-clamp)')} style={on ? undefined : ({ '--past-chat-clamp': RECALL.read.clampLines } as React.CSSProperties)}>
-                      {on ? <Marked text={m.text} marks={wordMarks(m.text, words, RECALL.read.marksPerWord)} /> : m.text}
+                      {on ? <Marked text={plainChatText(m.text)} marks={wordMarks(plainChatText(m.text), words, RECALL.read.marksPerWord)} /> : plainChatText(m.text)}
                     </span>
                   </button>
                 </li>
@@ -138,7 +139,7 @@ export function PastChatViewer() {
           <Button size="sm" variant="ghost" disabled={!excerpt} onClick={() => { void navigator.clipboard?.writeText(excerpt).then(() => toast({ title: C.copied }), () => undefined); }}><Copy aria-hidden />{C.copyExcerpt}</Button>
           <DropdownMenu label={C.quoteInto} search={{ label: C.quoteSearch, placeholder: C.quoteSearch, empty: C.quoteNone }} entries={entries.length ? entries : [{ kind: 'item', id: 'none', label: C.noTarget, disabled: true, onSelect: () => undefined }]} align="end" side="top" openOn="first"
             trigger={(p) => <Tooltip label={C.quoteIntoHelp}><Button {...p} size="sm" variant="secondary" disabled={!excerpt}><Quote aria-hidden />{C.quoteInto}</Button></Tooltip>} />
-          {openHere ? <Button size="sm" onClick={openHere}><ExternalLink aria-hidden />{C.openHere}</Button> : null}
+          {openHere ? <Button variant="primary" size="sm" onClick={openHere}><ExternalLink aria-hidden />{C.openHere}</Button> : null}
         </footer>
       </div>
     </Dialog>

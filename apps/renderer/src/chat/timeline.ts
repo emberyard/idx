@@ -1,4 +1,14 @@
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { chatOutputs } from '../info/outputs';
+import { runsFromRows } from '@idx/protocol/check-runs';
+import { turnChecks } from '@idx/protocol/spoken';
+import { testFailureOf, type TestFailure } from '@idx/protocol/tool-failure';
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { FINDINGS } from '@idx/protocol/config-findings';
+import { quietGoal } from '@idx/protocol/config-goal';
+import { type Finding, readFindings } from './findings';
+import { type Shown, shownKey, shownOf } from '../details/shownItems';
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -6,12 +16,15 @@ import { isGroupableEnd } from './taskEnds';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { overExpectation, parseExpectation, withCorrectedCosts } from '@idx/protocol/measured';
 import type { Usage } from './usage';
+import { turnMovedText } from '../composer/modelSeen';
 import { summariseTurn, summaryDue, type TurnSummary } from './turnSummary';
 import type { EndOfTurnLimits } from '#config';
 import type { Message, Part } from '../host/rpc';
-import { repairReplays } from './replayRepair';
+import { repairAfterWords, repairReplays } from './replayRepair';
+import { grownWords, onlyChange, type Words } from './messageFacts';
 
-export interface ChangedFile { path: string; add: number; del: number }
+export type TurnChecks = ReturnType<typeof turnChecks> & { /** ticket 2047: what the failed test run said about itself, when it did. */ failedTests?: TestFailure };
+export interface ChangedFile { path: string; add: number; del: number; found?: boolean | undefined; shared?: boolean | undefined }
 /**
  * One tool step. `startedAt`/`endedAt` come from message timestamps (ticket 64): a call starts when its assistant message
  * arrived or the previous result in the turn landed, whichever is later, and ends when its result lands.
@@ -23,6 +36,8 @@ export interface ToolCall {
   images?: Array<{ path: string; mime: string }> | undefined;
   /** ticket 357: the output so far of a call that has not finished (a `!` command running); `output` stays null until it ends. */
   partial?: string | undefined;
+  /** ticket 1886: the result's kept fields (see `KEPT_RESULTS` in the Claude adapter). */
+  data?: unknown;
 }
 /** The SendUserFile calls of a work row that finished (a failed or still running call sent nothing yet). */
 export function sentCalls(entries: readonly WorkEntry[]): ToolCall[] {
@@ -35,17 +50,21 @@ export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true; /** ticket 1166: line comments this message carries (the text is what the agent got; the bubble shows the rows). */ reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; /** ticket 1166: the note put in front of this message after a revert (shown as a muted line above it). */ agentNote?: string }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** ticket 1878: never read; waits here for the person. */ paused?: { reason: string; resumeAt?: number | undefined }; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true; /** ticket 1166: line comments this message carries (the text is what the agent got; the bubble shows the rows). */ reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; /** ticket 1166: the note put in front of this message after a revert (shown as a muted line above it). */ agentNote?: string }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true; /** ticket 1703: the turns answer the note sent after an app restart. */ restart?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
   | { kind: 'repaired'; id: string; hidden: number; raw: boolean }
-  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected }
+  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected; /** ticket 1860: this turn's alias answered as a newer model: one quiet line. */ modelNote?: string }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
-  | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
-  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot' }
+  | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[]; /** ticket 1917: part of the answer, though not its last words: never folded. */ answerPart?: true }
+  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1940: the answer's result block shows these files, so the row draws nothing. */ inAnswer?: true; /** ticket 1953: a turn that ended with no answer: its steps, so the block still lists what it made. `messageId` is '' when it changed nothing. */ steps?: readonly TimelineItem[] }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
+  /** ticket 1888: a code review's findings, outside the steps fold. */
+  | { kind: 'findings'; id: string; findings: Finding[] }
+  /** ticket 1948: a file or page the agent wants seen, with its Open button; outside the steps fold. */
+  | { kind: 'shown'; id: string; shown: Shown }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
@@ -73,7 +92,7 @@ interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown in the answer's result block. */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean }; /** ticket 1918: how the turn's checks ended, by the same rules as the Mac. */ checks?: TurnChecks; /** ticket 1949: the turn's steps and helpers, so its result block lists what it made and nothing leaves an older reply. */ steps?: readonly TimelineItem[] }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -99,7 +118,9 @@ const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus ==
   // Bypass never asks: an older "Allowed by Bypass" line for a routine command (no risky kind in it) is not shown.
   && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed)
   // ticket 1328: after a limit the host adds "Waiting for you." under the Stopped line. The header pill and the banner already say it, so it is not a row.
-  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou);
+  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou)
+  // ticket 1888: only a goal met or dropped is a row.
+  && !quietGoal(p);
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's
@@ -119,7 +140,7 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
       const c = calls.get(part.id);
       // ticket 1656: the output so far of a command that is still running: kept as `partial`, the step stays open.
       if (part.streaming === true) { if (c && c.output === null) c.partial = part.output; continue; }
-      if (c) { c.output = stringify(part.output); c.isError = part.isError; if (part.images !== undefined && part.images.length > 0) c.images = part.images; if (ts !== undefined) c.endedAt = ts; }
+      if (c) { c.output = stringify(part.output); c.isError = part.isError; if (part.data !== undefined) c.data = part.data; if (part.images !== undefined && part.images.length > 0) c.images = part.images; if (ts !== undefined) c.endedAt = ts; }
       if (ts !== undefined) lastResultAt = Math.max(lastResultAt, ts);
     } else if (part.type === 'thinking') {
       if (!part.text.trim()) continue;
@@ -143,13 +164,30 @@ function quietSwitch(part: NoticePart): NoticePart {
   return out;
 }
 
+/**
+ * ticket 1917: a to-do list, a saved memory or a file sent after the report is bookkeeping, not a step the answer comes after: it moves
+ * ahead of the words around it, so they stay the turn's answer. `from` = the first part that is not a leading notice.
+ */
+function bookkeepingFirst(parts: Turn['parts'], from: number): Turn['parts'] {
+  const B = CALM_SCREEN.answer;
+  const book = new Set(parts.flatMap(({ part: p }) => (p.type === 'tool_use' && (B.bookkeepingTools.includes(p.name)
+    || B.memoryPath.test(String((p.input as { file_path?: unknown } | null)?.file_path ?? ''))) ? [p.id] : [])));
+  if (book.size === 0) return parts;
+  const isBook = ({ part: p }: Turn['parts'][number]) => ((p.type === 'tool_use' || p.type === 'tool_result') && book.has(p.id)) || (p.type === 'thinking' && p.text.trim() !== '');
+  const start = Math.max(from, parts.findLastIndex((x) => isWork(x.part) && !isBook(x)) + 1);
+  const tail = parts.slice(start);
+  if (!tail.some((x) => x.part.type === 'tool_use' && book.has(x.part.id))) return parts;
+  return [...parts.slice(0, start), ...tail.filter(isBook), ...tail.filter((x) => !isBook(x))];
+}
+
 function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
-  const { parts } = turn;
-  let lastWork = -1;
-  parts.forEach((p, i) => { if (isWork(p.part)) lastWork = i; });
+  let { parts } = turn;
   // Notices before anything else (a background task finished, then Claude went on by itself) lead the turn.
   let lead = 0;
   while (lead < parts.length && ['notice', 'task', 'context'].includes(parts[lead]!.part.type)) lead += 1;
+  if (!live) parts = bookkeepingFirst(parts, lead);
+  let lastWork = -1;
+  parts.forEach((p, i) => { if (isWork(p.part)) lastWork = i; });
   const items: TimelineItem[] = [];
   const notice = ({ part, messageId }: { part: Part; messageId: string }) => {
     if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part: quietSwitch(part) });
@@ -164,7 +202,16 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   if (lastWork >= 0 || live) {
     const workParts = parts.slice(0, lastWork + 1);
     const listed = (id: string) => { const t = side.tasks.get(id); return t !== undefined && isRunningWork(t, working); };
-    const entries = workEntries(workParts, (p) => isAgentCall(p, side) || (p.type === 'tool_use' && listed(p.id)));
+    // ticket 1888: a review's findings are read, not folded away with the steps. A later report with outcomes replaces the turn's earlier ones.
+    const refused = new Set(workParts.flatMap(({ part: p }) => (p.type === 'tool_result' && p.isError ? [p.id] : [])));
+    const reports = workParts.flatMap(({ part: p }) => {
+      const findings = p.type === 'tool_use' && p.name === FINDINGS.tool && !refused.has(p.id) ? readFindings(p.input) : null;
+      return p.type === 'tool_use' && findings ? [{ id: p.id, findings }] : [];
+    });
+    const followedUp = reports.findLastIndex((r) => r.findings.some((f) => f.outcome !== undefined));
+    const shownReports = new Map(reports.slice(Math.max(0, followedUp)).map((r) => [r.id, r.findings]));
+    const reportIds = new Set(reports.map((r) => r.id));
+    const entries = workEntries(workParts, (p) => isAgentCall(p, side) || (p.type === 'tool_use' && (listed(p.id) || reportIds.has(p.id))));
     const usage = parts.find((p) => p.part.type === 'usage')?.part;
     // ticket 661: what the agent says between its steps is part of the conversation, not of the steps: each sentence stays in the flow
     // and only the runs of steps (and thinking) between them fold. A turn reads "what I'm doing → steps → what I found → steps → …".
@@ -219,10 +266,14 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
         if (p.type !== 'tool_use' || !isAgentCall(p, side)) continue;
         const r = results.get(p.id);
         const task = side.tasks.get(p.id) ?? null;
-        const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false, ...(ts !== undefined ? { startedAt: ts } : {}) };
+        const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false, ...(r && 'data' in r && r.data !== undefined ? { data: r.data } : {}), ...(ts !== undefined ? { startedAt: ts } : {}) };
         const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
         const running = task ? task.status === 'running' : live && r === undefined;
         items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
+      }
+      for (const { part: p } of workParts.slice(s.from, s.to)) {
+        const findings = p.type === 'tool_use' ? shownReports.get(p.id) : undefined;
+        if (p.type === 'tool_use' && findings) items.push({ kind: 'findings', id: `findings-${p.id}`, findings });
       }
       workParts.slice(s.from, s.to).forEach(notice);
       const say = says[k];
@@ -252,6 +303,24 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   }
   const last = items.at(-1);
   if (live && last?.kind === 'text' && last.interim !== true) last.streaming = true;
+  // ticket 1948: under the answer, one line for each thing the agent (or a helper it started here) wants seen, the newest of a repeat.
+  const shownLines = new Map<string, Extract<TimelineItem, { kind: 'shown' }>>();
+  const resultOf = new Map(parts.flatMap(({ part }) => (part.type === 'tool_result' && part.streaming !== true ? [[part.id, part] as const] : [])));
+  for (const { part: p } of parts) {
+    if (p.type !== 'tool_use') continue;
+    const inner = isAgentCall(p, side) ? workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts })))) : [];
+    const calls = [
+      { id: p.id, name: p.name, result: resultOf.get(p.id) },
+      ...inner.flatMap((e) => (e.kind === 'tool' && e.call.output !== null ? [{ id: e.call.id, name: e.call.name, result: { output: e.call.output, isError: e.call.isError } }] : [])),
+    ];
+    for (const c of calls) {
+      const shown = shownOf(c.name, c.result);
+      if (!shown) continue;
+      shownLines.delete(shownKey(shown));
+      shownLines.set(shownKey(shown), { kind: 'shown', id: `shown-${c.id}`, shown });
+    }
+  }
+  items.push(...shownLines.values());
   // ticket 380: files Claude sent come under the text that introduces them (the turn's last text); with no text they stay under the work row.
   const sent = items.flatMap((i) => (i.kind === 'work' ? sentCalls(i.entries) : []));
   const lastText = finals.at(-1);
@@ -259,16 +328,49 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     lastText.sent = sent;
     for (const i of items) if (i.kind === 'work') i.sentBelow = true;
   }
+  // ticket 1917: a short closing line after a last step never takes the place of the long report before it.
+  const B = CALM_SCREEN.answer;
+  if (!live && finals.length > 0 && finals.reduce((n, t) => n + t.text.trim().length, 0) <= B.closingMaxChars) {
+    const at = items.findLastIndex((i) => i.kind === 'text' && i.interim === true && i.text.trim().length >= B.reportMinChars);
+    const said = items[at];
+    if (said?.kind === 'text') {
+      const { interim: _interim, ...kept } = said;
+      const report: Extract<TimelineItem, { kind: 'text' }> = { ...kept };
+      items[at] = report;
+      finals.unshift(report);
+    }
+  }
   const prose = finals;
   const final = prose.at(-1);
+  for (const t of prose) if (t !== final) t.answerPart = true;
   const usage = parts.find((p) => p.part.type === 'usage')?.part;
   if (!live && final) {
     // ticket 661: rows of a split turn time their own run; the footer keeps the turn's total.
     const timed = !multi && items.some((i) => i.kind === 'work' && i.durationMs !== null);
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
+    const runs = runsFromRows(turn.parts.map((x) => ({ parts: [x.part], ts: x.ts })));
+    const ran: TurnChecks = turnChecks(runs);
+    if (ran.checks.some((c) => c.id === 'tests' && !c.ok)) {
+      const last = runs.findLast((r) => turnChecks([r]).checks.some((c) => c.id === 'tests'));
+      const said = last?.result?.output ? testFailureOf(last.result.output) : null;
+      if (said) ran.failedTests = said;
+    }
+    if (ran.checks.length > 0 || ran.unproven.length > 0) final.answer.checks = ran;
+    const steps = items.filter((i) => i.kind === 'work' || i.kind === 'agent');
+    if (steps.length > 0) final.answer.steps = steps;
+    // ticket 1798: the turn's changed files ride on the answer (its result block, ticket 1918); the files row then draws nothing.
+    const fr = items.findLast((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
+    if (fr && fr.files.length > 0) { final.answer.changed = { messageId: fr.messageId, files: fr.files, diff: fr.diff }; fr.inAnswer = true; }
   } else if (!live && !final && usage?.type === 'usage') {
     const work = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (work) work.footer = true;
+  }
+  // ticket 1953: a reply that was stopped or failed after making a file still lists it.
+  if (!live && !final) {
+    const steps = items.filter((i) => i.kind === 'work' || i.kind === 'agent');
+    const fr = items.findLast((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
+    if (fr) { if (steps.length > 0) fr.steps = steps; }
+    else if (chatOutputs(steps, '').some((r) => r.kind !== 'changed' && !r.sent)) items.push({ kind: 'files', id: `made-${parts[0]?.messageId ?? turn.startedAt}`, messageId: '', files: [], diff: false, steps });
   }
   // ticket 693: the app owns actuals. The turn's last Worked row carries its cost and, when the agent wrote "Expected: …" in this turn, that
   // expectation against the app's own clock for the whole turn (never a figure the agent wrote about itself).
@@ -281,6 +383,9 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
       const exp = turnMs !== null ? parseExpectation(said) : null;
       if (exp && turnMs !== null) end.expected = { label: exp.label, actualMs: turnMs, over: overExpectation(exp, turnMs) };
     }
+    const moved = usage?.type === 'usage' ? turnMovedText(usage) : undefined;
+    if (moved && end) end.modelNote = moved;
+    else if (moved && final?.answer) final.answer.modelNote = moved;
   } else {
     // ticket 739: the "Expected: …" line is hidden from the reply, so the running row already shows it as a chip (no measured time yet).
     const run = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live);
@@ -290,15 +395,35 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   return items;
 }
 
+
+/** ticket 1856: the group whose still-open step this row finishes (every part of it is a result for a step another group started), else null. */
+function resultHome(m: Message, open: ReadonlyMap<string, Group>): Group | null {
+  if (open.size === 0 || m.parts.length === 0) return null;
+  let home: Group | null = null;
+  for (const p of m.parts) {
+    if (p.type !== 'tool_result') return null;
+    const g = open.get(p.id);
+    if (!g || g.closed || (home && g !== home)) return null;
+    home = g;
+  }
+  return home;
+}
+function noteOpenCalls(m: Message, g: Group, open: Map<string, Group>): void {
+  for (const p of m.parts) if (p.type === 'tool_use') open.set(p.id, g);
+}
+function forgetResolved(m: Message, open: Map<string, Group>): void {
+  for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) open.delete(p.id);
+}
 interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean; /** ticket 1703 */ restart?: boolean }
-interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; working: boolean; items: TimelineItem[] }
+interface Cached { startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; working: boolean; items: TimelineItem[] }
 
 /**
  * Per-turn memo keyed by the turn's first message object. Messages are immutable in the store (an update
  * replaces the object), so a turn whose message objects are all the same yields the same item objects, and
  * memoised rows skip re-rendering. While a reply streams only the last turn is rebuilt.
  */
-const turnCache = new WeakMap<Message, Cached>();
+/** One entry per set of summary limits: the thread and a side panel ask with different ones, and must not push each other's turns out. */
+const turnCache = new WeakMap<Message, Map<string, Cached>>();
 /** A finished turn's reply messages, so the next token does not walk them again. `after` is the message that followed the turn. */
 const closedSpan = new WeakMap<Message, { msgs: readonly Message[]; startedAt: number; after: Message | null }>();
 
@@ -363,8 +488,9 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
     images,
     ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}),
-    ...(warning && images.length > 0 ? { held: true as const } : {}),
+    ...(warning && images.length > 0 && !(warning.type === 'notice' && warning.title === DISK_SPACE.copy.notSaved) ? { held: true as const } : {}),
     ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
+    ...(m.paused ? { paused: m.paused } : {}),
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
     ...(m.delivered && !m.queued ? { delivered: true as const } : {}),
     ...(m.parts.some((p) => p.type === 'text' && p.via === 'phone') ? { via: 'phone' as const } : {}),
@@ -433,14 +559,16 @@ function groupItems(g: Group, live: boolean, working: boolean, side: Side, taskM
   if (!key) return [];
   const deps = sideDeps(g, side, taskMsgs);
   const lim = summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : '';
-  const hit = turnCache.get(key);
-  if (hit && hit.lim === lim && hit.live === live && hit.working === working && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
+  let per = turnCache.get(key);
+  if (!per) { per = new Map(); turnCache.set(key, per); }
+  const hit = per.get(lim);
+  if (hit && hit.live === live && hit.working === working && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
   for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id, ts: m.ts });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt, names)) : null;
   const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side, working, summaryLimits)];
-  turnCache.set(key, { lim, startedAt: g.startedAt, msgs: g.msgs, deps, live, working, items });
+  per.set(lim, { startedAt: g.startedAt, msgs: g.msgs, deps, live, working, items });
   return items;
 }
 
@@ -505,10 +633,69 @@ function repairDividerAt(stored: readonly Message[], firstHiddenId: string, show
  */
 const timelineCache = new WeakMap<object, { key: string; len: number; last: Message | undefined; items: TimelineItem[] }>();
 
+/** The newest build of a chat (by its first message) for each set of options: streamed words are put into it (see `withStreamedWords`). */
+interface Built { stored: readonly Message[]; corrected: readonly Message[]; items: TimelineItem[] }
+const builtByHead = new WeakMap<Message, Map<string, Built>>();
+function noteBuilt(key: string, built: Built): void {
+  const head = built.stored[0];
+  if (!head) return;
+  const per = builtByHead.get(head);
+  if (per) per.set(key, built); else builtByHead.set(head, new Map([[key, built]]));
+}
+
+/**
+ * ticket 1901: while a reply streams, every frame changes the words of one message and nothing else. Nothing in the build reads those words
+ * except the row that shows them, so the last build is taken as it is with that one row replaced: no pass walks the chat again, and every
+ * other row stays the same object. Returns null whenever that is not certain (a new row, a step, a repaired chat, words a rule does read);
+ * the full build below then runs.
+ */
+function withStreamedWords(prev: Built, stored: readonly Message[]): Built | null {
+  const at = onlyChange(prev.stored, stored);
+  if (at < 0) return null;
+  const before = prev.stored[at]!;
+  const msg = stored[at]!;
+  const words = grownWords(before, msg);
+  if (!words || words.was.text.trim() === '' || words.now.text.trim() === '') return null;
+  if (prev.corrected[at] !== before) return null;
+  const items = patchedRow(prev.items, stored, at, words);
+  if (!items) return null;
+  let corrected = stored;
+  if (prev.corrected !== prev.stored) { const copy = prev.corrected.slice(); copy[at] = msg; corrected = copy; }
+  return repairAfterWords(prev.corrected, corrected, at) ? { stored, corrected, items } : null;
+}
+
+function patchedRow(items: readonly TimelineItem[], stored: readonly Message[], at: number, { was, now }: { was: Words; now: Words }): TimelineItem[] | null {
+  const put = (i: number, item: TimelineItem): TimelineItem[] => { const out = items.slice(); out[i] = item; return out; };
+  if (now.type === 'text') {
+    // The words of the running reply; "Expected: …" in them moves the chip on the turn's work row.
+    if (parseExpectation(was.text)?.label !== parseExpectation(now.text)?.label) return null;
+    const i = items.findLastIndex((x) => x.kind === 'text' && x.streaming && x.text === was.text && x.id.startsWith(`${stored[at]!.id}-`));
+    const row = items[i];
+    return row?.kind === 'text' ? put(i, { ...row, text: now.text }) : null;
+  }
+  // A thought is the last entry of the running work row when only waiting messages follow it.
+  for (let i = at + 1; i < stored.length; i++) if (!stored[i]!.queued || stored[i]!.paused) return null;
+  const i = items.findLastIndex((x) => x.kind === 'work' && x.live);
+  const row = items[i];
+  const last = row?.kind === 'work' ? row.entries.at(-1) : undefined;
+  if (row?.kind !== 'work' || last?.kind !== 'thinking') return null;
+  // Thoughts with no step between them are one entry, joined as `workEntries` joins them.
+  const joined = `\n\n${was.text.trimStart()}`;
+  const text = last.text === was.text ? now.text : last.text.endsWith(joined) ? `${last.text.slice(0, -joined.length)}\n\n${now.text.trimStart()}` : null;
+  return text === null ? null : put(i, { ...row, entries: [...row.entries.slice(0, -1), { kind: 'thinking', text }] });
+}
+
 export function buildTimeline(stored: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits, rawTranscript = false, agent?: string): TimelineItem[] {
   const cacheKey = `${working}|${rawTranscript}|${agent ?? ''}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
   const cached = timelineCache.get(stored);
   if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
+  const prev = stored[0] ? builtByHead.get(stored[0])?.get(cacheKey) : undefined;
+  const streamed = prev && prev.stored !== stored ? withStreamedWords(prev, stored) : null;
+  if (streamed) {
+    noteBuilt(cacheKey, streamed);
+    timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: streamed.items });
+    return streamed.items;
+  }
   // ticket 1519: older stored replies booked the chat's running total as one reply's cost; show each reply's own share.
   const corrected = withCorrectedCosts(stored, agent);
   const repair = repairReplays(corrected);
@@ -540,12 +727,18 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if (g?.prompt && g.closed) closedSpan.set(g.prompt, { msgs: g.msgs, startedAt: g.startedAt, after });
   };
   let afterRestart = false;
+  const openCalls = new Map<string, Group>();
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]!;
+    // ticket 1878: a paused message stays where it was sent; it starts no turn and ends none.
+    if (m.paused) { groups.push({ synced: userItem(m, names) }); continue; }
     // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
     if (m.queued) { queued.push(m); continue; }
     // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
     if (noteSide(m)) continue;
+    // ticket 1856: a message the person sent while a step ran starts a new group, but that step's result belongs to the group that started it.
+    const home = resultHome(m, openCalls);
+    if (home && home !== g) { home.msgs.push(m); forgetResolved(m, openCalls); continue; }
     if (divider && m.id === dividerAt) { rememberClosed(m); groups.push({ synced: divider }); g = null; }
     // ticket 357: a `!` run is its own row in the order it happened; it never joins or ends a turn.
     const ran = shellItem(m);
@@ -591,17 +784,27 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       g.msgs.push(m);
       if (closesTurn(m)) g.closed = true;
     }
+    if (g && !g.closed) noteOpenCalls(m, g, openCalls);
+    if (g && m.parts.some((p) => p.type === 'tool_result')) forgetResolved(m, openCalls);
   }
   rememberClosed(null);
   const side: Side = { children, tasks };
   let lastTurn = -1;
-  groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
+  let lastClosed = -1;
+  // The newest group the agent wrote in: it only goes on after its open steps are over, so a still-open step before that was cut off, not running.
+  let lastReply = -1;
+  groups.forEach((grp, i) => {
+    if ('synced' in grp) return;
+    lastTurn = i;
+    if (grp.closed) lastClosed = i;
+    if (grp.msgs.some((m) => m.role === 'assistant')) lastReply = i;
+  });
   const replyModels = turnModels(groups);
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
     else {
-      const live = i === lastTurn && working;
+      const live = working && (i === lastTurn || (i > lastClosed && i >= lastReply && openCalls.size > 0 && [...openCalls.values()].includes(grp)));
       const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
       out.push(...((!live && grp.prompt === null ? foldEmptyReply(items, grp.restart === true) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live, grp.restart === true)));
       // ticket 1755: a turn the person typed that the agent did not act on says so, with Resend.
@@ -638,6 +841,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     out.push(item);
   }
   timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: out });
+  if (raw === corrected && !divider) noteBuilt(cacheKey, { stored, corrected, items: out });
   return out;
 }
 
@@ -1001,7 +1205,7 @@ interface ContextRead { ctx: ContextPart | null; updating: boolean }
 const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
 const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
 // ticket 1608: a fresh start of a coordinator chat ends the old conversation's window just as a compaction does: the old reading is dropped until the agent reports again.
-const isCompactNotice = (p: Part): boolean => p.type === 'notice' && (p.kind === 'compact' || p.fresh !== undefined);
+const isCompactNotice = (p: Part): boolean => p.type === 'notice' && (p.kind === 'compact' || p.fresh !== undefined || p.cleared === true);
 const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 
 /**

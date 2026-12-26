@@ -1,11 +1,13 @@
-import { DATA_PAGE, DATA_REMOVAL, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, YANTRA_IMPORT } from '#config';
+import { DATA_PAGE, DATA_REMOVAL, OBSERVABILITY, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, YANTRA_IMPORT } from '#config';
 import { FolderOpen } from 'lucide-react';
 import type { DataPlan } from '@idx/desktop/bridge';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
+import { formatBytes } from '../lib/format';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast, Tooltip } from '../ui';
+import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast, Tooltip, Well } from '../ui';
 import { useYantraFound, openYantraPicker } from '../yantra-import/YantraPicker';
 import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 import { ChatCopies } from './CopiesCard';
@@ -55,6 +57,35 @@ export function Storage({ plan }: { plan: ReturnType<typeof usePlan> }) {
   );
 }
 
+/** ticket 1967: what takes the space, by part, with the data folder one click away. It only says; nothing is cleaned or moved from here. */
+export function SpaceUsed({ plan }: { plan: ReturnType<typeof usePlan> }) {
+  const figures = useAsync(() => preload().obs.diagnostics().then((d) => d.disk), []);
+  const disk = figures.data;
+  const measuring = disk?.measuring === true;
+  const retry = figures.retry;
+  useEffect(() => {
+    if (!measuring) return;
+    const t = window.setTimeout(retry, OBSERVABILITY.page.measureAgainMs);
+    return () => window.clearTimeout(t);
+  }, [measuring, disk, retry]);
+  const folder = plan.data?.paths?.[0];
+  const S = DISK_SPACE.copy;
+  if (!disk) return null;
+  return (
+    <Section name={S.section}>
+      <SettingRow label={S.total}>
+        <span className="flex items-center gap-2">
+          <span className="type-meta text-muted-foreground" data-space-total>{measuring && disk.totalBytes === 0 ? S.measuring : formatBytes(disk.totalBytes)}</span>
+          {folder?.exists ? <IconButton label={S.reveal} size="sm" onClick={() => void preload().revealInFinder(folder.path)}><FolderOpen /></IconButton> : null}
+        </span>
+      </SettingRow>
+      {disk.parts.filter((p) => p.bytes >= DISK_SPACE.smallestShownBytes).map((p) => (
+        <SettingRow key={p.label} label={p.label}><span className="type-meta text-muted-foreground" data-space-part>{formatBytes(p.bytes)}</span></SettingRow>
+      ))}
+    </Section>
+  );
+}
+
 function usePlan() { return useAsync(() => preload().dataPlan(), []); }
 
 function Locations({ plan }: { plan: DataPlan }) {
@@ -85,7 +116,7 @@ export function useDataPlan() { return usePlan(); }
 
 /** The words under Remove all data: what is never touched, and what the button does. */
 export const removalMore = (): string =>
-  `Not part of ${PRODUCT_NAME} data: Claude Code's own files (~/.claude), your project folders, sandboxes you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} quits ${PRODUCT_NAME} and deletes everything listed under Storage. Then drag ${PRODUCT_NAME} from Applications to the Bin.`;
+  `Not part of ${PRODUCT_NAME} data: Claude Code's own files (~/.claude), your project folders, scratch folders you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} quits ${PRODUCT_NAME} and deletes everything listed under Storage. Then drag ${PRODUCT_NAME} from Applications to the Bin.`;
 
 /** The destructive path: a dialog that lists exactly what goes, and only arms once the product name is typed. */
 export function RemoveAllData({ plan }: { plan: DataPlan }) {
@@ -130,12 +161,12 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
       <Button size="sm" variant="secondary" className="text-danger-text" onClick={() => close(true)}>{C.button(plan.productName)}</Button>
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
-          <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
+          <Well as="ul" aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto">
             {(plan.paths ?? []).filter((p) => p.exists).map((p) => (
               <li key={p.path} className="type-code text-well-foreground">{p.path}</li>
             ))}
             <li className="type-code text-well-foreground">{C.keychainItem(plan.keychain.service)}</li>
-          </ul>
+          </Well>
           <label className="flex flex-col gap-1 type-meta text-muted-foreground">
             {C.typeToConfirm(plan.productName)}
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={C.typeToConfirm(plan.productName)} autoComplete="off" spellCheck={false} />

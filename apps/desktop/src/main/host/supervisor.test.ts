@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HostSupervisor, type ChildLike, type SupervisorDeps } from './supervisor';
+import { HostSupervisor, type ChildLike, type SupervisorDeps, type SupervisorOptions } from './supervisor';
 
 type FakeChild = ChildLike & { signals: string[]; crash(code: number): void; fail(err: Error): void };
 
@@ -22,7 +22,7 @@ function fakeChild(pid: number): FakeChild {
   return child;
 }
 
-function setup(overrides: Partial<SupervisorDeps> = {}) {
+function setup(overrides: Partial<SupervisorDeps> = {}, opts: Partial<SupervisorOptions> = {}) {
   const children: FakeChild[] = [];
   let nextPid = 100;
   let clock = 0;
@@ -41,7 +41,7 @@ function setup(overrides: Partial<SupervisorDeps> = {}) {
     log: () => {},
     ...overrides,
   };
-  const sup = new HostSupervisor(deps, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000, suspendMaxAwakeMs: 120_000 });
+  const sup = new HostSupervisor(deps, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000, suspendMaxAwakeMs: 120_000, ...opts });
   return { sup, deps, children, command, tick: (ms: number) => { clock += ms; } };
 }
 
@@ -52,6 +52,18 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('HostSupervisor', () => {
+  it('ticket 2023: a restart asked for by the person kills only a host that fails a ping', async () => {
+    let answers = true;
+    const { sup, children } = setup({ ping: async () => answers });
+    await sup.start();
+    await expect(sup.restartSilent()).resolves.toBe(false);
+    expect(children[0]!.signals).toEqual([]);
+    answers = false;
+    await expect(sup.restartSilent()).resolves.toBe(true);
+    expect(children[0]!.signals).toEqual(['SIGKILL']);
+    await sup.stop();
+  });
+
   it('adopts a live, answering host from the lockfile without spawning', async () => {
     const ping = vi.fn(async () => true);
     const { sup, children } = setup({ readLock: async () => ({ pid: 42, port: 4200, token: 'tk' }), isPidAlive: () => true, ping });
@@ -104,10 +116,20 @@ describe('HostSupervisor', () => {
       waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }),
     });
     const started = sup.start();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
     expect(ping).not.toHaveBeenCalled();
     expect(children).toHaveLength(1);
+  });
+
+  it('ticket 1926: a busy IDX host that misses the first proof is asked again, not replaced', async () => {
+    let asked = 0;
+    const killPid = vi.fn();
+    const { sup } = setup({ hostToken: () => 'mine', proveHost: async () => ++asked > 2, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => pid === 42, killPid });
+    const done = sup.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await done).toMatchObject({ port: 4200 });
+    expect(killPid).not.toHaveBeenCalled();
   });
 
   it('IDX-1411: no proveHost wired means no adoption with this desktop\'s own token', async () => {
@@ -125,7 +147,7 @@ describe('HostSupervisor', () => {
     const proveHost = vi.fn(async (port: number) => port !== 4200);
     const { sup } = setup({ hostToken: () => 'mine', proveHost, readLock: staleOnce({ pid: 42, port: 4200, token: 'legacy' }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
     const started = sup.start();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
     expect(killPid).toHaveBeenCalledWith(42, 'SIGTERM');
     expect(proveHost).toHaveBeenCalledWith(4200, 42, 'mine');
@@ -341,6 +363,22 @@ describe('HostSupervisor', () => {
     expect(children).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(children).toHaveLength(2);
+  });
+
+  it('IDX-1890: a slow start on a busy Mac is waited for, not killed; a start that never comes is still replaced', async () => {
+    let calls = 0;
+    const slow = setup({ waitForLock: async (pid) => { calls += 1; return calls < 5 || pid === undefined ? null : { pid, port: 4000 + pid, token: 't' }; } }, { startExtraWaits: 7 });
+    void slow.sup.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(slow.children).toHaveLength(1);
+    await expect(slow.sup.ready()).resolves.toMatchObject({ token: 't' });
+    let never = 0;
+    const dead = setup({ waitForLock: async () => { never += 1; return null; } }, { startExtraWaits: 2 });
+    void dead.sup.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(never).toBe(3);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(dead.children.length).toBeGreaterThan(1);
   });
 
   it('aborts the lockfile poll when the child dies before writing it', async () => {

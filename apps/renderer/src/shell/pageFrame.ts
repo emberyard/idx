@@ -21,7 +21,7 @@ export function pageSplitMax(mainWidth: number): number | null {
  * The page column's max width, measured from the element that holds it (its parent is the main area). Until measured it
  * uses the base column, so nothing jumps on mount. Attach `ref` to the column element and set `maxWidth` from `max`.
  */
-export function usePageColumn<T extends HTMLElement>(): { ref: RefObject<T | null>; max: number; split: number | null } {
+export function usePageColumn<T extends HTMLElement>(): { ref: RefObject<T | null>; max: number; split: number | null; main: number | null } {
   const ref = useRef<T>(null);
   const [main, setMain] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -37,5 +37,5 @@ export function usePageColumn<T extends HTMLElement>(): { ref: RefObject<T | nul
     ro.observe(host);
     return () => ro.disconnect();
   }, []);
-  return { ref, max: main === null ? LAYOUT.pageColumnBase : pageColumnMax(main), split: main === null ? null : pageSplitMax(main) };
+  return { ref, max: main === null ? LAYOUT.pageColumnBase : pageColumnMax(main), split: main === null ? null : pageSplitMax(main), main };
 }

@@ -155,8 +155,8 @@ describe('host watchdog across sleep (IDX-49)', () => {
     sup.resume();
     await vi.advanceTimersByTimeAsync(HOST_RESUME_GRACE_MS);
     expect(children[0]!.signals).toEqual([]);
-    // pings at +5, +10, +15 s each time out 3 s later → 3rd miss at +18 s
-    await vi.advanceTimersByTimeAsync(3 * HOST_PING_INTERVAL_MS + HOST_PING_TIMEOUT_MS);
+    // pings at +5, +10, +15 s each time out 3 s later → 3rd miss at +18 s, the last ping (IDX-1861) out at +21 s
+    await vi.advanceTimersByTimeAsync(3 * HOST_PING_INTERVAL_MS + 2 * HOST_PING_TIMEOUT_MS);
     expect(children[0]!.signals).toEqual(['SIGKILL']);
   });
 

@@ -73,25 +73,26 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
 /** Help ▸ Keyboard Shortcuts, ⌘/ and ⌘K: every key, by area, searchable, with a quiet way to say "this feels wrong". */
 function LearnNext({ onTry }: { onTry: (id: ShortcutId) => void }) {
   const state = useLearn((l) => l.state);
-  const rows = learnNext(state);
+  const learned = learnNext(state);
+  // ticket 2005: with nothing clicked yet, the few that matter; 0 clicks draws no count.
+  const rows = learned.length > 0 ? learned : SHORTCUT_LEARNING.essentials.filter((id) => !state.learned[id as ShortcutId] && !state.muted[id as ShortcutId]).map((id) => ({ id: id as ShortcutId, clicks: 0 }));
+  const title = learned.length > 0 ? C.learnNextTitle : C.startTitle;
   return (
-    <section aria-label={C.learnNextTitle} data-testid="learn-next" className="flex flex-col gap-1">
-      <h3 className="px-4 group-label text-muted-foreground">{C.learnNextTitle} <span className="font-normal text-muted-foreground">· {C.learnNextBlurb}</span></h3>
-      {rows.length === 0 ? <p className="mx-4 text-xs text-muted-foreground">{C.learnNextEmpty}</p> : (
+    <section aria-label={title} data-testid="learn-next" className="flex flex-col gap-1">
+      <h3 className="px-4 group-label text-muted-foreground">{title}{learned.length > 0 ? <span className="font-normal text-muted-foreground"> · {C.learnNextBlurb}</span> : null}</h3>
         <Card padded={false} className="mx-4 overflow-hidden"><ul>
           {rows.map(({ id, clicks }) => {
             const info = SHORTCUTS.find((x) => x.id === id);
             if (!info) return null;
             return (
               <li key={id} data-learn={id} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
-                <span className="min-w-0 flex-1 text-sm">{info.label} <span className="text-xs text-muted-foreground">· {C.clickedTimes(clicks)}</span></span>
+                <span className="min-w-0 flex-1 text-sm">{info.label} {clicks > 0 ? <span className="text-xs text-muted-foreground">· {C.clickedTimes(clicks)}</span> : null}</span>
                 <span role="group" aria-label={`${info.label} keys`} className="flex shrink-0 items-center gap-1">{info.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
                 <Button size="sm" variant="secondary" onClick={() => onTry(id)}>{C.tryIt}</Button>
               </li>
             );
           })}
         </ul></Card>
-      )}
     </section>
   );
 }

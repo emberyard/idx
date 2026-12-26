@@ -8,6 +8,7 @@ import type { WorkUpdate } from '@idx/protocol/schemas';
 import { useChatSessionId } from '../store/chatScope';
 import { useClientOr, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
+import { useResync } from '../store/resync';
 
 /**
  * ticket 1587 slice 2: the master chat in the window. Everything here is Off when Labs `master.chat` is Off (the UI is then exactly today's).
@@ -36,6 +37,7 @@ export const useAppMasterId = (): string | null => useIdx((s) => appMasterIdOf(s
 export function useWorkCountsAll(enabled = true): WorkCounts | null {
   const client = useClientOr();
   const [counts, setCounts] = useState<WorkCounts | null>(null);
+  const sync = useResync('work-counts');
   useEffect(() => {
     if (!client || !enabled) { setCounts(null); return undefined; }
     let alive = true;
@@ -46,7 +48,7 @@ export function useWorkCountsAll(enabled = true): WorkCounts | null {
     const offChats = onChatChange(client, read);
     const poll = window.setInterval(read, MASTER_CHAT.refreshMs); // fallback only
     return () => { alive = false; off(); offChats(); window.clearInterval(poll); };
-  }, [client, enabled]);
+  }, [client, enabled, sync]);
   return counts;
 }
 
@@ -54,6 +56,7 @@ export function useWorkCountsAll(enabled = true): WorkCounts | null {
 export function useWorkCountsByProject(enabled = true): WorkCountsRow[] | null {
   const client = useClientOr();
   const [rows, setRows] = useState<WorkCountsRow[] | null>(null);
+  const sync = useResync('work-counts-by-project');
   useEffect(() => {
     if (!client || !enabled) { setRows(null); return undefined; }
     let alive = true;
@@ -64,7 +67,7 @@ export function useWorkCountsByProject(enabled = true): WorkCountsRow[] | null {
     const offChats = onChatChange(client, read);
     const poll = window.setInterval(read, MASTER_CHAT.refreshMs);
     return () => { alive = false; off(); offChats(); window.clearInterval(poll); };
-  }, [client, enabled]);
+  }, [client, enabled, sync]);
   return rows;
 }
 
@@ -89,6 +92,7 @@ export function useMasterHere(): { master: boolean; draft: boolean; kind: string
 export function useWorkCounts(projectId: string | null, enabled = true, withChats = false): WorkCounts | null {
   const client = useClientOr();
   const [counts, setCounts] = useState<WorkCounts | null>(null);
+  const sync = useResync('project-work-counts');
   useEffect(() => {
     if (!client || !enabled || !projectId) { setCounts(null); return undefined; }
     let alive = true;
@@ -100,7 +104,7 @@ export function useWorkCounts(projectId: string | null, enabled = true, withChat
     const offChats = withChats ? onChatChange(client, read) : null;
     const poll = withChats ? window.setInterval(read, MASTER_CHAT.refreshMs) : null;
     return () => { alive = false; off(); offChats?.(); if (poll !== null) window.clearInterval(poll); };
-  }, [client, projectId, enabled, withChats]);
+  }, [client, projectId, enabled, withChats, sync]);
   return counts;
 }
 
@@ -108,6 +112,7 @@ export function useWorkCounts(projectId: string | null, enabled = true, withChat
 export function useWorkRows(projectId: string | null, enabled = true, withChats = false): WorkRow[] | 'failed' | null {
   const client = useClientOr();
   const [rows, setRows] = useState<WorkRow[] | 'failed' | null>(null);
+  const sync = useResync('work-rows');
   useEffect(() => {
     if (!client || !enabled || !projectId) { setRows(null); return undefined; }
     let alive = true;
@@ -118,7 +123,7 @@ export function useWorkRows(projectId: string | null, enabled = true, withChats 
     const offChats = withChats ? onChatChange(client, read) : null;
     const poll = withChats ? window.setInterval(read, MASTER_CHAT.refreshMs) : null;
     return () => { alive = false; off(); offChats?.(); if (poll !== null) window.clearInterval(poll); };
-  }, [client, projectId, enabled, withChats]);
+  }, [client, projectId, enabled, withChats, sync]);
   return rows;
 }
 
@@ -146,6 +151,7 @@ export function useMasterCrumb(sessionId: string | null, projectId: string | nul
 export function useReadyForReview(since: number, enabled = true): WorkUpdate[] {
   const client = useClientOr();
   const [rows, setRows] = useState<WorkUpdate[]>([]);
+  const sync = useResync('work-reviews');
   useEffect(() => {
     if (!client || !enabled) { setRows([]); return undefined; }
     let alive = true;
@@ -168,7 +174,7 @@ export function useReadyForReview(since: number, enabled = true): WorkUpdate[] {
     const off = client.on('work.changed', read);
     const poll = window.setInterval(read, MASTER_CHAT.refreshMs);
     return () => { alive = false; off(); window.clearInterval(poll); };
-  }, [client, enabled, since]);
+  }, [client, enabled, since, sync]);
   return rows;
 }
 
@@ -179,6 +185,7 @@ export function useReadyForReview(since: number, enabled = true): WorkUpdate[] {
 export function useAsks(sessionId: string | null, enabled = true): AsksList | 'failed' | null {
   const client = useClientOr();
   const [list, setList] = useState<AsksList | 'failed' | null>(null);
+  const sync = useResync('asks');
   useEffect(() => {
     if (!client || !enabled || !sessionId) { setList(null); return undefined; }
     let alive = true;
@@ -187,7 +194,7 @@ export function useAsks(sessionId: string | null, enabled = true): AsksList | 'f
     const off = client.on('work.changed', read);
     const poll = window.setInterval(read, MASTER_CHAT.refreshMs);
     return () => { alive = false; off(); window.clearInterval(poll); };
-  }, [client, sessionId, enabled]);
+  }, [client, sessionId, enabled, sync]);
   return list;
 }
 
@@ -195,6 +202,7 @@ export function useAsks(sessionId: string | null, enabled = true): AsksList | 'f
 export function useDecisions(sessionId: string | null, enabled = true): { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } | null {
   const client = useClientOr();
   const [list, setList] = useState<{ project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } | null>(null);
+  const sync = useResync('decisions');
   useEffect(() => {
     if (!client || !enabled || !sessionId) { setList(null); return undefined; }
     let alive = true;
@@ -202,6 +210,6 @@ export function useDecisions(sessionId: string | null, enabled = true): { projec
     read();
     const off = client.on('work.changed', read);
     return () => { alive = false; off(); };
-  }, [client, sessionId, enabled]);
+  }, [client, sessionId, enabled, sync]);
   return list;
 }

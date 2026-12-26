@@ -1,15 +1,16 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
-  PreparedAttachment, PermissionState, PathInfo, MarkdownRead,
+  PreparedAttachment, PermissionState, PathInfo, MarkdownRead, FileStamp,
   BundlePreview, BundleSaveResult, LogRead, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
+  BridgeBootstrap, QuickShow, QuickTarget, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
 import { MENU_COMMAND_QUEUE_MAX } from '@idx/protocol/config-desktop';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { NightlyInfo } from '@idx/protocol/config';
+import type { QuickKeyState } from '@idx/protocol/config-quick-entry';
 import { IPC } from '../shared/ipc';
 
 const args = parseBridgeArgs(process.argv);
@@ -46,8 +47,8 @@ const browserShows = heldChannel<{ projectId: string }>((deliver) => {
 }, MENU_COMMAND_QUEUE_MAX);
 
 // IDX-699: main's keep-awake note, listened for from preload time (a window opened while holding shows it at once).
-const keepAwakeNotes = latestChannel<{ holding: boolean; chats: number; jobs: number }>((deliver) => {
-  ipcRenderer.on(IPC.keepAwake, (_e: IpcRendererEvent, n: { holding: boolean; chats: number; jobs: number }) => deliver(n));
+const keepAwakeNotes = latestChannel<{ holding: boolean; chats: number; jobs: number; waiting?: number | undefined }>((deliver) => {
+  ipcRenderer.on(IPC.keepAwake, (_e: IpcRendererEvent, n: { holding: boolean; chats: number; jobs: number; waiting?: number | undefined }) => deliver(n));
 });
 
 // Polish A: the host endpoint is listened for from preload time (a late subscriber gets the latest one).
@@ -59,6 +60,11 @@ const hostUpdates = latestChannel<HostInfo>((deliver) => {
 const recoveryUpdates = latestChannel<RecoveryReport | null>((deliver) => {
   ipcRenderer.on(IPC.recoveryChanged, (_e: IpcRendererEvent, r: RecoveryReport | null) => deliver(r));
 });
+
+// ticket 1908: Quick entry's page may still be loading when its key is pressed.
+const quickShows = heldChannel<QuickShow>((deliver) => {
+  ipcRenderer.on(IPC.quickShow, (_e: IpcRendererEvent, s: QuickShow) => deliver(s));
+}, 1);
 
 const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
 
@@ -124,6 +130,7 @@ const bridge: IdxBridge = {
   },
   browser: {
     open: (projectId, url) => invoke<string>(IPC.browserOpen, projectId, url),
+    openViewer: (projectId, url) => invoke<string>(IPC.browserOpenViewer, projectId, url),
     close: (tabId) => invoke<void>(IPC.browserClose, tabId),
     activate: (tabId) => invoke<void>(IPC.browserActivate, tabId),
     move: (tabId, to) => invoke<void>(IPC.browserMove, tabId, to),
@@ -156,6 +163,17 @@ const bridge: IdxBridge = {
   attention: {
     report: (ids) => invoke<void>(IPC.attentionReport, ids),
   },
+  quickEntry: {
+    summon: () => invoke<void>(IPC.quickSummon),
+    keyState: () => invoke<QuickKeyState>(IPC.quickKeyState),
+    onKeyState: (cb) => subscribe<QuickKeyState>(IPC.quickKeyChanged, cb),
+    onShow: (cb) => quickShows.subscribe(cb),
+    onHidden: (cb) => subscribe<void>(IPC.quickHidden, () => cb()),
+    hide: () => invoke<void>(IPC.quickHide),
+    open: (t: QuickTarget) => invoke<void>(IPC.quickOpen, t),
+    passClicks: (on) => invoke<void>(IPC.quickPassClicks, on),
+    notStarted: () => invoke<void>(IPC.quickNotStarted),
+  },
   reminders: {
     set: (r) => invoke<boolean>(IPC.reminderSet, r),
     cancel: (key) => invoke<void>(IPC.reminderCancel, key),
@@ -171,14 +189,17 @@ const bridge: IdxBridge = {
       try { return webUtils.getPathForFile(file); } catch { return ''; }
     },
     revealInFinder: (absPath) => invoke<void>(IPC.revealInFinder, absPath),
+    copyFileToClipboard: (absPath, as) => invoke(IPC.copyFileToClipboard, absPath, as),
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     pathInfo: (paths) => invoke<(PathInfo | null)[]>(IPC.pathInfo, paths),
+    viewFile: (absPath) => invoke<FileStamp | null>(IPC.viewFile, absPath),
     readMarkdown: (absPath) => invoke<MarkdownRead | null>(IPC.readMarkdown, absPath),
     fileThumbnail: (absPath) => invoke<string | null>(IPC.fileThumbnail, absPath),
     listEditors: () => invoke<EditorId[]>(IPC.listEditors),
     openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),
   },
+  restartSilentHost: () => invoke<boolean>(IPC.hostRestartSilent),
   secrets: {
     reset: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.secretsReset),
   },
@@ -211,6 +232,7 @@ const bridge: IdxBridge = {
   update: {
     check: () => invoke<void>(IPC.updateCheck),
     install: (opts) => (opts ? invoke<void>(IPC.updateInstall, { confirmed: opts.confirmed === true }) : invoke<void>(IPC.updateInstall)),
+    arm: (on) => invoke<void>(IPC.updateArm, on),
     skip: () => invoke<void>(IPC.updateSkip),
     getStatus: () => invoke<UpdateStatus>(IPC.updateGetStatus),
     onStatus: (cb) => subscribe<UpdateStatus>(IPC.updateStatus, cb),

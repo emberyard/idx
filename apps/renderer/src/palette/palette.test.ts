@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { LABS } from '#config';
 import { capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, matchScore, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
 
 const item = (o: Partial<PaletteItem>): PaletteItem => ({ id: o.label ?? 'x', group: 'Projects', label: 'x', recency: 0, running: false, run: () => {}, ...o });
@@ -124,10 +123,8 @@ describe('ticket 1327: search hits read as two lines and repeats are one row', (
     expect(fullTitle('Renamed by hand\u2026', 'Something else entirely')).toBe('Renamed by hand\u2026');
     expect(fullTitle('Long\u2026', `Long ${'x'.repeat(300)}`).length).toBe(160);
   });
-  it('chats saved outside the app are headed with the words Settings uses for them', () => {
-    const lab = LABS.features.find((f) => f.id === 'chats.started-elsewhere')!;
-    expect(headingOf({ group: 'From terminal' })).toBe(lab.name);
-    expect(headingOf({ group: 'From terminal' })).toBe('Chats started elsewhere');
+  it('chats saved outside the app are headed "Outside"', () => {
+    expect(headingOf({ group: 'From terminal' })).toBe('Outside'); // ticket 1945: one short word
     expect(headingOf({ group: 'Messages' })).toBe('Messages');
     expect(headingOf({ group: 'Chats', heading: 'Chats in billing-api' })).toBe('Chats in billing-api');
   });
@@ -137,7 +134,6 @@ describe('grouped by kind, capped with Show N more, counted in words', () => {
   it('every row belongs to one filter; Started elsewhere only while its switch is on', () => {
     expect(kindOf({ group: 'Projects', id: 'project:a' }, false)).toBe('projects');
     expect(kindOf({ group: 'Settings', id: 'setting:a' }, false)).toBe('commands');
-    expect(kindOf({ group: 'Needs you', id: 'needs-you:a' }, false)).toBe('chats');
     expect(kindOf({ group: 'From terminal', id: 'terminal:a' }, true)).toBe('elsewhere');
     expect(kindOf({ group: 'From terminal', id: 'terminal:a' }, false)).toBe('chats');
     expect(kindOf({ group: 'Messages', id: 'outside:m' }, true)).toBe('elsewhere');
@@ -148,7 +144,6 @@ describe('grouped by kind, capped with Show N more, counted in words', () => {
     const rows = [
       ...Array.from({ length: 11 }, (_, i) => item({ id: `c${i}`, label: `c${i}`, group: 'Chats' })),
       ...Array.from({ length: 3 }, (_, i) => item({ id: `p${i}`, label: `p${i}`, group: 'Projects' })),
-      ...Array.from({ length: 4 }, (_, i) => item({ id: `n${i}`, label: `n${i}`, group: 'Needs you' })),
     ];
     const out = capWithMore(rows, { Chats: 8, Projects: 5 }, false);
     expect(out.filter((r) => r.group === 'Chats' && !r.more)).toHaveLength(8);
@@ -156,11 +151,10 @@ describe('grouped by kind, capped with Show N more, counted in words', () => {
     expect(more).toMatchObject({ id: 'more:Chats', label: 'Show 3 more', more: 'chats', group: 'Chats' });
     expect(out.indexOf(more)).toBe(8);
     expect(out.filter((r) => r.group === 'Projects')).toHaveLength(3);
-    expect(out.filter((r) => r.group === 'Needs you')).toHaveLength(4);
     expect(out.filter((r) => r.more)).toHaveLength(1);
   });
   it('the footer counts what is listed by kind, never the Show more rows', () => {
-    const rows = [item({ group: 'Chats', id: 'session:a' }), item({ group: 'Needs you', id: 'needs-you:b' }), item({ group: 'Projects', id: 'project:p' }), item({ group: 'Commands', id: 'cmd:x' }), item({ group: 'Settings', id: 'setting:y' }), item({ group: 'Chats', id: 'more:Chats', more: 'chats' })];
-    expect(paletteCounts(rows, false)).toEqual({ chats: 2, projects: 1, commands: 1, settings: 1 });
+    const rows = [item({ group: 'Chats', id: 'session:a' }), item({ group: 'Projects', id: 'project:p' }), item({ group: 'Commands', id: 'cmd:x' }), item({ group: 'Settings', id: 'setting:y' }), item({ group: 'Chats', id: 'more:Chats', more: 'chats' })];
+    expect(paletteCounts(rows, false)).toEqual({ chats: 1, projects: 1, commands: 1, settings: 1 });
   });
 });
