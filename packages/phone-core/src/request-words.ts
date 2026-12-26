@@ -84,10 +84,25 @@ export function stepWords(p: Permission): Array<{ text: string; does: string }> 
   const command = shellCommandOf(p);
   const steps = command ? splitSteps(command) : [];
   if (steps.length < 2) return [];
-  return steps.map(({ text }) => {
+  return steps.map(({ text: raw }) => {
+    // A line carried over with a backslash is the same step: with the backslash in front the step would read as an unknown command.
+    const text = raw.replace(/^(?:\\\r?\n\s*)+/, '');
     const one = { tool: 'Bash', input: { command: text }, judgeCwd: p.judgeCwd, judgeHome: p.judgeHome };
     return { text, does: stepLoses(one) ?? requestReason(one) ?? commandTitle(text, judgeContextOf(p)) };
   });
+}
+
+/**
+ * Ticket 2051: the lines Review shows over the whole command, in the order the steps run. Neighbours that do the same are one line that says how many
+ * they are, so a line never stands for more steps than it says.
+ */
+export function stepLines(steps: ReturnType<typeof stepWords>): string[] {
+  const runs: Array<{ does: string; n: number }> = [];
+  for (const { does } of steps) {
+    const last = runs.at(-1);
+    if (last?.does === does) last.n += 1; else runs.push({ does, n: 1 });
+  }
+  return runs.map((x) => (x.n === 1 ? x.does : PHONE_WORK.copy.answer.steps(x.n, x.does)));
 }
 
 /** The one line about what a request loses: the Mac's own sentence for a held one, else the shared reading. A low risk loses nothing worth a line. */

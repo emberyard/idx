@@ -31,6 +31,8 @@ const ask = (id: string, sessionId: string, over: Partial<Permission>) => ({ id,
 const SERIOUS = 'git reset --hard origin/main && rm -rf ./build ./dist ./node_modules/.cache && git clean -fdx -e .env.local';
 const HIGH = ask('q-high', 'a1', { input: { command: SERIOUS }, risk: { level: 'serious', reason: 'Deletes ./build, ./dist and untracked files, and throws away local changes.' } as never });
 const LONG = ask('q-long', 'a1', { input: { command: Array.from({ length: 26 }, (_, i) => `rm -rf ./packages/part-${i}/dist ./packages/part-${i}/.cache`).join(' && \\\n') }, risk: { level: 'serious', reason: 'Deletes 52 folders.' } as never });
+/** Ticket 2051: one loss and three scripts that each only "run a program": the lines over the command must say they are three. */
+export const SCRIPTS = 'git reset --hard origin/main && ./migrate.sh prod && ./deploy.sh prod && ./notify.sh';
 const LOW = ask('q-low', 'a2', { input: { command: 'pnpm --dir apps/mobile test' }, risk: { level: 'safe', reason: 'Reads files and runs the test suite.' } as never, allowAlways: true });
 const QUESTION = ask('q-ask', 'a3', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [
   { label: 'The new face box', description: 'Same as the phone' }, { label: 'Keep the old centre crop' }, { label: 'The whole picture', description: 'With bars at the sides' }, { label: 'No picture, only the title' }] }] } });
@@ -79,6 +81,7 @@ export const ANSWER_SCENES = {
   'answer-low': sheet('a2', LOW),
   'answer-high': sheet('a1', HIGH),
   'answer-high-long': sheet('a1', LONG),
+  'answer-high-scripts': sheet('a1', ask('q-scripts', 'a1', { input: { command: SCRIPTS }, risk: { level: 'serious', reason: 'Loses unsaved changes and unpushed commits' } as never })),
   'answer-question': sheet('a3', QUESTION),
   'answer-plan': sheet('a3', PLAN),
   'answer-error': sheet('a4', null),

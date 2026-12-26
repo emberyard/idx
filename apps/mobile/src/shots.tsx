@@ -407,6 +407,8 @@ export const SCENES: Record<string, SceneDef> = {
   /** Ticket 2020: Always allow on an edit says that it lets every file change through, deletes too. */
   'chat-edit': { data: base, pending: { n1: [P_EDIT] }, screen: chat('n1') },
   'chat-details-sheet': { data: base, page: 'root', screen: chat('d1') },
+  /** Ticket 2051: the Mac is away: the low plan limit is the last known one, and quiet. */
+  'chat-details-away': { data: base, net: 'offline', page: 'root', screen: chat('d1') },
   'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },
   'chat-mode-sheet': { data: base, page: 'mode', screen: chat('d1') },
   'chat-limits-sheet': { data: base, page: 'limits', screen: chat('d1') },

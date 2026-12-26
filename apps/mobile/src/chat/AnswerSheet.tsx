@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { rpcReason, allowStep, allowWordFor, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, overSteps, questionsOf, runDidWork, stepWords, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { rpcReason, allowStep, allowWordFor, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, overSteps, questionsOf, runDidWork, stepLines, stepWords, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -385,10 +385,10 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {steps.length > 0 ? (
           <>
             {said}
-            {/* What each step does, in words and once; the steps themselves are the lines of the command under it, whole and once. */}
+            {/* What the steps do, in words and in their order; the steps themselves are the lines of the command under it, whole and once. */}
             <View style={[st.steps, { backgroundColor: c.fill }]} testID="answer-steps">
-              {[...new Set(steps.map((x) => x.does))].map((does, i) => (
-                <T key={does} style={[TYPE.secondary, st.step, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null, { color: c.foreground }]}>{does}</T>
+              {stepLines(steps).map((does, i) => (
+                <T key={i} style={[TYPE.secondary, st.step, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null, { color: c.foreground }]}>{does}</T>
               ))}
             </View>
             <CommandWell p={p} text={command} testID="answer-command" />

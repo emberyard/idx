@@ -55,6 +55,8 @@ export const PHONE_WORK = {
       /** What the sheet says once he has answered. It stays open; the next request opens only with a tap. */
       said: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answer sent', skip: 'Declined', plan: 'Plan approved', keep: 'Keeps planning', again: 'Sent again', fix: 'Asked it to fix', carryOn: 'Carries on' },
       sending: 'Sending…',
+      /** Review, over the command: steps next to each other that do the same. */
+      steps: (n: number, does: string): string => `${n} steps: ${does}`,
       waits: 'Your Mac is away. The answer goes when it is back.',
       failed: { title: 'Not answered', body: 'The answer did not go through. Nothing was allowed or denied by it.', again: 'Show it again' },
       elsewhere: { title: 'Already answered', body: 'This request was answered somewhere else, or it is no longer needed. Nothing was sent from here.' },
@@ -75,6 +77,6 @@ export const PHONE_WORK = {
     /** Ticket 2020: under a queued message. Only an agent that reads between steps may say "step". */
     queued: { afterStep: 'Sends after this step', afterReply: 'Sends after this reply' },
     send: { notTaken: 'That message is still in line on your Mac: this agent does not give it back.', hold: 'More ways to send', now: 'Send now', nowHelp: 'The agent reads it at once. A step that runs is not stopped.', stop: 'Stop and send', stopHelp: 'Stops what runs now, then the agent reads it.' },
-    changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', looked: WORDS.inbox.reviewed, selected: (n: number): string => (n === 1 ? '1 line selected' : `${n} lines selected`), clear: 'Clear', hint: 'Tap a line to ask about it' },
+    changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', /** The word beside a file's box: what a tap does while it is off, and what is true once it is on. */ look: WORDS.inbox.markReviewed, looked: WORDS.inbox.reviewed, selected: (n: number): string => (n === 1 ? '1 line selected' : `${n} lines selected`), clear: 'Clear', hint: 'Tap a line to ask about it' },
   },
 } as const;

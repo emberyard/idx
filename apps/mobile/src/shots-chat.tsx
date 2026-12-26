@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { setDraft } from './drafts';
@@ -8,6 +8,7 @@ import { ChatV2 } from './screens/ChatV2';
 import { useShotPicked } from './shotFixture';
 import { useApp } from './store';
 import { Under } from './shots-work';
+import { closePhoneStore, keptStorage, openPhoneStore } from './phoneStore';
 import { pushedOptions } from './nav';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 
@@ -91,6 +92,12 @@ const data = (status: string, attention: Attention[]): (() => Data) => () => ({
 });
 const RESULTS = [done('v1', 9 * min), ...['a', 'b', 'c', 'd', 'e'].map((x, i) => done(`o${x}`, (20 + i) * min))];
 const chat = (conn: Connection, o: { pass?: number; typed?: string } = {}) => (k: string) => <Set key={k} conn={conn} {...o}><ChatV2 id="v1" conn={conn} /></Set>;
+/** One file of this turn was marked reviewed on an earlier visit: read from a made-up Mac's folder, closed again with the picture. */
+function Reviewed({ turn, children }: { turn: string; children: ReactNode }) {
+  useState(() => { openPhoneStore('shots'); keptStorage.setItem('looked-at', JSON.stringify({ [turn]: ['src/components/hero/crop.test.ts'] })); });
+  useEffect(() => closePhoneStore, []);
+  return <>{children}</>;
+}
 const changes = (conn: Connection, o: { pass?: number; picked?: { from: number; to: number } } = {}) => (k: string) => <Set key={k} conn={conn} {...o}><Under options={pushedOptions(PHONE_REMOTE.app.changesTitle)} pushed><ChangesScreen conn={conn} id="v1" summaryId={`sum-${k}`} path="src/components/hero/Hero.tsx" /></Under></Set>;
 const PR_FAILING: { pr: PrInfo; checks: PrCheck[] } = { pr: { number: 894, state: 'OPEN', checks: 'failing', draft: false, url: 'https://github.com/o/r/pull/894' }, checks: ['build', 'typecheck'].map((name) => ({ name, workflow: 'CI', state: 'FAIL', bucket: 'fail', link: '', startedAt: null, completedAt: null })) };
 
@@ -107,5 +114,7 @@ export const CHAT_SCENES = {
   'chat-asks-keyboard': { data: data('needs_you', [asks('v1', 2 * min)]), pending: { v1: [P_TEST] }, focus: true, screen: chat(CONN.asks) },
   'chat-changes': { data: data('idle', RESULTS), screen: changes(CONN.read, { pass: 1 }) },
   'chat-changes-picked': { data: data('idle', RESULTS), screen: changes(CONN.read, { pass: 1, picked: { from: 5, to: 9 } }) },
+  /** Ticket 2051: one of two files is reviewed: only that one has the check. */
+  'chat-changes-reviewed': { data: data('idle', RESULTS), screen: (k: string) => <Reviewed key={k} turn={`sum-${k}`}>{changes(CONN.read, { pass: 1 })(k)}</Reviewed> },
   'chat-changes-many': { data: data('idle', RESULTS), screen: changes(CONN.many, { pass: 1 }) },
 };

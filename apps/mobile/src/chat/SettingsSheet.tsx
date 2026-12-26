@@ -8,7 +8,7 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { ChatResult, Message, Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { loadHelperLinks, useReview } from '../review';
-import { go, useApp } from '../store';
+import { go, useApp, useMacAway } from '../store';
 import { usePr } from '../ship';
 import { Chevron, Grouped, limitTone, MenuRow, Press, Row, T, type IconName, type MenuItem } from '../kit';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
@@ -53,6 +53,7 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
   changes?: { text: string; onPress: () => void } | undefined;
 }) {
   const { c } = useTheme();
+  const away = useMacAway();
   const [page, setPage] = useState<DetailsPage>(start);
   const [confirming, setConfirming] = useState(false);
   const profiles = useApp((x) => x.profiles);
@@ -193,7 +194,7 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
           <ChatActionRow actions={actions} onPick={(run) => { close(); run(); }} />
           {group([
             <Fact key="limit" testID="sheet-limit" name={PHONE_CHAT.copy.sheet.planLimit} onPress={() => { close(); onLimits(); }} spoken={`${PHONE_CHAT.copy.sheet.planLimit}: ${limit}`}>
-              <T style={[TYPE.secondary, TYPE.num, st.value, { color: known && known.state !== 'ok' ? limitTone(c, known.state).text : c['ink-2'] }]}>{limit}</T>
+              <T style={[TYPE.secondary, TYPE.num, st.value, { color: known && known.state !== 'ok' ? limitTone(c, known.state, away).text : c['ink-2'] }]}>{limit}</T>
             </Fact>,
             <Fact key="agent" testID="sheet-agent" name={WORDS.newChat.account}>
               <T style={[TYPE.secondary, st.value, { color: c['ink-2'] }]} numberOfLines={2} testID="sheet-account">{[agent ?? C.modelUnknown, accountLabel].filter(Boolean).join(' · ')}</T>

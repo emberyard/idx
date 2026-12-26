@@ -5,6 +5,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { Attention, Permission, PrCheck, PrInfo, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
+import { SCRIPTS } from './shots-answer';
 import { closeSender, sendQueue } from './sender';
 import { bareOptions, chatsOptions, useNavTheme, workOptions } from './nav';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
@@ -250,8 +251,12 @@ function Searching({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+const drawnScripts = (): Data => { const d = drawnInbox(); return { ...d, waiting: { ...d.waiting, h: { ...d.waiting.h!, input: { command: SCRIPTS }, risk: { level: 'serious', reason: 'Loses unsaved changes and unpushed commits' } as never } } }; };
+
 export const WORK_SCENES: Record<string, Scene> = {
   'draw-inbox': { data: drawnInbox, screen: drawnWork(drawnInbox) },
+  /** Ticket 2051: a high request whose title only counts the other steps. */
+  'inbox-high-scripts': { data: drawnScripts, screen: drawnWork(drawnScripts) },
   'draw-inbox-rare': { data: drawnRare, pr: DRAWN_PR, screen: rareWork(AT_TOP) },
   'draw-inbox-more': { data: rare(AT_FOOT), pr: DRAWN_PR, screen: rareWork(AT_FOOT) },
   'draw-inbox-empty': { data: drawnEmpty, screen: drawnWork(drawnEmpty) },

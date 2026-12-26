@@ -208,7 +208,7 @@ const FIRST = 40;
 const keyOf = (x: Item): string => x.key;
 const noop = (): void => undefined;
 
-/** A file's head: a tap folds its lines, the box beside it says Reviewed. It stays at the top while its lines pass under it. At large text the box stands under the name. */
+/** A file's head: a tap folds its lines, the box at its end is an empty ring that says Mark reviewed until he taps it, then Reviewed with its check. It stays at the top while its lines pass under it. At large text the box stands under the name. */
 const Head = memo(function Head({ file, at, open, looked, onFold, onLook }: { file: Shown; at: number; open: boolean; looked: boolean; onFold: (f: Shown, at: number, closed: boolean) => void; onLook: (f: Shown, at: number, on: boolean) => void }) {
   const { c } = useTheme();
   const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
@@ -222,9 +222,9 @@ const Head = memo(function Head({ file, at, open, looked, onFold, onLook }: { fi
         </View>
         <T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]}>+{file.add} <T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{`\u2212${file.del}`}</T></T>
       </Press>
-      <Press role="checkbox" onPress={() => onLook(file, at, !looked)} testID={`diff-looked-${at}`} label={`${K.looked}: ${file.name}`} state={{ checked: looked }} hitSlop={0} style={st.tick}>
-        <View style={[st.ring, looked ? { backgroundColor: c.fill, borderColor: c.fill } : { borderColor: c['ink-3'] }]}><Icon name="check" color={looked ? c['ok-text'] : c['ink-3']} size={SPACE.md} /></View>
-        <T style={[TYPE.meta, { color: looked ? c['ink-2'] : c.foreground }]}>{K.looked}</T>
+      <Press role="checkbox" onPress={() => onLook(file, at, !looked)} testID={`diff-looked-${at}`} label={`${looked ? K.looked : K.look}: ${file.name}`} state={{ checked: looked }} hitSlop={0} style={st.tick}>
+        <T style={[TYPE.meta, { color: looked ? c['ink-2'] : c.foreground }]}>{looked ? K.looked : K.look}</T>
+        <View style={[st.ring, looked ? { backgroundColor: c.fill, borderColor: c.fill } : { borderColor: c['ink-3'] }]}>{looked ? <Icon name="check" color={c['ok-text']} size={SPACE.md} /> : null}</View>
       </Press>
     </View>
   );
@@ -255,7 +255,7 @@ const st = StyleSheet.create({
   foldLarge: { flex: 0, paddingRight: SPACE.lg },
   fold: { flex: 1, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingLeft: SPACE.lg },
   names: { flex: 1, minWidth: 0 },
-  tick: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2, paddingHorizontal: SPACE.lg },
+  tick: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm - SPACE.xs / 2, paddingHorizontal: SPACE.lg },
   ring: { width: SPACE.xl, height: SPACE.xl, borderRadius: SPACE.md, borderWidth: HAIRLINE, alignItems: 'center', justifyContent: 'center' },
   hunk: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm },
   line: { flexDirection: 'row', paddingVertical: SPACE.xs / 2, paddingRight: SPACE.lg },
