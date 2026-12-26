@@ -163,10 +163,10 @@ export function ActivityPage() {
         {status.data === false ? <RecordingOff onTurnedOn={reload} />
           : <LedgerHealth health={health.data ?? null} now={anchor} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />}
         <section aria-label={S.history} data-testid="activity-history" className="flex min-w-0 flex-col gap-3">
-          <button type="button" data-testid="activity-history-toggle" aria-label={S.history} aria-description={ACTIVITY_TABS.historyHolds} aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}
-            className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-4 text-left focus-ring-inset state-fill">
-            <FoldChevron open={historyOpen} /><span className="type-verb">{S.history}</span><span className="min-w-0 type-meta text-subtle-foreground">{ACTIVITY_TABS.historyHolds}</span>
-          </button>
+          <Button look="row" variant="quiet" data-testid="activity-history-toggle" aria-label={S.history} aria-description={ACTIVITY_TABS.historyHolds} aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}
+            className="min-h-11 w-full px-4 text-left">
+            <FoldChevron open={historyOpen} /><span className="type-verb">{S.history}</span><span className="min-w-0 truncate type-meta text-subtle-foreground">{ACTIVITY_TABS.historyHolds}</span>
+          </Button>
           {historyOpen ? (
             <div data-testid="activity-history-body" className="flex min-w-0 flex-col gap-3">
             <section aria-label={S.use} data-testid="activity-section-use" className="flex min-w-0 flex-col gap-3">

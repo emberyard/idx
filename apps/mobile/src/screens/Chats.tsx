@@ -2,7 +2,7 @@ import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } f
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { has, lastActive, browseOf, inProject, projectRows, searchLocal, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
-import { CHAT_ACTIONS, CLI_MARK, GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -174,7 +174,7 @@ const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age
 /** A chat on Chats: the same row, with the project it belongs to. Under Pinned the group says the pin. */
 const ChatLine = memo(function ChatLine({ x, detail, detailTone, age, away, ctx, place, grouped }: ChatRowProps & { place: string; grouped: boolean }) {
   const title = x.title || GLOSSARY.newChat;
-  const agent = x.kind === CLI_MARK.fallbackDefault ? null : cliName(x.kind);
+  const agent = cliName(x.kind);
   const a = rowActions(x, detailTone === 'needs' || detailTone === 'error', away, ctx);
   return (
     <Swipe left={a.swipe}>
