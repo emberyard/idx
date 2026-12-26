@@ -83,7 +83,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     return () => ro?.disconnect();
   }, [labels, menu, iconOnly]);
   const measure = (
-    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max overflow-hidden font-medium whitespace-nowrap p-px type-meta')}>
+    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max overflow-hidden p-px type-meta font-medium! whitespace-nowrap')}>
       {options.map((o) => <span key={o.value} className="px-2">{iconOnly && o.icon ? <o.icon className="size-icon-sm" /> : o.label}{o.badge ? <span className="ml-1 px-1 text-xs">{o.badge}</span> : null}{checkPicked ? <span className="ml-1 inline-block size-icon-sm" /> : null}</span>)}
     </span>
   );
