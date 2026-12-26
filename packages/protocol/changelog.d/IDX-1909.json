@@ -1,9 +1,0 @@
-{
-  "headline": "Passwords in commands stay out of the record",
-  "new": [
-    "Settings ▸ Data ▸ Advanced: “Hide passwords in stored chats” finds passwords, keys and tokens saved in older chats. It counts first and changes them only when you confirm."
-  ],
-  "fixed": [
-    "A password, key or token inside a command is hidden before it is saved or shown: in the chat, approvals, logs, search, chat names, notifications and hand-offs. The agent still runs exactly what it wrote."
-  ]
-}

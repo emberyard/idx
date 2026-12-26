@@ -1,8 +1,0 @@
-{
-  "headline": "A message is sent once, and never lost on the way",
-  "fixed": [
-    "A send repeated after a dropped connection no longer reaches the agent twice.",
-    "Two messages with the same words no longer take each other's place in the chat.",
-    "A message that did not reach the agent stays saved until a window has it, also when the app is closed or restarted in between."
-  ]
-}

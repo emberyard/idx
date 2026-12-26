@@ -1,9 +1,0 @@
-{
-  "headline": "Risky commands are rated for what they really do",
-  "fixed": [
-    "A wrapper such as timeout, a cd, or bash -c no longer hides what a command does from the approval card or the warnings.",
-    "A change to several files is judged on every file, and a delete by any agent reads as a delete.",
-    "Using a key to sign in, editing with sed, moving a file into the project, stopping your own background job and running tests are no longer reported as risky.",
-    "When Grok stays in always-approve, its chat now really stops: nothing queued runs after it."
-  ]
-}

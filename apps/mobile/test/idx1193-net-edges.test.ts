@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Permission, Session } from '@idx/protocol/schemas';
-import { connect, loadCards, loadChat, loadHome, loadSafety, loadUsage, loadWaiting, denyFromInbox, answerRequest } from '../src/net';
+import { connect, loadCards, loadChat, loadHome, loadSafety, loadUsage, loadWaiting, answerRequest } from '../src/net';
 import { useApp } from '../src/store';
 
 const origFetch = globalThis.fetch;

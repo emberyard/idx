@@ -1,7 +1,0 @@
-{
-  "headline": "Changes and reports are inside Files",
-  "improved": [
-    "Files now has four views: Files, Changes, Reports and Opened.",
-    "The old keys and search entries still work and open Files on that view."
-  ]
-}

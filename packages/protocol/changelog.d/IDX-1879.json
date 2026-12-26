@@ -1,7 +1,0 @@
-{
-  "headline": "Send and move on, quote a reply, mark a chat unread and drop a file on a chat",
-  "improved": [
-    "One key sends your message and opens a new chat. Selected text in a reply can be quoted into your message. A chat can be marked unread. A file dropped on a chat in the sidebar lands in its message box.",
-    "A chat that asks to open while you are typing, or while another app is in front, now sends a notice instead of jumping in front. A project colour you chose shows as a small dot on its sidebar heading."
-  ]
-}

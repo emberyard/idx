@@ -230,12 +230,15 @@ export const kitFor = (surface: KitSurface): readonly KitName[] => KIT_NAMES.fil
 /** What a surface exports from its kit index: the variant and size tables the components themselves use. */
 export type KitImplEntry = { variants: readonly string[]; sizes: Readonly<Record<string, number>> };
 export type KitImpl = Partial<Record<KitName, KitImplEntry>>;
+/** Variants only the Mac draws. The web phone's Tabs is its bottom bar, which has no pill. */
+const DESKTOP_ONLY_VARIANTS: Partial<Record<KitName, readonly string[]>> = { Tabs: ['pill'] };
+
 /** The expected manifest of a surface, read from `KIT` (desktop CSS px or phone pt). */
 export function expectedImpl(surface: KitSurface): KitImpl {
   const out: Record<string, KitImplEntry> = {};
   for (const n of kitFor(surface)) {
     const s = KIT[n];
-    out[n] = { variants: s.variants, sizes: surface === 'desktop' ? (s.sizes.desktop ?? {}) : (s.sizes.phone ?? {}) };
+    out[n] = { variants: surface === 'desktop' ? s.variants : s.variants.filter((v) => !DESKTOP_ONLY_VARIANTS[n]?.includes(v)), sizes: surface === 'desktop' ? (s.sizes.desktop ?? {}) : (s.sizes.phone ?? {}) };
   }
   return out;
 }

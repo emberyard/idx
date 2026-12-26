@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Connection } from '@idx/phone-core';
+import type { Connection } from './connection';
 import { CHAT_LINK } from '@idx/protocol/config-chat-links';
 import type { Message, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';

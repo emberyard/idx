@@ -1,8 +1,0 @@
-{
-  "headline": "Own copies and undo keep your files",
-  "fixed": [
-    "Removing or bringing in a chat's copy keeps the files git ignores, and puts them back with the copy.",
-    "Retry only puts back files the reply's own edits wrote.",
-    "Apply as unsaved changes works with accented file names."
-  ]
-}

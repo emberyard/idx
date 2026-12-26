@@ -16,7 +16,7 @@ describe('phone menus', () => {
   it('a waiting message offers Send now and Stop and send, each with its own delivery', async () => {
     const onNow = jest.fn();
     const item = { kind: 'user', key: 'm1', text: 'also the footer', queued: true } as unknown as Extract<ThreadItem, { kind: 'user' }>;
-    await render(wrap(<QueuedRows items={[item]} off={false} onNow={onNow} onEdit={() => undefined} onRemove={() => undefined} />));
+    await render(wrap(<QueuedRows items={[item]} kind="claude" off={false} onNow={onNow} onEdit={() => undefined} onRemove={() => undefined} />));
     await fireEvent.press(screen.getByTestId('queue-now-m1'));
     await fireEvent(screen.getByTestId('queued-menu-m1'), 'accessibilityAction', { nativeEvent: { actionName: 'stop' } });
     expect(onNow.mock.calls.map((c) => c[1])).toEqual(['now', 'redirect']);

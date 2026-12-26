@@ -1,8 +1,19 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { findClaudeSession, watchClaudeSessionId } from './claude-session.js'
+
+/** A test can hold readFile open (hold.gate) to act while a read is in flight; hold.entered fires when one starts. Pass-through otherwise. */
+const hold = vi.hoisted(() => ({ gate: null as Promise<void> | null, entered: null as (() => void) | null }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  const readFile = (async (...args: Parameters<typeof real.readFile>) => {
+    if (hold.gate) { hold.entered?.(); await hold.gate }
+    return real.readFile(...args)
+  }) as typeof real.readFile
+  return { ...real, readFile }
+})
 
 /** Every temp dir this file creates is removed after the file's tests (no /tmp leftovers). */
 const tmpDirs: string[] = []
@@ -79,10 +90,18 @@ describe('watchClaudeSessionId', () => {
     const d = dir()
     write(d, '77.json', { sessionId: 'late', cwd: '/p', startedAt: Date.now() })
     const claimed = new Set<string>()
-    const w = watchClaudeSessionId({ sessionsDir: d, cwd: '/p', startedAt: Date.now(), claimed, ...fast, initialDelayMs: 0, intervalMs: 5_000 })
-    await new Promise((r) => setTimeout(r, 0))
-    w.cancel()
-    expect(await w.result).toBeNull()
-    expect(claimed.has('77.json')).toBe(false)
+    // Hold the read open so cancel lands during it every time (a bare setTimeout(0) let a fast read win the race).
+    let release!: () => void
+    const inRead = new Promise<void>((r) => { hold.entered = r })
+    hold.gate = new Promise<void>((r) => { release = r })
+    try {
+      const w = watchClaudeSessionId({ sessionsDir: d, cwd: '/p', startedAt: Date.now(), claimed, ...fast, initialDelayMs: 0, intervalMs: 5_000 })
+      await inRead
+      w.cancel()
+      release()
+      expect(await w.result).toBeNull()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(claimed.has('77.json')).toBe(false)
+    } finally { hold.gate = null; hold.entered = null; release?.() }
   })
 })
