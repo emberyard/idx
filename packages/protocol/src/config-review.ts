@@ -406,6 +406,10 @@ export const REVIEW = {
       openPullRequest: 'Open pull request…',
       openPr: 'Open PR',
       sendFailure: 'Send failure to agent',
+      /** ticket 2038: the iPhone's words for the same send, naming the agent. */
+      sendFailingChecks: (agent = 'the agent'): string => `Send failing checks to ${agent}`,
+      sendFailingAsk: 'Send failing checks?',
+      sendFailingGo: 'Send',
       /** One send for everything waiting: the failing checks and the review comments not yet sent. */
       sendAll: (comments: number): string => `Send to agent (failure + ${comments} ${comments === 1 ? 'comment' : 'comments'})`,
       /** A fix from the last send is still running: the button says so, and still works (a send is allowed by the same rules). */

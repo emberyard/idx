@@ -43,12 +43,12 @@ export function Press({ onPress, testID, style, children, role = 'button', label
 }
 
 /** `inline` sits inside a card or a code well: footnote ink, 36 pt tall with 4 pt of slop each side, so the target is still 44 pt. */
-export function TextButton({ label, onPress, testID, accessibilityLabel, expanded, disabled, align = 'flex-start', inline }: { label: string; onPress: () => void; testID: string; accessibilityLabel?: string; expanded?: boolean; disabled?: boolean; align?: 'flex-start' | 'center' | 'flex-end'; inline?: boolean }) {
+export function TextButton({ label, onPress, testID, accessibilityLabel, expanded, disabled, align = 'flex-start', inline, plain }: { label: string; onPress: () => void; testID: string; accessibilityLabel?: string; expanded?: boolean; disabled?: boolean; align?: 'flex-start' | 'center' | 'flex-end'; inline?: boolean; /** Ticket 2038: a link among words: regular weight, 44 by 44. */ plain?: boolean }) {
   const { c } = useTheme();
   return (
     <Press onPress={onPress} testID={testID} label={accessibilityLabel ?? label} state={expanded === undefined ? {} : { expanded }} disabled={disabled} hitSlop={inline ? SPACE.xs : 0}
-      style={{ minHeight: inline ? 36 : 44, justifyContent: 'center', alignSelf: align, opacity: disabled ? 0.38 : 1 }}>
-      <T style={[inline ? TYPE.footnote : TYPE.subhead, SEMIBOLD, { color: c.link }]}>{label}</T>
+      style={{ minHeight: inline ? 36 : 44, ...(plain ? { minWidth: 44, alignItems: 'center' as const } : null), justifyContent: 'center', alignSelf: align, opacity: disabled ? 0.38 : 1 }}>
+      <T style={[inline ? TYPE.footnote : TYPE.subhead, plain ? null : SEMIBOLD, { color: c.link }]}>{label}</T>
     </Press>
   );
 }

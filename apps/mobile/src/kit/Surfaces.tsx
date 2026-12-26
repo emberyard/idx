@@ -100,17 +100,17 @@ export const METER_SIZES = { bar: SPACE.xs + SPACE.xs / 2 } as const;
 export const LOADER_VARIANTS = ['spinner'] as const;
 export const LOADER_SIZES = { md: SPACE.lg } as const;
 /** The one spinner. */
-export function Loader({ size = 'small', testID }: { size?: 'small' | 'large' | 'tiny'; testID?: string }) {
+export function Loader({ size = 'small', testID, color }: { size?: 'small' | 'large' | 'tiny'; testID?: string; /** Where the accent is not allowed. */ color?: string | undefined }) {
   const { c } = useTheme();
   // `tiny` is the status-dot box (12 pt): a list row or the Mac card draws it where a dot would sit, so the text column does not move.
   if (size === 'tiny') {
     return (
       <View style={st.tiny}>
-        <View style={st.tinyScale}><ActivityIndicator size="small" color={c.link} testID={testID} accessibilityRole="progressbar" /></View>
+        <View style={st.tinyScale}><ActivityIndicator size="small" color={color ?? c.link} testID={testID} accessibilityRole="progressbar" /></View>
       </View>
     );
   }
-  return <ActivityIndicator size={size} color={c.link} testID={testID} accessibilityRole="progressbar" />;
+  return <ActivityIndicator size={size} color={color ?? c.link} testID={testID} accessibilityRole="progressbar" />;
 }
 
 export const EMPTY_VARIANTS = ['page', 'compact'] as const;

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WORDS } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_GRID } from '@idx/tokens';
@@ -47,18 +47,23 @@ export function Meter({ bar, width, testID, label, chip }: { bar: LimitBar; widt
  * Ticket 2028: the limit chip: the window that binds first, what is left of it, and a short bar. Amber only when low, red when reached. With no
  * figure it says "Limit not reported" and draws no bar. A tap opens the bars (`onPress`); the caller words what a tap does (`hint`).
  */
-export function LimitChip({ name, bar, age, onPress, hint, testID = 'limit-chip' }: {
+export function LimitChip({ name, bar, age, onPress, hint, testID = 'limit-chip', style }: {
   /** The window's short name ("Week"). */ name?: string | undefined; bar?: LimitBar | undefined; /** Set when the reading is old. */ age?: string | undefined;
-  onPress?: (() => void) | undefined; hint?: string | undefined; testID?: string;
+  onPress?: (() => void) | undefined; hint?: string | undefined; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
   const known = bar && bar.state !== 'unknown' && name ? bar : undefined;
   const words = known ? PHONE_CHAT.copy.limitChip(name!, known.figure, known.state === 'reached') : WORDS.limit.notReported;
-  const ink = !known || known.state === 'ok' ? c['ink-2'] : limitTone(c, known.state).text;
+  const ink = !known || known.state === 'ok' ? c['foreground-strong'] : limitTone(c, known.state).text;
+  // ticket 2038: the window's name stays quiet; what is left is the strong part.
+  const figure = known ? words.slice(name!.length).replace(/^:?\s*/, '') : '';
   const body = (
     <>
       <View style={st.chipLine}>
-        <T style={[TYPE.metaStrong, TYPE.num, st.shrink, { color: ink }]} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-text`}>{words}</T>
+        <T style={[TYPE.meta, TYPE.num, st.shrink, { color: c['ink-2'] }]} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-text`}>
+          {known ? words.slice(0, words.length - figure.length) : words}
+          {known ? <T style={[TYPE.metaStrong, TYPE.num, { color: ink }]}>{figure}</T> : null}
+        </T>
         {known ? <Meter bar={known} label={name} testID={`${testID}-bar`} chip /> : null}
       </View>
       {/* An old reading is never shown as the current one: it says how old it is. */}
@@ -66,8 +71,8 @@ export function LimitChip({ name, bar, age, onPress, hint, testID = 'limit-chip'
     </>
   );
   const label = [words, age].filter(Boolean).join(', ');
-  if (!onPress) return <View style={st.chip} testID={testID} accessible accessibilityLabel={label}>{body}</View>;
-  return <Press label={label} {...(hint ? { hint } : {})} onPress={onPress} testID={testID} hitSlop={0} style={st.chip}>{body}</Press>;
+  if (!onPress) return <View style={[st.chip, style]} testID={testID} accessible accessibilityLabel={label}>{body}</View>;
+  return <Press label={label} {...(hint ? { hint } : {})} onPress={onPress} testID={testID} hitSlop={0} style={[st.chip, style]}>{body}</Press>;
 }
 
 /** One window, every time the same: name (with an optional mark), figure and word, bar, reset. */

@@ -53,6 +53,8 @@ export const SF_SYMBOL = {
   pin: 'pin',
   rename: 'pencil',
   open: 'arrow.up.forward',
+  /** Ticket 2038: a code block opened whole. */
+  full: 'arrow.up.left.and.arrow.down.right',
   copy: 'doc.on.doc',
   share: 'square.and.arrow.up',
   check: 'checkmark',

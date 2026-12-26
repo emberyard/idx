@@ -56,10 +56,6 @@ function keyboard() {
   };
 }
 
-/** A system menu (mocked): its entries, and picking one. */
-const actionsOf = (menu: string) => screen.getByTestId(menu).props.actions as Array<{ id: string; title: string; subtitle?: string; attributes?: { disabled?: boolean } }>;
-const pick = (menu: string, id: string) => fireEvent(screen.getByTestId(menu), 'pressAction', { nativeEvent: { event: id } });
-
 describe('native Chat screen (IDX-1592 lane M2)', () => {
   jest.setTimeout(30_000);
   afterEach(async () => { await cleanup(); dropMac(); resetPendingAllows(); jest.restoreAllMocks(); Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 }, screen: { width: 390, height: 844, scale: 3, fontScale: 1 } }); useApp.setState({ conn: 'online', compat: null }); });
@@ -135,34 +131,41 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
   });
 
   describe('header, menu and This chat', () => {
-    it('the title is one line beside Back (ticket 1904)', async () => {
+    it('the whole title stands beside Back, two lines at most (ticket 2038)', async () => {
       open({ title: 'Release v0.1.89 and push the tag to the remote when the checks are green' });
       await view(fakeConn().conn);
-      expect(screen.getByTestId('chat-title-text').props.numberOfLines).toBe(1);
+      expect(screen.getByTestId('chat-title-text').props.numberOfLines).toBe(2);
       expect(screen.getByTestId('chat-title-text')).toHaveTextContent(/Release v0.1.89/);
     });
 
-    it('the menu names the actions as the Mac does, in the mock order; Stop only while it works', async () => {
+    /** "This chat": opened by "..." or the title; its actions are the row at the top. */
+    const sheet = async () => { await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-open')); }); };
+    const action = (id: string) => screen.getByTestId(`chat-action-${id}`);
+    const tap = async (id: string) => { await sheet(); await act(async () => { await fireEvent.press(action(id)); }); };
+
+    it('the actions are named to a screen reader as the Mac names them; Stop only while it works', async () => {
       open();
       await view(fakeConn().conn);
+      await sheet();
       for (const [id, label] of [['pin', CHAT_ACTIONS.pin.label], ['rename', CHAT_ACTIONS.rename.label], ['copyAnswer', CHAT_ACTIONS.copyAnswer.label], ['archive', CHAT_ACTIONS.archive.label]] as const) {
-        expect(actionsOf('chat-menu').find((a) => a.id === id)?.title).toBe(label);
+        expect(action(id)).toHaveAccessibleName(label);
       }
-      expect(actionsOf('chat-menu').map((a) => a.id)).not.toContain('stop');
+      expect(screen.queryByTestId('chat-action-stop')).toBeNull();
     });
 
     it('Pin and Archive call the Mac and the row follows; Restore undoes the archive', async () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await act(async () => { await pick('chat-menu', 'pin'); });
+      await tap('pin');
       expect(calls).toContainEqual(['session.setPinned', { id: 's', pinned: true }]);
       expect(useApp.getState().sessions.s?.pinned).toBe(true);
-      await act(async () => { await pick('chat-menu', 'archive'); });
+      await tap('archive');
       expect(calls).toContainEqual(['session.archive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(true);
-      expect(actionsOf('chat-menu').find((a) => a.id === 'archive')?.title).toBe(ALL_CHATS.copy.restore);
-      await act(async () => { await pick('chat-menu', 'archive'); });
+      await sheet();
+      expect(action('archive')).toHaveAccessibleName(ALL_CHATS.copy.restore);
+      await act(async () => { await fireEvent.press(action('archive')); });
       expect(calls).toContainEqual(['session.unarchive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(false);
     });
@@ -171,7 +174,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await pick('chat-menu', 'rename');
+      await tap('rename');
       await fireEvent.changeText(screen.getByTestId('rename-input'), '   ');
       expect(screen.getByTestId('rename-save').props.accessibilityState).toMatchObject({ disabled: true });
       await fireEvent.changeText(screen.getByTestId('rename-input'), '  Ship it  ');
@@ -185,29 +188,28 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       useApp.setState({ compat: { features: new Set(), source: 'hello' } as never });
       const { conn, calls } = fakeConn();
       await view(conn);
-      expect(actionsOf('chat-menu').find((a) => a.id === 'pin')?.attributes).toMatchObject({ disabled: true });
-      await pick('chat-menu', 'pin');
+      await tap('pin');
       expect(calls.some(([m]) => m === 'session.setPinned')).toBe(false);
     });
 
-    it('Stop in the menu interrupts a working chat', async () => {
+    it('Stop in This chat interrupts a working chat', async () => {
       open({ status: 'working' });
       const { conn, calls } = fakeConn();
       await view(conn);
-      await act(async () => { await pick('chat-menu', 'stop'); });
+      await tap('stop');
       expect(calls).toContainEqual(['session.interrupt', { id: 's' }]);
     });
 
-    it('the menu has Later and no door to This chat; the title opens it, with the last answer\'s checks', async () => {
+    it('This chat has Later, the last answer\'s pictures and its own title', async () => {
       open();
       const result = { files: { count: 1, list: [{ path: 'docs/x.png', add: 0, del: 0 }], diff: false }, detail: { checks: [{ id: 'c1', label: 'typecheck', ok: true }] } };
       const { conn, calls } = fakeConn((m) => (m === 'session.result' ? result : m === 'snooze.set' ? [] : {}));
       await view(conn);
-      for (const id of ['details', 'settings']) expect(actionsOf('chat-menu').map((a) => a.id)).not.toContain(id);
-      await act(async () => { await pick('chat-menu', 'later'); });
+      await tap('later');
       expect(calls).toContainEqual(['snooze.set', { sessionId: 's', wakeAt: null }]);
       await fireEvent.press(screen.getByTestId('chat-title'));
-      await waitFor(() => expect(screen.getByTestId('sheet-checks')).toHaveTextContent(/typecheck/));
+      expect(screen.getByTestId('settings-sheet-title')).toHaveTextContent('Chat');
+      await waitFor(() => expect(screen.getByTestId('sheet-pictures')).toBeTruthy());
       await fireEvent.press(screen.getByTestId('sheet-pictures'));
       expect(screen.getByText(/docs\/x\.png/)).toBeTruthy();
       expect(calls).toContainEqual(['session.result', { id: 's', detail: true }]);
