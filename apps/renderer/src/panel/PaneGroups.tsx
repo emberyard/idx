@@ -8,7 +8,11 @@ import { Tabs } from '../ui/Tabs';
 import { FILES_VIEWS, type FilesViewName, TAB_OF_VIEW } from '../panes/filesViews';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
-import { useFilesView, usePaneStore } from '../panes/paneStore';
+import { chatOfPaneKey, useFilesView, usePaneStore } from '../panes/paneStore';
+import { detailsMemory } from '../details/detailsMemory';
+import { useNothingOpened } from '../details/memoryShown';
+import { isEditableTarget } from '../lib/dom';
+import { matchShortcut } from '../keys/shortcuts';
 import { dragPair, type GroupKind, planTiles, type Resolved, resolveWeights, rowKey } from '../panes/tiling';
 import { GroupContext } from './GroupSlot';
 import { usePanelPopOut } from './panelPopOut';
@@ -93,8 +97,8 @@ export interface PanelExpand { expanded: boolean; blocked: string | null; toggle
 
 /** ticket 1930: Files' views, where the other groups have their name. */
 const VIEW_KEYS = { files: 'panel.files', changes: 'panel.diff', reports: undefined, opened: 'panel.details' } as const;
-function FilesViews({ view, onView }: { view: FilesViewName; onView(v: FilesViewName): void }) {
-  const items = FILES_VIEWS.map((v) => {
+function FilesViews({ view, opened, onView }: { view: FilesViewName; /** Something is opened: without it there is no Opened tab. */ opened: boolean; onView(v: FilesViewName): void }) {
+  const items = FILES_VIEWS.filter((v) => v !== 'opened' || opened).map((v) => {
     const id = VIEW_KEYS[v];
     return { value: v, label: v === 'files' ? WORDS.mac.allFiles : PANEL_MENU.tabLabel[TAB_OF_VIEW[v]], ...(id ? { keys: keysFor(id) } : {}), attrs: { 'data-files-view': v } };
   });
@@ -172,7 +176,10 @@ const KEPT_VIEWS: readonly FilesViewName[] = ['files', 'changes'];
 function FilesGroup({ views, chatKey, expand, onClose, style, idBase }: {
   views: Partial<Record<PanelTab, ReactNode>>; chatKey: string | null; expand: PanelExpand; onClose(emptied?: boolean): void; style: React.CSSProperties; idBase: string;
 }) {
-  const view = useFilesView(chatKey);
+  const nothing = useNothingOpened(chatOfPaneKey(chatKey));
+  const asked = useFilesView(chatKey);
+  // Opened with nothing in it (its last item was closed) is not a page: the tree stands there.
+  const view = asked === 'opened' && nothing ? 'files' : asked;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
   const opened = view === 'opened';
@@ -184,10 +191,18 @@ function FilesGroup({ views, chatKey, expand, onClose, style, idBase }: {
   seen.current.views.add(view);
   const mounted = FILES_VIEWS.filter((v) => v === view || (KEPT_VIEWS.includes(v) && seen.current.views.has(v)));
   const onView = (v: FilesViewName) => { if (chatKey) usePaneStore.getState().setFilesView(chatKey, v); };
+  /** Follow's key belongs to Opened, which is not there while nothing is opened: until then the group takes it, and Opened comes with the helper. */
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const chat = chatOfPaneKey(chatKey);
+    if (!nothing || !chat || e.defaultPrevented || isEditableTarget(e.target) || !matchShortcut(e.nativeEvent, keysFor('details.follow'))) return;
+    e.preventDefault();
+    detailsMemory.setFollow(chat, true);
+    onView('opened');
+  };
   return (
     <GroupContext.Provider value={value}>
-      <section data-pane="files" data-stack-id="files" aria-label={PANEL_MENU.tabLabel.files} style={style} className="flex min-h-40 min-w-60 flex-col">
-        <GroupHeader kind="files" popKind={TAB_OF_VIEW[view]} views={<FilesViews view={view} onView={onView} />} expand={expand} onClose={() => onClose()} onSlot={setSlot} />
+      <section data-pane="files" data-stack-id="files" onKeyDown={onKeyDown} aria-label={PANEL_MENU.tabLabel.files} style={style} className="flex min-h-40 min-w-60 flex-col">
+        <GroupHeader kind="files" popKind={TAB_OF_VIEW[view]} views={<FilesViews view={view} opened={!nothing} onView={onView} />} expand={expand} onClose={() => onClose()} onSlot={setSlot} />
         {opened ? <div ref={setRow} data-files-row className="flex h-group-header shrink-0 items-center gap-1 px-2 [&_button]:app-no-drag" /> : null}
         <div id={`${idBase}-panel-files`} data-pane-body data-view={view} className="relative flex min-h-0 flex-1 flex-col">
           {/* Hidden with `invisible`, not `display:none`: the kept view holds its size and scroll place, and takes no focus. */}

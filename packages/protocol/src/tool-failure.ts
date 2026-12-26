@@ -101,16 +101,16 @@ export interface TestFailure {
   more: boolean;
 }
 
-/** One runner's summary line as [failed, all]. A run stopped at the first failure still counts only what the line itself says. */
+/** One runner's summary line as [failed, all], also of a run that passed: two summaries are two runs. A run stopped at the first failure still counts only what the line itself says. */
 function summaryOf(line: string): [number, number | null] | null {
   // vitest "Tests  1 failed | 411 passed (412)"
-  const vitest = /^Tests\s+(\d+) failed\b.*\((\d+)\)$/.exec(line);
-  if (vitest) return [Number(vitest[1]), Number(vitest[2])];
+  const vitest = /^Tests\s+(?:(\d+) failed\b|\d+ \w+).*\((\d+)\)$/.exec(line);
+  if (vitest) return [Number(vitest[1] ?? 0), Number(vitest[2])];
   // jest "Tests:       1 failed, 411 passed, 412 total"
-  const jest = /^Tests:\s+(\d+) failed\b.*?\b(\d+) total$/.exec(line);
-  if (jest) return [Number(jest[1]), Number(jest[2])];
+  const jest = /^Tests:\s+(?:(\d+) failed\b)?.*?\b(\d+) total$/.exec(line);
+  if (jest) return [Number(jest[1] ?? 0), Number(jest[2])];
   // pytest "=== 1 failed, 411 passed in 3.20s ===", cargo "test result: FAILED. 411 passed; 1 failed; 0 ignored; …"
-  if (/^=*\s*(?:\d+ \w+, )*\d+ failed\b.*\bin [\d.]+s\b/.test(line) || /^test result: FAILED\./.test(line)) {
+  if (/^=*\s*(?:\d+ \w+, )*\d+ (?:failed|passed|skipped|errors?)\b.*\bin [\d.]+s\b/.test(line) || /^test result: (?:FAILED|ok)\./.test(line)) {
     const n = (word: string): number => Number(new RegExp(`(\\d+) ${word}\\b`).exec(line)?.[1] ?? 0);
     const failed = n('failed');
     // A line that also counts errors does not say how many tests there were.
@@ -119,15 +119,20 @@ function summaryOf(line: string): [number, number | null] | null {
   return null;
 }
 
-/** The failing test a line names, in the words of its runner. */
+/** The failing test a line names, whole, in the words of its runner. */
 function failingName(line: string): string | null {
   const m = /^FAIL\s+(?:\|[^|]*\|\s*)?\S+\s+>\s+(.+)$/.exec(line) // vitest "FAIL  a.test.ts > suite > name"
     ?? /^\u25cf\s+(.+\s\u203a\s.+)$/.exec(line) // jest "● suite › name"
-    ?? /^FAILED\s+\S+?::(.+?)(?:\s+-\s.*)?$/.exec(line) // pytest "FAILED test_a.py::test_x - why"
+    ?? /^FAILED\s+\S+?::([^\s[]+(?:\[.*?\])?)(?:\s+-\s.*)?$/.exec(line) // pytest "FAILED test_a.py::test_x[a - b] - why"
     ?? /^not ok \d+\s+-?\s*(.+?)(?:\s#\s*time=.*)?$/.exec(line) // TAP
     ?? /^--- FAIL: (\S+)/.exec(line) // go
     ?? /^test (\S+) \.\.\. FAILED$/.exec(line); // cargo
-  return m ? m[1]!.split(/\s+[>\u203a]\s+/).pop()!.trim() || null : null;
+  return m ? m[1]!.trim() || null : null;
+}
+
+/** "suite > name" as the name alone, only where the runner also lists that name by itself ("\u00d7 name 9ms"): a name can hold a " > " of its own. */
+function shortName(name: string, listed: readonly string[]): string {
+  return listed.filter((x) => name.endsWith(` > ${x}`) || name.endsWith(` \u203a ${x}`)).sort((a, b) => b.length - a.length)[0] ?? name;
 }
 
 /** ticket 2047: what a failed test run says about itself: how many failed, of how many, and the first one's name. Null = nothing it states. Never guessed. */
@@ -140,9 +145,12 @@ export function testFailureOf(output: string): TestFailure | null {
   const found = unique(lines.filter((l) => !l.startsWith('not ok') || tapNames.has(l)).map(failingName).filter((x) => x !== null));
   // go names the parent test too: "TestStore" beside "TestStore/keeps_old_key".
   const names = found.filter((n) => !found.some((o) => o.startsWith(`${n}/`)));
-  const one = sums.length === 1 && sums[0]![0] > 0 ? sums[0]! : null;
+  // A TAP run that passed is a second run too.
+  const tapRuns = lines.filter((l) => /^[#\u2139]\s+tests\s+\d+$/.test(l)).length;
+  const one = sums.length === 1 && sums[0]![0] > 0 && tapRuns === (tap ? 1 : 0) ? sums[0]! : null;
+  const listed = lines.map((l) => /^[\u00d7\u2715]\s+(.+?)(?:\s+\(?\d+\s?ms\)?)?$/.exec(l)?.[1]).filter((x) => x !== undefined);
   if (!one && names.length === 0) return null;
-  return { failed: one?.[0] ?? null, of: one?.[1] ?? null, first: names[0] ?? null, more: (one?.[0] ?? names.length) > 1 };
+  return { failed: one?.[0] ?? null, of: one?.[1] ?? null, first: names[0] === undefined ? null : shortName(names[0], listed), more: (one?.[0] ?? names.length) > 1 };
 }
 
 const ERROR_WORDS = /\b(?:error|fatal|panic|exception|denied|refused|failed|failure|cannot|can't|could not|unable|invalid|unknown|unrecognized|unexpected|missing|not found|no such|not (?:installed|supported|allowed))\b/i;

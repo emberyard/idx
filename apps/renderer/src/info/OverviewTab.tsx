@@ -5,7 +5,7 @@ import { RunDot } from '../agentruns/RunDot';
 import { type RosterEntry } from '../agentruns/roster';
 import { type RunState } from '../agentruns/runs';
 import { useChatRoster } from '../agentruns/useRoster';
-import { detailsMemory } from '../details/detailsMemory';
+import { showInDetails } from '../details/useDetails';
 import { useChatFacts } from '../details/useChatItems';
 import { liveStepOf } from '../inbox/liveStep';
 import { activeGoal, GoalLine } from '../chat/GoalLine';
@@ -21,6 +21,8 @@ import { useBackgroundCount } from '../chat/backgroundCount';
 import { Job } from '../chat/BackgroundWork';
 import { ChatAgentRows } from '../chat/ChatAgentRows';
 import { useMessageFacts } from '../chat/useMessageFacts';
+import { ChatMenu } from './ChatMenu';
+import { StandLine } from './StandLine';
 import { chatOutputs, type OutputKind, type OutputRow } from './outputs';
 import { shownPath } from './paths';
 import { Section } from './shared';
@@ -38,12 +40,13 @@ const Fact = ({ k, children, ...rest }: { k: string; children: ReactNode } & Rec
   </div>
 );
 
-/** The chat's time on the app's clock, its goal, and its cost for an account billed per token (never a figure on a plan). */
-function ThisChat({ sessionId, timed, cost }: { sessionId: string; timed: boolean; cost: number | null }) {
+/** How the chat's last answer ended, its time on the app's clock, its goal, and its cost for an account billed per token (never a figure on a plan). */
+function ThisChat({ sessionId, projectId, timed, cost }: { sessionId: string; projectId: string; timed: boolean; cost: number | null }) {
   const T = CHAT_INFO.overview;
   return (
     <section data-overview-part="time" aria-label={T.thisChat} className="flex flex-col">
-      <Section title={T.thisChat} />
+      <Section title={T.thisChat} action={<ChatMenu sessionId={sessionId} projectId={projectId} />} />
+      <StandLine sessionId={sessionId} />
       <div>
         {timed ? <Fact k={T.wholeChat}><MeasuredChip sessionId={sessionId} withSteps className="h-auto px-0" /></Fact> : null}
         {cost !== null ? <Fact k={T.cost}><span data-overview-cost className="tabular-nums">{formatUsd(cost)}</span></Fact> : null}
@@ -132,7 +135,7 @@ function Made({ sessionId, rows, root, onOpen }: { sessionId: string; rows: read
 }
 
 /**
- * ticket 1725, ticket 2034: the chat at a glance, first tab of Details: its time, its background tasks, what it made, and the chats it started.
+ * ticket 1725, ticket 2034: the chat at a glance, first tab of Details: how its last answer ended, its time, its background tasks, what it made, and the chats it started.
  * Helpers are the Helpers tab's. Reads only what the window already holds; no host call, no model. A zero is never printed; it never takes focus.
  */
 export function OverviewTab({ sessionId, projectId }: { sessionId: string; projectId: string; goTo(tab: InfoTab): void }) {
@@ -151,14 +154,18 @@ export function OverviewTab({ sessionId, projectId }: { sessionId: string; proje
   const reported = useIdx((s) => latestUsage(s.messages[sessionId] ?? EMPTY_MESSAGES)?.totalCostUsd ?? null);
   const cost = metered ? reported : null;
   const facts = useIdx((s) => { const m = s.messages[sessionId] ?? EMPTY_MESSAGES; return activeGoal(m) !== null || lastSummaryId(m) !== ''; });
-  const openFile = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
+  const openFile = (path: string) => showInDetails(actions, sessionId, { kind: 'file', id: path });
   if (outputs.length === 0 && chats.length === 0 && !hasTasks && !facts && cost === null) {
-    if (working) return <RunningNow sessionId={sessionId} />;
-    return <p data-testid="info-overview-empty" className="py-1 type-meta text-subtle-foreground">{T.nothing}</p>;
+    return (
+      <div data-info-overview aria-label={T.label} className="flex flex-col">
+        <ThisChat sessionId={sessionId} projectId={projectId} timed={false} cost={null} />
+        {working ? <RunningNow sessionId={sessionId} /> : <p data-testid="info-overview-empty" className="py-1 type-meta text-subtle-foreground">{T.nothing}</p>}
+      </div>
+    );
   }
   return (
     <div data-info-overview aria-label={T.label} className="flex flex-col">
-      {timed || cost !== null || facts ? <ThisChat sessionId={sessionId} timed={timed} cost={cost} /> : null}
+      <ThisChat sessionId={sessionId} projectId={projectId} timed={timed} cost={cost} />
       <RecapFacts sessionId={sessionId} />
       <Tasks sessionId={sessionId} />
       {outputs.length > 0 ? <Made sessionId={sessionId} rows={outputs} root={root} onOpen={openFile} /> : null}

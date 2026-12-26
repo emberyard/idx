@@ -20,18 +20,18 @@ export interface DiffBodyHandle {
   scrollToFile: (path: string) => void;
 }
 
-/** The "+" in the pin slot: appears on hover or focus, starts a comment on this line (drag down the gutter for a range). */
+/** The "+" in the pin slot, all of the slot and one line tall: appears on hover or focus, starts a comment on this line (drag down the gutter for a range). */
 function AddSlot({ path, side, line, hunkHash, pins, sign = '' }: { path: string; side: Side; line: number | null; hunkHash: string; pins: readonly import('../host/rpc').ReviewComment[]; /** ticket 2034: the line's +/− stands in the same slot; the button covers it. */ sign?: string }) {
   const b = useBody();
   return (
-    <span style={{ width: VIEW.pinSlot }} className="relative inline-grid shrink-0 place-items-center">
+    <span style={{ width: VIEW.pinSlot }} className="relative inline-grid h-5 shrink-0 place-items-center self-start">
       {sign && pins.length === 0 ? <span aria-hidden data-diff-sign="" data-reveal-rest="" className={cn('pointer-events-none absolute', sign === '+' ? 'text-success-foreground' : 'text-diff-del')}>{sign}</span> : null}
       {pins.length > 0 ? <Pin comment={pins[0]!} /> : line === null ? null : (
         <button type="button" data-testid="comment-add" aria-label={`Comment on line ${line}`} tabIndex={-1}
           onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); b.act.startDrag({ path, side, line, hunkHash }); }}
           onPointerEnter={() => b.act.extendDrag({ path, side, line })}
           onClick={(e) => { e.stopPropagation(); if (e.detail === 0) b.act.comment({ path, side, line, hunkHash }); }}
-          className="group/add grid size-icon place-items-center rounded-sm text-muted-foreground hover:bg-overlay-hover hover:text-foreground focus-ring">
+          className="group/add grid size-full place-items-center rounded-sm text-muted-foreground hover:bg-overlay-hover hover:text-foreground focus-ring">
           <Plus data-reveal="" aria-hidden className="size-icon-sm transition-quick" />
         </button>
       )}
@@ -125,6 +125,7 @@ function NoteRow({ row }: { row: Extract<Row, { t: 'note' }> }) {
 const RowView = memo(function RowView({ row, cursor }: { row: Row; cursor: boolean }): ReactNode {
   const b = useBody();
   switch (row.t) {
+    case 'gap': return null;
     case 'file': return <div style={{ width: b.viewportW }} className="sticky left-0 h-full"><FileHeader fm={row.fm} collapsed={row.collapsed} cursor={cursor} /></div>;
     case 'hunk': return <HunkHeader fm={row.fm} hunk={row.hunk} accepted={row.accepted} reverted={row.reverted} cursor={cursor} />;
     case 'line': return <LineRow row={row} cursor={cursor} />;

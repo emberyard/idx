@@ -57,6 +57,8 @@ export function FileName({ fm, wrap = false, bare = false, strong = false }: { f
 
 /** One slot of a header's action row. Fixed width, so labels change in place and nothing around them moves. */
 const slotFor = (compact: boolean): string => (compact ? '' : 'min-w-24 justify-start');
+/** "Mark reviewed" and "Reviewed" stand in one slot, wide enough for the longer. */
+const markSlotFor = (compact: boolean): string => (compact ? '' : 'min-w-34 justify-start');
 // ticket 1339: the kit reveal (styles.css): shown on hover or focus in the header, and on the keyboard cursor's hunk (`data-shown`).
 const reveal = 'transition-quick';
 const shownAt = (cursor: boolean | undefined) => ({ 'data-reveal': '', 'data-shown': cursor ? '' : undefined });
@@ -84,7 +86,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const deleteOnly = b.scope === 'commit' && fm.status === 'added';
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
-  // ticket 2006: deleting a file that is the person's own never sits one button from Accept: it is a red row in the file's menu.
+  // ticket 2006: deleting a file that is the person's own never sits one button from Mark reviewed: it is a red row in the file's menu.
   const canDelete = canAct && deleteOnly && !fm.file.found && !b.noRevert && !rev;
   // ticket 2018: in a narrow panel Ask is a row of the file's menu, so the file name has its room.
   const entries: MenuEntry[] = [
@@ -119,7 +121,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
         <>
           {refused ? <RefusedNote /> : null}
           {named(iconOnly, accepted ? C.accepted : C.acceptFile,
-            <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+            <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(markSlotFor(iconOnly), !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
               <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
             </Button>,
           )}
@@ -192,8 +194,8 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
               hinted(<Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} {...shownAt(cursor)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} aria-description={disabledHint}
                 onClick={() => b.act.revertHunk(fm, hunk)}><UndoIcon />{lbl(C.revert)}</Button>)
             )}
-            {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : hinted(
-              <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="hunk-accept"
+            {reverted ? <span className={cn(markSlotFor(compact), 'inline-flex h-control-xs')} aria-hidden /> : hinted(
+              <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(markSlotFor(compact), !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="hunk-accept"
                 aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} aria-description={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
                 <Check />{lbl(accepted ? C.accepted : C.accept)}
               </Button>

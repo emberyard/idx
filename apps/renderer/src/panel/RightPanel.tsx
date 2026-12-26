@@ -1,5 +1,5 @@
 import { ArrowLeft, X } from 'lucide-react';
-import { useMemoryShown } from '../details/memoryShown';
+import { nothingOpened } from '../details/memoryShown';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PANEL_MENU, PANES } from '#config';
 import { useRegisterPopOut } from './panelPopOut';
@@ -10,11 +10,9 @@ import { useActions, useIdx } from '../store/context';
 import { useDetailsFit, useShell } from '../shell/AppShell';
 import { Button, IconButton, ResizeHandle, Tooltip } from '../ui';
 import { activate, allPanes, closePane, EMPTY_LAYOUT, hasPane, type Limits, openPane, type PaneLayout } from '../panes/paneLayout';
-import { filesViewOf, groupKey, paneKey, usePaneStore } from '../panes/paneStore';
+import { chatOfPaneKey, filesViewOf, groupKey, paneKey, usePaneStore } from '../panes/paneStore';
 import { type GroupKind, groupKinds, groupsThatFit } from '../panes/tiling';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
-import { detailsMemory } from '../details/detailsMemory';
-import { useSubagentBoard } from '../subagents/boardStore';
 import { type PanelExpand, PaneTiles } from './PaneGroups';
 import { focusIsLost } from '../ui/focus';
 import { openedByApp } from '../usage/UsageTimelineRecorder';
@@ -224,9 +222,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
 /** Files on its Opened view with nothing opened (no item, no sub-agent board), and no other pane: a chat coming to the front does not bring that back. */
 export function onlyEmptyOpened(l: PaneLayout, key: string): boolean {
   if (!allPanes(l).every((k) => k === 'files') || filesViewOf(key) !== 'opened') return false;
-  const chat = key.startsWith('chat:') ? key.slice(5) : null;
-  const active = chat ? detailsMemory.get(chat).active : null;
-  return active === null && !useSubagentBoard.getState().open && (chat === null || useMemoryShown.getState().chat !== chat);
+  return nothingOpened(chatOfPaneKey(key));
 }
 
 /** Kept for callers that ask whether a pane is open in the project in front (the header buttons). */

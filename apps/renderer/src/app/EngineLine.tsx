@@ -10,6 +10,7 @@ import { useClient, useIdx } from '../store/context';
 import { isRunning, sessionLabel } from '../store/selectors';
 import { Button, Dialog, DialogFooter, toast, Tooltip } from '../ui';
 import { railProps } from '../ui/attentionVisual';
+import { compactTime } from '../lib/format';
 import { useEngine, useEngineWatch } from './engine';
 
 const E = WORDS.engine;
@@ -92,7 +93,7 @@ function EngineSlot({ down }: { down: 'silent' | 'closed' }) {
   const client = useClient();
   const after = RENDERER.engine.restartsAfterSec;
   // Only the app's own service on this Mac restarts by itself, and past that time the promise is no longer made.
-  const detail = down === 'closed' ? E.waits : [local && sec < after ? E.restartsBySelf(after, sec) : null, E.unknownWork].filter(Boolean).join(' ');
+  const detail = [...(down === 'closed' ? [E.waits] : [local && sec < after ? E.restartsBySelf(after, sec) : null, E.unknownWork]), E.statesAsOf(compactTime(since, since).replace(/^\D+/, ''))].filter(Boolean).join(' ');
   return (
     <div data-engine-slot {...railProps('needs')} className="-mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-t-xl border border-b-0 border-separator bg-card px-4 pb-3 pt-2">
       <Clock aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
@@ -120,6 +121,9 @@ export function EngineLine() {
 export function EngineWatch({ client, connection }: { client: HostClient; connection: Parameters<typeof useEngineWatch>[0] }) {
   const ping = useCallback(() => untypedClient(client).call('host.ping', {}), [client]);
   useEngineWatch(connection, ping);
+  // Nothing on screen is live meanwhile: the marks and limit figures say so by losing their colour (styles.css `data-last-known`).
+  const lost = useEngine((s) => s.down !== null);
+  useEffect(() => { document.documentElement.toggleAttribute('data-last-known', lost); return () => document.documentElement.removeAttribute('data-last-known'); }, [lost]);
   const down = useEngine((s) => (s.boxes.length === 0 ? s.down : null));
   return down ? (
     <div role="status" aria-live="polite" data-testid="engine-line" data-engine={down} className="fixed bottom-3 left-1/2 layer-toast -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">

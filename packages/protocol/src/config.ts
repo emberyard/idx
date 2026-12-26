@@ -397,20 +397,21 @@ export const WORDS = {
     moreLines: (n: number): string => wordCount(n, 'more line', 'more lines'),
   },
 
-  /** The background service, by its one name. */
+  /** What runs the chats behind the window. To the person it is the app itself; `name` is for the lists that tell the two apart (Diagnostics, logs). */
   engine: {
-    name: `${PRODUCT_NAME}’s engine`,
-    silent: `${PRODUCT_NAME}’s engine is not responding.`,
-    restartsBySelf: (afterSec: number, nowSec: number): string => `It restarts by itself after about ${afterSec} s (${nowSec} s now).`,
-    unknownWork: `${PRODUCT_NAME} cannot tell if chats are still working.`,
+    name: `${PRODUCT_NAME} in the background`,
+    silent: `${PRODUCT_NAME} is not answering.`,
+    restartsBySelf: (afterSec: number, nowSec: number): string => `Restarts by itself in about ${Math.max(1, afterSec - nowSec)} s.`,
+    unknownWork: 'Chats may still be working.',
     restartNow: 'Restart now',
-    reconnecting: (sec: number): string => `Reconnecting to ${PRODUCT_NAME}’s engine · ${sec} s.`,
+    reconnecting: (sec: number): string => `Reconnecting to ${PRODUCT_NAME} · ${sec} s.`,
     waits: 'Sending, Commit and Undo wait. You can read and type.',
     /** Hover on Commit and Undo meanwhile. */
-    actionWaits: 'Waits until the engine answers',
+    actionWaits: `Waits until ${PRODUCT_NAME} answers`,
     tryNow: 'Try now',
     showDetails: 'Show the details',
-    statesAsOf: (clock: string): string => `States as of ${clock}`,
+    /** Every mark and limit figure on screen is dimmed meanwhile. */
+    statesAsOf: (clock: string): string => `States and limits as of ${clock}.`,
     waitsForConnection: (what: string): string => `${what} (waits for the connection)`,
   },
 
@@ -467,6 +468,8 @@ export const WORDS = {
   result: {
     noTests: 'No tests ran',
     noChanges: 'No changes',
+    /** One line for the finished chats that changed no file, ran no check and ask nothing. */
+    quiet: (n: number): string => `${n} finished with no changes`,
     askToFix: 'Ask to fix',
     askToFixHelp: 'Writes it in the box. Nothing is sent.',
   },
@@ -1694,7 +1697,7 @@ export const SEND_LATENCY = {
   copy: {
     sending: 'Sending…',
     /** ticket 2023: the background service does not answer: the message is held here and handed over once when it does. */
-    waiting: 'Waiting. Sends when the service is back.',
+    waiting: `Waiting. Sends when ${PRODUCT_NAME} answers.`,
     starting: (cli: string) => `Starting ${cli}…`,
     /** Open Antigravity: the chat view comes when its terminal has started; until then the Start card says so at once. */
     startingAntigravity: 'Starting Antigravity in a terminal…',
@@ -3300,7 +3303,7 @@ export const GLOSSARY = {
     /(?:title|label|navLabel|paletteCommand|home|inbox): ['"`]Home['"`]/, /['"`]Ready for review/, /\bsub-agents?\b/i, /['"`]Background (?:job|shell)\b/,
     /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Shell mode/,
     // ticket 2026: the words the new look replaced (`WORDS`).
-    /Submit answer|Mark all as reviewed|Copy handoff|Copy the exact command|Review before allowing|Deny and send note/, /[Tt]he background service(?! it loaded)|['"`]Background service(?!', args)/, // the launchctl line in email/facts.ts is about other apps' services
+    /Submit answer|Mark all as reviewed|Copy handoff|Copy the exact command|Review before allowing|Deny and send note/, /(?:IDX|PRODUCT_NAME\}|[Tt]he app)’s engine|[Uu]ntil the engine/, /[Tt]he background service(?! it loaded)|['"`]Background service(?!', args)/, // the launchctl line in email/facts.ts is about other apps' services
     /Open Activity|label(?:: |=)['"]Activity['"]/, /New [Ss]andbox|idle sandbox/,
     /Context pointers/, /Terminal scrollback/, /Refresh login shell/, /Fresh starts for the CEO/, /\(AppleScript\)/, /Data and about [>▸] Labs/, // IDX-1680: plain words
     /Master chat/, /Master (?:\u00b7|\\u00b7|›)/, /Back to master/i, /\bthe master\b/i, // IDX-1587: the coordinators are the CEO and Team Leads, their chats Workers
@@ -3361,7 +3364,6 @@ export const PANEL_EMPTY = {
   terminal: { title: 'No terminal yet', body: 'A terminal in the project folder, beside the chat.', action: 'New terminal', claude: 'New Claude chat in a terminal' },
   browser: { title: 'Nothing open yet', body: 'Web pages and the dev servers this project runs show here.', action: 'Type an address' },
   reports: { action: 'Ask for a report', prompt: 'Write an HTML report in this project about ' },
-  opened: { action: 'Browse files' },
 } as const;
 
 export const PANEL_MENU = {
@@ -3657,6 +3659,7 @@ export const CHAT_INFO = {
     rowsMax: 3,
     showAllOutputs: (n: number): string => `Show all (${n})`,
     thisChat: 'This chat',
+    menu: 'More about this chat',
     wholeChat: 'Whole chat',
     cost: 'Cost',
     tasks: (n: number): string => (n === 1 ? 'Background task' : 'Background tasks'),
@@ -5200,15 +5203,15 @@ export const RENDERER = {
   engine: {
     pingMs: 2000, tickMs: 500, silentMs: 5000, /** About how long the app's own watchdog takes to restart a silent service on this Mac (HOST_PING_*). */ restartsAfterSec: 20, noticeWaitMs: 5000, saidWithinMs: 10_000,
     silent: `${WORDS.engine.silent} You can read and type. Sending waits.`,
-    closed: `Reconnecting to ${WORDS.engine.name}. You can read and type. Sending waits.`,
+    closed: `Reconnecting to ${PRODUCT_NAME}. You can read and type. Sending waits.`,
     restart: 'Restart',
     restartHint: `Asks first, then restarts ${WORDS.engine.name}.`,
     restartTitle: `Restart ${WORDS.engine.name}?`,
-    restartBody: 'Replies and commands in progress stop. It may only be busy and come back by itself.',
+    restartBody: 'Replies and commands in progress stop. This window stays open. It may only be busy and come back by itself.',
     /** Over the chats this window last saw working or waiting. There can be others, so none listed never reads as none running. */
     restartSeen: 'Working or waiting on you when last seen:',
     restartKeep: 'Keep waiting',
-    answered: `${WORDS.engine.name} was not restarted.`,
+    answered: `${PRODUCT_NAME} was not restarted.`,
   },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
@@ -13062,7 +13065,7 @@ export const HOST_WINDOW = {
   lastKnown: {
     storageKey: 'idx.lastKnownChats.v1',
     title: 'Your chats as they were',
-    note: 'Read-only until the service is back',
+    note: `Read-only until ${PRODUCT_NAME} answers`,
     max: 8,
     saveDebounceMs: 2000,
   },
@@ -15515,7 +15518,7 @@ export const HEALTH = {
     { id: 'eacces', pattern: /EACCES|EPERM|operation not permitted/i, text: 'macOS or the folder permissions refused access. Check Settings > Safety.' },
     { id: 'timeout', pattern: /timed? ?out|ETIMEDOUT/i, text: 'Something took too long to answer. It is retried; if it keeps repeating, check the network or restart the agent.' },
     { id: 'network', pattern: /ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed/i, text: 'A network call failed. Usually a dropped connection; it is retried.' },
-    { id: 'rpc', pattern: /rpc handler failed/i, text: `A request from a window failed inside ${WORDS.engine.name}. The window shows its own error; this line is the engine’s side of it.` },
+    { id: 'rpc', pattern: /rpc handler failed/i, text: `A request from a window failed inside ${WORDS.engine.name}. The window shows its own error; this line is the background side of it.` },
   ] as readonly { id: string; pattern: RegExp; text: string }[],
   copy: {
     section: 'Log health',

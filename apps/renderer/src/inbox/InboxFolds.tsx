@@ -80,7 +80,7 @@ export function InboxFolds(f: FoldFacts) {
     <Button size="sm" variant="quiet" className="gap-1.5 text-meta" data-testid={`home-link-${id}`} {...(fold ? { 'aria-expanded': false } : { 'aria-haspopup': 'dialog' as const })} onClick={run}>{fold ? <FoldChevron open={false} size="sm" /> : null}{text} · {n}</Button>
   );
   return (
-    <div data-testid="home-links" className="flex flex-wrap gap-x-1">
+    <div data-testid="home-links" className="-ml-0.5 flex flex-wrap gap-x-1">
       {f.reviewed > 0 && !f.reviewedOpen ? word('reviewed', W.reviewedToday, f.reviewed, f.onReviewed, true) : null}
       {f.unsaved.length > 0 ? word('unsaved', W.uncommitted, f.unsaved.length, () => lists.show('unsaved')) : null}
       {f.tickets.length > 0 ? word('tickets', W.tickets, f.tickets.length, () => lists.show('tickets')) : null}

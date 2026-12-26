@@ -4,7 +4,7 @@
  */
 export const VIEW = {
   /** Fixed row heights (px). A virtual list needs them known; nothing is measured per line (spec section 3 "Performance"). */
-  rowPx: { file: 36, hunk: 28, line: 20, fold: 24, note: 28, thread: 28 },
+  rowPx: { file: 36, /** The space between two files. */ gap: 8, hunk: 28, line: 20, fold: 24, note: 28, thread: 28 },
   /** The comment box: chrome around the textarea, one textarea line, and how many lines it shows (3, grows to 10). */
   draft: { chromePx: 72, linePx: 20, minLines: 3, maxLines: 10 },
   /** File list rows (px) and the share of the height the stacked list may take (percent). */

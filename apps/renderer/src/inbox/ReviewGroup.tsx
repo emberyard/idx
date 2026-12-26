@@ -9,7 +9,7 @@ import { plainWhen } from '../lib/format';
 import { RowMark } from '../sidebar/marks';
 import { useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
 import { useActions } from '../store/context';
-import { Button, toast, Tooltip } from '../ui';
+import { Button, FoldChevron, TextLink, toast, Tooltip } from '../ui';
 import { type ReviewRow, useReview } from '../work/review';
 import { checkedOf, type Checked, verdictOf } from '../work/verdicts';
 import { ReadyRow } from './DoneRow';
@@ -30,7 +30,7 @@ function CheckWord({ c }: { c: Checked }) {
   );
 }
 
-function ReviewLine({ row, result, now, selected, onPick }: { row: ReviewRow; result: ChatResult | null; now: number; selected: boolean; onPick(sessionId: string, key: boolean): void }) {
+function ReviewLine({ row, result, now, selected, quiet = false, onPick }: { row: ReviewRow; result: ChatResult | null; now: number; /** Under the line that says these changed nothing. */ quiet?: boolean; selected: boolean; onPick(sessionId: string, key: boolean): void }) {
   const id = row.session.id;
   const name = rowTitle(row.session);
   const place = usePlace(row.projectId);
@@ -43,7 +43,7 @@ function ReviewLine({ row, result, now, selected, onPick }: { row: ReviewRow; re
   return (
     <li data-testid="inbox-review-row" data-session={id} data-active={selected || undefined}>
       <InboxRow testId="inbox-review-line" sessionId={id} mark={<RowMark kind="unread" label={C.review} />} title={name} after={place} selected={selected} roomy
-        hover={[name, place, plainWhen(row.at, now), ...said, result?.spokenSummary].filter(Boolean).join(' · ')} end={checked ? <CheckWord c={checked} /> : null} onPick={(key) => onPick(id, key)} />
+        hover={[name, place, plainWhen(row.at, now), ...said, result?.spokenSummary].filter(Boolean).join(' · ')} end={checked && !quiet ? <CheckWord c={checked} /> : null} onPick={(key) => onPick(id, key)} />
     </li>
   );
 }
@@ -58,7 +58,7 @@ export function useMarkReviewed(): (ids: readonly string[]) => void {
 }
 
 /** ticket 1931, 2035: the finished results nobody has judged. Picking one opens it beside the list, where E (or Mark reviewed) takes it off. */
-export function ReviewGroup({ rows, ready, results, now, picked, onPick }: { rows: readonly ReviewRow[]; /** Work items that wait for a look. */ ready: readonly WorkUpdate[]; results: ReadonlyMap<string, ChatResult>; now: number; picked: string | null; onPick(sessionId: string, key: boolean): void }) {
+export function ReviewGroup({ rows, quiet, quietOpen, onQuiet, ready, results, now, picked, onPick }: { rows: readonly ReviewRow[]; /** Finished chats with nothing to look at: one line until it is pressed. */ quiet: readonly ReviewRow[]; quietOpen: boolean; onQuiet(): void; /** Work items that wait for a look. */ ready: readonly WorkUpdate[]; results: ReadonlyMap<string, ChatResult>; now: number; picked: string | null; onPick(sessionId: string, key: boolean): void }) {
   const mark = useMarkReviewed();
   const column = useRef<HTMLElement>(null);
   const held = useSidebarHold(column);
@@ -66,15 +66,24 @@ export function ReviewGroup({ rows, ready, results, now, picked, onPick }: { row
   // While the pointer is here a new result joins at the end, so no row moves under the click.
   const order = useStableOrder(rows.map((r) => r.session.id), '', { holding: held });
   const shown = order.flatMap((id) => byId.get(id) ?? []);
-  if (rows.length === 0 && ready.length === 0) return <section ref={column} hidden />;
+  const all = rows.length + quiet.length;
+  if (all === 0 && ready.length === 0) return <section ref={column} hidden />;
   return (
     <section ref={column} aria-label={C.review} data-testid="inbox-col-review" className="flex min-w-0 flex-col">
-      <GroupHead id="review" label={C.review} count={rows.length + ready.length}>
-        {rows.length > 0 ? <Button size="sm" variant="quiet" look="action" data-testid="work-review-clear" onClick={() => mark(shown.map((r) => r.session.id))}>{C.clearAll}</Button> : null}
+      <GroupHead id="review" label={C.review} count={all + ready.length}>
+        {all > 0 ? <Button size="sm" variant="quiet" look="action" data-testid="work-review-clear" onClick={() => mark([...shown, ...quiet].map((r) => r.session.id))}>{C.clearAll}</Button> : null}
       </GroupHead>
       <ul className="flex flex-col">
         {ready.map((u) => <ReadyRow key={`ready:${u.itemId}`} update={u} now={now} selected={u.sessionId !== null && picked === u.sessionId} onPick={onPick} />)}
         {shown.map((r) => <ReviewLine key={r.session.id} row={r} result={results.get(r.session.id) ?? null} now={now} selected={picked === r.session.id} onPick={onPick} />)}
+        {quiet.length > 0 ? (
+          <li>
+            <TextLink tone="inherit" data-testid="inbox-review-quiet" aria-expanded={quietOpen} onClick={onQuiet} className="my-0 flex min-h-7.5 w-full items-center gap-2 rounded-md px-2 type-ui text-muted-foreground no-underline hover:bg-hover">
+              <span className="flex w-(--idx-size-icon-status) shrink-0 justify-center"><FoldChevron open={quietOpen} size="sm" /></span>{WORDS.result.quiet(quiet.length)}
+            </TextLink>
+          </li>
+        ) : null}
+        {quietOpen ? quiet.map((r) => <ReviewLine key={r.session.id} quiet row={r} result={results.get(r.session.id) ?? null} now={now} selected={picked === r.session.id} onPick={onPick} />) : null}
       </ul>
     </section>
   );

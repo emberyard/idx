@@ -1215,6 +1215,15 @@ button[data-picker].text-danger-text {
 /* State rail (ticket 2027): the bar at the left edge of a row or a card. `railProps` (ui/attentionVisual.ts) says the colour from the tokens; it holds still,
    and the glyph and word say the same. */
 [data-rail], [data-bypass]:not([data-mode='shell']) .composer-surface { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail), var(--lift, 0 0 transparent); }
+/* ticket 2049: while the app cannot reach what runs the chats, every state mark and limit figure on screen is the last one known (`data-last-known`, set by
+   app/EngineLine.tsx, whose line says from when): they lose their colour and stand still. Requests, failures, "Runs without asking" and the line itself keep theirs. */
+:root[data-last-known] {
+  :is([data-row-mark-kind]:not([data-row-mark-kind='failed']), [data-needs-word], [data-rows-below] .sidebar-state, :is([data-state-pill='needs'], [data-state-pill='working'], [data-state-pill='reply']), [data-picker-label][data-limit-near], [data-picker-model], [data-picker-left], [data-meter-state], [data-account-figure]) { color: var(--idx-muted-foreground) !important; }
+  :is([data-state-pill='needs'], [data-state-pill='working'], [data-state-pill='reply']) { background: none !important; border-color: var(--idx-border) !important; }
+  :is(:is([data-state-bar='needs'], [data-state-bar='working'], [data-state-bar='reply']), [data-meter-fill]) { background: var(--idx-muted-foreground) !important; }
+  :is([data-sidebar-edge] [data-rail='needs'], [data-inbox-line][data-rail='needs']) { --rail: var(--idx-border) !important; }
+  :is([data-row-mark-kind], [data-loader-mark], [data-state-pill='working'] *) { animation-play-state: paused !important; }
+}
 
 /* Figures line up (ages, limits, counts in rows and in Details). They are interface text: mono is for code, paths and ids (ticket 1899). */
 :is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) { font-variant-numeric: tabular-nums; }

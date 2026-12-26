@@ -91,7 +91,7 @@ describe('Commit sheet (spec 5.1)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(tick('README.md').checked).toBe(true);
     expect(tick('src/sort.py').checked).toBe(false); // this chat's file, but nothing in it was accepted
-    expect(screen.getByTestId('commit-tick-accepted')).toHaveTextContent('Only accepted (1)');
+    expect(screen.getByTestId('commit-tick-accepted')).toHaveTextContent('Only reviewed (1)');
     expect(screen.getByTestId('commit-body')).toHaveValue('Added the helper.\n\nFiles: 1 (+3 −0)');
     await tap(answer());
     expect((commit.mock.calls[0]![0] as { paths: string[] }).paths).toEqual(['README.md']);

@@ -11,7 +11,7 @@ import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { useNeedsYouList } from '../store/attention';
-import { focusedProjectId, isListedProject, projectLabel, projectOfChatInFront, sidebarChats, thisProjectId } from '../store/selectors';
+import { focusedProjectId, isListedProject, projectLabel, projectOfChatInFront, selectActiveSessionId, sidebarChats, thisProjectId } from '../store/selectors';
 import { Button, IconButton, Row, Tooltip } from '../ui';
 import { useHintSlotStore } from '../ui/Toast';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -87,6 +87,7 @@ export function Sidebar() {
   const ref = useRef<HTMLElement>(null);
   const hold = useSidebarHold(ref);
   useRovingSidebar(ref); // ticket 1183: one Tab stop, arrow keys inside
+  useFrontChatInView(ref, hold);
   useChatWarm(ref); // ticket 1905: the chat under the pointer is read before the click
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
@@ -118,7 +119,7 @@ export function Sidebar() {
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.
-          className="scroll-overlay edge-fade-y min-h-0 flex-1 px-2">
+          className="scroll-overlay edge-fade-y min-h-0 flex-1 scroll-py-8 px-2">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
           <div>
             <UserSections />
@@ -138,7 +139,7 @@ export function Sidebar() {
         {/* One line for both: the projects above it and the pinned chats under it. */}
         <RowsBelow scrollers={pinned ? [scroller, pinnedBox] : [scroller]} />
         {/* ticket 2030: the newest chats with no project stay under the projects, whatever the projects' length. */}
-        {pinned ? <div ref={pinnedBox} data-pinned-chats className="max-h-2/5 shrink-0 overflow-y-auto px-2 pt-2 pb-1"><ChatsList section /></div> : null}
+        {pinned ? <div ref={pinnedBox} data-pinned-chats className="max-h-2/5 shrink-0 overflow-y-auto px-2 pt-2 pb-1 empty:hidden"><ChatsList section /></div> : null}
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
         {/* ticket 1113: the update centre's progress line above the footer; the round button is in the footer row. */}
@@ -162,6 +163,23 @@ export function Sidebar() {
       </nav>
     </SidebarHold.Provider>
   );
+}
+
+/**
+ * ticket 2049: a chat opened from elsewhere (the Inbox, Search, a key) can be far down the list: its row is brought into view, once per chat and by the
+ * shortest way, so the sidebar says where you are. Never while the pointer or the keyboard is in the sidebar, and a row in view does not move.
+ */
+function useFrontChatInView(root: React.RefObject<HTMLElement | null>, hold: boolean): void {
+  const front = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
+  const held = useRef(hold);
+  held.current = hold;
+  useEffect(() => {
+    if (front === null) return;
+    const frame = requestAnimationFrame(() => {
+      if (!held.current) root.current?.querySelector('[data-chat-row][data-selected], [data-chat-row] [data-selected], [data-quick-chat] [data-selected]')?.scrollIntoView?.({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [front, root]);
 }
 
 /**

@@ -1,5 +1,6 @@
 import { FOCUS_NAV } from '#config';
 import { sidebarStop } from '../sidebar/roving';
+import { focusQuietly } from '../ui/focus';
 
 /**
  * ticket 1183 (UX-59): F6 / Shift+F6 walk the window's areas, as Claude desktop does: the sidebar, the chat, the message box, the right panel.
@@ -91,7 +92,7 @@ export function focusMainSoon(): void {
         ?? null;
     },
     FOCUS_NAV.viewFocusFrames,
-    (el) => el.focus(),
+    focusQuietly,
   );
 }
 
