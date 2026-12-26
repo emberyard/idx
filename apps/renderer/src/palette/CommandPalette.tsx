@@ -659,7 +659,7 @@ export function CommandPalette() {
       </div>
       {filtersShown ? (
         <div data-testid="palette-kinds" className="mx-2 flex h-11 shrink-0 items-center border-b border-separator px-1">
-          <Segmented label={PALETTE_VIEW.copy.filters} look="well" value={kind} onValueChange={pickKind}
+          <Segmented label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
             options={drawnKinds.map((k) => ({ value: k, label: typed ? PALETTE_VIEW.copy.counted(PALETTE_VIEW.copy.kinds[k], perKind[k] ?? 0) : PALETTE_VIEW.copy.kinds[k], hint: k === 'all' ? PALETTE_VIEW.copy.prefixesTip : PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
         </div>
       ) : null}

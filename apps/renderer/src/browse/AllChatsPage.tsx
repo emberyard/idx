@@ -388,7 +388,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
           onKeyDown={(e) => keys(e, true)} inputProps={{ 'data-browser-search': '' }}
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />}
         <div className="flex shrink-0 items-center" data-testid="all-chats-filters">
-          <Segmented label={C.filterLabel} look="well" value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); toTop(); }}
+          <Segmented label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); toTop(); }}
             options={filters.map((f) => ({ value: f, label: C.counted(C.filters[f], counts[f]), testId: `all-chats-filter-${f}` }))} />
         </div>
         {pickable.length > 0 ? (
