@@ -510,18 +510,20 @@ describe('IDX-660 command card', () => {
     renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('bypass'));
     expect(screen.getByText(/This chat is in Run without asking, and Grok asked anyway/)).toBeInTheDocument();
   });
-  it('Always allow says what it allows, per agent', () => {
+  it('Always allow has one name, and its step says what it allows, per agent', async () => {
     const p = makePermission({ id: 'aw', sessionId: 'aw', tool: 'Bash', input: { command: 'git status' }, risk: { level: 'safe', reason: 'reads' } });
-    const label = (kind: 'claude' | 'gemini' | 'cursor', extra: object = {}) => {
+    const step = async (kind: 'claude' | 'gemini' | 'cursor', extra: object = {}) => {
       const r = renderWithIdx(<PermissionCard permission={{ ...p, ...extra }} active />, { state: { sessions: { aw: makeSession({ id: 'aw', kind }) } } });
-      const t = screen.getByTestId('approval-always').textContent;
+      expect(screen.getByTestId('approval-always').textContent).toMatch(new RegExp(`^${WORDS.always.open}`));
+      await r.user.click(screen.getByTestId('approval-always'));
+      const t = screen.getByTestId('approval-always-step').textContent;
       r.unmount();
       return t;
     };
-    expect(label('gemini')).toMatch(/^Always allow git status and anything after it/);
-    expect(label('cursor')).toMatch(/^For this chat: allow this exact command/);
-    expect(label('claude')).toMatch(/^For this chat: allow this exact command/);
-    expect(label('claude', { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' }] })).toMatch(/^Always allow git status and anything after it/);
+    expect(await step('gemini')).toContain('git status');
+    expect(await step('cursor')).toContain('may run exactly this command without asking');
+    expect(await step('claude')).toContain('may run exactly this command without asking');
+    expect(await step('claude', { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' }] })).toContain('may run this command, and anything after it, without asking');
   });
 });
 

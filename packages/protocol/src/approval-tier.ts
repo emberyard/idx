@@ -124,6 +124,18 @@ export function requestReason(p: JudgedRequest, ctx?: JudgeContext | null): stri
   return other || loses ? sentences([other, loses].filter((x) => x !== null)) : null;
 }
 
+const plainWords = (s: string): string[] => (s.toLowerCase().match(/[\w./~@:-]*\w/g) ?? []).filter((w) => w !== 'a' && w !== 'the').map((w) => w.replace(/^deletes$/, 'delete'));
+/**
+ * Ticket 2047: a sentence under the title that only says the title again ("Delete AWS resources" over "aws s3 rm: deletes AWS resources") is left
+ * out. Every word of it, without the command's own name in front, must be in the title: one new word (a path, a branch, a place) and it stays.
+ */
+export function reasonBeyondTitle(reason: string | null, title: string): string | null {
+  if (!reason) return null;
+  const said = new Set(plainWords(title));
+  const words = plainWords(reason.replace(/^[\w./ -]{1,40}: (?=deletes\b)/i, ''));
+  return words.length > 0 && words.every((w) => said.has(w)) ? null : reason;
+}
+
 /** What one step of a command loses, as Review says it: "Deletes the build and dist folders". Null = its own reason says it, or a worse thing about it. */
 export function stepLoses(p: JudgedRequest): string | null {
   const command = shellCommandOf(p);

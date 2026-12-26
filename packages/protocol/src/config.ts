@@ -351,8 +351,6 @@ export const WORDS = {
       exact: (agent: string): string => `${agent} may run exactly this command without asking.`,
       tool: (agent: string, tool: string): string => `${agent} may use ${tool} without asking.`,
     },
-    /** One line on a low-risk card: the rule in words instead of its `*`. */
-    line: (rule: string): string => `Always allow ${rule} and anything after it`,
     /** How long it lasts. */
     lasts: {
       chat: 'For the rest of this chat. Other chats still ask.',
