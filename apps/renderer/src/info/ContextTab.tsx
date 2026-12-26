@@ -98,7 +98,7 @@ function ContextWindow({ sessionId, goTo }: { sessionId: string; goTo?: ((tab: I
           {unlisted > 0 ? <p className="py-1 type-meta text-subtle-foreground">{CHAT_INFO.context.more(unlisted)}</p> : null}
         </section>
       ) : null}
-      {servers ? <div className="pt-1"><Button size="sm" variant="quiet" data-context-tools className="-ml-3 text-muted-foreground" onClick={() => goTo('tools')}>{C.offInTools}</Button></div> : null}
+      {servers ? <div><Button size="sm" variant="quiet" data-context-tools className="-ml-3 text-muted-foreground" onClick={() => goTo('tools')}>{C.offInTools}</Button></div> : null}
       {view.level === 'total' && buckets.length === 0 ? <Note>{CHAT_INFO.context.totalOnly(name)}</Note> : view.level === 'waiting' ? <Note>{CHAT_INFO.context.waiting}</Note> : null}
     </div>
   );

@@ -65,7 +65,7 @@ function TaskBlock({ task, sessionId, name, now }: { task: TaskPart; sessionId: 
   // A detached job without a pid cannot be stopped from here (there is no process to signal).
   const stoppable = !task.detached || task.pid !== undefined;
   return (
-    <li data-overview-task={task.taskId} className="flex min-w-0 flex-col pt-1">
+    <li data-overview-task={task.taskId} className="flex min-w-0 flex-col pt-px">
       {command ? <CommandWell command={command} /> : null}
       <div className="flex min-h-7 min-w-0 items-center gap-2">
         <Truncate className="min-w-0 flex-1 type-meta text-subtle-foreground" text={`${name} · ${elapsed}`} />
@@ -104,9 +104,9 @@ function Missing({ sessionId, noCost }: { sessionId: string; noCost: boolean }) 
   const T = CHAT_INFO.overview;
   const words = [noCost ? T.costNotReported : '', canGoal ? T.setGoal : ''].filter(Boolean).join(' · ');
   if (!words) return null;
-  if (!canGoal) return <p data-overview-missing className="pt-2 type-meta text-muted-foreground">{words}</p>;
+  if (!canGoal) return <p data-overview-missing className="type-meta flex min-h-7 items-center text-muted-foreground">{words}</p>;
   return (
-    <div className="pt-2">
+    <div>
       <Button size="sm" variant="quiet" data-overview-missing className="-ml-3 text-muted-foreground" onClick={() => actions.mentionInComposer(T.goalCommand)}><ChevronRight aria-hidden />{words}</Button>
     </div>
   );
@@ -133,7 +133,7 @@ function Made({ sessionId, rows, root, onOpen }: { sessionId: string; rows: read
   return (
     <section data-overview-part="made" aria-label={T.made} className="flex flex-col">
       <Section title={T.made} />
-      <ul data-info-outputs className="flex flex-col pt-1">
+      <ul data-info-outputs className="flex flex-col">
         {(full ? rows : rows.slice(0, T.rowsMax)).map((r) => {
           const shown = shownPath(r.path, root);
           const Icon = ICON[r.kind];
