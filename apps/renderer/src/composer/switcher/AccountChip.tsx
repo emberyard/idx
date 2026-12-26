@@ -189,13 +189,13 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
                 meta={a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : undefined}
                 note={<span className="flex min-w-0 flex-col gap-1 pb-1">
                   {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
-                  {a.others ? <span data-account-windows className="type-meta tabular-nums text-subtle-foreground">{a.others}</span> : null}
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                     <Tooltip label={a.left !== undefined && a.reachedText === undefined && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
                     {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
                     {choices.chatId !== null && !inUse && !a.signedOut ? <span data-account-moves className="type-meta text-subtle-foreground">{C.movesChat}</span> : null}
                     {a.useFirst && !a.reached ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
                   </span>
+                  {a.others ? <span data-account-windows className="type-meta tabular-nums text-subtle-foreground">{a.others}</span> : null}
                 </span>}
                 controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }}>
                 {a.signedOut && kindInfo(a.profile).signIn ? <TextLink data-testid="account-sign-in" data-account={a.profile.id} className="px-3 pb-1" aria-label={`${ACCOUNTS.copy.signIn} ${a.name}`} onClick={() => signIn(a.profile)}>{ACCOUNTS.copy.signIn}</TextLink> : null}

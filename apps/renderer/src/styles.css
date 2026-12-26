@@ -364,7 +364,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 [data-sticky-groups] [data-group-head] { position: sticky; top: 0; z-index: var(--idx-layer-raised); background: var(--idx-popover); }
 [data-model-tray] { container-type: inline-size; }
 [data-model-body] { min-height: min(16rem, 40vh); } /* room for the left column and a few models, whichever agent is shown */
-@container (max-width: 30rem) { [data-model-rail-name] { display: none; } }
+@container (max-width: 39rem) { [data-model-rail-name] { display: none; } }
 @container (max-width: 38.75rem) { [data-composer-hint] { display: none; } }
 @container (max-width: 33.75rem) { [data-picker-effort] { display: none; } }
 [data-picker="mode"] [data-mode-glyph] { display: none; }
