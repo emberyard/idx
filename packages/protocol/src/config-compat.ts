@@ -88,7 +88,7 @@ export const PHONE_COMPAT = {
     // ticket 1918: looking at a finished reply only clears its unread mark. An older Mac does not list it; the phone then leaves the mark.
     { id: 'attention.seen', since: '0.1.103', methods: ['attention.seen'] },
     // IDX-2057: favourite models and uncensored marks. An older Mac does not list it; the phone shows the lists without stars and says why.
-    { id: 'model.picks', since: '0.1.103', methods: ['modelPicks.get', 'modelPicks.setStar', 'modelPicks.setMark'] },
+    { id: 'model.picks', since: '0.1.102', methods: ['modelPicks.get', 'modelPicks.setStar', 'modelPicks.setMark'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

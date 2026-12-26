@@ -6,7 +6,7 @@ import { usePrefs } from '../theme/prefs';
 import { registerSource } from './resync';
 
 /**
- * IDX-2057: the host owns the starred models and the uncensored marks, so the Mac's windows and the phones show one list. This is the window's
+ * ticket 2057: the host owns the starred models and the uncensored marks, so the Mac's windows and the phones show one list. This is the window's
  * side. What the window kept before (`starredModels`, `uncensoredMarks` in its prefs) is handed over as a union and then left as it is: the
  * fallback when the host is older or cannot be reached. A change made meanwhile is kept there and queued, then sent once the host answers.
  */

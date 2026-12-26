@@ -626,7 +626,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   offs.push(safety.off);
   // ticket 1747: the sidebar prefs are host-owned too (one-time import from local storage, then live through settings.changed).
   offs.push(startUiPrefsFeed(client).off);
-  // IDX-2057: favourite models and uncensored marks are host-owned, shared with the phones (one-time import, then live).
+  // ticket 2057: favourite models and uncensored marks are host-owned, shared with the phones (one-time import, then live).
   offs.push(startModelPicksFeed(client).off);
   // ticket 708: Settings ▸ Chats ▸ Beta features switches (host-owned, broadcast to every window).
   offs.push(startLabsFeed(client));

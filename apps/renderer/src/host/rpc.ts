@@ -360,7 +360,7 @@ export interface RpcMap {
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
   /** ticket 412: the safety prefs the host holds (Trust levels, Bypass, confirmations): read, change key by key, one-time import. */
-  /** IDX-2057: favourite models and uncensored marks, owned by the host. */
+  /** ticket 2057: favourite models and uncensored marks, owned by the host. */
   'modelPicks.get': { params: Empty; result: ModelPicks };
   'modelPicks.setStar': { params: MethodParams<'modelPicks.setStar'>; result: ModelPicks };
   'modelPicks.setMark': { params: MethodParams<'modelPicks.setMark'>; result: ModelPicks };

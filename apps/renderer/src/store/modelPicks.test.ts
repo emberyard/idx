@@ -5,7 +5,7 @@ import { toggleStar, setModelMark } from '../composer/switcher/stars';
 import { usePrefs } from '../theme/prefs';
 import { startModelPicksFeed, useHostPicks } from './modelPicks';
 
-/** IDX-2057: the one-time import of the window's stars and marks into the host, and the fallback when the host cannot take them. */
+/** ticket 2057: the one-time import of the window's stars and marks into the host, and the fallback when the host cannot take them. */
 type Picks = { starred: Record<string, string[]>; marks: Record<string, boolean>; imported: boolean };
 
 function host(start: Picks = { starred: {}, marks: {}, imported: false }, o: { old?: boolean } = {}) {
@@ -41,7 +41,7 @@ beforeEach(() => {
   usePrefs.setState(structuredClone(KEPT));
 });
 
-describe('favourite models: the one-time import (IDX-2057)', () => {
+describe('favourite models: the one-time import (ticket 2057)', () => {
   it('hands the window’s stars and marks over as a union, once, and leaves the old value as it was', async () => {
     const h = host({ starred: { claude: ['haiku'] }, marks: {}, imported: false });
     const feed = startModelPicksFeed(h.client);
