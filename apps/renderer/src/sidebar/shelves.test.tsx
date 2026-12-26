@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SIDEBAR_COLUMN, PINNED_MARK } from '#config';
+import { SIDEBAR_COLUMN, SIDEBAR_FIND, PINNED_MARK } from '#config';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
@@ -47,16 +47,17 @@ describe('ticket 1746: labelled shelves', () => {
 });
 
 describe('ticket 1746: project lines and the open block', () => {
-  it('a folded project says one thing at its right: how many chats work, else how many it holds; an open one says nothing', () => {
+  it('ticket 2053: a folded project says how many chats it holds, and the working ring when one works; an open one says neither', () => {
     renderWithIdx(<Sidebar />, { state: seed() as never });
     const working = document.querySelector('[data-project-row="b"]')!;
-    expect(working.querySelector('[data-project-summary="working"]')).toHaveTextContent('1');
-    expect(working.querySelector('[data-project-count]')).toBeNull();
+    expect(working.querySelector('[data-project-count]')).toHaveTextContent(SIDEBAR_FIND.projectChats(1));
+    expect(working.querySelector('[data-project-summary="working"] [data-row-mark-kind="running"]')).not.toBeNull();
     const idle = document.querySelector('[data-project-row="c"]')!;
     expect(idle.querySelector('[data-project-summary]')).toBeNull();
-    expect(idle.querySelector('[data-project-count]')).not.toBeNull();
+    expect(idle.querySelector('[data-project-count]')).toHaveTextContent(SIDEBAR_FIND.projectChats(1));
     const open = document.querySelector('[data-project-row="a"]')!;
     expect(open.querySelector('[data-project-summary]')).toBeNull();
+    expect(open.querySelector('[data-project-count]')).toBeNull();
   });
 
   it('the New chat pen has its fixed R2 cell on every project line (shown on hover)', () => {
@@ -66,14 +67,13 @@ describe('ticket 1746: project lines and the open block', () => {
 });
 
 describe('ticket 1746: quieter chat rows', () => {
-  it('ticket 1756: ticket 2030: another agent\'s mark is at the right in company colours, and the pin keeps its mark with no fill', () => {
-    // ticket 2019: the person's usual agent has no mark, so the row is another agent's.
+  it('ticket 1756: ticket 2030: another agent\'s mark leads the row in company colours, and the pin keeps its mark with no fill', () => {
     const st = seed({ workingIn: null }) as unknown as { sessions: Record<string, { kind: string }> };
     st.sessions.sp = { ...st.sessions.sp!, kind: 'gemini' };
     renderWithIdx(<Sidebar />, { state: st as never });
     const pinned = document.querySelector<HTMLElement>('[data-chat-row="sp"]')!;
     expect(pinned.querySelector(`[aria-label="${PINNED_MARK.label}"]`)).not.toBeNull();
-    expect(pinned.querySelector('[data-row-meta] [data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');
+    expect(pinned.querySelector('[data-row-leading] [data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');
     expect(pinned.querySelector('[data-row-mark-kind]')).toBeNull(); // an idle chat has no state mark
   });
 });

@@ -39,7 +39,7 @@ describe('sidebar rows are the kit Row', () => {
     expect(scroller?.className).toContain('px-2'); // ticket 2030: 8 px on each side
     expect(scroller?.className).not.toContain('px-4');
     const control = chat?.querySelector(':scope > button');
-    expect(control?.className ?? '').toContain('pl-6') // ticket 2030: a chat row starts its mark 24 px in;
+    expect(control?.className ?? '').toContain('ms-6'); // ticket 2053: a chat row stands one 24 px step in
     const menu = chat?.querySelector('[data-row-trailing] button');
     expect(menu?.getAttribute('aria-label') ?? menu?.textContent ?? '').toMatch(/Chat actions|actions/i);
     expect(menu?.className ?? '').not.toContain('spacing-tree-indent');

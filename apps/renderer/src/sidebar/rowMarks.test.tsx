@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { RowMark, rowMarkKind } from './marks';
 import { SessionRow } from './SessionRow';
 
-/** Design v5: ONE state mark at the right of a chat row (a turning ring, an amber dot, a red dot) and nothing else at rest. */
+/** ticket 2053: ONE state at the right of a chat row (a turning ring, a dot, the words Needs you or Failed), in place of the time. */
 describe('the chat row state mark', () => {
   it.each<[GlyphKind, ReturnType<typeof rowMarkKind>]>([
     ['working', 'running'], ['running', 'running'],
@@ -29,7 +29,7 @@ describe('the chat row state mark', () => {
     expect(failed.className).not.toMatch(/rounded-full|bg-danger/);
   });
 
-  it('ticket 1756: ticket 2030: a waiting row has the triangle and a failed row the cross, before the title; a calm row has neither', () => {
+  it('ticket 1756: ticket 2030: ticket 2053: a waiting row says Needs you and a failed row Failed, at the right; a calm row says neither', () => {
     const rowFor = (status: 'needs_you' | 'error' | 'idle') => {
       const session = makeSession({ id: status, title: `Chat ${status}`, status, lastEventAt: Date.now(), lastActivityAt: Date.now() });
       const attention = status === 'idle' ? [] : [makeAttention({ sessionId: session.id, projectId: session.projectId, kind: status === 'error' ? 'error' : 'permission', since: Date.now() - 60_000 })];
@@ -39,20 +39,18 @@ describe('the chat row state mark', () => {
     };
     const w = rowFor('needs_you');
     expect(w.el.className).not.toMatch(/before:bg-(attn|danger)/);
-    expect(w.el.querySelector('[data-mark-slot] [data-row-mark-shape="triangle"]')).not.toBeNull();
-    expect(w.el.querySelector('[data-row-mark-shape="triangle"]')).not.toBeNull();
+    expect(w.el.querySelector('[data-row-meta] [data-row-mark-kind="needs"]')).toHaveTextContent('Needs you');
     w.r.unmount();
     const f = rowFor('error');
     expect(f.el.className).not.toMatch(/before:bg-(attn|danger)/);
-    expect(f.el.querySelector('[data-mark-slot] [data-row-mark-shape="cross"]')).not.toBeNull();
-    expect(f.el.querySelector('[data-row-mark-shape="cross"]')).not.toBeNull();
+    expect(f.el.querySelector('[data-row-meta] [data-row-mark-kind="failed"]')).toHaveTextContent('Failed');
     f.r.unmount();
     const q = rowFor('idle');
     expect(q.el.className).not.toMatch(/before:bg-(attn|danger)/);
-    expect(q.el.querySelector('[data-row-mark-shape]')).toBeNull();
+    expect(q.el.querySelector('[data-row-mark-kind]')).toBeNull();
   });
 
-  it('a row at rest has the title and at most the one mark: no age, no preview, no badge', () => {
+  it('a row at rest has the title and at most the one state mark: no preview, no badge', () => {
     const row = (status: 'working' | 'needs_you' | 'error' | 'done' | 'idle') => {
       const session = makeSession({ id: status, title: `Chat ${status}`, status, lastEventAt: Date.now(), lastActivityAt: Date.now() });
       return renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, { state: { sessions: { [session.id]: session } } });

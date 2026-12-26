@@ -35,8 +35,9 @@ describe('the work behind a chat is one count on its sidebar row', () => {
     expect(mark).toHaveAttribute('data-behind-mark', '2');
     expect(mark.getAttribute('aria-label')).toBe(BACKGROUND_WORK.rowTip(['Dev server', 'Chat data census'], ['Nightly build']));
     expect(document.querySelector('[data-sub-tree]')).toBeNull();
-    // The count takes the age's place.
-    expect(document.querySelector('[data-row-age-rest]')).toBeNull();
+    // ticket 2053: it stands at the right of the row, beside the time (not a state word).
+    expect(mark.closest('[data-row-meta]')).not.toBeNull();
+    expect(document.querySelector('[data-row-mark-kind]')).toBeNull();
   });
 
   it('nothing running: no mark', () => {

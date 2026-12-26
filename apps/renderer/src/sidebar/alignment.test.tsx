@@ -20,17 +20,19 @@ const chats = (n: number, loose = 0) => {
 };
 
 describe('ticket 1757: one indent ladder and two fixed right columns', () => {
-  it('ticket 2030: a project line keeps the tree step; a chat row starts its mark 24 px in', () => {
+  it('ticket 2030: a project line keeps the tree step; a chat row starts its mark one 24 px step in', () => {
     renderWithIdx(<Sidebar />, { state: chats(2) });
     const project = document.querySelector('[data-project-row="p1"] [data-kit="row"] > button')!;
     const chat = document.querySelector('[data-chat-row="c0"] > button')!;
     expect(project.className).toContain('ms-(--spacing-tree-indent)');
-    expect(chat.className).toContain('pl-6');
+    expect(chat.className.split(' ')).toContain('ms-6');
   });
 
-  it('ticket 2030: a quiet chat row keeps nothing at its right, so the title takes it', () => {
+  it('ticket 2053: a quiet chat row keeps only its time at its right, so the title takes the rest', () => {
     renderWithIdx(<Sidebar />, { state: chats(2) });
-    expect(document.querySelector('[data-chat-row="c0"] [data-row-meta]')?.textContent).toBe('');
+    const meta = document.querySelector('[data-chat-row="c0"] [data-row-meta]')!;
+    expect(meta.querySelector('[data-age]')).not.toBeNull();
+    expect(meta.textContent).toBe(meta.querySelector('[data-age]')!.textContent);
     expect(document.querySelector('[data-chat-row="c0"] [data-row-end]')).toBeNull();
   });
 
