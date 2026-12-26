@@ -1,4 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
+import { steadyWhileOpen } from './steadyEntries';
 import { TerminalConversationsDialog, useTerminalConversations } from './TerminalConversations';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
@@ -223,6 +224,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     }
   };
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuAsOpened = useRef<readonly MenuEntry[] | null>(null);
   // ticket 1977: the repair entry shows only when the host says it can help.
   const terminalFound = useTerminalConversations(sessionId ?? '', menuOpen && session?.kind === 'claude');
   const [findOpen, setFindOpen] = useState(false);
@@ -468,7 +470,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 1259: in the bar the ⋯ menu draws at the far end, after the panel buttons (TopBar's more slot).
   const moreSpan = (
     <span ref={moreRef} className="inline-flex shrink-0">
-      <DropdownMenu label="Chat" shape="chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && (inBar || appHere)) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
+      <DropdownMenu label="Chat" shape="chat" align="end" openOn="first" descriptions="tooltip" entries={steadyWhileOpen(menuAsOpened, menuOpen, buildEntries)} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && (inBar || appHere)) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
         trigger={(p) => <IconButton {...p} label={WORDS.mac.chatMenu} size="sm" variant="quiet" className={cn('aria-expanded:bg-overlay-selected aria-expanded:text-foreground', noDrag)}><Ellipsis /></IconButton>} />
     </span>
   );
