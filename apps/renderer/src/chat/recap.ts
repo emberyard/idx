@@ -60,16 +60,7 @@ export function changedDetail(f: ChatRecap): { text: string; hover: string } | n
 }
 
 /**
- * ticket 1409: the card's lead line: whose turn it is in the one status vocabulary (Finished, Needs you, Error). No known state = no lead
- * line (missing data never reads as "nothing waits on you"). Never a quote: the owner read "Done: Yes, people have tried" (a fragment
- * of a reply) and his own typed message as "Still open".
- */
-export function recapLead(state: string | null): string | null {
-  return state;
-}
-
-/**
- * ticket 1409: the facts under the lead line, only counts and names the chat itself produced: files changed in this chat, then the
+ * ticket 1409: the facts of the card, only counts and names the chat itself produced: files changed in this chat, then the
  * ticket and pull request it names. No quotes of the person or the reply (the latest turn summary and the transcript sit right above).
  */
 export function recapLines(v: RecapView, extra: { changed: { text: string; hover: string } | null }): RecapLine[] {

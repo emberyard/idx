@@ -85,19 +85,19 @@ function WorkMenu({ sessionId, list }: { sessionId: string; list: () => string }
 }
 
 /**
- * ticket 2006, ticket 2034: nothing for the Helpers tab to show: no helper, no failed task, no task of a helper and nothing finished. A chat that can start helpers is never
- * empty: the tab's menu is the only place that switch lives, and it must be reachable before the first helper.
+ * ticket 2006, ticket 2034: nothing for the Helpers tab to show: no helper, no failed task, no task of a helper and nothing finished; null while the
+ * Mac has not said which helper chats it has. Before the first helper the switch for them is in Overview's menu (`ChatMenu`).
  */
-export function useWorkEmpty(sessionId: string): boolean {
+export function useWorkEmpty(sessionId: string): boolean | null {
   const { entries } = useChatRoster(sessionId);
   const messages = useMessageFacts(sessionId);
   const procs = useChatAgents(sessionId);
-  const lead = useLeadSwitch(sessionId);
+  const w = useWorkers(sessionId);
   const nothing = useMemo(() => {
     const m = workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages));
     return entries.length === 0 && failedJobs(messages).length === 0 && m.groups.length + m.finished.length === 0;
   }, [entries, messages, procs]);
-  return nothing && !lead.visible;
+  return nothing && w.on && !w.board && !w.error ? null : nothing;
 }
 
 /**

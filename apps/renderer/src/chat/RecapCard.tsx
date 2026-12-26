@@ -6,16 +6,14 @@ import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { HostClient } from '../host/rpc';
 import type { IdxStore } from '../store/store';
-import { useTurn } from '../store/useTurn';
 import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { Tooltip } from '../ui';
-import { changedDetail, costHint, handoffMessage, recapLead, recapLines, recapView, shouldShowRecap } from './recap';
+import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldShowRecap } from './recap';
 
 /**
- * ticket 705 O1, 1409: where a chat stands, for Details Overview: whose turn it is, then counts and names the chat produced (files, ticket, PR)
- * and its size. It never quotes the person's typing or a reply fragment; the hand-off still carries the quotes. No model is called.
+ * ticket 705 O1, 1409: where a chat stands, for Details Overview: counts and names the chat produced (files, ticket, PR) and its size. It never quotes the person's typing or a reply fragment; the hand-off still carries the quotes. No model is called.
  */
 
 const C = RECAP.copy;
@@ -78,13 +76,12 @@ export function useOpenedIdle(sessionId: string): { session: Session | undefined
   return { session, idleMs, show };
 }
 
-/** Where the chat stands, in Details Overview. */
+/** What the chat changed and names (files, ticket, pull request) and what a reply in it costs now, in Details Overview. How it ended is `StandLine`. */
 export function RecapFacts({ sessionId }: { sessionId: string }) {
   const client = useClient();
   const { session, idleMs, show } = useOpenedIdle(sessionId);
   const [factsFor, setFactsFor] = useState<{ id: string; facts: ChatRecap } | null>(null);
   const facts = factsFor?.id === sessionId ? factsFor.facts : null;
-  const turn = useTurn(sessionId);
   useEffect(() => {
     if (!show || facts) return;
     let live = true;
@@ -96,14 +93,9 @@ export function RecapFacts({ sessionId }: { sessionId: string }) {
   const cli = AGENT_CHOICE_LABEL[session.kind === 'shell' ? 'claude' : session.kind];
   const hint = costHint(facts, idleMs, cli);
   const rows = recapLines(view, { changed: changedDetail(facts) });
-  const lead = recapLead(recapState(turn));
+  if (rows.length === 0 && !hint?.known) return null;
   return (
-    <section aria-label={C.title} data-recap-card={sessionId} className="flex flex-col pb-3">
-      <div className="flex items-baseline gap-2 pb-1">
-        <div role="heading" aria-level={3} className="flex-1 type-caption text-muted-foreground">{C.title}</div>
-        <span data-recap-idle className="shrink-0 type-caption text-subtle-foreground">{C.idleFor(formatAge(idleMs))}</span>
-      </div>
-      {lead ? <p data-recap-lead className="type-meta text-foreground">{lead}</p> : null}
+    <section aria-label={C.title} data-recap-card={sessionId} className="flex flex-col pt-3">
       {rows.length > 0 ? (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 type-meta">
           {rows.map((row) => {

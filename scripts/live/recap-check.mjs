@@ -123,7 +123,7 @@ try {
     await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.owner)})`);
     const ownerCard = await until('owner recap card', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.owner}"]')?.innerText ?? null`), 20000).catch(() => null);
     check('0 the owner-shaped chat shows its recap card', !!ownerCard, ownerCard);
-    const ownerLead = await C.eval(`document.querySelector('[data-recap-card="${CHAT.owner}"] [data-recap-lead]')?.innerText ?? null`);
+    const ownerLead = await C.eval(`document.querySelector('[data-info-stand]')?.innerText ?? null`);
     check('0 its lead line reads Finished, and it quotes neither his typing nor the reply', ownerLead === 'Finished' && !/research online|people have tried/.test(ownerCard ?? ''), { ownerLead });
     writeFileSync(join(SHOTS, 'owner-card.txt'), String(ownerCard));
     for (const [w, h] of [[1440, 900], [2576, 1449]]) {
@@ -149,9 +149,9 @@ try {
   const card = await until('recap card', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.labels}"]')?.innerText ?? null`), 20000).catch(() => null);
   check('1 reopening a chat idle 3 h shows the recap card', !!card, card);
   const rows = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-recap-row]')].map((e) => [e.dataset.recapRow, e.querySelector('dd')?.innerText ?? '']))`);
-  const head = await C.eval(`({ lead: document.querySelector('[data-recap-lead]')?.innerText ?? null, idle: document.querySelector('[data-recap-idle]')?.innerText ?? null })`);
-  // IDX-1409: a lead status line, the idle time in the header, then only facts (files in this chat, ticket); never a quote of the person or the reply.
-  check('1 lead status (Finished), idle in the header, facts only: files and ticket', head.lead === 'Finished' && head.idle === 'Idle 3h'
+  const head = await C.eval(`({ lead: document.querySelector('[data-info-stand]')?.innerText ?? null })`);
+  // IDX-1409: one line on how it ended, then only facts (files in this chat, ticket); never a quote of the person or the reply.
+  check('1 how it ended (Finished), facts only: files and ticket', head.lead === 'Finished'
     && /^1 file · \+3 .1$/.test(rows.changed ?? '') && rows.decisions === 'IDX-702' && Object.keys(rows).sort().join() === 'changed,decisions', { rows, head });
   check('1 the card quotes neither the person nor the reply', !/now add them to the tab strip|the tab strip shows the label/.test(card ?? ''), card);
   const order = await C.eval(`[...document.querySelectorAll('[data-recap-action]')].map((b) => b.dataset.recapAction)`);

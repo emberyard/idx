@@ -140,9 +140,12 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   const layout = { infoTabOrder: order, infoTabHidden: hiddenIds };
   const allowed = shownTabs(layout, { masterWork, workNeedsYou });
   const hidden = hiddenTabs(layout, allowed, masterWork);
-  // ticket 2006: a tab with nothing in it is not drawn. One the person opened stays, and Overview always stands.
-  const empty: Partial<Record<InfoTab, boolean>> = { work: useWorkEmpty(sessionId) && !workNeedsYou, context: useContextEmpty(sessionId), usage: useUsageEmpty(sessionId), tools: useToolsEmpty(sessionId) };
-  const filled = allowed.filter((t) => !EMPTY_TABS_RULE.on || t === stored || !empty[t]);
+  // ticket 2006, 2049: a tab with nothing in it is not drawn, also not the one open in the last chat; Overview always stands. Until that is known
+  // (the chat's rows or the Mac's answer are still coming) the open tab keeps its place and no other appears.
+  const loaded = useIdx((s) => s.messagesLoad[sessionId]?.status === 'ready');
+  const noWork = useWorkEmpty(sessionId);
+  const empty: Partial<Record<InfoTab, boolean | null>> = { work: workNeedsYou ? false : noWork, context: useContextEmpty(sessionId), usage: useUsageEmpty(sessionId), tools: useToolsEmpty(sessionId) };
+  const filled = allowed.filter((t) => !EMPTY_TABS_RULE.on || t === 'overview' || empty[t] === false || (t === stored && (empty[t] === null || !loaded)));
   const tabs = filled.length > 0 ? filled : allowed.slice(0, 1);
   const tab: InfoTab = stored !== null && tabs.includes(stored) ? stored : tabs[0]!;
   const fit = splitTabs(tabs.map((t) => ({ id: t })), tab, tabsToShow(tabs.length, strip.room, INFO_TABS_LAYOUT.tabMinPx, strip.gap, tabs.length, moreShown.current));

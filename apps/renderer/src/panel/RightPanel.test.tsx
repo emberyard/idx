@@ -26,7 +26,7 @@ it('every kind is its own group with its own header; Details is not a group', ()
   for (const t of ['browser', 'terminal', 'info'] as const) act(() => store.setState({ rightPanel: { open: true, tab: t } }));
   expect(groupsIn()).toEqual(['browser', 'terminal', 'files']);
   // The only tabs in a header here are the Files views (ticket 1930): tabs of different kinds are never mixed in one strip.
-  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['All files', 'Changes', 'Reports', 'Opened']);
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['All files', 'Changes', 'Reports']); // ticket 2049: Opened only while something is opened
   expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Shell', 'Files']));
   expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
   expect(screen.queryByText('details view')).toBeNull();
@@ -277,6 +277,7 @@ it('Pop out is a row of a group header\'s right-click menu, and only when its vi
 
 // ticket 1930: Changes, Reports and Opened are views of Files, picked in its header and remembered per chat.
 it('the Files header switches its views; the choice is kept per chat and the panel stays on Files', async () => {
+  useSubagentBoard.getState().set(true); // something to show, so Opened is there
   const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   expect(screen.getByText('files view')).toBeInTheDocument();
   for (const [name, body] of [['Changes', 'diff view'], ['Reports', 'reports view'], ['Opened', 'opened view'], ['All files', 'files view']] as const) {
@@ -287,6 +288,11 @@ it('the Files header switches its views; the choice is kept per chat and the pan
   await user.click(screen.getByRole('tab', { name: 'Changes' }));
   expect(usePaneStore.getState().filesViews['project:p1']).toBe('changes');
   expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' });
+  // Nothing opened any more: no Opened tab, and a view saved as Opened shows the tree.
+  await user.click(screen.getByRole('tab', { name: 'Opened' }));
+  act(() => useSubagentBoard.getState().set(false));
+  expect(screen.queryByRole('tab', { name: 'Opened' })).toBeNull();
+  expect(screen.getByRole('tab', { name: 'All files' })).toHaveAttribute('aria-selected', 'true');
 });
 
 it('ticket 1930: Files and Changes keep what was typed or picked while another view is in front', async () => {

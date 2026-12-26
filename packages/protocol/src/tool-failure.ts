@@ -82,3 +82,40 @@ export function plainToolFailure(output: string, command?: string): { sentence: 
   void command;
   return { sentence: TOOL_FAILURE.neutral, detail: text };
 }
+
+/** `total`: how many ran, when the runner said so. `names`: the failed tests it named, in its order. */
+export interface FailedTests { failed: number; total: number | null; names: string[] }
+
+// eslint-disable-next-line no-control-regex -- the colours a runner prints
+const COLOUR = /\u001b\[[0-9;]*m/g;
+/** A runner's closing line: vitest "Tests  3 failed | 1 passed (4)", jest "Tests: 2 failed, 1 passed, 3 total", pytest "3 failed, 1 passed in 0.03s". */
+const SUMMARY = /^(?:Tests:?\s+(?=\d)|=*\s*(?=(?:\d+ [a-z]+, )*\d+ failed\b))(?:\d+ [a-z]+(?:\s*[,|]\s*)?)+\s*(?:\(\d+\)|in [\d.]+m?s\b.*|=*)?\s*=*$/;
+const lastPart = (s: string, sep: RegExp): string => s.split(sep).at(-1)!.trim();
+
+/** The failed tests a test run's own output states, or null when it states none. Nothing is worked out: a count or a name it did not print is left out. */
+export function failedTests(output: string): FailedTests | null {
+  let failed = 0;
+  let total: number | null = 0;
+  let stated = false;
+  const names: string[] = [];
+  for (const raw of output.replace(COLOUR, '').split('\n')) {
+    const l = raw.trim();
+    if (SUMMARY.test(l)) {
+      const n = (word: string): number | null => { const m = new RegExp(`(\\d+) ${word}\\b`).exec(l); return m ? Number(m[1]) : null; };
+      const bad = n('failed');
+      const good = n('passed');
+      failed += bad ?? 0;
+      stated ||= bad !== null;
+      const all = good !== null ? (bad ?? 0) + good : n('total') ?? (Number(/\((\d+)\)$/.exec(l)?.[1]) || null);
+      total = total === null || all === null ? null : total + all;
+      continue;
+    }
+    const name = /^FAIL\s+\S+\s+>\s+(.+)$/.exec(l)?.[1] ? lastPart(l, /\s>\s/)
+      : /^●\s+\S/.test(l) && !/^●\s+(?:Console|Test suite failed to run|Cannot log after)/.test(l) ? lastPart(l.slice(1), /\s›\s/)
+      : /^FAILED\s+\S+::/.test(l) ? lastPart(l.replace(/^FAILED\s+/, '').split(' - ')[0]!, /::/)
+      : /^not ok \d+ - (.+)$/.exec(l)?.[1] ?? /^--- FAIL: (\S+)/.exec(l)?.[1];
+    if (name && !names.includes(name)) names.push(name);
+  }
+  if (!stated) return names.length > 0 ? { failed: names.length, total: null, names } : null;
+  return failed > 0 ? { failed, total, names } : null;
+}

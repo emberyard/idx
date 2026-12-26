@@ -57,7 +57,8 @@ import { listFor, modelStillListed, preferredModel, rememberModel } from '../com
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
-import { filesViewOf, paneKey, usePaneStore } from '../panes/paneStore';
+import { chatOfPaneKey, filesViewOf, paneKey, usePaneStore } from '../panes/paneStore';
+import { nothingOpened } from '../details/memoryShown';
 import { type FilesViewName, paneOfTab, viewOfTab } from '../panes/filesViews';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { detailsMemory } from '../details/detailsMemory';
@@ -513,7 +514,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   /** ticket 1930: the panel as asked for. Changes, Reports and Opened are views of Files. */
   const panelOn = (tab: PanelTab, view: FilesViewName | null = viewOfTab(tab)): { open: true; tab: PanelTab } => {
     const key = paneKey(get());
-    if (view && key) usePaneStore.getState().setFilesView(key, view);
+    // ticket 2049: Opened with nothing in it does not open: Files comes on the view it is on.
+    if (view && key && !(view === 'opened' && nothingOpened(chatOfPaneKey(key)))) usePaneStore.getState().setFilesView(key, view);
     return { open: true, tab: paneOfTab(tab) };
   };
   // ticket 663: bubbles that did not go come back after a reload; every change to them is kept.

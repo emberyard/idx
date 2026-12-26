@@ -6,6 +6,7 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { detailsMemory, useChatDetails } from './detailsMemory';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { useSubagentBoard } from '../subagents/boardStore';
+import { useMemoryShown } from './memoryShown';
 import { showAgentRun } from '../agentruns/agentsMemory';
 import { type FocusAsk, focusAsk, moveFocus } from '../ui/focusPolicy';
 
@@ -35,6 +36,7 @@ export function showInDetails(actions: Pick<Actions, 'openPanel'>, chat: string,
   if (ref.kind === 'agent') { showAgentRun(actions, chat, ref.id); return; }
   opener = { chat, ref };
   useSubagentBoard.getState().set(false); // ticket 704: an item opened on purpose replaces the board
+  useMemoryShown.getState().set(null); // and a view about the chat
   detailsMemory.open(chat, ref);
   actions.openPanel('details');
   if (by === 'keyboard') { if (ref.kind === 'file') focusFile(ref.id); else focusDetailsHeader(DETAILS.focusRetries, itemKey(ref)); }
