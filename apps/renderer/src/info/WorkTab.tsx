@@ -161,7 +161,7 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
     <div data-bg-region className="flex flex-col">
       <Section data-info-background="" data-running={String(counts.jobs)} data-helpers={String(counts.helpers)} data-finished={String(finishedCount)}
         title={entries.length > 0 && counts.needs === 0
-          ? <span data-roster-line>{[WORDS.work.helpers(entries.length, running.length), counts.jobs > 0 ? rosterLineText({ helpers: 0, needs: 0, jobs: counts.jobs }) : ''].filter(Boolean).join(' · ')}</span>
+          ? <span data-roster-line>{WORDS.work.helpers(entries.length, running.length)}</span>
           : <RosterLine counts={counts} />}
         action={<span className="flex shrink-0 items-center gap-1 font-normal">
           {stoppableRows.length > 0 ? <Tooltip label={WORDS.work.stopHelpersHelp}><Button size="sm" variant="secondary" data-stop-helpers aria-expanded={stopAll.asking} onClick={stopAll.ask}>{WORDS.work.stopHelpers}</Button></Tooltip> : null}

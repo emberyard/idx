@@ -3622,9 +3622,8 @@ export const CHAT_INFO = {
     stop: 'Stop',
     stopLabel: (name: string): string => `Stop ${name}`,
     helpers: 'Helpers',
-    /** IDX-1600: the tab's own ... menu (Let this chat start workers, Stop all helpers, Follow, Copy this list) and a row's in-place detail. */
+    /** IDX-1600: the tab's own ... menu (Let this chat start workers, Follow, Copy this list) and a row's in-place detail. */
     menu: 'Helper options',
-    stopAll: 'Stop all helpers',
     copyList: 'Copy this list',
     follow: 'Follow the helper that works now',
     detail: {
@@ -3647,7 +3646,6 @@ export const CHAT_INFO = {
     label: 'Overview of this chat',
     made: 'Made in this chat',
     chats: 'Chats it started',
-    helpers: 'Helpers and jobs',
     /** Rows shown per part before its one "Show all" link. */
     rowsMax: 3,
     showAllOutputs: (n: number): string => `Show all (${n})`,

@@ -65,7 +65,7 @@ function TaskBlock({ task, sessionId, name, now }: { task: TaskPart; sessionId: 
   // A detached job without a pid cannot be stopped from here (there is no process to signal).
   const stoppable = !task.detached || task.pid !== undefined;
   return (
-    <li data-overview-task={task.taskId} className="flex min-w-0 flex-col gap-1 pt-1">
+    <li data-overview-task={task.taskId} className="flex min-w-0 flex-col pt-1">
       {command ? <CommandWell command={command} /> : null}
       <div className="flex min-h-7 min-w-0 items-center gap-2">
         <Truncate className="min-w-0 flex-1 type-meta text-subtle-foreground" text={`${name} · ${elapsed}`} />

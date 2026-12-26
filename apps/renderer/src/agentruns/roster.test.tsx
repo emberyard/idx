@@ -143,7 +143,7 @@ describe('IDX-1599 the status line, the panel header and the sidebar badge agree
     const line = screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent;
     // ticket 1796: the jobs moved to the header chip; the line above the box speaks of helpers only, the panel header still has both.
     expect(line).toBe('1 helper working');
-    expect(document.querySelector('[data-info-background] [data-roster-line]')!.textContent).toBe('2 helpers, 1 working · 2 background jobs');
+    expect(document.querySelector('[data-info-background] [data-roster-line]')!.textContent).toBe('2 helpers, 1 working');
     expect(document.querySelector('[data-behind-mark]')).toHaveAttribute('data-behind-mark', '3');
   });
   it('nothing runs and nothing needs you: the line is hidden', async () => {

@@ -134,7 +134,6 @@ describe('ticket 1600: Work', () => {
     expect(document.querySelector('[data-testid="status-line"] [data-roster-line]')).not.toBeNull();
     expect(document.querySelectorAll('[data-info-background]')).toHaveLength(1); // ticket 1600: ONE list, no second roster
     expect(header).toMatch(/helpers?, \d working/);
-    expect(header).toContain('1 background job');
     expect(entries.length).toBeGreaterThan(0);
     // The helper: what it does, the model its call named, a Stop, and its job as a count.
     const w = document.querySelector('[data-roster-row="w"]') as HTMLElement;

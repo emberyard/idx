@@ -192,7 +192,7 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
           <div className="pt-1"><Button size="sm" variant="quiet" data-info-show-hidden aria-haspopup="menu" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'hidden' }); }}>{L.showHidden(hidden.length)}</Button></div>
         ) : null}
         <TopLine sessionId={sessionId} />
-        <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className="pt-3 focus-visible:outline-2 focus-visible:outline-ring">
+        <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className={cn('focus-visible:outline-2 focus-visible:outline-ring', (tab === 'usage' || tab === 'tools') && 'pt-3')}>
           {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={set} />
             : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
             : tab === 'usage' ? <UsageTab sessionId={sessionId} />
