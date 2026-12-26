@@ -17,6 +17,7 @@ import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 import { NightlySection } from '../nightly/NightlySection';
 import { useProbe } from '../probe';
+import { hasAwayAddress } from '../hosts';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -80,7 +81,9 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} />}>
         <LimitSections />
         {/* The Mac: its name, whether it is reachable and which IDX it runs; then where it is and the one way to let it go. */}
-        <Section grouped title={SS.mac} testID="settings-mac" footer={NS.oneMac}>
+        <Section grouped title={SS.mac} testID="settings-mac"
+          // Away with an address that works from anywhere: the two usual causes, where a tap on the Mac's line leads.
+          footer={state === 'offline' && host && hasAwayAddress(host) ? `${PHONE_NATIVE.mac.awayUnreachable} ${NS.oneMac}` : NS.oneMac}>
           <Row variant="setting" first icon="desktop" testID="settings-mac-card" accessibilityLabel={`${host?.label ?? S.unknownValue}, ${status}`}>
             <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={1} testID="mac-name">{host?.label ?? S.unknownValue}</T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm }}>
