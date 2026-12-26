@@ -55,8 +55,6 @@ export interface ListboxProps {
   /** ticket 1573: a small mark before a group heading (the model picker's agent mark). */
   groupIcon?: ((group: string) => ReactNode) | undefined;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
-  /** ticket 2043: how the group headings are set (the search palette). */
-  headingClassName?: string | undefined;
 }
 
 /**
@@ -68,7 +66,7 @@ export interface ListboxProps {
 /** ticket 1164: one variant, the picker (a search box over it is the owner's own input; the list is the same). */
 export const LISTBOX_VARIANTS = ['picker'] as const;
 export const LISTBOX_SIZE_TOKENS = { md: 'menu-item' } as const;
-export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, titleFirst = false, className, tabIndex, onKeyDown, query, groupCounts = false, tipActive = false, groupAction, groupIcon, headingClassName }: ListboxProps) {
+export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, titleFirst = false, className, tabIndex, onKeyDown, query, groupCounts = false, tipActive = false, groupAction, groupIcon }: ListboxProps) {
   // The description starts from nothing and grows into what the label leaves; it gives way first.
   const descClass = titleFirst ? 'min-w-0 grow shrink-[999] basis-0 truncate text-xs text-muted-foreground' : 'min-w-0 flex-1 truncate text-xs text-muted-foreground';
   // Keep the active option visible when the list scrolls inside its container (arrows, paging).
@@ -100,7 +98,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
-          {g ? <div className={cn('flex items-baseline gap-2 px-2 pb-0.5 pt-1.5 sidebar-head text-subtle-foreground', headingClassName)}>{groupIcon?.(g) ?? null}<span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}{groupAction ? <span className={cn('shrink-0', !groupCounts && 'ml-auto')}>{groupAction(g)}</span> : null}</div> : null}
+          {g ? <div className="flex items-baseline gap-2 px-2 pb-0.5 pt-1.5 sidebar-head text-subtle-foreground">{groupIcon?.(g) ?? null}<span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}{groupAction ? <span className={cn('shrink-0', !groupCounts && 'ml-auto')}>{groupAction(g)}</span> : null}</div> : null}
           {options.filter((o) => (o.group ?? '') === g).map((o) => (
             <div
               key={o.id}
@@ -114,7 +112,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               data-two-line={o.second ? true : undefined}
               data-wrap={o.wrap || undefined}
               className={cn("group/opt flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) data-two-line:items-start data-two-line:py-1.5 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground",
-                o.quiet && 'min-h-0 py-0 text-caption leading-4 text-muted-foreground', o.quiet === 'first' && 'mt-2',
+                o.quiet && 'min-h-0 py-0 text-caption text-muted-foreground', o.quiet === 'first' && 'mt-2',
                 o.wrap && 'py-1.25 data-two-line:min-h-12 data-two-line:items-center data-two-line:py-1.25 [&_mark]:bg-transparent [&_[data-option-second]_mark]:font-semibold')}
             >
               {o.icon}

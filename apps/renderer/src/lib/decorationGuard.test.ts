@@ -38,6 +38,9 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/renderer/src/chat/OutgoingRows.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/newchat/AgentReadiness.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/newchat/RoomNow.tsx": { "bold or semibold decoration": 1 },
+  // ticket 2043: the drawing's search hits are semibold words, not a yellow mark; "Needs you" in All chats is semibold amber.
+  "apps/renderer/src/browse/AllChatsPage.tsx": { "bold or semibold decoration": 2 },
+  "apps/renderer/src/ui/Listbox.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/chat/TurnTag.tsx": { "tinted emphasis background": 1 },
   "apps/renderer/src/chat/risk.ts": { "bold or semibold decoration": 1 },
   "apps/renderer/src/panel/BrowserView.tsx": { "looping pulse": 1 },

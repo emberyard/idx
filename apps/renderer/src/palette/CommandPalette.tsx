@@ -669,7 +669,7 @@ export function CommandPalette() {
             <EmptyState compact icon={SearchX} title={ACTION_COPY.noMatch(PALETTE_VIEW.copy.noMatchNoun[kind], query)} description={kind === 'all' ? `${SETTINGS_SEARCH.copy.paletteEmptyHint} ${SEARCH.copy.notSearched}` : PALETTE_VIEW.copy.onlyKind(PALETTE_VIEW.copy.kinds[kind])} />
           </div>
         ) : (
-        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText={PALETTE_VIEW.copy.noneYet(PALETTE_VIEW.copy.noMatchNoun[kind])} className="px-2 py-0" headingClassName="pb-0.5 text-caption font-semibold text-subtle-foreground"
+        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText={PALETTE_VIEW.copy.noneYet(PALETTE_VIEW.copy.noMatchNoun[kind])} className="px-2 py-0"
           options={rows.map((r, at) => {
             // Its own group with no heading: it is the end of the list, not one of the commands.
             // "Show N more" and the All chats door are quiet lines in the title column, so neither reads as a result.
