@@ -378,6 +378,9 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
   );
 }
 
+/** ticket 2036: inside a card that opened in place, a block draws no card of its own. */
+export const FlatSections = createContext(false);
+
 /**
  * A titled block: a heading (the card title role: it leads the rows under it). Sections sit 32 apart. The rows sit on the dialog surface, flush with
  * the heading (no inner inset, no card fill). Each row's hairline is the divider. An optional menu at the heading's
@@ -389,6 +392,7 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
   const label = title ?? name;
   const showHeading = heading && label !== pageTitle;
   const dense = useContext(DenseContext);
+  const flat = useContext(FlatSections);
   return (
     <section data-settings-section={name} aria-label={label} className={cn('flex flex-col', dense ? 'gap-3' : 'gap-2')}>
       <div className={cn('flex items-center justify-between gap-2', dense ? 'h-6' : 'h-7', !showHeading && !menu?.length && 'hidden')}>
@@ -399,7 +403,7 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
+      {bare || flat ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
     </section>
   );
 }

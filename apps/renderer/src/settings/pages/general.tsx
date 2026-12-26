@@ -15,7 +15,7 @@ import { VoiceNotesCard } from '../VoiceNotesCard';
 import { PlacedLabs } from '../LabsSettings';
 import { useTrustPick } from '../TrustSettings';
 import { numberAsText } from './models';
-import { type Choice, BETA_SECTION, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue } from '../row';
+import { type Choice, BETA_SECTION, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue, FlatSections } from '../row';
 
 /**
  * Chats (ticket 1928): what a new chat starts with, what carries on by itself, and how links and files open. The rest sits in the More block. The per-project restart choice lives in the project's menu (Projects), not here.
@@ -93,7 +93,7 @@ function MoreBlockRow({ id, label, help, wanted, children }: { id: string; label
           <ChevronRight aria-hidden className={cn('transition-quick', open && 'rotate-90')} />
         </IconButton>
       </SettingRow>
-      {open ? <div id={panel} data-advanced-rows className="flex flex-col gap-4 border-t border-separator px-4 py-3">{children}</div> : null}
+      {open ? <div id={panel} data-advanced-rows className="flex flex-col gap-4 border-t border-separator py-3"><FlatSections.Provider value>{children}</FlatSections.Provider></div> : null}
     </div>
   );
 }
