@@ -332,10 +332,12 @@ export function useLater(on: boolean, ms: number): boolean {
 }
 
 /** A failed run: what happened and why, then the ways on. */
-export function RunFailed({ why, onRetry, onAskFix, busy, onContinue }: { /** The plain reason, when one is known. */ why: string | null; onRetry: () => void; onAskFix: () => void; busy: boolean; /** The agent had done work: this leads, and the message again stands behind it. */ onContinue?: (() => void) | undefined }) {
+export function RunFailed({ why, line, onRetry, onAskFix, busy, onContinue }: { /** The plain reason, when one is known. */ why: string | null; /** The program's own line, where the reason only says that it stopped. */ line: string | null; onRetry: () => void; onAskFix: () => void; busy: boolean; /** The agent had done work: this leads, and the message again stands behind it. */ onContinue?: (() => void) | undefined }) {
+  const { c } = useTheme();
   return (
     <View style={st.turn}>
-      <Held role={CARD_RAIL.failed} testID="run-failed" alert title={WORDS.held.runStopped} sub={why ?? undefined}>
+      <Held role={CARD_RAIL.failed} testID="run-failed" alert title={WORDS.held.runStopped} sub={why ?? WORDS.held.noReason}>
+        {line ? <T style={[TYPE.code, { color: c['danger-text'] }]} selectable testID="run-failed-line">{line}</T> : null}
         {onContinue ? <Button variant="primary" label={PHONE_WEB.copy.needs.restartContinue} onPress={onContinue} disabled={busy} testID="error-continue" style={st.tall} /> : null}
         <View style={st.buttons}>
           <Button {...(onContinue ? {} : { variant: 'primary' as const })} label={C.sendAgain} onPress={onRetry} disabled={busy} testID="error-retry" style={st.cell} />

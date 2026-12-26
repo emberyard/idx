@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, useWindowDimensions, View, type TextInput } from 'react-native';
-import { boxRow, chatLimitView, rpcReason, voiceStatusWords, type Connection, type SendDelivery } from '@idx/phone-core';
+import { boxRow, wordsFitRow, chatLimitView, rpcReason, voiceStatusWords, type Connection, type SendDelivery } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
@@ -13,14 +13,14 @@ import { useApp } from '../store';
 import { sendHaptic } from '../haptic';
 import { sendMessage } from '../sender';
 import { useShotFocus } from '../shotFixture';
-import { HAIRLINE, HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
-import { Chevron, CliMark, Press, T, TextButton } from '../kit';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
+import { Chevron, Press, T, TextButton, type MenuItem } from '../kit';
 import { askKey, useBoxAnswer } from './boxAnswer';
 import { useBoxFocus, useSteady } from './boxFocus';
 import { noteBoxTop } from './ChatThread';
 import { attachItems, AttachStrip } from './AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from './attach';
-import { Composer, type Way } from './Composer';
+import { Composer } from './Composer';
 import { RpcNote } from './RpcNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from './voice';
 import { VoiceMic, VoiceNotice, VoiceRow } from './VoiceNote';
@@ -80,15 +80,17 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
     pictures.clear();
   };
 
-  // ticket 1904: while it works the arrow waits its turn; the two other ways stand over the text, in words. "Send now" only where the agent takes it.
-  const cut: Way[] | undefined = working && online ? [
-    ...(sendingCopyFor(kind).noNow === undefined ? [{ id: 'send-now', label: S.now, hint: S.nowHelp, onPress: () => send('now') }] : []),
-    { id: 'send-stop', label: S.stop, hint: S.stopHelp, onPress: () => send('redirect') },
+  // ticket 1904: while it works the arrow waits its turn (the empty box says so); the two other ways are on a long press of Send (ticket 2050).
+  // "Send now" only where the agent takes it.
+  const cut: MenuItem[] | undefined = working && online ? [
+    ...(sendingCopyFor(kind).noNow === undefined ? [{ id: 'send-now', title: S.now, detail: S.nowHelp, onPress: () => send('now') }] : []),
+    { id: 'send-stop', title: S.stop, detail: S.stopHelp, icon: 'stop' as const, onPress: () => send('redirect') },
   ] : undefined;
   const { width, fontScale } = useWindowDimensions();
   /** Send in words: while something waits it does not simply send. */
   const named = !first || text.trim() === '' ? null : answer?.label ?? WORDS.box.sendAfter;
-  const fit = named ? boxRow({ width: width - (PHONE_GRID.edge + HAIRLINE * 2 + SPACE.xs) * 2, after: answer ? WORDS.box.sendAfter : '', send: named, fontScale: Math.min(fontScale, MAX_SCALE), target: HIT, gap: SPACE.sm, pad: SPACE.lg, padTight: SPACE.md }) : null;
+  const room = { width: width - (PHONE_GRID.edge + HAIRLINE * 2 + SPACE.xs) * 2, fontScale: Math.min(fontScale, MAX_SCALE), target: HIT, gap: SPACE.sm, pad: SPACE.lg };
+  const fit = named ? boxRow({ ...room, after: answer ? WORDS.box.sendAfter : '', send: named, padTight: SPACE.md }) : null;
   const usage = useApp((x) => x.accountUsage);
   const session = useApp((x) => x.sessions[id]);
   const reached = chatLimitView(session, usage, Date.now())?.windows.some((w) => w.state === 'reached') ?? false;
@@ -101,8 +103,10 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
     useBoxFocus.setState({ answers: id });
     return () => useBoxFocus.setState((x) => (x.answers === id ? { answers: null } : x));
   }, [answers, id]);
-  /** At large text, while the agent works and he writes, the other ways to send need the room: mode and model are in "This chat" then. */
-  const narrow = !!cut && hasText && fontScale > PHONE_CHAT.wrapFromScale;
+  /** At large text, once there are words, the chat needs the room: mode and model are in "This chat" then. */
+  const narrow = hasText && fontScale > PHONE_CHAT.wrapFromScale;
+  const modeWord = mode && (!(first || narrow) || permissionModeInfo(mode).dangerous) ? permissionModeInfo(mode) : undefined;
+  const modelWord = modeWord && !first && !narrow ? model : undefined;
 
   // Reply in the verdict card, or a line picked in Changes: the keyboard comes up here.
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -162,17 +166,18 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
     <View ref={at} onLayout={measure} style={st.box}>
       <Composer onTyping={typingHere} inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={placeholder}
         onSend={answer && hasText ? answerIt : () => send()} sendEnabled={(hasText || pictures.count > 0) && !pictures.busy && !pictures.failed}
-        sendLabel={named ?? (first ? WORDS.box.sendAfter : A.send)} sendHint={online ? undefined : CN.offline} sendWord={named ? (fit?.tight ? 'tight' : 'wide') : undefined}
-        ways={first ? (answer && fit?.afterAbove ? [{ id: 'send-after', label: WORDS.box.sendAfter, onPress: () => send() }] : undefined) : cut} waysNote={first ? undefined : WORDS.box.arrowNext}
+        sendLabel={named ?? (first ? WORDS.box.sendAfter : A.send)} sendHint={!online ? CN.offline : cut && !first ? WORDS.work.sendsNext : undefined} sendWord={named ? (fit?.tight ? 'tight' : 'wide') : undefined}
+        ways={first ? (answer ? [{ id: 'send-after', title: WORDS.box.sendAfter, onPress: () => send() }] : undefined) : cut}
+        rowLine={!answers && !!modeWord && !wordsFitRow({ ...room, fontScale: Math.min(fontScale, CHROME_SCALE), words: [modeWord.label, ...(modelWord ? [modelWord] : [])], arrow: SPACE.xs + ARROW, end: named ?? '' })}
         optionsLabel={ATTACH.copy.add} options={fit && !fit.attach ? undefined : attachItems({ reads: agentReadsImages(kind), atMax: pictures.items.length >= ATTACH.max, onLibrary: fromLibrary, onCamera: fromCamera })}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
-        row={answer && hasText ? (fit?.afterAbove ? undefined : <TextButton plain label={WORDS.box.sendAfter} onPress={() => send()} testID="send-after" />)
-          : mode && (!(first || narrow) || permissionModeInfo(mode).dangerous) ? (
+        row={answer && hasText ? (!fit?.after ? undefined : <TextButton plain label={WORDS.box.sendAfter} onPress={() => send()} testID="send-after" />)
+          : modeWord ? (
             <>
-              <Word text={permissionModeInfo(mode).label} name={PHONE_CHAT_V2.copy.modeHeading} danger={permissionModeInfo(mode).dangerous} onPress={() => onChoose('mode')} testID="box-mode" />
-              {first || narrow ? null : <Word text={model} mark={kind} name={PHONE_CHAT_V2.copy.model} onPress={() => onChoose('model')} testID="box-model" />}
+              <Word text={modeWord.label} name={PHONE_CHAT_V2.copy.modeHeading} danger={modeWord.dangerous} onPress={() => onChoose('mode')} testID="box-mode" />
+              {modelWord ? <Word text={modelWord} name={PHONE_CHAT_V2.copy.model} onPress={() => onChoose('model')} testID="box-model" /> : null}
             </>
           ) : undefined}
         notice={notice} />
@@ -180,15 +185,15 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   );
 });
 
-/** One word beside the +, with the arrow that says it opens. "Run without asking" is red. */
-function Word({ text, name, mark, danger, onPress, testID }: { text: string; name: string; /** The agent whose model it is. */ mark?: string | undefined; danger?: boolean; onPress: () => void; testID: string }) {
+const ARROW = SPACE.md + SPACE.xs / 2;
+/** One word beside the +, with the arrow that says it opens. "Run without asking" is red. Never cut (`wordsFitRow`); whose model it is stands in the header. */
+function Word({ text, name, danger, onPress, testID }: { text: string; name: string; danger?: boolean; onPress: () => void; testID: string }) {
   const { c } = useTheme();
   const ink = danger ? c['danger-text'] : c['ink-2'];
   return (
     <Press label={`${name}: ${text}`} onPress={onPress} testID={testID} hitSlop={0} style={st.word}>
-      {mark ? <CliMark kind={mark} /> : null}
-      <T style={[TYPE.secondary, st.wordText, { color: ink }]} numberOfLines={1} cutOk testID={`${testID}-text`}>{text}</T>
-      <Chevron color={ink} dir="down" size={SPACE.md + SPACE.xs / 2} />
+      <T style={[TYPE.secondary, st.wordText, { color: ink }]} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-text`}>{text}</T>
+      <Chevron color={ink} dir="down" size={ARROW} />
     </Press>
   );
 }

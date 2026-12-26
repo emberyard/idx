@@ -8,7 +8,7 @@ import { CARD_SIZES, CARD_VARIANTS, EMPTY_VARIANTS, LOADER_SIZES, LOADER_VARIANT
 
 export { T, Chevron, Icon, type IconName } from './base';
 export { SF_SYMBOL } from './symbols';
-export { HeldMenu, MenuArea, MenuRow, MenuSheet, PressMenu, commandSheet, itemActions, menuAccess, type MenuItem } from './ContextMenu';
+export { HeldMenu, heldOnly, MenuArea, MenuRow, MenuSheet, PressMenu, commandSheet, itemActions, menuAccess, type MenuItem } from './ContextMenu';
 export { MenuButton, menuActions, runChoice, type MenuChoice, type MenuGroup } from './MenuButton';
 export { Button, IconButton, StopButton, buttonColors, type ButtonVariant, type ButtonSize } from './Button';
 export { ActionRow, type RowAction } from './ActionRow';

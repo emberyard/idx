@@ -82,3 +82,36 @@ export function plainToolFailure(output: string, command?: string): { sentence: 
   void command;
   return { sentence: TOOL_FAILURE.neutral, detail: text };
 }
+
+const COUNTED = /(\d+) (?:failed|passed|skipped|xfailed|xpassed)\b/g;
+/** What the runner's own summary line counts in all: vitest "(412)", jest "412 total", else the sum of its counts (pytest). Null when it gives none. */
+function statedTotal(lines: readonly string[]): number | null {
+  const l = lines.map((x) => x.trim()).find((x) => /^Tests:?\s+\d+ failed\b/.test(x) || /^=*\s*(?:\d+ \w+, )*?\d+ failed\b.*\bin [\d.]+s\b/.test(x));
+  if (!l) return null;
+  const said = /\((\d+)\)\s*$/.exec(l) ?? /\b(\d+) total\b/.exec(l);
+  if (said) return Number(said[1]);
+  const counts = [...l.matchAll(COUNTED)].map((m) => Number(m[1]));
+  return counts.length > 1 ? counts.reduce((a, b) => a + b, 0) : null;
+}
+
+/** The name of the first failed test in these lines, without its suites; null when none is named. */
+function failedName(lines: readonly string[]): string | null {
+  for (const raw of lines) {
+    const l = raw.trim();
+    const m = /^FAIL\s+(?:\|[^|]*\|\s*)?\S+\s*[>\u203a]\s*(.+)$/.exec(l) ?? /^\u25cf\s+(.*\u203a.+)$/.exec(l) ?? /^FAILED\s+\S+?::(.+?)(?: - .*)?$/.exec(l) ?? /^not ok \d+ (?:- )?(.+)$/.exec(l);
+    if (m) return m[1]!.split(/\s[>\u203a]\s|::/).pop()!.trim() || null;
+  }
+  return null;
+}
+
+/**
+ * Ticket 2050: a failed test run for its one line ("Tests failed: 1 of 412, crops to a face", `TOOL_FAILURE.testsLine`). Only what the output states:
+ * null without a count, `total` when the summary gives it, `test` when one failed and is named, `file` when they are all in one.
+ */
+export function testsFailed(output: string): { failed: number; total: number | null; test: string | null; file: string | null } | null {
+  const facts = testFacts(output.trim());
+  if (!facts?.count) return null;
+  const lines = output.split('\n');
+  const total = statedTotal(lines);
+  return { failed: facts.count, total: total !== null && total >= facts.count ? total : null, test: facts.count === 1 ? failedName(lines) : null, file: facts.files.length === 1 ? facts.files[0]! : null };
+}

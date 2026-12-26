@@ -123,7 +123,7 @@ const base = (): Data => {
     ses('lg', 'p', 'claude', 'Long chat for the scroll measure', 'idle', 30 * min),
     ses('sh1', 'p', 'claude', 'Add an is_sorted helper', 'idle', 10 * min),
     ses('d2', 'p4', 'claude', L('Draft the follow-up email', `${'Draft the follow-up email'} and then check every screen size on the small phone before the release goes out`), 'idle', 45 * min),
-    ses('d3', 'p2', 'cursor', L('Fix the flaky sitemap test', `${'Fix the flaky sitemap test'} and then check every screen size on the small phone before the release goes out`), 'error', 2 * hour),
+    ses('d3', 'p2', 'cursor', L('Fix the flaky sitemap test', `${'Fix the flaky sitemap test'} and then check every screen size on the small phone before the release goes out`), 'error', 2 * hour, { lastError: 'TypeError: Cannot read properties of undefined (reading "token")\n    at loadPairing (gateway.js:118:9)\nCursor Agent process exited with code 1' }),
   ];
   return {
     sessions, projects: PROJECTS,
@@ -250,7 +250,7 @@ const chatMessages = (id: string): Message[] => {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }], ts: now - 3 * hour },
       { id: 'a', sessionId: id, role: 'assistant', ts: now - 2 * hour, parts: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'pnpm -r test --reporter=verbose' } }, { type: 'text', text: 'Three tests fail in `gateway.test.ts`. The token is read before the pairing record loads. I will move the read behind `await store.ready()`.' }] },
-      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
+      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: `${Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n')}\n\n      Tests  3 failed | 409 passed (412)`, isError: true }] },
     ] as Message[];
   }
   return [
@@ -296,7 +296,7 @@ let waitingSeed: Record<string, Permission> = {};
 const conn = {
   call: async (method: string, params: { id?: string } = {}) => {
     if (method === 'session.messages') return { messages: chatMessages(params.id ?? 'd1'), pendingPermissions: pendingFor[params.id ?? ''] ?? (waitingSeed[params.id ?? ''] ? [waitingSeed[params.id ?? '']!] : []) };
-    if (method === 'session.result') return result;
+    if (method === 'session.result') return params.id === 'd3' ? { ...result, outcome: 'failed', detail: { ...result.detail!, checks: [{ id: 'tests', label: 'Tests', ok: false }] } } : result;
     if (method === 'phone.usage') return useApp.getState().usage;
     if (method === 'account.usage') return useApp.getState().accountUsage;
     if (method === 'pr.checks') { const r = prFor[(params as { sessionId?: string }).sessionId ?? '']; return r ?? null; }

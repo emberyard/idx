@@ -15,18 +15,28 @@ export function stackAnswers(f: AnswerFit): boolean {
 
 /**
  * Ticket 2039: the message box's one row while a request waits: +, "Send after answer", the mic, and Send in words ("Deny and send"). Where they do
- * not all fit, Send gets narrower, then the + steps aside (an answer carries no picture), and where that is not enough the other way to send stands
- * over the text. Widths are an estimate of 15 pt labels, a little wide on purpose.
+ * not all fit, Send gets narrower, then the + steps aside (an answer carries no picture), and where that is not enough "Send after answer" is only
+ * on a long press of Send (ticket 2050). Widths are an estimate of 15 pt labels, a little wide on purpose.
  */
 const WAY_PT = 7.4;
 const SEND_PT = 8.3;
-export interface BoxRow { attach: boolean; tight: boolean; afterAbove: boolean }
+export interface BoxRow { attach: boolean; tight: boolean; after: boolean }
 export function boxRow(o: { width: number; after: string; send: string; fontScale: number; target: number; gap: number; pad: number; padTight: number }): BoxRow {
   const after = o.after.length * WAY_PT * o.fontScale + o.gap;
   const send = o.send.length * SEND_PT * o.fontScale;
   const rest = after + o.gap + o.target + o.gap + send;
-  if (rest + o.target + o.pad * 2 <= o.width) return { attach: true, tight: false, afterAbove: false };
-  if (rest + o.pad * 2 <= o.width) return { attach: false, tight: false, afterAbove: false };
-  if (rest + o.padTight * 2 <= o.width) return { attach: false, tight: true, afterAbove: false };
-  return { attach: true, tight: true, afterAbove: true };
+  if (rest + o.target + o.pad * 2 <= o.width) return { attach: true, tight: false, after: true };
+  if (rest + o.pad * 2 <= o.width) return { attach: false, tight: false, after: true };
+  if (rest + o.padTight * 2 <= o.width) return { attach: false, tight: true, after: true };
+  return { attach: true, tight: true, after: false };
+}
+
+/**
+ * Ticket 2050: whether the mode and the model stand beside the + with every letter ("Run without asking", "Opus 5.5"). `end` is what follows them on
+ * the row in words (Send that names its action); empty = the round Send. Else they take a line of their own: a word is never cut.
+ */
+export function wordsFitRow(o: { width: number; words: readonly string[]; arrow: number; end: string; fontScale: number; target: number; gap: number; pad: number }): boolean {
+  const words = o.words.reduce((n, w) => n + w.length * WAY_PT * o.fontScale + o.arrow, 0) + o.gap * Math.max(0, o.words.length - 1);
+  const send = o.end ? o.end.length * SEND_PT * o.fontScale + o.pad * 2 : o.target;
+  return o.target + o.gap + words + o.gap + o.target + o.gap + send <= o.width;
 }

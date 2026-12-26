@@ -266,7 +266,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View style={st.head}>
-        <ChatBar title={title} agent={session?.kind} project={project} online={online} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} open={limits} onOpen={openLimits} onClose={closeLimits} />} />
+        <ChatBar id={id} title={title} agent={session?.kind} project={project} asks={first !== undefined} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} open={limits} onOpen={openLimits} onClose={closeLimits} />} />
         <ConnectionLine onRetry={retryLink} />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
