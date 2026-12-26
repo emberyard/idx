@@ -7,10 +7,6 @@ import { WORDS } from './config.js';
 export const WORK_COLUMN = {
   /** Rows shown per group before "N more". */
   rows: { needs: 4, review: 5, working: 5 },
-  /** Resting the pointer on a row opens a look at it beside the column. */
-  peek: { openMs: 350, switchMs: 60, closeMs: 260, lines: 6 },
-  /** Rows wait while the pointer moves over the column (until it rests this long), then slide; the rows a window starts with do not move. */
-  settle: { restMs: 900, afterStartMs: 1500, fadeMs: 180 },
   copy: {
     needs: WORDS.inbox.needs,
     review: WORDS.inbox.review,
@@ -18,10 +14,7 @@ export const WORK_COLUMN = {
     more: (n: number): string => `${n} more`,
     fewer: 'Show fewer',
     helpers: (n: number): string => (n === 1 ? '1 helper' : `${n} helpers`),
-    finished: 'Finished',
-    openReview: (title: string): string => `Review ${title}`,
     nothing: 'Nothing to review',
-    carryingOn: 'Carries on by itself in a moment',
     dismiss: 'Put this failure aside',
     /** ticket 1923: what stopped quietly, said under Needs you with its next steps. */
     stall: {
@@ -40,32 +33,7 @@ export const WORK_COLUMN = {
     },
     clearedToast: WORDS.inbox.markedReviewed,
     undo: 'Undo',
-    walk: 'Go through',
-    walkHelp: 'Open the results one after another',
-    toReviewLabel: (n: number): string => (n === 1 ? 'To review, 1 result' : `To review, ${n} results`),
     clearAll: WORDS.inbox.markAllReviewed,
-    peek: {
-      label: (title: string): string => `A look at ${title}`,
-      good: 'Done',
-      goodHelp: 'Reviewed: it leaves the list.',
-      open: 'Open',
-      loading: 'Reading the answer\u2026',
-      noAnswer: 'It ended without a written answer.',
-      asks: 'It asks',
-      stopped: 'It stopped with an error.',
-      putAside: 'Put aside',
-      doing: 'Doing now',
-      asked: 'You asked',
-      lastSaid: 'Last said',
-      steps: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
-      expected: (label: string): string => `expected ${label}`,
-      replyReview: 'Ask for a change',
-      replyWorking: 'Add a message; it is read at the next step',
-      replyFailed: 'Say what to do instead',
-      send: 'Send',
-      sent: (title: string): string => `Sent to ${title}`,
-      notSent: 'Not sent. Your words are still in the box.',
-    },
     bar: {
       label: 'Review finished results',
       at: (at: number, of: number): string => `${at} of ${of}`,

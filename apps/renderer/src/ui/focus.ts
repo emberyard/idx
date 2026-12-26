@@ -130,6 +130,8 @@ export function returnFocus(opener: HTMLElement | null | undefined, fallback?: H
     el.focus({ preventScroll: true });
     if (document.activeElement === el) return;
   }
+  // ticket 2035: beside the Inbox list the keyboard stays free, so the page's keys and the next card go on; the message box takes it only when it is pressed.
+  if (document.querySelector('[data-inbox-reader]')) return;
   const box = [...document.querySelectorAll<HTMLElement>('textarea[aria-label="Message"]')].find(canTake);
   if (box) { box.focus({ preventScroll: true }); return; }
   const main = document.querySelector<HTMLElement>('main [tabindex], main');

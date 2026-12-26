@@ -14,7 +14,7 @@ import { Button } from '../ui';
  * once the card is armed: the person already pressed Review and moved focus here on purpose, and holding a key is not possible
  * for everyone (same reasoning as VoiceOver's plain tap in the iPhone app).
  */
-export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; armed: () => boolean; disabled?: boolean; className?: string; size?: 'md' | 'sm' }>(function HoldAllow({ onDone, armed, disabled, className, size = 'md' }, ref) {
+export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; armed: () => boolean; disabled?: boolean; className?: string; size?: 'md' | 'sm'; /** The key drawn on it; none where that key belongs to the page. */ keys?: string | null }>(function HoldAllow({ onDone, armed, disabled, className, size = 'md', keys = KEYS.allow }, ref) {
   const [holding, setHolding] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const stop = () => { window.clearTimeout(timer.current); timer.current = undefined; setHolding(false); };
@@ -34,7 +34,7 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
         {/* The fill is a transform (scaleX from the left), never a width. The hold length is the attention token (the same 1200 ms as holdMs); letting go uses the exit token. */}
         <span aria-hidden className={cn('pointer-events-none absolute inset-0 origin-left', HOLD_ALLOW.fillClass, holding ? 'hold-fill' : 'hold-release')}
           style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)' }} />
-        <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold} <KeyHint keys={KEYS.allow} tone="on-primary" /></span>
+        <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold} {keys ? <KeyHint keys={keys} tone="on-primary" /> : null}</span>
       </Button>
     </Tooltip>
   );

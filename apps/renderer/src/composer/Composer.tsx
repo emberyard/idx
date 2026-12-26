@@ -179,7 +179,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const sessionId = useChatSessionId();
   // ticket 217: with chat columns every column has a composer; the store-wide nudges (focus, insert, attach) are for the focused one.
   const focused = useChatFocused();
-  const inColumn = useChatScope() !== null;
+  const scope = useChatScope();
+  const inColumn = scope !== null;
+  // ticket 2035: beside the Inbox list the keyboard goes back to the list, whose keys walk on; the box takes it only when it is pressed.
+  const listKeys = scope?.reader === true;
   const slotChat = useContext(SlotChat);
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
@@ -351,9 +354,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // The card was answered and the keyboard was on it: it comes back to the message box (never to <body>).
   const wasPending = useRef(false);
   useEffect(() => {
-    if (wasPending.current && !pending && (document.activeElement === document.body || document.activeElement === null) && focused) box.current?.focus({ preventScroll: true });
+    if (wasPending.current && !pending && (document.activeElement === document.body || document.activeElement === null) && focused && !listKeys) box.current?.focus({ preventScroll: true });
     wasPending.current = pending;
-  }, [pending, focused]);
+  }, [pending, focused, listKeys]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
   const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES, s.sessions[sessionId]?.kind) : 0));
   const requestStop = useRequestStop();

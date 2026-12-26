@@ -1,62 +1,55 @@
-// Red (danger) is only for Failed and High risk rows, each with a word and a shape.
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { memo, useEffect, useRef } from 'react';
-import { cn } from '../lib/cn';
-import { formatAge, plainWhen } from '../lib/format';
-import { useActions, useIdx } from '../store/context';
-import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, Row, StatusGlyph, Tooltip } from '../ui';
-import { CliMark } from '../ui/CliMark';
+import { WORDS } from '#config';
+import type { WorkUpdate } from '@idx/protocol/schemas';
+import { memo } from 'react';
+import { plainWhen } from '../lib/format';
 import { chipWord } from '../ship/model';
 import { usePr } from '../ship/usePr';
-import { type DoneRow as DoneModel, firstSentence } from './inboxModel';
+import { useActions, useIdx } from '../store/context';
+import { RowMark } from '../sidebar/marks';
+import { Button, type MenuEntry } from '../ui';
+import { BARE_BUTTON } from '../ui/cardButton';
+import { type DoneRow as DoneModel, finishedLine } from './inboxModel';
+import { InboxRow, Joined, RowKind, RowLine, rowTitle, usePlace } from './InboxRow';
 
 const C = HOME_PAGE.copy;
 
-/**
- * Two lines: what ran and when it ended; what happened and how many files changed. ticket 1179: the glyph column always holds a glyph (a check, or the
- * red X of a failed chat; the word "Failed" is line 2's first word), so every title starts at one x; the age keeps one right edge; Review is a quiet
- * text action at the end of line 2 that shows on hover and focus, and at rest only on a row you have not looked at yet.
- */
-export const DoneRow = memo(function DoneRow({ row, now, active }: { row: DoneModel; now: number; active: boolean }) {
+/** A result of today that is reviewed: its name, where it is and the first sentence of its answer. Red only for a failure or a failing check. */
+export const DoneRow = memo(function DoneRow({ row, now, selected, onPick }: { row: DoneModel; now: number; selected: boolean; onPick(sessionId: string, key: boolean): void }) {
   const actions = useActions();
   const { result, session } = row;
-  const project = useIdx((s) => s.projects[row.projectId]);
+  const place = usePlace(row.projectId);
   const failed = result.outcome === 'failed';
-  const said = firstSentence(result.spokenSummary) ?? C.noWrittenAnswer;
-  const f = result.files;
-  // ticket 1166: failing checks are told on this row (never counted in Needs you); read from the host's `pr` event, no call here.
-  const prState = usePr(session.id, { ask: false });
-  const prWord = prState.pr && prState.pr.state === 'OPEN' ? chipWord(prState.pr, prState.checks) : null;
-  const root = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
-  const open = (): void => void actions.openChat(row.projectId, session.id);
-  const review = (): void => {
-    void actions.openChat(row.projectId, session.id).then(() => { if (result.summaryId) actions.openDiff({ sessionId: session.id, messageId: result.summaryId }); });
-  };
-  const canReview = f.count > 0 && !!result.summaryId;
+  const { pr, checks } = usePr(session.id, { ask: false });
+  const failing = !failed && pr?.state === 'OPEN' && chipWord(pr, checks).glyph === 'fail' ? WORDS.inbox.checksFail(pr.number) : null;
+  const said = finishedLine(result);
+  const changes: MenuEntry[] = result.files.count > 0 && result.summaryId ? [{
+    kind: 'item', id: 'changes', label: C.review, tooltip: C.files(result.files.count, result.files.add, result.files.del),
+    onSelect: () => void actions.openChat(row.projectId, session.id).then(() => actions.openDiff({ sessionId: session.id, messageId: result.summaryId! })),
+  }] : [];
   return (
-    <li data-reveal-group="" ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined} className="group/row">
-      <Row variant="list" size="sm" selected={active} onClick={open} title={sessionLabel(session)} leading={<StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} />}
-        controlProps={{ 'data-testid': 'row-title', 'aria-description': placeOf(project) }}
-        meta={
-          <span className="flex items-center gap-2">
-            <CliMark session={session} surface="panel" />
-            {row.unread ? <Tooltip bare label={C.unread}><span data-testid="row-unread" role="img" aria-label={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /></Tooltip> : null}
-            <Tooltip bare label={plainWhen(result.finishedAt, now)}><time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} aria-description={plainWhen(result.finishedAt, now)}>{formatAge(Math.max(0, now - result.finishedAt))}</time></Tooltip>
-          </span>
-        }>
-      <div className="flex min-w-0 items-center gap-2 pr-2 pb-1 pl-8 type-meta text-muted-foreground">
-        {failed ? <span data-testid="row-failed" className="shrink-0 font-medium text-danger-text">{C.failed}</span> : null}
-        {!failed && prWord?.glyph === 'fail' ? <span data-testid="row-checks-failing" className="shrink-0 font-medium text-error-foreground">{prWord.short}</span> : null}
-        <Tooltip bare label={result.spokenSummary ?? ''}><span data-testid="row-outcome" className="min-w-0 truncate" aria-description={result.spokenSummary && result.spokenSummary !== said ? result.spokenSummary : undefined}>{said}</span></Tooltip>
-        {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
-        {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}
-        <span className="ml-auto flex shrink-0 items-center">
-          {canReview ? <Button size="xs" variant="quiet" data-testid="row-review" data-reveal="" data-shown={row.unread ? '' : undefined} className="-mr-2 transition-quick" onClick={review}>{C.review}</Button> : null}
-        </span>
-      </div>
-      </Row>
+    <li data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-active={selected || undefined}>
+      <InboxRow testId="home-done-line" sessionId={session.id} title={rowTitle(session)} hover={[rowTitle(session), plainWhen(result.finishedAt, now)].join(' · ')} selected={selected} more own={changes}
+        mark={failed ? <RowMark kind="failed" label={WORDS.state.failed} /> : null} onPick={(key) => onPick(session.id, key)}
+        answers={<Button size="sm" variant="quiet" className={BARE_BUTTON} data-testid="row-open" onClick={() => void actions.openChat(row.projectId, session.id)}>{C.open}</Button>}>
+        <RowLine testId="row-outcome"><Joined parts={[failed ? <RowKind key="f" icon="failed" word={WORDS.state.failed} /> : failing ? <RowKind key="c" icon="failed" word={failing} /> : null, place, failed && said === C.failedLine ? null : said]} /></RowLine>
+      </InboxRow>
+    </li>
+  );
+});
+
+/** A work item whose owner chat finished its turn with nothing pending: it never closes the item. */
+export const ReadyRow = memo(function ReadyRow({ update, now, selected, onPick }: { update: WorkUpdate; now: number; selected: boolean; onPick(sessionId: string, key: boolean): void }) {
+  const place = usePlace(update.projectId ?? null);
+  const chat = useIdx((s) => (update.sessionId ? s.sessions[update.sessionId] : undefined));
+  const pick = (key: boolean): void => { if (update.sessionId) onPick(update.sessionId, key); };
+  return (
+    <li data-testid="home-ready-row" data-item={update.itemId} data-session={update.sessionId ?? undefined}>
+      <InboxRow testId="home-ready-line" sessionId={update.sessionId ?? update.itemId} mark={<RowMark kind="unread" label={C.list.ready} />} title={chat ? rowTitle(chat) : update.title} selected={selected}
+        hover={[chat ? rowTitle(chat) : update.title, plainWhen(update.at, now)].join(' · ')} onPick={pick}
+        answers={<Button size="sm" variant="quiet" className={BARE_BUTTON} data-testid="row-open" disabled={!update.sessionId} onClick={() => pick(false)}>{C.open}</Button>}>
+        <RowLine testId="row-outcome"><Joined parts={[place, chat ? update.title : null]} /></RowLine>
+      </InboxRow>
     </li>
   );
 });

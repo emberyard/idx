@@ -131,7 +131,8 @@ export function TopBar() {
     ...appEntries(),
   ];
   // A menu with nothing in it is not drawn.
-  const hasMenu = !sidebarShown || frontProject || projectCount > 1 || tilesOn || windowEntries !== null || awake !== null;
+  // ticket 2035: nor on the Inbox: its rows are in the command search, the menu bar and a project's own menu.
+  const hasMenu = view !== 'home' && (!sidebarShown || frontProject || projectCount > 1 || tilesOn || windowEntries !== null || awake !== null);
   if (groupsOn && view === 'chat' && sidebarShown && !locked && !remote) return null;
   return (
     <header ref={bar} role="banner" data-compact={compact || undefined}
@@ -147,7 +148,7 @@ export function TopBar() {
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
       {/* ticket 1771: the right group, left to right: what the chat draws (turn tag, Chat | Terminal), the panel buttons, ⋯. */}
-      <div data-testid="header-right" className="flex shrink-0 items-center gap-2">
+      <div data-testid="header-right" className={cn('flex shrink-0 items-center gap-2', view === 'home' && 'not-has-[>:not(:empty)]:hidden')}>
         <span ref={useHeaderSlot.getState().setTrailEl} data-testid="topbar-trail" className="flex shrink-0 items-center gap-2 empty:hidden" />
         {chatView && !groupsOn ? <PanelToggles /> : null}
         {/* ticket 1899: "This Mac" says nothing while everything runs on it; the chip names another machine. The chat's ⋯ menu and the command search open the list. */}

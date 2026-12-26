@@ -46,6 +46,14 @@ export interface AnswerFlow {
   secondsLeft(now: number): number;
 }
 
+let reviewAsked: { id: string; at: number } | null = null;
+/**
+ * ticket 2035: Review pressed on an Inbox row: the card that opens for this request starts on its Review step. Nothing is sent; Allow is still the hold.
+ * It holds for a moment, not for one card: a card is drawn in the thread first and then on the message box.
+ */
+export const openOnReview = (id: string): void => { reviewAsked = { id, at: Date.now() }; };
+const askedNow = (id: string): boolean => reviewAsked?.id === id && Date.now() - reviewAsked.at < APPROVAL_FLOW.openOnReviewMs;
+
 export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFlow {
   const actions = useActions();
   const store = useIdxStore();
@@ -53,7 +61,7 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
   const entry = usePending((s) => s.entries[id]);
   const { stopped } = useStoppedChat(sessionId);
   const tier = riskTier(permission);
-  const [local, setLocal] = useState<LocalState>('idle');
+  const [local, setLocal] = useState<LocalState>(() => (tier === 'high' && askedNow(id) ? 'review' : 'idle'));
   const [arming, setArming] = useState(false);
   const [lateNote, setLateNote] = useState<string | null>(null);
   const pressedNote = usePressedNotes((s) => s.notes[id] ?? null);
@@ -165,7 +173,7 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
     holdDone,
     undo,
     sendNow: (how = 'pointer') => { if (how === 'pointer' || Date.now() - stage.current >= APPROVALS.armMs) sendPendingNow(id); },
-    cancel: () => { if (localRef.current !== 'idle') go('idle'); },
+    cancel: () => { if (localRef.current === 'idle') return; reviewAsked = null; go('idle'); },
     error: entry?.error ?? null,
     note: lateNote ?? pressedNote,
     secondsLeft: (now) => (entry?.state === 'undo' ? Math.max(0, Math.ceil((entry.until - now) / APPROVALS.secondMs)) : 0),

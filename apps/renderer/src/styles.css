@@ -355,14 +355,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 .idx-tab {
   position: relative;
 }
-/* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the words of the mode (its icon stays, with its tooltip).
-   The model's name shrinks with an ellipsis and is never hidden. */
+/* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the account, the words of the mode (its icon
+   stays, with its tooltip). `data-tight` lists what gave way (toolbarFit.ts measures it). The model's name goes last: it is cut in the middle, never hidden. */
 [data-composer-row] { container-type: inline-size; }
 @container (max-width: 38.75rem) { [data-composer-hint] { display: none; } }
 @container (max-width: 33.75rem) { [data-picker-effort] { display: none; } }
 [data-picker="mode"] [data-mode-glyph] { display: none; }
 [data-picker="mode"][data-icon-only] [data-mode-glyph] { display: block; }
-@container (max-width: 29.375rem) { [data-picker="mode"] [data-picker-label] { display: none; } [data-picker="mode"] [data-mode-glyph] { display: block; } }
+[data-tight~="hint"] [data-composer-hint], [data-tight~="effort"] [data-picker-effort], [data-tight~="account"] [data-picker-account-words] { display: none; }
+[data-tight~="mode"] [data-picker="mode"] [data-picker-label] { display: none; }
+[data-tight~="mode"] [data-picker="mode"] [data-mode-glyph] { display: block; }
 /* Empty states inside a group: 16 px of padding, wrapped inside the group; under 280 px wide only the icon and the action show. */
 [data-pane-body] { container-type: inline-size; }
 [data-pane-body] { overflow-y: auto; }
@@ -620,6 +622,22 @@ html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-
 [data-edge='attn'] { --edge: var(--idx-attn-border); border-color: var(--edge); }
 [data-edge='danger'] { --edge: var(--idx-danger); border-color: var(--edge); }
 /* What kind of ask it is, in words: caption size, semibold. */
+/* ticket 2035: a row of the Inbox: the chat's name on a tight line, what kind of wait it is, and the head of a group. */
+@utility row-title {
+  font-size: var(--idx-text-ui);
+  line-height: calc(var(--spacing) * 4.5);
+  font-weight: 400;
+}
+@utility row-kind {
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-meta);
+  font-weight: 600;
+}
+@utility group-title {
+  font-size: var(--idx-text-meta);
+  line-height: calc(var(--spacing) * 5);
+  font-weight: 600;
+}
 @utility request-kind {
   font-size: var(--idx-text-caption);
   line-height: var(--idx-leading-caption);
@@ -642,7 +660,7 @@ html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-
 }
 /* The answers of a card: one button shape on every step (28 high, 13 px label, 12 px sides), its key number in a hairline box of the label's own ink. */
 [data-request-card] [data-answer-row] [data-kit='button'] { padding-inline: calc(var(--idx-size-spacing) * 3); font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
-[data-request-card] [data-key-hint] kbd, [data-request-card] [data-option-number] kbd {
+:is([data-request-card], [data-reader-head]) [data-key-hint] kbd, [data-request-card] [data-option-number] kbd {
   height: calc(var(--idx-size-spacing) * 4.5);
   min-width: calc(var(--idx-size-spacing) * 4.5);
   border: var(--idx-size-hairline) solid currentColor;

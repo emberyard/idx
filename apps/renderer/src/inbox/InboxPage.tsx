@@ -1,63 +1,55 @@
-import { ReviewGroup } from './ReviewGroup';
-import { useReviewRows } from '../work/useReviewRows';
-import { byVerdict, useReviewVerdicts } from '../work/verdicts';
-import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
-import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
+import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { APPROVALS, keysFor, RENDERER } from '#config';
+import type { ChatResult, WorkUpdate } from '@idx/protocol/schemas';
+import { APPROVALS, RENDERER, WORDS } from '#config';
+import { CircleHelp } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useStopChat } from '../chat/stopChat';
+import { useShallow } from 'zustand/react/shallow';
+import { isLimitText } from '../accounts/limitText';
+import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { focusIsIdle } from '../chat/cardFocus';
+import { HomeMaster } from '../home/HomeMaster';
+import { openShortcutsGuide } from '../keys/guideStore';
+import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { isEditableTarget } from '../lib/dom';
 import { useElementWidth } from '../lib/useElementWidth';
-import { usePageColumn } from '../shell/pageFrame';
 import { useNow } from '../lib/useNow';
+import { useMasterOn, useReadyForReview, useWorkCountsByProject } from '../master/useMaster';
 import { useProjectCardsSync } from '../projects/cards';
+import { useHeaderSlot } from '../shell/headerSlot';
 import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { isListedProject, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { useShallow } from 'zustand/react/shallow';
-import { Check, CheckCheck, CircleCheck, Loader2, X } from 'lucide-react';
-import { Button, Card, EmptyState, Kbd, PageHeader, Row } from '../ui';
-import { LaunchNotes } from './LaunchNotes';
-import { formatAge } from '../lib/format';
-import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
-import { isLimitText } from '../accounts/limitText';
+import { IconButton, Row, Tooltip } from '../ui';
+import { landOn } from '../work/review';
+import { useReviewRows } from '../work/useReviewRows';
+import { byVerdict, useReviewResults } from '../work/verdicts';
 import { useAnswered } from './answered';
-import { DoneRow } from './DoneRow';
-import { InboxLimitsLine } from '../activity/InboxLimitsLine';
-import { RunWatchLine } from '../runwatch/RunWatchLine';
-import { HomeMaster } from '../home/HomeMaster';
-import { HomeLinks } from './HomeLinks';
 import { CutOffCard } from './CutOffCard';
-import { ExtraLine, FinishedLine, GroupHead, NeedsLine, QuietLine, ReadyLine, WorkingLine } from './HomeRows';
-import type { WorkUpdate } from '@idx/protocol/schemas';
-import { useMasterOn, useReadyForReview, useWorkCountsByProject } from '../master/useMaster';
+import { DoneRow } from './DoneRow';
 import { handoffText } from './handoff';
-import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
 import { type FeedItem, feedOf, type WorkerStamp } from './inboxFeed';
-import { doneRows, listed, needsKind, quietMs, riskTier, startOfLocalDay, ticketRows, unsavedRows, walkOrder, queuedChatIds, workingRows } from './inboxModel';
-import { lastSignal } from '../store/liveSignal';
-import { NeedsRow } from './NeedsRow';
+import { InboxCalm, InboxFolds } from './InboxFolds';
+import { InboxMenu } from './InboxMenu';
+import { doneRows, type DoneRow as DoneModel, listed, needsKind, queuedChatIds, startOfLocalDay, ticketRows, unsavedRows, walkOrder, type WorkingRow as WorkingModel, workingRows } from './inboxModel';
+import { InboxReader, SheetHeader } from './InboxReader';
+import { BesideContext, GroupHead, InboxRow, rowTitle } from './InboxRow';
+import { LaunchNotes } from './LaunchNotes';
+import { useArrivals, useListFlip } from './listMotion';
+import { ExtraRow, NeedsRow } from './NeedsRow';
+import { ReviewGroup, useMarkReviewed } from './ReviewGroup';
 import { useDoneToday } from './useDoneToday';
 import { usePendingRequests } from './usePendingRequests';
-import { WorkingRow } from './WorkingRow';
-import { useArrivals, useListFlip } from './listMotion';
 import { useWorkingMessages } from './useWorkingMessages';
-import { NewChatIcon, WarnIcon } from '../ui/icons';
+import { WorkingRow } from './WorkingRow';
 
 const C = HOME_PAGE.copy;
+const W = WORDS.inbox;
 
-/**
- * A waiting chat's answer button, on its opened card or (ticket 2019) on its line. A selection that landed there by itself (`keys` false)
- * never answers from the line: a key aimed at the card before must not start on this one.
- */
-const CHAT_ATTR = 'data-session';
-const rowButton = (sid: string, testId: string, keys: boolean): string => `:is([data-testid="inbox-row"]${keys ? ', [data-testid="home-needs-row"]' : ''})[${CHAT_ATTR}="${CSS.escape(sid)}"] [data-testid="${testId}"]`;
+type Pick = (sessionId: string, key: boolean) => void;
 
 /** Rows keep their place while the pointer or focus is on the page (the sidebar's rule); new rows join at the end until it leaves. */
 function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
@@ -69,7 +61,7 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
-interface Ghost { entry: NeedsYouEntry; index: number; decision: 'allow' | 'deny'; /** The option picked, for a question. */ choice: string | undefined; height: number; since: number; /** Fading out: the row is going, its place closes up when the fade ends. */ leaving?: boolean }
+interface Ghost { entry: NeedsYouEntry; index: number; decision: 'allow' | 'deny'; height: number; since: number; /** Fading out: the row is going, its place closes up when the fade ends. */ leaving?: boolean }
 
 /**
  * After an answer the row keeps its height and says what happened for `answeredLingerMs` (and while the pointer is in the column),
@@ -84,7 +76,7 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
   const clear = useAnswered((s) => s.clear);
   useLayoutEffect(() => {
     const root = column.current;
-    if (root) for (const el of root.querySelectorAll<HTMLElement>('[data-testid="inbox-row"]')) heights.current.set(el.dataset.session!, el.offsetHeight);
+    if (root) for (const el of root.querySelectorAll<HTMLElement>('[data-testid="home-needs-row"]')) heights.current.set(el.dataset.session!, el.offsetHeight);
   });
   useEffect(() => {
     const now = new Set(entries.map((e) => e.sessionId));
@@ -92,7 +84,7 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
     prev.current = [...entries];
     if (left.length === 0) return;
     setGhosts((g) => [...g, ...left.filter(({ e }) => !g.some((x) => x.entry.sessionId === e.sessionId))
-      .map(({ e, index }): Ghost => ({ entry: e, index, decision: answered[e.sessionId]!.decision, choice: answered[e.sessionId]!.choice, height: Math.max(heights.current.get(e.sessionId) ?? 0, answered[e.sessionId]!.height), since: Date.now() }))]);
+      .map(({ e, index }): Ghost => ({ entry: e, index, decision: answered[e.sessionId]!.decision, height: Math.max(heights.current.get(e.sessionId) ?? 0, answered[e.sessionId]!.height), since: Date.now() }))]);
   }, [entries, answered]);
   // The pointer's place is read from the browser (`:hover`), not from enter / leave events: the listeners used to be added only after the first
   // answer, by which time the pointer had already entered the column, so it was never "in" and the card left under it after the linger.
@@ -139,38 +131,22 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
   return ghosts.filter((x) => answered[x.entry.sessionId] !== undefined);
 }
 
-/** The answered row keeps its card and its place: who asked (project, chat) and what you did, in a word with its mark. It is what the card became, not an empty box. */
-function GhostRow({ g, active }: { g: Ghost; active: boolean }) {
+/** An answered row keeps its place and says what you did; it is what the row became, not an empty box. */
+function GhostRow({ g }: { g: Ghost }) {
   const allowed = g.decision === 'allow';
-  const Mark = allowed ? Check : X;
   return (
-    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-active={active || undefined} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }}
-      className={cn('row-leave flex flex-col', active && 'row-current')}>
-      <Card className="flex flex-1 flex-col gap-2">
-      <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
-        <span className="header-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
-      </div>
-      <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
-        <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{g.choice !== undefined ? C.answered(g.choice) : allowed ? C.allowed : C.denied}</span>
-      </p>
-      </Card>
+    <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }} className="row-leave flex flex-col justify-center">
+      <InboxRow testId="inbox-answered-line" sessionId={g.entry.sessionId} title={rowTitle(g.entry.session)} onPick={() => undefined}
+        end={<span role="status">{allowed ? C.allowed : C.denied}</span>} />
     </li>
   );
 }
 
-function NeedsGroup({ list, extras, fetched, now, activeKey, keysLive, onCopied, copied }: {
-  list: readonly NeedsYouEntry[]; extras: readonly FeedItem[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; keysLive: boolean; onCopied(ok: boolean): void;
-  /** The "Copied" / "Could not copy" note of Copy handoff (true / false; null = nothing to say). */ copied: boolean | null;
-}) {
-  const sorted = useMemo(() => orderByProjectNewest(list.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [list]);
-  const entries = useHeld(sorted, (e) => e.sessionId);
+function NeedsGroup({ entries, extras, fetched, now, picked, beside, onPick, onWhole }: { entries: readonly NeedsYouEntry[]; extras: readonly FeedItem[]; fetched: ReadonlySet<string>; now: number; picked: string | null; beside: boolean; onPick: Pick; onWhole(sessionId: string): void }) {
   const column = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const ghosts = useGhosts(entries, column);
   const arrivals = useArrivals(entries.map((e) => e.sessionId));
-  // Answer opens the full request card under the line (the card keeps every guard: arming, risk, undo). Open leaves for the chat.
-  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (id: string): void => setOpenIds((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const shape = `${entries.map((e) => e.sessionId).join(',')}|${ghosts.map((g) => g.entry.sessionId).join(',')}`;
   useListFlip(listRef, shape);
   const seen = useRef(shape);
@@ -182,108 +158,67 @@ function NeedsGroup({ list, extras, fetched, now, activeKey, keysLive, onCopied,
     const id = window.setTimeout(() => setDisarmed(false), APPROVALS.armMs);
     return () => window.clearTimeout(id);
   }, [shape]);
-  const showProject = new Set(entries.map((e) => e.projectId)).size > 1;
-  const answerable = (e: NeedsYouEntry): boolean => { const r = e.waiting.requests[0]; const k = needsKind(e.waiting, fetched); return !(r && (k === 'tool' || k === 'edit') && riskTier(r) === 'high'); };
-  const focusId = activeKey?.startsWith('n:') ? activeKey.slice(2) : activeKey === null ? (entries.find(answerable) ?? entries[0])?.sessionId : undefined;
-  const items: ReactNode[] = [];
-  for (const e of entries) {
-    const kind = needsKind(e.waiting, fetched);
-    const isOpen = openIds.has(e.sessionId);
-    items.push(<NeedsLine key={e.sessionId} entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} open={isOpen} primary={e.sessionId === focusId} disarmed={disarmed} onToggle={() => toggle(e.sessionId)} />);
-    if (isOpen) items.push(
-      <ul key={`card:${e.sessionId}`} data-testid="home-answer-card" className="flex flex-col px-2 pb-3">
-        <NeedsRow entry={e} kind={kind} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
-      </ul>,
-    );
-  }
-  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} active={activeKey === `n:${g.entry.sessionId}`} />);
-  for (const x of extras) items.push(<ExtraLine key={x.id} kind={x.kind} sessionId={x.sessionId} projectId={x.projectId} title={x.title} body={x.body} at={x.at} now={now} />);
-  const count = list.length + extras.length;
+  const items: ReactNode[] = entries.map((e) => (
+    <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} selected={picked === e.sessionId} open={beside && picked === e.sessionId} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} onPick={onPick} onWhole={onWhole} />
+  ));
+  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} />);
+  for (const x of extras) items.push(<ExtraRow key={x.id} x={x} now={now} selected={picked === x.sessionId} onPick={onPick} />);
+  // A group with nothing in it is left out; the column stays, so a pointer resting there keeps an answered row in its place.
   return (
-    <section ref={column} aria-label={C.columns.needs} data-testid="inbox-col-needs" className="flex min-w-0 flex-col">
-      <div className="flex items-center gap-3">
-        <GroupHead id="needs" label={C.columns.needs} count={count} amber />
-        <span className="ml-auto flex items-center gap-3">
-          {copied !== null ? <span role="status" className="type-caption text-muted-foreground">{copied ? C.copied : C.copyFailed}</span> : null}
-          <AllowAllSafeButton />
-        </span>
-      </div>
-      {items.length === 0 ? <QuietLine id="needs" text={C.list.emptyNeeds} /> : <ul ref={listRef} className="flex flex-col">{items}</ul>}
+    <section ref={column} aria-label={W.needs} data-testid="inbox-col-needs" className="flex min-w-0 flex-col">
+      {items.length > 0 ? <GroupHead id="needs" label={W.needs} count={entries.length + extras.length}><AllowAllSafeButton /></GroupHead> : <AllowAllSafeButton className="self-end" />}
+      <ul ref={listRef} className="flex flex-col">{items}</ul>
     </section>
   );
 }
 
-function WorkingGroup({ rows, activeKey }: { rows: ReturnType<typeof workingRows>; activeKey: string | null }) {
+function WorkingGroup({ rows, picked, onPick, head = true }: { rows: readonly WorkingModel[]; picked: string | null; onPick: Pick; head?: boolean }) {
   // The one clock for every working row: this group redraws once a second, nothing above it does.
   const now = useNow(RENDERER.clockTickMs);
-  const held = useHeld(rows, (r) => r.session.id);
   const [all, setAll] = useState(false);
-  const shown = all ? held : held.slice(0, HOME_PAGE.workingShown);
-  const hidden = held.length - shown.length;
+  const shown = all ? rows : rows.slice(0, HOME_PAGE.workingShown);
+  const hidden = rows.length - shown.length;
   const listRef = useRef<HTMLUListElement>(null);
   useListFlip(listRef, shown.map((r) => r.session.id).join(','));
   useWorkingMessages(shown.map((r) => r.session.id));
-  // A group with nothing in it is left out.
-  if (held.length === 0) return null;
+  if (rows.length === 0) return null;
   return (
-    <section aria-label={C.columns.working} data-testid="inbox-col-working" className="flex min-w-0 flex-col">
-      <GroupHead id="working" label={C.columns.working} count={held.length} />
+    <section aria-label={W.working} data-testid="inbox-col-working" className="flex min-w-0 flex-col">
+      {head ? <GroupHead id="working" label={W.working} count={rows.length} /> : null}
       <ul ref={listRef} className="flex flex-col">
-        {shown.map((r) => <WorkingLine key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} />)}
+        {shown.map((r) => <WorkingRow key={r.session.id} row={r} now={now} selected={picked === r.session.id} onPick={onPick} />)}
         {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-working-more' }} /></li> : null}
       </ul>
     </section>
   );
 }
 
-function DoneGroup({ rows, ready, now, activeKey }: { rows: ReturnType<typeof doneRows>; ready: readonly WorkUpdate[]; now: number; activeKey: string | null }) {
-  const held = useHeld(rows, (r) => r.session.id);
-  const [all, setAll] = useState(false);
-  // Rows are held still under the pointer, so a chat that finishes then joins at the end: it must not be folded away there. It shows below the others until the hold ends.
-  const newest = new Set(rows.slice(0, HOME_PAGE.doneShown).map((r) => r.session.id));
-  const shown = all ? held : held.filter((r, i) => i < HOME_PAGE.doneShown || newest.has(r.session.id));
-  const hidden = held.length - shown.length;
-  const listRef = useRef<HTMLUListElement>(null);
-  useListFlip(listRef, shown.map((r) => r.session.id).join(','));
-  if (rows.length === 0 && ready.length === 0) return null;
+/** The day's results already looked at, once its fold is opened. */
+function DoneGroup({ rows, now, picked, onPick, onClose, head = true }: { rows: readonly DoneModel[]; now: number; picked: string | null; onPick: Pick; onClose(): void; head?: boolean }) {
+  if (rows.length === 0) return null;
   return (
-    <section aria-label={C.columns.done} data-testid="inbox-col-done" className="flex min-w-0 flex-col">
-      <GroupHead id="done" label={C.columns.done} count={rows.length + ready.length} />
-      <ul ref={listRef} className="flex flex-col">
-        {ready.map((u) => <ReadyLine key={`ready:${u.itemId}`} update={u} now={now} />)}
-        {shown.map((r) => <FinishedLine key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
-        {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-done-more' }} /></li> : null}
-      </ul>
+    <section aria-label={W.reviewedToday} data-testid="inbox-col-done" className="flex min-w-0 flex-col">
+      {head ? <GroupHead id="done" label={W.reviewedToday} count={rows.length} onFold={onClose} /> : null}
+      <ul className="flex flex-col">{rows.map((r) => <DoneRow key={r.session.id} row={r} now={now} selected={picked === r.session.id} onPick={onPick} />)}</ul>
     </section>
   );
 }
 
 /* ── the page ────────────────────────────────────────────────────────────────────────────────────────────── */
 
-/**
- * ticket 1179 (item 4): nothing waiting, nothing working, nothing done. This is the first thing a fresh install shows, so it is a page, not a bare line:
- * what an empty Inbox means, and ONE next step: start a chat in a project, or add a project when there is none (or open Projects when none is open).
- */
-function CalmEmpty() {
-  const actions = useActions();
-  const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
-  const front = useIdx((st) => st.windowProjectIds.find((id) => st.projects[id] && !st.projects[id]!.quick) ?? null);
-  const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
-  // ticket 1259 (large display): what the page holds, one next step, and beside them a small Inbox in use (invented rows), not a lone line in a field.
+/** The page's name and its keys, in the sheet's header, over the list; the reader draws its own header after them. */
+function ListHead({ page, listPx }: { page: RefObject<HTMLElement | null>; listPx: number | null }) {
+  const slot = useHeaderSlot((s) => s.el);
+  const [inset, setInset] = useState(0);
+  // The header leaves room for the window's buttons when the sidebar is away: the list's edge is measured from where the words start.
+  useLayoutEffect(() => { if (slot && page.current) setInset(Math.round(slot.getBoundingClientRect().left - page.current.getBoundingClientRect().left)); });
   return (
-    <div data-testid="home-next" data-home-next={kind} className="flex min-h-0 flex-1 flex-col">
-      <EmptyState variant="page" icon={kind === 'first' ? NewChatIcon : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
-        benefits={C.calm.explain.map((x) => ({ icon: EXPLAIN_ICON[x.id], text: `${x.word}: ${x.line}` }))}
-        action={kind === 'first'
-          ? <Button variant="primary" data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
-          : kind === 'closed'
-            ? <Button variant="primary" data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
-            : <Button variant="primary" data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
+    <div data-testid="inbox-header" style={listPx === null ? undefined : { width: Math.max(0, listPx - inset) }} className={cn('flex min-w-0 items-center self-stretch', listPx === null ? 'flex-1 pr-2' : 'shrink-0 pr-4')}>
+      <h1 className="min-w-0 flex-1 truncate chat-title text-foreground">{C.title}</h1>
+      <Tooltip label={W.keysHelp} side="bottom"><IconButton size="sm" variant="quiet" className="app-no-drag" label={W.keysHelp} data-testid="inbox-keys" onClick={() => openShortcutsGuide()}><CircleHelp aria-hidden /></IconButton></Tooltip>
     </div>
   );
 }
-
-const EXPLAIN_ICON = { needs: WarnIcon, working: Loader2, done: CheckCheck } as const;
 
 /** Queued workers and workers that need you. A missing method is an empty list. */
 function useWaitingWorkers(): WorkerStamp[] {
@@ -304,7 +239,12 @@ function useWaitingWorkers(): WorkerStamp[] {
   return rows;
 }
 
-function Body() {
+const NO_READY: readonly WorkUpdate[] = [];
+/** The first match that is drawn: a request waiting behind another one stays mounted, hidden, and no key may answer it. */
+const onScreen = (selector: string): HTMLElement | null => [...document.querySelectorAll<HTMLElement>(selector)].find((x) => x.closest('[hidden]') === null) ?? null;
+const byChat = (r: { session: { id: string } }): string => r.session.id;
+
+function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | null>; list: RefObject<HTMLDivElement | null>; /** There is room for the picked chat beside the list. */ beside: boolean; listPx: number }) {
   const store = useIdxStore();
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
@@ -313,13 +253,13 @@ function Body() {
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
   const cards = useIdx((s) => s.projectCards);
+  // ticket 2035: the one that has waited longest first, the order of `needsYou.ts`.
   const needsList = useNeedsYouList();
   const fetched = usePendingRequests(needsList);
   const done = useDoneToday();
   const allowAll = useAllowAllSafe();
-  // ticket 1328: a chat stopped at a usage limit needs you, but it did not fail: it is not counted or toned as a failure.
-  const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error' && !isLimitText(e.session.lastError)), [needsList, fetched]);
-  const sortedNeeds = useMemo(() => orderByProjectNewest(needsList.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [needsList]);
+  // ticket 1328: a chat stopped at a usage limit needs you, but it did not fail: it is not counted as a failure.
+  const failedCount = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error' && !isLimitText(e.session.lastError)).length, [needsList, fetched]);
   const workers = useWaitingWorkers();
   const limits = useIdx((s) => s.resumeAt);
   const queuedList = useIdx(useShallow((s) => queuedChatIds(s.messages)));
@@ -330,187 +270,217 @@ function Body() {
   const masterOn = useMasterOn();
   const countRows = useWorkCountsByProject(masterOn);
   const hostWorking = useMemo(() => new Set((countRows ?? []).flatMap((r) => r.workingChats)), [countRows]);
-  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds, agents: chatAgents, hostWorking }), [sessions, projects, pendingArchive, waitingIds, queuedIds, chatAgents, hostWorking]);
-  const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
+  const workingNow = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds, agents: chatAgents, hostWorking }), [sessions, projects, pendingArchive, waitingIds, queuedIds, chatAgents, hostWorking]);
+  const busy = useMemo(() => new Set([...waitingIds, ...workingNow.map(byChat)]), [waitingIds, workingNow]);
   const snoozes = useIdx((s) => s.snoozes);
   const parked = usePrefs((p) => p.parked);
   const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
-  // ticket 1602: work items whose owner chat finished its turn today with nothing pending and nothing running are "Ready for review" in Finished today (the host's own word, `work.updates`). A chat already listed there keeps its own row and its Review.
   const readyAll = useReadyForReview(startOfLocalDay(now), masterOn);
   const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds, away }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds, away]);
-  const ready = useMemo(() => readyAll.filter((u) => u.sessionId === null || (!doneList.some((d) => d.session.id === u.sessionId) && !busy.has(u.sessionId) && sessions[u.sessionId]?.archived !== true)), [readyAll, doneList, busy, sessions]);
-  const extras = useMemo(() => feedOf({
-    needs: sortedNeeds,
-    results: done.results,
-    limits: Object.values(limits).filter((l) => l.state === 'waiting'),
-    workers,
-  }).filter((r) => r.kind === 'limit' || r.kind === 'worker'), [sortedNeeds, done.results, limits, workers]);
+  const extras = useMemo(() => feedOf({ needs: needsList, results: done.results, limits: Object.values(limits).filter((l) => l.state === 'waiting'), workers }).filter((r) => r.kind === 'limit' || r.kind === 'worker'), [needsList, done.results, limits, workers]);
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
-  // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
   const reviewable = useReviewRows();
-  // ticket 1960: a result that asks something or failed a check leads the list, and the arrow keys walk the same order.
-  const verdicts = useReviewVerdicts(reviewable);
-  const review = useMemo(() => byVerdict(reviewable, verdicts), [reviewable, verdicts]);
-  // ticket 1931: a result still to review is listed there, not again among the day's finished ones.
-  const finished = useMemo(() => doneList.filter((d) => !review.some((r) => r.session.id === d.session.id)), [doneList, review]);
-  const order = useMemo(() => walkOrder(sortedNeeds.map((e) => e.sessionId), review.map((r) => r.session.id), working.map((w) => w.session.id), finished.map((d) => d.session.id)), [sortedNeeds, review, working, finished]);
-  const [activeKey, setActive] = useState<string | null>(null);
-  const [keysLive, setKeysLive] = useState(true);
-  const lastIndex = useRef(0);
-  const holdRef = useRef<string | null>(null);
-  const answeredBy = useAnswered((s) => s.by);
-  const vacated = activeKey !== null && !order.includes(activeKey);
-  const holding = vacated && answeredBy[activeKey.slice(2)] !== undefined;
-  // While the answered card is still on screen, selection stays on it. The index it left is the next card, and only after the settle.
-  // An answered request hands the selection to the next waiting card; when it was the last one, to the card above it (never to a Working row).
-  const after = (key: string): string | null => {
-    const waitingKeys = key.startsWith('n:') ? order.filter((k) => k.startsWith('n:')) : [];
-    return waitingKeys.length > 0 ? waitingKeys[Math.min(lastIndex.current, waitingKeys.length - 1)]! : order[Math.min(lastIndex.current, Math.max(0, order.length - 1))] ?? null;
+  // ticket 1960: a result that asks something or failed a check leads the list, and the keys walk the same order.
+  const results: ReadonlyMap<string, ChatResult> = useReviewResults(reviewable);
+  const reviewNow = useMemo(() => byVerdict(reviewable, results), [reviewable, results]);
+  // A work item already listed under its own chat is not listed twice (the host's own word, `work.updates`).
+  const ready = useMemo(() => { const kept = readyAll.filter((u) => u.sessionId === null || (!reviewNow.some((r) => r.session.id === u.sessionId) && !doneList.some((d) => d.session.id === u.sessionId) && !busy.has(u.sessionId) && sessions[u.sessionId]?.archived !== true)); return kept.length > 0 ? kept : NO_READY; }, [readyAll, reviewNow, doneList, busy, sessions]);
+  // ticket 1931: a result still to review is listed there, not again among the day's.
+  const reviewed = useMemo(() => doneList.filter((d) => !reviewNow.some((r) => r.session.id === d.session.id)), [doneList, reviewNow]);
+
+  // Rows keep their place while the pointer is on the list; the keys walk them as drawn.
+  const needs = useHeld(needsList, (e) => e.sessionId);
+  const review = useHeld(reviewNow, byChat);
+  const working = useHeld(workingNow, byChat);
+  const [reviewedOpen, setReviewedOpen] = useState(false);
+  const calm = needsList.length === 0 && extras.length === 0 && reviewNow.length === 0 && ready.length === 0;
+  const order = useMemo(() => walkOrder(needs.map((e) => e.sessionId), review.map(byChat), calm ? [] : working.map(byChat), reviewedOpen ? reviewed.map(byChat) : []), [needs, review, working, reviewed, reviewedOpen, calm]);
+
+  // The picked row. Nothing is picked until the person does it, and an answer never picks another: the chat stays open, and the next key goes on from its place.
+  const [pickedAt, setPicked] = useState<{ key: string; sessionId: string } | null>(null);
+  const place = useRef(0);
+  const known = pickedAt !== null && sessions[pickedAt.sessionId] !== undefined && sessions[pickedAt.sessionId]!.archived !== true && !pendingArchive[pickedAt.sessionId];
+  const picked = known ? pickedAt.sessionId : null;
+  if (known && order.includes(pickedAt.key)) place.current = order.indexOf(pickedAt.key);
+  const isResult = picked !== null && reviewNow.some((r) => r.session.id === picked);
+
+  const pick = useCallback((sessionId: string): void => {
+    setPicked({ sessionId, key: order.find((k) => k.slice(2) === sessionId) ?? `x:${sessionId}` });
+    if (reviewNow.some((r) => r.session.id === sessionId)) landOn(sessionId); // it opens at its last request
+  }, [order, reviewNow]);
+  const openChat = useCallback((sessionId: string): void => {
+    const s = store.getState().sessions[sessionId];
+    if (!s) return;
+    if (store.getState().attention.some((a) => a.sessionId === sessionId && a.kind === 'done')) landOn(sessionId);
+    void actions.openChat(s.projectId, sessionId);
+  }, [actions, store]);
+  /** A press with the pointer leaves the keyboard free, so the keys answer the picked request; a keyboard press keeps its row. */
+  const free = (): void => { const a = document.activeElement; if (a instanceof HTMLElement && list.current?.contains(a)) a.blur(); };
+  const onPick = useCallback<Pick>((sessionId, key) => {
+    if (!beside) { openChat(sessionId); return; }
+    if (picked === sessionId) { if (key) openChat(sessionId); else setPicked(null); return; }
+    pick(sessionId);
+    if (!key) free();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `free` reads the page
+  }, [beside, openChat, pick, picked]);
+  const onWhole = useCallback((sessionId: string): void => {
+    if (!beside) { openChat(sessionId); return; }
+    pick(sessionId);
+    free();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `free` reads the page
+  }, [beside, openChat, pick]);
+
+  const markReviewed = useMarkReviewed();
+  /** Reviewed: it leaves the list and the next result opens; with none left the list is whole again. */
+  const reviewedOne = (): void => {
+    if (picked === null || !isResult) return;
+    const ids = review.map(byChat);
+    const i = ids.indexOf(picked);
+    const next = ids[i + 1] ?? ids[i - 1];
+    markReviewed([picked]);
+    if (next === undefined) setPicked(null); else pick(next);
   };
-  const live = holding ? activeKey : activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : after(activeKey);
-  if (holding && activeKey) holdRef.current = activeKey;
-  if (live !== null && order.includes(live)) lastIndex.current = order.indexOf(live);
-  useEffect(() => {
-    if (!activeKey || order.includes(activeKey)) return;
-    if (answeredBy[activeKey.slice(2)]) return;
-    if (holdRef.current !== activeKey) return;
-    holdRef.current = null;
-    // The next card is selected, and it is not armed: a number key does nothing until j / k or an arrow moves the selection.
-    setKeysLive(false);
-    setActive(after(activeKey));
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `after` reads this render's order
-  }, [activeKey, order, answeredBy]);
-  const [copied, setCopied] = useState<boolean | null>(null);
-  const markCopied = useCallback((ok: boolean) => setCopied(ok), []);
-  useEffect(() => {
-    if (copied === null) return;
-    const id = window.setTimeout(() => setCopied(null), HOME_PAGE.copiedMs);
-    return () => window.clearTimeout(id);
-  }, [copied]);
-  const liveRef = useRef({ live, order, sessions, projects, keysLive });
-  liveRef.current = { live, order, sessions, projects, keysLive };
+
+  const live = useRef({ order, picked, pickedAt, isResult, reviewedOne, pick, openChat, free });
+  live.current = { order, picked, pickedAt, isResult, reviewedOne, pick, openChat, free };
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      const { live: cur, order: o, sessions: ss, projects: ps, keysLive: keys } = liveRef.current;
-      const inside = e.target instanceof Element && e.target.closest('[data-home-page]') !== null;
-      if (isEditableTarget(e.target) || (!focusIsIdle() && !inside) || store.getState().paletteOpen) return;
+      if (e.defaultPrevented) return; // the card in the reader (or another part) took it
+      const now = live.current;
+      const at = e.target instanceof Element ? e.target : null;
+      const inside = at !== null && at.closest('[data-home-page]') !== null;
+      if (isEditableTarget(e.target) || (!focusIsIdle() && !inside) || store.getState().paletteOpen || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      const row = now.picked === null ? null : `[data-session="${CSS.escape(now.picked)}"]`;
+      /** An answer button of the picked request: on its row, or on its card in the reader. Never the hold: only a press on it allows a High request. */
+      const button = (id: string): HTMLElement | null => (now.picked === null ? null
+        : onScreen(`[data-testid="home-needs-row"]${row} [data-testid="${id}"], [data-inbox-reader="${CSS.escape(now.picked)}"] [data-testid="approval-card"] [data-testid="${id}"]`));
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
-        const undo = document.querySelector<HTMLElement>('[data-home-page] [data-testid="approval-undo"]');
+        // The card in the reader takes its own Undo key while the keyboard is free.
+        const undo = document.querySelector<HTMLElement>('[data-home-page] [data-inbox-line] [data-testid="approval-undo"]') ?? (focusIsIdle() ? null : button('approval-undo'));
         if (undo) { e.preventDefault(); undo.click(); }
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      // Up and Down on a question's card are the card's, also where it has no use for them (its review step, a held key).
+      const field = at?.closest('[data-inbox-reader] :is(input, [role="radio"], [role="option"], [data-transcript-scroller], [data-question-card])') != null;
       const move = (d: number): void => {
         e.preventDefault();
-        if (o.length === 0) return;
-        setKeysLive(true);
-        const at = cur === null ? -1 : o.indexOf(cur);
-        // No selection yet: the first down lands on the first card. Sitting on an answered card that has left the list: down lands on the card that took its place.
-        const land = at < 0
-          ? (cur === null ? (d > 0 ? 0 : o.length - 1) : (d > 0 ? Math.min(lastIndex.current, o.length - 1) : Math.max(0, lastIndex.current - 1)))
-          : Math.min(o.length - 1, Math.max(0, at + d));
-        setActive(o[land]!);
+        if (now.order.length === 0) return;
+        const cur = now.pickedAt !== null && now.picked !== null ? now.order.indexOf(now.pickedAt.key) : -1;
+        // Its row is gone from its group (answered, reviewed): on to the row that took its place.
+        const to = now.picked === null ? (d > 0 ? 0 : now.order.length - 1) : cur < 0 ? (d > 0 ? place.current : place.current - 1) : cur + d;
+        now.free();
+        now.pick(now.order[Math.min(now.order.length - 1, Math.max(0, to))]!.slice(2));
       };
-      if (e.key === 'j' || e.key === 'ArrowDown') { move(1); return; }
-      if (e.key === 'k' || e.key === 'ArrowUp') { move(-1); return; }
-      if (e.key === 'a' || e.key === 'A') {
-        if (e.repeat || (!inside && !focusIsIdle())) return; // ticket 2019: a held key never walks on to a second press
+      if (key === 'j' || (e.key === 'ArrowDown' && !field)) { move(1); return; }
+      if (key === 'k' || (e.key === 'ArrowUp' && !field)) { move(-1); return; }
+      if (e.repeat) return; // ticket 2019: a held key walks the list and nothing else: never on to a second press
+      if (key === 'a') {
         e.preventDefault();
-        const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        // During the Undo window the next press is Send now, as on the card.
-        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-allow', keys)) ?? document.querySelector<HTMLElement>(rowButton(sid, 'approval-send-now', keys)) : null;
-        if (allow) allow.click();
-        else if (sid && !e.shiftKey && e.key === 'a') {
-          // A row already answered takes no more: the key must not reach past it to Allow all safe.
-          const row = `[data-session="${CSS.escape(sid)}"]`;
-          if (document.querySelector(`[data-testid="inbox-row-answered"]${row}, ${row} [data-testid="approval-send-now"], ${row} [data-testid="approval-sent"]`)) return;
-          // The card is closed: the first press opens it (Answer); the next press allows.
-          const answer = document.querySelector<HTMLElement>(`[data-testid="home-needs-row"][data-session="${CSS.escape(sid)}"] [data-testid="home-answer"]`);
-          if (answer) answer.click(); else allowAll.open();
-        } else allowAll.open();
+        // With nothing picked, or with Shift, the list of low-risk requests opens; it allows nothing by itself.
+        if (e.shiftKey || now.picked === null) { allowAll.open(); return; }
+        // During the short wait the next press is Allow now, as on the card. A High request opens its Review step.
+        (button('approval-allow') ?? button('approval-send-now') ?? button('approval-review') ?? button('home-answer'))?.click();
         return;
       }
-      if (e.key === 'd' || e.key === 'D') {
-        if (e.repeat || (!inside && !focusIsIdle()) || e.shiftKey) return;
-        const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
-        const deny = sid ? document.querySelector<HTMLElement>(rowButton(sid, 'approval-deny', keys)) : null;
+      if (key === 'd') {
+        if (e.shiftKey) return;
+        const deny = button('approval-deny');
         if (!deny) return;
         e.preventDefault();
         deny.click();
         return;
       }
-      // With no row picked yet, Enter on a focused Needs you line (where the Inbox key lands) opens that chat.
-      const onLine = e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('[data-testid="home-needs-row"]') ? e.target.dataset.session : undefined;
-      const id = cur?.slice(2) ?? onLine;
-      if (id === undefined) return;
-      const s = ss[id];
-      if (!s) return;
-      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void actions.openChat(s.projectId, id); }
-      else if (e.key === 'h' || e.key === 'H') {
+      if (key === 'e') { if (now.isResult) { e.preventDefault(); now.reviewedOne(); } return; }
+      if (now.picked === null) return;
+      if (e.key === 'Escape') {
         e.preventDefault();
-        if (!navigator.clipboard?.writeText) { markCopied(false); return; }
-        void navigator.clipboard.writeText(handoffText(s, ps[s.projectId])).then(() => markCopied(true), () => markCopied(false));
+        // An open step of an answer goes back first.
+        const back = button('approval-not-now');
+        if (back) back.click(); else setPicked(null);
+        return;
+      }
+      if (e.key === 'Enter') {
+        // A question or a plan in the reader has its own Return; a focused button is pressed by it.
+        if (e.target instanceof HTMLButtonElement || onScreen('[data-inbox-reader] [data-permission-card]:not([data-testid="approval-card"])')) return;
+        e.preventDefault();
+        now.openChat(now.picked);
+      } else if (key === 'h') {
+        const s = store.getState();
+        const x = s.sessions[now.picked];
+        if (!x) return;
+        e.preventDefault();
+        void copyText(handoffText(x, s.projects[x.projectId]), C.summaryWord);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [actions, allowAll, markCopied, store]);
+    // A card listens on the window too, and each redraw changes who comes first. The page steps to the end of the line as a key goes down,
+    // so a key the card takes is always seen as taken.
+    const goLast = (): void => { window.removeEventListener('keydown', onKey); window.addEventListener('keydown', onKey); };
+    window.addEventListener('keydown', goLast, true);
+    return () => { window.removeEventListener('keydown', goLast, true); window.removeEventListener('keydown', onKey); };
+  }, [allowAll, store]);
 
-  const nothing = needsList.length === 0 && review.length === 0 && working.length === 0 && doneList.length === 0 && ready.length === 0 && unsaved.length === 0 && tickets.length === 0 && extras.length === 0;
-  const badge = attentionBadge(needsList.length, failedList.length);
-  const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length + ready.length);
-  if (nothing && done.loaded) {
-    return (
-      <div className="flex min-h-0 w-full flex-1 flex-col px-page-gutter pb-12 pt-8">
-        <PageHeader testId="inbox-header" title={C.title} description={<><InboxLimitsLine /><RunWatchLine /></>} />
-        <LaunchNotes />
-        <CutOffCard />
-        <HomeMaster rows={countRows} />
-        <CalmEmpty />
-      </div>
-    );
-  }
+  const badge = attentionBadge(needsList.length, failedCount);
+  const counts = inboxCounts(badge.count, failedCount, working.length, doneList.length + ready.length);
+  const reader = beside && picked !== null ? picked : null;
+  const folds = { reviewed: reviewed.length, reviewedOpen, onReviewed: () => setReviewedOpen((v) => !v), unsaved, tickets, now };
+  const doneGroup = (head: boolean): ReactNode => <DoneGroup rows={reviewed} now={now} picked={picked} onPick={onPick} onClose={() => setReviewedOpen(false)} head={head} />;
   return (
     <>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
-      <div data-testid="inbox-columns" data-columns={1} className="scrollbar-gutter-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-        <div className="flex w-full min-w-0 flex-col gap-6 px-page-gutter pb-12 pt-8">
-          <PageHeader testId="inbox-header" title={C.title} description={<><InboxLimitsLine /><RunWatchLine /></>} />
-        <LaunchNotes />
-          <CutOffCard />
-          <HomeMaster rows={countRows} />
-          <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">
-            <NeedsGroup list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} onCopied={markCopied} copied={copied} />
-            <ReviewGroup rows={review} verdicts={verdicts} done={doneList} now={now} activeKey={live} />
-            <WorkingGroup rows={working} activeKey={live} />
-            <DoneGroup rows={finished} ready={ready} now={now} activeKey={live} />
+      <SheetHeader><ListHead page={page} listPx={reader === null ? null : listPx} /></SheetHeader>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <BesideContext.Provider value={reader !== null}>
+          <div ref={list} data-testid="inbox-columns" data-columns={1} style={reader === null ? undefined : { width: listPx }} className={cn('flex min-h-0 min-w-0 flex-col overflow-y-auto', reader === null ? 'flex-1' : 'shrink-0 border-r border-separator')}>
+            <div data-testid="home-list" className={cn('mx-auto flex w-full min-w-0 flex-col px-2 pb-6', reader === null ? 'max-w-224 pt-2' : '')}>
+              <LaunchNotes />
+              <CutOffCard picked={picked} onPick={onPick} />
+              <HomeMaster rows={countRows} />
+              <NeedsGroup entries={needs} extras={extras} fetched={fetched} now={now} picked={picked} beside={beside} onPick={onPick} onWhole={onWhole} />
+              {calm && done.loaded ? (
+                <InboxCalm {...folds} working={working.length} workingRows={<WorkingGroup rows={working} picked={picked} onPick={onPick} head={false} />} reviewedRows={doneGroup(false)} />
+              ) : (
+                <>
+                  <ReviewGroup rows={review} ready={ready} results={results} now={now} picked={picked} onPick={onPick} />
+                  <WorkingGroup rows={working} picked={picked} onPick={onPick} />
+                  {reviewedOpen ? doneGroup(true) : null}
+                  <InboxFolds {...folds} />
+                </>
+              )}
+            </div>
           </div>
-          <HomeLinks unsaved={unsaved} tickets={tickets} now={now} />
-        </div>
+        </BesideContext.Provider>
+        {reader !== null ? <InboxReader key={reader} sessionId={reader} projectId={sessions[reader]!.projectId} review={isResult} onOpen={() => openChat(reader)} onReviewed={reviewedOne} /> : null}
       </div>
     </>
   );
 }
 
 /**
- * ticket 1163 / ticket 1931: the Inbox, the page the person opens to check what waits for him. Its groups, always in this order: Needs you
- * (answerable in place), To review, Working (one live line each), Done today (what happened, and a way into the changes). The page reads the store plus
- * two host calls and keeps no clock of its own per row. The view id is still `home`; `data-home-page` stays on the root (live scripts use it).
+ * ticket 1163, 2035: the Inbox, the page the person opens to decide and to review. One column of one kind of row, its groups always in this order:
+ * Cut off by a restart, Needs you (answered on the row), To review, Working, then what asks for nothing behind a word. Picking a row opens its chat
+ * beside the list; no key answers before that. The page reads the store plus three host calls. The view id is still `home`; `data-home-page` stays
+ * on the root (live scripts use it).
  */
 export function InboxPage() {
   const client = useClient();
   const store = useIdxStore();
   const root = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const width = useElementWidth(root);
-  const hold = useSidebarHold(root);
+  const hold = useSidebarHold(list);
   useEffect(() => { void loadAllSessions(client, store); }, [client, store]);
   useProjectCardsSync();
+  // The list keeps its width while the reader has what it needs; between, the list gives way first.
+  const beside = width !== null && width >= HOME_PAGE.listMinPx + HOME_PAGE.readerMinPx;
+  const listPx = Math.min(HOME_PAGE.listPx, (width ?? 0) - HOME_PAGE.readerMinPx);
   return (
     <SidebarHold.Provider value={hold}>
       <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-flip-deep="parts" data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
-        <Body />
+        <InboxMenu><Body page={root} list={list} beside={beside} listPx={listPx} /></InboxMenu>
       </section>
     </SidebarHold.Provider>
   );

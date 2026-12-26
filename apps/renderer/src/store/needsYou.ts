@@ -59,7 +59,7 @@ export const isUrgentAttention = (a: Pick<AttentionItem, 'kind'>): boolean => UR
 /** A chat that may be listed at all: the same rule the sidebar uses for its rows. */
 const listed = (x: Session, pendingArchive: NonNullable<WaitFacts['pendingArchive']>): boolean => !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id);
 
-const causeOf = (p: Permission): WaitCause => (p.isQuestion === true || p.tool === 'AskUserQuestion' || p.elicitation !== undefined ? 'question' : 'permission');
+export const causeOf = (p: Permission): WaitCause => (p.isQuestion === true || p.tool === 'AskUserQuestion' || p.elicitation !== undefined ? 'question' : 'permission');
 
 /** The facts about ONE chat that decide whether it waits: its urgent attention items and its pending requests. */
 export type OneChatFacts = Pick<IdxState, 'attention'> & Partial<Pick<IdxState, 'permissions' | 'pendingArchive'>>;

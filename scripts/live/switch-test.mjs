@@ -623,9 +623,9 @@ try {
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(400);
-    // R3-27: the bar has no second Search icon. Search is the header … menu (and ⌘K). Go home so the chat header is not claiming the bar.
-    await M.eval(`window.__idxTest.actions.openHome(); 1`);
-    await until('inbox for the header menu', () => M.eval(`!!document.querySelector('[data-testid=topbar-more]')`), 6000).catch(() => false);
+    // R3-27: the bar has no second Search icon. Search is the header … menu (and ⌘K). Go to Projects so the chat header is not claiming the bar (the Inbox has no … menu, ticket 2035).
+    await M.eval(`window.__idxTest.actions.openProjects(); 1`);
+    await until('projects for the header menu', () => M.eval(`!!document.querySelector('[data-testid=topbar-more]')`), 6000).catch(() => false);
     await M.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
     await sleep(300);
     await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => /^Search/.test(x.innerText.trim()))?.click()`);
@@ -634,8 +634,8 @@ try {
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(300);
-    // The window rows are built for the project in front. Inbox keeps the header … menu; put that project back without opening its chat.
-    await M.eval(`(() => { const s = window.__idxTest; const id = s.getState().windowProjectIds[0]; if (id) s.setState({ activeProjectId: id, view: 'home' }); })()`);
+    // The window rows are built for the project in front. The Projects page keeps the header … menu; put that project back without opening its chat.
+    await M.eval(`(() => { const s = window.__idxTest; const id = s.getState().windowProjectIds[0]; if (id) s.setState({ activeProjectId: id, view: 'projects' }); })()`);
     await sleep(200);
     await M.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
     await sleep(400);
