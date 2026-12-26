@@ -393,9 +393,9 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-unpaired': { data: base, net: 'unpaired', screen: () => inbox(<WorkScreen conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
   'ship-changed': { data: base, screen: chat('sh1') },
-  'ship-failing': { data: base, pr: { sh1: PR_FAILING }, screen: chat('sh1') },
-  'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
-  'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
+  'ship-failing': { data: base, pr: { sh1: PR_FAILING }, page: 'root', screen: chat('sh1') },
+  'ship-running': { data: base, pr: { sh1: PR_RUNNING }, page: 'root', screen: chat('sh1') },
+  'ship-passing': { data: base, pr: { sh1: PR_PASSING }, page: 'root', screen: chat('sh1') },
   'ship-changes': { data: base, screen: () => page(PHONE_REMOTE.app.changesTitle, <ChangesScreen conn={conn} id="d1" summaryId="sum" />) },
   'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => inbox(<WorkScreen conn={conn} />) },
   /** Nothing waits on you, so the Done rows are on the first screen; three chats carry a pull request in different states. */

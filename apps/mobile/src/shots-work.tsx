@@ -1,10 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from './store';
 import { View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { Attention, Permission, Project, Session, Snooze } from '@idx/protocol/schemas';
+import type { Attention, Permission, PrCheck, PrInfo, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
+import { closeSender, sendQueue } from './sender';
 import { bareOptions, chatsOptions, useNavTheme, workOptions } from './nav';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { WorkScreen } from './screens/Work';
@@ -112,7 +113,7 @@ export function Under({ options, pushed, children }: { options: ReturnType<typeo
 const work = (data: () => Data) => { const conn = connOf(data); return () => <Under options={workOptions()}><WorkScreen conn={conn} /></Under>; };
 const conn = connOf(queue);
 
-type Scene = { data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'unpaired'; loaded?: boolean; screen: (k: string) => ReactNode };
+type Scene = { pr?: typeof DRAWN_PR; data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'unpaired'; loaded?: boolean; screen: (k: string) => ReactNode };
 /** Ticket 2040: the Inbox drawing's own data (same rows, same lengths of names), so the screen can be laid over it. */
 const ago2 = (m: number) => m * min;
 const drawnChat = (id: string, projectId: string, title: string, status: string, m: number, extra: Partial<Session> = {}): Session => chat(id, projectId, 'claude', title, status, ago2(m), { profileId: 'other', ...extra });
@@ -140,22 +141,47 @@ const drawnInbox = (): Data => ({
   waiting: DRAWN_ASKS(),
 });
 const drawnEmpty = (): Data => ({ projects: PROJECTS, ...drawnRest(), waiting: {} });
-/** The rarer cards: two low requests, a chat a restart cut off, one stopped at a prompt on the Mac and one that failed. */
-const drawnRare = (): Data => ({
+/**
+ * The rarer cards: a chat a restart cut off, one stopped at a prompt on the Mac, one that failed, one whose pull request fails, two low requests and
+ * a message that did not go. The Inbox lists the oldest first: `ages` (minutes) gives the drawing's top of the list, or the foot brought up for it.
+ */
+type Ages = Record<'c' | 't' | 'f' | 'k' | 'l' | 'l2' | 'u', number>;
+const AT_TOP: Ages = { c: 15, t: 12, f: 9, k: 8, l: 5, l2: 3, u: 2 };
+const AT_FOOT: Ages = { l: 5, l2: 3, u: 2, c: 1.5, t: 1.2, f: 1, k: 0.5 };
+const rare = (ages: Ages) => (): Data => ({
   projects: PROJECTS,
   sessions: [
-    drawnChat('c', 'p', 'Rename the settings keys', 'needs_you', 15, { restartInterrupt: { at: now - ago2(15) } } as unknown as Partial<Session>),
-    drawnChat('t', 'p', 'Release notes for this week', 'needs_you', 12, { handoff: { terminalId: 't1' } } as unknown as Partial<Session>),
-    drawnChat('f', 'p', 'Add an is_sorted helper', 'error', 9, { lastError: 'The agent\u2019s process stopped' }),
-    drawnChat('l', 'p', 'Run the mobile tests after the tab bar fix', 'needs_you', 5), drawnChat('l2', 'p3', 'Audit the billing export', 'needs_you', 3),
+    drawnChat('c', 'p', 'Rename the settings keys', 'needs_you', ages.c, { restartInterrupt: { at: now - ago2(ages.c), was: 'waiting' } } as unknown as Partial<Session>),
+    drawnChat('t', 'p', 'Release notes for this week', 'needs_you', ages.t, { handoff: { terminalId: 't1' } } as unknown as Partial<Session>),
+    drawnChat('f', 'p', 'Add an is_sorted helper', 'error', ages.f, { lastError: 'The agent\u2019s process stopped' }),
+    drawnChat('k', 'p', 'Hero image crop', 'idle', ages.k),
+    drawnChat('l', 'p', 'Run the mobile tests after the tab bar fix', 'needs_you', ages.l), drawnChat('l2', 'p3', 'Audit the billing export', 'needs_you', ages.l2),
+    chat('u', 'p2', 'cursor', 'Rewrite the footer', 'idle', ago2(ages.u), { profileId: 'other' }),
   ],
-  attention: [mark('c', 'p', 'permission', ago2(15), 'Cut off'), mark('t', 'p', 'permission', ago2(12), 'Prompt'), mark('f', 'p', 'error', ago2(9), 'The agent\u2019s process stopped'), mark('l', 'p', 'permission', ago2(5), 'Run it'), mark('l2', 'p3', 'permission', ago2(3), 'Run it')],
+  attention: [mark('t', 'p', 'permission', ago2(ages.t), 'Prompt'), mark('f', 'p', 'error', ago2(ages.f), 'The agent\u2019s process stopped'), mark('l', 'p', 'permission', ago2(ages.l), 'Run it'), mark('l2', 'p3', 'permission', ago2(ages.l2), 'Run it')],
   waiting: { l: asks('l', 'Run tests', 'pnpm --dir apps/mobile test', 'safe'), l2: asks('l2', 'Run the typecheck', 'pnpm typecheck', 'safe') },
 });
+const drawnRare = rare(AT_TOP);
+const DRAWN_PR = { k: { pr: { number: 41, state: 'OPEN', checks: 'failing', draft: false, url: 'https://github.com/o/r/pull/41' } as PrInfo, checks: [{ name: 'typecheck', workflow: 'CI', state: 'FAIL', bucket: 'fail', link: '', startedAt: null, completedAt: null }] as PrCheck[] } };
+/** A message the Mac did not take, held by the phone's own queue while the scene stands. */
+function Unsent({ age, children }: { age: number; children: ReactNode }) {
+  useState(() => {
+    const held = JSON.stringify([{ clientId: 'c1', chatId: 'u', text: 'Also update the sitemap.', pictures: [], at: now - ago2(age), state: 'failed', error: 'session.send timed out' }]);
+    sendQueue.open({ getItem: () => held, setItem: () => undefined, removeItem: () => undefined } as never);
+    return null;
+  });
+  useEffect(() => () => closeSender(), []);
+  return <>{children}</>;
+}
+const rareWork = (ages: Ages) => {
+  const Page = drawnWork(rare(ages));
+  return () => <Unsent age={ages.u}><Page /></Unsent>;
+};
 const DRAWN_RESULTS: Record<string, [number, string[], string]> = { v1: [2, ['Typecheck'], 'The OG image still uses the old crop.'], v2: [2, [], 'Added the helper and two cases for empty lists.'], v3: [5, [], 'The rules now live in one table.'] };
 const drawnWork = (data: () => Data) => {
   const base = connOf(data);
-  const c = { ...base, call: async (method: string, params: { id?: string } = {}) => {
+  const c = { ...base, call: async (method: string, params: { id?: string; sessionId?: string } = {}) => {
+    if (method === 'pr.checks') return DRAWN_PR[params.sessionId as 'k'] ?? null;
     if (method !== 'session.result') return base.call(method as 'project.cards', params as never);
     const [files, failed, said] = DRAWN_RESULTS[params.id ?? ''] ?? [0, [], ''];
     return { spokenSummary: said, files: { count: files }, detail: { checks: failed.map((label) => ({ label, ok: false })) } };
@@ -225,7 +251,8 @@ function Searching({ children }: { children: ReactNode }) {
 
 export const WORK_SCENES: Record<string, Scene> = {
   'draw-inbox': { data: drawnInbox, screen: drawnWork(drawnInbox) },
-  'draw-inbox-rare': { data: drawnRare, screen: drawnWork(drawnRare) },
+  'draw-inbox-rare': { data: drawnRare, pr: DRAWN_PR, screen: rareWork(AT_TOP) },
+  'draw-inbox-more': { data: rare(AT_FOOT), pr: DRAWN_PR, screen: rareWork(AT_FOOT) },
   'draw-inbox-empty': { data: drawnEmpty, screen: drawnWork(drawnEmpty) },
   'draw-inbox-away': { data: drawnInbox, net: 'offline', screen: drawnWork(drawnInbox) },
   'draw-chats': { data: drawn, screen: () => <Under options={chatsOptions()}><ChatsScreen conn={drawnCards} /></Under> },

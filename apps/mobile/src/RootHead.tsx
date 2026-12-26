@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PRODUCT_NAME } from '@idx/protocol/config';
 import { PHONE_GRID } from '@idx/tokens';
 import { Chevron, GlassButton, Icon, Press, T, type IconName } from './kit';
-import { HIT, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
+import { HIT, MAX_SCALE, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 
 /** Ticket 2037: the head of a root page and of a project's page: the large title, the app's mark beside it and the round buttons. It scrolls with the list. */
 export function RootTitle({ title, mark = true, right }: { title: string; mark?: boolean; right?: ReactNode }) {
@@ -31,9 +31,12 @@ export function HeadButton({ icon, label, onPress, testID }: { icon: IconName; l
 /** A list's heading: 13 semibold on a 28 pt line, standing on the foot of its 36 pt block, with its count where there is one. */
 export function ListHead({ title, count, testID }: { title: string; count?: number; testID?: string }) {
   const { c } = useTheme();
+  // The line is 28 pt until the text itself needs more (32 at the first large size): it grows with the letters, never ahead of them.
+  const scale = Math.min(useWindowDimensions().fontScale, MAX_SCALE);
+  const lineHeight = Math.max(TYPE.metaStrong.lineHeight!, PHONE_GRID.text / scale);
   return (
     <View style={st.head} testID={testID}>
-      <T style={[TYPE.metaStrong, st.headText, { color: c['ink-3'] }]} accessibilityRole="header">
+      <T style={[TYPE.metaStrong, { lineHeight, color: c['ink-3'] }]} accessibilityRole="header">
         {title}{count !== undefined ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ${count}`}</T> : null}
       </T>
     </View>
@@ -57,6 +60,5 @@ const st = StyleSheet.create({
   shrink: { flexShrink: 1 },
   mark: { width: PHONE_GRID.mark, height: PHONE_GRID.mark, borderRadius: SPACE.xs + SPACE.xs / 2 },
   head: { justifyContent: 'flex-end', minHeight: HIT - SPACE.sm, paddingTop: SPACE.xs, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge },
-  headText: { lineHeight: PHONE_GRID.text },
   fold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: PHONE_GRID.gap, minHeight: HIT, paddingLeft: PHONE_GRID.text, paddingRight: PHONE_GRID.edge },
 });

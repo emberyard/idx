@@ -53,6 +53,8 @@ export const PHONE_CHAT = {
     waiting: 'Goes when your Mac is back',
     notSent: 'Not sent',
     retry: 'Retry',
+    /** Over the two answers of "Send failing checks?": where the words go. */
+    sendWords: (agent: string | undefined): string => `The words go to ${agent ?? 'the agent'} as your next message.`,
     edit: 'Edit',
     remove: 'Remove',
     /** Send again of a message whose pictures could not be read back from the Mac: nothing was sent. */
