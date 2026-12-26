@@ -87,12 +87,22 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
     };
 
     it('while the person types the request is the smaller card: the whole command, Deny, and Allow only once it is measured to fit (ticket 2039)', async () => {
-      const sent = await typing([tool('t1')]);
+      const sent = await typing([tool('t1', { risk: { level: 'safe', reason: 'Reads.' } } as never)]);
       expect(screen.getByTestId('command')).toBeTruthy();
-      expect(screen.getByTestId('risk-reason')).toBeTruthy();
       await roomIs(300);
       await cardIs(400);
       expect(screen.queryByTestId('command')).toBeNull();
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+      expect(sent()).toHaveLength(0);
+    });
+
+    it('while the person types a medium request is Review only: a tap allows nothing (ticket 2025)', async () => {
+      const sent = await typing([tool('t1')]);
+      expect(screen.queryByTestId('command')).toBeNull();
+      expect(screen.getByTestId('risk-reason')).toBeTruthy();
+      await roomIs(900);
+      await cardIs(120);
       expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
       await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
       expect(sent()).toHaveLength(0);
