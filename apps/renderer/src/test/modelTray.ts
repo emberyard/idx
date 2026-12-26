@@ -7,12 +7,12 @@ import { expect } from 'vitest';
 /** ticket 1707, 1953: the message box names agent, account, model and effort in ONE word; this is its accessible name. */
 export const MODEL_WORD = /^Agent, account, model and effort: /;
 
-/** The one model word once it names `name` (its visible model label; an unread list reads "Model" and says why in its name). */
+/** The one model word once it names `name` (its visible model label; with an unread list a new chat reads "Choose model", a started one its agent, and the name says why). */
 export async function findModelWord(name: string): Promise<HTMLElement> {
   const unread = name === COMPOSER_PICKERS.copy.modelUnreadName;
   const word = await screen.findByRole('button', { name: MODEL_WORD });
-  await waitFor(() => expect(word.querySelector('[data-picker-label]')!.textContent).toBe(unread ? COMPOSER_PICKERS.copy.modelUnreadWord : name));
-  if (unread) expect(word.getAttribute('aria-label')).toContain(name);
+  if (!unread) await waitFor(() => expect(word.querySelector('[data-picker-label]')!.textContent).toBe(name));
+  else await waitFor(() => expect(word.getAttribute('aria-label')).toContain(name));
   return word;
 }
 

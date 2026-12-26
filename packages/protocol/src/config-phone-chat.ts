@@ -1,3 +1,5 @@
+import { LIMIT_VIEW } from './config-limits.js';
+
 /**
  * Ticket 1899 (package B): the open chat of the iPhone app. Its numbers and words only.
  * Browser-safe: no node built-ins.
@@ -86,7 +88,7 @@ export const PHONE_CHAT = {
     checkCount: (n: number): string => plural(n, 'check'),
     /** Ticket 2000: what a screen reader says after the limit figure at the top of a chat. */
     /** Ticket 2020: the header chip names its window: "Week 19% left". */
-    limitChip: (window: string, figure: string, reached: boolean): string => (reached ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
+    limitChip: LIMIT_VIEW.copy.named,
     limitHint: 'Shows your limits',
     /** ticket 2038: "This chat": the row of actions (the full name is read out) and the limit's row. */
     sheet: { find: 'Find', pin: 'Pin', unpin: 'Unpin', rename: 'Rename', copy: 'Copy', later: 'Later', back: 'Show now', archive: 'Archive', restore: 'Restore', stop: 'Stop', planLimit: 'Plan limit' },

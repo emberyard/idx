@@ -108,7 +108,7 @@ function PausedLine({ id, now }: { id: string; now: number }) {
   );
 }
 
-function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; account: StripAccount | undefined; plan: string | null; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
+function Row({ r, account, plan, kind, now, busy, onRecheck, spend }: { r: LimitsRow; account: StripAccount | undefined; plan: string | null; /** What kind of account it is, in the name's hover. */ kind: string | null; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
   const { session, weekly } = limitColumns(r.kind === 'plan' ? account : undefined);
   // Every other window the agent reported (a model's own week, a group, a month): a low or reached one, or all of them when neither column
   // has a figure, gets its own bar and reset under its name; a calm one is a line under the account.
@@ -123,7 +123,8 @@ function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; 
   return (
     <div role="row" data-testid="limits-row" data-account={r.id} data-state={r.state} data-kind={r.kind} {...railProps(rail)} className={cn(GRID, 'min-h-18 border-t border-separator py-3', rail && '-ml-2 pl-2')}>
       <span role="cell" className="flex min-w-0 flex-col">
-        <Truncate data-testid="limits-agent" text={title} className="type-verb" />
+        {/* ticket 2048: a name takes the lines it needs, so two accounts that start alike stay apart. */}
+        <Truncate data-testid="limits-agent" text={title} full={kind ? `${title} \u00b7 ${kind}` : undefined} lines={3} className="type-verb" />
         {plan ? <Truncate text={plan} className="type-meta text-subtle-foreground" data-testid="limits-plan" /> : null}
         {others.filter((w) => !drawn.includes(w)).map((w) => (
           <span key={w.id} data-testid="limits-other-window" data-usage-window={w.id} className="type-meta text-muted-foreground">{[w.label, windowBar(w).figure, resetWords(w.resetsAt, now)].filter(Boolean).join(' · ')}</span>
@@ -144,8 +145,7 @@ function Row({ r, account, plan, now, busy, onRecheck, spend }: { r: LimitsRow; 
 
 /**
  * ticket 1602: the limits, first on the Usage page. One table: accounts grouped by agent, in the order Settings lists them, the tightest window as a bar that fills with what is left,
- * when it resets, the other windows as small bars in the same row, and the state in words. Accounts that used nothing this week are one line. Under
- * it, "Used before each reset" from the stored readings.
+ * when it resets, the other windows as small bars in the same row, and the state in words. Accounts that used nothing this week are one line.
  */
 export function LimitsTab({ nonce }: { nonce: number }) {
   const client = useClient();
@@ -169,7 +169,9 @@ export function LimitsTab({ nonce }: { nonce: number }) {
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const kindName = (id: string): string | null => { const p = profiles.find((x) => x.id === id); return p ? ACCOUNT_KIND_INFO[accountKind(p)].label : null; };
   const folded = visibleRows(rows, false).folded;
-  const foot = [view.folded > 0 || showAll && folded > 0 ? `${L.unusedLine(folded)}.` : null, noLimit.length > 0 ? noLimitSentence(noLimit.map((a) => a.label)) : null];
+  // ticket 2048: one short line for every account not drawn; Show all draws them and names the ones whose agent reports no plan limits.
+  const quiet = folded + noLimit.length;
+  const foot = quiet === 0 ? null : showAll ? (noLimit.length > 0 ? noLimitSentence(noLimit.map((a) => a.label)) : '') : `${L.unusedLine(quiet)}.`;
   return (
     <div data-testid="activity-limits" className="@container flex min-w-0 flex-col gap-4">
       <section aria-label={L.columns.account} className="flex min-w-0 flex-col gap-3">
@@ -185,16 +187,16 @@ export function LimitsTab({ nonce }: { nonce: number }) {
               </div>
               {ordered.map((r) => (
                 <Fragment key={r.id}>
-                  <Row r={r} account={byId.get(r.id)} plan={r.plan ?? kindName(r.id)} now={now} busy={busy === r.id || busy === 'all'} onRecheck={() => void run(r.id)} spend={spend(r.id)} />
+                  <Row r={r} account={byId.get(r.id)} plan={r.plan ?? (r.kind === 'metered' ? kindName(r.id) : null)} kind={kindName(r.id)} now={now} busy={busy === r.id || busy === 'all'} onRecheck={() => void run(r.id)} spend={spend(r.id)} />
                   {r.kind === 'metered' ? <BalanceLine id={r.id} spend={daily.data ?? []} month={spend(r.id) ?? null} now={now} /> : null}
                   {r.state === 'reached' ? <PausedLine id={r.id} now={now} /> : null}
                 </Fragment>
               ))}
             </div>
-            {foot.some(Boolean) ? (
+            {foot !== null ? (
               <div data-testid="limits-unused" className="flex min-h-11 items-center gap-2 border-t border-separator">
-                <p className="min-w-0 flex-1 type-meta text-subtle-foreground">{foot.filter(Boolean).join(' ')}</p>
-                {folded > 0 ? <Button size="sm" variant="quiet" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? L.hideUnused : L.showAll}</Button> : null}
+                <p className="min-w-0 flex-1 type-meta text-subtle-foreground">{foot}</p>
+                <Button size="sm" variant="quiet" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? L.hideUnused : L.showAll}</Button>
               </div>
             ) : null}
           </KitCard>
@@ -223,7 +225,7 @@ export function LimitsHead({ busy, onRecheck }: { busy: boolean; onRecheck: () =
   );
 }
 
-/** ticket 2036: what was left at each reset, at the foot of the page. */
+/** ticket 2036: what was left at each reset, under History. */
 export function ResetsLeft({ nonce }: { nonce: number }) {
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);

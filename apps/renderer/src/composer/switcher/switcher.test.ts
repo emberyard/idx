@@ -29,9 +29,9 @@ const geminiModels = [m('gemini-2.5-pro', { displayName: 'Gemini 2.5 Pro' }), m(
 describe('limit state per account', () => {
   it('at the limit with its reset; near it; room in the tightest window with its reset; pay per use; nothing when nothing is known', () => {
     expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m', '5-hour'), percentUsed: 100 });
-    expect(limitState(claude, usage([{ id: 'seven_day', percent: 91, resetsAt: NOW + 86_400_000 } as never]), NOW, when)).toMatchObject({ tone: 'near', text: MODEL_SWITCHER.copy.limit.left(9, 'This week', 'T+1440m') });
+    expect(limitState(claude, usage([{ id: 'seven_day', percent: 91, resetsAt: NOW + 86_400_000 } as never]), NOW, when)).toMatchObject({ tone: 'near', text: MODEL_SWITCHER.copy.limit.left(9, 'Week', 'T+1440m') });
     // The tightest window is the one shown (the 5-hour window here), never a cut-off list of windows.
-    expect(limitState(claude, usage([{ id: 'seven_day', percent: 21, resetsAt: NOW + 86_400_000 } as never, { id: 'five_hour', percent: 40, resetsAt: NOW + 60 * 60_000 } as never]), NOW, when)).toMatchObject({ tone: 'ok', text: MODEL_SWITCHER.copy.limit.left(60, '5-hour window', 'T+60m') });
+    expect(limitState(claude, usage([{ id: 'seven_day', percent: 21, resetsAt: NOW + 86_400_000 } as never, { id: 'five_hour', percent: 40, resetsAt: NOW + 60 * 60_000 } as never]), NOW, when)).toMatchObject({ tone: 'ok', text: MODEL_SWITCHER.copy.limit.left(60, '5-hour', 'T+60m') });
     expect(limitState(claude, undefined, NOW, when)).toEqual({ tone: 'none', text: '', unread: true }); // ticket 1340: a plan account with no reading is marked unread (ticket 1350: and its row shows no line for it)
     expect(limitState(gemini, undefined, NOW, when)).toEqual({ tone: 'none', text: '' });
     expect(limitState(makeProfile({ id: 'k', provider: 'gemini', kind: 'gemini-api-key' }), undefined, NOW, when)).toEqual({ tone: 'pay', text: MODEL_SWITCHER.copy.limit.payPerUse });
@@ -296,9 +296,9 @@ describe('v5: the model chip always has a name', () => {
   it('the chat\'s model, else the name the default resolves to, else the agent: never blank, never a raw id', () => {
     expect(chipNameOf({ current: 'opus', menu, models: claudeModels, agentName: 'Claude' })).toBe('Opus 5.5');
     expect(chipNameOf({ current: 'default', menu, models: claudeModels, answered: 'opus', agentName: 'Claude' })).toBe('Opus 5.5');
-    // The list is not read yet, or the default names nothing: a neutral word (ticket 1804), not the agent's name again.
-    expect(chipNameOf({ current: 'default', menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Model');
-    expect(chipNameOf({ current: null, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Model');
+    // The list is not read yet, or the default names nothing: what a press does (tickets 1804, 2048), not the agent's name again.
+    expect(chipNameOf({ current: 'default', menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Choose model');
+    expect(chipNameOf({ current: null, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Choose model');
     for (const current of ['default', 'opus', null, '', 'not-in-the-list-9']) {
       const name = chipNameOf({ current, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' });
       expect(name.trim()).not.toBe('');

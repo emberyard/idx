@@ -1,4 +1,4 @@
-import { limitLeft, limitUsed } from '@idx/protocol/limit-view';
+import { limitLeft, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
 import { STATUS_STRIP, USAGE_STRIP } from '#config';
 import { useEffect, useMemo, useState } from 'react';
 import { useAccountMeta } from '../accounts/meta';
@@ -26,7 +26,7 @@ export function useLowestAccount(): { label: string; window: string; left: numbe
       if (!w || w.percent === undefined) continue;
       const left = w.reached ? 0 : limitLeft(limitUsed(w.percent))!;
       // The one limit rule decides (Low or Reached), so the dot agrees with every bar.
-      if (windowBar(w).state !== 'ok' && (!low || left < low.left)) low = { label: a.label, window: w.short, left };
+      if (windowBar(w).state !== 'ok' && (!low || left < low.left)) low = { label: a.label, window: limitWindowShort(w.id, w.resetsAt), left };
     }
     return low;
   }, [profiles, usage, details, now]);

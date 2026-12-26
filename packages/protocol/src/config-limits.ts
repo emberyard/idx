@@ -61,6 +61,8 @@ export const LIMIT_VIEW = {
     /** ticket 2019: every limit says what is LEFT, in one way, on every surface: "19% left". The word is always beside the number. */
     figure: (usedPct: number): string => `${Math.max(0, 100 - usedPct)}% left`,
     reached: 'Limit reached',
+    /** ticket 2048: THE one way a limit is said outside a table, on every surface of both apps: the window, then what is left ("5-hour 14% left"; "5-hour: limit reached"). */
+    named: (window: string, figure: string, reached: boolean): string => (reached ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
     /** The one state word of a Low row (amber). A Reached row's figure is `reached`; an OK row has no word. */
     low: 'Running low',
     notReported: 'Not reported',
@@ -143,7 +145,7 @@ export const LIMITS_TABLE = {
     useBefore: 'Use before it resets',
     /** The list at the top of the block. */
     useFirstTitle: 'Use first',
-    useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} \u00b7 ${leftPercent}% left \u00b7 resets in ${when}`,
+    useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} ${leftPercent}% left \u00b7 resets in ${when}`,
     notReported: 'Not reported',
     payPerUse: 'Pay per use',
     /** ticket 1754: ONE figure convention on every surface: the window, what is LEFT, then the reset as a clock day ("Week 1% left \u00b7 resets Thu 03:10"). */

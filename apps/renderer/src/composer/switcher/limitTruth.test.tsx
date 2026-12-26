@@ -47,7 +47,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(p!.limit.text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toContain('reset time not reported');
     expect(w!.limit).toMatchObject({ tone: 'ok', percentUsed: 39 });
-    expect(w!.limit.text).toBe(C.limit.left(61, 'This week', when(now + 50 * HOUR)));
+    expect(w!.limit.text).toBe(C.limit.left(61, 'Week', when(now + 50 * HOUR)));
   });
 
   it('a limited row names the window and its reset when known', () => {
@@ -140,7 +140,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(screen.getByTestId('limit-line').textContent).toMatch(/^Claude · Personal.*\. Reset time not reported\.$/);
     const btn = screen.getByTestId('limit-continue-account');
     expect(btn.getAttribute('data-suggest')).toBe('work');
-    expect(btn).toHaveTextContent('Continue with Work · 61% left · 5-hour window');
+    expect(btn).toHaveTextContent('Continue with Work · 5-hour 61% left');
     await user.click(screen.getByTestId('limit-more'));
     await user.click(screen.getByRole('menuitem', { name: /^Switch agent/ }));
     const tray = await screen.findByRole('dialog', { name: C.label });

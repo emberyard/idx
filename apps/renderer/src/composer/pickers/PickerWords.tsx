@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, MODEL_SWITCHER, STATUS_STRIP, WORDS, keysFor } from '#config';
+import { AGENT_CHOICE_LABEL, MODEL_SWITCHER, WORDS, keysFor } from '#config';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { ChevronDown, CornerDownRight } from 'lucide-react';
 import { memo, type RefObject, useRef } from 'react';
@@ -56,14 +56,17 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { s
   const accountName = profile ? accountShortLabel(profile, profiles) : MODEL_SWITCHER.copy.account.menuLabel;
   // The account is named whenever this agent has more than one here.
   const severalAccounts = profile !== undefined && siblingsOf(profile, profiles).length > 1;
-  const modelName = shortModelName(useModelLabel());
-  // Near a plan limit the model word turns amber and says what is left; its hover names the window.
+  const label = shortModelName(useModelLabel());
+  // The model list is not read yet: a started chat then says its agent alone, and the hover says why (no bare word "Model").
+  const unread = label === K.modelUnreadWord;
+  const modelName = unread && chatId !== null ? agentName : label;
+  // Near a plan limit the model word turns amber and says which window and what is left of it; its hover adds the reset.
   const chosen = useIdx((s) => chipModel(s, chatId));
   const planChip = useLimitChip(profile, typeof chosen === 'string' ? chosen : null);
   const near = planChip && (planChip.low || planChip.reached) ? planChip : undefined;
   const { swapped, fixed, said, keys } = useModelFacts();
   // ticket 1824: an account named like its agent is not said twice. Ticket 1804: an unread list says why, not the bare word "Model".
-  const summary = [agentName, accountName === agentName ? null : accountName, modelName === K.modelUnreadWord ? `${K.modelUnreadWord} ${K.modelUnreadName}` : modelName, effort].filter(Boolean).join(' \u00b7 ');
+  const summary = [agentName, accountName === agentName ? null : accountName, unread ? K.modelUnreadName : modelName, effort].filter(Boolean).join(' \u00b7 ');
   const facts = joinSentences([swapped ? MODEL_SWITCHER.copy.ranOn(swapped.asked, swapped.ran) : null, near?.hover ?? null, fixed, said]);
   const tip = `${K.merged(summary)} (${keys})`;
   const toggle = () => toggleList(scope);
@@ -84,7 +87,7 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { s
             <span data-picker-label data-limit-near={near ? '' : undefined} className={cn('flex min-w-6 max-w-56 shrink', near && limitTextTone(near.reached ? 'reached' : 'near'))}><ModelName text={modelName} lead={agentName} className="min-w-0" /></span>
           </span>
           {/* ticket 2023: the chip says why it is amber, not only its hover. */}
-          {near ? <span data-picker-left className={cn('shrink-0 whitespace-nowrap tabular-nums', limitTextTone(near.reached ? 'reached' : 'near'))}>{near.reached ? MODEL_SWITCHER.copy.short.limited : STATUS_STRIP.left(near.left)}</span> : null}
+          {near ? <span data-picker-left className={cn('shrink-0 whitespace-nowrap tabular-nums', limitTextTone(near.reached ? 'reached' : 'near'))}>{`\u00b7 ${near.words}`}</span> : null}
           {severalAccounts && accountName !== agentName ? <span data-picker-account-words className="flex min-w-0 gap-1"><span aria-hidden className="shrink-0">{'\u00b7'}</span><span data-picker-account className="min-w-0 truncate">{accountName}</span></span> : null}
           {swapped ? <CornerDownRight aria-hidden data-picker-ran className="size-icon-sm shrink-0" /> : null}
           {effort ? <span data-picker-effort className="shrink-0 whitespace-nowrap">{`\u00b7 ${WORDS.newChat.effort(effort)}`}</span> : null}

@@ -274,7 +274,7 @@ try {
       await shot('control-home-genuine');
       // IDX-1348: since #1226 Home's mark is the footer usage icon: the dot, and its tooltip names the account with nothing left.
       check('370: control: a rejection NEWER than the last reply still shows on Home (the usage dot)', c?.tone === 'empty', c);
-      check('370: ...and its tooltip says the account and window have nothing left ("Personal · weekly · 0% left")', /Personal · weekly · 0% left/.test(c?.name ?? ''), c?.name);
+      check('370: ...and its tooltip says the account and window have nothing left ("Personal · Week 0% left")', /Personal · Week 0% left/.test(c?.name ?? ''), c?.name);
     });
   }
 

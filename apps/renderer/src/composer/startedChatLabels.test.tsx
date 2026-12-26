@@ -42,7 +42,7 @@ describe('a started chat never shows a nameless model chip or a wordless mode ch
   it('a list that is not read yet: the agent name, never blank; neither chip may shrink away (it keeps its label whatever the row width)', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: state({ model: undefined }) });
     const chip = await screen.findByRole('button', { name: MODEL_WORD });
-    expect(chip.querySelector('[data-picker-label]')!.textContent).toBe('Model');
+    expect(chip.querySelector('[data-picker-label]')!.textContent).toBe('Claude');
     // The model's name shrinks with an ellipsis but keeps a minimum width: it never vanishes and never sits under another control.
     expect(chip.className).toContain('min-w-0');
     expect(chip.querySelector('[data-picker-label]')!.className).toContain('min-w-6');

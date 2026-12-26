@@ -285,7 +285,7 @@ describe('Details column (v5)', () => {
     await user.click(screen.getByRole('button', { name: /^Show all \(/ }));
     const limits = section('Limits');
     expect([...limits.querySelectorAll('[data-use-first-item]')].map((r) => r.getAttribute('data-use-first-item'))).toEqual(['c', 'e']);
-    expect(limits.querySelector('[data-use-first-item="c"]')).toHaveTextContent('Claude \u00b7 C \u00b7 This week \u00b7 80% left \u00b7 resets in 10h');
+    expect(limits.querySelector('[data-use-first-item="c"]')).toHaveTextContent('Claude \u00b7 C \u00b7 Week 80% left \u00b7 resets in 10h');
     expect(limits.querySelector('[data-limits-account="c"] [data-limit-use-before]')).toHaveTextContent('Use before it resets');
     expect(limits.querySelector('[data-limits-account="a"] [data-limit-use-before]')).toBeNull();
     expect(limits.querySelectorAll('[data-limit-use-before]')).toHaveLength(2);

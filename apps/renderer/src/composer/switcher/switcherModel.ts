@@ -1,7 +1,7 @@
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { accountSignedOut, limitReadingExpired } from '@idx/protocol/limit-view';
 import { veniceIdOf } from '@idx/protocol/config-venice';
-import { limitBar, limitLeft, limitUsed, limitWindowName } from '@idx/protocol/limit-view';
+import { limitBar, limitLeft, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
 import {
   ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
@@ -52,7 +52,7 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
   const top = topWindow(usage && { ...usage, windows: usage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
   if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
   const used = limitUsed(top.percent)!;
-  const text = C.limit.left(limitLeft(used)!, limitWindowName(top.id, top.resetsAt), top.resetsAt !== undefined ? when(top.resetsAt) : null);
+  const text = C.limit.left(limitLeft(used)!, limitWindowShort(top.id, top.resetsAt), top.resetsAt !== undefined ? when(top.resetsAt) : null);
   return { tone: limitBar({ percent: used, warning: top.status === 'allowed_warning' }).state === 'ok' ? 'ok' : 'near', text, percentUsed: used };
 }
 

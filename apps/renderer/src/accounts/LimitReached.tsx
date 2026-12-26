@@ -1,6 +1,6 @@
 import { agentAccountName, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, MODEL_SWITCHER, modelScopeOf, USAGE_STRIP, WORDS } from '#config';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
-import { limitPercentText, limitResetText, limitUsed, limitWindowName } from '@idx/protocol/limit-view';
+import { limitPercentText, limitResetText, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
 import { ArrowRight, ArrowRightLeft, Bell, Check, Ellipsis, ExternalLink, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -68,7 +68,7 @@ export function useRoomyAccount(sessionId: string, account: Profile | null | und
   const roomy = roomyAccount(sameAccounts, account ? sameAccounts.find((a) => a.id === account.id) : null);
   const usage = roomy ? usageAll[roomy.id] : undefined;
   const tightest = topWindow(usage && { ...usage, windows: usage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
-  const left = tightest?.percent !== undefined ? W.leftIn(limitPercentText(limitUsed(tightest.percent)), limitWindowName(tightest.id, tightest.resetsAt)) : undefined;
+  const left = tightest?.percent !== undefined ? LIMIT_VIEW.copy.named(limitWindowShort(tightest.id, tightest.resetsAt), limitPercentText(limitUsed(tightest.percent)), false) : undefined;
   return { roomy: roomy ?? null, left };
 }
 

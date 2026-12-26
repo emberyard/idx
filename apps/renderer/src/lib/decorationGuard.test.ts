@@ -33,11 +33,10 @@ export const RULES: Array<[string, RegExp]> = [
 /** file -> rule -> allowed count today. Absent = 0. */
 const BASELINE: Record<string, Record<string, number>> = {
   "apps/phone/src/styles.css": { "gradient used as a fill (mask fades and the checker are allowed)": 4, "backdrop blur": 4 },
-  // ticket 2033: the drawing's semibold titles and figures (engine line, "Not sent", context heading, agent names, room figures).
+  // ticket 2033: the drawing's semibold titles and figures (engine line, "Not sent", context heading, agent names).
   "apps/renderer/src/app/EngineLine.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/chat/OutgoingRows.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/newchat/AgentReadiness.tsx": { "bold or semibold decoration": 1 },
-  "apps/renderer/src/newchat/RoomNow.tsx": { "bold or semibold decoration": 1 },
   // ticket 2043: the drawing's search hits are semibold words, not a yellow mark; "Needs you" in All chats is semibold amber.
   "apps/renderer/src/browse/AllChatsPage.tsx": { "bold or semibold decoration": 2 },
   "apps/renderer/src/ui/Listbox.tsx": { "bold or semibold decoration": 1 },

@@ -1,4 +1,4 @@
-import { ACCOUNT_REFUSED, ACCOUNTS, CONTEXT_RING, USAGE_STRIP, WORDS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, TERMINAL_START_CLIS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, REFUSAL, type AgentChoice } from '#config';
+import { ACCOUNT_REFUSED, ACCOUNTS, CONTEXT_RING, USAGE_STRIP, LIMIT_VIEW, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, TERMINAL_START_CLIS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, REFUSAL, type AgentChoice } from '#config';
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -1019,7 +1019,7 @@ function RoomLine({ profile, name }: { profile: Profile; name?: string | undefin
         return (
           <Fragment key={w.id}>
             {i > 0 ? <span aria-hidden>·</span> : null}
-            <Tooltip label={limitHoverText(w, now)}><span>{WORDS.limit.windowLeft(w.short.replace(/^Week/, 'week'), bar.left ?? 0)}{w.age ? ` \u00b7 ${w.age}` : ''}</span></Tooltip>
+            <Tooltip label={limitHoverText(w, now)}><span>{LIMIT_VIEW.copy.named(w.short, bar.figure, bar.state === 'reached')}{w.age ? ` \u00b7 ${w.age}` : ''}</span></Tooltip>
           </Fragment>
         );
       })}

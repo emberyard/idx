@@ -44,7 +44,7 @@ import { hintShortcut } from '../keys/hints';
 import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { useAskStop } from '../composer/useRequestStop';
 import { Search, SearchX } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { useTryHideRev } from '../compare/tryHide';
@@ -81,6 +81,7 @@ const ALL_RESULTS = 'all-results';
 const MORE_ROWS = 'more:rows';
 /** The `chats.go` command row. */
 const ALL_CHATS_ROW = 'cmd:chats.go';
+const LIST_MAX = `min(${LAYOUT.paletteListVh}vh, ${LAYOUT.paletteListMaxRem}rem)`;
 /** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
 const inAllChats = (r: PaletteItem): boolean => !r.more && (
   r.group === 'Chats' || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
@@ -535,9 +536,10 @@ export function CommandPalette() {
       if (kind !== 'all') return inDrawnOrder(all).slice(0, limit);
       const pick = (g: PaletteItem['group']) => all.filter((r) => r.group === g);
       const recent = pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats }));
-      const start = capWithMore([...recent, ...pick('Projects'), ...pick('Commands').filter((r) => r.id !== ALL_CHATS_ROW)], PALETTE_VIEW.emptyCaps, elsewhereOn);
-      // ticket 2005: the recent chats end in the door to every chat (archived ones too), there without typing.
+      const capped = capWithMore([...recent, ...pick('Projects'), ...pick('Commands').filter((r) => r.id !== ALL_CHATS_ROW)], PALETTE_VIEW.emptyCaps, elsewhereOn);
+      // ticket 2005, 2048: the recent chats end in ONE line, the door to every chat (archived ones too); the Chats filter is a Tab away.
       const door = all.find((r) => r.id === ALL_CHATS_ROW);
+      const start = door ? capped.filter((r) => r.more !== 'chats') : capped;
       if (door && recent.length > 0) start.splice(start.findLastIndex((r) => r.group === 'Chats') + 1, 0, { ...door, group: 'Chats', heading: PALETTE_VIEW.copy.recentChats });
       return start;
     }
@@ -599,6 +601,21 @@ export function CommandPalette() {
     scrollTimer.current = window.setTimeout(() => el.removeAttribute('data-scrolling'), RENDERER.paletteScrollbarMs);
   };
   useEffect(() => { if (open) { const t = window.setTimeout(() => measureFade(), RENDERER.paletteMeasureMs); return () => window.clearTimeout(t); } return undefined; }, [open, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 2048: the list never ends on a heading with no row under it: the box then stops above that heading (read from layout offsets, which the
+  // opening animation does not scale). Every row stays a scroll away.
+  const { width: windowW, height: windowH } = useWindowSize();
+  useLayoutEffect(() => {
+    const el = listBox.current;
+    if (!open || !el) return;
+    el.style.maxHeight = LIST_MAX;
+    const list = el.querySelector<HTMLElement>('[role=listbox]');
+    if (!list || el.scrollHeight <= el.clientHeight + 1) return;
+    for (const g of [...list.querySelectorAll<HTMLElement>('[role=group]')].slice(1)) {
+      const top = g.offsetTop - list.offsetTop;
+      const first = g.querySelector<HTMLElement>('[role=option]');
+      if (first && top < el.clientHeight && first.offsetTop - list.offsetTop + first.offsetHeight > el.clientHeight) { el.style.maxHeight = `${top}px`; return; }
+    }
+  }, [open, rows, windowW, windowH]);
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); setKind('all'); };
   const pickKind = (k: PaletteKind) => { setKind(k); setActive(null); input.current?.focus(); };
   const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' | 'column' = 'default') => {
@@ -639,7 +656,6 @@ export function CommandPalette() {
   };
 
   // ticket 2043: with the sidebar docked the box starts where the reading column does, so the sidebar stays clear.
-  const windowW = useWindowSize().width;
   const sidebarPx = useIdx((s) => (s.sidebarOpen && windowW >= LAYOUT.sidebar.narrowBelow ? sidebarWidthFor(s.sizes.sidebar, windowW) : 0));
   const F = PALETTE_VIEW.frame;
   const left = sidebarPx === 0 ? null : Math.round(Math.max(F.edgePx, Math.min(sidebarPx + (windowW - sidebarPx - F.sheetGutterPx - F.columnPx) / 2, windowW - F.widthPx - F.edgePx)));
@@ -663,7 +679,7 @@ export function CommandPalette() {
             options={drawnKinds.map((k) => ({ value: k, label: typed ? PALETTE_VIEW.copy.counted(PALETTE_VIEW.copy.kinds[k], perKind[k] ?? 0) : PALETTE_VIEW.copy.kinds[k], hint: k === 'all' ? PALETTE_VIEW.copy.prefixesTip : PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
         </div>
       ) : null}
-      <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `min(${LAYOUT.paletteListVh}vh, ${LAYOUT.paletteListMaxRem}rem)` }}>
+      <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: LIST_MAX }}>
         {rows.length === 0 && query.trim() ? (
           <div key={nudge} data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="px-4 py-2 motion-safe:data-nudge:animate-fade-in">
             <EmptyState compact icon={SearchX} title={ACTION_COPY.noMatch(PALETTE_VIEW.copy.noMatchNoun[kind], query)} description={kind === 'all' ? `${SETTINGS_SEARCH.copy.paletteEmptyHint} ${SEARCH.copy.notSearched}` : PALETTE_VIEW.copy.onlyKind(PALETTE_VIEW.copy.kinds[kind])} />

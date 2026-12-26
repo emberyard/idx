@@ -28,8 +28,8 @@ export const PALETTE_MATCH = {
 export type PaletteKind = 'all' | 'chats' | 'projects' | 'commands' | 'elsewhere';
 export const PALETTE_VIEW = {
   kinds: ['all', 'chats', 'projects', 'commands', 'elsewhere'] as readonly PaletteKind[],
-  /** Rows per group with an empty box (All). */
-  emptyCaps: { Chats: 6, Projects: 4, Commands: 6 },
+  /** Rows per group with an empty box (All): few enough that a command is in view without a scroll (ticket 2048). */
+  emptyCaps: { Chats: 4, Projects: 3, Commands: 4 },
   /** Rows per group while typing (All). A kind filter lifts the cap. */
   /** ticket 2043: where the box stands beside a docked sidebar: the reading column's left edge, never closer than `edgePx` to the window's edges. */
   frame: { columnPx: 720, widthPx: 760, edgePx: 24, sheetGutterPx: 8 },

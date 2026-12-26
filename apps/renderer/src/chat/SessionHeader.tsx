@@ -5,7 +5,7 @@ import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
 import { useAppEntries } from '../shell/TopBar';
 import { useShell } from '../shell/AppShell';
-import { AGENT_CHOICE_LABEL, GLOSSARY, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, MODEL_SWITCHER, STATUS_STRIP, WORDS } from '#config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, COMPOSER_PICKERS, WORDS } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, MessageSquare, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Search, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -147,12 +147,12 @@ function NearLimitWord({ sessionId }: { sessionId: string }) {
   const session = useIdx((s) => s.sessions[sessionId]);
   const draftProfileId = useIdx((s) => s.draft.profileId);
   const limit = useLimitChip(agentOf(profiles, session, draftProfileId).profile, session?.model ?? null);
-  return limit && (limit.low || limit.reached) ? <NearLimitName hover={limit.hover} reached={limit.reached} left={limit.left} /> : null;
+  return limit && (limit.low || limit.reached) ? <NearLimitName hover={limit.hover} reached={limit.reached} words={limit.words} /> : null;
 }
 
-function NearLimitName({ hover, reached, left }: { hover: string; reached: boolean; left: number }) {
+function NearLimitName({ hover, reached, words }: { hover: string; reached: boolean; words: string }) {
   const name = useModelLabel();
-  const label = `${name} · ${reached ? MODEL_SWITCHER.copy.short.limited : STATUS_STRIP.left(left)}`;
+  const label = name === COMPOSER_PICKERS.copy.modelUnreadWord ? words : `${name} · ${words}`;
   return (
     <Tooltip label={hover}>
       <span tabIndex={0} data-testid="header-near-limit" aria-label={`${label}. ${hover}`} className={cn('focus-ring shrink-0 rounded-sm px-1 type-meta', limitTextTone(reached ? 'reached' : 'near'))}>{label}</span>
