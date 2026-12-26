@@ -112,7 +112,7 @@ const st = StyleSheet.create({
   textOpen: { width: '100%' },
   textLine: { paddingHorizontal: WORDS_IN - BUTTONS_IN, lineHeight: SPACE.xl },
   words: { flex: 1, minWidth: 0, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginLeft: SPACE.sm },
-  wordsLine: { flex: 0, flexBasis: 'auto', width: '100%', marginLeft: 0, paddingHorizontal: WORDS_IN - BUTTONS_IN, flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: 0, marginBottom: SPACE.sm },
+  wordsLine: { flex: 0, flexBasis: 'auto', width: '100%', marginLeft: 0, paddingHorizontal: WORDS_IN - BUTTONS_IN, flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: 0, marginBottom: SPACE.lg },
   speaking: { minHeight: SPACE.xxl + SPACE.xl, justifyContent: 'center' },
   unseen: { opacity: 0 },
   atLeft: { position: 'absolute', top: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'center' },
