@@ -13,7 +13,7 @@
 import type { CheckState } from './check-runs.js';
 import { BYPASS_HELD } from './config-bypass.js';
 import { APPROVAL_FLOW, SERIOUS_APPROVAL } from './config-approval-card.js';
-import { APPROVALS, DIFFS, SNAPSHOTS } from './config.js';
+import { APPROVALS, DIFFS, SNAPSHOTS, WORDS } from './config.js';
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Risk of every action in the wave (spec section 7). Data, in one place; the matching test copies the spec table.
@@ -378,7 +378,7 @@ export const REVIEW = {
       partlyReverted: (n: number, reverted: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed · ${reverted} undone`,
       revertedWord: 'Undone',
       /** Accept stages a change: the card counts the files with something accepted, and the commit sheet starts from them. */
-      accepted: (n: number): string => `${n} accepted`,
+      accepted: (n: number): string => `${n} reviewed`,
       /** After a partial commit: the files the commit left out, said on the card with the way to commit them. */
       notCommitted: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} not committed`,
       committedMark: (sha: string): string => `Committed ${sha}`,
@@ -449,7 +449,8 @@ export const REVIEW = {
     split: 'Split', unified: 'Unified', wrap: 'Wrap', whitespace: 'Whitespace',
     tooNarrow: 'Too narrow for side by side',
     foldGenerated: 'Fold generated', collapseAll: 'Collapse all', openInEditor: 'Open in editor', fileMore: (path: string): string => `More for ${path}`,
-    accept: 'Accept', acceptFile: 'Accept file', accepted: 'Accepted', unaccept: 'Unaccept',
+    /** One verb for "I have looked at this", for a change, a file and a finished result. It writes nothing; the commit sheet can start from the reviewed files. */
+    accept: WORDS.inbox.markReviewed, acceptFile: WORDS.inbox.markReviewed, accepted: WORDS.inbox.reviewed, unaccept: WORDS.inbox.unmarkReviewed,
     revert: 'Undo', revertFile: 'Undo file', deleteFile: 'Delete file', reverted: 'Undone',
     revertToast: (change: number, file: string): string => `Undid change ${change} in ${file}`,
     undoRevert: 'Undo the undo',
@@ -558,7 +559,7 @@ export const REVIEW = {
       tickAll: 'Tick all',
       onlyThisChat: 'Only this chat\'s files',
       /** The files with something accepted in the Changes view: what the sheet starts from once anything was accepted. */
-      onlyAccepted: (n: number): string => `Only accepted (${n})`,
+      onlyAccepted: (n: number): string => `Only reviewed (${n})`,
       commitN: (n: number): string => `Commit ${n} ${n === 1 ? 'file' : 'files'}`,
       confirmOnProtected: (name: string): string => `Commit on ${name}?`,
       secretsTitle: 'Possible secrets in these files',

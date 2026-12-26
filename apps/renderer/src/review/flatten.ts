@@ -54,6 +54,7 @@ export type Side = 'old' | 'new';
 export interface DraftTarget { path: string; side: Side; line: number; endLine: number; lineText: string[] }
 
 export type Row =
+  | { t: 'gap'; key: string; h: number }
   | { t: 'file'; key: string; h: number; fm: FileModel; collapsed: boolean }
   | { t: 'hunk'; key: string; h: number; fm: FileModel; hunk: HunkModel; accepted: boolean; reverted: boolean }
   | { t: 'line'; key: string; h: number; fm: FileModel; hunk: HunkModel; line: DiffLine; pins: ReviewComment[] }
@@ -113,6 +114,7 @@ export function flatten(models: readonly FileModel[], o: FlattenOpts): Flat {
 
   for (const fm of models) {
     const collapsed = o.collapsed.has(fm.path);
+    if (rows.length > 0) rows.push({ t: 'gap', key: `g:${fm.path}`, h: VIEW.rowPx.gap });
     fileRow.set(fm.path, rows.length);
     rows.push({ t: 'file', key: `f:${fm.path}`, h: VIEW.rowPx.file, fm, collapsed });
     if (collapsed) continue;
