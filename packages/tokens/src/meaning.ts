@@ -51,12 +51,12 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'focus', name: 'You are here',
-    /* IDX-1259: the accent IS this steel blue. `accent-*` paints only the primary action, the selected sidebar row and the active tab. */
-    tokens: ['focus', 'focus-text', 'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong'],
+    /* IDX-1259: the accent IS this steel blue. `accent-*` paints only the selected sidebar row and the active tab (ticket 2047: never a button). */
+    tokens: ['focus', 'focus-text', 'accent-solid', 'accent-on', 'accent-surface', 'accent-text'],
     shapes: ['ring', 'underline'],
     words: [],
-    mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick, the primary action button, the selected sidebar row, the active tab',
-    mustNeverAppear: 'any status, info, working, questions, meters',
+    mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick, the selected sidebar row, the active tab',
+    mustNeverAppear: 'a button fill, any status, info, working, questions, meters',
   },
   {
     id: 'state', name: 'Hover, pressed, selected',

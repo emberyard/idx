@@ -56,7 +56,7 @@ export const COLOR_ROLES = [
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-header-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-guide',
   'tab-active', 'project-icon',
-  'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong', 'composer',
+  'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'composer',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
   'status-working', 'status-approval', 'status-done', 'status-error', 'status-idle',
   'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-running',
@@ -219,11 +219,10 @@ const meaning = {
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 14), 'attn-border': tint('attn', 35), 'on-attn': oklch(0.2, 0.01, 85),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.735, 0.073, FOCUS_HUE), 'focus-text': oklch(0.8, 0.07, FOCUS_HUE),
-    /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the primary action, the selected sidebar row and the active tab paint it. */
-    /* IDX-1259 r2: the button fill is a deeper, richer steel blue with near-white text (4.58:1); the light #7fb0d3 step stays the focus ring,
-       the tab underline and the selected-row tint (`focus`), and `accent-text`. `accent-strong` is the pressed / hold-to-allow fill. */
+    /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the selected sidebar row and the active tab paint it: a button is ink (ticket 2047). */
+    /* `accent-solid` fills a selected choice of the web phone, with near-white text (4.58:1); the light #7fb0d3 step stays the focus ring,
+       the tab underline and the selected-row tint (`focus`), and `accent-text`. */
     'accent-solid': oklch(0.55, 0.1, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('focus', 22),
-    'accent-strong': oklch(0.45, 0.1, FOCUS_HUE),
     'accent-text': oklch(0.8, 0.07, FOCUS_HUE),
     /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
     'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.12),
@@ -236,7 +235,6 @@ const meaning = {
     focus: oklch(0.46, 0.072, FOCUS_HUE), 'focus-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* IDX-1259: deep steel blue #2f5d7c, the light accent (and focus). */
     'accent-solid': oklch(0.46, 0.072, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('accent-solid', 14),
-    'accent-strong': oklch(0.36, 0.07, FOCUS_HUE),
     'accent-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 13%: hover >= 1.06, selected >= 1.25 against the surface. */
     'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.13),

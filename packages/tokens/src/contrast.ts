@@ -185,15 +185,9 @@ export const PAIRS: readonly Pair[] = [
     T(`${s}-text words on its own surface over a card`, `${s}-text`, ['card', `${s}-surface`]),
   ]),
   // Accent, focus, destructive
-  // IDX-1259: the one accent (steel blue). The primary action, the selected sidebar row, the active tab.
-  T('text on the primary action (accent-solid)', 'accent-on', ['accent-solid']),
-  T('text on the pressed primary action and the hold-to-allow fill (accent-strong)', 'accent-on', ['accent-strong']),
-  S('hold-to-allow fill vs the button', ['accent-strong'], ['accent-solid'], { min: 1.3 }),
-  // IDX-1259 r2: the dark fill is a mid steel blue so near-white text clears 4.5:1 on it; its words or glyph identify the button (WCAG 1.4.11
-  // asks 3:1 of the fill only when the fill alone carries it), so the fill is held to a clear step (2:1) against what it sits on.
-  S('primary action fill vs window', ['accent-solid'], ['background'], { min: 2 }),
-  S('primary action fill vs card', ['accent-solid'], ['card'], { min: 2 }),
-  S('primary action fill vs popover', ['accent-solid'], pop, { min: 2 }),
+  // Ticket 2047: the primary action is the ink button (`primary`, checked below); no button is filled with the accent.
+  T('text on a selected choice of the web phone (accent-solid)', 'accent-on', ['accent-solid']),
+  S('hold-to-allow fill vs the button', ['primary-pressed'], ['primary'], { min: 1.3 }),
   T('accent text on window', 'accent-text', ['background']),
   T('accent text on card', 'accent-text', ['card']),
   T('accent text on sidebar', 'accent-text', ['sidebar', 'grain']),
