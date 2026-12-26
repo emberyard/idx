@@ -358,11 +358,15 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 /* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the account, the words of the mode (its icon
    stays, with its tooltip). Near a plan limit the account outlasts the limit's own words. `data-tight` lists what gave way (toolbarFit.ts measures it). The model's name goes last: it is cut in the middle, never hidden. */
 [data-composer-row] { container-type: inline-size; }
+/* ticket 2057: the model list. In a narrow list the left column keeps only its icons (their tooltips name them). */
+[data-model-tray] { container-type: inline-size; }
+[data-model-body] { min-height: min(16rem, 40vh); } /* room for the left column and a few models, whichever agent is shown */
+@container (max-width: 30rem) { [data-model-rail-name] { display: none; } }
 @container (max-width: 38.75rem) { [data-composer-hint] { display: none; } }
 @container (max-width: 33.75rem) { [data-picker-effort] { display: none; } }
 [data-picker="mode"] [data-mode-glyph] { display: none; }
 [data-picker="mode"][data-icon-only] [data-mode-glyph] { display: block; }
-[data-tight~="hint"] [data-composer-hint], [data-tight~="effort"] [data-picker-effort], [data-tight~="account"] [data-picker-account-words], [data-tight~="window"] [data-picker-left-window], [data-tight~="left"] [data-picker-left] { display: none; }
+[data-tight~="hint"] [data-composer-hint], [data-tight~="effort"] [data-picker-effort], [data-tight~="account"] [data-picker="account"] [data-picker-label] { display: none; }
 [data-tight~="mode"] [data-picker="mode"] [data-picker-label] { display: none; }
 [data-tight~="mode"] [data-picker="mode"] [data-mode-glyph] { display: block; }
 /* Empty states inside a group: 16 px of padding, wrapped inside the group; under 280 px wide only the icon and the action show. */
@@ -1218,7 +1222,7 @@ button[data-picker].text-danger-text {
 /* ticket 2049: while the app cannot reach what runs the chats, every state mark and limit figure on screen is the last one known (`data-last-known`, set by
    app/EngineLine.tsx, whose line says from when): they lose their colour and stand still. Requests, failures, "Runs without asking" and the line itself keep theirs. */
 :root[data-last-known] {
-  :is([data-row-mark-kind]:not([data-row-mark-kind='failed']), [data-needs-word], [data-rows-below] .sidebar-state, :is([data-state-pill='needs'], [data-state-pill='working'], [data-state-pill='reply']), [data-picker-label][data-limit-near], [data-picker-model], [data-picker-left], [data-meter-state], [data-account-figure]) { color: var(--idx-muted-foreground) !important; }
+  :is([data-row-mark-kind]:not([data-row-mark-kind='failed']), [data-needs-word], [data-rows-below] .sidebar-state, :is([data-state-pill='needs'], [data-state-pill='working'], [data-state-pill='reply']), [data-picker-model], [data-meter-state], [data-account-figure]) { color: var(--idx-muted-foreground) !important; }
   :is([data-state-pill='needs'], [data-state-pill='working'], [data-state-pill='reply']) { background: none !important; border-color: var(--idx-border) !important; }
   :is(:is([data-state-bar='needs'], [data-state-bar='working'], [data-state-bar='reply']), [data-meter-fill]) { background: var(--idx-muted-foreground) !important; }
   :is([data-sidebar-edge] [data-rail='needs'], [data-inbox-line][data-rail='needs']) { --rail: var(--idx-border) !important; }
@@ -1246,7 +1250,6 @@ button[data-picker].text-danger-text {
 [data-composer-row] button[data-picker]:hover { background: var(--idx-overlay-hover); }
 [data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-selected); }
 /* The message box's own chips: the agent (a new chat) has a hairline; the mode reads in the text ink, the model in the quieter one. */
-[data-composer-row] button[data-picker="agent"] { border: var(--idx-size-hairline) solid var(--idx-border); padding-inline: calc(var(--idx-size-spacing) * 2); color: var(--idx-foreground); }
 [data-composer-row] button[data-picker="mode"] { color: var(--idx-foreground); }
 [data-composer-row] button[data-picker="profile"] { padding-inline-end: calc(var(--idx-size-spacing) * 0.5); }
 /* ticket 1830: the model word has the same padding as every other word (it kept a 2 px start for the old chip with a mark, which made the dot before it hug it). */

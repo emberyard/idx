@@ -43,12 +43,12 @@ describe('stars per CLI (pure)', () => {
 });
 
 describe('stars per CLI (picker)', () => {
-  it('the Starred block of an OpenCode chat lists only OpenCode stars', async () => {
+  it('the Favourites block of an OpenCode chat lists only OpenCode stars', async () => {
     usePrefs.setState(sanitizePrefs({ starredModels: { claude: ['opus', 'sonnet'], opencode: ['orbit/orb-2'] } }));
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
     const tray = await openTray(user);
-    await waitFor(() => expect(within(tray).getByRole('group', { name: 'Starred' })).toBeInTheDocument());
-    expect(names(tray, 'Starred')).toEqual([expect.stringMatching(/^Orbit\/Orb 2|^Orb 2/)]);
+    await waitFor(() => expect(within(tray).getByRole('group', { name: 'Favourites' })).toBeInTheDocument());
+    expect(names(tray, 'Favourites')).toEqual([expect.stringMatching(/^Orbit\/Orb 2|^Orb 2/)]);
     expect(within(tray).queryByText(/Fam A 5\.5/)).toBeNull();
   });
 
@@ -56,8 +56,8 @@ describe('stars per CLI (picker)', () => {
     usePrefs.setState(sanitizePrefs({ starredModels: { claude: ['sonnet'], opencode: ['orbit/orb-2'] } }));
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draftOn('personal', 'opus') });
     const tray = await openTray(user);
-    await waitFor(() => expect(within(tray).getByRole('group', { name: 'Starred' })).toBeInTheDocument());
-    expect(names(tray, 'Starred')).toEqual([expect.stringMatching(/^Fam S 5\.5/)]);
+    await waitFor(() => expect(within(tray).getByRole('group', { name: 'Favourites' })).toBeInTheDocument());
+    expect(names(tray, 'Favourites')).toEqual([expect.stringMatching(/^Fam S 5\.5/)]);
   });
 
   it('the old flat list moves once to the CLI that lists each id; an unknown id is kept', async () => {

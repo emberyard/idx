@@ -153,7 +153,7 @@ export interface PickRow {
   /** Ticket 1700: Venice's own facts for a `venice/*` row (absent = not reported). */
   venice?: NonNullable<ModelInfo['venice']>;
   /** a provider line of a long list (not a model): picking it opens or closes the provider's models. */
-  header?: { provider: string; count: number; open: boolean };
+  header?: { provider: string; count: number; open: boolean; };
 }
 export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean; /** Ticket 1752: a group of one provider's models: its rows show the model name only; the provider is the heading. */ provider?: string }
 
@@ -172,7 +172,7 @@ export const veniceHover = (r: { value: string; venice?: PickRow['venice'] | und
   if (r.venice === undefined) return [V.notReported];
   return [r.venice.privacy ? V.privacyHover[r.venice.privacy] : '', V.priceHover(r.venice.inputPerM ?? null, r.venice.outputPerM ?? null), r.venice.uncensored === true ? V.uncensoredHover : ''].filter((t) => t !== '');
 };
-/** True for a Venice model Venice marks uncensored (the Uncensored filter). */
+/** True for a Venice model Venice marks uncensored. */
 export const isUncensoredRow = (r: { venice?: PickRow['venice'] | undefined; auto: boolean; header?: unknown }): boolean => r.header === undefined && !r.auto && r.venice?.uncensored === true;
 
 const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark' | 'short'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
@@ -281,23 +281,6 @@ export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>
     }
   }
   return out;
-}
-
-/**
- * recently used models across agents, newest first, each under the account in front for its agent (like favourites). Starred models
- * and the keys in `skip` are left out (they are drawn above), and at most `max` are kept.
- */
-export function recentRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], recent: readonly string[], currentAccountId: string | null, skip: ReadonlySet<string>, max: number): PickRow[] {
-  const out: PickRow[] = [];
-  for (const id of recent) {
-    for (const g of groups) {
-      const acc = g.accounts.find((a) => a.id === currentAccountId) ?? g.accounts[0];
-      const row = acc ? byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto) : undefined;
-      if (row && !skip.has(row.key) && !out.some((o) => o.key === row.key)) out.push(row);
-    }
-    if (out.length >= max) break;
-  }
-  return out.slice(0, max);
 }
 
 /**

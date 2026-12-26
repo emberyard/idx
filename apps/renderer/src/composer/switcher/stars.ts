@@ -39,3 +39,12 @@ export function toggleStar(agent: string, id: string): void {
   const p = usePrefs.getState();
   p.update({ starredModels: toggledStars(p.starredModels, agent, id) });
 }
+
+/** The one read of the stars (per CLI), and of the old flat list still waiting to be placed: swap the store here. */
+export const useStars = (): Readonly<Record<string, readonly string[]>> => usePrefs((p) => p.starredModels);
+export const useLegacyStars = (): readonly string[] => usePrefs((p) => p.pinnedModels);
+
+/** Writes what `migratedStars` moved. */
+export function saveMigratedStars(m: { legacy: string[]; starred: Record<string, string[]> }): void {
+  usePrefs.getState().update({ pinnedModels: m.legacy, starredModels: m.starred });
+}

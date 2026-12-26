@@ -167,8 +167,9 @@ describe('E: the account control names the account when the agent has several', 
   it('"Opus · Work" with two Claude accounts', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([personal, work], 'work') });
     const chip = await findModelWord('Opus');
-    const account = chip.querySelector('[data-picker-account]')!;
-    expect(account.textContent).toBe('Work'); // ticket 1953: on the one word, when it is not the usual account
+    expect(chip.querySelector('[data-picker-account]')).toBeNull(); // IDX-2057: on the account control, not on the model
+    const account = document.querySelector('[data-account-chip] [data-picker-label]')!;
+    expect(account.textContent).toBe('Work');
     expect(account.className).toContain('truncate');
   });
   it('no account on the chip with one Claude account, even beside a Gemini and two Antigravity accounts', async () => {

@@ -53,11 +53,10 @@ describe('IDX-288 per-project default account', () => {
   });
 });
 
-/** Ticket 1953: the accounts of the chat's agent sit in the one model list, behind its "Account: …" row; one click on another asks the account-move warning. */
+/** IDX-2057: the accounts of the chat's agent sit in the account control; one click on another asks the account-move warning. */
 async function pickOtherAccount(user: Parameters<typeof openModelTray>[0], name: string): Promise<void> {
   if (!screen.queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel })) {
-    const tray = await openModelTray(user, /Agent, account, model and effort/);
-    await user.click(within(tray).getByRole('button', { name: /^Account: / }));
+    await user.click(await screen.findByRole('button', { name: /^Account: / }));
   }
   const menu = await screen.findByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel });
   await user.click(within(menu).getByRole('radio', { name: new RegExp(`^${name}`) }));

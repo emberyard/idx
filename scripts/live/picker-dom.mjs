@@ -3,9 +3,9 @@
 //     a model row's DOM id ends in `-opt-<accountId>:<model>`, the chat's current row carries the "In use" check; an agent that is not set up
 //     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (one line under the
 //     list) for the highlighted model, and only models that take effort have them;
-//   - the one model word `[data-picker="all"]` (`data-cli`; near or at a limit its label carries `data-limit-near`); the accounts of its agent sit
-//     behind `[data-tray-account]` at the foot of the model list (ticket 1953), as `[data-account-menu]` with one `[data-account-row=<id>]` (role
-//     radio in a radiogroup, aria-checked = in use, `[data-account-left]` its words) per account.
+//   - the one model control `[data-picker="all"]` (`data-cli`); beside it the account control `[data-account-chip]` (IDX-2057; `data-low` /
+//     `data-reached` near or at a limit), which opens `[data-account-menu]` with one `[data-account-row=<id>]` (role radio in a radiogroup,
+//     aria-checked = in use, `[data-account-left]` its words) per account.
 // Each export is a plain page function: suites pass it to M.eval as `(${fn})(args)`, and the renderer test runs the same function on the
 // real picker (apps/renderer/src/composer/switcher/livePickerDom.test.tsx), so a later markup change fails a fast test, not only a live run.
 
@@ -40,16 +40,13 @@ export function accountRow() {
   });
 }
 
-/**
- * Ticket 1573: the account control (null when there is none): its limit state and words. Ticket 1707: the control is the Account picker word and
- * the limit state is the plan figure in the folder row (`[data-figure="plan"]` `data-tone`); the harness mark sits on the Harness word.
- */
+/** IDX-2057: the model control and what the account control beside it says about the limit (null when there is no model control). */
 export function agentMark(agent) {
   const chip = document.querySelector('[data-picker="all"]');
   if (!chip) return null;
   const mine = chip.getAttribute('data-cli') === agent;
-  const near = chip.querySelector('[data-limit-near]');
-  const limit = near ? (/danger/.test(near.className) ? 'limited' : 'near') : null;
+  const account = document.querySelector('[data-account-chip]');
+  const limit = account?.hasAttribute('data-reached') ? 'limited' : account?.hasAttribute('data-low') ? 'near' : null;
   return { pressed: false, limit, label: chip.getAttribute('aria-label') ?? '', agent: mine ? agent : null };
 }
 
@@ -60,8 +57,7 @@ export function agentMark(agent) {
 export function showAgent(agent) {
   void agent;
   if (document.querySelector('[data-account-menu]')) return true;
-  const row = document.querySelector('[data-model-tray] [data-tray-account]');
-  (row ?? document.querySelector('[data-picker="all"]'))?.click();
+  document.querySelector('[data-account-chip]')?.click();
   return false;
 }
 
@@ -101,7 +97,8 @@ export function pickInTray(re, account) {
     if (mine) { mine.click(); closeTray(); return true; }
     const menu = document.querySelector('[data-account-menu]');
     if (!menu) {
-      (tray ? tray.querySelector('[data-tray-account]') : document.querySelector('[data-picker="all"]'))?.click();
+      closeTray();
+      document.querySelector('[data-account-chip]')?.click();
       return false;
     }
     const row = menu.querySelector(`[data-account-row="${account.id}"]`);

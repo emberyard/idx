@@ -3,6 +3,7 @@ import { type RefObject, useRef } from 'react';
 import { useIdx } from '../../store/context';
 import { Button } from '../../ui';
 import { ModePicker } from '../Pickers';
+import { AccountChip } from '../switcher/AccountChip';
 import { SwitchTray, switcherScope } from '../switcher/ModelSwitcher';
 import { PickerWords } from './PickerWords';
 
@@ -21,6 +22,7 @@ export function StartToolbar({ onOpen, busy, openRef, testId, label }: { onOpen:
       <SwitchTray scope={scope} anchorRef={modelChip} typed="" takeText={() => undefined} focusComposer={() => undefined} />
       <div data-slot="mode" className="flex min-w-0 items-center"><ModePicker /></div>
       <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
+        <AccountChip scope={scope} />
         <PickerWords scope={scope} modelAnchor={modelChip} />
         <span data-slot="send" className="contents">
           <Button ref={openRef} size="sm" disabled={busy} onClick={onOpen} data-send data-ready data-open-terminal {...(testId ? { 'data-testid': testId } : {})}>{label ?? K.openInTerminal}</Button>

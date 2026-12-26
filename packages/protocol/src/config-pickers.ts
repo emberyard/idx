@@ -12,15 +12,12 @@ export const COMPOSER_PICKERS = {
     group: 'Agent, account, model and effort',
     /** ticket 1953: a new chat that opens in a terminal: an agent that cannot. */
     chatOnly: 'Chat only',
-    /** ticket 1953: the account row at the foot of the model list. */
-    accountLine: (name: string): string => `Account: ${name}`,
     effort: 'Effort',
     /** The model word's accessible name. */
     merged: (summary: string): string => `Agent, account, model and effort: ${summary}`,
     opensAs: 'Opens as',
     noTerminal: (cli: string): string => `${cli} cannot start in a terminal from here yet.`,
     terminalNeedsProject: 'A terminal chat opens in a project. Pick a project first.',
-    addHarness: 'Add an agent',
     continueElsewhere: 'Continue with another agent…',
     continueNothing: 'Send a message first: there is nothing to hand off yet.',
     effortFor: (model: string): string => `Effort for ${model}`,
@@ -29,12 +26,22 @@ export const COMPOSER_PICKERS = {
     modelUnreadWord: 'Choose model',
     modelUnreadName: 'model list not read yet',
     noEffort: 'This model has no effort setting.',
-    filterLabel: 'Show models',
-    filterAll: 'All',
-    filterStarred: 'Starred',
-    filterLocal: 'Local',
-    filterUncensored: 'Uncensored',
     openInTerminal: 'Open in terminal',
+  },
+  /** IDX-2057: the left column of the model list (Favourites, then the agents). */
+  rail: {
+    label: 'Agents',
+    favourites: 'Favourites',
+    newChat: 'Continue in a new chat',
+    newChatTag: 'New chat',
+  },
+  /** IDX-2057: the account control of the message box. Never a figure for something not reported. */
+  account: {
+    payPerUse: 'Pay per use',
+    freeOnThisMac: 'Free, on this Mac',
+    notReported: 'Limit not reported',
+    forThisChat: (agent: string): string => `${agent} account for this chat`,
+    plan: (agent: string): string => `${agent} plan`,
   },
   /** IDX-1700: what a Venice model row says (OpenCode's `venice/*` models), from Venice's own list. Never a made-up price or tier. */
   venice: {
