@@ -48,7 +48,7 @@ import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatSco
 import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
-import { loadAttachments, saveAttachments, useAttachments } from './attachments';
+import { loadAttachments, saveAttachments, type TextAttachment, useAttachments } from './attachments';
 import { useBranchBadge } from '../chat/branchBadge';
 import { useHeldSend } from './useHeldSend';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
@@ -346,7 +346,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => { setRedirectArmed(null); }, [sessionId, working]);
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
-  useEffect(() => { if (!pending) setChoice(null); }, [pending]);
+  // The bar is about the card it opened over: another card, or none, closes it.
+  useEffect(() => { setChoice(null); }, [waitingCard?.id]);
   // The card was answered and the keyboard was on it: it comes back to the message box (never to <body>).
   const wasPending = useRef(false);
   useEffect(() => {
@@ -789,16 +790,23 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? (correctPlan.plan.method === 'now' ? CORRECT_COURSE.copy.menuNow : correctPlan.plan.nextStep ? CORRECT_COURSE.copy.menuStep : CORRECT_COURSE.copy.menuLater) : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
   ];
   const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
-  /** ticket 2032: plain words a waiting card can carry with its answer. Files, a shell command, a history search and a slash command stay the box's own; with "Other" picked every typed word is the answer, and files stay in the box. */
-  const offers = pending && !shell && !search && !handedOff && (ownAnswer ? text.trim() !== '' : att.items.length === 0 && att.texts.length === 0 && !text.trim().startsWith('/') && fitsAnswer(text));
+  /** ticket 2032: plain words a waiting card can carry with its answer. Files, a shell command, a history search and a slash command stay the box's own; with "Other" picked every typed or pasted word is the answer, and pictures and files stay in the box. */
+  const offers = pending && !shell && !search && !handedOff && (ownAnswer ? text.trim() !== '' || att.texts.length > 0 : att.items.length === 0 && att.texts.length === 0 && !text.trim().startsWith('/') && fitsAnswer(text));
   /** A tool request waits, or a question that has its answer: the words go after the answer, and the line under them says so. */
   const saysAfter = offers && waitingCard !== undefined && waitingCard.elicitation === undefined && !stoppedCard && (boxAnswer?.after === true || (waitingCard.tool !== 'ExitPlanMode' && waitingCard.isQuestion !== true && waitingCard.tool !== 'AskUserQuestion'));
-  /** The chat behind the card is not running: words that are not its answer start it again as a new message, and the old request closes. */
-  const resumesWith = offers && stoppedCard && !answering;
-  const cardLine = saysAfter ? (boxAnswer?.after === true ? WORDS.box.returnAfterPick : WORDS.box.returnAfterAnswer) : resumesWith ? STOPPED_ASK.copy.sendNote : null;
+  /** The chat behind the card is not running: words that are not its answer start it again as a new message, and the old request closes. With an answer picked the bar asks first: that answer would be dropped. */
+  const resumesWith = offers && stoppedCard && !answering && boxAnswer?.after !== true;
+  /** While the bar is open Return and the send button do what it marks with ↵, and are named after it. */
+  const barDoes = choice === null || !pending ? null : enterSkips ? { label: SENDING.blocked.dontAnswer, detail: SENDING.blocked.skipCardDetail }
+    : stoppedCard ? { label: STOPPED_ASK.copy.send, detail: STOPPED_ASK.copy.sendNote } : { label: SENDING.blocked.sendAnyway, detail: SENDING.blocked.sendAnywayDetail };
+  /** The words became the open question's answer (a picture was removed, a pick taken back): Return gives it, so a bar that says otherwise closes. */
+  const isAnswer = answering && offers;
+  useEffect(() => { if (isAnswer) setChoice(null); }, [isAnswer]);
+  const filesStay = isAnswer && ownAnswer && att.items.length > att.texts.length;
+  const cardLine = barDoes ? null : filesStay ? WORDS.box.filesStay : saysAfter ? (boxAnswer?.after === true ? WORDS.box.returnAfterPick : WORDS.box.returnAfterAnswer) : resumesWith ? STOPPED_ASK.copy.sendNote : null;
   /** What the send button does with a card waiting, by name. */
-  const sendLabel = answering && offers ? boxAnswer.label : saysAfter ? WORDS.box.sendAfter : resumesWith ? STOPPED_ASK.copy.send : words.sendLabel;
-  const sendHoverText = `${sendLabel} (${SEND_KEY})${answering && offers ? '' : ` · ${saysAfter ? SENDING.blocked.sendAnywayDetail : resumesWith ? STOPPED_ASK.copy.sendNote : words.sendExplain}`}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
+  const sendLabel = barDoes ? barDoes.label : isAnswer ? boxAnswer.label : saysAfter ? WORDS.box.sendAfter : resumesWith ? STOPPED_ASK.copy.send : words.sendLabel;
+  const sendHoverText = `${sendLabel} (${SEND_KEY})${isAnswer && !barDoes ? '' : ` · ${barDoes ? barDoes.detail : saysAfter ? SENDING.blocked.sendAnywayDetail : resumesWith ? STOPPED_ASK.copy.sendNote : words.sendExplain}`}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
   const sendMenuProps = {
     onContextMenu: (e: { preventDefault(): void }) => { if (!sendMenuOn) return; e.preventDefault(); setSendMenuOpen(true); },
     onPointerDown: (e: { button: number }) => {
@@ -898,12 +906,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // ticket 1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
     // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
     // ticket 2032: over a request the line under the words already says Return sends them after the answer, so it does, once.
-    if (pending && sessionId && mode !== 'redirect' && mode !== 'now' && (saysAfter || resumesWith)) confirmed = true;
+    if (pending && sessionId && mode !== 'redirect' && mode !== 'now' && choice === null && (saysAfter || resumesWith)) confirmed = true;
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
       setChoice(mode === 'now' || enterSkips ? 'now' : 'queue');
       return;
     }
-    // The second Enter does what the bar marks with ↵ now (the card in front may have changed since the bar opened).
+    // The second Enter does what the bar marks with ↵ now.
     if (pending && !confirmed && choice !== null && mode === 'queue' && enterSkips) mode = 'now';
     setChoice(null);
     textRef.current = '';
@@ -962,13 +970,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, [sessionId]);
 
   /** Words that went with an answer leave the box they were typed in, once delivered, and only while they are still the same words. */
-  const letGo = (at: string, body: string): void => {
-    if (draftKey.current === at && textRef.current.trim() === body) { textRef.current = ''; setText(''); return; }
+  const letGo = (at: string, body: string, pasted: readonly TextAttachment[] = []): void => {
+    if (draftKey.current === at && textRef.current.trim() === body) { textRef.current = ''; setText(''); for (const t of pasted) att.remove(t.id); return; }
     const saved = draftMemory.get(at);
-    if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '' }, true);
+    if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '', attachments: saved.attachments.filter((a) => a.kind !== 'text' || !pasted.some((t) => t.text === a.text)) }, true);
   };
   // ticket 2032: the card on this box can take these words with its answer, and its button says so (chat/boxWords).
-  useOfferWords(sessionId, offers, { take: () => { const at = draftKey.current; const body = textRef.current.trim(); return { text: body, sent: () => letGo(at, body) }; }, bring: focusBox });
+  useOfferWords(sessionId, offers, { take: () => { const at = draftKey.current; const body = textRef.current.trim(); const pasted = att.texts; return { text: att.compose(body), sent: () => letGo(at, body, pasted) }; }, bring: focusBox });
   /** ticket 199: a question with exactly one question can take the typed text as its answer. */
   const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;
   const canAnswer = questions !== null && questions.length === 1 && text.trim() !== '' && att.items.length === 0;
@@ -1250,7 +1258,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {sessionId ? null : <DraftLimit />}
-      {choice !== null && pending ? <SendChoice canSkip={canSkip} question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
+      {choice !== null && pending ? <SendChoice canSkip={canSkip} question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} stopped={stoppedCard} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}

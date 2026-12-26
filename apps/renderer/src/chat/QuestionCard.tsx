@@ -13,6 +13,7 @@ import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '
 import { hasTyped, typedId } from '../store/typedDrafts';
 import { useStoppedChat } from './stoppedAsk';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, useArmed } from './cardFocus';
+import { isTypingPlace } from '../ui/focusPolicy';
 import { useOnBox } from './questionDock';
 import { useAgentName, ReasonBox, denyMessage, StoppedNote, useCardKeys } from '../approval/parts';
 
@@ -98,8 +99,16 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   const qi = Math.min(step, Math.max(total - 1, 0));
   const q = qs[qi];
   const p = picks[qi] ?? EMPTY_PICK;
+  // The question whose rows the person walks with the arrows: the marked row is the answer then, not words left in the box, until they type again.
+  const [walked, setWalked] = useState<number | null>(null);
+  useEffect(() => {
+    if (walked === null) return undefined;
+    const typing = (e: FocusEvent): void => { if (isTypingPlace(e.target as Element | null)) setWalked(null); };
+    document.addEventListener('focusin', typing);
+    return () => document.removeEventListener('focusin', typing);
+  }, [walked]);
   // Words in the message box are this question's answer when nothing else is picked for it, or beside the ticks once Other is.
-  const fromBox = boxWords && !review && (p.other || p.labels.length === 0);
+  const fromBox = boxWords && !review && (p.other || (p.labels.length === 0 && walked !== qi));
   const complete = total > 0 && qs.every((_, i) => answered(picks[i] ?? EMPTY_PICK) || (i === qi && fromBox));
   const lastStep = total <= 1;
   const rows = q ? q.options.length + 1 : 0;
@@ -112,7 +121,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   const unticked = useRef(new Set<number>());
 
   const update = (i: number, f: (x: Picked) => Picked) => { setMissing(false); setPicks((ps) => ps.map((x, k) => (k === i ? f(x) : x))); };
-  const go = (n: number) => { setMissing(false); setStep(Math.max(0, Math.min(n, total > 1 ? total : 0))); };
+  const go = (n: number) => { setMissing(false); setWalked(null); setStep(Math.max(0, Math.min(n, total > 1 ? total : 0))); };
   // After a step changes, focus stays where the person had it: the card only takes it when nothing has it (never from the message box).
   const first = useRef(true);
   useEffect(() => {
@@ -170,7 +179,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
 
   const armed = useArmed(permission.id);
   useEffect(() => { if (active) focusCardIfIdle(rootRef.current); }, [active, permission.id]);
-  const move = (d: 1 | -1) => { if (!q) return; focusCardIfIdle(rootRef.current); setHi((h) => ({ ...h, [qi]: (hiIndex + d + rows) % rows })); };
+  const move = (d: 1 | -1) => { if (!q) return; focusCardIfIdle(rootRef.current); setWalked(qi); setHi((h) => ({ ...h, [qi]: (hiIndex + d + rows) % rows })); };
   useCardKeys(active, permission.id, (e) => {
     if (e.key === 'Enter') {
       // A focused button does its own click; holding the key must not run through the steps.

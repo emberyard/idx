@@ -377,6 +377,8 @@ export const WORDS = {
     returnAfterAnswer: '↵ sends this after your answer. Deny sends it with the refusal',
     /** The same line when the card's own button does not take the words: an answer is already picked. */
     returnAfterPick: '↵ sends this after your answer',
+    /** With "Other" picked: an answer is words, so pictures and files do not go with it. */
+    filesStay: 'Only your words go with the answer. Pictures and files stay here',
     returnAddsToTurn: '↵ adds this to the running turn, read at the next pause',
     sendingWaits: 'Sending waits',
   },
