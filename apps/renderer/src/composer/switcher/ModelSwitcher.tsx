@@ -2,8 +2,8 @@ import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, SHORTCUTS, STRIP_SLOTS,
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
-import { Check, ChevronDown, ChevronRight, CornerDownRight, Laptop, SlidersHorizontal, Star } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, ChevronRight, CornerDownRight, Ellipsis, Laptop, SlidersHorizontal, Star } from 'lucide-react';
+import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
@@ -34,10 +34,12 @@ import { chipModel, isAutoChoice, modelInUseSwap, modelChipLabel, savedCustomMod
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, splitByProvider, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
+import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, splitByProvider, isCurrentRow, isUncensoredRow, describedRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
 import { continueInAgent } from './carry';
 import { startFork } from '../../chat/ForkToCli';
-import { migratedStars, saveMigratedStars, starsOf, toggleStar as toggleStarOf, useLegacyStars, useStars } from './stars';
+import { markKey, migratedStars, saveMigratedStars, setModelMark, starsOf, toggleStar as toggleStarOf, useLegacyStars, useModelMarks, useStars } from './stars';
+import { costOf, placeOf, providerParts, sortPlaces, uncensoredSource } from './places';
+import { isContextMenuKey } from '../../lib/dom';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
 import { latestUsage } from '../../chat/usage';
@@ -59,6 +61,7 @@ import { EffortRow } from '../pickers/EffortPicker';
 const C = MODEL_SWITCHER.copy;
 const PICK = COMPOSER_PICKERS.copy;
 const K = COMPOSER_PICKERS;
+const PL = COMPOSER_PICKERS.places;
 
 function AgentMark({ agent, mark }: { agent: AgentChoice; mark?: string | undefined }) {
   if (agent === 'acp') {
@@ -343,7 +346,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const isCur = (r: PickRow): boolean => isCurrentRow(r, currentId, current, menus.get(r.accountId), resolved);
   // Ticket 1370: Settings › "Only these models" trims a big catalogue (Auto and the model in use always stay).
   const onlyModels = usePrefs((p) => p.pickerOnlyModels);
-  const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, onlyThese(rowsOf(a, menus.get(a.id)!), onlyModels[a.id], (r) => r.accountId === currentId && r.value === current)] as const)), [accounts, menus, onlyModels, currentId, current]);
+  const marks = useModelMarks();
+  const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, onlyThese(rowsOf(a, menus.get(a.id)!), onlyModels[a.id], (r) => r.accountId === currentId && r.value === current).map((r) => describedRow(r, marks[markKey(r.agent, r.value)], a))] as const)), [accounts, menus, onlyModels, currentId, current, marks]);
   const allRows = useMemo(() => accounts.flatMap((a) => rowsBy.get(a.id) ?? []), [accounts, rowsBy]);
 
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
@@ -368,6 +372,9 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [openedHandoff, setOpenedHandoff] = useState<boolean>(() => chatId !== null && useSwitcher.getState().handoff);
   // ticket 2057: the left column's choice; null follows the chat's own agent.
   const [picked, setPicked] = useState<string | null>(null);
+  const [place, setPlace] = useState('all');
+  const [uncensoredOnly, setUncensoredOnly] = useState(false);
+  const [wholePlaces, setWholePlaces] = useState<ReadonlySet<string>>(() => new Set());
   const canHandOff = useCanHandOff(chatId);
   // Ticket 1370 (owner): include / exclude providers to cut noise. Hidden providers are remembered (prefs); typed -x / @x / x: last this search.
   const include = usePrefs((p) => p.pickerInclude);
@@ -407,6 +414,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const handsOff = (r: PickRow): boolean => chatId !== null && keyOfRow(r) !== ownGroupKey && (openedHandoff || !searching);
   const foreignView = chatId !== null && !searching && view !== 'fav' && view !== ownGroupKey;
 
+  // OpenCode: its models by where they run, with the person's own configured providers named by their own name.
+  const byPlace = viewGroup?.agent === 'opencode' && !sending;
+  const [custom, setCustom] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const hasOpenCode = accounts.some((a) => a.agent === 'opencode');
+  useEffect(() => {
+    if (!hasOpenCode) return;
+    let on = true;
+    client.call('opencode.providers', {}).then((r) => { if (on && Array.isArray(r?.providers)) setCustom(new Map(r.providers.map((p) => [p.id, p.name]))); }, () => undefined);
+    return () => { on = false; };
+  }, [client, hasOpenCode]);
+
   const searchResult = useMemo(() => {
     if (!searching) return { shown: [], left: 0 };
     const pool = openedHandoff ? allRows.filter((r) => keyOfRow(r) !== ownGroupKey) : allRows;
@@ -419,6 +437,25 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   }, [searching, allRows, scopeQ, starred, recent, include, hiddenPref, reveal, currentId, suggested, openedHandoff, ownGroupKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const kept = (r: PickRow) => passes(r, { include: [], hidden: hiddenPref }, accountOf);
+  /** Every model of the viewed OpenCode (by the search when there is one): the counts and the groups read this. */
+  const placedRows: PickRow[] = !byPlace ? [] : listed.flatMap((a) => rowsBy.get(a.id) ?? []).filter((r) => !r.auto && kept(r));
+  const matched = searching ? searchResult.shown.filter((r) => !r.auto && keyOfRow(r) === view) : placedRows;
+  const inSwitch = uncensoredOnly ? matched.filter(isUncensoredRow) : matched;
+  const places = byPlace ? sortPlaces([...new Map(placedRows.map((r) => { const p = placeOf(r, custom); return [p.id, p] as const; })).values()]) : [];
+  const countAt = (id: string): number => (id === 'all' ? inSwitch.length : inSwitch.filter((r) => placeOf(r, custom).id === id).length);
+
+  const placeSections = (): RowSection[] => places.flatMap((pl): RowSection[] => {
+    if (place !== 'all' && place !== pl.id) return [];
+    const rows = inSwitch.filter((r) => placeOf(r, custom).id === pl.id);
+    const first = rows[0];
+    if (!first) return [];
+    const cost = rows.every((r) => costOf(r, pl) === 'free') ? PL.costFree : pl.kind === 'venice' ? PL.costPaid : null;
+    const short = place === 'all' && !searching && !wholePlaces.has(pl.id) && rows.length > PL.shortGroup;
+    const head = short ? rows.filter((r, i) => i < PL.shortGroup || isCur(r)) : rows;
+    const more: PickRow[] = short ? [{ key: `more:${pl.id}`, accountId: first.accountId, agent: first.agent, cliName: first.cliName, accountLabel: first.accountLabel, value: '', label: pl.label, tags: [], auto: false, custom: false, billed: false, header: { provider: pl.label, count: rows.length, open: false, place: pl.id } }] : [];
+    return [{ id: `place:${pl.id}`, label: cost ? `${pl.label} \u00b7 ${cost}` : pl.label, rows: [...head, ...more] }];
+  });
+
   // The viewed agent's own sections (price groups, "All N models", provider lines), under its name.
   const agentSections = (above: ReadonlySet<string>): RowSection[] => {
     if (!viewGroup || !viewAcc) return [];
@@ -460,16 +497,26 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const notProvider = (r: PickRow): boolean => isLocalRow(r, accountOf(r.accountId));
 
   const sections: RowSection[] = useMemo(() => {
-    if (searching) return splitByProvider(groupResults(searchResult.shown, multi), notProvider);
+    if (searching) {
+      if (!byPlace) return splitByProvider(groupResults(searchResult.shown, multi), notProvider);
+      // In OpenCode the place and the switch narrow OpenCode; with neither set, every other agent's matches follow.
+      const others = place === 'all' && !uncensoredOnly ? searchResult.shown.filter((r) => keyOfRow(r) !== view) : [];
+      return [...placeSections(), ...splitByProvider(groupResults(others, multi), notProvider)];
+    }
     // Favourites: every agent's stars; an agent's view lists its own first, then the others.
     const inFavourites = view === 'fav';
     const from = inFavourites ? railGroups : viewGroup ? [viewGroup] : [];
-    const favourites = favouriteRows(rowsBy, from, starred, inFavourites ? currentId : viewAcc?.id ?? null).filter(kept);
+    const favourites = favouriteRows(rowsBy, from, starred, inFavourites ? currentId : viewAcc?.id ?? null).filter(kept)
+      .filter((r) => !byPlace || ((place === 'all' || placeOf(r, custom).id === place) && (!uncensoredOnly || isUncensoredRow(r))));
     const top: RowSection[] = favourites.length > 0 ? [{ id: 'starred', label: K.rail.favourites, rows: favourites }] : [];
     if (inFavourites) return top;
     const above = new Set(favourites.map((r) => r.key));
+    if (byPlace) {
+      const auto = place === 'all' && !uncensoredOnly ? listed.slice(0, 1).flatMap((a) => viewRows(a).filter((r) => r.auto)) : [];
+      return [...top, ...(auto.length > 0 ? [{ id: 'auto', label: '', rows: auto }] : []), ...placeSections().map((x) => ({ ...x, rows: x.rows.filter((r) => !above.has(r.key)) })).filter((x) => x.rows.length > 0)];
+    }
     return splitByProvider([...top, ...agentSections(above)], notProvider);
-  }, [searching, searchResult, view, rowsBy, menus, expandedGroups, providerToggled, current, resolved, latestFirst, stats, sort, starred, recent, hiddenPref, groups]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searching, searchResult, view, rowsBy, menus, expandedGroups, providerToggled, current, resolved, latestFirst, stats, sort, starred, recent, hiddenPref, groups, place, uncensoredOnly, wholePlaces, custom]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownSections: RowSection[] = useMemo(() => (sending ? sections.map((x) => ({ ...x, rows: x.rows.filter((r) => r.header !== undefined || !isCur(r)) })).filter((x) => x.rows.length > 0) : sections), [sections, sending]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The account whose list the status lines, the custom-model button and the used-models note belong to: the one in view, else the chat's own. */
   const railAccount: SwitchAccount | undefined = viewAcc ?? suggested ?? accounts.find((a) => a.id === currentId) ?? accounts[0];
@@ -578,6 +625,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   };
   const choose = (row: PickRow, effort: string | null = null, shut = false) => {
     setTouched(false);
+    if (row.header?.place !== undefined) {
+      // The keyboard lands on the first row this adds.
+      const id = row.header.place;
+      setActive(inSwitch.filter((r) => placeOf(r, custom).id === id)[PL.shortGroup]?.key ?? null);
+      setWholePlaces((cur) => new Set(cur).add(id));
+      return;
+    }
     if (row.header) { toggleProvider(row.key, !row.header.open); return; }
     if (row.accountId === LOCAL_OFFER_ID) { void adoptOffer(row, effort); return; }
     if (handsOff(row)) { void pickHandoff(row); return; }
@@ -602,6 +656,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const pickView = (key: string) => {
     setPicked(key);
     setQuery('');
+    setPlace('all');
     if (key === ownGroupKey) setOpenedHandoff(false);
     const g = railGroups.find((x) => groupKey(x) === key);
     if (chatId === null && g) switchDraftAgent(g);
@@ -626,13 +681,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return () => setSlot(null);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [menu, setMenu] = useState<null | { kind: 'filter' }>(null);
+  const [menu, setMenu] = useState<null | { kind: 'filter' } | { kind: 'mark'; row: PickRow }>(null);
+  /** ticket 2057: an OpenCode model's own menu (the person's uncensored mark). */
+  const markable = (r: PickRow | undefined): r is PickRow => r !== undefined && r.agent === 'opencode' && !r.auto && r.header === undefined;
   const cmdHeld = useCmdHeld(STRIP_SLOTS.holdMs);
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isContextMenuKey(e) && markable(activeRow)) { e.preventDefault(); setMenu({ kind: 'mark', row: activeRow }); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setKeyNav(true); setTouched(true); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (activeRow) choose(activeRow); return; }
     // on a provider line, → opens and ← closes it (only while the search is empty, so the caret keeps its keys).
-    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && query === '' && activeRow?.header) { e.preventDefault(); toggleProvider(activeRow.key, e.key === 'ArrowRight'); return; }
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && query === '' && activeRow?.header && activeRow.header.place === undefined) { e.preventDefault(); toggleProvider(activeRow.key, e.key === 'ArrowRight'); return; }
     if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const r = modelRows[Number(e.key) - 1]; if (r) choose(r, null, true); return; }
   };
   const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -692,6 +750,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const signIn = (p: Profile) => { close(); actions.openSettings('profiles'); startSignIn(client, p); };
 
   const options: ListboxOption[] = visible.map((r) => {
+    if (r.header?.place !== undefined) return { id: r.key, label: PL.showAll(r.header.count), quiet: 'next' as const, group: shownSections.find((sec) => sec.rows.includes(r))?.label ?? '' };
     if (r.header) {
       const H = r.header;
       return {
@@ -716,15 +775,20 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const tags = [...tagsOf(r), ...(elsewhere ? [elsewhere] : []), ...(flag ? [flag] : [])];
     const starred = !r.auto && isStarred(r);
     // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.
+    const placed = section !== undefined && section.id.startsWith('place:');
     const ownSection = !searching && section !== undefined && section.id.startsWith('agent:');
+    const inPlaces = byPlace && !r.auto && keyOfRow(r) === view;
     // under its provider line a model is named without the provider.
     const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = (ownSection && section?.rows.some((x) => x.header !== undefined)) || section?.provider !== undefined ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
-    const label = shortName(rowLabel(r, section?.compact === true));
+    // Under a place (or among favourites) a model is named without its provider.
+    const label = inPlaces ? providerParts({ value: r.value, label: rowLabel(r, false) }).model : shortName(rowLabel(r, section?.compact === true));
     const version = acct?.cli === 'claude' ? besideAlias(label, r.auto ? menus.get(r.accountId)!.auto.value : r.value, seenModels[r.accountId]) : null;
-    // Each favourite names its agent.
-    const meta = [section?.id === 'starred' && view === 'fav' ? r.cliName : null, venicePrice(r) ?? factsOf(r)].filter(Boolean).join(MODELS.facts.separator) || undefined;
+    // Each favourite names its agent; an OpenCode one names where it runs.
+    const home = section?.id !== 'starred' ? null : view === 'fav' ? r.cliName : inPlaces ? placeOf(r, custom).short : null;
+    const meta = [home, venicePrice(r) ?? factsOf(r)].filter(Boolean).join(MODELS.facts.separator) || undefined;
+    const source = r.auto ? null : uncensoredSource(r);
     const company = multiCompany(r) ? resolveProviderMark({ provider: providerSplit(r)?.provider, model: r.value }).company : null;
-    const tip = [company ? `${company} \u00b7 ${label}` : label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, ...veniceHover(r), multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
+    const tip = [company ? `${company} \u00b7 ${label}` : label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, ...veniceHover(r).filter((t) => t !== COMPOSER_PICKERS.venice.uncensoredHover), source ? COMPOSER_PICKERS.uncensored.hover[source] : null, multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
     const open = keyNav && active === r.key && (r.value.length > label.length || label.length > MODEL_SWITCHER.openRowChars);
     return {
       id: r.key,
@@ -734,12 +798,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       ...(open ? { second: { text: r.auto ? (r.description ?? '') : r.value, wrap: true } } : { tip }),
       ...(section?.label ? { group: section.label } : {}),
       // the agent's mark sits once on its group heading; a row repeats it only where the section mixes agents (search) or companies
-      ...(!across && !multiCompany(r) ? {} : ownSection && !multiCompany(r) ? {} : { icon: rowMark(r) }),
+      ...(!across && !multiCompany(r) ? {} : (ownSection || placed) && !multiCompany(r) ? {} : { icon: rowMark(r) }),
       ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
       ...(meta ? { meta } : {}),
       trail: (
         <span className="flex shrink-0 items-center gap-1">
           {isCur(r) ? <Check aria-label={C.current} className="size-icon-sm text-foreground" /> : null}
+          {markable(r) && active === r.key ? (
+            <IconButton size="xs" variant="quiet" label={COMPOSER_PICKERS.uncensored.menu.label(label)} tabIndex={-1} data-model-menu onClick={(e) => { e.stopPropagation(); setMenu({ kind: 'mark', row: r }); }}>
+              <Ellipsis />
+            </IconButton>
+          ) : null}
           {!r.auto && (starred || active === r.key) ? (
             <IconButton size="xs" variant="quiet" label={starred ? C.unstar : C.star} aria-pressed={starred} data-star tabIndex={-1} onClick={(e) => { e.stopPropagation(); toggleStar(r); }}>
               <Star className={starred ? 'fill-current' : undefined} />
@@ -758,6 +827,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const groupIconOf = (group: string): ReactNode => {
     if (group === K.rail.favourites) return <Star aria-hidden className="size-icon-sm" />;
     const sec = shownSections.find((x) => x.label === group);
+    if (sec?.id.startsWith('place:')) return null;
     if (group === C.localGroup) return <Laptop aria-hidden className="size-icon-sm" />;
     const row = sec?.rows[0];
     return row ? mark(row.agent, row.mark) : null;
@@ -807,10 +877,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const hasFull = accounts.some((a) => !hasQuota(a));
   // ---------- the filter button's menu, or a chip's own menu (a list in place under the chips) ----------
   const tick = (on: boolean) => (on ? <Check aria-hidden className="size-icon-sm text-foreground" /> : null);
-  const menuLabel = C.filterLabel;
+  const menuLabel = menu?.kind === 'mark' ? COMPOSER_PICKERS.uncensored.menu.label(menu.row.label) : C.filterLabel;
   const metered = accounts.find((a) => a.id === currentId)?.metered ?? false;
   const pinnable = chatId === null && projectId !== null && currentProfile !== undefined && currentProfile !== null;
-  const menuOptions: ListboxOption[] = [
+  const M = COMPOSER_PICKERS.uncensored.menu;
+  const own = menu?.kind === 'mark' ? marks[markKey(menu.row.agent, menu.row.value)] : undefined;
+  const menuOptions: ListboxOption[] = menu?.kind === 'mark' ? [
+      { id: 'mark:yes', label: M.yes, trail: tick(own === true) },
+      { id: 'mark:no', label: M.no, trail: tick(own === false) },
+      { id: 'mark:auto', label: M.auto, trail: tick(own === undefined) },
+  ] : [
       ...(hasLocal ? [{ id: LOCAL_KEY, label: C.scopeLocal, group: C.filterHeading, trail: tick(include.includes(LOCAL_KEY)) }] : []),
       ...(hasFull ? [{ id: QUOTA_KEY, label: C.scopeQuota, group: C.filterHeading, trail: tick(include.includes(QUOTA_KEY)) }] : []),
       ...(hiddenCount > 0 ? [{ id: 'hidden', label: C.hiddenShow(hiddenCount), group: C.filterHeading, description: hiddenGroups.map((g) => g.name).join(', ') }] : []),
@@ -823,6 +899,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [menuActive, setMenuActive] = useState<string | null>(null);
   useEffect(() => { if (menu) { setMenuActive(menuOptions.find((o) => !o.disabled)?.id ?? null); document.getElementById(`${listId}-scope`)?.focus(); } }, [menu?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickMenu = (id: string) => {
+    if (menu?.kind === 'mark') { setModelMark(menu.row.agent, menu.row.value, id === 'mark:auto' ? null : id === 'mark:yes'); setMenu(null); search.current?.focus(); return; }
     if (id === LOCAL_KEY || id === QUOTA_KEY) { toggleInclude(id); return; }
     if (id === 'hidden') { usePrefs.getState().update({ pickerHidden: [] }); setMenu(null); search.current?.focus(); return; }
     if (id === 'reset') { usePrefs.getState().update({ pickerInclude: [], pickerHidden: [] }); setMenu(null); search.current?.focus(); return; }
@@ -837,9 +914,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenu(null); search.current?.focus(); }
   };
   // Sizes are fixed at open (ticket 1388: the menu never changes size while it is open), so they are set as styles here, outside the markup.
-  // A long list (more models than the opening view shows) gets the whole room at once, so it never meets a box cut to the few rows it opened with.
-  const roomy = (searching || expandedGroups.size > 0) && listed.some((a) => viewRows(a).length > COMPACT_MAX);
+  // A long list (more models than the opening view shows, or OpenCode's places) gets the whole room at once, so it never meets a box cut to the few rows it opened with.
+  const roomy = byPlace || ((searching || expandedGroups.size > 0) && listed.some((a) => viewRows(a).length > COMPACT_MAX));
   const trayStyle = { width: panelW, ...(roomy ? { height: boxH } : frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
+  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const id = (e.target as HTMLElement).closest('[role=option]')?.id;
+    const r = id ? visible.find((x) => id === `${listId}-opt-${x.key}`) : undefined;
+    if (!markable(r)) return;
+    e.preventDefault();
+    setMenu({ kind: 'mark', row: r });
+  };
   const railButton = (key: string, label: string, icon: ReactNode, disabled = false) => (
     <Tooltip key={key} label={label} className="min-w-0">
       <Button variant="quiet" size="sm" aria-label={label} aria-pressed={view === key && !searching} disabled={disabled} data-agent-option={key} data-testid={`agent-switch-${key}`}
@@ -850,7 +934,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   );
   const ownRail = chatId === null ? railGroups : railGroups.filter((g) => groupKey(g) === ownGroupKey);
   const agentButton = (g: AgentGroup, disabled = false) => railButton(groupKey(g), g.name, mark(g.agent, g.accounts[0]?.mark), disabled);
-  const showRail = !sending && !searching;
+  const showRail = !sending && (!searching || byPlace);
   return (
     <>
       <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end" fromAnchor
@@ -891,8 +975,25 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             </div>
           ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {byPlace ? (
+            <div role="toolbar" aria-label={PL.label} data-place-row className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-border p-1">
+              <div className="flex min-w-0 flex-wrap gap-0.5">
+                {[{ id: 'all', short: PL.all, kind: 'all' as const }, ...places].map((pl) => {
+                  const n = countAt(pl.id);
+                  const short = pl.kind === 'free' && placedRows.filter((r) => placeOf(r, custom).id === pl.id).every((r) => costOf(r, pl) === 'free') ? PL.free : pl.short;
+                  return (
+                    <Button key={pl.id} variant="quiet" size="sm" data-place={pl.id} aria-pressed={place === pl.id} disabled={n === 0 && pl.id !== 'all'} onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setPlace(pl.id)} className="gap-1">
+                      {short}<span data-place-count className="tabular-nums text-subtle-foreground">{n}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <Button variant="secondary" size="sm" data-uncensored-only aria-pressed={uncensoredOnly} onMouseDown={(e) => e.preventDefault()} onClick={() => setUncensoredOnly((v) => !v)}>{PL.uncensored}</Button>
+            </div>
+          ) : null}
           {foreignView && viewGroup ? <p data-handoff-heading className="shrink-0 px-2.5 pt-1.5 type-meta text-muted-foreground">{`${C.continueElsewhere.heading(session?.title ?? '')}. ${K.rail.newChat}.`}</p> : null}
-          <div data-model-scroll className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-3 pb-3" onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('[role=option]')) done(); }}>
+          <div data-model-scroll data-sticky-groups={byPlace || undefined} onContextMenu={onContextMenu} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-3 pb-3" onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('[role=option]')) done(); }}>
             {railAccount && !searching && chatId !== null && railPlan?.kind === 'blocked' ? (
               <div data-switch-blocked className="flex flex-wrap items-center gap-x-2 px-2.5 pb-1 pt-1.5 type-meta text-muted-foreground">
                 <span>{railPlan.reason}</span>
@@ -903,7 +1004,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={(id) => { setKeyNav(false); setTouched(true); setActive(id); }}
               query={searching ? scopeQ.text : undefined} groupCounts={searching} tipActive={keyNav} groupIcon={groupIconOf} groupAction={groupActionOf}
               onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
-              emptyText={openedHandoff && otherGroups.length === 0 ? C.continueElsewhere.none : !searching && view === 'fav' ? C.noFavourites : `${C.noMatchTry(scopeQ.text || query)} ${C.scopeTyped}`} />
+              emptyText={openedHandoff && otherGroups.length === 0 ? C.continueElsewhere.none : !searching && view === 'fav' ? C.noFavourites : !searching && byPlace ? PL.none : `${C.noMatchTry(scopeQ.text || query)} ${C.scopeTyped}`} />
             {searching && searchResult.left > 0 && !reveal ? (
               <p data-scope-more className="flex items-center gap-1 px-2.5 py-1 type-meta text-muted-foreground"><span>{C.scopeMore(searchResult.left)}</span><span aria-hidden>·</span>
                 <Button variant="quiet" size="sm" data-scope-show onClick={() => { setReveal(true); search.current?.focus(); }}>{C.scopeShow}</Button></p>

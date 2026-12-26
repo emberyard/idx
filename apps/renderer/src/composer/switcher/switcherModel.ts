@@ -10,6 +10,8 @@ import {
 } from '#config';
 import type { AccountStatus, AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
+import { costOf, namedUncensored, placeOf, uncensoredSource } from './places';
+import { isLocalRow } from './pickerScope';
 import { formatTokens } from '../../lib/format';
 import { chatReach, modelOfWindow, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
 import { isReached, topWindow } from '../../accounts/meta';
@@ -148,12 +150,14 @@ export interface PickRow {
   accountShort?: string;
   value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
   mark?: string;
+  /** ticket 2057: the person's own uncensored mark; the model runs on this Mac; its provider says it is free. */
+  marked?: boolean; local?: boolean; free?: boolean;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
   /** Ticket 1700: Venice's own facts for a `venice/*` row (absent = not reported). */
   venice?: NonNullable<ModelInfo['venice']>;
   /** a provider line of a long list (not a model): picking it opens or closes the provider's models. */
-  header?: { provider: string; count: number; open: boolean; };
+  header?: { provider: string; count: number; open: boolean; /** ticket 2057: "Show all N" of one place of OpenCode's list. */ place?: string };
 }
 export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean; /** Ticket 1752: a group of one provider's models: its rows show the model name only; the provider is the heading. */ provider?: string }
 
@@ -172,8 +176,19 @@ export const veniceHover = (r: { value: string; venice?: PickRow['venice'] | und
   if (r.venice === undefined) return [V.notReported];
   return [r.venice.privacy ? V.privacyHover[r.venice.privacy] : '', V.priceHover(r.venice.inputPerM ?? null, r.venice.outputPerM ?? null), r.venice.uncensored === true ? V.uncensoredHover : ''].filter((t) => t !== '');
 };
-/** True for a Venice model Venice marks uncensored. */
-export const isUncensoredRow = (r: { venice?: PickRow['venice'] | undefined; auto: boolean; header?: unknown }): boolean => r.header === undefined && !r.auto && r.venice?.uncensored === true;
+/** ticket 2057: an uncensored model (the person's mark, else Venice's flag, else its own words). */
+export const isUncensoredRow = (r: Pick<PickRow, 'value' | 'auto'> & { header?: PickRow['header'] | undefined; venice?: PickRow['venice'] | undefined; label?: string; marked?: boolean | undefined }): boolean => r.header === undefined && !r.auto && uncensoredSource({ ...r, label: r.label ?? '' }) !== null;
+
+/** A row with the person's mark, where it runs and its known cost, and the Uncensored tag said once (not where its own name already says it). */
+export function describedRow(r: PickRow, marked: boolean | undefined, account: Pick<SwitchAccount, 'agent' | 'profile'> | undefined): PickRow {
+  if (r.auto) return r;
+  const place = account?.agent === 'opencode' ? placeOf(r) : undefined;
+  const row: PickRow = { ...r, ...(marked !== undefined ? { marked } : {}), ...(place?.kind === 'mac' || isLocalRow(r, account) ? { local: true } : {}), ...(place && costOf(r, place) === 'free' ? { free: true } : {}) };
+  const source = uncensoredSource(row);
+  const tag = COMPOSER_PICKERS.venice.uncensoredTag;
+  const tags = row.tags.filter((t) => t !== tag);
+  return { ...row, tags: source === null || (source === 'name' && namedUncensored({ value: '', label: row.label })) ? tags : [...tags, tag] };
+}
 
 const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark' | 'short'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
   key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, accountShort: a.short ?? a.label, value: r.value, label: r.label,
@@ -221,7 +236,7 @@ export function sectionsOf(a: SwitchAccount, menu: ModelMenu, o: { latestFirst: 
 /** What search reads of a row. An agent's Default row is found by its own name or the agent's, never by words in its explanation ("picks Pro or Flash"). */
 export const searchInput = (r: PickRow): ModelRankInput => (r.auto
   ? { id: r.label, name: r.label, extra: `${r.cliName} ${r.accountLabel}` }
-  : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags].join(' ') });
+  : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags, isUncensoredRow(r) ? 'uncensored' : '', r.local ? 'local' : '', r.free ? 'free' : ''].join(' ') });
 
 /**
  * ticket 1370: search across every agent with the one model matcher (`@idx/protocol/model-search`): case and separators do not matter, a

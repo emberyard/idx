@@ -23,6 +23,7 @@ import { useCliReadiness } from '../../home/cliReadinessStore';
 import { Button, LimitMeter, limitTextTone, Popover, Row, TextLink, Tooltip } from '../../ui';
 import { CliMark } from '../../ui/CliMark';
 import { chipModel } from '../models';
+import { costOf, placeOf, saysElsewhere } from './places';
 import { accountControlShown, isLocalAccount } from './accountChoices';
 import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSwitch, reachSaid, switchAccount, type SwitchAccount } from './switcherModel';
 
@@ -215,10 +216,11 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
  */
 export function AccountChip({ scope }: { scope: string }) {
   const choices = useAccountChoices({ ownAgentOnly: true });
-  const { chatId, profile, profiles, usage, status, reaches, now } = choices;
+  const { chatId, profile, profiles, cli, usage, status, reaches, now } = choices;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const model = useIdx((s) => chipModel(s, chatId));
+  const listed = useIdx((s) => (s.modelsAccount === profile?.id ? s.models : undefined));
 
   if (!profile) return null;
   const several = accountControlShown(profiles, profile);
@@ -227,14 +229,21 @@ export function AccountChip({ scope }: { scope: string }) {
   const ownRefusal = ownOut ? undefined : accountRefusal(usage[profile.id]);
   const ownReach = ownOut || ownRefusal !== undefined ? null : reaches[profile.id] ?? null;
   const caps = capabilitiesOf(profile);
-  const tight = caps.usageStyle === 'plan-windows' ? limitView(usage[profile.id], now, { model: typeof model === 'string' ? model : null }).tightest : undefined;
+  const value = typeof model === 'string' ? model : null;
+  const tight = caps.usageStyle === 'plan-windows' ? limitView(usage[profile.id], now, { model: value }).tightest : undefined;
   const bar = tight ? limitBarOf(tight) : undefined;
-  const local = isLocalAccount(profile);
+  // An OpenCode model says where it runs: its cost comes from that, not from the account.
+  const row = cli === 'opencode' && value !== null ? { value, label: listed?.find((m) => m.value === value)?.displayName ?? value } : undefined;
+  const place = row ? placeOf(row) : undefined;
+  const cost = row ? costOf(row, place) : undefined;
+  // An account set to Local runs on this Mac, unless its own name says otherwise (a tunnel to a rented server).
+  const local = isLocalAccount(profile) && !saysElsewhere(profile.label);
   const said = ownOut ? C.signedOut
     : ownRefusal !== undefined ? ACCOUNT_REFUSED.short
     : ownReach ? C.reached
-    : local ? A.freeOnThisMac
-    : caps.billing === 'per-token' ? A.payPerUse
+    : local || place?.kind === 'mac' ? A.freeOnThisMac
+    : cost === 'free' ? A.free
+    : cost === 'paid' || (cli !== 'opencode' && caps.billing === 'per-token') ? A.payPerUse
     : bar && bar.left !== undefined ? bar.figure
     : A.notReported;
   const tone = ownOut ? null : ownRefusal !== undefined || ownReach ? 'reached' : said === bar?.figure ? (bar.state === 'reached' ? 'reached' : bar.state === 'near' ? 'near' : null) : null;

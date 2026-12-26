@@ -39,9 +39,41 @@ export const COMPOSER_PICKERS = {
   account: {
     payPerUse: 'Pay per use',
     freeOnThisMac: 'Free, on this Mac',
+    free: 'Free',
     notReported: 'Limit not reported',
     forThisChat: (agent: string): string => `${agent} account for this chat`,
     plan: (agent: string): string => `${agent} plan`,
+  },
+  /**
+   * IDX-2057: OpenCode's models by where they run, from the providers it reports. `runsHere` are words in a provider's id or name that say it
+   * runs on this Mac; `runsElsewhere` words overrule them (a tunnel to a rented server is not this Mac). A local address alone proves nothing.
+   */
+  places: {
+    label: 'Where the model runs',
+    runsHere: ['ollama', 'lm studio', 'lm-studio', 'lmstudio', 'llama.cpp', 'llama-cpp', 'llamacpp', 'llama-server', 'mlx', 'local', 'this mac'],
+    runsElsewhere: ['cloud', 'remote', 'rented', 'aws', 'ec2', 'gcp', 'azure', 'gpu', 'tunnel', 'ssh', 'tailscale', 'runpod', 'modal', 'vast', 'lambda'],
+    all: 'All',
+    mac: 'On this Mac',
+    macShort: 'This Mac',
+    venice: 'Venice',
+    free: 'Free',
+    openCode: 'OpenCode',
+    costFree: 'free',
+    costPaid: 'pay per use',
+    uncensored: 'Uncensored',
+    showAll: (n: number): string => `Show all ${n}`,
+    none: 'No model matches',
+    /** A group shows this many in All before "Show all". */
+    shortGroup: 5,
+  },
+  /**
+   * IDX-2057: whether a model is uncensored, in this order: the person's own mark, the provider's own flag (Venice), then these word starts
+   * in its id or name (any case). A flag of false or none never blocks a name match. Not "nsfw": that says what a model learned, not what it refuses.
+   */
+  uncensored: {
+    words: ['uncensor', 'decensor', 'ablit', 'obliterat', 'unrestrict', 'derestrict', 'unfilter', 'heretic', 'jailbr', 'amoral', 'josiefied', 'dolphin'],
+    hover: { you: 'Uncensored: marked by you.', provider: 'Uncensored: Venice says so.', name: 'Uncensored: from its name.' },
+    menu: { label: (model: string): string => `Options for ${model}`, yes: 'Mark as uncensored', no: 'Not uncensored', auto: 'Back to automatic' },
   },
   /** IDX-1700: what a Venice model row says (OpenCode's `venice/*` models), from Venice's own list. Never a made-up price or tier. */
   venice: {

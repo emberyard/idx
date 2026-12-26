@@ -358,7 +358,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 /* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the account, the words of the mode (its icon
    stays, with its tooltip). Near a plan limit the account outlasts the limit's own words. `data-tight` lists what gave way (toolbarFit.ts measures it). The model's name goes last: it is cut in the middle, never hidden. */
 [data-composer-row] { container-type: inline-size; }
-/* ticket 2057: the model list. In a narrow list the left column keeps only its icons (their tooltips name them). */
+/* ticket 2057: the model list. Each place's heading stays at the top while its models scroll; in a narrow list the left column keeps only its icons
+   (their tooltips name them). */
+[data-sticky-groups] { scroll-padding-top: var(--idx-size-control); }
+[data-sticky-groups] [data-group-head] { position: sticky; top: 0; z-index: var(--idx-layer-raised); background: var(--idx-popover); }
 [data-model-tray] { container-type: inline-size; }
 [data-model-body] { min-height: min(16rem, 40vh); } /* room for the left column and a few models, whichever agent is shown */
 @container (max-width: 30rem) { [data-model-rail-name] { display: none; } }
