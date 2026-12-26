@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, useWindowDimensions, View, type TextInput } from 'react-native';
 import { boxRow, chatLimitView, rpcReason, voiceStatusWords, type Connection, type SendDelivery } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { PHONE_REMOTE, PHONE_CHAT_V2, permissionModeInfo, sendingCopyFor, WORDS, type PermissionModeId } from '@idx/protocol/config';
@@ -14,8 +15,8 @@ import { sendMessage } from '../sender';
 import { useShotFocus } from '../shotFixture';
 import { HAIRLINE, HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, CliMark, Press, T, TextButton } from '../kit';
-import { askKey, useBoxAnswer, useSteady } from './boxAnswer';
-import { useBoxFocus } from './boxFocus';
+import { askKey, useBoxAnswer } from './boxAnswer';
+import { useBoxFocus, useSteady } from './boxFocus';
 import { noteBoxTop } from './ChatThread';
 import { attachItems, AttachStrip } from './AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from './attach';
@@ -93,6 +94,15 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const reached = chatLimitView(session, usage, Date.now())?.windows.some((w) => w.state === 'reached') ?? false;
   const placeholder = waits?.placeholder ?? (first ? WORDS.box.message : reached ? WORDS.box.limitReached : working ? WORDS.box.sendsNext : WORDS.box.message);
   const hasText = text.trim() !== '';
+  // While these words answer the question, Send here is the only button that sends an answer: the card's own would go without them.
+  const answers = !!answer && hasText;
+  useLayoutEffect(() => {
+    if (!answers) return undefined;
+    useBoxFocus.setState({ answers: id });
+    return () => useBoxFocus.setState((x) => (x.answers === id ? { answers: null } : x));
+  }, [answers, id]);
+  /** At large text, while the agent works and he writes, the other ways to send need the room: mode and model are in "This chat" then. */
+  const narrow = !!cut && hasText && fontScale > PHONE_CHAT.wrapFromScale;
 
   // Reply in the verdict card, or a line picked in Changes: the keyboard comes up here.
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -159,10 +169,10 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
         micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
         row={answer && hasText ? (fit?.afterAbove ? undefined : <TextButton plain label={WORDS.box.sendAfter} onPress={() => send()} testID="send-after" />)
-          : mode && (!first || permissionModeInfo(mode).dangerous) ? (
+          : mode && (!(first || narrow) || permissionModeInfo(mode).dangerous) ? (
             <>
               <Word text={permissionModeInfo(mode).label} name={PHONE_CHAT_V2.copy.modeHeading} danger={permissionModeInfo(mode).dangerous} onPress={() => onChoose('mode')} testID="box-mode" />
-              {first ? null : <Word text={model} mark={kind} name={PHONE_CHAT_V2.copy.model} onPress={() => onChoose('model')} testID="box-model" />}
+              {first || narrow ? null : <Word text={model} mark={kind} name={PHONE_CHAT_V2.copy.model} onPress={() => onChoose('model')} testID="box-model" />}
             </>
           ) : undefined}
         notice={notice} />

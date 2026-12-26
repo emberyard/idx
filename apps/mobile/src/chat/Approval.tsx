@@ -33,6 +33,7 @@ import { asked } from '../net';
 import { bindAllowSender, pendingAllows, PendingAllowToast, sendAnswer, sendArmedAllow, useAnswering } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useShotSheet } from '../shotFixture';
+import { useBoxFocus, useSteady } from './boxFocus';
 import { useStillReading } from './stillReading';
 import { useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme, type Palette } from '../theme';
@@ -224,7 +225,7 @@ export function useTypedAnswer(p: Permission | undefined, send: (answers: Record
  * the button sends. In the chat another answer is typed in the message box; away from it (`whole`, the Answer sheet) the question has a field of its own.
  * The state belongs to one request: another one starts empty. The card and the Answer sheet share it.
  */
-export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?: boolean; onSend: (answers: Record<string, string | string[]>) => void; onSkip: () => void }): { ask: string; meta: string | null; body: ReactNode; actions: ReactNode } {
+export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?: boolean; /** The words in the message box answer the question in front: its Send is the one button, and it takes the picks along. */ boxed?: boolean; onSend: (answers: Record<string, string | string[]>) => void; onSkip: () => void }): { ask: string; meta: string | null; body: ReactNode; actions: ReactNode } {
   const { c } = useTheme();
   const key = p ? questionKey(p) : '';
   const mine = useQuestions((x) => x[key]) ?? FRESH;
@@ -314,8 +315,8 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
       </View>
     ),
     actions: n === 1
-      ? row(skip, <Button variant="primary" label={B.sendAnswer} disabled={off || !answered(cur)} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.go} />)
-      : row(<>{step > 0 ? back : null}{skip}</>, <Button variant="primary" label={last ? P.questionReview : P.questionNext} disabled={off || !answered(cur)} onPress={() => set((x) => ({ step: x.step + 1 }))} testID="question-next" style={st.go} />),
+      ? row(skip, o.boxed ? null : <Button variant="primary" label={B.sendAnswer} disabled={off || !answered(cur)} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.go} />)
+      : row(<>{step > 0 ? back : null}{skip}</>, o.boxed ? null : <Button variant="primary" label={last ? P.questionReview : P.questionNext} disabled={off || !answered(cur)} onPress={() => set((x) => ({ step: x.step + 1 }))} testID="question-next" style={st.go} />),
   };
 }
 
@@ -360,7 +361,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
   const plain = qs.length === 0 && !isPlan && !formOnMac;
   const off = busy || !online;
   useStillReading(conn, sessionId, online && !!p.isQuestion);
-  const question = useQuestion(p, { off, onSend: (answers) => answer('allow', { answers }), onSkip: () => { denyHaptic(); answer('deny', { message: NO_WORDS }); } });
+  const question = useQuestion(p, { off, boxed: useBoxFocus((x) => x.answers === sessionId), onSend: (answers) => answer('allow', { answers }), onSkip: () => { denyHaptic(); answer('deny', { message: NO_WORDS }); } });
   const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
   const detail = plain ? askedFor(p, title) : null;
   const loses = plain ? losesLine(p, serious ? 'high' : risk) : null;
@@ -394,8 +395,11 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
   const offerAlways = plain && !typing && step !== 'review' && alwaysAllowOffered(p, risk);
   const review = (): void => openAnswer(sessionId);
   const deny = (): void => { denyHaptic(); pendingAllows.undo(p.id); answer('deny'); };
+  // Beside a keyboard the card comes up, or changes, right where he types: for a moment nothing is allowed by a tap.
+  const steady = useSteady(`${questionKey(p)} ${typing ? 1 : 0}`, !!typing);
   const press = (): void => {
     if (step === 'review' || !whole) { review(); return; }
+    if (!steady()) return;
     if (step === 'undo') { pendingAllows.pressAllow(p.id, sessionId); return; }
     allowSentHaptic();
     answer('allow');
@@ -421,7 +425,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
     foot = (
       <AnswerRow labels={[WORDS.plan.keep, WORDS.plan.approve]}>
         <Button label={WORDS.plan.keep} disabled={off} onPress={() => answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={tall} />
-        {form === 'full' ? <Button variant="primary" label={WORDS.plan.approve} disabled={off} onPress={() => { if (!whole) { review(); return; } allowSentHaptic(); answer('allow'); }} testID="approve-plan" style={tall} />
+        {form === 'full' ? <Button variant="primary" label={WORDS.plan.approve} disabled={off} onPress={() => { if (!whole) { review(); return; } if (!steady()) return; allowSentHaptic(); answer('allow'); }} testID="approve-plan" style={tall} />
           : <Button variant="primary" label={WORDS.plan.read} onPress={review} testID="plan-read" style={tall} />}
       </AnswerRow>
     );
@@ -430,7 +434,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
     middle = (
       <>
         {ask}
-        {loses && form !== 'strip' ? <T style={quiet} testID="risk-reason">{loses}</T> : null}
+        {loses ? <T style={quiet} testID="risk-reason">{loses}</T> : null}
         {form === 'bare' ? null : <CommandWell p={p} text={detail!} />}
       </>
     );
@@ -528,7 +532,7 @@ const st = {
     tall: { minHeight: PHONE_GRID.buttonTall },
     reach: { minHeight: HIT },
     /** A question's row: the quiet ways out, then the one button. */
-    answers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm },
+    answers: { minHeight: PHONE_GRID.buttonTall, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm },
     quiets: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm },
     go: { minHeight: PHONE_GRID.buttonTall, minWidth: HIT * 4 - SPACE.lg },
     gap: { gap: SPACE.sm },

@@ -76,7 +76,7 @@ export const PHONE_WORK = {
     limits: 'Limits',
     /** Ticket 2020: under a queued message. Only an agent that reads between steps may say "step". */
     queued: { afterStep: 'Sends after this step', afterReply: 'Sends after this reply' },
-    send: { notTaken: 'That message is still in line on your Mac: this agent does not give it back.', now: 'Send now', nowHelp: 'The agent reads it at once. A step that runs is not stopped.', stop: 'Stop and send', stopHelp: 'Stops what runs now, then the agent reads it.' },
+    send: { notTaken: 'That message is still in line on your Mac: this agent does not give it back.', hold: 'More ways to send', now: 'Send now', nowHelp: 'The agent reads it at once. A step that runs is not stopped.', stop: 'Stop and send', stopHelp: 'Stops what runs now, then the agent reads it.' },
     changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', looked: 'Looked at', selected: (n: number): string => (n === 1 ? '1 line selected' : `${n} lines selected`), clear: 'Clear', hint: 'Tap a line to ask about it' },
   },
 } as const;

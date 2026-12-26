@@ -92,9 +92,12 @@ function Seeded({ o, conn, children }: { o: Shot; conn: Connection; children: Re
   });
   useEffect(() => {
     if (o.sheet !== 'answer') return undefined;
+    // Opened over its own chat.
+    const { route } = useApp.getState();
+    useApp.setState({ route: { name: 'chat', id: 'v1' } });
     setAnswerSheet(true);
     useAnswer.setState({ chatId: 'v1' });
-    return () => useAnswer.setState({ chatId: null });
+    return () => { useAnswer.setState({ chatId: null }); useApp.setState({ route }); };
   }, [o]);
   return <View style={{ flex: 1 }}>{children}{o.sheet === 'answer' ? <AnswerSheet conn={conn} /> : null}</View>;
 }
@@ -130,5 +133,7 @@ export const REQUEST_SCENES = {
   'draw-typing': scene({ chat: ses('Hero image crop', 'idle'), messages: HERO, result: RESULT, typed: 'Good. Now do the same crop for the OG image and add a picture test at 375 points', focus: true }),
   'draw-work': scene({ chat: footer, messages: FOOTER(true) }),
   'draw-work-typed': scene({ chat: footer, messages: FOOTER(false), typed: 'Keep the logo on the left', focus: true }),
+  'draw-work-typed-claude': scene({ chat: { ...footer, kind: 'claude', profileId: 'acct', model: 'opus', permissionMode: 'bypass' } as Session, messages: FOOTER(false), typed: 'Keep the logo on the left and put the links on two lines on a small phone', focus: true }),
+  'draw-question-2-kb': scene({ ...crop, ask: question('two', TWO), at: { step: 0, picked: { 'Which sizes should I check?': ['iPhone SE'] } }, ...typing }),
   'draw-unsent': scene({ chat: ses('Update the sitemap', 'idle', { projectId: 'p3' }), messages: SITEMAP, used: 100, unsent: 'And tell me what changed.' }),
 };

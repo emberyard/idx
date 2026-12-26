@@ -60,7 +60,7 @@ interface State {
   whole: string | null;
   /** The request whose "Always allow…" is open: what it covers, before it can be granted. */
   always: string | null;
-  /** Opened to say what to do instead (the list's long press): there is no message box here, so the words have a line of their own. */
+  /** Opened to say what to do instead (the list's long press). Away from its chat the sheet always has a line for it; over the chat the message box is that line. */
   noted: boolean;
 }
 function start(chatId: string): State {
@@ -407,7 +407,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     foot = granting ? <AlwaysButtons off={shut} onCancel={() => set({ always: null })} onGrant={() => say('always', { decision: 'allow', always: true })} /> : (
       <>
         {tier === 'high' ? null : hint}
-        {at.noted || noting ? instead() : null}
+        {!here || at.noted || noting ? instead() : null}
         <AnswerRow labels={[noting ? WORDS.box.denyAndSend : B.deny, tier === 'high' ? WORDS.request.hold : word]}>
           <Button variant={noting ? 'primary' : 'secondary'} label={noting ? WORDS.box.denyAndSend : B.deny} disabled={off || speaking}
             onPress={() => say('deny', { decision: 'deny', ...(noting ? { message: denyNoteMessage(note) } : {}) })} testID="answer-deny" />

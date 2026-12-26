@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { denyNoteMessage, questionsOf, type Connection } from '@idx/phone-core';
-import { APPROVALS, PERMISSION_ANSWER, WORDS } from '@idx/protocol/config';
+import { PERMISSION_ANSWER, WORDS } from '@idx/protocol/config';
 import type { Permission } from '@idx/protocol/schemas';
 import { denyHaptic, allowSentHaptic } from '../haptic';
 import { asked } from '../net';
@@ -49,16 +49,6 @@ export function useBoxAnswer(id: string, conn: Connection, p: Permission | undef
       send({ decision: 'deny', message: (plan ? keepPlanning : refuse)(t) ?? message, words: t });
     } },
   };
-}
-
-/**
- * What Send does can change under a finger: a request arrives, or is answered on the Mac. For a moment after such a change a press on it does nothing,
- * so nobody refuses a request with a message meant for the chat.
- */
-export function useSteady(what: string): () => boolean {
-  const seen = useRef({ what, at: 0 });
-  useEffect(() => { if (seen.current.what !== what) seen.current = { what, at: Date.now() }; }, [what]);
-  return useCallback(() => Date.now() - seen.current.at >= APPROVALS.armMs, []);
 }
 
 /** The request in front, as one word: another request, or the same one asking for something else, is another one. */

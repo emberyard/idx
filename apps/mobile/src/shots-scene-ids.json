@@ -108,5 +108,7 @@
  "draw-typing",
  "draw-work",
  "draw-work-typed",
+ "draw-work-typed-claude",
+ "draw-question-2-kb",
  "draw-unsent"
 ]

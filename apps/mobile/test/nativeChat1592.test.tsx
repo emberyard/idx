@@ -89,7 +89,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
     it('while the person types the request is the smaller card: the whole command, Deny, and Allow only once it is measured to fit (ticket 2039)', async () => {
       const sent = await typing([tool('t1')]);
       expect(screen.getByTestId('command')).toBeTruthy();
-      expect(screen.queryByTestId('risk-reason')).toBeNull();
+      expect(screen.getByTestId('risk-reason')).toBeTruthy();
       await roomIs(300);
       await cardIs(400);
       expect(screen.queryByTestId('command')).toBeNull();

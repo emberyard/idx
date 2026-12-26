@@ -31,8 +31,9 @@ export const PHONE_CHAT = {
   noteMs: 3000,
   /** A picture in the thread keeps its shape inside this box (points); never lower than `minHeight`. */
   picture: { width: 280, maxHeight: 320, minHeight: 44 },
-  /** The message box grows to this many lines, and to this share of the screen's height. */
-  composer: { maxLines: 6, maxShare: 0.3 },
+  /** The message box grows to this many lines (`choosingLines`: at large text while the other ways to send stand over them), and to this share of the screen's height.
+   * On a screen lower than `waysFromHeight` points for each step of text size (an ordinary iPhone at the largest text) those ways are in a menu beside Send. */
+  composer: { maxLines: 6, choosingLines: 2, maxShare: 0.3, waysFromHeight: 380 },
   /** Kinds of step named on one steps line before "and N more steps". */
   stepKinds: 3,
   /** The open chat asks the Mac for its held limit figures this often (ms). */
