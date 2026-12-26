@@ -1,5 +1,6 @@
 import { limitApplies, limitBar, limitBarOf, limitPercentText, limitView, type AccountLimitView, type LimitBar, type LimitState, type LimitWindowView } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { PHONE_REMOTE, USAGE_SAMPLES } from '@idx/protocol/config';
 import type { AccountUsage, PhoneUsage, PhoneUsageAccount, Profile } from '@idx/protocol/schemas';
 
@@ -162,4 +163,24 @@ export function freshReadAccount(
   const u = usage?.find((x) => x.accountId === p.id);
   const newest = Math.max(u?.updatedAt ?? 0, ...(u?.windows ?? []).map((w) => w.at ?? 0));
   return newest > 0 && now - newest < USAGE_SAMPLES.detailsStaleAfterMs ? null : p.id;
+}
+
+/**
+ * IDX-2057: what one account has left, in the words the Mac's account control uses: "98% left", "5-hour: limit reached", "Pay per use",
+ * "Free, on this Mac" or "Limit not reported" (never a 0 for unknown). `text` is the line; `bar` is set only for a reported figure.
+ */
+export function planWord(
+  account: Pick<Profile, 'id' | 'metered'> | null | undefined,
+  usage: readonly AccountUsage[] | null | undefined,
+  o: { model?: string | null | undefined; local?: boolean | undefined } = {},
+  now: number = Date.now(),
+): { text: string; bar?: LimitBar | undefined; short?: string | undefined; age?: string | undefined } {
+  const C = COMPOSER_PICKERS.account;
+  if (o.local) return { text: C.freeOnThisMac };
+  if (account?.metered) return { text: C.payPerUse };
+  const view = chatLimitView({ profileId: account?.id, model: o.model }, usage, now);
+  const binding = view?.tightest ?? view?.windows[0];
+  const bar = binding ? phoneBar(binding) : undefined;
+  if (!binding || !bar || bar.state === 'unknown') return { text: C.notReported };
+  return { text: bar.state === 'reached' ? LIMIT_VIEW.copy.named(binding.short, bar.figure) : bar.figure, bar, short: binding.short, age: binding.age };
 }

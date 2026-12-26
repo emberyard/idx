@@ -1,3 +1,4 @@
+import { MODEL_PICKS } from '@idx/protocol/model-picks';
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
@@ -98,6 +99,19 @@ describe('phone guard', () => {
     for (const m of ['session.delete', 'session.fork', 'session.revert', 'session.rewind', 'session.runShell', 'session.setAccount']) {
       expect(await guardCall(m, { id: 's1' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     }
+  });
+
+  it('IDX-2057: favourite models and marks: only the three calls, only their named fields, only agents a phone can start', async () => {
+    expect(await guardCall('modelPicks.get', { anything: 1 }, noFolders)).toEqual({ ok: true, params: {} });
+    expect(await guardCall('modelPicks.setStar', { agent: 'claude', model: 'opus', on: true, path: '/etc', marks: {} }, noFolders)).toEqual({ ok: true, params: { agent: 'claude', model: 'opus', on: true } });
+    expect(await guardCall('modelPicks.setMark', { agent: 'opencode', model: 'venice/x', mark: null, starred: {} }, noFolders)).toEqual({ ok: true, params: { agent: 'opencode', model: 'venice/x', mark: null } });
+    const no = { ok: false, message: GUARD_COPY.picks };
+    for (const bad of [{ agent: 'antigravity', model: 'x', on: true }, { agent: 'acp', model: 'x', on: true }, { agent: 'claude', model: '', on: true }, { agent: 'claude', model: 'x'.repeat(MODEL_PICKS.modelMaxChars + 1), on: true },
+      { agent: 'claude', model: 'a\nb', on: true }, { agent: 'claude', model: 'opus', on: 'yes' }, { agent: 'claude', model: ['opus'], on: true }]) {
+      expect(await guardCall('modelPicks.setStar', bad, noFolders)).toEqual(no);
+    }
+    expect(await guardCall('modelPicks.setMark', { agent: 'claude', model: 'opus' }, noFolders)).toEqual(no);
+    for (const m of ['modelPicks.import', 'settings.get', 'settings.set']) expect(await guardCall(m, {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
   });
 
   it('refuses every method outside the allow-list', async () => {

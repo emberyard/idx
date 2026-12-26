@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
-import { accountFor, accountsFor, bypassAskNeeded, bypassFlag, chatLimitView, firstSend, firstSendKey, has, phoneBar, phoneTooLong, rememberBypass, rpcReason, voiceStatusWords, type Connection, type FirstSendMade } from '@idx/phone-core';
+import { accountFor, accountsFor, bypassAskNeeded, bypassFlag, chatLimitView, firstSend, firstSendKey, has, phoneBar, planWord, phoneTooLong, rememberBypass, rpcReason, voiceStatusWords, type Connection, type FirstSendMade } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -11,29 +11,30 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, WORDS, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { joinVoiceText } from '@idx/protocol/config-voice';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { compactModelName } from '@idx/protocol/model-search';
 import { nameHintOf } from '@idx/protocol/name-hint';
-import { phoneModelChoices } from '@idx/protocol/phone-model';
 import { PHONE_GRID } from '@idx/tokens';
-import type { Session } from '@idx/protocol/schemas';
+import type { Profile, Session } from '@idx/protocol/schemas';
 import { attachItems, AttachStrip } from '../chat/AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from '../chat/attach';
 import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Composer } from '../chat/Composer';
 import { modeChoices } from '../chat/modes';
+import { useAccountModels, useModelItems, useModelSheet } from '../chat/ModelSheet';
 import { RpcNote } from '../chat/RpcNote';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { setDraft, useDraft, useHasDraft } from '../drafts';
 import { sendHaptic } from '../haptic';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { Bubble, Chevron, Icon, limitTone, MenuSheet, Press, SearchField, Sheet, T, WorkLine, type IconName, type MenuItem } from '../kit';
+import { Bubble, Chevron, Icon, LimitRow, limitTone, MenuSheet, Press, SearchField, Sheet, T, WorkLine, type IconName, type MenuItem } from '../kit';
 import { loadCards, loadUsage } from '../net';
 import { takeRecord } from '../newChatOpen';
 import { newChatPrefs, rememberNewChat, type NewChatPrefs } from '../newChatPrefs';
 import { useProbe } from '../probe';
 import { PageBack, PageTitle } from '../PageHead';
-import { providerMarkFor } from '../ProviderMark';
 import { sendMessage } from '../sender';
 import { useShotMenu } from '../shotFixture';
 import { Prose } from './ChatParts';
@@ -41,9 +42,8 @@ import { back, swap, upsertSession, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { KeyboardRoom, Screen, s } from '../ui';
 
-/** IDX-1370: characters a model name keeps on the line above the box and on a picker row (the row's title has two lines). */
+/** IDX-1370: characters a model name keeps on the line above the box. */
 const MODEL_LINE_MAX = 26;
-const MODEL_ROW_MAX = 64;
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -166,9 +166,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const pid = pickedProject !== undefined ? pickedProject : choices.some((p) => p.id === last.projectId) ? last.projectId : null;
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
-  // What was picked here, per agent; and the Mac's list, null until it has answered for this account.
+  // What was picked here, per agent.
   const [picks, setPicks] = useState<Partial<Record<PhoneKind, string>>>({});
-  const [list, setList] = useState<{ account: string; models: Array<{ id: string; label?: string }> } | null>(null);
   const [open, setOpen] = useState<Picker | null>(() => useShotMenu.getState().newPicker);
   const agent = kind ?? agents.find((k) => k === last.kind) ?? agents[0] ?? null;
   // The modes of THIS agent in the desktop's words; one the agent lacks, or the Mac refuses from a phone, is dimmed with its reason (chat/modes.ts).
@@ -187,19 +186,17 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
     .find((y) => accounts.some((p) => p.id === y.profileId))?.profileId);
   const [pickedAccount, setAccount] = useState<string | null>(null);
   const account = accounts.find((p) => p.id === pickedAccount) ?? accounts.find((p) => p.id === lastAccount) ?? accounts[0];
+  // IDX-2057: the model sheet shows every agent, so while it is open the list of each agent's account is read; else this account's only.
+  const accountOf = (k: PhoneKind): Profile | undefined => (k === agent ? account : accountFor(profiles, k));
+  const listIds = (open === 'model' ? agents : agent ? [agent] : []).flatMap((k) => accountOf(k)?.id ?? []);
+  const read = useAccountModels(conn, online, listIds);
+  const byAgent = Object.fromEntries(agents.map((k) => { const id = accountOf(k)?.id; return [k, id ? read[id] : undefined]; }));
+  const rowsByAgent = useModelItems(byAgent, false);
   // The model picked here, else the one this agent was last started with, until the Mac's list says it is gone.
   const pickedModel = agent ? picks[agent] : undefined;
-  const models = list && list.account === account?.id ? list.models : null;
+  const models = account && read[account.id] && agent ? rowsByAgent[agent] ?? null : null;
   const remembered = agent ? last.models[agent] : undefined;
-  const model = pickedModel ?? (remembered && (models === null || models.some((m) => m.id === remembered)) ? remembered : '');
-  // The agent's own "default" row is the "Default model" this list starts with: said once.
-  useEffect(() => {
-    if (!account || !online) return undefined;
-    let live = true;
-    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setList({ account: account.id, models: phoneModelChoices(account.provider, r.models).filter((m) => m.value !== 'default').map((m) => ({ id: m.value, label: m.displayName })) }); }, () => undefined);
-    return () => { live = false; };
-  }, [conn, account?.id, online]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  const model = pickedModel ?? (remembered && (models === null || models.some((m) => m.value === remembered)) ? remembered : '');
   const order: Order | null = agent && online ? {
     projectId: pid, quick, agent, accountId: account?.id, model, mode: startMode,
     prefs: { projectId: pid, kind: agent, models: pickedModel === undefined && !model ? last.models : { ...last.models, [agent]: model }, mode: picked ? { projectId: pid, id: picked } : last.mode },
@@ -215,33 +212,38 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const projectLabel = pid ? (here?.quick ? GLOSSARY.noProject : here?.name ?? N.project) : GLOSSARY.noProject;
   const card = pid && !here?.quick ? cards[pid] : undefined;
   // IDX-1370: a long local model by its short form with its tag kept (`orchid-c…GGUF:Q5_K_M`), never cut at the end.
-  const modelName = model ? compactModelName(models?.find((m) => m.id === model)?.label || model, MODEL_LINE_MAX) : null;
+  const chosenItem = models?.find((m) => m.value === model);
+  const modelName = model ? compactModelName(chosenItem?.label || model, MODEL_LINE_MAX) : null;
   const modeLabel = permissionModeInfo(startMode).label;
   const bypass = startMode === 'bypass';
-  // What is left of the account a new chat would use. Unknown is said as unknown, and an old figure says how old.
-  const limits = account ? chatLimitView({ profileId: account.id, model }, accountUsage, Date.now()) : null;
-  const binding = limits?.tightest ?? limits?.windows[0];
-  const bar = binding ? phoneBar(binding) : null;
-  const limit = binding && bar && bar.state !== 'unknown'
-    ? [PHONE_CHAT.copy.limitChip(binding.short, bar.figure, bar.state === 'reached'), binding.age].filter(Boolean).join(' \u00b7 ') : WORDS.limit.notReported;
+  // What is left of the account a new chat would use, in the Mac's words. Unknown is said as unknown, and an old figure says how old.
+  const local = !!chosenItem?.local || account?.config?.endpointMode === 'local';
+  const plan = planWord(account, accountUsage, { model, local });
+  const limit = [plan.text, plan.age].filter(Boolean).join(' \u00b7 ');
   // Quiet here, low too: the page stays calm and amber is for what waits on him. Only a reached limit is red.
-  const limitInk = bar?.state === 'reached' ? limitTone(c, bar.state).text : undefined;
+  const limitInk = plan.bar?.state === 'reached' ? limitTone(c, plan.bar.state).text : undefined;
   const pick = (what: Picker) => { setQuery(''); setOpen(what); };
   const agentName = agent ? AGENT_CHOICE_LABEL[agent] : '';
+  const several = account !== undefined && accounts.length > 1;
+  const modelValue = modelName ?? WORDS.newChat.agentDefault(agentName);
   const rows: Row[] = [
     { id: 'project', icon: 'folder', name: WORDS.newChat.project, value: projectLabel, sub: card?.branch ?? undefined },
-    ...(agent ? [{ id: 'agent' as const, mark: agent, name: WORDS.newChat.agent, value: agentName, fixed: agents.length < 2 }] : []),
-    ...(account && accounts.length > 1 ? [{ id: 'account' as const, icon: 'user' as const, name: WORDS.newChat.account, value: account.label, sub: limit, subColor: limitInk }] : []),
-    ...(agent ? [{ id: 'model' as const, icon: 'model' as const, name: WORDS.newChat.model, value: modelName ?? WORDS.newChat.agentDefault(agentName), fixed: !model && (models?.length ?? 0) === 0 }] : []),
+    // IDX-2057: agent and model are one row: the agent's mark beside the model.
+    ...(agent ? [{ id: 'model' as const, mark: agent, icon: 'model' as const, name: WORDS.newChat.model, value: modelValue, spoken: `${agentName}, ${modelValue}` }] : []),
+    // What is left, beside the account it belongs to; with one account the row is just the limit.
+    ...(account ? [{ id: 'account' as const, icon: 'user' as const, name: several ? WORDS.newChat.account : PHONE_NATIVE.picker.limit, value: several ? `${account.label} \u00b7 ${limit}` : limit, subColor: limitInk }] : []),
     { id: 'mode', icon: 'shield', name: WORDS.newChat.mode, value: modeLabel, red: bypass },
   ];
   // The folded line: every value, in the rows' order. Run without asking stays red, and a reached limit too.
-  const several = account !== undefined && accounts.length > 1;
   const beforeLimit = [projectLabel, agentName, several ? account.label : ''].filter(Boolean).join(' \u00b7 ');
-  const modelWord = agent ? modelName ?? WORDS.newChat.agentDefault(agentName) : '';
+  const modelWord = agent ? modelValue : '';
   const folded = [beforeLimit, several ? limit : '', modelWord].filter(Boolean).join(' \u00b7 ');
   const unsaved = card && (card.dirty || card.unpushed) ? WORDS.newChat.unsaved(projectLabel, PHONE_V2.copy.projects.unsaved(card.dirty ?? null, card.unpushed ?? null)) : null;
   // The rows of a picker are made only while it is open.
+  const modelSheet = useModelSheet({ conn, online, visible: open === 'model', agents, items: rowsByAgent, selected: agent ? { agent, value: model } : null, defaultRow: true,
+    onAgent: (k) => setKind(k as PhoneKind),
+    onPick: (k, value) => { setKind(k as PhoneKind); setPicks((cur) => ({ ...cur, [k]: value })); setOpen(null); },
+    testRow: (value) => (value ? `model-${value}` : 'model-default') });
   const searching = open === 'project' && choices.length > SEARCH_ABOVE;
   const needle = searching ? query.trim().toLowerCase() : '';
   const items = ((): MenuItem[] => {
@@ -251,17 +253,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
       return (needle ? all.filter((p) => p.id === pid || p.label.toLowerCase().includes(needle)) : all)
         .map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }));
     }
-    if (open === 'account') return accounts.map((p) => ({ id: p.id, title: p.label, selected: account?.id === p.id, testID: `account-${p.id}`, onPress: () => setAccount(p.id) }));
-    if (open === 'agent') return agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }));
     if (open === 'mode') return modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => { if (m.id === 'bypass' && bypassAskNeeded(safety, pid)) setConfirmBypass(true); else setMode(m.id); } }));
-    if (open !== 'model') return [];
-    // IDX-1370: a row's title is the name without its org path (two lines); the whole id is the detail line when it differs, so two long names never look alike.
-    return [{ id: '', label: V.modelDefault as string }, ...(models ?? (model ? [{ id: model }] : []))].map((m) => {
-      const name = m.label || m.id;
-      const title = m.id ? compactModelName(name, MODEL_ROW_MAX) : name;
-      const pm = m.id ? providerMarkFor(agent, m.id) : null;
-      return { id: m.id || 'default', title, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && title !== m.id ? { detail: m.id } : {}), selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => { if (agent) setPicks((cur) => ({ ...cur, [agent]: m.id })); } };
-    });
+    return [];
   })();
 
   return (
@@ -290,13 +283,13 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
             ) : (
               <View style={[st.group, { backgroundColor: c.fill }]}>
                 {rows.map((x, i) => (
-                  <Press key={x.id} onPress={() => pick(x.id)} disabled={x.fixed} label={[`${x.name}: ${x.value}`, x.sub].filter(Boolean).join(', ')} testID={`${x.id}-word`} hitSlop={0}
+                  <Press key={x.id} onPress={() => pick(x.id)} disabled={x.fixed} label={[`${x.name}: ${x.spoken ?? x.value}`, x.sub].filter(Boolean).join(', ')} testID={`${x.id}-word`} hitSlop={0}
                     style={[st.row, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.hairline } : null]}>
                     {x.mark && isBrandIcon(x.mark) ? <View style={st.mark}><BrandMark id={x.mark} size={16} mono={c['ink-2']} /></View> : <Icon name={x.icon ?? 'desktop'} color={c['ink-2']} size={ROW_ICON} />}
                     <View style={[st.pair, large ? st.stack : null]}>
                       <T style={[TYPE.rowTitle, st.name, { color: c['foreground-strong'] }]}>{x.name}</T>
                       <View style={large ? st.valuesStacked : st.values}>
-                        <T style={[TYPE.secondary, st.value, { color: x.red ? c['danger-text'] : c['ink-2'] }]} numberOfLines={2} cutOk>{x.value}</T>
+                        <T style={[TYPE.secondary, st.value, { color: x.red ? c['danger-text'] : x.id === 'account' && x.subColor ? x.subColor : c['ink-2'] }]} numberOfLines={2} cutOk testID={`${x.id}-value`}>{x.value}</T>
                         {x.sub ? <T style={[TYPE.caption, { color: x.subColor ?? c['ink-3'] }]} numberOfLines={2} cutOk>{x.sub}</T> : null}
                       </View>
                     </View>
@@ -317,16 +310,43 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
       <Sheet visible={confirmBypass} hug onClose={() => setConfirmBypass(false)} title={DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)} testID="new-bypass-sheet">
         <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); rememberBypass(pid); setConfirmedTick((t) => t + 1); setMode('bypass'); }} />
       </Sheet>
-      <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'account' ? NC.account : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={items}
+      <MenuSheet visible={open === 'project' || open === 'mode'} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : A.mode)} items={items}
         {...(needle && items.every((x) => x.selected) ? { footer: <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{P.noMatch}</T> } : {})}>
         {searching ? <SearchField value={query} onChange={setQuery} placeholder={P.filterPlaceholder} testID="new-chat-project-search" /> : null}
       </MenuSheet>
+      <Sheet visible={open === 'model'} onClose={() => setOpen(null)} title={V.model} testID="new-model-sheet" closeTestID="new-chat-sheet-close" header={modelSheet.header ?? undefined} footer={modelSheet.footer} fill>
+        {modelSheet.body}
+      </Sheet>
+      <Sheet visible={open === 'account'} onClose={() => setOpen(null)} floating detent="medium" title={agent ? (several ? COMPOSER_PICKERS.account.forThisChat(agentName) : COMPOSER_PICKERS.account.plan(agentName)) : NC.account} testID="new-account-sheet">
+        {accounts.map((p) => <AccountChoice key={p.id} account={p} model={model} selected={several && account?.id === p.id} onPress={several ? () => { setAccount(p.id); setOpen(null); } : undefined} />)}
+      </Sheet>
     </Screen>
   );
 }
 
-type Picker = 'project' | 'agent' | 'account' | 'model' | 'mode';
-interface Row { id: Picker; name: string; value: string; /** The quiet second line under the value. */ sub?: string | undefined; /** Set when that line is a warning. */ subColor?: string | undefined; icon?: IconName; /** An agent's own mark, in place of an icon. */ mark?: string; fixed?: boolean; red?: boolean }
+type Picker = 'project' | 'account' | 'model' | 'mode';
+interface Row { id: Picker; name: string; value: string; /** What VoiceOver says for the value, where a mark says part of it. */ spoken?: string; /** The quiet second line under the value. */ sub?: string | undefined; /** Set when that line is a warning. */ subColor?: string | undefined; icon?: IconName; /** An agent's own mark, in place of an icon. */ mark?: string; fixed?: boolean; red?: boolean }
+/** IDX-2057: one account and its plan's windows; a press starts the chat on it. */
+function AccountChoice({ account, model, selected, onPress }: { account: Profile; model: string; selected: boolean; onPress?: (() => void) | undefined }) {
+  const { c } = useTheme();
+  const usage = useApp((x) => x.accountUsage);
+  const view = chatLimitView({ profileId: account.id, model }, usage, Date.now());
+  const plan = planWord(account, usage, { model, local: account.config?.endpointMode === 'local' });
+  const windows = account.metered || account.config?.endpointMode === 'local' ? [] : (view?.windows ?? []).map((w) => ({ w, bar: phoneBar(w) })).filter((x) => x.bar.state !== 'unknown');
+  const body = (
+    <View style={st.account}>
+      <View style={st.accountHead}>
+        <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{account.label}</T>
+        {selected ? <Icon name="check" color={c['foreground-strong']} size={SPACE.lg} /> : null}
+      </View>
+      {windows.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{plan.text}</T>
+        : windows.map(({ w, bar }) => <LimitRow key={w.id} name={w.name} bar={bar} reset={[w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age].filter(Boolean).join(' \u00b7 ') || undefined} />)}
+    </View>
+  );
+  if (!onPress) return <View testID={`account-${account.id}`}>{body}</View>;
+  return <Press testID={`account-${account.id}`} onPress={onPress} state={{ selected }} label={[account.label, plan.text, plan.age].filter(Boolean).join(', ')} hitSlop={0}>{body}</Press>;
+}
+
 /** The drawing's row icon and chevron. */
 const ROW_ICON = SPACE.lg + SPACE.xs / 2;
 const ROW_CHEVRON = SPACE.md + SPACE.xs / 2;
@@ -408,6 +428,8 @@ const st = StyleSheet.create({
   valuesStacked: { flexShrink: 1, alignItems: 'flex-start' },
   value: { lineHeight: TYPE.rowTitle.lineHeight },
   noChevron: { width: ROW_CHEVRON },
+  account: { gap: SPACE.sm, minHeight: HIT, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, paddingVertical: SPACE.sm },
+  accountHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   /** The agent's mark stands in the icons' column. */
   mark: { width: ROW_ICON, alignItems: 'center' },
   summary: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, paddingVertical: SPACE.xs },

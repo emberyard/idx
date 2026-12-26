@@ -34,6 +34,7 @@ export * from './chatSync.ts';
 export * from './answerLayout.ts';
 export * from './failure.ts';
 export * from './model-pick.ts';
+export * from './model-list.ts';
 export * from './chat-names.ts';
 export * from './review.ts';
 export * from './mac-name.ts';

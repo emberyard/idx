@@ -17,7 +17,7 @@ export { Field, Input, SearchField, Segmented, Switch as SwitchRow, Textarea } f
 export { CliMark, cliName, InfoRow, MetaPath, Row, RowLine, hitText, markText, type RowProps, type RowVariant } from './Row';
 export { Sheet, type SheetDetent } from './Sheet';
 export { Card, EmptyState, Inset, Lift, Loader, Notice, Rail, Skeleton, Toast, TopLight, useInset, type RailColor } from './Surfaces';
-export { LimitChip, LimitRow, Meter, limitTone, limitWords } from './LimitBar';
+export { ContextBar, ContextRing, LimitChip, LimitRow, Meter, limitTone, limitWords } from './LimitBar';
 export { ENTER, EnterFade, PRESS, usePressFx } from './Motion';
 export { Press, TextButton } from './Press';
 export { MacCard } from './widgets';

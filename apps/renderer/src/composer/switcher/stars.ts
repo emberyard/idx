@@ -1,4 +1,6 @@
+import { markKey, unionPicks, withStar } from '@idx/protocol/model-picks';
 import { MODEL_MENU } from '#config';
+import { changePicks, currentStars, useHostPicks } from '../../store/modelPicks';
 import { usePrefs } from '../../theme/prefs';
 import type { AgentGroup, PickRow } from './switcherModel';
 
@@ -8,13 +10,8 @@ import type { AgentGroup, PickRow } from './switcherModel';
 export const starsOf = (starred: Readonly<Record<string, readonly string[]>>, agent: string): readonly string[] => starred[agent] ?? [];
 
 /** Stars after one click: the model is added to (or taken from) its own CLI's list only. */
-export function toggledStars(starred: Readonly<Record<string, readonly string[]>>, agent: string, id: string): Record<string, string[]> {
-  const cur = starred[agent] ?? [];
-  const next = cur.includes(id) ? cur.filter((x) => x !== id) : [id, ...cur].slice(0, MODEL_MENU.copy.pinnedMax);
-  const out: Record<string, string[]> = { ...Object.fromEntries(Object.entries(starred).map(([k, v]) => [k, [...v]] as const)), [agent]: next };
-  if (next.length === 0) delete out[agent];
-  return out;
-}
+export const toggledStars = (starred: Readonly<Record<string, readonly string[]>>, agent: string, id: string): Record<string, string[]> =>
+  withStar(starred, agent, id, !starsOf(starred, agent).includes(id));
 
 /**
  * The one-time move of the old flat list: each id goes to the first CLI whose catalogue lists it. An id no catalogue lists (yet) stays in
@@ -34,26 +31,33 @@ export function migratedStars(legacy: readonly string[], starred: Readonly<Recor
   return moved ? { legacy: left, starred: out } : null;
 }
 
-/** Star or unstar a model of one CLI in the prefs. */
+/** Star or unstar a model of one CLI. */
 export function toggleStar(agent: string, id: string): void {
-  const p = usePrefs.getState();
-  p.update({ starredModels: toggledStars(p.starredModels, agent, id) });
+  changePicks({ kind: 'star', agent, model: id, on: !starsOf(currentStars(), agent).includes(id) });
 }
 
-/** The one read of the stars (per CLI), and of the old flat list still waiting to be placed: swap the store here. */
-export const useStars = (): Readonly<Record<string, readonly string[]>> => usePrefs((p) => p.starredModels);
+/** The one read of the stars (per CLI): the host's list, else this window's older copy; and of the old flat list still waiting to be placed. */
+export const useStars = (): Readonly<Record<string, readonly string[]>> => {
+  const local = usePrefs((p) => p.starredModels);
+  return useHostPicks((x) => x.value?.starred) ?? local;
+};
 export const useLegacyStars = (): readonly string[] => usePrefs((p) => p.pinnedModels);
 
-/** Writes what `migratedStars` moved. */
+/** Writes what `migratedStars` moved: this window's copy keeps them (they left the old flat list), and the host gets each new one. */
 export function saveMigratedStars(m: { legacy: string[]; starred: Record<string, string[]> }): void {
-  usePrefs.getState().update({ pinnedModels: m.legacy, starredModels: m.starred });
+  const before = currentStars();
+  const added = Object.entries(m.starred).flatMap(([agent, ids]) => ids.filter((id) => !starsOf(before, agent).includes(id)).map((model) => ({ agent, model })));
+  const p = usePrefs.getState();
+  p.update({ pinnedModels: m.legacy, starredModels: useHostPicks.getState().value ? unionPicks({ starred: p.starredModels, marks: {} }, { starred: m.starred, marks: {} }).starred : m.starred });
+  for (const a of added) changePicks({ kind: 'star', ...a, on: true });
 }
 
 /** ticket 2057: the person's own "uncensored" marks, beside the stars: provider and model id -> yes or no; no entry = automatic. */
-export const markKey = (agent: string, id: string): string => `${agent}:${id}`;
-export const useModelMarks = (): Readonly<Record<string, boolean>> => usePrefs((p) => p.uncensoredMarks);
+export { markKey };
+export const useModelMarks = (): Readonly<Record<string, boolean>> => {
+  const local = usePrefs((p) => p.uncensoredMarks);
+  return useHostPicks((x) => x.value?.marks) ?? local;
+};
 export function setModelMark(agent: string, id: string, mark: boolean | null): void {
-  const p = usePrefs.getState();
-  const { [markKey(agent, id)]: _old, ...rest } = p.uncensoredMarks;
-  p.update({ uncensoredMarks: mark === null ? rest : { ...rest, [markKey(agent, id)]: mark } });
+  changePicks({ kind: 'mark', agent, model: id, mark });
 }

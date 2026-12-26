@@ -1,5 +1,6 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
 import type { IncidentRow } from '@idx/protocol/schemas';
+import type { ModelPicks } from '@idx/protocol/model-picks';
 import type { IncidentKind } from '@idx/protocol/config-incidents';
 import type { RestartCutOff, MethodParams, MethodResult, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 /**
@@ -359,6 +360,11 @@ export interface RpcMap {
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
   /** ticket 412: the safety prefs the host holds (Trust levels, Bypass, confirmations): read, change key by key, one-time import. */
+  /** ticket 2057: favourite models and uncensored marks, owned by the host. */
+  'modelPicks.get': { params: Empty; result: ModelPicks };
+  'modelPicks.setStar': { params: MethodParams<'modelPicks.setStar'>; result: ModelPicks };
+  'modelPicks.setMark': { params: MethodParams<'modelPicks.setMark'>; result: ModelPicks };
+  'modelPicks.import': { params: MethodParams<'modelPicks.import'>; result: ModelPicks };
   'safety.get': { params: Empty; result: SafetyPrefsSnapshot };
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
@@ -821,6 +827,7 @@ export interface EventMap {
   'secrets.changed': SecretsStatus;
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
+  'modelPicks.changed': ModelPicks;
   'labs.changed': LabsSnapshot;
   /** ticket 1747: host settings changed; `by` = a chat made the change (the window shows a line with Undo). */
   'settings.changed': { keys: string[]; settings: HostSettings; by?: { chatId: string; changeId: string } };

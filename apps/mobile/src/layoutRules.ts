@@ -67,6 +67,8 @@ export function checkLayout(items: readonly Probed[], f: Frame): Finding[] {
   const fixed = new Set<Probed>();
   for (const t of targets) {
     if (modals.length > 0 && !modals.some((m) => inLayer(t, m.id))) continue;
+    // Drawn in a list that says so (its id is in the target's layer): in view only when wholly inside it, also when the list stands on a sheet.
+    if (viewports.some((v) => inLayer(t, v.id) && !inside(t, v))) continue;
     const owner = ownedBy(t);
     if (owner) {
       if (!inside(t, safe)) {
@@ -80,8 +82,6 @@ export function checkLayout(items: readonly Probed[], f: Frame): Finding[] {
     }
     if (!inside(t, safe)) continue;
     if (chrome.some((c) => meets(t, c))) continue;
-    // Drawn in a list that says so (its id is in the target's layer): in view only when wholly inside it.
-    if (viewports.some((v) => inLayer(t, v.id) && !inside(t, v))) continue;
     // In a list: only when the list shows all of it. Outside every list: fixed on the screen, always in view.
     if (!viewports.some((v) => inside(t, v)) && viewports.some((v) => meets(t, v))) continue;
     visible.push(t);

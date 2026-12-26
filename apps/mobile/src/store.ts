@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ModelPicks } from '@idx/protocol/model-picks';
 import { applySessionEvent, emptyCore, isChatText, joinSnapshot, markGaps, noNews, prependPage, withoutText, type ConnState, type CoreState, type HomeLists, type HomeNews, type Negotiated } from '@idx/phone-core';
 import type { Way } from '@idx/protocol/phone-ways';
 import type { AccountUsage, Attention, Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
@@ -58,6 +59,8 @@ export interface AppState extends CoreState {
    * limits are its own account's and a figure says its age. Null = not read (an older Mac): the screens then fall back to `usage`.
    */
   accountUsage: AccountUsage[] | null;
+  /** IDX-2057: the Mac's starred models and uncensored marks; null = not read, or an older Mac. */
+  picks: ModelPicks | null;
   /** ticket 746: the Mac's Settings ▸ Chats ▸ Beta features ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
   v2: boolean;
   /** Not drawn (the route says which tab is up). Kept so `go` and `back` keep their saved places. */
@@ -75,7 +78,7 @@ export interface AppState extends CoreState {
   chatsSearching: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', chatsSearching: false }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, picks: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', chatsSearching: false }));
 
 /** The Mac cannot be reached: what the lists say is what was last known, and nothing can be answered or started. */
 export const useMacAway = (): boolean => useApp((x) => x.conn !== 'online' && x.conn !== 'connecting');
@@ -212,7 +215,7 @@ export const onProjectRemoved = (id: string): void => {
 };
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', chatsSearching: false, offlineSince: null }); };
+export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, picks: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', chatsSearching: false, offlineSince: null }); };
 
 /**
  * IDX-942: half-streamed text kept across a refresh only while it is still being written. A reply that finished while the phone was away
