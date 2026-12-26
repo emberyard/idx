@@ -344,10 +344,19 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const resolved = useMemo(() => (currentMenu && isAutoChoice(current, currentMenu) ? autoResolvedValue(currentMenu, modelsOf(currentId ?? ''), answeredModel) : null),
     [currentMenu, current, answeredModel, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   const isCur = (r: PickRow): boolean => isCurrentRow(r, currentId, current, menus.get(r.accountId), resolved);
+  // The person's own configured OpenCode providers (id -> name): their models group, and are found, under that name.
+  const [custom, setCustom] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const hasOpenCode = accounts.some((a) => a.agent === 'opencode');
+  useEffect(() => {
+    if (!hasOpenCode) return;
+    let on = true;
+    client.call('opencode.providers', {}).then((r) => { if (on && Array.isArray(r?.providers)) setCustom(new Map(r.providers.map((p) => [p.id, p.name]))); }, () => undefined);
+    return () => { on = false; };
+  }, [client, hasOpenCode]);
   // Ticket 1370: Settings › "Only these models" trims a big catalogue (Auto and the model in use always stay).
   const onlyModels = usePrefs((p) => p.pickerOnlyModels);
   const marks = useModelMarks();
-  const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, onlyThese(rowsOf(a, menus.get(a.id)!), onlyModels[a.id], (r) => r.accountId === currentId && r.value === current).map((r) => describedRow(r, marks[markKey(r.agent, r.value)], a))] as const)), [accounts, menus, onlyModels, currentId, current, marks]);
+  const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, onlyThese(rowsOf(a, menus.get(a.id)!), onlyModels[a.id], (r) => r.accountId === currentId && r.value === current).map((r) => describedRow(r, marks[markKey(r.agent, r.value)], a, custom))] as const)), [accounts, menus, onlyModels, currentId, current, marks, custom]);
   const allRows = useMemo(() => accounts.flatMap((a) => rowsBy.get(a.id) ?? []), [accounts, rowsBy]);
 
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
@@ -416,14 +425,6 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
 
   // OpenCode: its models by where they run, with the person's own configured providers named by their own name.
   const byPlace = viewGroup?.agent === 'opencode' && !sending;
-  const [custom, setCustom] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const hasOpenCode = accounts.some((a) => a.agent === 'opencode');
-  useEffect(() => {
-    if (!hasOpenCode) return;
-    let on = true;
-    client.call('opencode.providers', {}).then((r) => { if (on && Array.isArray(r?.providers)) setCustom(new Map(r.providers.map((p) => [p.id, p.name]))); }, () => undefined);
-    return () => { on = false; };
-  }, [client, hasOpenCode]);
 
   const searchResult = useMemo(() => {
     if (!searching) return { shown: [], left: 0 };

@@ -151,7 +151,7 @@ export interface PickRow {
   value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
   mark?: string;
   /** ticket 2057: the person's own uncensored mark; the model runs on this Mac; its provider says it is free. */
-  marked?: boolean; local?: boolean; free?: boolean;
+  marked?: boolean; local?: boolean; free?: boolean; /** The name of the place it runs, as its heading says it. */ home?: string;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
   /** Ticket 1700: Venice's own facts for a `venice/*` row (absent = not reported). */
@@ -180,10 +180,10 @@ export const veniceHover = (r: { value: string; venice?: PickRow['venice'] | und
 export const isUncensoredRow = (r: Pick<PickRow, 'value' | 'auto'> & { header?: PickRow['header'] | undefined; venice?: PickRow['venice'] | undefined; label?: string; marked?: boolean | undefined }): boolean => r.header === undefined && !r.auto && uncensoredSource({ ...r, label: r.label ?? '' }) !== null;
 
 /** A row with the person's mark, where it runs and its known cost, and the Uncensored tag said once (not where its own name already says it). */
-export function describedRow(r: PickRow, marked: boolean | undefined, account: Pick<SwitchAccount, 'agent' | 'profile'> | undefined): PickRow {
+export function describedRow(r: PickRow, marked: boolean | undefined, account: Pick<SwitchAccount, 'agent' | 'profile'> | undefined, custom?: ReadonlyMap<string, string>): PickRow {
   if (r.auto) return r;
-  const place = account?.agent === 'opencode' ? placeOf(r) : undefined;
-  const row: PickRow = { ...r, ...(marked !== undefined ? { marked } : {}), ...(place?.kind === 'mac' || isLocalRow(r, account) ? { local: true } : {}), ...(place && costOf(r, place) === 'free' ? { free: true } : {}) };
+  const place = account?.agent === 'opencode' ? placeOf(r, custom) : undefined;
+  const row: PickRow = { ...r, ...(marked !== undefined ? { marked } : {}), ...(place?.kind === 'mac' || isLocalRow(r, account) ? { local: true } : {}), ...(place && costOf(r, place) === 'free' ? { free: true } : {}), ...(place ? { home: place.label } : {}) };
   const source = uncensoredSource(row);
   const tag = COMPOSER_PICKERS.venice.uncensoredTag;
   const tags = row.tags.filter((t) => t !== tag);
@@ -236,7 +236,7 @@ export function sectionsOf(a: SwitchAccount, menu: ModelMenu, o: { latestFirst: 
 /** What search reads of a row. An agent's Default row is found by its own name or the agent's, never by words in its explanation ("picks Pro or Flash"). */
 export const searchInput = (r: PickRow): ModelRankInput => (r.auto
   ? { id: r.label, name: r.label, extra: `${r.cliName} ${r.accountLabel}` }
-  : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags, isUncensoredRow(r) ? 'uncensored' : '', r.local ? 'local' : '', r.free ? 'free' : ''].join(' ') });
+  : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags, isUncensoredRow(r) ? 'uncensored' : '', r.local ? 'local' : '', r.free ? 'free' : '', r.home ?? ''].join(' ') });
 
 /**
  * ticket 1370: search across every agent with the one model matcher (`@idx/protocol/model-search`): case and separators do not matter, a
