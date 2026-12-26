@@ -1,3 +1,4 @@
+import { STOPPED_ASK } from '#config';
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makePermission, makeSession } from '../test/fixtures';
@@ -30,9 +31,10 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     renderWithIdx(<PermissionCard permission={question} active />, { state: { ...stoppedState(), liveKnown: false } });
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeInTheDocument();
   });
-  it('a stopped chat: Resume and send answer, with no second "Session stopped" line; the click resumes by sending the answer as the next message, question quoted', async () => {
+  it('a stopped chat: Resume and send answer, with one line that says the chat resumes; the click resumes by sending the answer as the next message, question quoted', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={question} active />, { state: stoppedState() });
-    expect(document.querySelector('[data-stopped-note]')).toBeNull();
+    expect(document.querySelectorAll('[data-stopped-note]')).toHaveLength(1);
+    expect(document.querySelector('[data-stopped-note]')).toHaveTextContent(STOPPED_ASK.copy.choose);
     const send = screen.getByRole('button', { name: 'Resume and send answer' });
     expect(send).toHaveAttribute('aria-disabled', 'true'); // nothing chosen yet
     await user.click(screen.getByLabelText(/Disable it/));
@@ -66,17 +68,17 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
     expect(screen.queryByRole('button', { name: /Always allow/ })).toBeNull();
     await user.click(screen.getByTestId('approval-deny'));
-    expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('Chat stopped');
+    expect(document.querySelector('[data-stopped-note]')).toHaveTextContent(STOPPED_ASK.copy.choose);
     expect(document.querySelector('details')).toBeNull();
     expect(answers(client.calls)[0]!.decision).toBe('deny');
     fireEvent.keyDown(window, { key: '2' }); // 2 (Always) does nothing here
     expect(answers(client.calls)).toHaveLength(1);
   });
-  it('Deny and tell why: the reason box says Resume and send, and the reason goes along', async () => {
+  it('Deny and tell why: the reason box says Resume, deny and send, and the reason goes along', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
-    await user.click(screen.getByRole('button', { name: /Say what to do instead/ }));
+    await user.click(screen.getByTestId('approval-deny-note'));
     await user.type(screen.getByRole('textbox', { name: /Tell Claude why/ }), 'archive it');
-    await user.click(screen.getByRole('button', { name: /Resume and send/ }));
+    await user.click(screen.getByRole('button', { name: new RegExp(STOPPED_ASK.copy.denyAndSend) }));
     expect(answers(client.calls)[0]!.message).toContain('archive it');
   });
 });

@@ -796,8 +796,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const saysAfter = offers && waitingCard !== undefined && waitingCard.elicitation === undefined && !stoppedCard && (boxAnswer?.after === true || (waitingCard.tool !== 'ExitPlanMode' && waitingCard.isQuestion !== true && waitingCard.tool !== 'AskUserQuestion'));
   /** The chat behind the card is not running: words that are not its answer start it again as a new message, and the old request closes. With an answer picked the bar asks first: that answer would be dropped. */
   const resumesWith = offers && stoppedCard && !answering && boxAnswer?.after !== true;
-  /** While the bar is open Return and the send button do what it marks with ↵, and are named after it. */
-  const barDoes = choice === null || !pending ? null : enterSkips ? { label: SENDING.blocked.dontAnswer, detail: SENDING.blocked.skipCardDetail }
+  /** While the bar is open Return and the send button do what it marks with ↵, and are named after it (over a request that is what they say already). */
+  const barDoes = choice === null || !pending || (saysAfter && !enterSkips) ? null : enterSkips ? { label: SENDING.blocked.dontAnswer, detail: SENDING.blocked.skipCardDetail }
     : stoppedCard ? { label: STOPPED_ASK.copy.send, detail: STOPPED_ASK.copy.sendNote } : { label: SENDING.blocked.sendAnyway, detail: SENDING.blocked.sendAnywayDetail };
   /** The words became the open question's answer (a picture was removed, a pick taken back): Return gives it, so a bar that says otherwise closes. */
   const isAnswer = answering && offers;
