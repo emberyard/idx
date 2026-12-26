@@ -271,7 +271,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   'sidebarItems.chatsSection': retired('IDX-1680: removed from Settings. A right-click on the section header hides it. The stored value still applies.'),
   'sidebarItems.projectsSection': retired('IDX-1680: removed from Settings. A right-click on the section header hides it. The stored value still applies.'),
   'sidebarItems.emptyChats': set('appearance', 'Chat list', 'Offer to archive empty chats', 'One line when chats with nothing in them pile up.'),
-  'sidebarItems.cliMark': set('appearance', 'Chat list', 'Agent mark on every chat row', 'Off marks only chats on another agent than your usual one.'),
+  'sidebarItems.cliMark': set('appearance', 'Chat list', 'Agent mark on chat rows', 'The logo of the agent each chat runs on. Off hides it.'),
   'sidebarItems.archived': retired('The sidebar Archived entry is gone (All chats › Archived replaces it). The stored value is kept and ignored.'),
   'sidebarItems.turnFilter': retired('The Inbox and the Needs-you group do this job. The stored value is kept and ignored.'),
   'sidebarItems.rowMeta': retired('The Line under each chat replaced it. The stored value is kept and ignored.'),

@@ -646,7 +646,7 @@ export function CommandPalette() {
               : dot ? <StatusGlyph kind={listGlyph(dot.kind)} {...(dot.hollow ? { hollow: true } : {})} label={dot.label} />
               // A chat not held by this app (started in a terminal) is not running here: the quiet dot, so it lines up with the rest.
               : r.group === 'From terminal' ? <StatusGlyph kind="idle" label={glyphFor('idle', false, null).label} /> : null;
-            // ticket 1770: the agent mark sits first (a fixed cell, so titles line up; lists leave the default agent unmarked); the project is a quiet suffix right after the title.
+            // ticket 1770: the agent mark sits first (a fixed cell, so titles line up); the project is a quiet suffix right after the title.
             const agent = r.project !== undefined ? <span data-palette-agent className="grid size-icon shrink-0 place-items-center">{chat ? <CliMark session={chat} surface="panel" bare /> : null}</span> : null;
             const suffix = r.project ? <span data-palette-project>{r.project}</span> : null;
             return { id: r.id, label: r.label, group: headingOf(r), icon: <><span data-palette-icon className="grid size-icon shrink-0 place-items-center">{icon}</span>{agent}</>, ...(suffix ? { suffix } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.snippet ? { second: { text: r.snippet.text, ...(r.snippet.marks ? { marks: r.snippet.marks } : {}) } } : {}), ...(r.disabled ? { disabled: true } : {}) };

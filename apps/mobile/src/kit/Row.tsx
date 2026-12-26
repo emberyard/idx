@@ -125,11 +125,11 @@ function LineMark({ word, tone }: { word: string; tone: RowProps['detailTone'] }
   );
 }
 
-/** A chat row names its agent by its mark where it is not the default one (as in the Mac's lists). */
+/** Every chat row names its agent by its mark, the usual agent too (ticket 2052, as in the Mac's lists). */
 function AgentMark({ kind }: { kind: string | undefined }) {
   const { c } = useTheme();
   const id = kind === 'shell' ? 'terminal' : kind;
-  return id && id !== CLI_MARK.fallbackDefault && isBrandIcon(id) ? <BrandMark id={id} size={14} mono={c['ink-3']} /> : null;
+  return id && isBrandIcon(id) ? <BrandMark id={id} size={14} mono={c['ink-3']} /> : null;
 }
 
 /**
@@ -181,7 +181,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   const tone = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c['foreground-strong'] : c['ink-3'];
   const state = words ? <T style={[TYPE.secondary, TYPE.num, { color: tone }]}>{markText(words, detailMark, c['foreground-strong'])}</T> : null;
   const dot = quiet && words ? ' \u00b7 ' : '';
-  const marked = kind !== CLI_MARK.fallbackDefault;
+  const marked = !!kind;
   // A row with an action or a third line is a little taller.
   const tall = trailing || line ? st.chatTall : null;
   const text = (

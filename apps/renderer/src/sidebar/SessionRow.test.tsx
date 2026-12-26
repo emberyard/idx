@@ -236,12 +236,11 @@ describe('agent mark first, in its own slot at the left (ticket 1756)', () => {
     });
     return screen.getByRole('button', { name: /Row/ }).closest('[data-chat-row]') as HTMLElement;
   };
-  it('a chat on the default agent is unmarked; with the mark on every row it shows, and the row name stays the title', async () => {
-    const calm = rowOn({ status: 'idle' });
-    expect(calm.querySelector('[data-row-leading] [data-agent-slot]')).not.toBeNull();
-    expect(calm.querySelector('[data-cli-mark]')).toBeNull();
+  it('ticket 2052: a chat on the usual agent shows its mark with nothing set; only Off by hand hides it; the row name stays the title', async () => {
+    act(() => usePrefs.setState({ sidebarItems: { cliMark: false, rowMeta: true } }));
+    expect(rowOn({ status: 'idle' }).querySelector('[data-cli-mark]')).toBeNull();
     cleanup();
-    act(() => usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }));
+    act(() => usePrefs.setState({ sidebarItems: { rowMeta: true } }));
     const r = rowOn({ status: 'idle' });
     const slot = r.querySelector('[data-row-leading] [data-agent-slot]')!;
     expect(slot.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
