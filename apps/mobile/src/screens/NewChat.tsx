@@ -224,8 +224,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const bar = binding ? phoneBar(binding) : null;
   const limit = binding && bar && bar.state !== 'unknown'
     ? [PHONE_CHAT.copy.limitChip(binding.short, bar.figure, bar.state === 'reached'), binding.age].filter(Boolean).join(' \u00b7 ') : WORDS.limit.notReported;
-  // A low or reached limit wears the same amber or red as on Settings and in a chat; anything else stays quiet.
-  const limitInk = bar && (bar.state === 'near' || bar.state === 'reached') ? limitTone(c, bar.state).text : undefined;
+  // Quiet here, low too: the page stays calm and amber is for what waits on him. Only a reached limit is red.
+  const limitInk = bar?.state === 'reached' ? limitTone(c, bar.state).text : undefined;
   const pick = (what: Picker) => { setQuery(''); setOpen(what); };
   const agentName = agent ? AGENT_CHOICE_LABEL[agent] : '';
   const rows: Row[] = [
@@ -235,7 +235,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
     ...(agent ? [{ id: 'model' as const, icon: 'model' as const, name: WORDS.newChat.model, value: modelName ?? WORDS.newChat.agentDefault(agentName), fixed: !model && (models?.length ?? 0) === 0 }] : []),
     { id: 'mode', icon: 'shield', name: WORDS.newChat.mode, value: modeLabel, red: bypass },
   ];
-  // The folded line: every value, in the rows' order. Run without asking stays red, and a low or reached limit keeps its colour.
+  // The folded line: every value, in the rows' order. Run without asking stays red, and a reached limit too.
   const several = account !== undefined && accounts.length > 1;
   const beforeLimit = [projectLabel, agentName, several ? account.label : ''].filter(Boolean).join(' \u00b7 ');
   const modelWord = agent ? modelName ?? V.modelDefault : '';

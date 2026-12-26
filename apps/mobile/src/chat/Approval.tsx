@@ -336,7 +336,7 @@ const NO_WORDS = denyNoteMessage('');
 /**
  * One request waiting on you, just above the message box, which is the only place to type (ticket 2039). Its risk and Copy, what it does, what it
  * loses, the whole command, and the answer. Allow is here only while the whole command is measured to be on the screen (`allowStep`): Low waits on
- * an Undo line, Medium is one tap. Where it does not fit, and for serious and held requests, the button says Review and opens the whole request.
+ * an Undo line, Medium is one tap (over the keyboard: Review first). Where it does not fit, and for serious and held requests, the button says Review and opens the whole request.
  * "Always allow…" opens a step that says what it covers. A plan has Approve only while all of it is on the screen. A form is answered on the Mac.
  * With the Mac unreachable every answer is off and says why. Nothing answers by itself, and the card never takes the keyboard.
  */
@@ -367,7 +367,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
   const plan = isPlan && typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
 
   // ---- Which form fits ---------------------------------------------------------------------------------------------------------------
-  const forms: readonly Form[] = isPlan ? (plan ? ['full', 'cut', 'bare'] : ['bare']) : !plain ? ['full'] : serious ? (typing ? ['bare'] : ['full', 'bare']) : typing ? ['strip', 'bare'] : ['full', 'strip', 'bare'];
+  const forms: readonly Form[] = isPlan ? (plan ? ['full', 'cut', 'bare'] : ['bare']) : !plain ? ['full'] : serious ? (typing ? ['bare'] : ['full', 'bare']) : typing ? (risk === 'low' ? ['strip', 'bare'] : ['bare']) : ['full', 'strip', 'bare']; // while he types only a low risk (with its Undo) is allowed here; a medium one asks for Review first
   const key = [p.id, asked(p), title, loses ?? '', width, fontScale, typing ? 1 : 0, online ? 1 : 0, more ?? 0].join('\n');
   const [kept, setSizes] = useState<Sizes>({ key, by: {} });
   const sizes = kept.key === key ? kept : { key, by: {} };

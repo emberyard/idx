@@ -9,13 +9,14 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Project, Session } from '@idx/protocol/schemas';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_GRID } from '@idx/tokens';
 import { useNeedsFacts } from '../attention';
 import { pairAgain } from '../cache';
 import { menuErrorWords } from '../chat/ChatMenu';
 import { useNoteFades, useTidy } from '../chatTidy';
 import { warmChat } from '../chatLoad';
-import { Chevron, cliName, EmptyState, GlassButton, Icon, MacCard, Row, SearchField, Skeleton, T, Toast, type MenuItem } from '../kit';
+import { Chevron, cliName, EmptyState, GlassButton, Icon, MacCard, Row, RowLine, SearchField, Skeleton, T, Toast, type MenuItem } from '../kit';
 import { attentionMark, loadCards, loadHome, pinChat } from '../net';
 import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
@@ -150,19 +151,19 @@ interface ProjectChatProps extends ChatRowProps { conn: Connection | undefined; 
 
 /**
  * A chat on its project's page: its name, when it last did something, its one mark and the quiet fact beside it: how long it has waited, how many
- * files a new reply changed, or what it last did. Two chats of one title always say what each did (their first words where no result is held).
+ * files a new reply changed, or what it last did. Two chats of one title always say what each did (their first words where nothing else is known).
  */
 const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age, away, ctx, conn, since, twin }: ProjectChatProps) {
   const a = rowActions(x, detailTone === 'needs' || detailTone === 'error', away, ctx);
   const reply = detailTone === 'new';
   const active = lastActive(x);
-  // The Mac is asked only for a new reply and for two chats of one title, as the Inbox asks for its results.
-  const facts = useResultFacts(since === undefined && (reply || twin) ? conn : undefined, x.id, active);
+  // The Mac is asked only for the rows that are drawn and have something to say from it: a new reply, a quiet chat and two chats of one title.
+  const facts = useResultFacts(since === undefined && (reply || twin || !detail) ? conn : undefined, x.id, active);
   const held = useHeldSaid(x.id, active);
   const fact = since !== undefined ? PHONE_WORK.copy.waitingFor(rowAge(since))
     : twin ? facts?.said ?? held ?? x.preview
       : reply ? (facts?.files ? PHONE_WORK.copy.files(facts.files) : undefined)
-        : detail ? undefined : held;
+        : detail ? undefined : facts?.said ?? held;
   return (
     <Swipe left={a.swipe}>
       <Row testID={`chat-${x.id}`} kind={x.kind} title={x.title || GLOSSARY.newChat} age={age}
@@ -206,9 +207,10 @@ function useLineRows({ ctx, away }: ReturnType<typeof useRowActions>): (x: Sessi
   };
 }
 
-/** A project on Chats: its name and when it was last busy; under it the branch and what waits or runs there. */
+/** A project on Chats: its name and when it was last busy; under it the branch and what waits or runs there. A line under it at large text. */
 const ProjectLine = memo(function ProjectLine({ id, name, pinned, path, fact, age, testID }: { id: string; name: string; pinned: boolean; path: string | undefined; fact: string; age: string; testID?: string }) {
   const { c } = useTheme();
+  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
   return (
     <Row testID={testID ?? `project-${id}`} accessory={null} onPress={() => go({ name: 'project', id })} accessibilityLabel={[name, path, fact, age].filter(Boolean).join(', ')}>
       <View>
@@ -225,6 +227,7 @@ const ProjectLine = memo(function ProjectLine({ id, name, pinned, path, fact, ag
           </View>
         ) : null}
       </View>
+      {large ? <RowLine /> : null}
     </Row>
   );
 });

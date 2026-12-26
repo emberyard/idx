@@ -133,6 +133,13 @@ function AgentMark({ kind, always }: { kind: string; always?: boolean | undefine
   return (always || id !== CLI_MARK.fallbackDefault) && isBrandIcon(id) ? <BrandMark id={id} size={14} mono={c['ink-3']} /> : null;
 }
 
+/** The thin line under a row at large text, where rows are tall and need the edge. It stands on the text edge of the row it is in. */
+export function RowLine() {
+  const { c } = useTheme();
+  const inset = useInset();
+  return <View style={[st.under, { backgroundColor: c.hairline, left: PHONE_GRID.text - inset }]} />;
+}
+
 /**
  * Ticket 2028: a chat, the same on every list. The title (two lines at most) and its age; under it the state in words (only these are coloured), then
  * the project or branch and whatever else is quiet; a third line where one is needed. The rail at the left says the state too. Its words start on
@@ -189,7 +196,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone
   // Ticket 1899: chips sit under the row, outside its press (VoiceOver reaches each one).
   const under = footer ? <View style={[card ? st.cardFooter : st.chatFooter, pad]}>{footer}</View> : null;
   const reach = trailing && !below ? { top: 0, bottom: 0, left: 0, right: REACH } : undefined;
-  if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={[st.chatRow, st.chatPad, pad]}>{text}</View>{under}{bar}</View>;
+  if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={[st.chatRow, st.chatPad, pad]}>{text}</View>{under}{bar}{large && !card ? <RowLine /> : null}</View>;
   return (
     <View style={card ? [st.card, { backgroundColor: c.raised }] : null}>
       <View style={[below ? null : st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
@@ -202,6 +209,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone
       </View>
       {under}
       {bar}
+      {large && !card ? <RowLine /> : null}
     </View>
   );
 }
@@ -324,6 +332,7 @@ const st = StyleSheet.create({
   /** No chevron at the end: the same 16 pt edge as the left. */
   rowEnd: { paddingRight: PHONE_GRID.edge },
   line: { position: 'absolute', top: 0, right: 0, height: HAIRLINE },
+  under: { position: 'absolute', bottom: 0, right: 0, height: HAIRLINE },
   main: { flex: 1, gap: SPACE.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },

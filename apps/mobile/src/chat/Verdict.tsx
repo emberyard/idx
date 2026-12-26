@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { phoneCard, phoneShip, type Connection } from '@idx/phone-core';
+import { phoneCard, type Connection } from '@idx/phone-core';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { WORDS } from '@idx/protocol/config';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
@@ -10,10 +10,8 @@ import { addToDraft } from '../drafts';
 import { go } from '../store';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { usePr } from '../ship';
 import { Chevron, Icon, Press, RailBlock, T, TextButton } from '../kit';
 import { focusBox } from './boxFocus';
-import { PrRow } from './ShipCard';
 import { ReviewActions, useReviewRest, useReviewing } from './WalkBar';
 
 const V = PHONE_WORK.copy.verdict;
@@ -21,7 +19,7 @@ const C = CALM_SCREEN.copy;
 
 /**
  * ticket 1904, 2038: did it work? One block at the end of the last reply: which checks ran and how each ended (a failed one can be asked to be fixed),
- * what changed, the pull request, then Mark reviewed on the last one. All read from the Mac's stored rows by rules, never a
+ * what changed, then Mark reviewed on the last one. The pull request is in This chat. All read from the Mac's stored rows by rules, never a
  * model. What the agent said itself stands in the answer above and is not repeated. A row with nothing to say is not drawn.
  */
 export const Verdict = memo(function Verdict({ id, conn, result, boxless = false }: { id: string; conn: Connection; result: ChatResult | null; /** No message box now: nothing can be written into it. */ boxless?: boolean | undefined }) {
@@ -30,22 +28,21 @@ export const Verdict = memo(function Verdict({ id, conn, result, boxless = false
   const judging = useReviewing(id);
   const rest = useReviewRest(id);
   const reviewing = judging && rest === 0;
-  const { pr, checks: prChecks } = usePr(id);
-  const ship = pr ? phoneShip(pr, prChecks) : null;
   const checks = result?.detail?.checks ?? [];
   const unproven = result?.detail?.unproven ?? [];
   const files = result ? phoneCard(result) : null;
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
-  const noCheck = !!result?.detail && result.files.count > 0 && checks.length === 0 && unproven.length === 0;
+  // A run that stopped with an error says so itself; "No check ran" adds nothing to it.
+  const noCheck = !!result?.detail && result.outcome !== 'failed' && result.files.count > 0 && checks.length === 0 && unproven.length === 0;
   const lines = checks.length > 0 || unproven.length > 0 || noCheck;
-  if (!lines && !files && !ship && !reviewing) return null;
+  if (!lines && !files && !reviewing) return null;
   const failed = checks.filter((k) => !k.ok);
   const firstFailed = failed[0]?.id;
   // One button for every failed check, and the words name them.
   const fix = () => { addToDraft(id, C.fixText(failed.map((k) => k.label).join(', '))); focusBox(id); };
   return (
     <View style={st.block} testID="verdict">
-      {lines || files || ship ? (
+      {lines || files ? (
         <RailBlock>
           {lines ? (
             <View testID="verdict-checks">
@@ -70,7 +67,6 @@ export const Verdict = memo(function Verdict({ id, conn, result, boxless = false
               {summaryId ? <Chevron color={c['ink-3']} dir="right" size={SPACE.lg} /> : null}
             </Press>
           ) : null}
-          {ship ? <PrRow id={id} conn={conn} ship={ship} /> : null}
         </RailBlock>
       ) : null}
       {reviewing ? <ReviewActions id={id} conn={conn} /> : null}

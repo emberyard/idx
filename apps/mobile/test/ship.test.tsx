@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { ChatResult, PrCheck, PrInfo } from '@idx/protocol/schemas';
-import { PrChip, PrRow } from '../src/chat/ShipCard';
+import { PrChip, SendFailure } from '../src/chat/ShipCard';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { ChangesScreen } from '../src/screens/Changes';
 import { putPr, usePrs } from '../src/ship';
@@ -38,18 +38,26 @@ const conn = {
 afterEach(() => { cleanup(); calls.length = 0; sendFailure = () => ({ messageId: 'm' }); usePrs.setState({ byChat: {}, fixSentAt: {} }); useApp.setState({ conn: 'online', route: { name: 'inbox' }, history: [] }); });
 jest.setTimeout(30_000);
 
-describe('the pull request in the verdict card (iPhone app)', () => {
+/** A quiet chat with a pull request, its This chat sheet open. */
+const openSheet = async (p: PrInfo, checks: PrCheck[]) => {
+  useApp.setState({ conn: 'online', hosts: [], sessions: { s: { id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as never }, projects: [], attention: [], labs: null,
+    chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } } });
+  putPr('s', { pr: p, checks, loaded: true });
+  await wrap(<ChatV2 id="s" conn={conn} />);
+  await fireEvent.press(await screen.findByTestId('chat-title'));
+  return screen.findByTestId('sheet-pr');
+};
+
+describe('the pull request in This chat (iPhone app)', () => {
   it.each([
-    ['running', pr({ checks: 'pending' }), [chk('a', 'pass'), chk('b', 'pending')], 'PR #894 · Checks running 1 of 2', '◌'],
-    ['passed', pr({ checks: 'passing' }), [chk('a', 'pass')], 'PR #894 · Checks passed', '✓'],
-    ['failing', pr(), [chk('build', 'fail'), chk('lint', 'fail')], 'PR #894 · 2 checks failing: build, lint', '✕'],
-  ])('PR %s: the row says it in words beside a shape', async (_n, p, checks, text, glyph) => {
-    useApp.setState({ conn: 'online' });
-    putPr('s', { pr: p as PrInfo, checks: checks as PrCheck[], loaded: true });
-    await wrap(<PrRow id="s" conn={conn} ship={phoneShip(p as PrInfo, checks as PrCheck[])} />);
-    const row = await screen.findByTestId('ship-row');
-    expect(within(row).getByText(text as string)).toBeTruthy();
-    expect(within(row).getByTestId('ship-glyph', { includeHiddenElements: true }).props.children).toBe(glyph);
+    ['running', pr({ checks: 'pending' }), [chk('a', 'pass'), chk('b', 'pending')], '◌'],
+    ['passed', pr({ checks: 'passing' }), [chk('a', 'pass')], '✓'],
+    ['failing', pr(), [chk('build', 'fail'), chk('lint', 'fail')], '✕'],
+  ])('PR %s: the row says it in words beside a shape', async (_n, p, checks, glyph) => {
+    const row = await openSheet(p as PrInfo, checks as PrCheck[]);
+    const ship = phoneShip(p as PrInfo, checks as PrCheck[]);
+    expect(within(row).getByText(`#894 ${glyph as string} ${ship.short}`)).toBeTruthy();
+    expect(screen.getByLabelText(`Pull request: #894: ${ship.hover}`)).toBeTruthy();
   });
   it('the chip names number, shape and word; its accessible name has the long word', async () => {
     await wrap(<PrChip ship={phoneShip(pr(), [chk('build', 'fail'), chk('lint', 'fail')])} />);
@@ -64,7 +72,7 @@ describe('Send failure to agent (iPhone app)', () => {
   const mount = async () => {
     useApp.setState({ conn: 'online' });
     putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
-    await wrap(<PrRow id="s" conn={conn} ship={phoneShip(pr(), [chk('build', 'fail')])} />);
+    await wrap(<SendFailure id="s" conn={conn} disabled={false} />);
   };
   it('one press sends one message and says the fix was sent; no sheet', async () => {
     await mount();
@@ -103,13 +111,5 @@ describe('the Changes screen and the chat (iPhone app)', () => {
     expect(screen.getByTestId('changes-total').props.children.join('')).toContain('1 file');
     expect(screen.queryByText(/Revert|Accept|Undo$/)).toBeNull();
     expect(calls.find((c) => c[0] === 'session.diff')![1]).toEqual({ sessionId: 's', messageId: 'sum' });
-  });
-  it('the chat details carry the pull request row once the Mac has said there is a pull request', async () => {
-    useApp.setState({ conn: 'online', hosts: [], sessions: { s: { id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as never }, projects: [], attention: [], labs: null,
-      chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } } });
-    putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
-    await wrap(<ChatV2 id="s" conn={conn} />);
-    await fireEvent.press(await screen.findByTestId('chat-title'));
-    expect(within(await screen.findByTestId('sheet-pr')).getByText(/#894/)).toBeTruthy();
   });
 });

@@ -392,7 +392,13 @@ export const WALKS = {
       await turn('omicron question');
       await until('done, named by its first line, unread', async () => (await app.state(`(() => { const x = s.sessions[${JSON.stringify(id)}]; return x.status === 'done' && x.title === 'Omicron question' && x.preview === 'omicron question' && s.attention.some((a) => a.sessionId === x.id && a.kind === 'done' && !a.seen); })()`)) || undefined, 2000, 100);
       await app.key('mod+shift+i');
-      await app.expect('its last reply in the Inbox', `document.querySelector('main')?.innerText.includes('reply to: omicron question')`);
+      // ticket 2035: a finished result is one line; its last reply is said on hover.
+      const row = `document.querySelector('[data-testid="inbox-review-row"][data-session=${JSON.stringify(id)}]')`;
+      await app.expect('its row under To review', `${row}?.innerText.includes('Omicron question')`);
+      const at = await app.eval(`(() => { const r = [...${row}.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === 'Omicron question').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await app.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x - 1, y: at.y });
+      await app.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+      await app.expect('its last reply on hover', `document.body.innerText.includes('reply to: omicron question')`);
       const hits = await app.host.call('session.search', { query: 'omicron', limit: 10 });
       if (!hits.some((h) => h.sessionId === id)) throw new Error('search does not find what was said');
       await key('agents\r');
