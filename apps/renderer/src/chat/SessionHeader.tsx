@@ -356,9 +356,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // A narrow sheet: the pill is its shape alone, the switch its two icons, and a long title takes the sub line's room.
   const narrow = headerW !== null && headerW < LAYOUT.headerCompactBelow;
   const hideSub = narrow && (multi || shownTitle.length > HEADER_TITLE.longChars);
-  const state = stateOf(attention, session.permissionMode === 'bypass');
+  // ticket 2055: Run without asking is said once, in red on the message box's mode. Only a chat shown as its terminal has no box, so its header says it.
+  const state = stateOf(attention, session.permissionMode === 'bypass' && (Boolean(chatTerm) || agyChat));
   // ticket 2047: said once. The working block and the open request card already say "Working" and "Needs you" in this chat, so the header does not.
-  // A chat shown as its terminal has neither, and a failure, a new reply and Runs without asking keep their mark.
+  // A chat shown as its terminal has neither, and a failure and a new reply keep their mark.
   const saidBelow = !chatTerm && !agyChat && (state === 'working' || (state === 'needs' && cardOpenHere));
   const mark = saidBelow ? 'quiet' : state;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
@@ -539,7 +540,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2'
         : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('h-sheet-header border-b border-separator pl-4 pr-2', mark === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
       {/* The thin bar in the pill's colour over this header (in the top bar: over the sheet's whole header, its positioned parent). */}
-      <StateBar state={mark} />
+      <StateBar state={mark === 'bypass' ? 'quiet' : mark} />
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {/* In columns the shell draws them in the window chrome (one set, also when the focused column is a new chat). */}
       {embedded || inViewWindow || multi || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}

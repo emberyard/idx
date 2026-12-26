@@ -1,0 +1,4 @@
+{
+  "headline": "Run without asking is said once",
+  "improved": ["A chat in Run without asking shows it in red on the message box's mode. The line and label at the top of the chat, and the red bar on the box, are gone."]
+}

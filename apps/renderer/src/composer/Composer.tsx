@@ -1284,7 +1284,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         data-testid="composer"
         {...(midTurn && !shell && words.hint ? { 'aria-description': words.hint } : {})}
         data-mode={shell ? 'shell' : undefined}
-        data-bypass={(sessionId && mode === 'bypass') || undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
