@@ -29,6 +29,7 @@ import { shownStripOrder } from '../sidebar/projectOrder';
 import { setHintAttentionProbe } from '../keys/hints';
 import type { ShortcutGuideGroup } from '#config';
 import type { IdxState } from '../store/store';
+import { readingNow, readingState } from '../store/reading';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { toast } from '../ui';
@@ -80,6 +81,11 @@ export function useGlobalShortcuts() {
   const store = useIdxStore();
   /** A page that is not a chat shows no panel, so a panel key there changes nothing (the stored open state stays as it was). */
   const panelHere = () => hasChatPanel(shownView(store.getState().view, store.getState().settingsReturn));
+  /** ticket 2035: a chat read beside the Inbox list is the chat on screen: the keys and menu rows that act on "this chat" act on it. */
+  const onScreen = (): { state: IdxState; actions: typeof actions } => {
+    const r = readingNow(store);
+    return r ? { state: readingState(store.getState(), r), actions: actions.reading(r) } : { state: store.getState(), actions };
+  };
   const makeChatOps = useChatActionOps({ confirm: (run) => run() });
   const historyStep = useHistoryStep();
   /**
@@ -96,7 +102,7 @@ export function useGlobalShortcuts() {
   };
   /** ticket 665: ⌘. / Stop Turn asks "Stop this turn?" for the active chat while its turn runs (a stray key never sends a host call). */
   const stopTurn = () => {
-    const id = shownChatId(store.getState());
+    const id = shownChatId(onScreen().state);
     if (id) askStop(id);
   };
   /** Previous/next project tab in strip order, wrapping at the ends. */
@@ -167,7 +173,7 @@ export function useGlobalShortcuts() {
     // ticket 529: Chat menu ▸ Retry last answer / Rewind… / Stop chat: the same action the other menus offer; dimmed there, here a quiet note with the reason.
     const chatRow = Object.entries(CHAT_ACTIONS).find(([, a]) => typeof a === 'object' && 'command' in a && a.command === c);
     if (chatRow) {
-      const st = store.getState();
+      const st = onScreen().state;
       const id = selectActiveSessionId(st);
       const facts = id ? chatFacts(st, id, { inFront: true, resume: null }) : null;
       const action = facts && id ? buildChatActions('menubar', facts, makeChatOps(id, { rename: () => undefined })).find((a) => a.id === chatRow[0]) : undefined;
@@ -261,7 +267,7 @@ export function useGlobalShortcuts() {
     'panel.info': () => { if (panelHere()) actions.openPanel('info'); },
     'drawer.toggle': () => actions.toggleDrawer(),
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
-    'view.popOut': () => void actions.popOutChat(),
+    'view.popOut': () => void onScreen().actions.popOutChat(),
     'view.dockBack': () => void actions.dockBack(),
     // There is no sidebar in a popped-out window. Flipping the flag would lie about a control that is not on screen.
     'sidebar.toggle': () => { if (store.getState().windowKind === 'view') return; actions.toggleSidebar(); },
@@ -270,7 +276,7 @@ export function useGlobalShortcuts() {
     'view.zoomOut': () => stepDisplaySize(-1),
     'view.zoomReset': () => resetDisplaySize(),
     'turn.stop': stopTurn,
-    'composer.focus': () => actions.focusComposer(),
+    'composer.focus': () => onScreen().actions.focusComposer(),
     'project.prev': () => cycleProject(-1),
     'project.next': () => cycleProject(1),
     'project.quickSwitch': () => actions.setPaletteOpen(true, 'switch'),
@@ -279,7 +285,7 @@ export function useGlobalShortcuts() {
     'history.back': () => stepHistory(-1),
     'history.forward': () => stepHistory(1),
     'session.pin': () => { // ticket 1183 (UX-62): ⌥⌘P pins or unpins the chat in front
-      const st = store.getState();
+      const st = onScreen().state;
       const id = selectActiveSessionId(st);
       const s = id ? st.sessions[id] : undefined;
       if (id && s) void actions.setPinned(id, !s.pinned);
@@ -333,7 +339,7 @@ export function useGlobalShortcuts() {
       if (e.defaultPrevented || !hitShortcut(e, 'turn.stopAsk')) return;
       // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
       if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
-      const id = shownChatId(store.getState());
+      const id = shownChatId(store.getState()); // not the Inbox's reader: there Esc closes the reader (InboxPage)
       if (id) requestStop(id); // Ticket 1183: queued messages go together; with nothing queued, stop only when "Stop with a single Esc" is on
     };
     window.addEventListener('keydown', onKey);

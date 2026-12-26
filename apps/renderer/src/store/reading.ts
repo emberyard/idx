@@ -6,6 +6,14 @@ import type { IdxState, IdxStore } from './store';
  */
 export interface Reading { projectId: string; sessionId: string }
 
+/** The chat a window's reader shows now, for what listens on the window and not inside the reader (the keys and the menu bar). */
+const open = new WeakMap<IdxStore, Reading>();
+export function noteReading(store: IdxStore, r: Reading): () => void {
+  open.set(store, r);
+  return () => { if (open.get(store) === r) open.delete(store); };
+}
+export const readingNow = (store: IdxStore): Reading | undefined => open.get(store);
+
 const fronts = new WeakMap<IdxState['activeSessionByProject'], Map<string, IdxState['activeSessionByProject']>>();
 /** One object per source and chat, so a selector that returns it does not see a change on every store change. */
 function frontOf(from: IdxState['activeSessionByProject'], r: Reading): IdxState['activeSessionByProject'] {

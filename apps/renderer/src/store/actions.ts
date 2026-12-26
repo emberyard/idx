@@ -3329,7 +3329,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 }
 
 /** They act on the chat in front, which they ask for as they start. */
-const ON_THE_CHAT = ['send', 'setModel', 'setChatOptions', 'setMode', 'retrySession', 'confirmMetered'] as const satisfies readonly (keyof Actions)[];
+const ON_THE_CHAT = ['send', 'setModel', 'setChatOptions', 'setMode', 'retrySession', 'confirmMetered', 'popOutChat'] as const satisfies readonly (keyof Actions)[];
 /** They show something beside a chat, or need its page: the chat opens first. */
 const BESIDE_THE_CHAT = ['openPanel', 'openDiff', 'openUrlInPanel', 'openFileInPanel', 'showFolderInPanel', 'togglePanel', 'toggleMaximizePanel', 'openTerminal', 'openTerminalIn', 'showTerminal', 'openChatTerminal',
   'toggleDrawer', 'startClaudeTerminal', 'startChatOver', 'attachToComposer', 'mentionInComposer', 'openInColumn', 'newSession'] as const satisfies readonly (keyof Actions)[];

@@ -56,9 +56,15 @@ export type NeedsKind = 'tool' | 'edit' | 'question' | 'questions' | 'plan' | 'f
 
 export const isQuestionRequest = (p: Pick<Permission, 'tool' | 'isQuestion'>): boolean => p.isQuestion === true || p.tool === 'AskUserQuestion';
 
+/**
+ * ticket 2035: the request a waiting chat's row is about: the one asked first, which is the one its chat shows (chat/slot: the first registered). So the
+ * row, its risk word and the card that opens are the same request, and a newer one never takes the row from under the pointer.
+ */
+export const firstAsked = (requests: readonly Permission[]): Permission | undefined => requests.reduce<Permission | undefined>((a, b) => (a === undefined || b.ts < a.ts ? b : a), undefined);
+
 /** `fetched`: chat ids whose pending request was already asked for (so an empty answer means a terminal prompt, not "still loading"). */
 export function needsKind(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId'>, fetched: ReadonlySet<string>): NeedsKind {
-  const p = w.requests[0];
+  const p = firstAsked(w.requests);
   if (p) {
     if (p.elicitation !== undefined) return 'form';
     if (p.tool === 'ExitPlanMode') return 'plan';
@@ -246,7 +252,7 @@ export function walkOrder(needs: readonly string[], review: readonly string[], w
  */
 export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId' | 'since'>, kind: NeedsKind, stated: string | null): string {
   const L = HOME_PAGE.copy.list;
-  const p = w.requests[0];
+  const p = firstAsked(w.requests);
   if (p && (kind === 'tool' || kind === 'edit')) return askText(p).split('\n')[0]!.slice(0, HOME_PAGE.summaryChars);
   if (p && kind === 'question') return singleQuestion(p)?.question ?? L.askQuestions;
   if (p && kind === 'questions') return parseQuestions(p.input)[0]?.question ?? L.askQuestions;

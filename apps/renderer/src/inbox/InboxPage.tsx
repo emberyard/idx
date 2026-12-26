@@ -241,6 +241,8 @@ function useWaitingWorkers(): WorkerStamp[] {
 }
 
 const NO_READY: readonly WorkUpdate[] = [];
+/** The first match that is drawn: a request waiting behind another one stays mounted, hidden, and no key may answer it. */
+const onScreen = (selector: string): HTMLElement | null => [...document.querySelectorAll<HTMLElement>(selector)].find((x) => x.closest('[hidden]') === null) ?? null;
 const byChat = (r: { session: { id: string } }): string => r.session.id;
 
 function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | null>; list: RefObject<HTMLDivElement | null>; /** There is room for the picked chat beside the list. */ beside: boolean; listPx: number }) {
@@ -346,6 +348,7 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
   live.current = { order, picked, pickedAt, isResult, reviewedOne, pick, openChat, free };
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented) return; // the card in the reader (or another part) took it
       const now = live.current;
       const at = e.target instanceof Element ? e.target : null;
       const inside = at !== null && at.closest('[data-home-page]') !== null;
@@ -353,7 +356,7 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
       const row = now.picked === null ? null : `[data-session="${CSS.escape(now.picked)}"]`;
       /** An answer button of the picked request: on its row, or on its card in the reader. Never the hold: only a press on it allows a High request. */
       const button = (id: string): HTMLElement | null => (now.picked === null ? null
-        : document.querySelector<HTMLElement>(`[data-testid="home-needs-row"]${row} [data-testid="${id}"], [data-inbox-reader="${CSS.escape(now.picked)}"] [data-testid="approval-card"] [data-testid="${id}"]`));
+        : onScreen(`[data-testid="home-needs-row"]${row} [data-testid="${id}"], [data-inbox-reader="${CSS.escape(now.picked)}"] [data-testid="approval-card"] [data-testid="${id}"]`));
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
         // The card in the reader takes its own Undo key while the keyboard is free.
         const undo = document.querySelector<HTMLElement>('[data-home-page] [data-inbox-line] [data-testid="approval-undo"]') ?? (focusIsIdle() ? null : button('approval-undo'));
@@ -362,7 +365,8 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      const field = at?.closest('[data-inbox-reader] :is(input, [role="radio"], [role="option"], [data-transcript-scroller])') != null;
+      // Up and Down on a question's card are the card's, also where it has no use for them (its review step, a held key).
+      const field = at?.closest('[data-inbox-reader] :is(input, [role="radio"], [role="option"], [data-transcript-scroller], [data-question-card])') != null;
       const move = (d: number): void => {
         e.preventDefault();
         if (now.order.length === 0) return;
@@ -374,8 +378,8 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
       };
       if (key === 'j' || (e.key === 'ArrowDown' && !field)) { move(1); return; }
       if (key === 'k' || (e.key === 'ArrowUp' && !field)) { move(-1); return; }
+      if (e.repeat) return; // ticket 2019: a held key walks the list and nothing else: never on to a second press
       if (key === 'a') {
-        if (e.repeat) return; // ticket 2019: a held key never walks on to a second press
         e.preventDefault();
         // With nothing picked, or with Shift, the list of low-risk requests opens; it allows nothing by itself.
         if (e.shiftKey || now.picked === null) { allowAll.open(); return; }
@@ -384,25 +388,25 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
         return;
       }
       if (key === 'd') {
-        if (e.repeat || e.shiftKey) return;
+        if (e.shiftKey) return;
         const deny = button('approval-deny');
         if (!deny) return;
         e.preventDefault();
         deny.click();
         return;
       }
-      if (key === 'e') { if (!e.repeat && now.isResult) { e.preventDefault(); now.reviewedOne(); } return; }
+      if (key === 'e') { if (now.isResult) { e.preventDefault(); now.reviewedOne(); } return; }
       if (now.picked === null) return;
       if (e.key === 'Escape') {
-        // An open step of the card goes back first.
-        if (button('approval-not-now')) return;
         e.preventDefault();
-        setPicked(null);
+        // An open step of an answer goes back first.
+        const back = button('approval-not-now');
+        if (back) back.click(); else setPicked(null);
         return;
       }
       if (e.key === 'Enter') {
         // A question or a plan in the reader has its own Return; a focused button is pressed by it.
-        if (e.target instanceof HTMLButtonElement || document.querySelector('[data-inbox-reader] [data-permission-card]:not([data-testid="approval-card"])')) return;
+        if (e.target instanceof HTMLButtonElement || onScreen('[data-inbox-reader] [data-permission-card]:not([data-testid="approval-card"])')) return;
         e.preventDefault();
         now.openChat(now.picked);
       } else if (key === 'h') {
@@ -413,8 +417,11 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
         void copyText(handoffText(x, s.projects[x.projectId]), C.summaryWord);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // A card listens on the window too, and each redraw changes who comes first. The page steps to the end of the line as a key goes down,
+    // so a key the card takes is always seen as taken.
+    const goLast = (): void => { window.removeEventListener('keydown', onKey); window.addEventListener('keydown', onKey); };
+    window.addEventListener('keydown', goLast, true);
+    return () => { window.removeEventListener('keydown', goLast, true); window.removeEventListener('keydown', onKey); };
   }, [allowAll, store]);
 
   const badge = attentionBadge(needsList.length, failedCount);

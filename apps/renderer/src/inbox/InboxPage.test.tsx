@@ -170,7 +170,7 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(answered).not.toHaveBeenCalled();
   });
 
-  it('never says "Nothing needs you" while a chat waits on an error or a question with no request; a dismissed error is gone; several requests are one chat headed by the newest', () => {
+  it('never says "Nothing needs you" while a chat waits on an error or a question with no request; a dismissed error is gone; several requests are one chat headed by the first asked', () => {
     seed({ sessions: [waiting('e', 9, { status: 'error' }), waiting('q', 5)], attention: [item('e', 9, 'error'), item('q', 5, 'question')] });
     expect(screen.queryByTestId('inbox-calm')).toBeNull();
     expect(screen.getAllByTestId('home-needs-row')).toHaveLength(2);
@@ -182,10 +182,10 @@ describe('the Inbox page (IDX-1163)', () => {
     seed({ sessions: [waiting('q', 5, { status: 'idle' }), makeSession({ id: 'e', projectId: 'p1', status: 'error' })], attention: [] });
     expect(await screen.findByTestId('inbox-calm')).toBeInTheDocument();
   });
-  it('a chat with several requests is one row, headed by its newest, with the rest counted', () => {
+  it('a chat with several requests is one row, headed by the one asked first (the one its chat shows), with the rest counted', () => {
     seed({ sessions: [waiting('q', 5)], permissions: [ask('q', 9, { id: 'old', input: { command: 'old ask' } }), ask('q', 1, { id: 'new', input: { command: 'new ask' } })], attention: [item('q', 9)] });
     expect(screen.getAllByTestId('home-needs-row')).toHaveLength(1);
-    expect(screen.getByTestId('home-ask')).toHaveTextContent('new ask');
+    expect(screen.getByTestId('home-ask')).toHaveTextContent('old ask');
     expect(screen.getByTestId('home-needs-row')).toHaveTextContent('+1 more in this chat');
     // Two requests are not one line: they are answered in the chat.
     expect(screen.queryByTestId('approval-allow')).toBeNull();

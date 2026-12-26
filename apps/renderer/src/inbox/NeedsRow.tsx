@@ -17,12 +17,13 @@ import { ageWords, plainWhen } from '../lib/format';
 import { plainStop } from '../lib/plainError';
 import type { NeedsYouEntry } from '../store/attention';
 import { useIdx } from '../store/context';
+import { causeOf } from '../store/needsYou';
 import { RowMark } from '../sidebar/marks';
 import { Button, type MenuEntry, Tooltip } from '../ui';
 import { CARD_BUTTON } from '../ui/cardButton';
 import { useStallSteps } from '../work/useStallSteps';
 import type { FeedItem } from './inboxFeed';
-import { askText, needsAsk, type NeedsKind, riskTier } from './inboxModel';
+import { askText, firstAsked, needsAsk, type NeedsKind, riskTier } from './inboxModel';
 import { BesideContext, InboxRow, type InboxRowProps, Joined, RowKind, RowLine, rowTitle, usePlace } from './InboxRow';
 import { LimitNeeds } from './LimitNeeds';
 import { RowAnswer } from './RowAnswer';
@@ -58,9 +59,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, selected, ope
   const agent = useAgentName(sessionId);
   const stopped = useIdx((s) => isChatStopped(s, sessionId));
   const stall = useStallSteps(entry);
-  const request = waiting.requests[0];
+  const request = firstAsked(waiting.requests);
   const others = waiting.requests.length - 1;
-  // ticket 1880: a newer request can take this row just before a click lands.
+  // ticket 1880: another request can take this row just before a click lands.
   const swap = useSwapGuard(request?.id);
   const stated = waiting.attention?.summary ?? (session.restartInterrupt?.held === 'terminal' ? L.askTerminal : plainStop(session.lastError));
   const ask = needsAsk(waiting, kind, stated);
@@ -76,7 +77,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, selected, ope
   );
   const button = (label: string, run: () => void, id = 'home-answer') => <Button size="sm" variant="secondary" className={look} data-testid={id} onClick={run}>{label}</Button>;
   const item = (id: string, label: string, run: () => void, icon?: typeof X, tooltip?: string): MenuEntry => ({ kind: 'item', id, label, onSelect: run, ...(icon ? { icon } : {}), ...(tooltip ? { tooltip } : {}) });
-  const waits = stopped && waiting.cause !== 'quiet' && waiting.cause !== 'unsent' ? stoppedRailLabel(waiting.cause) : null;
+  const waits = stopped && waiting.cause !== 'quiet' && waiting.cause !== 'unsent' ? stoppedRailLabel(request ? causeOf(request) : waiting.cause) : null;
   const more = others > 0 ? C.moreInChat(others) : null;
 
   const body = (): ReactNode => {
