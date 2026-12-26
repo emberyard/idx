@@ -183,8 +183,7 @@ describe('Composer', () => {
     const send = buttons.find((b) => b.getAttribute('aria-label') === 'Send');
     expect(buttons).toHaveLength(2);
     expect(buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow)).toBeUndefined();
-    expect(send).toHaveAttribute('data-variant', 'ghost');
-    expect(send).not.toHaveClass('bg-primary');
+    expect(send).toHaveAttribute('data-variant', 'primary');
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });

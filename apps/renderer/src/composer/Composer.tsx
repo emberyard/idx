@@ -7,7 +7,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, STOPPED_ASK, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef, WORDS } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, STOPPED_ASK, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef, WORDS, SEND_LATENCY, SEND_MODE, isSendingKind } from '#config';
 import { QUESTION_STEPS } from '@idx/protocol/config-approval-card';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
@@ -68,7 +68,7 @@ import { ContextStrip } from './ContextStrip';
 
 import { ModePicker, useAllowedModes } from './Pickers';
 import { SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
-import { PickerWords } from './pickers/PickerWords';
+import { AgentWord, PickerWords } from './pickers/PickerWords';
 import { SwitchNote } from './SwitchNote';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
@@ -98,6 +98,7 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { StatusLine } from './StatusLine';
+import { railProps } from '../ui/attentionVisual';
 import { useChatRoster } from '../agentruns/useRoster';
 import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
 
@@ -339,6 +340,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat || opencodeChat;
   // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);
+  const sendingKind = kind !== undefined && isSendingKind(kind) ? kind : 'claude';
   /** ticket 2003: the words Redirect was pressed on once. The box says what it stops; the same key again does it. */
   const [redirectArmed, setRedirectArmed] = useState<string | null>(null);
   useEffect(() => { setRedirectArmed(null); }, [sessionId, working]);
@@ -1247,7 +1249,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <HighRiskArrivalsMemo sessionId={sessionId} />
       {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
-      <EngineLine />
       {sessionId ? null : <DraftLimit />}
       {choice !== null && pending ? <SendChoice canSkip={canSkip} question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
@@ -1294,7 +1295,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={shown} takeText={() => editText('')} focusComposer={() => box.current?.focus()} />
+      <EngineLine />
       <div
+        // A waiting request and Run without asking draw their own bar; this one is for the engine and a running turn.
+        {...railProps(engineDown ? 'needs' : working && sessionId && !pending && mode !== 'bypass' ? 'working' : undefined)}
         className={cn(
           'composer-surface relative flex flex-col transition-quick',
           dragging && 'ring-2 ring-ring/40',
@@ -1416,14 +1420,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           style={sizing.style}
           className={cn('field-sizing-content w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read pe-3.5')}
         />
-        {cardLine ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{cardLine}</p> : null}
+        {cardLine ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{cardLine}</p> : working && !shell && !pending && text.trim() !== '' && SEND_MODE[sendingKind] === 'steer' ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{WORDS.box.returnAddsToTurn}</p> : null}
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
         <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-2">
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             <span data-slot="plus" className="contents"><ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} /></span>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden"><ModeWhenChanged /></div>
+            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden">
+              {sessionId || shell ? null : <AgentWord scope={switcherScope(sessionId, projectId)} />}
+              <ModePickerMemo />
+            </div>
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -1444,8 +1451,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
-              <Tooltip label={sendHoverText}>
-                <IconButton type="submit" label={sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
+              <Tooltip label={engineDown && !cannotWait ? SEND_LATENCY.copy.waiting : sendHoverText}>
+                <IconButton type="submit" label={sendLabel} shape="round" size="md" variant="primary" data-testid="composer-send" data-send data-ready data-waits={engineDown || undefined} className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1466,8 +1473,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
                 </Tooltip>
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
-              <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
+              <Tooltip label={engineDown && hasContent && !cannotWait ? SEND_LATENCY.copy.waiting : midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
+                <IconButton type="submit" label={midTurn ? sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} data-waits={(engineDown && hasContent) || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
@@ -1483,23 +1490,3 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     </div>
   );
 });
-
-/**
- * ticket 1877: the permission mode shows when it is not the one new chats start in, and Run without asking always. + ▸ Permission mode… and
- * Shift+Tab always change it; a change that has to ask first calls the chip up.
- */
-function ModeWhenChanged() {
-  const chatId = useChatSessionId();
-  const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
-  const usual = usePrefs((p) => (p.alwaysBypass ? 'bypass' : p.defaultMode));
-  const [called, setCalled] = useState(false);
-  useEffect(() => {
-    // Chat columns: a call that names a chat is for that chat's message box only.
-    const on = (e: Event) => { const to = (e as CustomEvent<string | null | undefined>).detail; if (to === undefined || to === chatId) setCalled(true); };
-    window.addEventListener(RENDERER.showModeChipEvent, on);
-    return () => window.removeEventListener(RENDERER.showModeChipEvent, on);
-  }, [chatId]);
-  useEffect(() => { setCalled(false); }, [chatId, mode]);
-  // ticket 2003: before the first send the mode is always on screen; a started chat shows it only when it differs.
-  return !chatId || called || mode === 'bypass' || mode !== usual ? <ModePickerMemo /> : null;
-}

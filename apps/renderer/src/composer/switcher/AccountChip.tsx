@@ -37,11 +37,11 @@ const MENU_MARGIN = 8;
 const T = LIMITS_TABLE.copy;
 
 /** The mark of an account: the agent's own mark (an added agent keeps its two letters). */
-export function AccountMark({ profile }: { profile: Profile }) {
+export function AccountMark({ profile, className }: { profile: Profile; className?: string | undefined }) {
   const agent = kindInfo(profile).agent;
   if (agent === 'acp') return <span aria-hidden data-agent-mark className="inline-grid size-icon-sm shrink-0 place-items-center type-caption">{(profile.config?.acpMark || 'Aa').slice(0, 2)}</span>;
   const choice = brandIconForAccountKind(profile.kind ?? profile.provider) as AgentChoice | null;
-  return choice ? <CliMark agent={choice} always surface="panel" bare /> : <span aria-hidden className="size-icon-sm shrink-0" />;
+  return choice ? <CliMark agent={choice} always surface="panel" bare {...(className ? { className } : {})} /> : <span aria-hidden className="size-icon-sm shrink-0" />;
 }
 
 interface Entry {
@@ -191,6 +191,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                     <Tooltip label={a.left !== undefined && !a.reached && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
                     {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
+                    {choices.chatId !== null && !inUse && !a.signedOut ? <span data-account-moves className="type-meta text-subtle-foreground">{C.movesChat}</span> : null}
                     {a.useFirst && !a.reached ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
                   </span>
                 </span>}

@@ -38,11 +38,11 @@ describe('ticket 663: the bubble of a message on its way', () => {
 
   it('a failed one says Not sent with the reason, and offers Retry and Edit', async () => {
     const { user, client, container } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([out({ state: 'failed', error: 'Session is archived' })]) });
-    expect(screen.getByText(`${SEND_LATENCY.copy.failed} · Session is archived`)).toBeInTheDocument();
-    expect(container.querySelector('[data-outgoing=failed] [data-bubble]')).toHaveClass('border-error');
+    expect(screen.getByText(SEND_LATENCY.copy.failed)).toBeInTheDocument();
+    expect(container.querySelector('[data-outgoing-error]')).toHaveTextContent('Session is archived');
     expect(container.querySelector('[data-outgoing-error]')?.closest('[role="status"]')).toHaveClass('text-error-foreground');
     expect(container.querySelector('[data-outgoing-error]')).toHaveAttribute('aria-description', 'Session is archived');
-    expect(screen.getByRole('button', { name: SEND_LATENCY.copy.retry })).toHaveClass('bg-overlay-hover');
+    expect(screen.getByRole('button', { name: SEND_LATENCY.copy.retry })).toHaveAttribute('data-variant', 'primary');
     await user.click(screen.getByRole('button', { name: SEND_LATENCY.copy.retry }));
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(true);
   });

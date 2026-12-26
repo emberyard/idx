@@ -360,7 +360,9 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 [data-composer-row] { container-type: inline-size; }
 @container (max-width: 38.75rem) { [data-composer-hint] { display: none; } }
 @container (max-width: 33.75rem) { [data-picker-effort] { display: none; } }
-@container (max-width: 29.375rem) { [data-picker="mode"] [data-picker-label] { display: none; } }
+[data-picker="mode"] [data-mode-glyph] { display: none; }
+[data-picker="mode"][data-icon-only] [data-mode-glyph] { display: block; }
+@container (max-width: 29.375rem) { [data-picker="mode"] [data-picker-label] { display: none; } [data-picker="mode"] [data-mode-glyph] { display: block; } }
 /* Empty states inside a group: 16 px of padding, wrapped inside the group; under 280 px wide only the icon and the action show. */
 [data-pane-body] { container-type: inline-size; }
 [data-pane-body] { overflow-y: auto; }
@@ -918,6 +920,9 @@ html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
 }
+/* The engine's line is one surface with the box: no top corners under it. The box's state bar keeps its own shadow. */
+[data-engine-slot] + .composer-surface { border-start-start-radius: 0; border-start-end-radius: 0; }
+.composer-surface[data-rail] { --lift: var(--idx-shadow-composer); }
 /* Typed text and placeholder: 16/26. One line is 42 tall with the 16 above it. */
 .composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4); line-height: calc(var(--idx-size-spacing) * 6.5); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 10.5); }
 /* Selectors under the field are words, not chips. The chevron stays at 60% (10 px), including at rest. */
@@ -942,12 +947,6 @@ button[data-picker]:hover, button[data-picker][aria-expanded='true'] {
 button[data-picker].text-danger-text {
   color: var(--idx-danger-text);
 }
-button[data-picker] .lucide-chevron-down {
-  width: calc(var(--idx-size-icon) * 10 / 16);
-  height: calc(var(--idx-size-icon) * 10 / 16);
-  opacity: 0.6;
-  color: currentColor;
-}
 /* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
 .composer-surface [data-send], .composer-surface [data-stop] {
   /* A true circle, never stretched by the row: 36 everywhere (fixed width and height, flex none). */
@@ -965,6 +964,8 @@ button[data-picker] .lucide-chevron-down {
 .composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
+/* The engine is silent: the press is kept (the message waits and is sent once), drawn as off. */
+.composer-surface [data-send][data-ready][data-waits], .composer-surface [data-send][data-ready][data-waits]:hover { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-open-terminal] { width: auto; min-width: 0; padding-inline: calc(var(--idx-size-spacing) * 4); background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-open-terminal]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
 .composer-surface [data-send] svg {
@@ -972,7 +973,7 @@ button[data-picker] .lucide-chevron-down {
   height: var(--idx-size-icon);
 }
 /* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
-.composer-surface [data-stop] { padding: 0; overflow: hidden; }
+.composer-surface [data-stop] { padding: 0; overflow: hidden; margin-inline-start: 0; }
 .composer-surface [data-stop]:hover,
 .composer-surface [data-stop]:focus-visible { padding: 0; }
 .composer-surface [data-stop] [data-stop-word] { display: none; }
@@ -1070,15 +1071,15 @@ button[data-picker] .lucide-chevron-down {
 /* (real-app sweep D12): the greeting starts at about 16% of the height whatever follows the box (it sat at 19.5% on a 2560 window). */
 /* Ticket 2029: a new chat in a column keeps its header on top, above the spacer. */
 [data-new-chat-page][data-placement='center'] > header { order: -3; flex: 0 0 auto; }
-[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
+[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), calc(50% - var(--idx-size-spacing) * 36)); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
-[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 3.5); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 5); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
    the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
 /* Ticket 1899: the greeting, the box and the Recent list stand in the chat's own column, so the first send moves the box down and nowhere else. The greeting starts at the box's left edge. */
-[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: var(--idx-size-gutter); font-size: var(--idx-text-title-page); line-height: var(--idx-leading-title-page); font-weight: 500; }
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing) * 4.25); font-size: var(--idx-text-title-page); line-height: var(--idx-leading-title-page); font-weight: 600; }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
@@ -1197,12 +1198,18 @@ button[data-picker] .lucide-chevron-down {
 }
 .prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); line-height: var(--idx-leading-ui); }
 /* The message box: one row of controls inside it. The agent's mark and model read as one chip; the mode and the place are words. */
-[data-composer-row] [data-pickers] { gap: calc(var(--idx-size-spacing) * 1.5); }
+[data-composer-row] [data-pickers] { gap: var(--idx-size-spacing); }
 [data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
-[data-composer-row] button[data-picker]:hover, [data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-hover); }
+[data-composer-row] button[data-picker]:hover { background: var(--idx-overlay-hover); }
+[data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-selected); }
+/* The message box's own chips: the agent (a new chat) has a hairline; the mode reads in the text ink, the model in the quieter one. */
+[data-composer-row] button[data-picker="agent"] { border: var(--idx-size-hairline) solid var(--idx-border); padding-inline: calc(var(--idx-size-spacing) * 2); color: var(--idx-foreground); }
+[data-composer-row] button[data-picker="mode"] { color: var(--idx-foreground); }
 [data-composer-row] button[data-picker="profile"] { padding-inline-end: calc(var(--idx-size-spacing) * 0.5); }
 /* ticket 1830: the model word has the same padding as every other word (it kept a 2 px start for the old chip with a mark, which made the dot before it hug it). */
 button[data-picker] .lucide-chevron-down { display: none; }
+/* On the message box each chip that opens a list says so with a 12 px arrow. */
+[data-composer-row] button[data-picker] .lucide-chevron-down { display: block; width: var(--idx-size-icon-status); height: var(--idx-size-icon-status); color: currentColor; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
 
 /* ticket 1740: a pinned chat row (not the selected one) carries a faint tint of the hover token, so pinned rows read as a group at rest. */

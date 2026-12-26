@@ -405,7 +405,7 @@ export const WORDS = {
     unknownWork: `${PRODUCT_NAME} cannot tell if chats are still working.`,
     restartNow: 'Restart now',
     reconnecting: (sec: number): string => `Reconnecting to ${PRODUCT_NAME}’s engine · ${sec} s.`,
-    waits: 'Sending, Commit and Undo wait. You can read and type.',
+    waits: 'Sending waits. You can read and type.',
     tryNow: 'Try now',
     showDetails: 'Show the details',
     statesAsOf: (clock: string): string => `States as of ${clock}`,
@@ -426,6 +426,8 @@ export const WORDS = {
     /** The last line of a list that does not fit: "4 more below · 1 needs you". */
     below: (n: number, needs: number): string => `${n} more below${needs > 0 ? ` · ${needs === 1 ? '1 needs you' : `${needs} need you`}` : ''}`,
     reading: (sec: number): string => `Reading this chat from this Mac · ${sec} s.`,
+    /** The same, for a window on another Mac's engine. */
+    readingFrom: (machine: string, sec: number): string => `Reading this chat from ${machine} · ${sec} s.`,
     loadAgain: 'Load again',
     loadAgainHelp: 'Reads it once more. Nothing is sent or changed',
   },
@@ -486,6 +488,11 @@ export const WORDS = {
     /** "Continue with Work · 14% left this week": the caller adds what is left only when that account reported it. */
     continueWith: (account: string, left: string | undefined): string => `Continue with ${account}${left ? ` · ${left}` : ''}`,
     roomNow: 'Room now',
+    /** A room line: "Claude · Work 14% left · this week". The caller draws the figure. */
+    roomLeft: (window: string): string => `left · ${window}`,
+    notSignedIn: (account: string): string => `${account} not signed in`,
+    /** Under an account in the model list: "5-hour 54% left · week 60% left". */
+    windowLeft: (window: string, left: number): string => `${window} ${left}% left`,
     allInUsage: 'All limits in Usage',
     afterSignIn: 'Limits appear after you sign in',
     reported: (age: string): string => `Reported ${age} ago`,
@@ -542,6 +549,11 @@ export const WORDS = {
     unsaved: (project: string, facts: string): string => `In ${project}: ${facts}`,
     pastLikeThis: (n: number): string => `${wordCount(n, 'past chat', 'past chats')} like this`,
     pastHelp: (title: string, age: string): string => `You worked on this before: ${title}, ${age} ago`,
+    /** The place line under the box. */
+    placeIn: (project: string): string => `In ${project}`,
+    placeOn: (branch: string): string => `on ${branch}`,
+    addProject: 'Add project',
+    effort: (level: string): string => `${level} effort`,
   },
 
   /** An agent's state on first run and in Settings. Only what the agent reports; anything else is `unknown`. */
@@ -5144,8 +5156,6 @@ export const RENDERER = {
   /** ticket 1975: the Latest button on an old part of a long chat asks the thread for its newest rows. */
   showLatestEvent: 'idx:show-latest',
   /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */
-  /** ticket 1877: asks the message box to show its permission mode chip (it is left out while the mode is the usual one). */
-  showModeChipEvent: 'idx-show-mode-chip',
   ownSendEvent: 'idx:own-send',
   historyLimit: 200,
   paletteLimit: 40,
@@ -5173,7 +5183,7 @@ export const RENDERER = {
    * `noticeWaitMs` (longer than `reconnect.quietMs`, so a line that is coming is there) and is not shown when that line was on screen (within `saidWithinMs`).
    */
   engine: {
-    pingMs: 2000, tickMs: 500, silentMs: 5000, noticeWaitMs: 5000, saidWithinMs: 10_000,
+    pingMs: 2000, tickMs: 500, silentMs: 5000, /** About how long the app's own watchdog takes to restart a silent service on this Mac (HOST_PING_*). */ restartsAfterSec: 20, noticeWaitMs: 5000, saidWithinMs: 10_000,
     silent: `${WORDS.engine.silent} You can read and type. Sending waits.`,
     closed: `Reconnecting to ${WORDS.engine.name}. You can read and type. Sending waits.`,
     restart: 'Restart',
@@ -12140,6 +12150,9 @@ export const CONTEXT_MAP = {
  * The open header usage meter (weekly and 5-hour) is a different fact. This ring is the only place for the context figure.
  */
 export const CONTEXT_RING = {
+  heading: (pct: number): string => `Context · ${pct}% used`,
+  amounts: (used: string, max: string): string => `${used} of ${max}.`,
+  summarisedNear: (pct: number): string => `Older messages are summarised near ${pct}%.`,
   /** IDX-1259 polish: the ring's track is its own ink faded: faint under a reading, stronger when empty (3:1 on the light box). */
   trackOpacity: { known: 0.25, empty: 0.7 },
   tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
@@ -17532,13 +17545,13 @@ export const MODEL_SWITCHER = {
   recentAcross: 3,
   /** Ticket 1379 (owner: "too big… looking odd"): the picker is a menu, not a panel. One column; its width follows its longest row between
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
-  menuMinPx: 400,
+  menuMinPx: 344,
   menuMaxPx: 640,
   /** The height when the room beside the chip is unknown; otherwise the menu takes that room (the search and the effort line stay, the list scrolls), at most `menuMaxVh` of the window, never under the floor of the chrome plus a few rows. */
   menuMaxHeightPx: 440,
   menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
-  menuWidthPx: 400,
+  menuWidthPx: 344,
   /** Space the search, the agent chips and the padding take above the list. */
   menuChromePx: 84,
   /** The effort row under the list: always there, always this tall (ticket 1388). */
@@ -17637,6 +17650,8 @@ export const MODEL_SWITCHER = {
     accountName: (name: string, limit: string, inUse: boolean): string => [name, limit || null, inUse ? 'in use' : null].filter(Boolean).join(', '),
     /** Ticket 1573: the account control (its own chip left of the model chip) and its menu. */
     account: {
+      /** Under another account, in a started chat: pressing it moves the chat there. */
+      movesChat: 'Moves this chat',
       /** The chip's and the menu's name. */
       label: 'Account',
       menuLabel: 'Choose account',

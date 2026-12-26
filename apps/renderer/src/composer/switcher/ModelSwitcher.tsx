@@ -1,16 +1,16 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, TERMINAL_START_CLIS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, REFUSAL, type AgentChoice } from '#config';
+import { ACCOUNT_REFUSED, ACCOUNTS, CONTEXT_RING, USAGE_STRIP, WORDS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, TERMINAL_START_CLIS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, REFUSAL, type AgentChoice } from '#config';
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
 import { Check, ChevronDown, ChevronRight, Clock, CornerDownRight, Laptop, Plus, SlidersHorizontal, Star } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
 import { limitMessages } from '../../accounts/limit';
 import { useAccountMeta, whenText } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
-import { accountTag } from '../../accounts/shortName';
+import { accountTag, siblingsOf } from '../../accounts/shortName';
 import { useCliReadiness } from '../../home/cliReadinessStore';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/useAsync';
@@ -41,7 +41,10 @@ import { migratedStars, starsOf, toggleStar as toggleStarOf } from './stars';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
 import { latestUsage } from '../../chat/usage';
-import { accountSignedOut } from '@idx/protocol/limit-view';
+import { accountSignedOut, limitBarOf, limitHoverText, limitView } from '@idx/protocol/limit-view';
+import { capabilitiesOf } from '../../accounts/capabilities';
+import { accountRefusal } from '../../accounts/meta';
+import { useNow } from '../../lib/useNow';
 import { startSignIn } from '../../accounts/signin';
 import { kindInfo } from '../../store/profiles';
 import { besideAlias, useModelSeen, useMovedNotices } from '../modelSeen';
@@ -864,7 +867,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const trayStyle = { width: panelW, ...(roomy ? { height: boxH } : frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
   return (
     <>
-      <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end"
+      <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end" fromAnchor
         initialFocusRef={search} className="overflow-y-hidden p-0">
         <div id={trayId(scope)} data-model-tray data-menu-width={contentW} data-menu-height={frozenH ?? boxPx} ref={trayRef} style={trayStyle} className="flex max-w-full flex-col text-foreground" onKeyDown={onRootKey}>
           <div className="shrink-0 border-b border-border px-1 pt-1">
@@ -993,6 +996,37 @@ function useCanHandOff(chatId: string | null): boolean {
   return useIdx((s) => chatId !== null && ((s.messages[chatId] ?? []).some((m) => m.role === 'user') || s.sessions[chatId]?.providerSessionId !== undefined));
 }
 
+/** The room left on one account, every window it reports, resets on hover; `name` leads the line when several are listed. An account with no reading says nothing (never 0). */
+function RoomLine({ profile, name }: { profile: Profile; name?: string | undefined }) {
+  const usage = useAccountMeta((s) => s.usage[profile.id]);
+  const status = useAccountMeta((s) => s.status[profile.id]);
+  const chatId = useChatSessionId();
+  const model = useIdx((s) => (chatId ? latestUsage(s.messages[chatId] ?? [])?.model ?? s.sessions[chatId]?.model ?? null : null));
+  const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
+  if (capabilitiesOf(profile).usageStyle !== 'plan-windows' || accountSignedOut(status, usage)) return null;
+  const refused = accountRefusal(usage);
+  if (refused !== undefined) return <p data-tray-room className={cn('px-2.5 py-1 type-caption', limitTextTone('reached'))}>{ACCOUNT_REFUSED.hover(profile.label, refused)}</p>;
+  const windows = limitView(usage, now, { model }).windows.filter((w) => w.used !== undefined);
+  if (windows.length === 0) return null;
+  // One low window colours the whole line: it is the account that is short, seen before the chat is moved to it.
+  const states = windows.map((w) => limitBarOf(w).state);
+  const tone = states.includes('reached') ? 'reached' : states.some((x) => x !== 'ok') ? 'near' : undefined;
+  return (
+    <p data-tray-room aria-label={CONTEXT_RING.limits} className={cn('flex flex-wrap items-center gap-x-1.5 px-2.5 py-1 type-caption text-muted-foreground', tone && limitTextTone(tone))}>
+      {name ? <span className="w-full truncate font-medium">{name}</span> : null}
+      {windows.map((w, i) => {
+        const bar = limitBarOf(w);
+        return (
+          <Fragment key={w.id}>
+            {i > 0 ? <span aria-hidden>·</span> : null}
+            <Tooltip label={limitHoverText(w, now)}><span>{WORDS.limit.windowLeft(w.short.replace(/^Week/, 'week'), bar.left ?? 0)}{w.age ? ` \u00b7 ${w.age}` : ''}</span></Tooltip>
+          </Fragment>
+        );
+      })}
+    </p>
+  );
+}
+
 /** ticket 1953: the foot of the one model list: the account (when this agent has several), effort, and the way to another agent. */
 function TrayFoot({ choices, missing, close, onHandOff }: { choices: AccountChoices; missing: readonly AgentChoice[]; close: () => void; onHandOff: () => void }) {
   const actions = useActions();
@@ -1008,6 +1042,9 @@ function TrayFoot({ choices, missing, close, onHandOff }: { choices: AccountChoi
           {accounts ? <div className="max-h-56 overflow-y-auto"><AccountList choices={choices} onPicked={close} /></div> : null}
         </>
       ) : null}
+      {profile ? (accountControlShown(profiles, profile)
+        ? [profile, ...siblingsOf(profile, profiles).filter((p) => p.id !== profile.id && !isLocalAccount(p))].map((p) => <RoomLine key={p.id} profile={p} name={accountTag(p, profiles) ?? p.label} />)
+        : <RoomLine profile={profile} />) : null}
       <EffortRow />
       {chatId !== null ? (
         <Row variant="list" size="sm" title={PICK.continueElsewhere} disabled={!canHandOff} {...(canHandOff ? {} : { description: PICK.continueNothing })} onClick={onHandOff}

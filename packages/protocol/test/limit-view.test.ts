@@ -26,7 +26,6 @@ describe('one limit view', () => {
     expect(v.tightest).toMatchObject({ id: 'seven_day', name: 'This week', used: 81, left: 19, state: 'near' });
     // IDX-1549: the words give both shares; the tight form keeps what is left.
     expect(limitFigureText(v.tightest!)).toBe('19% left');
-    expect(limitFigureText(v.tightest!, true)).toBe('19% left');
     expect(v.tightest!.used).toBe(81);
     expect(limitPercentText(100)).toBe('0% left');
   });

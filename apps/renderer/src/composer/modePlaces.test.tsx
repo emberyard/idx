@@ -62,14 +62,13 @@ describe('every mode in every place (ticket 1171)', () => {
 
   for (const id of MODES) {
     it(`${id}: composer chip, chat settings row and options, and the line above the box`, async () => {
-      usePrefs.getState().update({ defaultMode: id === 'ask' ? 'plan' : 'ask' }); // ticket 1877: the chip shows when the mode is not the usual one
       const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: chat(id) });
       // The chip.
       const chip = await screen.findByRole('button', { name: `Mode: ${info(id).label}` });
       expectTone(chip, id, 'composer chip');
-      // v5: a shield and the word, no chevron. Run without asking wears the alert shield (ink, the colour rule), every other mode the plain shield.
-      expect(chip.querySelector('svg.lucide-chevron-down'), 'composer chip / no chevron').toBeNull();
-      expect(chip.querySelector(id === 'bypass' ? 'svg.lucide-shield-alert' : 'svg.lucide-shield'), 'composer chip / the shield').not.toBeNull();
+      // ticket 2033: the word; only Run without asking wears a glyph, the alert shield (ink, the colour rule).
+      expect(chip.querySelector('svg.lucide-shield'), 'composer chip / no plain shield').toBeNull();
+      if (id === 'bypass') expect(chip.querySelector('svg.lucide-shield-alert'), 'composer chip / the alert shield').not.toBeNull();
       expect(chip).toHaveTextContent(info(id).label);
       expect(chip.className).not.toMatch(/danger/);
       expect(chip).not.toHaveClass('bg-danger-surface');
@@ -126,7 +125,7 @@ describe('every mode in every place (ticket 1171)', () => {
     await user.click(second.querySelector<HTMLElement>('[data-plus]')!);
     await user.click(screen.getByRole('menuitem', { name: MODE_MENU.entry }));
     await vi.waitFor(() => expect(second.querySelector('[data-picker="mode"]')).toHaveAttribute('aria-expanded', 'true'));
-    expect(first.querySelector('[data-picker="mode"]')).toBeNull();
+    expect(first.querySelector('[data-picker="mode"]')).toHaveAttribute('aria-expanded', 'false');
   });
   it('Bypass confirmation names the mode with its icon and word, not the bars', () => {
     renderWithIdx(<BypassConfirm open scope="thisProject" onCancel={() => {}} onConfirm={() => {}} />);

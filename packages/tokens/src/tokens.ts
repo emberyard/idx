@@ -688,7 +688,7 @@ export const sidebarWidths = [{ from: 0, width: 256 }, { from: 1100, width: 320 
  * dialogs) below the top bar: the macOS window buttons draw over that strip and it is a window-drag area, so a menu
  * row there would be hidden or unclickable (IDX-82). It is the `topbar` height.
  */
-export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number.parseInt(size.topbar, 10) } as const;
+export const layout = { floatOffset: 6, menuFromButton: 8, viewportMargin: 8, floatTopInset: Number.parseInt(size.topbar, 10) } as const;
 
 /**
  * The ONE set of movement, used by the Mac and the iPhone (ticket 2016). Times in ms, curves as cubic-bezier control points.

@@ -28,6 +28,7 @@ describe('ticket 1569: nothing leaves the app on a plain click', () => {
       'apps/renderer/src/chat/SessionHeader.tsx', // "Open on your phone" (the claude.ai remote link), a menu row
       'apps/renderer/src/host/preload.ts', // the bridge itself
       'apps/renderer/src/links/openLink.ts', // THE web-link router: panel by setting, browser when asked
+      'apps/renderer/src/newchat/AgentReadiness.tsx', // first run's "How to install": the agent's own install page
     ]);
   });
 
