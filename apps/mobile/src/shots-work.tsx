@@ -158,7 +158,7 @@ const rare = (ages: Ages) => (): Data => ({
     drawnChat('l', 'p', 'Run the mobile tests after the tab bar fix', 'needs_you', ages.l), drawnChat('l2', 'p3', 'Audit the billing export', 'needs_you', ages.l2),
     chat('u', 'p2', 'cursor', 'Rewrite the footer', 'idle', ago2(ages.u), { profileId: 'other' }),
   ],
-  attention: [mark('t', 'p', 'permission', ago2(ages.t), 'Prompt'), mark('f', 'p', 'error', ago2(ages.f), 'The agent\u2019s process stopped'), mark('l', 'p', 'permission', ago2(ages.l), 'Run it'), mark('l2', 'p3', 'permission', ago2(ages.l2), 'Run it')],
+  attention: [mark('k', 'p', 'done', ago2(ages.k), 'Finished'), mark('t', 'p', 'permission', ago2(ages.t), 'Prompt'), mark('f', 'p', 'error', ago2(ages.f), 'The agent\u2019s process stopped'), mark('l', 'p', 'permission', ago2(ages.l), 'Run it'), mark('l2', 'p3', 'permission', ago2(ages.l2), 'Run it')],
   waiting: { l: asks('l', 'Run tests', 'pnpm --dir apps/mobile test', 'safe'), l2: asks('l2', 'Run the typecheck', 'pnpm typecheck', 'safe') },
 });
 const drawnRare = rare(AT_TOP);
@@ -235,7 +235,7 @@ const searchConn = {
 } as unknown as Connection;
 const drawnCards = { ...connOf(drawn), call: async (method: string) => (method === 'project.cards' ? { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }, { projectId: 'p2', branch: 'main' }, { projectId: 'p3', branch: 'main' }] } : {}) } as unknown as Connection;
 /** What the Mac answers for the project page's chats: files changed by the new replies, what the two same-titled chats did. */
-const PAGE_RESULTS: Record<string, [number, string]> = { g3: [2, 'Cropped the hero.'], g4: [2, 'Added is_sorted.'], g5: [5, 'Moved the rules.'], g6: [1, 'Added the meter to the header'], g8: [1, 'Moved it under the title'] };
+const PAGE_RESULTS: Record<string, [number, string]> = { g2: [0, 'Added the 0.174 notes'], g7: [0, 'Draft is ready'], g3: [2, 'Cropped the hero.'], g4: [2, 'Added is_sorted.'], g5: [5, 'Moved the rules.'], g6: [1, 'Added the meter to the header'], g8: [1, 'Moved it under the title'] };
 const pageConn = {
   ...drawnCards,
   call: async (method: string, params: { id?: string } = {}) => {
