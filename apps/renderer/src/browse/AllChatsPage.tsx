@@ -1,5 +1,6 @@
-import { ALL_CHATS, ATTENTION_STATE, LISTS, RECALL, RENDERER, SEARCH, type AllChatsFilter } from '#config';
-import { MessagesSquare, Pin, PinOff, SquareArrowOutUpRight } from 'lucide-react';
+import { ALL_CHATS, LISTS, RECALL, RENDERER, SEARCH, WORDS, type AllChatsFilter } from '#config';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { MessagesSquare, Pin, PinOff } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RecallHit, SessionSearchHit } from '../host/rpc';
 import { openPastChat } from '../recall/pastChat';
@@ -9,8 +10,9 @@ import { useIndexNote } from './indexNote';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
-import { ChatMark, ListAgentMark, RowAgentMark } from '../sidebar/marks';
-import { lookOf } from '../ui/attentionVisual';
+import { ListAgentMark, RowAgentMark, RowMark, rowMarkKind } from '../sidebar/marks';
+import { lookOf, stateOf } from '../ui/attentionVisual';
+import { rowDot } from '../sidebar/rowDot';
 import { useElementWidth } from '../lib/useElementWidth';
 import { InlineEdit } from '../ui/InlineEdit';
 import { useSidebarHold } from '../sidebar/stableOrder';
@@ -18,8 +20,9 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatAttention } from '../store/attention';
 import { loadAllSessions } from '../store/hydrate';
 import { useWaitingChats } from '../store/useWaiting';
-import { Button, Check, EmptyState, IconButton, PageHeader, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
+import { Button, Card, Check, EmptyState, IconButton, PageHeader, SearchField, Segmented, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
 import { Marked } from '../ui/Listbox';
+import { RevealSlot } from '../ui/Reveal';
 import { CliMark } from '../ui/CliMark';
 import { useTryHideRev } from '../compare/tryHide';
 import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
@@ -29,7 +32,6 @@ import { type AllChatItem, filterCounts, liveItems, listChats, plainPreview, tit
 import { fullTitle } from '../palette/palette';
 import type { IdxStore } from '../store/store';
 import { outsideCount, useOutsideIndexLoaded } from './outside';
-import { dayLines, firstChat, stepChat, type ListLine } from './dayLines';
 
 const C = ALL_CHATS.copy;
 
@@ -96,58 +98,75 @@ function useMessageHits(query: string, projectId: string | null, /** The chats w
   return { hits, busy: q !== '' && !answered, failed: answered && got.failed, cut: hits.length >= SEARCH.perChatLimit, retry: () => { setGot({ key: '', hits: [], failed: false }); setAgain((n) => n + 1); } };
 }
 
-interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; /** ticket 1711: the Project column, on the every-project page only. */ showProject: boolean; /** ticket 1946: an archived chat's Restore. */ onRestore(c: AllChatItem): void; restoring: boolean; /** ticket 1946: in the Archived filter a row can be picked, for one Restore of many; null elsewhere. */ picked: boolean | null; onPick(c: AllChatItem): void }
+/** The columns of the table, one set of widths for the heading and every row: the mark, the title, the project, the state, and the age or the row's buttons. */
+const COL = { mark: 'flex w-3 shrink-0 items-center justify-center', title: 'min-w-0 flex-1', project: 'hidden w-36 shrink-0 [overflow-wrap:anywhere] @xl/list:block @4xl/list:w-70', state: 'hidden w-20 shrink-0 @2xl/list:block', last: 'w-20 shrink-0' } as const;
 
-/** One chat: agent mark, title over the one line of what it did, where it started, its state, the time, and Pin to sidebar / Open on hover or keyboard focus. */
-const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHover, showProject, onRestore, restoring, picked, onPick }: RowProps) {
+const AGE = 'type-meta whitespace-nowrap tabular-nums text-subtle-foreground';
+
+interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; /** The highlight shows once the person has moved it or typed. */ lit: boolean; last: boolean; onOpen(idx: number): void; onHover(idx: number): void; /** ticket 1711: the Project column, on the every-project page only. */ showProject: boolean; /** ticket 1946: an archived chat's Restore. */ onRestore(c: AllChatItem): void; restoring: boolean; /** ticket 1946: in the Archived filter a row can be picked, for one Restore of many; null elsewhere. */ picked: boolean | null; onPick(c: AllChatItem): void }
+
+/** One chat: state mark, the whole title, its project, its state in words, and the time; Pin and the chat's menu take the time's place on hover or keyboard focus. */
+const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, lit, last, onOpen, onHover, showProject, onRestore, restoring, picked, onPick }: RowProps) {
   const actions = useActions();
   const [renaming, setRenaming] = useState(false);
   const outside = c.kind === 'outside';
-  // The state is the one attention state of an app chat (ATTENTION_STATE words); an outside chat has none the app could know.
+  // The state is the one attention state of an app chat; an outside chat has none the app could know.
   const att = useChatAttention(c.session?.id ?? '');
-  const stateWord = outside || c.archived ? '' : ATTENTION_STATE.states[att.state].word;
-  const look = lookOf(att);
+  const state = outside || c.archived ? 'quiet' : stateOf(att);
+  // A chat that waits says what its sidebar row says: a usage limit and a restart cut are not "Failed".
+  const dot = state !== 'quiet' && att.state === 'needs_you' && c.session ? rowDot({ status: c.session.status, attn: att, riskGlyph: null, unread: false, startFailed: false, limitTip: undefined, failedLabel: START_FAILURE.copy.sidebarState, lastError: c.session.lastError ?? null }) : null;
+  const stateWord = dot ? dot.label : state === 'quiet' || state === 'bypass' ? '' : WORDS.state[state];
+  const failed = state === 'failed' && c.session?.status === 'error' && dot?.kind !== 'limit';
+  const mark = rowMarkKind(dot?.kind ?? lookOf(att).glyph);
   const pin = () => void actions.setPinned(c.id, !c.pinned);
+  const age = formatAge(now - c.lastAt);
+  const buttons = !c.archived && c.session !== undefined;
+  // ticket 1946: an archived chat says why and when; a search says the line it found. Otherwise the row is its title, and what the chat did is in its hover.
+  const second = c.match ? <span data-chat-match className="truncate type-meta text-subtle-foreground [&_mark]:bg-transparent [&_mark]:font-semibold"><Marked text={c.match.text} marks={c.match.marks} /></span>
+    : c.note ? <span data-chat-archived className="truncate type-meta text-subtle-foreground">{c.note}</span> : null;
   return (
-    <div id={domId} role="option" aria-selected={active} data-all-chat={c.id} data-kind={c.kind} data-active={active || undefined} data-archived={c.archived ? '' : undefined}
+    <div id={domId} role="option" aria-selected={active && lit} data-all-chat={c.id} data-kind={c.kind} data-active={(active && lit) || undefined} data-archived={c.archived ? '' : undefined}
       onMouseEnter={() => onHover(idx)} onClick={() => onOpen(idx)}
-      data-reveal-group="" data-reveal-on={active ? '' : undefined}
-      className={cn('group relative flex h-full cursor-default items-center gap-3 rounded-md border-b border-border pr-2 pl-3 transition-quick', active ? 'bg-overlay-selected' : 'hover:bg-overlay-hover')}>
-      {/* ticket 1790: one line: the state mark (nothing at rest), the agent, the title with what it did after it, then the quiet columns. */}
-      <span data-all-chats-state className="flex w-4 shrink-0 items-center justify-center" onClick={picked === null ? undefined : (e: MouseEvent) => e.stopPropagation()}>
-        {picked !== null ? <Check aria-label={C.select(c.title)} checked={picked} onChange={() => onPick(c)} /> : outside || c.archived ? null : <ChatMark kind={look.glyph} label={stateWord} />}
+      data-reveal-group="" data-reveal-on={active && lit ? '' : undefined}
+      className={cn('group relative flex min-h-10 cursor-default items-center gap-3 py-0.5 transition-quick', !last && 'border-b border-separator', active && lit ? 'bg-overlay-hover' : 'hover:bg-overlay-hover')}>
+      <span data-all-chats-state className={COL.mark} onClick={picked === null ? undefined : (e: MouseEvent) => e.stopPropagation()}>
+        {picked !== null ? <Check aria-label={C.select(c.title)} checked={picked} onChange={() => onPick(c)} /> : outside || c.archived || !mark ? null : <RowMark kind={mark} label={stateWord} />}
       </span>
-      <span data-all-chats-agent className="flex w-5 shrink-0 items-center justify-center">
-        {c.session ? <RowAgentMark session={c.session} /> : c.agent ? <ListAgentMark agent={c.agent} /> : null}
+      <span data-chat-line className={cn(COL.title, 'flex flex-col')}>
+        {renaming ? (
+          <span onClick={(e: MouseEvent) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <InlineEdit value={c.title} label="Rename chat" className="w-full" onDone={(next) => { setRenaming(false); if (next && c.session) void actions.renameSession(c.session.id, next); }} />
+          </span>
+        ) : (
+          <span className={cn('type-ui [overflow-wrap:anywhere]', c.archived ? 'text-muted-foreground' : 'text-foreground')}>
+            {c.summary ? <Tooltip bare label={c.summary}><span data-chat-title>{c.title}</span></Tooltip> : <span data-chat-title>{c.title}</span>}
+            {c.pinned ? <> <Tooltip bare label={C.pinnedGroup}><span data-testid="row-pinned-mark" role="img" aria-label={C.pinnedGroup} className="inline-flex align-middle"><Pin aria-hidden className="size-icon-status" /></span></Tooltip></> : null}
+            {/* Lists leave the usual agent unmarked, so the mark takes room only for another one. */}
+            <span data-all-chats-agent className="ml-1.5 inline-flex align-middle empty:hidden">{c.session ? <RowAgentMark session={c.session} /> : c.agent ? <ListAgentMark agent={c.agent} /> : null}</span>
+          </span>
+        )}
+        {second}
       </span>
-      <span data-chat-line className="flex min-w-0 flex-1 items-baseline gap-2.5">
-        <span className="flex min-w-0 max-w-2/3 shrink-0 items-center gap-1.5">
-          {renaming ? (
-            <span onClick={(e: MouseEvent) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-              <InlineEdit value={c.title} label="Rename chat" className="w-full" onDone={(next) => { setRenaming(false); if (next && c.session) void actions.renameSession(c.session.id, next); }} />
-            </span>
-          ) : <Truncate text={c.title} className={cn('type-ui font-medium', c.archived ? 'text-muted-foreground' : 'text-foreground')} />}
-          {c.pinned ? <Tooltip bare label={C.pinnedGroup}><span data-testid="row-pinned-mark" role="img" aria-label={C.pinnedGroup} className="inline-flex shrink-0 text-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
-        </span>
-        {c.match ? <span data-chat-match className="min-w-0 flex-1 truncate type-meta text-muted-foreground"><Marked text={c.match.text} marks={c.match.marks} /></span>
-          : c.note ? <span data-chat-archived className="min-w-0 flex-1 truncate type-meta text-muted-foreground">{c.note}</span>
-          : c.summary ? <span data-chat-summary className="min-w-0 flex-1 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
+      {/* ticket 1711: the project a chat lives in, open as a tab or closed; a chat started outside the app says so here. */}
+      {showProject ? <span data-col="project" data-testid="all-chats-project" className={cn(COL.project, 'type-meta text-subtle-foreground')}>
+        {outside ? <Tooltip bare label={C.outsideHint}><span data-col="where">{[C.outsideApp, c.projectName].filter(Boolean).join(' \u00b7 ')}</span></Tooltip> : c.projectName}
+      </span> : null}
+      <span data-col="state" className={cn(COL.state, 'type-meta whitespace-nowrap', failed ? 'text-danger-text' /* Failed: the cross at the left says it too */ : state === 'needs' || state === 'failed' ? 'font-semibold text-attn-text' : 'text-subtle-foreground')}>
+        {!showProject && outside ? <span data-col="where" className="text-subtle-foreground">{C.where.outside}</span> : stateWord}
       </span>
-      {/* ticket 1711: the project a chat lives in, open as a tab or closed, so the latest chats of every project read at a glance. */}
-      {showProject ? <span data-col="project" data-testid="all-chats-project" className="hidden w-36 shrink-0 type-meta text-muted-foreground @xl/list:flex"><Truncate text={c.projectName} /></span> : null}
-      {outside ? <Tooltip bare label={C.outsideHint}><span data-col="where" className="hidden shrink-0 items-center gap-1.5 type-meta text-muted-foreground @2xl/list:inline-flex"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : null}
-      {c.waiting ? <span data-col="state" className="hidden shrink-0 type-meta text-attn-text @2xl/list:inline">{stateWord}</span> : null}
-      <span data-col="last" className="w-12 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
-      <span data-reveal="" className="flex w-32 shrink-0 items-center justify-end gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
-        {c.archived ? <Button size="sm" variant="secondary" data-testid="all-chats-restore" disabled={restoring} aria-label={`${C.restore}: ${c.title}`} onClick={() => onRestore(c)}>{C.restore}</Button> : <>
-        {c.session ? (
-          <Tooltip label={c.pinned ? C.unpinFromSidebar : C.pinToSidebar}>
-            <IconButton label={`${c.pinned ? C.unpinFromSidebar : C.pinToSidebar}: ${c.title}`} size="xs" variant="quiet" data-testid="all-chats-pin" onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
-          </Tooltip>
-        ) : null}
-        <Button size="sm" variant="secondary" data-testid="all-chats-open" aria-label={`${C.open}: ${c.title}`} onClick={() => onOpen(idx)}>{C.open}</Button>
-        {c.session ? <ChatRowMenu session={c.session} rename={() => setRenaming(true)} /> : null}
-        </>}
+      {/* The row's buttons take the age's place while the row is hovered, focused or highlighted. */}
+      <span className={cn(COL.last, 'flex h-7 items-center justify-end')}>
+        {c.archived ? <span onClick={(e: MouseEvent) => e.stopPropagation()}><Button size="sm" variant="secondary" data-testid="all-chats-restore" disabled={restoring} aria-label={`${C.restore}: ${c.title}`} onClick={() => onRestore(c)}>{C.restore}</Button></span>
+          : buttons ? (
+            <RevealSlot className="justify-items-end" rest={<span data-col="last" className={AGE}>{age}</span>}>
+              <span className="flex items-center gap-2" onClick={(e: MouseEvent) => e.stopPropagation()}>
+                <Tooltip label={c.pinned ? C.unpinFromSidebar : C.pinToSidebar}>
+                  <IconButton label={`${c.pinned ? C.unpinFromSidebar : C.pinToSidebar}: ${c.title}`} size="sm" variant="quiet" data-testid="all-chats-pin" onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
+                </Tooltip>
+                <ChatRowMenu session={c.session!} rename={() => setRenaming(true)} />
+              </span>
+            </RevealSlot>
+          ) : <span data-col="last" className={AGE}>{age}</span>}
       </span>
     </div>
   );
@@ -268,12 +287,13 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const outsideTotal = outsideOn && !noProject ? outsideCount(index, scopeId === null ? null : path) : null;
   const counts = useMemo(() => filterCounts(searched, query, outsideTotal), [searched, query, outsideTotal]);
 
-  const lines = useMemo<ListLine[]>(() => dayLines(list, now), [list, now]);
-  const found = activeId === null ? -1 : lines.findIndex((l) => l.t === 'chat' && l.c.id === activeId);
-  const active = found >= 0 ? found : Math.max(0, firstChat(lines));
-  const linesRef = useRef(lines);
-  linesRef.current = lines;
-  const select = useCallback((i: number): void => { const l = linesRef.current[i]; if (l?.t === 'chat') setActiveId(l.c.id); }, []);
+  const found = activeId === null ? -1 : list.findIndex((c) => c.id === activeId);
+  const active = Math.max(0, found);
+  const listRef = useRef(list);
+  listRef.current = list;
+  const toTop = (): void => handle.current?.scrollToIndex(0);
+  const type = (q: string): void => { setQuery(q); toTop(); };
+  const select = useCallback((i: number): void => { const c = listRef.current[i]; if (c) setActiveId(c.id); }, []);
   // Back on the page: bring the kept row into view, once it is listed (message hits and archived chats arrive a moment later).
   const toShow = useRef(kept?.activeId ?? null);
   useEffect(() => {
@@ -302,9 +322,8 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const allPicked = pickable.length > 0 && chosen.length === pickable.length;
 
   const open = useCallback((idx: number) => {
-    const line = lines[idx];
-    if (!line || line.t !== 'chat') return;
-    const c = line.c;
+    const c = list[idx];
+    if (!c) return;
     const last = keptPages.get(store);
     if (last) keptPages.set(store, { ...last, activeId: c.id });
     // A chat named by the words opens where it was left; only words that are not in its name jump to the line.
@@ -317,89 +336,107 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
     if (h && c.project && !h.messageId.startsWith('past:')) { void actions.revealMessage({ projectId: c.project.id, sessionId: c.id, messageId: h.messageId, ts: h.ts, term: query.trim() }); return; }
     if (c.hit) { openPastChat(c.hit.id, c.hit.seq, ''); return; }
     if (c.project) void actions.openChat(c.project.id, c.id);
-  }, [lines, actions, query, store]);
+  }, [list, actions, query, store]);
   const move = useCallback((i: number) => { select(i); handle.current?.scrollToIndex(i); }, [select]);
   const hover = select;
 
   const keys = (e: KeyboardEvent<HTMLElement>, inSearch: boolean) => {
-    const n = lines.length;
+    const n = list.length;
     if (e.key === 'Escape') {
       if (query) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
       return; // the page's own Esc goes back
     }
     if (n === 0) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(stepChat(lines, active, e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); { let i = active; for (let k = 0; k < LISTS.overscanRows; k++) i = stepChat(lines, i, e.key === 'PageDown' ? 1 : -1); e.preventDefault(); move(i); } }
-    else if ((e.key === 'Home' || e.key === 'End') && !inSearch) { e.preventDefault(); move(e.key === 'Home' ? firstChat(lines) : stepChat(lines, n, -1)); }
+    const to = (i: number) => move(Math.max(0, Math.min(n - 1, i)));
+    // With no highlight drawn yet, the first step lands on the first row, not past it.
+    const from = lit ? active : -1;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); to(from + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); to(from + (e.key === 'PageDown' ? LISTS.overscanRows : -LISTS.overscanRows)); }
+    else if ((e.key === 'Home' || e.key === 'End') && !inSearch) { e.preventDefault(); to(e.key === 'Home' ? 0 : n - 1); }
     else if (e.key === 'Enter' && (inSearch || (e.target as HTMLElement).getAttribute('role') === 'listbox')) { e.preventDefault(); open(active); }
   };
 
   // ticket 1899: Outside, over every folder, is the list of chats saved on this Mac (search in their words, by folder, by tool, Resume); it was a second page under Projects.
   const saved = filter === 'outside' && scopeId === null && !noProject;
   const listId = useId();
-  const rowId = (i: number) => `${listId}-${lines[i]?.id ?? i}`;
+  const rowId = (i: number) => `${listId}-${list[i]?.id ?? i}`;
   const scope = scopeProject ? projectLabel(scopeProject) : noProject ? C.noProjectScope : C.allScope;
   const total = counts.all;
   const hiddenProjects = scopeId === null && !noProject ? archive.filter((e) => e.kind === 'project' && e.group !== 'Chats').length : 0;
   const indexNote = useIndexNote(query.trim().length >= SEARCH.minQueryChars, query);
   const filterWord = C.filters[filter];
+  // ticket 2043: an empty filter is not drawn. All always is, and the one in use; Outside stays while the saved chats could not be counted.
+  const have = useMemo(() => filterCounts(searched, '', outsideTotal), [searched, outsideTotal]);
+  const filters = ALL_CHATS.filters.filter((f) => f === 'all' || f === filter || have[f] > 0
+    || (f === 'archived' && (hiddenProjects > 0 || archiveData.status !== 'ready'))
+    || (f === 'outside' && scopeId === null && !noProject && (index.on !== true || outside.loading)));
+  const showProject = scopeId === null && !noProject;
+  const lit = found >= 0 || query !== '';
+  const footer = [
+    search.failed && list.length > 0, search.cut, indexNote, archiveData.status === 'error', picking && hiddenProjects > 0,
+    outside.more && filter !== 'pinned' && filter !== 'archived',
+    !saved && (index.on === false || (outsideOn && outside.loading && outside.items.length === 0)),
+  ].some(Boolean);
   return (
     <section ref={pageEl} aria-label={C.title} data-all-chats-page data-flip-deep="parts" data-testid="all-chats-page" data-wide={wide || undefined}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}
-      className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-8 pb-5">
-      <PageHeader testId="all-chats-header" title={C.title} description={<span data-testid="all-chats-summary">{C.scopeLine(scope, total - counts.archived)}{counts.archived > 0 ? ` \u00b7 ${C.archivedScope(counts.archived)}` : ''}</span>}
-        actions={<>
-        {saved ? null : <SearchField className="min-w-48 max-w-96 flex-1" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
+      className="@container flex h-full min-h-0 w-full flex-col px-page-gutter pt-4 pb-5">
+      <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col gap-4', !wide && !saved && 'max-w-all-chats')}>
+        {/* The counts are on the filters; a scope that is not every project is said under the title. */}
+        <PageHeader testId="all-chats-header" title={C.title} description={scopeProject || noProject ? <span data-testid="all-chats-summary">{scope}</span> : undefined} />
+        {saved ? null : <SearchField className="shrink-0" label={C.search} placeholder={C.search} value={query} onValueChange={type} autoFocus inputRef={searchEl}
           onKeyDown={(e) => keys(e, true)} inputProps={{ 'data-browser-search': '' }}
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />}
-        </>} />
-      <div className="flex flex-wrap items-center gap-2" data-testid="all-chats-filters">
-        <Tabs label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); }}
-          items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, badge: counts[f] }))} />
-      </div>
-      {saved ? null : index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>
-        : outsideOn && (outside.loading && outside.items.length === 0) ? <p role="status" className="type-caption text-muted-foreground">{C.outsideLoading}</p> : null}
-      {pickable.length > 0 ? (
-        <div className="flex items-center gap-3 px-3" data-testid="all-chats-bulk">
-          <label className="flex items-center gap-1.5 type-meta text-muted-foreground"><Check checked={allPicked} aria-label={C.selectAll} onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((c) => c.id)))} />{C.selectAll}</label>
-          {chosen.length > 0 ? <Button size="sm" variant="secondary" disabled={restoring} onClick={() => void restore(chosen)}>{C.restoreSelected(chosen.length)}</Button> : null}
+        <div className="flex shrink-0 items-center" data-testid="all-chats-filters">
+          <Segmented label={C.filterLabel} look="well" value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); toTop(); }}
+            options={filters.map((f) => ({ value: f, label: C.counted(C.filters[f], counts[f]), testId: `all-chats-filter-${f}` }))} />
         </div>
-      ) : null}
-      {saved ? <PastChatsTab initialQuery={query} onQueryChange={setQuery} /> : <div className="flex min-h-0 min-w-0 flex-1 gap-5">
-      <div ref={listEl} className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
-        <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-3 type-caption text-muted-foreground">
-          <span className="w-4 shrink-0" /><span className="w-5 shrink-0" />
-          <span className="min-w-0 flex-1">{C.columns.chat}</span>
-          {scopeId === null && !noProject ? <span className="hidden w-36 shrink-0 @xl/list:block">{C.columns.project}</span> : null}
-          <span className="w-12 shrink-0 text-right">{C.columns.last}</span>
-          <span className="w-32 shrink-0" />
-        </div>
-        {list.length === 0 ? (
-          <EmptyState variant="page" icon={MessagesSquare} title={search.busy ? SEARCH.copy.searching : picking && archiveData.status === 'loading' ? C.archivedLoading : query.trim() ? C.noMatch(query.trim()) : filter === 'all' ? C.empty : C.filterEmpty(filterWord)}
-            description={search.busy ? null : search.failed ? C.searchFailed : query.trim() ? SEARCH.copy.notSearched : filter === 'all' ? C.emptyHint : null}
-            action={search.failed && !search.busy ? <Button size="sm" variant="secondary" onClick={search.retry}>{C.reader.retry}</Button> : undefined} />
-        ) : (
-          <VirtualList handle={handle} items={lines} rowPx={ALL_CHATS.rowPx} id={listId} role="listbox" label={C.title} tabIndex={0}
-            activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 flex-1 focus-ring-inset outline-none" getKey={(l) => l.id}
-            renderRow={(l, idx) => l.t === 'group' ? (
-              <div id={rowId(idx)} role="group" aria-label={`${l.title}, ${C.groupCount(l.count)}`} data-work-group={l.id} className="flex h-full items-center gap-2 rounded-md bg-overlay-hover pl-3">
-                <Truncate text={l.title} className="type-ui font-medium text-foreground" />
-                <span className="shrink-0 type-meta text-muted-foreground">{C.groupCount(l.count)}</span>
-              </div>
-            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} showProject={scopeId === null && !noProject} onRestore={restoreOne} restoring={restoring} picked={picking && canPick(l.c) ? picked.has(l.c.id) : null} onPick={pick} />} />
-        )}
-        <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
-          <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>
-          {search.failed && list.length > 0 ? <><span role="status">{C.searchFailed}</span><Button size="sm" variant="quiet" onClick={search.retry}>{C.reader.retry}</Button></> : null}
-          {search.cut ? <span role="status" data-testid="all-chats-cut">{C.cut(SEARCH.perChatLimit)}</span> : null}
-          {indexNote ? <span role="status" data-testid="all-chats-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-          {archiveData.status === 'error' ? <><span role="status">{C.archivedFailed}</span><Button size="sm" variant="quiet" onClick={archiveData.retry}>{C.reader.retry}</Button></> : null}
-          {picking && hiddenProjects > 0 ? <Button size="sm" variant="quiet" data-testid="all-chats-archived-projects" onClick={() => actions.openArchivedProjects()}>{C.archivedProjects(hiddenProjects)}</Button> : null}
-          {outside.more && filter !== 'pinned' && filter !== 'archived' ? <Button size="sm" variant="quiet" data-testid="all-chats-more" disabled={outside.loading} onClick={outside.loadMore}>{C.moreOutside}</Button> : null}
-        </footer>
+        {pickable.length > 0 ? (
+          <div className="flex shrink-0 items-center gap-3 px-4" data-testid="all-chats-bulk">
+            <label className="flex items-center gap-1.5 type-meta text-muted-foreground"><Check checked={allPicked} aria-label={C.selectAll} onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((c) => c.id)))} />{C.selectAll}</label>
+            {chosen.length > 0 ? <Button size="sm" variant="secondary" disabled={restoring} onClick={() => void restore(chosen)}>{C.restoreSelected(chosen.length)}</Button> : null}
+          </div>
+        ) : null}
+        {saved ? <PastChatsTab initialQuery={query} onQueryChange={setQuery} /> : <div className="-mt-1 flex min-h-0 min-w-0 flex-1 gap-5">
+          <div ref={listEl} className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
+            {list.length === 0 ? (
+              <EmptyState variant="page" icon={MessagesSquare} title={search.busy ? SEARCH.copy.searching : picking && archiveData.status === 'loading' ? C.archivedLoading : query.trim() ? C.noMatch(query.trim()) : filter === 'all' ? C.empty : C.filterEmpty(filterWord)}
+                description={search.busy ? null : search.failed ? C.searchFailed : query.trim() ? SEARCH.copy.notSearched : filter === 'all' ? C.emptyHint : null}
+                action={search.failed && !search.busy ? <Button size="sm" variant="secondary" onClick={search.retry}>{C.reader.retry}</Button> : undefined} />
+            ) : (
+              <Card data-all-chats-table padded={false} className="flex min-h-0 flex-col"><div className="flex min-h-0 flex-col px-4">
+                <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 border-b border-separator text-meta font-medium text-subtle-foreground">
+                  <span className={COL.mark} />
+                  <span className={COL.title}>{C.columns.chat}</span>
+                  {showProject ? <span className={COL.project}>{C.columns.project}</span> : null}
+                  <span className={COL.state}>{C.columns.state}</span>
+                  <span className={cn(COL.last, 'text-right whitespace-nowrap')}>{C.columns.last}</span>
+                </div>
+                <VirtualList handle={handle} items={list} rowPx={ALL_CHATS.rowPx} measure id={listId} role="listbox" label={C.title} tabIndex={0}
+                  activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 focus-ring-inset outline-none" getKey={(c) => c.id}
+                  renderRow={(c, idx) => <>
+                    {/* ticket 1946: the archived chats close the list; one quiet word says so, or "newest first" would seem to break. */}
+                    {filter === 'all' && c.archived && idx > 0 && !list[idx - 1]!.archived ? <div aria-hidden data-all-chats-archived-head className="flex h-8 items-end border-b border-separator pb-1 text-meta font-medium text-subtle-foreground">{C.filters.archived}</div> : null}
+                    <ChatRow c={c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} lit={lit} last={idx === list.length - 1} onOpen={open} onHover={hover} showProject={showProject} onRestore={restoreOne} restoring={restoring} picked={picking && canPick(c) ? picked.has(c.id) : null} onPick={pick} />
+                  </>} />
+              </div></Card>
+            )}
+            {footer ? (
+              <footer className="flex shrink-0 flex-wrap items-center gap-3 px-4 pt-2 type-caption text-muted-foreground">
+                {saved ? null : index.on === false ? <span data-testid="all-chats-outside-off" className="whitespace-normal">{C.outsideOff}</span>
+                  : outsideOn && outside.loading && outside.items.length === 0 ? <span role="status">{C.outsideLoading}</span> : null}
+                {search.failed && list.length > 0 ? <><span role="status">{C.searchFailed}</span><Button size="sm" variant="quiet" onClick={search.retry}>{C.reader.retry}</Button></> : null}
+                {search.cut ? <span role="status" data-testid="all-chats-cut">{C.cut(SEARCH.perChatLimit)}</span> : null}
+                {indexNote ? <span role="status" data-testid="all-chats-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
+                {archiveData.status === 'error' ? <><span role="status">{C.archivedFailed}</span><Button size="sm" variant="quiet" onClick={archiveData.retry}>{C.reader.retry}</Button></> : null}
+                {picking && hiddenProjects > 0 ? <Button size="sm" variant="quiet" data-testid="all-chats-archived-projects" onClick={() => actions.openArchivedProjects()}>{C.archivedProjects(hiddenProjects)}</Button> : null}
+                {outside.more && filter !== 'pinned' && filter !== 'archived' ? <Button size="sm" variant="quiet" data-testid="all-chats-more" disabled={outside.loading} onClick={outside.loadMore}>{C.moreOutside}</Button> : null}
+              </footer>
+            ) : null}
+          </div>
+          {wide ? <PreviewPane c={list[active] ?? null} now={now} onOpen={() => open(active)} onRestore={restoreOne} /> : null}
+        </div>}
       </div>
-      {wide ? <PreviewPane c={lines[active]?.t === 'chat' ? lines[active]!.c : null} now={now} onOpen={() => open(active)} onRestore={restoreOne} /> : null}
-      </div>}
     </section>
   );
 }

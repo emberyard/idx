@@ -197,7 +197,8 @@ describe('IDX-1172 / design v5: a waiting chat wears ONE colour on its sidebar r
       const row = screen.getByRole('navigation', { name: 'Sidebar' }).querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-kind]'), `sidebar row: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
       const paletteRow = within(palette).getByRole('option', { name: new RegExp(sessions[id as keyof typeof sessions].title) });
-      expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(want); // IDX-1183 (R2A2): the palette reads the same list mark, so low risk is the filled triangle there too
+      // ticket 2043: the palette draws the sidebar's own row mark, so one state has one mark on the screen.
+      expect(paletteRow.querySelector('[data-row-mark-kind]'), `palette: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
     }
   });
   it('Needs you is amber in no more than one shape per risk and never blue, teal or a second amber token', () => {
