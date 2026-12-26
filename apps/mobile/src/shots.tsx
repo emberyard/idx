@@ -201,7 +201,23 @@ const EDGE_TEXT = [
 ].join('\n');
 const EMPTY: Data = { sessions: [], attention: [], waiting: {}, projects: [] };
 
-const chatMessages = (id: string): Message[] => {
+/** IDX-2057: the agents of the model sheet's pictures, each with its own made-up list, and the Mac's stars and marks. */
+const AGENT_PROFILES = [['codex', 'Codex'], ['opencode', 'OpenCode'], ['gemini', 'Gemini'], ['grok', 'Grok'], ['cursor', 'Cursor']].map(([k, label]) => ({ id: `acct-${k}`, provider: k, label, metered: false }) as unknown as Profile);
+const named = (value: string, displayName: string, description?: string) => ({ value, displayName, ...(description ? { description } : {}) });
+const AGENT_MODELS: Record<string, unknown[]> = {
+  'acct-opencode': [
+    named('ollama/qwen3.8-abliterated:27b', 'Ollama/Qwen3.8 abliterated 27b'), named('ollama/qwen4', 'Ollama/qwen4'), named('ollama/gemma4:26b', 'Ollama/gemma4 26b'),
+    ...['DeepSeek V4.1 Flash Uncensored', 'Venice Uncensored 1.2', 'GLM 5.3 Flash', 'Kimi K3.1 Pro', 'Qwen 3.8 Max', 'MiniMax M4', 'Claude Sonnet 5.6'].map((n) => ({ ...named(`venice/${n.toLowerCase().replace(/ /g, '-')}`, `Venice/${n}`), venice: { inputPerM: 0.165, outputPerM: 0.66, privacy: 'private' } })),
+    named('opencode/big-pickle', 'OpenCode/Big Pickle'), named('opencode/flint', 'OpenCode/Flint V1.1'),
+  ],
+  'acct-codex': [named('gpt-6.3-sol', 'GPT-6.3 Sol'), named('gpt-6.2-astra', 'GPT-6.2 Astra')],
+  'acct-cursor': [named('composer-2', 'Composer 2', 'Included in your plan')],
+};
+const PICKS = { starred: { claude: ['sonnet'], opencode: ['venice/venice-uncensored-1.2'], codex: ['gpt-6.3-sol'] }, marks: {}, imported: true };
+const withContext = (list: Message[]): Message[] => list.map((m, i) => (i === list.length - 1 ? { ...m, parts: [...m.parts, { type: 'context', usedTokens: 24_000, maxTokens: 200_000, percentage: 12 }] } as Message : m));
+
+const chatMessages = (id: string): Message[] => (id === 'd1' ? withContext(rawMessages(id)) : rawMessages(id));
+const rawMessages = (id: string): Message[] => {
   if (id === 'sh1') return [
     { id: 'sh-u', sessionId: 'sh1', role: 'user', ts: now - 12 * min, parts: [{ type: 'text', text: 'Add an is_sorted helper with tests.' }] },
     { id: 'sh-a', sessionId: 'sh1', role: 'assistant', ts: now - 10 * min, parts: [{ type: 'text', text: 'Added is_sorted in src/sort and its tests.' }] },
@@ -308,7 +324,7 @@ const conn = {
     if (method === 'account.models') {
       const account = (params as { id?: string }).id ?? 'acct';
       return account === 'acct' ? { models: [{ value: 'opus', displayName: L('Opus 5.5', 'Opus 5.5 with the one million token context window') }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' }
-        : { models: [{ value: 'auto', displayName: 'Auto' }], source: 'cli' };
+        : { models: AGENT_MODELS[account] ?? [{ value: 'auto', displayName: 'Auto' }], source: 'cli' };
     }
     // IDX-1113: the start of a chat with no project and a mode change answer like the Mac, so the pictures and the Maestro flows run the real screens end to end.
     if (method === 'session.quickStart') return { project: proj('q', 'chat-scratch', { quick: true } as never), session: ses('qs1', 'q', 'claude', 'New chat', 'idle', 0) };
@@ -343,7 +359,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'account' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'account' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string; /** IDX-2057: every agent has an account. */ agents?: boolean; models?: { view?: string; query?: string; place?: string } };
 /** The Inbox under its header. */
 const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
 const projectPage = (node: React.ReactNode) => <Under options={bareOptions()} pushed>{node}</Under>;
@@ -414,6 +430,11 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-limits-sheet': { data: base, page: 'limits', screen: chat('d1') },
   /** ticket 2000: the Mac's last reading is old: the figure at the top says how old. */
   'chat-limit-old': { data: base, usageAgeMs: 2 * hour, screen: chat('d1') },
+  /** IDX-2057: the one model sheet: an agent's favourites first; OpenCode's places; search with the keyboard up; the account and its windows. */
+  'new-model-sheet': { data: base, agents: true, newPicker: 'model', models: { view: 'claude' }, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
+  'new-model-opencode': { data: base, agents: true, newPicker: 'model', models: { view: 'opencode' }, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
+  'new-model-search': { data: base, agents: true, newPicker: 'model', models: { view: 'claude', query: 'so' }, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
+  'new-account-sheet': { data: base, newPicker: 'account', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'new-mode-sheet': { data: base, newPicker: 'mode', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'new-project-sheet': { data: base, newPicker: 'project', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
@@ -488,7 +509,7 @@ export function seed(id: string): void {
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
   useShotSheet.setState({ always: false, confirm: null });
-  useShotMenu.setState({ page: sc.page ?? null, newPicker: sc.newPicker ?? null });
+  useShotMenu.setState({ page: sc.page ?? null, newPicker: sc.newPicker ?? null, models: sc.models ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
   // IDX-1356: pictures never browse the real Wi-Fi. A find scene shows one made-up Mac; every other scene has no finder (as before).
   finderOverride.current = sc.find === 'none' ? SHOT_FINDER_NONE : sc.find ? SHOT_FINDER : null;
@@ -501,7 +522,7 @@ export function seed(id: string): void {
   useApp.setState({
     hosts: id === 'pair' || id.startsWith('pair-') ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'The studio desktop in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
-    projects: loaded ? d.projects : [], profiles: [profile],
+    projects: loaded ? d.projects : [], profiles: sc.agents ? [profile, ...AGENT_PROFILES] : [profile], picks: PICKS,
     // ticket 2000: the chat's own account limits (the same made-up 81% of the week as `usage` below).
     accountUsage: loaded ? [{ accountId: 'acct', updatedAt: readAt, windows: [{ id: 'five_hour', percent: 42, at: readAt, resetsAt: now + 2 * hour }, { id: 'seven_day', percent: 81, at: readAt, resetsAt: now + 50 * hour }] }] : null,
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
@@ -511,7 +532,7 @@ export function seed(id: string): void {
       { label: L('Claude · Personal', 'Claude · Personal account for the long-running agency work'), provider: 'claude', windows: [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 81 }] },
       { label: 'Codex', provider: 'cursor', windows: [{ id: 'five_hour', percent: 96 }] },
     ] } as never,
-    compat: { source: 'hello', hostVersion: '0.1.74', protocol: { current: 1, min: 1 }, features: new Set(['results.v1']), phoneMin: null, phoneLatest: null, verdict: 'ok' },
+    compat: { source: 'hello', hostVersion: '0.1.74', protocol: { current: 1, min: 1 }, features: new Set(['results.v1', 'chat.model', 'model.picks']), phoneMin: null, phoneLatest: null, verdict: 'ok' },
     cards: { p: { projectId: 'p', branch: L('feat/hero-crop', 'feature/NW-4821-customer-onboarding-identity-verification-document-upload'), dirty: 3, unpushed: 2 } as never },
     tab: sc.tab ?? 'inbox', route: { name: 'inbox' }, history: [],
   });

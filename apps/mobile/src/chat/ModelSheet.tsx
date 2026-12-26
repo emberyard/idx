@@ -13,6 +13,7 @@ import { PHONE_GRID } from '@idx/tokens';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { Chip, HeldMenu, heldOnly, Icon, menuAccess, Press, SearchField, T, TextButton, type MenuItem } from '../kit';
 import { ProviderMark, providerMarkFor } from '../ProviderMark';
+import { useShotMenu } from '../shotFixture';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, SPACE, TYPE, useTheme } from '../theme';
 
@@ -80,8 +81,9 @@ export function useModelSheet({ conn, online, visible, agents, items, selected, 
   const [uncensoredOnly, setUncensoredOnly] = useState(false);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [failed, setFailed] = useState(false);
-  // Every opening starts at the agent in use, with nothing typed or filtered.
-  useEffect(() => { if (visible) { setView(own); setQuery(''); setPlace('all'); setUncensoredOnly(false); setOpen(new Set()); setFailed(false); } }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every opening starts at the agent in use, with nothing typed or filtered (pictures may ask for an agent, words or a place).
+  const shot = useShotMenu((x) => x.models);
+  useEffect(() => { if (visible) { setView(shot?.view ?? own); setQuery(shot?.query ?? ''); setPlace(shot?.place ?? 'all'); setUncensoredOnly(false); setOpen(new Set()); setFailed(false); } }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
   const single = agents.length < 2 && onAgent === undefined;
   const shownView = single ? agents[0] ?? FAV : view;
 
@@ -176,7 +178,7 @@ export function useModelSheet({ conn, online, visible, agents, items, selected, 
       </View>
     ),
     footer: (
-      <SearchField value={query} onChange={setQuery} placeholder={single ? P.searchModels : P.search} testID="model-search" />
+      <SearchField value={query} onChange={setQuery} placeholder={single ? P.searchModels : P.search} testID="model-search" {...(shot?.query !== undefined && visible ? { open: true } : {})} />
     ),
   };
 }
