@@ -100,7 +100,8 @@ function Latest({ itemId, made, ...props }: BlockProps & { itemId: string; made:
   const turn = useIdx((s) => lastSummaryId(s.messages[props.sessionId]));
   const { result } = useAnswerResult(props.sessionId, turn);
   const d = result?.replyId && itemId.startsWith(`${result.replyId}-`) ? result.detail : undefined;
-  const checks = d ? { checks: d.checks, unproven: d.unproven ?? [] } : props.checks;
+  const said = props.checks?.failedTests;
+  const checks = d ? { checks: d.checks, unproven: d.unproven ?? [], ...(said ? { failedTests: said } : {}) } : props.checks;
   if (props.files.length === 0 && !checks && made.length === 0) return null;
   return <Block {...props} checks={checks} made={made} />;
 }
@@ -171,7 +172,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   const unproven = ran?.unproven ?? [];
   const failed = checks.filter((c) => !c.ok).map((c) => c.label);
   const words = [
-    ...checks.map((c) => ({ key: c.id, ok: c.ok as boolean | null, text: c.ok ? C.checkOk(c.label) : C.checkFailed(c.label) })),
+    ...checks.map((c) => ({ key: c.id, ok: c.ok as boolean | null, text: c.ok ? C.checkOk(c.label) : c.id === 'tests' && ran?.failedTests ? C.checkFailedWith(c.label, ran.failedTests) : C.checkFailed(c.label) })),
     ...unproven.map((c) => ({ key: c.id, ok: null, text: C.checkUnproven(c.label, c.state) })),
     ...(answered && files.length > 0 && checks.length === 0 && unproven.length === 0 ? [{ key: 'none', ok: null, text: C.noCheck }] : []),
     ...(accepted > 0 && undone === null ? [{ key: 'accepted', ok: null, text: R.card.accepted(accepted) }] : []),
@@ -224,8 +225,8 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
         {words.map((w) => {
           const Icon = w.ok === true ? CircleCheck : w.ok === false ? CircleAlert : w.key === 'accepted' || w.key === 'pr' ? null : CircleDashed;
           return (
-            <span key={w.key} data-check={w.key} className={cn('inline-flex items-center gap-1 text-foreground', w.ok === false && 'text-danger-text')}>
-              {Icon ? <Icon aria-hidden className={cn('size-icon-sm shrink-0', w.ok === true ? 'text-ok' : w.ok === false ? 'text-danger' : 'text-muted-foreground')} /> : null}{w.text}
+            <span key={w.key} data-check={w.key} className={cn('inline-flex min-w-0 max-w-full items-center gap-1 text-foreground', w.ok === false && 'text-danger-text')}>
+              {Icon ? <Icon aria-hidden className={cn('size-icon-sm shrink-0', w.ok === true ? 'text-ok' : w.ok === false ? 'text-danger' : 'text-muted-foreground')} /> : null}{w.ok === false ? <Truncate text={w.text} /> : w.text}
             </span>
           );
         })}

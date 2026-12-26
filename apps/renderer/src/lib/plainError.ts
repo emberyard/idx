@@ -1,4 +1,6 @@
 import { describeStopError, openCodeFailureOf, SEND_LATENCY, STOP_ERROR } from '#config';
+import { firstErrorLine } from '@idx/protocol/tool-failure';
+import { redactCliOutput } from '@idx/protocol/observability';
 import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
 import { plainFailure, serviceSaid } from '@idx/protocol/config-plain-failure';
 /**
@@ -93,9 +95,22 @@ export function plainStop(text: string | null | undefined): string {
   // ticket 1899: the reason the chat's own card gives; "Could not start" is only for a failure that has no name there.
   const { reason } = describeStopError(text);
   if (reason !== STOP_ERROR.fallback && !looksRaw(reason) && !/\bstderr:/.test(reason)) return reason; // ticket 2003: a reason that is the launch output again is not plain
-  const k = START_FAILURE.kinds[classifyStartFailure(text)];
-  return `${k.title}. ${k.reason}`;
+  const kind = classifyStartFailure(text);
+  const k = START_FAILURE.kinds[kind];
+  // ticket 2047: where the app has no name for it, the agent's own first error line says more than "it closed".
+  const said = kind === 'exited' || kind === 'unknown' ? errorLineOf(text) : '';
+  return `${k.title}. ${said || k.reason}`;
 }
+
+/** ticket 2047: the first error line a stopped agent printed, as a person may read it. Empty when it printed none, or only program talk (that stays behind Details). */
+export function errorLineOf(raw: string): string {
+  const line = firstErrorLine(redactCliOutput(raw));
+  const said = line === null ? '' : plainError(line, '');
+  if (said === '') return '';
+  const cut = said.length > ERROR_LINE_MAX ? `${said.slice(0, ERROR_LINE_MAX - 1).trimEnd()}\u2026` : said;
+  return /[.!?\u2026]$/.test(cut) ? cut : `${cut}.`;
+}
+const ERROR_LINE_MAX = 200;
 
 /** ticket 1350: a line from the host or a CLI shown as is, unless it reads raw: then the plain next step. Empty stays empty. */
 export function plainText(t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string {

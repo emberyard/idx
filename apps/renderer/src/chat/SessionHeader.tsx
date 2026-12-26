@@ -189,6 +189,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const turn = useTurn(sessionId, headerNow);
   const focused = useChatFocused();
   const attention = useChatAttention(sessionId ?? '');
+  const cardOpenHere = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
@@ -355,6 +356,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const narrow = headerW !== null && headerW < LAYOUT.headerCompactBelow;
   const hideSub = narrow && (multi || shownTitle.length > HEADER_TITLE.longChars);
   const state = stateOf(attention, session.permissionMode === 'bypass');
+  // ticket 2047: said once. The working block and the open request card already say "Working" and "Needs you" in this chat, so the header does not.
+  // A chat shown as its terminal has neither, and a failure, a new reply and Runs without asking keep their mark.
+  const saidBelow = !chatTerm && !agyChat && (state === 'working' || (state === 'needs' && cardOpenHere));
+  const mark = saidBelow ? 'quiet' : state;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages, assistantName(store.getState(), sessionId)), 'Transcript'));
@@ -531,13 +536,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     <Head ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
       data-chat-state={state} data-column-head={multi || undefined}
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2'
-        : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('h-sheet-header border-b border-separator pl-4 pr-2', state === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
+        : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('h-sheet-header border-b border-separator pl-4 pr-2', mark === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
       {/* The thin bar in the pill's colour over this header (in the top bar: over the sheet's whole header, its positioned parent). */}
-      <StateBar state={state} />
+      <StateBar state={mark} />
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {/* In columns the shell draws them in the window chrome (one set, also when the focused column is a new chat). */}
       {embedded || inViewWindow || multi || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
-      <StatePill state={state} iconOnly={narrow} className={noDrag} />
       {/* The title (two lines at most, the full text on hover) over the project and the branch. */}
       <div className={cn('flex min-w-0 max-w-full shrink flex-col justify-center', editing ? 'flex-1' : 'flex-initial')} data-testid="header-title-row">
         <div className="flex min-w-0 items-center gap-1">
@@ -592,6 +596,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         )}
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
       </div>
+      {/* ticket 2047: the mark stands after the title, so the title keeps one x whatever the chat is doing. */}
+      <StatePill state={mark} iconOnly={narrow} className={noDrag} />
       {/* ticket 1587: one click from a worker the master started back to the master chat. */}
       {crumb ? (
         <Button size="sm" variant="quiet" data-master-back className={cn('shrink-0', noDrag)} onClick={() => void actions.openChat(session!.projectId, crumb.masterId)}><ChevronLeft aria-hidden />{MASTER_CHAT.master.copy.backToMaster}</Button>

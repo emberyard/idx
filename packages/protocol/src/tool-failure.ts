@@ -48,6 +48,71 @@ function testFacts(text: string): Facts | null {
   return { count: stated ?? (testLevel.size > 0 ? testLevel.size : null), files: unique(files) };
 }
 
+/** Colour codes a terminal program prints around its words. */
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;]*m/g;
+
+export interface TestFailure {
+  /** How many failed, and of how many: only from the runner's own one summary. Null = it did not say, or said it more than once. */
+  failed: number | null;
+  of: number | null;
+  /** The first failing test the output names. */
+  first: string | null;
+  /** The output names more than one failing test. */
+  more: boolean;
+}
+
+/** One runner's summary line as [failed, all]. A run stopped at the first failure still counts only what the line itself says. */
+function summaryOf(line: string): [number, number | null] | null {
+  // vitest "Tests  1 failed | 411 passed (412)"
+  const vitest = /^Tests\s+(\d+) failed\b.*\((\d+)\)$/.exec(line);
+  if (vitest) return [Number(vitest[1]), Number(vitest[2])];
+  // jest "Tests:       1 failed, 411 passed, 412 total"
+  const jest = /^Tests:\s+(\d+) failed\b.*?\b(\d+) total$/.exec(line);
+  if (jest) return [Number(jest[1]), Number(jest[2])];
+  // pytest "=== 1 failed, 411 passed in 3.20s ===", cargo "test result: FAILED. 411 passed; 1 failed; 0 ignored; …"
+  if (/^=*\s*(?:\d+ \w+, )*\d+ failed\b.*\bin [\d.]+s\b/.test(line) || /^test result: FAILED\./.test(line)) {
+    const n = (word: string): number => Number(new RegExp(`(\\d+) ${word}\\b`).exec(line)?.[1] ?? 0);
+    const failed = n('failed');
+    // A line that also counts errors does not say how many tests there were.
+    return [failed, /\berrors?\b/.test(line) ? null : failed + n('passed') + n('skipped') + n('ignored') + n('xfailed') + n('xpassed')];
+  }
+  return null;
+}
+
+/** The failing test a line names, in the words of its runner. */
+function failingName(line: string): string | null {
+  const m = /^FAIL\s+(?:\|[^|]*\|\s*)?\S+\s+>\s+(.+)$/.exec(line) // vitest "FAIL  a.test.ts > suite > name"
+    ?? /^\u25cf\s+(.+\s\u203a\s.+)$/.exec(line) // jest "● suite › name"
+    ?? /^FAILED\s+\S+?::(.+?)(?:\s+-\s.*)?$/.exec(line) // pytest "FAILED test_a.py::test_x - why"
+    ?? /^not ok \d+\s+-?\s*(.+)$/.exec(line) // TAP
+    ?? /^--- FAIL: (\S+)/.exec(line) // go
+    ?? /^test (\S+) \.\.\. FAILED$/.exec(line); // cargo
+  return m ? m[1]!.split(/\s+[>\u203a]\s+/).pop()!.trim() || null : null;
+}
+
+/** ticket 2047: what a failed test run says about itself: how many failed, of how many, and the first one's name. Null = nothing it states. Never guessed. */
+export function testFailureOf(output: string): TestFailure | null {
+  const lines = output.replace(ANSI, '').split('\n').map((l) => l.trim());
+  const sums = lines.map(summaryOf).filter((x) => x !== null);
+  const names = unique(lines.map(failingName).filter((x) => x !== null));
+  const one = sums.length === 1 && sums[0]![0] > 0 ? sums[0]! : null;
+  if (!one && names.length === 0) return null;
+  return { failed: one?.[0] ?? null, of: one?.[1] ?? null, first: names[0] ?? null, more: (one?.[0] ?? names.length) > 1 };
+}
+
+const ERROR_WORDS = /\b(?:error|fatal|panic|exception|denied|refused|failed|failure|cannot|can't|could not|unable|invalid|unknown|unrecognized|unexpected|missing|not found|no such|not (?:installed|supported|allowed))\b/i;
+/** A line that says only that it ended, a stack frame, or data. */
+const NOT_THE_REASON = /\bexited with\b|\bexit code\b|^at\s|^[{[]/i;
+
+/** ticket 2047: the first line of a stopped agent's own output that says an error, as it wrote it. Null when none does: nothing is picked for it. */
+export function firstErrorLine(output: string): string | null {
+  // The app's own words in front ("Start failed: Claude failed to start: ") are not the agent's.
+  const text = output.replace(ANSI, '').replace(/^\s*(?:(?:Start|Resume|Send) failed|[\w ]{1,30} failed to start):\s*/i, '').replace(/^[\w ]{1,30} failed to start:\s*/i, '');
+  const own = /\bstderr:\s*([\s\S]*)$/i.exec(text)?.[1] ?? text;
+  return own.split('\n').map((l) => l.trim()).find((l) => l !== '' && !NOT_THE_REASON.test(l) && ERROR_WORDS.test(l)) ?? null;
+}
+
 /** The first stack frame that is the project's own file (never a package under node_modules). */
 function ownFrame(text: string): string | null {
   for (const l of text.split('\n')) {

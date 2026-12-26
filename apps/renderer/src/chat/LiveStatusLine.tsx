@@ -4,7 +4,7 @@ import { useStopChat } from './stopChat';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { GOAL } from '@idx/protocol/config-goal';
 import { ArrowDown, ChevronRight, Copy, LifeBuoy, Square } from 'lucide-react';
-import { createContext, memo, type ReactElement, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, memo, type ReactElement, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { openWork, showAgentRun } from '../agentruns/agentsMemory';
@@ -104,6 +104,8 @@ function HeadHover({ sessionId, step = '', children }: { sessionId: string; step
 
 /** The running turn's own "5 steps" toggle, drawn inside the block's head (CalmTurn gives it). */
 export const TurnStepsContext = createContext<ReactNode>(null);
+/** ticket 2047: the turn's steps are listed above the block, so the block does not name the running command again. */
+export const StepsOpenContext = createContext(false);
 
 /** What the block says in one line, for the line above the message box while the block is out of view. */
 type Mark = 'working' | 'idle';
@@ -151,19 +153,23 @@ const useHelpersInDetails = (): boolean => useDetailsTab() === 'work';
 /** Overview lists the background tasks, so only then does the block fold them. */
 const useTasksInDetails = (): boolean => useDetailsTab() === 'overview';
 
-const NAME = 'w-54 min-w-0 shrink-0 type-ui text-foreground';
+/** ticket 2047: a name takes the width it needs; what stands beside it gives way first. */
+const NAME = 'min-w-0 type-ui text-foreground';
 
-function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string }) {
+/** ticket 2047: it began with the turn, so the time in the head is its time too. */
+const sameStart = (startedAt: number | null | undefined, since: number | null): boolean => typeof startedAt === 'number' && since !== null && Math.abs(startedAt - since) < CALM_SCREEN.sameStartMs;
+
+function HelperRow({ entry, sessionId, since }: { entry: RosterEntry; sessionId: string; since: number | null }) {
   const panes = usePaneCommands();
   const open = () => { const actions = { openPanel: (t: 'info') => panes.open(t) }; if (entry.run) showAgentRun(actions, sessionId, entry.run.id); else openWork(actions, sessionId); };
   const detail = entry.line ?? '';
   return (
     <Button look="row" variant="quiet" size="sm" data-run-row={entry.run?.id ?? entry.key} data-run-state={entry.state} aria-label={AGENT_RUNS.openRun(entry.title)}
-      {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className="w-full">
+      {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className="col-span-full grid grid-cols-subgrid">
       <RunMark state={entry.state} label={entry.word} />
-      <Truncate data-run-title className={cn(NAME, 'text-left @max-2xl:w-2/5')} text={entry.title} />
-      <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-subtle-foreground" text={detail} />
-      {entry.ranMs !== null ? <span data-run-time className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{formatDuration(entry.ranMs)}</span> : null}
+      <Truncate data-run-title className={cn(NAME, 'text-left')} text={entry.title} />
+      <Truncate data-run-line className="min-w-0 text-left type-meta text-subtle-foreground" text={detail} />
+      {entry.ranMs !== null && !(isActive(entry.state) && sameStart(entry.startedAt, since)) ? <span data-run-time className="text-caption/5 font-normal tabular-nums text-subtle-foreground">{formatDuration(entry.ranMs)}</span> : <span aria-hidden />}
       <ChevronRight aria-hidden className="size-icon-sm! shrink-0 text-muted-foreground" />
     </Button>
   );
@@ -174,28 +180,38 @@ function QuietLine({ children, ...rest }: { children: ReactNode; onClick(): void
   return <Button look="flush" variant="quiet" size="sm" {...rest} className="my-0.5 max-w-full self-start">{children}</Button>;
 }
 
-/** "3 helpers, 2 working", their rows, and the finished ones folded into one row when there are many. */
-function Helpers({ sessionId }: { sessionId: string }) {
+const openHelpers = (panes: ReturnType<typeof usePaneCommands>, sessionId: string): void => openWork({ openPanel: (t) => panes.open(t) }, sessionId);
+
+/** ticket 2047: "3 helpers" for the block's one head ("3 helpers, 2 working" once some are done); null with none. */
+function useHelperWords(sessionId: string): string | null {
   const { rows, extra } = useWorkingHelpers(sessionId);
+  const all = rows.length + extra;
+  const active = rows.filter((e) => isActive(e.state)).length + extra;
+  return all === 0 ? null : WORDS.work.helpers(all, active === all ? 0 : active);
+}
+
+/** The count, as the way to the Helpers list. */
+function HelperCount({ sessionId, words }: { sessionId: string; words: string }) {
   const panes = usePaneCommands();
   const inDetails = useHelpersInDetails();
+  return <Tooltip label={inDetails ? WORDS.work.inDetails(words) : STEP_ROWS.status.openLabel}><Button look="flush" variant="quiet" size="sm" data-live-open="" aria-description={STEP_ROWS.status.openLabel} onClick={() => openHelpers(panes, sessionId)}>{words}</Button></Tooltip>;
+}
+
+/** The helpers' rows, and the finished ones folded into one row when there are many. None while Details lists them: the head still counts them. */
+function Helpers({ sessionId, since }: { sessionId: string; since: number | null }) {
+  const { rows, extra } = useWorkingHelpers(sessionId);
+  const inDetails = useHelpersInDetails();
   const [allDone, setAllDone] = useState(false);
-  if (rows.length + extra === 0) return null;
+  if (rows.length === 0 || inDetails) return null;
   const active = rows.filter((e) => isActive(e.state));
   const done = rows.filter((e) => !isActive(e.state));
-  const words = WORDS.work.helpers(rows.length + extra, active.length + extra);
   const folded = done.length > AGENT_RUNS.doneShownUpTo && !allDone;
   return (
-    <div data-working-helpers={rows.length + extra} className="flex min-w-0 flex-col">
-      <QuietLine data-live-open="" aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)}>{inDetails ? WORDS.work.inDetails(words) : words}</QuietLine>
-      {inDetails ? null : (
-        <>
-          {(folded ? active : rows).map((e) => <HelperRow key={e.key} entry={e} sessionId={sessionId} />)}
-          {done.length > AGENT_RUNS.doneShownUpTo ? (
-            <Button look="row" variant="quiet" size="sm" data-agents-done-fold aria-expanded={allDone} aria-label={AGENT_RUNS.doneFoldLabel(done.length, allDone)} onClick={() => setAllDone((v) => !v)} className="self-start text-subtle-foreground">{AGENT_RUNS.doneFold(done.length)}</Button>
-          ) : null}
-        </>
-      )}
+    <div data-working-helpers={rows.length + extra} className="grid min-w-0 grid-cols-[auto_fit-content(60%)_minmax(0,1fr)_auto_auto] gap-x-2">
+      {(folded ? active : rows).map((e) => <HelperRow key={e.key} entry={e} sessionId={sessionId} since={since} />)}
+      {done.length > AGENT_RUNS.doneShownUpTo ? (
+        <Button look="row" variant="quiet" size="sm" data-agents-done-fold aria-expanded={allDone} aria-label={AGENT_RUNS.doneFoldLabel(done.length, allDone)} onClick={() => setAllDone((v) => !v)} className="col-span-full justify-self-start text-subtle-foreground">{AGENT_RUNS.doneFold(done.length)}</Button>
+      ) : null}
     </div>
   );
 }
@@ -212,6 +228,23 @@ export function CommandWell({ command }: { command: string }) {
 
 /** "Stop Tests": the task's own name, spelled as it is, when it is short enough, else just "Stop". */
 export const stopWords = (title: string): string => (title.length <= CALM_SCREEN.stopNameMax ? WORDS.work.stopTask(title) : BACKGROUND_WORK.stopAsk);
+
+/** ticket 2047: the command the turn is waiting on, by its name, with its exact text on request. Stopping it is stopping the reply: that button is in the message box. */
+function CommandRow({ command, startedAt, since }: { command: NonNullable<LiveStatus['command']>; startedAt: number; since: number | null }) {
+  const now = useNow(RENDERER.clockTickMs);
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-running-command className="flex min-w-0 flex-col">
+      <div className="flex min-h-control-sm min-w-0 items-center gap-2 px-px">
+        <StatusGlyph kind="running" label={LIVE_STATUS.copy.runningCommand} title={LIVE_STATUS.copy.runningCommand} />
+        <Truncate data-command-name className={cn(NAME, 'flex-1', !command.described && 'type-code')} text={command.name} />
+        {sameStart(startedAt, since) ? null : <span className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{formatDuration(Math.max(0, now - startedAt))}</span>}
+        {command.name === command.text.trim() ? null : <Button size="sm" variant="quiet" look="action" data-command-show aria-expanded={shown} onClick={() => setShown((v) => !v)}>{shown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button>}
+      </div>
+      {shown ? <div className="py-1 pl-5"><CommandWell command={command.text} /></div> : null}
+    </div>
+  );
+}
 
 /** One background task: what it is, how long, its exact command on request, and its own Stop (which asks first). */
 function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: string; name: string; now: number }) {
@@ -281,7 +314,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
 }
 
 /** The block: the head, then the helpers and the tasks, between two hairlines. Out of view, it says itself to the line above the message box. */
-function WorkingBlock({ sessionId, head, words, mark = 'working', since }: { sessionId: string; head: ReactNode; words: string; mark?: Mark; since: number | null }) {
+function WorkingBlock({ sessionId, head, command = null, words, mark = 'working', since }: { sessionId: string; head: ReactNode; /** The running command's row. */ command?: ReactNode; words: string; mark?: Mark; since: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const [out, setOut] = useState(false);
   useEffect(() => {
@@ -296,7 +329,8 @@ function WorkingBlock({ sessionId, head, words, mark = 'working', since }: { ses
   return (
     <div ref={ref} data-working-block className="@container flex w-full min-w-0 flex-col border-y border-separator py-1.5">
       {head}
-      <Helpers sessionId={sessionId} />
+      {command}
+      <Helpers sessionId={sessionId} since={since} />
       <Tasks sessionId={sessionId} />
     </div>
   );
@@ -347,21 +381,22 @@ export function LiveAboveBox({ sessionId }: { sessionId: string }) {
 const HEAD = 'flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-subtle-foreground';
 const HEAD_WORD = 'shrink-0 type-verb text-foreground';
 
-/** The steps toggle and the turn's time: "5 steps · 4m 12s". */
-function HeadMeta({ since, now }: { since: number | null; now: number }) {
+/** The helpers, the steps toggle and the turn's time: "3 helpers · 5 steps · 4m 12s". */
+function HeadMeta({ sessionId, since, now, counted = false }: { sessionId: string; since: number | null; now: number; /** The head's own words already count the helpers. */ counted?: boolean }) {
   const steps = useContext(TurnStepsContext);
-  if (!steps && since === null) return null;
-  return (
-    <span className="flex shrink-0 items-center gap-1 type-meta tabular-nums">
-      {steps}
-      {steps && since !== null ? <span aria-hidden>{'\u00b7'}</span> : null}
-      {since !== null ? <span data-live-clock aria-hidden>{formatDuration(Math.max(0, now - since))}</span> : null}
-    </span>
-  );
+  const helpers = useHelperWords(sessionId);
+  const parts = [
+    helpers !== null && !counted ? <HelperCount key="helpers" sessionId={sessionId} words={helpers} /> : null,
+    steps ? <Fragment key="steps">{steps}</Fragment> : null,
+    since !== null ? <span key="time" data-live-clock aria-hidden>{formatDuration(Math.max(0, now - since))}</span> : null,
+  ].filter((p) => p !== null);
+  if (parts.length === 0) return null;
+  return <span className="flex shrink-0 items-center gap-1 type-meta tabular-nums">{parts.flatMap((p, i) => (i === 0 ? [p] : [<span key={`dot-${i}`} aria-hidden>{'\u00b7'}</span>, p]))}</span>;
 }
 
 /** The head once the turn has ended and something still runs behind the chat. */
 function BehindHead({ sessionId, since }: { sessionId: string; since: number | null }) {
+  const panes = usePaneCommands();
   const alive = useAlive(sessionId);
   const now = useNow(since !== null ? RENDERER.clockTickMs : 0);
   const helpers = alive.needs > 0 ? 0 : alive.helpers;
@@ -370,9 +405,12 @@ function BehindHead({ sessionId, since }: { sessionId: string; since: number | n
     <div data-testid="live-status" data-kind="background" className={HEAD}>
       <StatusGlyph kind="working" label={words} title={words} />
       <HeadHover sessionId={sessionId}>
-        <span aria-hidden className="min-w-0 overflow-hidden"><Truncate data-live-text className={cn('block', HEAD_WORD, 'shrink')} text={words} /></span>
+        {helpers > 0 ? (
+          // The words already count the helpers, so they are the way to their list.
+          <Button look="flush" variant="quiet" size="sm" data-live-open="" aria-label={STEP_ROWS.status.openLabel} onClick={() => openHelpers(panes, sessionId)}><Truncate data-live-text className={cn('block', HEAD_WORD, 'shrink')} text={words} /></Button>
+        ) : <span aria-hidden className="min-w-0 overflow-hidden"><Truncate data-live-text className={cn('block', HEAD_WORD, 'shrink')} text={words} /></span>}
       </HeadHover>
-      <HeadMeta since={since} now={now} />
+      <HeadMeta sessionId={sessionId} since={since} now={now} counted={helpers > 0} />
       <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{words}</span>
     </div>
   );
@@ -397,6 +435,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const [, rerender] = useState(0);
   const messages = useMessageFacts(sessionId);
   const steps = useContext(TurnStepsContext);
+  const stepsOpen = useContext(StepsOpenContext);
   const task = useBackgroundCount(sessionId).jobs.find((t) => t.taskType !== 'local_agent');
   const signalAt = lastSignal(sessionId);
   const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
@@ -428,7 +467,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
             </span>
           ) : null}
           <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(spokenAgo)}. ${why}`}</span>
-          {steps ? <span className="ml-auto shrink-0 type-meta">{steps}</span> : null}
+          <span className="ml-auto shrink-0"><HeadMeta sessionId={sessionId} since={null} now={now} /></span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-6">
           <Tooltip label={why} className="min-w-0 flex-1 basis-64">
@@ -452,22 +491,24 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const stepClock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   const detail = step ? (stepClock !== null && stepClock !== turnClock ? `${step} ${stepClock}` : step) : '';
   const onHover = s.kind === 'tool' || s.kind === 'agents';
+  // ticket 2047: a command that takes a while stands in its own row, unless the steps are open above and name it there.
+  const command = s.command && !stepsOpen && s.since !== null && now - s.since >= CALM_SCREEN.commandRowAfterMs ? s.command : null;
   const head = (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className={HEAD}>
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
       {/* One run of words for what it is doing; the steps and time stand between the two parts (`order`). */}
       <span aria-hidden data-live-text className="contents">
-        <HeadHover sessionId={sessionId} step={onHover ? detail : ''}><span className={HEAD_WORD}>{s.label}</span></HeadHover>
+        <HeadHover sessionId={sessionId} step={onHover && !command ? detail : ''}><span className={HEAD_WORD}>{command ? LIVE_STATUS.copy.working : s.label}</span></HeadHover>
         {detail && !onHover ? <Truncate className="order-2 min-w-0 type-meta" text={` ${detail}`} full={detail} /> : null}
       </span>
-      <span className="order-1 contents [&>*]:order-1"><HeadMeta since={turnSince} now={now} /></span>
+      <span className="order-1 contents [&>*]:order-1"><HeadMeta sessionId={sessionId} since={turnSince} now={now} /></span>
       {age ? <span data-live-age aria-hidden className="order-3 type-meta min-w-0 shrink truncate text-subtle-foreground">{age}</span> : null}
       {s.note ? <Truncate data-live-note className="order-3 type-meta text-subtle-foreground" text={s.note} full={s.note} /> : null}
       <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
   // The line above the box names what runs: the step, else the background task, else the state word.
-  return <WorkingBlock sessionId={sessionId} head={head} words={step ?? (task ? WORDS.work.running(plainJobName(jobTitle(task, messages))) : s.label)} mark={s.kind === 'reconnecting' ? 'idle' : 'working'} since={turnSince} />;
+  return <WorkingBlock sessionId={sessionId} head={head} command={command ? <CommandRow command={command} startedAt={s.since!} since={turnSince} /> : null} words={step ?? (task ? WORDS.work.running(plainJobName(jobTitle(task, messages))) : s.label)} mark={s.kind === 'reconnecting' ? 'idle' : 'working'} since={turnSince} />;
 });
 
 /** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */
@@ -501,13 +542,12 @@ function callWords(input: unknown): string {
 /** ticket 2014: from the press until the turn really ends. A program that takes long can be stopped itself (Stop chat asks first). */
 function StoppingLine({ sessionId, slow }: { sessionId: string; slow: boolean }) {
   const stopChat = useStopChat();
-  const steps = useContext(TurnStepsContext);
   const label = slow ? INTERRUPT.stillStoppingLabel : INTERRUPT.stoppingLabel;
   return <WorkingBlock sessionId={sessionId} words={label} since={null} head={(
     <div data-testid="live-status" data-kind="stopping" className={HEAD}>
       <StatusGlyph kind="working" label={label} title={label} />
       <span role="status" data-live-text className={HEAD_WORD}>{label}</span>
-      {steps ? <span className="shrink-0 type-meta">{steps}</span> : null}
+      <HeadMeta sessionId={sessionId} since={null} now={0} />
       {slow ? <Button variant="quiet" size="sm" data-stop-chat onClick={() => void stopChat(sessionId)}>{CHAT_STOP.copy.menu}</Button> : null}
     </div>
   )} />;
