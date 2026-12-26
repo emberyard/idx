@@ -1,5 +1,4 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { RECAP } from '#config';
 import { CircleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import { recapState } from '../chat/RecapCard';
@@ -20,7 +19,7 @@ export function failedIn(items: readonly TimelineItem[]): string[] {
 
 /**
  * ticket 2049: Overview's first line: the chat's last answer is there, and what failed in it. A chat at work, one that waits (its card says it) and one
- * that stopped with an error (said above the tabs) have no such line.
+ * that stopped with an error (said above the tabs) have no such line. How it ended is said only where that is known.
  */
 export function StandLine({ sessionId }: { sessionId: string }) {
   const items = useChatFacts(sessionId);
@@ -28,11 +27,12 @@ export function StandLine({ sessionId }: { sessionId: string }) {
   const turn = useTurn(sessionId);
   const failed = useMemo(() => failedIn(items), [items]);
   if (status === 'working' || status === 'error' || (turn && isBlocker(turn))) return null;
-  const word = failed.length > 0 ? RECAP.copy.finished : recapState(turn);
-  if (word === null) return null;
+  // A check that failed does not say that the answer finished: a stopped or cut-off one can have it too.
+  const word = recapState(turn);
+  if (word === null && failed.length === 0) return null;
   return (
     <div data-info-stand className="flex flex-col gap-1 py-1 type-ui text-foreground">
-      <span>{word}</span>
+      {word === null ? null : <span>{word}</span>}
       {failed.map((f) => <span key={f} data-info-failed className="flex min-w-0 items-start gap-1.5 text-danger-text"><CircleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0" /><span className="min-w-0 wrap-anywhere">{f}</span></span>)}
     </div>
   );
