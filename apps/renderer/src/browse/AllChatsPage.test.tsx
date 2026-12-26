@@ -165,6 +165,8 @@ describe('ticket 1790 All chats: one list, preview at wide widths', () => {
     const { user, store } = renderWithIdx(<AllChatsPage />, { state: dated });
     await screen.findByTestId('all-chats-preview');
     const search = screen.getByRole('searchbox');
+    // Nothing is highlighted at rest: the first Down takes the newest chat.
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     await waitFor(() => expect(screen.getByTestId('all-chats-preview')).toHaveAttribute('data-preview-chat', 'y1'));

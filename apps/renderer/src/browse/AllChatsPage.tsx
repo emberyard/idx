@@ -1,4 +1,5 @@
 import { ALL_CHATS, LISTS, RECALL, RENDERER, SEARCH, WORDS, type AllChatsFilter } from '#config';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { MessagesSquare, Pin, PinOff } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RecallHit, SessionSearchHit } from '../host/rpc';
@@ -11,6 +12,7 @@ import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { ChatMark, ListAgentMark, RowAgentMark } from '../sidebar/marks';
 import { lookOf, stateOf } from '../ui/attentionVisual';
+import { rowDot } from '../sidebar/rowDot';
 import { useElementWidth } from '../lib/useElementWidth';
 import { InlineEdit } from '../ui/InlineEdit';
 import { useSidebarHold } from '../sidebar/stableOrder';
@@ -97,7 +99,7 @@ function useMessageHits(query: string, projectId: string | null, /** The chats w
 }
 
 /** The columns of the table, one set of widths for the heading and every row: the mark, the title, the project, the state, and the age or the row's buttons. */
-const COL = { mark: 'flex w-3 shrink-0 items-center justify-center', title: 'min-w-0 flex-1', project: 'hidden w-70 shrink-0 [overflow-wrap:anywhere] @xl/list:block', state: 'hidden w-20 shrink-0 @2xl/list:block', last: 'w-20 shrink-0' } as const;
+const COL = { mark: 'flex w-3 shrink-0 items-center justify-center', title: 'min-w-0 flex-1', project: 'hidden w-36 shrink-0 [overflow-wrap:anywhere] @xl/list:block @4xl/list:w-70', state: 'hidden w-20 shrink-0 @2xl/list:block', last: 'w-20 shrink-0' } as const;
 
 const AGE = 'type-meta whitespace-nowrap tabular-nums text-subtle-foreground';
 
@@ -111,8 +113,11 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, lit, last, o
   // The state is the one attention state of an app chat; an outside chat has none the app could know.
   const att = useChatAttention(c.session?.id ?? '');
   const state = outside || c.archived ? 'quiet' : stateOf(att);
-  const stateWord = state === 'quiet' || state === 'bypass' ? '' : WORDS.state[state];
-  const look = lookOf(att);
+  // A chat that waits says what its sidebar row says: a usage limit and a restart cut are not "Failed".
+  const dot = state !== 'quiet' && att.state === 'needs_you' && c.session ? rowDot({ status: c.session.status, attn: att, riskGlyph: null, unread: false, startFailed: false, limitTip: undefined, failedLabel: START_FAILURE.copy.sidebarState, lastError: c.session.lastError ?? null }) : null;
+  const stateWord = dot ? dot.label : state === 'quiet' || state === 'bypass' ? '' : WORDS.state[state];
+  const failed = state === 'failed' && c.session?.status === 'error' && dot?.kind !== 'limit';
+  const mark = dot?.kind ?? lookOf(att).glyph;
   const pin = () => void actions.setPinned(c.id, !c.pinned);
   const age = formatAge(now - c.lastAt);
   const buttons = !c.archived && c.session !== undefined;
@@ -125,7 +130,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, lit, last, o
       data-reveal-group="" data-reveal-on={active && lit ? '' : undefined}
       className={cn('group relative flex min-h-10 cursor-default items-center gap-3 py-0.5 transition-quick', !last && 'border-b border-separator', active && lit ? 'bg-overlay-hover' : 'hover:bg-overlay-hover')}>
       <span data-all-chats-state className={COL.mark} onClick={picked === null ? undefined : (e: MouseEvent) => e.stopPropagation()}>
-        {picked !== null ? <Check aria-label={C.select(c.title)} checked={picked} onChange={() => onPick(c)} /> : outside || c.archived ? null : <ChatMark kind={look.glyph} label={stateWord} />}
+        {picked !== null ? <Check aria-label={C.select(c.title)} checked={picked} onChange={() => onPick(c)} /> : outside || c.archived ? null : <ChatMark kind={mark} label={stateWord} />}
       </span>
       <span data-chat-line className={cn(COL.title, 'flex flex-col')}>
         {renaming ? (
@@ -146,7 +151,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, lit, last, o
       {showProject ? <span data-col="project" data-testid="all-chats-project" className={cn(COL.project, 'type-meta text-subtle-foreground')}>
         {outside ? <Tooltip bare label={C.outsideHint}><span data-col="where">{[C.outsideApp, c.projectName].filter(Boolean).join(' \u00b7 ')}</span></Tooltip> : c.projectName}
       </span> : null}
-      <span data-col="state" className={cn(COL.state, 'type-meta', state === 'needs' ? 'font-semibold text-attn-text' : state === 'failed' ? 'text-danger-text' /* Failed: the cross at the left says it too */ : 'text-subtle-foreground')}>
+      <span data-col="state" className={cn(COL.state, 'type-meta', failed ? 'text-danger-text' /* Failed: the cross at the left says it too */ : state === 'needs' || state === 'failed' ? 'font-semibold text-attn-text' : 'text-subtle-foreground')}>
         {!showProject && outside ? <span data-col="where" className="text-subtle-foreground">{C.where.outside}</span> : stateWord}
       </span>
       {/* The row's buttons take the age's place while the row is hovered, focused or highlighted. */}
@@ -341,8 +346,10 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
     }
     if (n === 0) return;
     const to = (i: number) => move(Math.max(0, Math.min(n - 1, i)));
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); to(active + (e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); to(active + (e.key === 'PageDown' ? LISTS.overscanRows : -LISTS.overscanRows)); }
+    // With no highlight drawn yet, the first step lands on the first row, not past it.
+    const from = lit ? active : -1;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); to(from + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); to(from + (e.key === 'PageDown' ? LISTS.overscanRows : -LISTS.overscanRows)); }
     else if ((e.key === 'Home' || e.key === 'End') && !inSearch) { e.preventDefault(); to(e.key === 'Home' ? 0 : n - 1); }
     else if (e.key === 'Enter' && (inSearch || (e.target as HTMLElement).getAttribute('role') === 'listbox')) { e.preventDefault(); open(active); }
   };
