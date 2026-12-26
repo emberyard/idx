@@ -474,8 +474,6 @@ export const WORDS = {
     noChanges: 'No changes',
     /** One line for the finished chats that changed no file, ran no check and ask nothing. */
     quiet: (n: number): string => `${n} finished with no changes`,
-    /** "Tests failed: 1 of 412, retries twice": only what the test run printed itself. With several names, the first and how many more. */
-    testsFailed: (failed: number, total: number | null, names: readonly string[]): string => `Tests failed: ${failed}${total !== null && total > failed ? ` of ${total}` : ''}${names.length > 0 ? `, ${names[0]}` : ''}${names.length > 0 && failed > 1 ? ` and ${failed - 1} more` : ''}`,
     askToFix: 'Ask to fix',
     askToFixHelp: 'Writes it in the box. Nothing is sent.',
   },
@@ -522,9 +520,9 @@ export const WORDS = {
   inbox: {
     needs: 'Needs you', review: 'To review', working: 'Working',
     markReviewed: 'Mark reviewed',
-    reviewed: 'Reviewed',
-    unmarkReviewed: 'Mark not reviewed',
     markAllReviewed: 'Mark all reviewed',
+    /** The box beside one file of a change. */
+    reviewed: 'Reviewed',
     markedReviewed: (n: number): string => (n === 1 ? '1 result marked reviewed' : `${n} results marked reviewed`),
     reviewedNext: 'Reviewed, next',
     /** The walk: "2 of 7 to review". */

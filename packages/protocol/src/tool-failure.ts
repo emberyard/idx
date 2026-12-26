@@ -48,6 +48,71 @@ function testFacts(text: string): Facts | null {
   return { count: stated ?? (testLevel.size > 0 ? testLevel.size : null), files: unique(files) };
 }
 
+/** Colour codes a terminal program prints around its words. */
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;]*m/g;
+
+export interface TestFailure {
+  /** How many failed, and of how many: only from the runner's own one summary. Null = it did not say, or said it more than once. */
+  failed: number | null;
+  of: number | null;
+  /** The first failing test the output names. */
+  first: string | null;
+  /** The output names more than one failing test. */
+  more: boolean;
+}
+
+/** One runner's summary line as [failed, all]. A run stopped at the first failure still counts only what the line itself says. */
+function summaryOf(line: string): [number, number | null] | null {
+  // vitest "Tests  1 failed | 411 passed (412)"
+  const vitest = /^Tests\s+(\d+) failed\b.*\((\d+)\)$/.exec(line);
+  if (vitest) return [Number(vitest[1]), Number(vitest[2])];
+  // jest "Tests:       1 failed, 411 passed, 412 total"
+  const jest = /^Tests:\s+(\d+) failed\b.*?\b(\d+) total$/.exec(line);
+  if (jest) return [Number(jest[1]), Number(jest[2])];
+  // pytest "=== 1 failed, 411 passed in 3.20s ===", cargo "test result: FAILED. 411 passed; 1 failed; 0 ignored; …"
+  if (/^=*\s*(?:\d+ \w+, )*\d+ failed\b.*\bin [\d.]+s\b/.test(line) || /^test result: FAILED\./.test(line)) {
+    const n = (word: string): number => Number(new RegExp(`(\\d+) ${word}\\b`).exec(line)?.[1] ?? 0);
+    const failed = n('failed');
+    // A line that also counts errors does not say how many tests there were.
+    return [failed, /\berrors?\b/.test(line) ? null : failed + n('passed') + n('skipped') + n('ignored') + n('xfailed') + n('xpassed')];
+  }
+  return null;
+}
+
+/** The failing test a line names, in the words of its runner. */
+function failingName(line: string): string | null {
+  const m = /^FAIL\s+(?:\|[^|]*\|\s*)?\S+\s+>\s+(.+)$/.exec(line) // vitest "FAIL  a.test.ts > suite > name"
+    ?? /^\u25cf\s+(.+\s\u203a\s.+)$/.exec(line) // jest "● suite › name"
+    ?? /^FAILED\s+\S+?::(\S+)/.exec(line) // pytest "FAILED test_a.py::test_x - why"
+    ?? /^not ok \d+\s+-?\s*(.+)$/.exec(line) // TAP
+    ?? /^--- FAIL: (\S+)/.exec(line) // go
+    ?? /^test (\S+) \.\.\. FAILED$/.exec(line); // cargo
+  return m ? m[1]!.split(/\s+[>\u203a]\s+/).pop()!.trim() || null : null;
+}
+
+/** ticket 2047: what a failed test run says about itself: how many failed, of how many, and the first one's name. Null = nothing it states. Never guessed. */
+export function testFailureOf(output: string): TestFailure | null {
+  const lines = output.replace(ANSI, '').split('\n').map((l) => l.trim());
+  const sums = lines.map(summaryOf).filter((x) => x !== null);
+  const names = unique(lines.map(failingName).filter((x) => x !== null));
+  const one = sums.length === 1 && sums[0]![0] > 0 ? sums[0]! : null;
+  if (!one && names.length === 0) return null;
+  return { failed: one?.[0] ?? null, of: one?.[1] ?? null, first: names[0] ?? null, more: (one?.[0] ?? names.length) > 1 };
+}
+
+const ERROR_WORDS = /\b(?:error|fatal|panic|exception|denied|refused|failed|failure|cannot|can't|could not|unable|invalid|unknown|unrecognized|unexpected|missing|not found|no such|not (?:installed|supported|allowed))\b/i;
+/** A line that says only that it ended, a stack frame, or data. */
+const NOT_THE_REASON = /\bexited with\b|\bexit code\b|^at\s|^[{[]/i;
+
+/** ticket 2047: the first line of a stopped agent's own output that says an error, as it wrote it. Null when none does: nothing is picked for it. */
+export function firstErrorLine(output: string): string | null {
+  // The app's own words in front ("Start failed: Claude failed to start: ") are not the agent's.
+  const text = output.replace(ANSI, '').replace(/^\s*(?:(?:Start|Resume|Send) failed|[\w ]{1,30} failed to start):\s*/i, '').replace(/^[\w ]{1,30} failed to start:\s*/i, '');
+  const own = /\bstderr:\s*([\s\S]*)$/i.exec(text)?.[1] ?? text;
+  return own.split('\n').map((l) => l.trim()).find((l) => l !== '' && !NOT_THE_REASON.test(l) && ERROR_WORDS.test(l)) ?? null;
+}
+
 /** The first stack frame that is the project's own file (never a package under node_modules). */
 function ownFrame(text: string): string | null {
   for (const l of text.split('\n')) {
@@ -81,41 +146,4 @@ export function plainToolFailure(output: string, command?: string): { sentence: 
   if (frame && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) return { sentence: TOOL_FAILURE.somethingIn(frame), detail: text };
   void command;
   return { sentence: TOOL_FAILURE.neutral, detail: text };
-}
-
-/** `total`: how many ran, when the runner said so. `names`: the failed tests it named, in its order. */
-export interface FailedTests { failed: number; total: number | null; names: string[] }
-
-// eslint-disable-next-line no-control-regex -- the colours a runner prints
-const COLOUR = /\u001b\[[0-9;]*m/g;
-/** A runner's closing line: vitest "Tests  3 failed | 1 passed (4)", jest "Tests: 2 failed, 1 passed, 3 total", pytest "3 failed, 1 passed in 0.03s". */
-const SUMMARY = /^(?:Tests:?\s+(?=\d)|=*\s*(?=(?:\d+ [a-z]+, )*\d+ failed\b))(?:\d+ [a-z]+(?:\s*[,|]\s*)?)+\s*(?:\(\d+\)|in [\d.]+m?s\b.*|=*)?\s*=*$/;
-const lastPart = (s: string, sep: RegExp): string => s.split(sep).at(-1)!.trim();
-
-/** The failed tests a test run's own output states, or null when it states none. Nothing is worked out: a count or a name it did not print is left out. */
-export function failedTests(output: string): FailedTests | null {
-  let failed = 0;
-  let total: number | null = 0;
-  let stated = false;
-  const names: string[] = [];
-  for (const raw of output.replace(COLOUR, '').split('\n')) {
-    const l = raw.trim();
-    if (SUMMARY.test(l)) {
-      const n = (word: string): number | null => { const m = new RegExp(`(\\d+) ${word}\\b`).exec(l); return m ? Number(m[1]) : null; };
-      const bad = n('failed');
-      const good = n('passed');
-      failed += bad ?? 0;
-      stated ||= bad !== null;
-      const all = good !== null ? (bad ?? 0) + good : n('total') ?? (Number(/\((\d+)\)$/.exec(l)?.[1]) || null);
-      total = total === null || all === null ? null : total + all;
-      continue;
-    }
-    const name = /^FAIL\s+\S+\s+>\s+(.+)$/.exec(l)?.[1] ? lastPart(l, /\s>\s/)
-      : /^●\s+\S/.test(l) && !/^●\s+(?:Console|Test suite failed to run|Cannot log after)/.test(l) ? lastPart(l.slice(1), /\s›\s/)
-      : /^FAILED\s+\S+::/.test(l) ? lastPart(l.replace(/^FAILED\s+/, '').split(' - ')[0]!, /::/)
-      : /^not ok \d+ - (.+)$/.exec(l)?.[1] ?? /^--- FAIL: (\S+)/.exec(l)?.[1];
-    if (name && !names.includes(name)) names.push(name);
-  }
-  if (!stated) return names.length > 0 ? { failed: names.length, total: null, names } : null;
-  return failed > 0 ? { failed, total, names } : null;
 }

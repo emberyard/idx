@@ -450,7 +450,7 @@ export const REVIEW = {
     tooNarrow: 'Too narrow for side by side',
     foldGenerated: 'Fold generated', collapseAll: 'Collapse all', openInEditor: 'Open in editor', fileMore: (path: string): string => `More for ${path}`,
     /** One verb for "I have looked at this", for a change, a file and a finished result. It writes nothing; the commit sheet can start from the reviewed files. */
-    accept: WORDS.inbox.markReviewed, acceptFile: WORDS.inbox.markReviewed, accepted: WORDS.inbox.reviewed, unaccept: WORDS.inbox.unmarkReviewed,
+    accept: WORDS.inbox.markReviewed, acceptFile: WORDS.inbox.markReviewed, accepted: WORDS.inbox.reviewed, unaccept: 'Mark not reviewed',
     revert: 'Undo', revertFile: 'Undo file', deleteFile: 'Delete file', reverted: 'Undone',
     revertToast: (change: number, file: string): string => `Undid change ${change} in ${file}`,
     undoRevert: 'Undo the undo',
