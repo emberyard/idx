@@ -26,6 +26,10 @@ export const CALM_SCREEN = {
   toastBesideMinPx: 280,
   /** ticket 2031: a background task's Stop button carries its name up to this many characters ("Stop tests"), else it says "Stop". */
   stopNameMax: 20,
+  /** ticket 2047: a helper, or a command, that began this close to the turn has the turn's own clock: its row does not repeat the time. */
+  sameStartMs: 10_000,
+  /** ticket 2047: a command gets its own row in the working block once it has run this long, so quick ones do not make the thread jump. */
+  commandRowAfterMs: 3_000,
   made: {
     /** ticket 1899: reports and pictures the chat made, listed in the result block before "N more". */
     max: 3,
@@ -34,6 +38,11 @@ export const CALM_SCREEN = {
     lastAnswer: 'Last answer',
     checkOk: (name: string): string => `${name} passed`,
     checkFailed: (name: string): string => `${name} failed`,
+    /** ticket 2047: "Tests failed: 1 of 412, keeps the old key". Each part only where the run itself said it. */
+    checkFailedWith: (name: string, x: { failed: number | null; of: number | null; first: string | null; more: boolean }): string => {
+      const n = x.failed === null ? '' : x.of === null ? String(x.failed) : `${x.failed} of ${x.of}`;
+      return `${name} failed: ${[n, x.first === null ? '' : x.more ? `first: ${x.first}` : x.first].filter(Boolean).join(', ')}`;
+    },
     notDone: 'Not done',
     /** ticket 1918: a check that ran and proves nothing now, and a change nothing checked. */
     noCheck: 'No check ran',

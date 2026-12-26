@@ -2,6 +2,7 @@ import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { chatOutputs } from '../info/outputs';
 import { runsFromRows } from '@idx/protocol/check-runs';
 import { turnChecks } from '@idx/protocol/spoken';
+import { testFailureOf, type TestFailure } from '@idx/protocol/tool-failure';
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { FINDINGS } from '@idx/protocol/config-findings';
 import { quietGoal } from '@idx/protocol/config-goal';
@@ -22,7 +23,7 @@ import type { Message, Part } from '../host/rpc';
 import { repairAfterWords, repairReplays } from './replayRepair';
 import { grownWords, onlyChange, type Words } from './messageFacts';
 
-export type TurnChecks = ReturnType<typeof turnChecks>;
+export type TurnChecks = ReturnType<typeof turnChecks> & { /** ticket 2047: what the failed test run said about itself, when it did. */ failedTests?: TestFailure };
 export interface ChangedFile { path: string; add: number; del: number; found?: boolean | undefined; shared?: boolean | undefined }
 /**
  * One tool step. `startedAt`/`endedAt` come from message timestamps (ticket 64): a call starts when its assistant message
@@ -347,7 +348,13 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     // ticket 661: rows of a split turn time their own run; the footer keeps the turn's total.
     const timed = !multi && items.some((i) => i.kind === 'work' && i.durationMs !== null);
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
-    const ran = turnChecks(runsFromRows(turn.parts.map((x) => ({ parts: [x.part], ts: x.ts }))));
+    const runs = runsFromRows(turn.parts.map((x) => ({ parts: [x.part], ts: x.ts })));
+    const ran: TurnChecks = turnChecks(runs);
+    if (ran.checks.some((c) => c.id === 'tests' && !c.ok)) {
+      const last = runs.findLast((r) => turnChecks([r]).checks.some((c) => c.id === 'tests'));
+      const said = last?.result?.output ? testFailureOf(last.result.output) : null;
+      if (said) ran.failedTests = said;
+    }
     if (ran.checks.length > 0 || ran.unproven.length > 0) final.answer.checks = ran;
     const steps = items.filter((i) => i.kind === 'work' || i.kind === 'agent');
     if (steps.length > 0) final.answer.steps = steps;

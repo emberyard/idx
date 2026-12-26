@@ -52,8 +52,8 @@ export const RED_USES = ['destructive-action', 'failed-result', 'runs-without-as
 export const AMBER_USES = ['waiting-on-you', 'medium-risk'] as const;
 
 /** Hold to allow. Not a danger button. The fill is an overlay token, not a tinted primary. */
-/** IDX-1259 r2: the hold fill is the darker accent step, clearly visible on the steel-blue button (white 9% was not). */
-export const HOLD_ALLOW = { variant: 'primary', hue: 'neutral', fillClass: 'bg-accent-strong' } as const;
+/** Ticket 2047: the button is ink, so the fill is the ink button's own pressed step (the accent step was a blue band, and in dark its words failed contrast). */
+export const HOLD_ALLOW = { variant: 'primary', hue: 'neutral', fillClass: 'bg-primary-pressed' } as const;
 
 /**
  * IDX-1259 (design v3, 21 Nov): an approval, question or form card is a raised card (popover fill, hairline) with a `risk-stripe` on its left edge

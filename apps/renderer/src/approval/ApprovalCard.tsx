@@ -3,6 +3,7 @@ import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/co
 import { heldShellSteps, isAppDataHold } from '@idx/protocol/bypass-policy';
 import { alwaysLabel, alwaysScope, type AlwaysScope, type CommandDescription, describeCommand } from '@idx/protocol/command-steps';
 import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
+import { reasonBeyondTitle } from '@idx/protocol/approval-tier';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -180,7 +181,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 
   const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n');
   const compact = variant === 'row' && !second;
-  const reasonText = riskReason(permission);
+  // ticket 2047: a reason that is only the title again is not said twice.
+  const reasonText = reasonBeyondTitle(riskReason(permission), title);
   // Said only where it is known: a force push or a hard reset cannot be put back; of another command that changes things the app cannot tell.
   const undoWord = !command ? null : commandIrreversible(command) ? WORDS.request.cannotUndo : tier === 'medium' ? WORDS.request.unknownUndo : null;
   // Review and Always allow swap the button that was pressed for another: the focus it had goes to the card, so Esc and 3 work in the step.
@@ -241,16 +243,14 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       {left ? <div {...(compact && !undoLine ? { 'data-reveal': '' } : {})} data-testid="approval-secondary" className="order-first flex min-w-0 flex-wrap items-center gap-2 transition-quick">{left}</div> : null}
     </div>
   );
-  const rule = ruleAndAfter(scope);
-  const [beforeRule, afterRule] = rule ? WORDS.always.line(rule).split(rule) : ['', ''];
-  // Low risk says what it covers on the line; Medium only that there is such a choice. Both open the step; neither grants.
+  // ticket 2047: one name for the choice, the same as on the iPhone. What it would cover is on its hover and, in full, in the step it opens; it grants nothing.
   const alwaysRow = allowAlways && canAnswer && !reason ? (
     <div className="min-w-0 shrink-0 border-t border-separator pt-1.5" data-answer-row>
-      <Tooltip className="-ml-3 max-w-[calc(100%+var(--spacing)*3)]" label={WORDS.always.openHelp} keys={KEYS.always}>
-        <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-expanded={false} className="min-h-[calc(var(--spacing)*7.75)] max-w-full text-left whitespace-normal text-foreground" onClick={send('always')}>
-          <span className="min-w-0 wrap-anywhere">{tier === 'medium' ? WORDS.always.open : rule ? <>{beforeRule}<code className="type-code text-caption">{rule}</code>{afterRule}</> : alwaysLabel(scope)}</span>
+      <Tooltip className="-ml-3" label={`${alwaysLabel(scope)}\n${WORDS.always.openHelp}`} keys={KEYS.always}>
+        <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-expanded={false} className="min-h-[calc(var(--spacing)*7.75)] text-foreground" onClick={send('always')}>
+          {WORDS.always.open}
           <KeyHint keys={KEYS.always} />
-          {tier === 'medium' ? <ChevronDown aria-hidden className="size-icon-status!" /> : null}
+          <ChevronDown aria-hidden className="size-icon-status!" />
         </Button>
       </Tooltip>
     </div>

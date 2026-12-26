@@ -124,6 +124,22 @@ export function requestReason(p: JudgedRequest, ctx?: JudgeContext | null): stri
   return other || loses ? sentences([other, loses].filter((x) => x !== null)) : null;
 }
 
+const plainWords = (s: string): string[] => (s.toLowerCase().match(/[\w./~@:-]*\w/g) ?? []).filter((w) => w !== 'a' && w !== 'the').map((w) => w.replace(/^deletes$/, 'delete'));
+/**
+ * Ticket 2047: a sentence under the title that only says the title again ("Delete AWS resources" over "aws s3 rm: deletes AWS resources") is left
+ * out. Only the fixed sentences that name nothing of their own can go; one that names a path, a branch or a place always stays, also when its name
+ * is a word of the title ("Deletes build" under "Delete build folders in harbor-api").
+ */
+const NAMES_NOTHING: ReadonlySet<string> = new Set([L.changes, L.commits, ...[L.branch, L.stash, L.newFiles, L.untracked].map((x) => L.deletes([x]))]);
+const CLOUD_DELETE = /^[\w./ -]{1,40}: (?=deletes [\w ]+ resources$)/i;
+export function reasonBeyondTitle(reason: string | null, title: string): string | null {
+  if (!reason) return null;
+  const said = new Set(plainWords(title));
+  const plain = reason.replace(/\.$/, '');
+  if (!NAMES_NOTHING.has(plain) && !CLOUD_DELETE.test(plain)) return reason;
+  return plainWords(plain.replace(CLOUD_DELETE, '')).every((w) => said.has(w)) ? null : reason;
+}
+
 /** What one step of a command loses, as Review says it: "Deletes the build and dist folders". Null = its own reason says it, or a worse thing about it. */
 export function stepLoses(p: JudgedRequest): string | null {
   const command = shellCommandOf(p);

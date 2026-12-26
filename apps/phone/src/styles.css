@@ -732,7 +732,7 @@ b, strong, .rich strong { font-weight: 600; }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  * IDX-1256: the phone web overhaul (DESIGN-V3 §1 and §3). Three surfaces (page, panel, raised) told apart by fill and one hairline, never boxes
- * in boxes. One accent (the steel blue once the foundations land; the ink button until then) for the primary action, the open row and focus.
+ * in boxes. The primary action is ink (ticket 2047: blue is never a button fill); the one accent marks the open row, a selected choice and focus.
  * From 768 px wide the app is two panes: the list on a panel surface at the left, the chosen screen on the page at the right.
  * ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 :root {
@@ -748,10 +748,10 @@ b, strong, .rich strong { font-weight: 600; }
 .bar { box-shadow: none; }
 .bar-title h1 { font-size: var(--idx-ios-headline); }
 
-/* The primary action carries the accent; everything else is ink on its surface. */
-.btn-primary, .round-primary { background: var(--accent); color: var(--on-accent); }
-.btn-primary:hover:not(:disabled), .round-primary:hover:not(:disabled) { background: var(--idx-accent-strong); }
-.btn-primary:active:not(:disabled), .round-primary:active:not(:disabled) { background: var(--idx-accent-strong); transform: scale(0.97); }
+/* The primary action is the ink button, as on the Mac; everything else is ink on its surface. */
+.btn-primary, .round-primary { background: var(--idx-primary); color: var(--idx-primary-foreground); }
+.btn-primary:hover:not(:disabled), .round-primary:hover:not(:disabled) { background: var(--idx-primary-hover); }
+.btn-primary:active:not(:disabled), .round-primary:active:not(:disabled) { background: var(--idx-primary-pressed); transform: scale(0.97); }
 .btn:not(.btn-primary):not(.btn-danger):not(.btn-hold):hover:not(:disabled) { background: var(--idx-hover); }
 .btn, .round-btn, .icon-btn, .row, .needs-card, .composer-box { transition: background-color var(--idx-motion-fast) var(--ease-out), border-color var(--idx-motion-fast) var(--ease-out), transform var(--idx-motion-fast) var(--ease-out); }
 
@@ -931,7 +931,7 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-box > .voice-lane[data-phase='working'] .voice-lane-text { flex: 1; }
 
 /* ─── IDX-1256 round 3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-/* Stop is not the primary action: a neutral raised button with the square glyph and the word. Send is the accent. */
+/* Stop is not the primary action: a neutral raised button with the square glyph and the word. Send is the ink button. */
 .composer-bar .composer-stop { background: var(--idx-popover); color: var(--idx-foreground); border: var(--idx-size-phone-hairline) solid var(--idx-border); box-shadow: none; }
 .composer-bar .composer-stop:hover { background: var(--idx-hover); }
 .composer-box > .voice-lane { background: var(--idx-composer); }
