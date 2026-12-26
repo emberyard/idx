@@ -25,7 +25,7 @@ function AddSlot({ path, side, line, hunkHash, pins, sign = '' }: { path: string
   const b = useBody();
   return (
     <span style={{ width: VIEW.pinSlot }} className="relative inline-grid shrink-0 place-items-center">
-      {sign && pins.length === 0 ? <span aria-hidden data-diff-sign="" className={cn('pointer-events-none absolute transition-quick group-hover/line:opacity-0', sign === '+' ? 'text-success-foreground' : 'text-diff-del')}>{sign}</span> : null}
+      {sign && pins.length === 0 ? <span aria-hidden data-diff-sign="" data-reveal-rest="" className={cn('pointer-events-none absolute', sign === '+' ? 'text-success-foreground' : 'text-diff-del')}>{sign}</span> : null}
       {pins.length > 0 ? <Pin comment={pins[0]!} /> : line === null ? null : (
         <button type="button" data-testid="comment-add" aria-label={`Comment on line ${line}`} tabIndex={-1}
           onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); b.act.startDrag({ path, side, line, hunkHash }); }}
@@ -54,7 +54,7 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
   return (
     <div data-testid="diff-row" data-kind={l.kind} data-cursor={cursor || undefined} aria-selected={picked || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => { b.act.setCursor(row.key); if (a) b.act.pickLine({ path: row.fm.file.path, side: a.side, line: a.line }); }}
-      data-reveal-group="" data-reveal-on={cursor ? '' : undefined} className={cn('group/line relative flex cursor-pointer type-code text-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
+      data-reveal-group="" data-reveal-on={cursor ? '' : undefined} className={cn('relative flex cursor-pointer type-code text-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
       <div className="sticky left-0 layer-raised flex shrink-0 bg-background">
         <div className={cn('flex shrink-0 items-start', l.kind === 'add' ? 'bg-diff-add-surface' : l.kind === 'del' ? 'bg-diff-del-surface' : '')}>
           {/* ticket 2034: one number (the new file's; a removed line keeps its old one), then the sign. */}
@@ -88,7 +88,7 @@ function SplitRow({ row, cursor }: { row: Extract<Row, { t: 'split' }>; cursor: 
   return (
     <div data-testid="split-row" data-cursor={cursor || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => b.act.setCursor(row.key)}
-      data-reveal-group="" className={cn('group/line relative flex type-code text-foreground', cursor && cursorRing)}>
+      data-reveal-group="" className={cn('relative flex type-code text-foreground', cursor && cursorRing)}>
       <Half row={row} line={row.left} side="old" />
       <Half row={row} line={row.right} side="new" />
     </div>
