@@ -80,10 +80,10 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: st });
     expect(rowOf(/Keep me/)).toHaveAttribute('aria-description', expect.stringContaining('fix the sidebar overflow'));
   });
-  it('ticket 1746: every chat row shows the mark of its agent in its own slot at the right, the default agent included', () => {
+  it('ticket 1746: every chat row shows the mark of its agent at its right, the default agent included', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(btn('c').parentElement!.querySelector('[data-agent-slot] [data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
-    expect(btn('e').parentElement!.querySelector('[data-agent-slot] [data-cli-mark="claude"]')).not.toBeNull();
+    expect(btn('c').parentElement!.querySelector('[data-row-meta] [data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
+    expect(btn('e').parentElement!.querySelector('[data-row-meta] [data-cli-mark="claude"]')).not.toBeNull();
   });
   it('IDX-755 / design v5: a chat that waits is listed once, in its project, with one mark (the amber dot; no cause word, no rail)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -103,21 +103,6 @@ describe('chat identity row (ticket 599)', () => {
     expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
     expect(document.querySelectorAll('[data-chat-row] [data-preview]').length).toBe(0);
     expect(document.querySelector('[data-cli-mark="grok"]')).not.toBeNull();
-  });
-  it('IDX-608: the time and the mode key always fit: the cause text truncates (with the full sentence as its title), the trail can shrink, the age never does', () => {
-    renderWithIdx(<Sidebar />, { state: state() });
-    const r = btn('c').parentElement!;
-    const trail = r.querySelector('[data-row-end]')!;
-    // ticket 1757: the two fixed right columns (mark, time) never shrink; the turn tag is its own shrinking item before them.
-    expect(trail.className).toMatch(/(^|\s)shrink-0(\s|$)/);
-    expect(trail.className).not.toMatch(/(^|\s)min-w-0(\s|$)/);
-    expect(trail.querySelector('[data-turn-tag]')).toBeNull();
-    expect(trail.querySelector('[data-cli-mark]')).toBeNull(); // IDX-1259: the agent mark leads the title now
-    // IDX-1183: the age is its own element beside the trail, hidden until the row is hovered or focused (a waiting chat keeps its age in the Needs you group).
-    // ticket 1757: the time is the row's R1 column (always there, the hover actions overlay it).
-    const stamp = r.querySelector('[data-r1] [data-row-age-rest]')!;
-    expect(stamp).not.toBeNull();
-    expect(stamp.className).toContain('type-caption');
   });
   it('ticket 614: a mouse press never draws a focus ring, a list key does; the rail is a thin hairline; a finished tag is quiet', () => {
     renderWithIdx(<Sidebar />, { state: state() });

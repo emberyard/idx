@@ -3,7 +3,7 @@ import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SessionRow } from './SessionRow';
 
-/** ticket 1877: the calmer sidebar row keeps the agent mark, and a failed chat keeps its age. */
+/** ticket 1877: the calmer sidebar row keeps the agent mark, and a failed chat says so before its title. */
 const HOUR = 3_600_000;
 const row = () => {
   const session = makeSession({ id: 's1', title: 'Export the month', status: 'error', lastEventAt: Date.now() - 2 * HOUR, lastActivityAt: Date.now() - 2 * HOUR });
@@ -14,10 +14,10 @@ const row = () => {
 };
 
 describe('the chat row', () => {
-  it('one slot, the agent mark stays, a failed chat keeps its age', () => {
+  it('ticket 2030: a failed chat wears its cross in the slot before the title; its age is in the hover text', () => {
     const r = row();
-    expect(r.querySelector('[data-one-slot]')).not.toBeNull();
-    expect(r.querySelector('[data-agent-slot]')).not.toBeNull();
-    expect(r.querySelector('[data-failed-age]')?.textContent).toMatch(/^[0-9]+h$/);
+    expect(r.querySelector('[data-mark-slot] [data-row-mark-kind="failed"]')).not.toBeNull();
+    expect(r.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Failed'));
+    expect(r.querySelector('[data-row-age-rest]')).toBeNull();
   });
 });

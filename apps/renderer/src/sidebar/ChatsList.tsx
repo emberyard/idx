@@ -1,7 +1,7 @@
 import { useSectionIndex } from './sections';
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { ALL_CHATS, CHAT_LIST, GLOSSARY, keysFor, LISTS, RENDERER, SIDEBAR_COLUMN, STATUS_HINTS } from '#config';
+import { ALL_CHATS, CHAT_LIST, GLOSSARY, keysFor, LISTS, RENDERER, shortcutInfo, SIDEBAR_COLUMN, STATUS_HINTS, WORDS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { compactTime } from '../lib/format';
@@ -20,7 +20,7 @@ import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
 import { PROJECT_MIME } from '../shell/drag';
 import { placeMenu, placeTargets } from '../shell/placeMenu';
-import { IndentGuide, ShowAllChats } from './ProjectRow';
+import { ShowAllChats } from './ProjectRow';
 import { AllChatsLine, ChatListTail, useChatListLimits } from './ChatListTail';
 import { useAllChatsCount } from '../browse/outside';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
@@ -42,16 +42,16 @@ import { keepIds } from './listKeep';
 import { useIdleSystem } from './useIdleHide';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
-import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel } from './marks';
-import { LABEL_PAD_SHELF, ROW_SHELF, SECTION_HEAD } from './geometry';
-import { RowEnd } from './RowEnd';
-import { distinctPreview, standsLine } from './rowDetail';
 import { itemShown } from './layout';
+import { wholeTitle } from './displayedTitle';
+import { glyphOfRisk, worstRisk } from '../chat/risk';
+import { Age, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel, useNeedsWord, useTitleLines } from './marks';
+import { CHAT_ROW, LABEL_PAD_SHELF, SECTION_HEAD } from './geometry';
+import { distinctPreview, standsLine } from './rowDetail';
 import { reasonOfGlyph } from './nextUp';
 import { SectionFold } from './SectionFold';
 import { useSectionOpen } from './columnSections';
-import { MoreIcon } from '../ui/icons';
+import { MoreIcon, NewChatIcon } from '../ui/icons';
 
 /**
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
@@ -67,7 +67,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const title = chatTitle(row);
+  const title = row.session ? wholeTitle(row.session, chatTitle(row)) : chatTitle(row);
+  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, row.project.id, move);
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
@@ -85,12 +86,13 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
   // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
-  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
   const lastAt = row.activity ?? row.lastAt;
+  const word = useNeedsWord(rowMark === 'needs' && busy === 'needs_you', title);
+  const titleLines = useTitleLines();
   return (
-    <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" rail={rowMark === 'needs' || rowMark === 'failed' ? rowMark : undefined} selected={active} trailingOnHover={false} trailingOverlay className="w-full"
+    <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} data-row-needs={busy === 'needs_you' ? 1 : undefined} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
+      <Row variant="list" size="sm" rail={rowMark === 'needs' || rowMark === 'failed' ? rowMark : undefined} selected={active} trailingOnHover={false} trailingOverlay className="w-full" titleLines={titleLines} {...word}
         editor={renaming ? (
           <InlineEdit value={title} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);
@@ -100,20 +102,17 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         ) : undefined} rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
-        // ticket 1756: the agent mark first in a fixed slot, the state mark at the right.
-        leading={row.session ? <AgentSlot session={row.session} /> : <span aria-hidden data-mark-slot className="inline-block size-icon" />}
-        // Design v5: the one state mark at the right at rest; the age takes its place on hover (the hover actions overlay it).
+        // ticket 2030: the state mark leads the row, as under a project.
+        leading={<span data-mark-slot className="inline-flex size-icon-status items-center justify-center">{rowMark ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}</span>}
         meta={
-          <span className="flex items-center justify-end gap-1.5">
-            {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
-            {/* ticket 1757: the same two right columns as every row: the one quiet mark in R2, the time in R1 (the menu takes R1 on hover). */}
-            <RowEnd fit r1Replaced dropEmptyR2
-              r2={rowMark ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
-              r1={ageOn ? <RestAge at={lastAt} now={now} /> : null} />
+          <span className="inline-flex items-center justify-end [&>*:not(:empty)]:ml-2">
+            {secondary ? <span data-chat-secondary className="max-w-32 truncate">{secondary}</span> : null}
+            {row.session ? <RowAgentMark session={row.session} /> : null}
+            {ageOn ? <Age at={lastAt} now={now} /> : null}
           </span>
         }
         controlProps={{
-          className: cn(ROW_SHELF, row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)] [&_[data-row-title]]:text-sidebar-muted-foreground', (active || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(CHAT_ROW, '[&_[data-row-title]]:text-sidebar-muted-foreground', (active || (rowMark !== null && rowMark !== 'running')) && '[&_[data-row-title]]:text-sidebar-foreground'),
           onDoubleClick: () => setRenaming(true),
           ...pressToDrag,
           onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); },
@@ -253,14 +252,25 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     io.observe(el);
     return () => io.disconnect();
   }, [moreRows, shown.length]);
+  const hiddenLoose = Math.max(0, allCount - shown.length - older.length);
   if (section) {
     if (rows.length === 0 && total === 0) return null;
     return (
-      <SectionFold id="chats" icon={<MessageSquare />} label={SIDEBAR_COLUMN.chats} count={allCount > 0 ? allCount : rows.length} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
-        // ticket 1757: the ⋯ menu (All chats page, the chat sort) in R1. ticket 1899: no New chat here, the row at the top of the sidebar starts the same chat.
-        menu={(m) => <ChatsMenu open={m.open} onOpenChange={m.setOpen} hint={idleCount > 0 ? `${SIDEBAR_COLUMN.copy.allHint} \u00b7 ${CHAT_LIST.copy.idleCount(idleCount)}` : SIDEBAR_COLUMN.copy.allHint} />}>
+      <SectionFold id="chats" icon={<MessageSquare />} label={SIDEBAR_COLUMN.chats} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
+        // ticket 2030: the newest few stay; the rest is "3 more" on the heading, as on a project. ⋯ (All chats, the sort) shows on hover; New chat with no project stays.
+        more={hiddenLoose > 0 ? (
+          <Tooltip label={CHAT_LIST.copy.idleCount(idleCount)}>
+            <Button size="xs" variant="quiet" className="sidebar-more shrink-0 text-sidebar-subtle-foreground" data-testid="sidebar-view-all-chats" data-all-chats-line="quick" data-hidden-count={hiddenLoose}
+              onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{WORDS.mac.moreInProject(hiddenLoose)}</Button>
+          </Tooltip>
+        ) : null}
+        menu={(m) => <ChatsMenu open={m.open} onOpenChange={m.setOpen} hint={idleCount > 0 ? `${SIDEBAR_COLUMN.copy.allHint} \u00b7 ${CHAT_LIST.copy.idleCount(idleCount)}` : SIDEBAR_COLUMN.copy.allHint} />} menuHidden
+        end={
+          <Tooltip label={shortcutInfo('chat.new').label} keys={keysFor('chat.new')}>
+            <IconButton label={shortcutInfo('chat.new').label} size="xs" variant="quiet" data-testid="chats-head-new" onClick={() => void actions.newChat()}><NewChatIcon /></IconButton>
+          </Tooltip>
+        }>
         <div className="relative">
-          <IndentGuide shelf />
           <ul ref={listRef} aria-label={SIDEBAR_COLUMN.chats} className="flex flex-col gap-0">
             {shown.map((row) => (
               <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={row.project.pinned ? quickGroup : undefined}
@@ -268,8 +278,6 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
             ))}
             {moreRows ? <li ref={endRef} aria-hidden data-chats-more-sentinel className="h-px" /> : null}
           </ul>
-          {/* ticket 1757: the line after the list only when chats are hidden ("N more chats"). */}
-          <AllChatsLine projectId={null} noProject idle={idleCount} listed={shown.length + older.length} />
         </div>
       </SectionFold>
     );

@@ -526,8 +526,33 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 @utility sidebar-head {
   font-size: var(--idx-text-caption);
   line-height: var(--idx-leading-caption);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0;
+}
+/* ticket 2030: the words a sidebar row says about its state ("Needs you", "1 need you"), and the Inbox's number. */
+@utility sidebar-state {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* ticket 2030: a chat's name in the sidebar: 13 on a 16 px line, so two lines stay one row. */
+@utility sidebar-chat {
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-caption);
+}
+/* ticket 2030: a sidebar row's buttons lie over the end of its name, on the row's own colour: while they show, the first line of the name (and the
+ * marks beside it) gives up the room they stand in. A mask, so the row's hover or selected fill is what shows under them. */
+[data-sidebar-edge] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])):has([data-row-end-actions]) [data-row-title] {
+  mask-image: linear-gradient(to right, black calc(100% - var(--row-cover, calc(var(--spacing) * 6))), transparent 0), linear-gradient(transparent, black 0);
+  mask-position: 0 0, 0 calc(var(--spacing) * 5);
+  mask-repeat: no-repeat;
+}
+[data-sidebar-edge] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])):has([data-row-end-actions]) [data-row-meta] { mask-image: linear-gradient(transparent, transparent); }
+[data-sidebar-edge] [data-project-row] > div:first-child { --row-cover: calc(var(--spacing) * 14); }
+/* ticket 2030: the working ring's stroke. */
+@utility sidebar-ring {
+  border-width: calc(var(--spacing) * 0.375);
 }
 /* ticket 1746: a project's name in the sidebar reads as a folder line, not as a chat: the semibold weight, named here so no component spells it. */
 @utility project-title {
@@ -1017,7 +1042,6 @@ button[data-picker] .lucide-chevron-down {
   outline-offset: var(--idx-size-focus-offset);
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
-nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* ticket 2016: a sliding column never adds a sideways scrollbar; at rest the thread scrolls as it always did. */
 [data-transcript-scroller]:has([data-sliding]), [data-settings-scroller]:has([data-sliding]) { overflow-x: hidden; }
 /* Settings' section list arrives from behind the sidebar's edge, never over it. */
@@ -1212,10 +1236,13 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 
 /* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
 [data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */
-[data-calm] [data-section-toggle] > :first-child { display: none; }
-/* ticket 1903: one text edge: New chat, work rows, chats and their "more" lines all start 24 px in (a 16 px mark and an 8 px gap). */
-[data-calm] [data-row-leading] { width: var(--idx-size-icon); padding-inline-end: 0; }
+/* ticket 1903 / 2030: one text edge: New chat, the headings, projects and chats without a project start their words 20 px in (a 12 px mark slot and an 8 px gap). */
+[data-calm] [data-row-leading] { width: var(--idx-size-icon-status); padding-inline-end: 0; justify-content: center; }
 [data-calm] [data-action-block] { --ps: calc(var(--spacing) * 8); }
+/* ticket 2030: "3 more" on a heading and the "more below" line: quiet caption words, 24 high. A plain rule, so it holds over the kit button's own. */
+[data-sidebar-edge] .sidebar-more { height: calc(var(--spacing) * 6); min-height: 0; padding-inline: 0; font-size: var(--idx-text-caption); line-height: var(--idx-leading-caption); font-weight: 400; }
+[data-sidebar-edge] [data-rows-below] [data-kit="row"] > button { min-height: calc(var(--spacing) * 6); }
+[data-sidebar-edge] [data-rows-below] [data-row-title] { font-weight: 400; }
 [data-calm] [data-nest-item] [data-action-block] { --ps: calc(var(--spacing) * 12); }
 /* ticket 1894: sidebar rows are controls, not text: a drag over them never highlights titles and times. */
 [data-sidebar-edge] { user-select: none; }

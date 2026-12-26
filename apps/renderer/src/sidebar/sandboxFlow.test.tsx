@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { SANDBOX_NAMING } from '@idx/protocol/config';
+import { ACTION_COPY, SANDBOX_NAMING } from '@idx/protocol/config';
 import { makeProject } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -25,7 +25,8 @@ describe('ticket 1837: sandbox naming', () => {
     const client = createFakeHost({ 'project.createSandbox': (p: unknown) => makeProject({ id: 's2', name: (p as { name: string }).name, kind: 'sandbox', quick: false, path: '/s2', createdAt: Date.now() }) } as never);
     const { user, store } = renderWithIdx(<Sidebar />, { client, state: state() as never });
     const before = store.getState().composerFocus;
-    await user.click(screen.getByTestId('projects-new-sandbox'));
+    await user.click(screen.getByTestId('projects-head-menu'));
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(ACTION_COPY.newSandbox) }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'project.createSandbox')?.params).toMatchObject({ name: 'Scratch 2', asProject: true }));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('s2'));
     expect(store.getState().activeSessionByProject.s2 ?? null).toBeNull(); // a draft: no chat yet

@@ -1,40 +1,26 @@
-import { ACTION_COPY, PROJECTS_PAGE, RENDERER } from '#config';
+import { ACTION_COPY, LISTS, PROJECTS_PAGE, RENDERER } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
-import { FlaskConical, FolderPlus, GitBranch, MessageSquare, MessagesSquare, Pin } from 'lucide-react';
-import { Fragment, type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { FlaskConical, FolderPlus, GitBranch, MessagesSquare, Pin } from 'lucide-react';
+import { Fragment, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
 import { folderIdTail, shortPath, useListKeys } from '../browse/Browser';
 import type { ProjectCard } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { useTryHideRev } from '../compare/tryHide';
-import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
+import { type BrowserSort, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import { merge, useSidebarHold } from '../sidebar/stableOrder';
-import type { AgentChoice } from '#config';
-import { agentOfSession } from '../ui/CliMark';
-import { Button, EmptyState, IconButton, SearchField, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
+import { Button, EmptyState, IconButton, SearchField, SkeletonList, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { hoverText, sinceLine, unsavedWhy } from './cards';
+import { rowWhenLine } from '../sidebar/marks';
 import { useOutsideCount, useOutsideCountsSync } from './outsideCounts';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 import { NewChatIcon } from '../ui/icons';
-
-/**
- * ticket 1259 round 2: a project row is a plain line on the page, no table around it: the project's mark, its name over one quiet line that says only
- * what the name does not (path, a branch other than main, "Unsaved work"), what runs (only then), when it last moved, and on hover its actions. The
- * description is the row's hover text and leads the project page.
- */
-const COL = {
-  status: 'flex shrink-0 items-center gap-3 overflow-hidden',
-  activity: 'hidden w-14 shrink-0 text-right tabular-nums @md:block',
-  /** The row's own actions: a slot of its own (never drawn over another column); shown on hover, focus or the selected row. */
-  actions: 'flex w-28 shrink-0 items-center justify-end gap-0.5',
-} as const;
 
 /** What the project's card has to say beyond "active": its state word, and the one-click Archive suggestion. Nothing for an active project. */
 function StateNote({ card, now, name }: { card: ProjectCard | undefined; now: number; name: string }) {
@@ -61,21 +47,8 @@ function FromTerminals({ folder }: { folder: string }) {
   if (!n) return null;
   return (
     <Tooltip bare label={PROJECTS_PAGE.fromTerminalsHint}>
-      <span data-testid="projects-col-terminals" data-count={n} className="hidden shrink-0 truncate type-meta text-muted-foreground @2xl:block">{PROJECTS_PAGE.fromTerminals(n)}</span>
+      <span data-testid="projects-col-terminals" data-count={n} className="min-w-0 truncate type-meta text-muted-foreground">{PROJECTS_PAGE.fromTerminals(n)}</span>
     </Tooltip>
-  );
-}
-
-/** Running, in words: "1 working". Nothing at rest (an idle project is the quiet default). ticket 1950: what waits is counted on the Inbox button only. */
-function StatusCell({ r }: { r: ProjectRow }) {
-  if (r.working === 0) return null;
-  return (
-    <span className={COL.status}>
-      <span data-testid="projects-col-working" data-count={r.working} className="flex items-center gap-1.5">
-        <StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} />
-        <span className="truncate type-meta text-muted-foreground">{PROJECTS_PAGE.workingCount(r.working)}</span>
-      </span>
-    </span>
   );
 }
 
@@ -83,12 +56,19 @@ function StatusCell({ r }: { r: ProjectRow }) {
 const USUAL_BRANCHES: ReadonlySet<string> = new Set(['main', 'master']);
 const folderName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
-function Row({ r, now, where, active, selected, card, agents, clash, sameName, onHover, onSelect, onAllChats }: {
+/**
+ * ticket 2030: one project in the list: its folder, its whole name, and under it how many chats it has and how many work. What the count does not
+ * say (a path the name does not, a branch other than main, unsaved work, a dormant folder) follows on the same line, and only then. New chat and
+ * the menu are at the right.
+ */
+function Row({ r, now, where, active, selected, card, clash, sameName, wrap, onHover, onSelect, onAllChats }: {
   /** Another row shows the same readable path: add the folder number's last digits. */
   clash: boolean;
   /** Another project has the same name, so the path is what tells them apart. */
   sameName: boolean;
-  r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; selected: boolean; card: ProjectCard | undefined; agents: readonly AgentChoice[]; onHover(): void; onSelect(): void; onAllChats(): void;
+  /** Every row is in the DOM, so a long name takes a second line instead of being cut. */
+  wrap: boolean;
+  r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; selected: boolean; card: ProjectCard | undefined; onHover(): void; onSelect(): void; onAllChats(): void;
 }) {
   const actions = useActions();
   const [renaming, setRenaming] = useState(false);
@@ -99,115 +79,87 @@ function Row({ r, now, where, active, selected, card, agents, clash, sameName, o
   const branch = !sandbox && card && card.computedAt !== null && card.git && card.branch && !USUAL_BRANCHES.has(card.branch) ? card.branch : null;
   // The path is said only when the name does not already say it.
   const showPath = !sandbox && (clash || sameName || folderName(i.project.path) !== name);
-  const secondLine = sandbox || showPath || branch !== null || Boolean(card?.unsaved);
   const hover = [hoverText(card, now), where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : ''].filter(Boolean).join('\n');
-  // The card's reading state on the quiet line: still reading, read with nothing to say, or read. A host that is done never leaves "reading" behind.
+  // The card's reading state: still reading, read with nothing to say, or read. A host that is done never leaves "reading" behind.
   const load = useIdx((s) => s.projectCardsLoad);
   const pending = !card || card.computedAt === null;
   const aboutState = pending && !card?.folderMissing ? (load === 'error' || load === 'settled' ? 'empty' : 'loading') : card?.description ? '' : 'empty';
+  const tip = [hover, rowWhenLine(i.lastAt, now, ''), i.project.path].filter(Boolean).join('\n');
+  const parts = [
+    <span key="chats" data-project-chats-count={i.chats}>{PROJECTS_PAGE.chatsCount(i.chats)}</span>,
+    r.working > 0 ? <span key="working" data-testid="projects-col-working" data-count={r.working}>{PROJECTS_PAGE.workingCount(r.working)}</span> : null,
+    sandbox ? <span key="path" data-project-path aria-description={i.project.path}>{PROJECTS_PAGE.page.sandboxLine}</span>
+      : <span key="path" data-project-path aria-description={i.project.path} className={showPath ? 'flex min-w-0 shrink' : 'sr-only'}>{showPath ? <TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="pointer-events-none type-meta text-muted-foreground" /> : i.project.path}</span>,
+    branch ? <span key="branch" className="flex min-w-0 shrink items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span> : null,
+    card?.unsaved ? <Tooltip key="unsaved" bare describe={false} label={unsavedWhy(card).join('; ')}><span data-project-unsaved aria-description={unsavedWhy(card).join('; ')} className="shrink-0">{PROJECT_CARDS.copy.unsaved}</span></Tooltip> : null,
+  ].filter((x) => x !== null);
   return (
     <div role="row" data-projects-row={i.project.id} data-active={active || undefined} data-selected={selected || undefined} aria-selected={selected} onMouseEnter={onHover}
-      data-reveal-group="" data-reveal-on={active || selected ? '' : undefined} className="group relative flex h-full min-w-0 items-center gap-3 border-b border-border px-3 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover data-[selected]:bg-overlay-selected">
-      <PlaceIcon project={i.project} className="size-icon shrink-0 text-muted-foreground" />
+      className="group relative flex h-full min-w-0 items-center gap-2 rounded-md p-2 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover data-[selected]:bg-overlay-selected">
+      <PlaceIcon project={i.project} className="size-3.5 shrink-0" />
       {renaming ? (
-        <div className="flex h-full min-w-16 flex-1 items-center @2xl:min-w-40">
+        <div className="flex min-w-16 flex-1 items-center">
           <InlineEdit value={name} label={PROJECTS_PAGE.renameLabel} className="w-full" onDone={(next) => { setRenaming(false); if (next) void actions.renameProject(i.project.id, next); }} />
         </div>
       ) : (
-      <button type="button" data-projects-open={i.project.id} onClick={(e) => (e.metaKey ? void actions.openProjectWindow(i.project.id) : e.altKey ? void actions.bringProjectHere(i.project.id) : onSelect())}
-        className="flex h-full min-w-16 flex-1 flex-col justify-center gap-0.5 rounded-md text-left outline-none focus-ring @2xl:min-w-40">
-        {/* ticket 1191: one kit tooltip for the line (the card's hover text, then the full path); a row with no second line carries it on the name. */}
-        {(() => {
-          const tip = [hover, i.project.path].filter(Boolean).join('\n');
-          const title = (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Truncate text={name} className="type-ui font-medium text-foreground" />
+        <div className="flex min-w-16 flex-1 flex-col">
+          <button type="button" data-projects-open={i.project.id} onClick={(e) => (e.metaKey ? void actions.openProjectWindow(i.project.id) : e.altKey ? void actions.bringProjectHere(i.project.id) : onSelect())}
+            className="flex w-full min-w-16 flex-col rounded-md text-left outline-none focus-ring">
+            <span className="flex min-w-0 max-w-full items-center gap-1.5">
+              {wrap ? <span className="min-w-0 break-words type-ui project-title text-foreground">{name}</span> : <Truncate text={name} className="type-ui project-title text-foreground" />}
               <SandboxBadge project={i.project} />
-              {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
+              {i.project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
             </span>
-          );
-          const path = sandbox ? <span data-project-path aria-description={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
-            : <span data-project-path aria-description={i.project.path} className={showPath ? 'flex min-w-0 shrink' : 'sr-only'}>{showPath ? <TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="pointer-events-none type-caption text-subtle-foreground" /> : i.project.path}</span>;
-          const parts = [
-            sandbox || showPath ? <Fragment key="path">{path}</Fragment> : null,
-            branch ? <span key="branch" className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span> : null,
-            card?.unsaved ? <Tooltip key="unsaved" bare describe={false} label={unsavedWhy(card).join('; ')}><span data-project-unsaved aria-description={unsavedWhy(card).join('; ')} className="shrink-0">{PROJECT_CARDS.copy.unsaved}</span></Tooltip> : null,
-          ].filter((x) => x !== null);
-          const about = (
-            <span data-project-about={aboutState} aria-description={hover || undefined} className={secondLine ? 'flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground' : 'sr-only'}>
-              {sandbox || showPath ? null : path}
-              {parts.map((part, n) => <Fragment key={part.key}>{n > 0 ? <span aria-hidden>·</span> : null}{part}</Fragment>)}
-            </span>
-          );
-          return secondLine
-            ? <>{title}<Tooltip bare label={tip}>{about}</Tooltip></>
-            : <Tooltip bare label={tip}><span className="flex min-w-0 flex-col">{title}{about}</span></Tooltip>;
-        })()}
-      </button>
+            {/* ticket 1191: one kit tooltip for the line: the card's hover text, when it was last active, the full path. */}
+            <Tooltip bare label={tip}>
+              <span data-project-about={aboutState} aria-description={hover || undefined} className="flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 type-meta text-muted-foreground">
+                {parts.map((part, n) => <Fragment key={part.key}>{n > 0 && (part.key !== 'path' || sandbox || showPath) ? <span aria-hidden>{'\u00b7'}</span> : null}{part}</Fragment>)}
+              </span>
+            </Tooltip>
+          </button>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 empty:hidden">
+            <StateNote card={card} now={now} name={name} />
+            <FromTerminals folder={i.project.path} />
+          </span>
+        </div>
       )}
-      <StateNote card={card} now={now} name={name} />
-      <FromTerminals folder={i.project.path} />
-      <StatusCell r={r} />
-      <span className={cn(COL.activity, 'type-meta text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
-      {/* The row's actions have a slot of their own (no column is ever drawn over): shown on hover, focus or the keyboard row. */}
-      <div className={COL.actions} data-row-actions>
-        <span data-reveal="" className="flex items-center gap-0.5 transition-quick">
-          <Tooltip label={PROJECTS_PAGE.newChat}>
-            <IconButton size="xs" variant="quiet" data-testid="projects-new-chat" label={`${PROJECTS_PAGE.newChat}: ${name}`} onClick={() => void actions.newChatInProject(i.project.id)}><NewChatIcon /></IconButton>
-          </Tooltip>
-          <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
-            <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="quiet" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
-              <Pin />
-            </IconButton>
-          </Tooltip>
-        </span>
-        {/* ticket 1259 round 2 (owner sweep): every row action, the menu too, shows on hover, focus or the keyboard row; the list at rest is names only. */}
-        <span data-reveal="" className="transition-quick"><ProjectManageMenu project={i.project} onAllChats={onAllChats} onRename={() => setRenaming(true)} /></span>
+      <div className="flex w-14 shrink-0 items-center justify-end" data-row-actions>
+        <Tooltip label={PROJECTS_PAGE.newChat}>
+          <IconButton size="xs" variant="quiet" data-testid="projects-new-chat" label={`${PROJECTS_PAGE.newChat}: ${name}`} onClick={() => void actions.newChatInProject(i.project.id)}><NewChatIcon className="size-3.5" /></IconButton>
+        </Tooltip>
+        <ProjectManageMenu project={i.project} onAllChats={onAllChats} onRename={() => setRenaming(true)} />
       </div>
     </div>
   );
 }
 
-function NoProjectRow({ count, active, onOpen, onHover }: { count: number; active: boolean; onOpen(): void; onHover(): void }) {
+/** The list's foot: the chats that belong to no folder, and how the list is sorted. The sort ids are the window's stored `homeSort` values. */
+function TableFoot({ noProject, onNoProject, sort, setSort }: { noProject: number; onNoProject(): void; sort: BrowserSort | null; setSort(s: BrowserSort): void }) {
   return (
-    <div role="row" data-projects-no-project data-active={active || undefined} onMouseEnter={onHover} className="flex h-full items-center gap-3 px-3 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover">
-      <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-      <button type="button" data-testid="projects-no-project-row" onClick={onOpen} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-md text-left outline-none focus-ring">
-        <Truncate text={PROJECTS_PAGE.noProjectRow(count)} className="type-ui font-medium text-foreground" />
-        <span className="truncate type-caption text-subtle-foreground">{PROJECTS_PAGE.noProjectAbout}</span>
-      </button>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {noProject > 0 ? <Button size="sm" variant="quiet" data-testid="projects-no-project-row" onClick={onNoProject} className="text-muted-foreground">{PROJECTS_PAGE.noProjectRow(noProject)}</Button> : null}
+      {sort === null ? null : (
+        <div role="group" aria-label={`Sort ${PROJECTS_PAGE.searchLabel}`} data-projects-sort className="ml-auto flex items-center gap-0.5">
+          {PROJECTS_PAGE.sorts.map((o) => (
+            <Button key={o.id} size="xs" variant="quiet" look="text" aria-pressed={sort === o.id} data-sort={o.id} onClick={() => setSort(o.id)}
+              className={sort === o.id ? 'text-foreground' : 'text-muted-foreground'}>{o.label}</Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-/** Search and the sort (Recent · Name · Needs you) as quiet text: no field box beyond the search's own, no segmented frame. The sort ids are the window's stored `homeSort` values. */
-function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 pb-2">
-      <div className="min-w-0 max-w-sm flex-1">
-        <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} onValueChange={setQuery} onKeyDown={onKeyDown} size="sm" inputProps={{ 'data-browser-search': '' }} />
-      </div>
-      <div role="group" aria-label={`Sort ${PROJECTS_PAGE.searchLabel}`} data-projects-sort className="ml-auto flex items-center gap-0.5">
-        {PROJECTS_PAGE.sorts.map((o) => (
-          <Button key={o.id} size="xs" variant="quiet" look="text" aria-pressed={sort === o.id} data-sort={o.id} onClick={() => setSort(o.id)}
-            className={sort === o.id ? 'text-foreground' : 'text-muted-foreground'}>{o.label}</Button>
-        ))}
-      </div>
-    </div>
-  );
-}
+const rowId = (r: ProjectRow): string => r.info.project.id;
 
-type Item = { kind: 'project'; r: ProjectRow } | { kind: 'none' };
-const itemId = (it: Item): string => (it.kind === 'none' ? 'no-project' : it.r.info.project.id);
-
-/** The list's natural height: the rows and the hairline above them. */
-const tableHeight = (rows: number): string => `${rows * RENDERER.projects.tableRowPx + 1}px`;
+/** The list's natural height when it is windowed. */
+const tableHeight = (rows: number): string => `${rows * RENDERER.projects.tableRowPx}px`;
 
 /**
  * ticket 1165 (wave 4): the Projects tab. One table of every project (open or not). The "Needs you" sort reads the single Needs you list, Working the
  * sidebar's chat list; the "No project" row opens the chats that belong to no folder. Virtualised, so hundreds of projects scroll at frame rate.
  */
-export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onAllChats(projectId: string | null): void; onAdd(): void; /** The project whose page shows (beside the list, or instead of it). */ selectedId?: string | null | undefined; onSelect(projectId: string): void }) {
+export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect, below }: { onAllChats(projectId: string | null): void; onAdd(): void; /** Under the rows: the archived fold. */ below?: ReactNode; /** The project whose page shows (beside the list, or instead of it). */ selectedId?: string | null | undefined; onSelect(projectId: string): void }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
@@ -230,46 +182,37 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive, chatAgents })), [infos, needsList, sessions, pendingArchive, chatAgents, hideRev]);
   const list = useMemo(() => sortProjectRows(rows, query, sort), [rows, query, sort]);
   const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive, hideRev]);
-  const sorted = useMemo<Item[]>(() => [...list.map((r): Item => ({ kind: 'project', r })), ...(noProject > 0 && query.trim() === '' ? [{ kind: 'none' } as Item] : [])], [list, noProject, query]);
+
   // ticket 1960: no row changes place while the pointer or the keyboard is here; a new search or sort applies at once.
   const root = useRef<HTMLDivElement>(null);
   const held = useSidebarHold(root);
   const order = useRef<{ key: string; ids: string[] }>({ key: '', ids: [] });
   const orderKey = `${sort}\n${query}`;
-  const wanted = sorted.map(itemId);
+  const wanted = list.map(rowId);
   order.current = { key: orderKey, ids: held && order.current.key === orderKey ? merge(order.current.ids, wanted, true) : wanted };
-  const byId = new Map(sorted.map((it) => [itemId(it), it]));
+  const byId = new Map(list.map((r) => [rowId(r), r]));
   const items = order.current.ids.flatMap((id) => byId.get(id) ?? []);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
-  const profiles = useIdx((s) => s.profiles);
-  // Which CLIs each project's chats run on, newest chat first (one pass over the listed chats).
-  const agentsBy = useMemo(() => {
-    const out = new Map<string, AgentChoice[]>();
-    for (const [pid, chats] of chatsByProject({ sessions, pendingArchive })) {
-      const seen: AgentChoice[] = [];
-      for (const c of [...chats].sort((a, b) => b.lastEventAt - a.lastEventAt)) { const a = agentOfSession(c, profiles); if (a && !seen.includes(a)) seen.push(a); }
-      out.set(pid, seen);
-    }
-    return out;
-  }, [sessions, pendingArchive, profiles, hideRev]);
   const handle = useRef<VirtualListHandle>(null);
   const open = (idx: number, mode: OpenMode) => {
-    const it = items[idx];
-    if (!it) return;
-    if (it.kind === 'none') { onAllChats(null); return; }
-    const id = it.r.info.project.id;
+    const r = items[idx];
+    if (!r) return;
+    const id = r.info.project.id;
     // The keyboard keeps its meaning (Enter opens the project); a click on the name shows the project's page.
     void (mode === 'newWindow' ? actions.openProjectWindow(id) : mode === 'bringHere' ? actions.bringProjectHere(id) : actions.openChat(id));
   };
   const keys = useListKeys(order.current.ids, handle, open);
-  const shownPaths = useMemo(() => { const m = new Map<string, number>(); for (const it of items) if (it.kind !== 'none') { const k = shortPath(it.r.info.project.path); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [items]);
+  const shownPaths = useMemo(() => { const m = new Map<string, number>(); for (const r of items) { const k = shortPath(r.info.project.path); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [items]);
   const sharedNames = useMemo(() => { const seen = new Set<string>(); const twice = new Set<string>(); for (const r of rows) { const n = projectLabel(r.info.project); if (seen.has(n)) twice.add(n); seen.add(n); } return twice; }, [rows]);
+  const wrap = items.length <= LISTS.virtualizeOver;
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
-    <div ref={root} className="@container flex min-h-0 min-w-0 flex-1 flex-col" data-project-browser data-projects-table>
+    <div ref={root} className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-1" data-project-browser data-projects-table>
       {/* ticket 1183 r2: with no project there is nothing to search or sort. */}
-      {infos.length === 0 && !firstLoad ? null : <TableHead query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
-        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} />}
+      {infos.length === 0 && !firstLoad ? null : (
+        <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={PROJECTS_PAGE.find} value={query} onValueChange={(q) => actions.setNav({ homeFilter: q })} inputProps={{ 'data-browser-search': '' }}
+          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} />
+      )}
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : items.length === 0 ? (
         infos.length === 0 ? (
           // First launch: one centred block with the two ways to start (the polish pass's empty state).
@@ -280,19 +223,20 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
               <Button variant="primary" data-makes onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
               <Button variant="secondary" data-makes onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
             </div>} />
-        ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
+        ) : <p role="status" className="px-2 py-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
-        // ticket 1259 round 2: no box around the list: rows sit on the page with a hairline under each; the list is as tall as its rows and scrolls inside once the page is full.
-        <div role="table" aria-label={PROJECTS_PAGE.title} data-projects-list className="flex min-h-0 min-w-0 flex-col border-t border-border" style={{ flex: `0 1 ${tableHeight(items.length)}` }}>
-          <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1"
-            getKey={itemId}
-            renderRow={(it, idx) => it.kind === 'none'
-              ? <NoProjectRow count={noProject} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={() => onAllChats(null)} />
-              : <Row r={it.r} clash={(shownPaths.get(shortPath(it.r.info.project.path)) ?? 0) > 1} sameName={sharedNames.has(projectLabel(it.r.info.project))} now={now} card={cards[it.r.info.project.id]} agents={agentsBy.get(it.r.info.project.id) ?? []} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
-                selected={selectedId === it.r.info.project.id} onSelect={() => onSelect(it.r.info.project.id)}
-                where={here.includes(it.r.info.project.id) ? 'here' : elsewhere.has(it.r.info.project.id) ? 'elsewhere' : null} />} />
+        // ticket 2030: rows sit on the page with no lines between them; the list is as tall as its rows and scrolls inside once the page is full.
+        <div role="table" aria-label={PROJECTS_PAGE.title} data-projects-list className="flex min-h-0 min-w-0 flex-col" style={{ flex: wrap ? '0 1 auto' : `0 1 ${tableHeight(items.length)}` }}>
+          <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} grow role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1"
+            getKey={rowId}
+            renderRow={(r, idx) => <Row r={r} wrap={wrap} clash={(shownPaths.get(shortPath(r.info.project.path)) ?? 0) > 1} sameName={sharedNames.has(projectLabel(r.info.project))} now={now} card={cards[r.info.project.id]} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(r.info.project.id)}
+              selected={selectedId === r.info.project.id} onSelect={() => onSelect(r.info.project.id)}
+              where={here.includes(r.info.project.id) ? 'here' : elsewhere.has(r.info.project.id) ? 'elsewhere' : null} />} />
         </div>
       )}
+      {below}
+      {/* A search is over projects, so it hides the row of chats that have none. */}
+      {firstLoad ? null : <TableFoot noProject={query.trim() === '' ? noProject : 0} onNoProject={() => onAllChats(null)} sort={infos.length === 0 ? null : sort} setSort={(v) => actions.setNav({ homeSort: v })} />}
     </div>
   );
 }

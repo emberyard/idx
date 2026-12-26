@@ -128,8 +128,8 @@
   {
     "path": "apps/renderer/src/projects/ProjectsTable.tsx",
     "what": "button",
-    "count": 2,
-    "reason": "A project table row and the empty-state row. They span the table columns."
+    "count": 1,
+    "reason": "A project list row: the name and its count line are one control."
   },
   {
     "path": "apps/renderer/src/recall/PastChatViewer.tsx",

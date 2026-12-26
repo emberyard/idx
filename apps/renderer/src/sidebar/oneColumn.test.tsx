@@ -70,12 +70,12 @@ describe('ticket 1563 (1): one column, no switch', () => {
 });
 
 describe('ticket 1563 (2): the Chats section', () => {
-  it('header = chevron, name, count and a small All action that opens the All chats page for chats with no project', async () => {
+  it('header = chevron, name, how many more and a small All action that opens the All chats page for chats with no project', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: seed(60, 5) });
     const head = screen.getByTestId('recents-head');
-    expect(head).toHaveTextContent(GLOSSARY.noProject);
+    expect(head).toHaveTextContent(GLOSSARY.chats);
     expect(head.querySelector('[data-fold-chevron]')).not.toBeNull();
-    expect(head.querySelector('[data-section-count]')).toHaveTextContent('60'); // the chats with no project only
+    expect(Number(within(head).getByTestId('sidebar-view-all-chats').getAttribute('data-hidden-count'))).toBeGreaterThan(50); // the chats with no project only
     await user.click(screen.getByTestId('chats-head-menu'));
     await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${SIDEBAR_COLUMN.copy.all}`) }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true });

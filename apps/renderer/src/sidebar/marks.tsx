@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
+import { useMediaQuery } from '../lib/useMediaQuery';
+import { TITLE_WRAP_BELOW } from './geometry';
 import { SquareTerminal, X } from 'lucide-react';
-import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN } from '#config';
+import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN, WORDS } from '#config';
 import type { Session } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { agentOfSession, CliMark } from '../ui/CliMark';
@@ -31,16 +33,6 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
         {formatAge(now - at)}
       </time>
     </Tooltip>
-  );
-}
-
-/**
- * ticket 1496 (H1): the same age, drawn at rest at a row's right edge (it leaves while the row is hovered, where `Age` and the actions take its
- * place). Plain text, no tooltip of its own: the row's hover text carries the exact time. Settings ▸ Chat list ▸ Time on chat rows.
- */
-export function RestAge({ at, now }: { at: number; now: number }) {
-  return (
-    <time data-row-age-rest dateTime={new Date(at).toISOString()} aria-hidden className="type-caption text-sidebar-subtle-foreground tabular-nums">{formatAge(Math.max(0, now - at))}</time>
   );
 }
 
@@ -133,22 +125,18 @@ export function projectMarkKind({ waiting, failed, working }: { waiting: number;
 export function RowMark({ kind, label, quiet = false, title, reason }: { kind: RowMarkKind; label: string; quiet?: boolean | undefined; title?: string | undefined; reason?: string | undefined }) {
   if (kind === 'running') {
     return (
-      <svg role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} viewBox="0 0 16 16" fill="none"
-        className={cn('size-icon-status shrink-0', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader-list')}>
-        {title ? <title>{title}</title> : null}
-        <circle cx="8" cy="8" r="6.5" strokeWidth="1.5" className="stroke-foreground/15" />
-        <path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5" strokeWidth="1.5" strokeLinecap="round" className="stroke-accent-text" />
-      </svg>
+      <span role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} {...(title ? { title } : {})}
+        className={cn('inline-block size-2.5 shrink-0 rounded-full sidebar-ring border-sidebar-muted-foreground border-t-transparent', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader-list')} />
     );
   }
-  if (kind === 'unread') return <span role="img" aria-label={label} data-row-mark-kind="unread" {...(title ? { title } : {})} className="inline-flex size-3.5 shrink-0 items-center justify-center"><span aria-hidden className="size-2 rounded-full bg-foreground" /></span>;
+  if (kind === 'unread') return <span role="img" aria-label={label} data-row-mark-kind="unread" {...(title ? { title } : {})} className="inline-flex size-icon-status shrink-0 items-center justify-center"><span aria-hidden className="size-2 rounded-full bg-foreground" /></span>;
   // ticket 1748: a waiting chat wears a 14 px filled triangle, a failed one a cross: a shape plus the reason word at the row's right edge, never colour alone. No dot, no halo.
   const failed = kind === 'failed';
   return (
-    <span role="img" aria-label={label} data-row-mark-kind={kind} data-row-mark-shape={failed ? 'cross' : 'triangle'} {...(reason ? { 'data-row-reason': reason } : {})} {...(title ? { title } : {})} className={cn('inline-flex size-3.5 shrink-0 items-center justify-center', failed ? 'text-danger' : 'text-attn')}>
+    <span role="img" aria-label={label} data-row-mark-kind={kind} data-row-mark-shape={failed ? 'cross' : 'triangle'} {...(reason ? { 'data-row-reason': reason } : {})} {...(title ? { title } : {})} className={cn('inline-flex size-icon-status shrink-0 items-center justify-center', failed ? 'text-danger' : 'text-attn')}>
       {failed
-        ? <X aria-hidden strokeWidth={2} className="size-3.5" />
-        : <svg aria-hidden viewBox="0 0 24 24" className="size-3.5"><polygon points="12,2 22,21 2,21" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>}
+        ? <X aria-hidden strokeWidth={2} className="size-icon-status" />
+        : <svg aria-hidden viewBox="0 0 24 24" className="size-icon-status"><polygon points="12,2 22,21 2,21" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>}
     </span>
   );
 }
@@ -176,12 +164,9 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
   return <span data-state-word={w.word} className={cn('shrink-0 whitespace-nowrap text-xs', always ? 'inline' : 'hidden @3xs:inline', w.tone)}>{w.word}</span>;
 }
 
-/** The leading slot of a chat row (control class): the 16 px agent slot and an 8 px gap, so every title starts 24 px in. */
-export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
-
 /**
  * The agent the chat runs on, 14 px, in company colours (Settings can make it monochrome). ticket 2019: in a list the person's usual agent is
- * unmarked, so a mark means "another one". The stored choice stays: on = every row, off by hand = none, never chosen = only other agents.
+ * unmarked, so a mark means "another one" (ticket 2030: at the row's right; the left slot is the state's). The stored choice stays: on = every row, off by hand = none, never chosen = only other agents.
  * A terminal-only chat has no agent and shows the terminal icon. Quiet at rest, full strength on a hovered or selected row.
  */
 export function RowAgentMark({ session }: { session: Session }) {
@@ -193,7 +178,7 @@ export function RowAgentMark({ session }: { session: Session }) {
   if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
   // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
   const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
-  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always={every === true} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+  return <span aria-hidden className="inline-flex empty:hidden"><CliMark session={session} {...(own ? { agent: own } : {})} always={every === true} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
 }
 
 
@@ -203,7 +188,47 @@ export function ListAgentMark({ agent }: { agent: AgentChoice }) {
   return every === false ? null : <CliMark agent={agent} always={every === true} />;
 }
 
-/** ticket 1756: the agent slot at the left of a chat row: one fixed 16 px box, so every title starts on one edge (empty for an unmarked chat). */
+/** The leading slot of a row that shows the agent there (tries, the Inbox's lines): a 16 px mark and an 8 px gap. */
+export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
+
+/** One fixed 16 px agent box, so every title after it starts on one edge (empty for an unmarked chat). */
 export function AgentSlot({ session }: { session: Session | undefined }) {
   return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center">{session ? <RowAgentMark session={session} /> : null}</span>;
+}
+
+/** ticket 2030: how many lines a sidebar name may take before it ends in "…". */
+export function useTitleLines(): 2 | 3 {
+  return useMediaQuery(`(min-width: ${TITLE_WRAP_BELOW}px)`) ? 2 : 3;
+}
+
+const NEEDS_WORD = 'sidebar-state align-top text-attn-text';
+/**
+ * ticket 2030: a waiting row says "Needs you" after its name. The word runs on in the name's last line. When that line has no room for it (it
+ * would be cut away) it takes a line of its own under the name, and leaves the name's box altogether, so a name that fits is never cut for it.
+ * The row's menu may lie over the word while pointed at, as it does over the name: the mark and the rail still say it. Measured again when the box's width or the name changes. Hand `titleEnd` and `note` to the kit `Row`.
+ */
+export function useNeedsWord(on: boolean, title: string): { titleEnd?: ReactNode; note?: ReactNode } {
+  const [word, setWord] = useState<HTMLSpanElement | null>(null);
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState(0);
+  const [noRoom, setNoRoom] = useState('');
+  const key = `${width} ${title}`;
+  const own = noRoom === key;
+  useLayoutEffect(() => {
+    // A word this same commit took out of the name has no line any more: nothing to measure.
+    const line = word?.parentElement;
+    if (!word || !line) return;
+    setBox(line);
+    if (word.getBoundingClientRect().bottom > line.getBoundingClientRect().bottom + 1) setNoRoom(key);
+  }, [word, key]);
+  useLayoutEffect(() => {
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setWidth(box.clientWidth));
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [box]);
+  if (!on) return {};
+  return own
+    ? { note: <span data-needs-word="" className={NEEDS_WORD}>{WORDS.state.needs}</span> }
+    : { titleEnd: <span ref={setWord} data-needs-word="" className={cn('ml-1', NEEDS_WORD)}>{WORDS.state.needs}</span> };
 }

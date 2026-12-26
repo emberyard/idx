@@ -1,9 +1,9 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { ACTION_COPY, keysFor, NEEDS_YOU, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { ACTION_COPY, keysFor, NEEDS_YOU, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo, WORDS } from '#config';
 
-import { ChevronDown, Gauge, Search, Settings, Smartphone } from 'lucide-react';
+import { ArrowDown, ChevronDown, Gauge, Inbox, Search, Settings, Smartphone } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -33,16 +33,16 @@ import { useOpenOnlyMigration } from './openOnlyMigration';
 import { usePrefs } from '../theme/prefs';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
-function NavItem({ icon, label, keys, current, onClick, testId, roving, strong = false, hideKey = false, trailing }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; testId?: string; roving?: boolean; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean; /** ticket 1734: a button kept at the row's right edge, always shown. */ trailing?: ReactNode }) {
+function NavItem({ icon, label, keys, current, onClick, testId, roving, hideKey = false, trailing }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; testId?: string; roving?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean; /** ticket 1734: a button kept at the row's right edge, always shown. */ trailing?: ReactNode }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The key hint sits at the right edge.
   const shownKeys = hideKey ? undefined : keys;
   return (
-    <Row variant="nav" size="md" title={label} leading={icon} selected={false}
+    <Row variant="nav" size="sm" title={label} leading={icon} selected={false}
       {...(trailing ? { trailing, trailingOnHover: false } : {})}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
-      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && '[&_[data-row-title]]:text-sidebar-foreground') }}
+      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: '[&_[data-row-title]]:text-sidebar-foreground' }}
       // ticket 1757: the key is the value of R1, the same column as every time and count.
-      {...(shownKeys ? { meta: <RowEnd r1={<span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span>} /> } : {})} />
+      {...(shownKeys ? { meta: <RowEnd r1={<span data-nav-key className="type-caption font-normal text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span>} /> } : {})} />
   );
 }
 
@@ -90,19 +90,26 @@ export function Sidebar() {
   useChatWarm(ref); // ticket 1905: the chat under the pointer is read before the click
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
+  const pinnedBox = useRef<HTMLDivElement>(null);
   useOpenOnlyMigration(!focused);
+  // ticket 2030: Chats sits pinned at the foot while it is the second section and Projects is open; reordered or with Projects folded or hidden, the column is as before.
+  const order = useSectionOrder();
+  const chatsShown = useSectionShown('chats');
+  const projectsShown = useSectionShown('projects');
+  const projectsOpen = useSectionOpen('projects').open;
+  const pinned = !focused && order[0] === 'projects' && chatsShown && projectsShown && projectsOpen;
   return (
     <SidebarHold.Provider value={hold}>
       <IdleRunsFeeder />
       <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'} data-calm
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
-          <div className="flex flex-col pr-2 pl-3 pt-2">
+          <div className="flex flex-col px-2">
             {/* ticket 2003: New chat opens the start screen in the project of the chat in front (No project is in its place list); ⌘N is always no project. */}
-            {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
-            <NavItem roving strong testId="sidebar-new-chat" icon={<NewChatIcon aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={newKeys} current={onNewChat}
+            {/* New chat and Search: one look, each with its key; the project in front is where a new chat starts (ticket 886, 1162). */}
+            <NavItem roving testId="sidebar-new-chat" icon={<NewChatIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={newKeys} current={onNewChat}
               onClick={() => { void actions.newChatHere(); if (newKeys) hintShortcut(newKeys, 'New chat'); }} />
-            <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
+            <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
             {/* ticket 1563: the top is New chat and Search; the Projects page link is in the Projects section's header (⌘0 and ⌘K still open the page). Inbox and Activity are icons in the foot. */}
             <AppMasterRow />
@@ -111,7 +118,7 @@ export function Sidebar() {
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.
-          className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-sidebar-gap-group pr-2 pl-3">
+          className="scroll-overlay edge-fade-y min-h-0 flex-1 px-2">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
           <div>
             <UserSections />
@@ -124,10 +131,14 @@ export function Sidebar() {
                 <EmptyChatsOffer />
               </>
             ) : (
-              <ColumnSections />
+              <ColumnSections pinnedChats={pinned} />
             )}
           </div>
         </div>
+        {/* One line for both: the projects above it and the pinned chats under it. */}
+        <RowsBelow scrollers={pinned ? [scroller, pinnedBox] : [scroller]} />
+        {/* ticket 2030: the newest chats with no project stay under the projects, whatever the projects' length. */}
+        {pinned ? <div ref={pinnedBox} data-pinned-chats className="max-h-2/5 shrink-0 overflow-y-auto px-2 pt-2 pb-1"><ChatsList section /></div> : null}
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
         {/* ticket 1113: the update centre's progress line above the footer; the round button is in the footer row. */}
@@ -136,12 +147,12 @@ export function Sidebar() {
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
         {/* The foot is one row of icons: Activity (its near-limit dot) and Settings, the phone until one is paired; at the right the update button when one is ready.
             Memory opens from Settings ▸ Tools and memory and the command search, Scheduled from the Activity page and the command search. */}
-        <footer data-testid="sidebar-footer" data-sidebar-footer className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3">
+        <footer data-testid="sidebar-footer" data-sidebar-footer className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 px-2">
           {/* ticket 1931: the sidebar lists projects and chats only; what waits for you is on the Inbox page, opened from here. */}
           <InboxButton />
           <ActivityIcon current={onActivity} />
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
-            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" aria-pressed={onSettings} onClick={() => actions.openSettings()}>
+            <IconButton label={SIDEBAR_FOOTER.settings} size="xs" variant="quiet" className="shrink min-w-6" data-testid="settings-button" aria-pressed={onSettings} onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
@@ -154,10 +165,10 @@ export function Sidebar() {
 }
 
 /**
- * ticket 1563: the main window's one column under New chat and Search: the Chats and Projects sections in the order the person set (default Chats, Projects). Chats fills the column and
- * pages in more rows while Projects is folded or hidden; with Projects open beside it, it lists the newest few (Settings ▸ Chats shown under Chats).
+ * ticket 1563: the main window's one column under New chat and Search: the Projects and Chats sections in the order the person set. Chats fills the column and
+ * pages in more rows while Projects is folded or hidden; under an open Projects it lists the newest few, pinned at the foot (ticket 2030).
  */
-function ColumnSections() {
+function ColumnSections({ pinnedChats }: { pinnedChats: boolean }) {
   const order = useSectionOrder();
   const chatsShown = useSectionShown('chats');
   const projectsShown = useSectionShown('projects');
@@ -166,12 +177,68 @@ function ColumnSections() {
   return (
     <>
       {order.map((id) => (id === 'chats'
-        ? (chatsShown ? <ChatsList key={id} section fill={fill} /> : null)
+        ? (chatsShown && !pinnedChats ? <ChatsList key={id} section fill={fill} /> : null)
         : (projectsShown ? <OtherProjects key={id} currentId={null} labelled /> : null)))}
       {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
       <EmptyChatsOffer />
     </>
   );
+}
+
+/**
+ * ticket 2030: rows that do not fit are said in one line, "4 more below · 1 needs you". A click scrolls a screen further. Chats are counted from
+ * the rows themselves, so a longer name is counted as drawn; a project's line counts only when it is folded and stands for its chats.
+ */
+function RowsBelow({ scrollers }: { scrollers: React.RefObject<HTMLDivElement | null>[] }) {
+  const [below, setBelow] = useState({ n: 0, needs: 0 });
+  const boxes = useRef(scrollers);
+  boxes.current = scrollers;
+  const count = scrollers.length;
+  useEffect(() => {
+    const els = boxes.current.flatMap((r) => r.current ?? []);
+    if (els.length === 0 || typeof ResizeObserver === 'undefined') return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const hidden = els.flatMap(hiddenRows);
+      const n = hidden.length;
+      // Waiting chats, not rows: a folded project or a folded lead says how many wait inside it.
+      const needs = hidden.reduce((sum, row) => sum + Number(row.getAttribute('data-row-needs') || row.querySelector('[data-needs-count]')?.getAttribute('data-needs-count') || 0), 0);
+      setBelow((was) => (was.n === n && was.needs === needs ? was : { n, needs }));
+    };
+    const later = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    later();
+    const size = new ResizeObserver(later);
+    const rows = new MutationObserver(later);
+    for (const el of els) {
+      size.observe(el);
+      rows.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-row-needs', 'data-needs-count', 'data-open', 'data-expanded', 'data-stands'] });
+      el.addEventListener('scroll', later, { passive: true });
+    }
+    return () => { size.disconnect(); rows.disconnect(); for (const el of els) el.removeEventListener('scroll', later); if (frame) cancelAnimationFrame(frame); };
+  }, [count]);
+  if (below.n === 0) return null;
+  const [rows, needs] = WORDS.mac.below(below.n, below.needs).split(' · ');
+  const onward = () => {
+    const el = boxes.current.flatMap((r) => r.current ?? []).find((box) => hiddenRows(box).length > 0);
+    el?.scrollBy({ top: el.clientHeight, behavior: 'smooth' });
+  };
+  return (
+    <div className="shrink-0 px-2" data-rows-below={below.n} data-rows-below-needs={below.needs}>
+      <Row variant="list" size="sm" title={needs ? `${rows} ·` : rows!} leading={<ArrowDown aria-hidden className="size-icon-status" />}
+        {...(needs ? { titleEnd: <span className="sidebar-state ml-1 text-attn-text">{needs}</span> } : {})}
+        onClick={onward}
+        controlProps={{ className: 'pl-6 [&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground' }} />
+    </div>
+  );
+}
+
+/** The chat rows, and folded project lines, that end under a list's lower edge. */
+function hiddenRows(el: HTMLElement): HTMLElement[] {
+  const edge = el.getBoundingClientRect().bottom + 1;
+  return [...el.querySelectorAll<HTMLElement>('[data-chat-row], [data-quick-chat], [data-project-row][data-stands] > div:first-child')]
+    .map((row) => (row.parentElement?.matches('[data-project-row]') ? row.parentElement : row))
+    .filter((row) => { const box = (row.matches('[data-project-row]') ? row.firstElementChild! : row).getBoundingClientRect(); return box.height > 0 && box.bottom > edge; });
 }
 
 /** ticket 174: archived chats per project, kept fresh for the project menu's "Archived chats (N)". Renders nothing. */
@@ -197,9 +264,9 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
     <div className="flex flex-col px-2 pt-2" data-project-switcher={projectId}>
       <Row variant="nav" size="md" title={name} leading={<PlaceIcon project={project} className="size-icon" />} meta={<ChevronDown aria-hidden className="size-icon-sm" />}
         onClick={() => actions.openBrowser({ kind: 'projects' })} controlProps={{ 'aria-haspopup': 'dialog', 'aria-label': `Project: ${name}. Switch project` }} />
-      <NavItem icon={<NewChatIcon aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
+      <NavItem icon={<NewChatIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
-      <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
+      <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-3.5 shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
         onClick={() => store.setState({ paletteOpen: true })} />
     </div>
   );
@@ -215,9 +282,10 @@ function InboxButton() {
   const name = shortcutInfo('inbox.go').label;
   return (
     <Tooltip label={name} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="quiet" className="shrink-0 text-sidebar-muted-foreground" data-testid="nav-inbox" aria-pressed={on} aria-label={n > 0 ? `${name}, ${NEEDS_YOU.count(n)}` : name} onClick={() => actions.openHome()}>
+      <Button size="sm" variant="quiet" className="shrink-0 gap-1 font-normal text-sidebar-foreground" data-testid="nav-inbox" aria-pressed={on} aria-label={n > 0 ? `${name}, ${NEEDS_YOU.count(n)}` : name} onClick={() => actions.openHome()}>
+        <Inbox aria-hidden className="size-icon" />
         {name}
-        {n > 0 ? <span data-nav-count={n} className="type-caption tabular-nums">{n}</span> : null}
+        {n > 0 ? <span data-nav-count={n} className="sidebar-state ml-1 rounded-full bg-overlay-selected px-1.5 tabular-nums">{n}</span> : null}
       </Button>
     </Tooltip>
   );
@@ -228,7 +296,7 @@ function PhoneIcon({ current }: { current: boolean }) {
   const actions = useActions();
   return (
     <Tooltip label={PHONE_ENTRY.label}>
-      <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" className={footIcon} data-testid="phone-entry-button" aria-pressed={current} onClick={() => actions.openSettings('phone')}>
+      <IconButton label={PHONE_ENTRY.label} size="xs" variant="quiet" className={footIcon} data-testid="phone-entry-button" aria-pressed={current} onClick={() => actions.openSettings('phone')}>
         <Smartphone />
       </IconButton>
     </Tooltip>
@@ -243,7 +311,7 @@ function ActivityIcon({ current }: { current: boolean }) {
   const label = low ? `${name}, ${SIDEBAR_FOOTER.lowest(low.label, low.window, low.left)}` : name;
   return (
     <Tooltip label={label} keys={keysFor('activity.go')}>
-      <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-activity" aria-pressed={current} onClick={() => actions.openActivity()}>
+      <IconButton label={label} size="xs" variant="quiet" className={footIcon} data-testid="nav-activity" aria-pressed={current} onClick={() => actions.openActivity()}>
         <Gauge />
         {low ? <LimitDot /> : null}
       </IconButton>

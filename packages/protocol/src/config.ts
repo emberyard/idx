@@ -4184,8 +4184,6 @@ export const LAYOUT = {
   headerPhoneLabelMinWidth: 640,
   /** A chat header narrower than this shows its state as a shape, Chat | Terminal as icons, and drops the sub line under a long title. */
   headerCompactBelow: 760,
-  /** A sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number, yield before the title gets narrower. */
-  sidebarRowMinTitle: 150,
   /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
   headerChipWordsMinWidth: 1100,
   headerAreaChipsMinWidth: 1000,
@@ -5249,7 +5247,7 @@ export const RENDERER = {
    * IDX-456 Projects page. `recentChatsMinWidth`: from this pane width (px) a Recent chats column sits beside the table
    * (4K and 5K); `recentChats`: how many it lists. `tableRowPx`: the table row height (virtualised). `inRowMax`: open projects the New chat "In:" row offers.
    */
-  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 56, tableHeadPx: 36, inRowMax: 8 },
+  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 54, /** ticket 2030: list and detail stand side by side from this main-area width. */ sideBySideMinWidth: 800, tableHeadPx: 36, inRowMax: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -5263,7 +5261,7 @@ export const RENDERER = {
 export const PROJECTS_PAGE = {
   title: 'Projects',
   /** ticket 1946: archived projects and sandboxes, folded at the foot of the page. */
-  archivedFold: (n: number): string => `Archived projects \u00b7 ${n.toLocaleString('en-US')}`,
+  archivedFold: (n: number): string => `Archived \u00b7 ${n.toLocaleString('en-US')}`,
   archivedNote: 'Hidden, not deleted. Restore puts one back where it was.',
   restore: 'Restore',
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
@@ -5271,6 +5269,9 @@ export const PROJECTS_PAGE = {
   newSandboxLabel: 'New scratch folder',
   addProject: 'Add project',
   addProjectHint: 'Pick a folder, or choose one found on this Mac',
+  /** ticket 2030: the search box, and the count line under each project's name. */
+  find: 'Find a project',
+  chatsCount: (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'chat' : 'chats'}`,
   noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
   noProjectAbout: 'Chats that belong to no folder',
   allChats: 'All chats\u2026',
@@ -5400,7 +5401,8 @@ export const PROJECTS_PAGE = {
     chats: 'Chats',
     chatsMax: 12,
     noChats: 'No chats here yet. Start one above.',
-    allChats: (n: number): string => `All ${n} chats`,
+    chatsHead: (n: number): string => `Chats \u00b7 ${n.toLocaleString('en-US')}`,
+    all: 'All chats',
     pick: 'Pick a project to see its chats',
     sandboxLine: 'Scratch folder',
   },
@@ -5600,10 +5602,10 @@ export const CHAT_LIST = {
   pageSize: 10,
   /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMargin` early). Not the per-project number. */
   chatsSide: { firstPage: 40, pageSize: 40, rootMargin: '320px 0px' },
-  /** IDX-1563: with both sections of the one sidebar column open, Chats lists the newest `shown` chats (plus any that work, wait on you, are pinned or in front). Settings: "Chats shown under Chats". */
-  chatsSection: { shown: 5 },
+  /** IDX-1563: with both sections of the one sidebar column open, Chats lists the newest `shown` chats (ticket 2030: two, pinned under the projects) (plus any that work, wait on you, are pinned or in front). Settings: "Chats shown under Chats". */
+  chatsSection: { shown: 2 },
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
-  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 3, max: 100 }, idleHideHours: { min: 1, max: 2160 }, projectQuietDays: { min: 1, max: 365 } },
+  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 2, max: 100 }, idleHideHours: { min: 1, max: 2160 }, projectQuietDays: { min: 1, max: 365 } },
   /**
    * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
    * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
@@ -5859,7 +5861,7 @@ export const SIDEBAR_COLUMN = {
   /** The sections in their default order. */
   sections: ['projects', 'chats'] as const,
   /** IDX-1746: the shelf heading says what the chats are (they have no project); the Projects and Chats shelves each get an icon and a rule above (the Needs you section is unchanged, ticket 1748 owns it). */
-  chats: GLOSSARY.noProject,
+  chats: GLOSSARY.chats,
   projects: 'Projects',
   /**
    * IDX-1748 "Next up": the one fixed line at the top that names the chat that has waited longest (replaces the Needs you list at rest). The reason words are
@@ -6388,8 +6390,8 @@ export const SIDEBAR_ITEMS = [
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on every chat row', help: 'Off marks only chats on another agent than your usual one.', default: false },
-  // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
-  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
+  // IDX-1496 (H1) / 2030: when something was last said in a chat, at the row's right. Off unless chosen: the time is in the row's hover text.
+  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: false },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
   { id: 'emptyChats', kind: 'section', label: 'Offer to archive empty chats', help: 'One line at the end of the list when chats with nothing in them pile up. Nothing is archived until you click.', default: true },
 ] as const;

@@ -118,13 +118,13 @@ describe('IDX-1571 the sidebar list', () => {
     expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(['three-min', 'fourteen-min', 'eight-hours']);
   });
 
-  it('shows 5 chats per project by default; the rest are one All chats line away and counted there', async () => {
+  it('shows 5 chats per project by default; the rest are counted on the project line', async () => {
     const sessions = byId(Array.from({ length: 9 }, (_, i) => chat(`c${i}`, (i + 1) * 10 * MIN)));
     renderWithIdx(<Sidebar />, { client: hostWith(emptyRuns), state: state(sessions) });
     await answered();
     expect(CHAT_LIST.perProject).toBe(5);
     expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
-    expect(screen.getByTestId('all-chats-line-p1')).toHaveTextContent('4 more chats'); // ticket 1757: the line counts what is hidden, and exists only then
+    expect(screen.getByTestId('all-chats-line-p1')).toHaveTextContent('4 more'); // ticket 1757: it counts what is hidden, and exists only then
     expect(screen.getByTestId('all-chats-line-p1')).toHaveAttribute('data-hidden-count', '4');
   });
 
@@ -134,8 +134,7 @@ describe('IDX-1571 the sidebar list', () => {
     await answered();
     expect(rows()).toEqual(['fresh']);
     const line = screen.getByTestId('all-chats-line-p1');
-    expect(line).toHaveTextContent('2 more chats');
-    expect(line.getAttribute('aria-description')).toBe(CHAT_LIST.copy.idleCount(2));
+    expect(line).toHaveTextContent('2 more');
     // a pure display rule: the chats are untouched and no flag exists
     expect(store.getState().sessions.idle1).toBe(sessions.idle1);
     expect(usePrefs.getState().parked).toEqual({});
