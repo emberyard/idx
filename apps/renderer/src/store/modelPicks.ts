@@ -1,4 +1,4 @@
-import { applyChange, cleanPicks, markKey, type ModelPicks, type PickChange } from '@idx/protocol/model-picks';
+import { applyChange, cleanPicks, markKey, MODEL_PICKS, type ModelPicks, type PickChange } from '@idx/protocol/model-picks';
 import { create } from 'zustand';
 import { RENDERER } from '#config';
 import type { HostClient } from '../host/rpc';
@@ -67,7 +67,8 @@ function load(to: Client): Promise<void> {
         snap = await to.call('modelPicks.import', cleanPicks({ starred: p.starredModels, marks: p.uncensoredMarks }));
         write(RENDERER.storage.picksImported, true);
       }
-      for (const c of queued()) {
+      // One at a time from the head, so a change made while this runs goes too. Bounded, should storage refuse the removal.
+      for (let n = 0, c = queued()[0]; c && n < MODEL_PICKS.marks; n += 1, c = queued()[0]) {
         snap = await send(to, c);
         unqueue(c);
       }
