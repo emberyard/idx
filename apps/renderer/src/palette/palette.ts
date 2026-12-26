@@ -1,6 +1,7 @@
 import { DAY_MS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
+import { titleHas } from '../browse/allChats';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
@@ -233,24 +234,26 @@ export function inDrawnOrder<T extends Pick<PaletteItem, 'group' | 'heading'>>(r
 }
 
 /**
- * ticket 2043: a typed search shows chats under two headings: found by name (`titles`, one line each) and found by what was said (`inMessages`, with
- * that line). `named` says whether the words are in the title. Other hits in message text join the second. The "Show N more" row of the chats stays last.
+ * ticket 2043: a typed search shows chats found by name (`titles`, one line each) and found by what was said (`inMessages`, with that line).
+ * A chat found by something else (its project, model, tags, a label) stays under "Chats", after both. The "Show N more" row of the chats stays last.
  */
-export function byWhereMatched(rows: readonly PaletteItem[], named: (label: string) => boolean): PaletteItem[] {
+export function byWhereMatched(rows: readonly PaletteItem[], query: string): PaletteItem[] {
+  const { titles: byName, inMessages } = PALETTE_VIEW.copy;
   const chats = rows.map((r): PaletteItem => {
-    if (r.group === 'Messages') return { ...r, heading: PALETTE_VIEW.copy.inMessages };
+    if (r.group === 'Messages') return { ...r, heading: inMessages };
     if (r.group !== 'Chats' || r.heading || r.more) return r;
-    if (!r.snippet || named(r.label)) { const { snippet: _said, ...rest } = r; return { ...rest, heading: PALETTE_VIEW.copy.titles }; }
-    return { ...r, heading: PALETTE_VIEW.copy.inMessages };
+    if (r.snippet && !titleHas(query, r.label)) return { ...r, heading: inMessages };
+    const { snippet: _said, ...rest } = r;
+    return query.trim() && matchScore(query, r.label) !== null ? { ...rest, heading: byName } : rest;
   });
-  const last = chats.some((r) => r.heading === PALETTE_VIEW.copy.inMessages) ? PALETTE_VIEW.copy.inMessages : PALETTE_VIEW.copy.titles;
-  const headed = chats.map((r) => (r.group === 'Chats' && r.more ? { ...r, heading: last } : r));
-  const first = headed.findIndex((r) => r.heading === PALETTE_VIEW.copy.titles || r.heading === PALETTE_VIEW.copy.inMessages);
+  const sections: string[] = [byName, inMessages, headingOf({ group: 'Chats' })];
+  const found = sections.map((h) => chats.filter((r) => !r.more && headingOf(r) === h));
+  const last = sections.findLast((_, i) => found[i]!.length > 0);
+  const headed = chats.map((r) => (r.group === 'Chats' && r.more && last ? { ...r, heading: last } : r));
+  const first = headed.findIndex((r) => sections.includes(headingOf(r)));
   if (first < 0) return inDrawnOrder(headed);
-  const titles = headed.filter((r) => r.heading === PALETTE_VIEW.copy.titles);
-  const said = headed.filter((r) => r.heading === PALETTE_VIEW.copy.inMessages);
-  const others = (from: number, to?: number) => headed.slice(from, to).filter((r) => r.heading !== PALETTE_VIEW.copy.titles && r.heading !== PALETTE_VIEW.copy.inMessages);
-  return inDrawnOrder([...others(0, first), ...titles, ...said, ...others(first)]);
+  const others = (from: number, to?: number) => headed.slice(from, to).filter((r) => !sections.includes(headingOf(r)));
+  return inDrawnOrder([...others(0, first), ...sections.flatMap((h) => headed.filter((r) => headingOf(r) === h)), ...others(first)]);
 }
 
 /** Which filter a row belongs to. Chats started elsewhere have their own filter only while that Labs switch is on; else they are chats. */

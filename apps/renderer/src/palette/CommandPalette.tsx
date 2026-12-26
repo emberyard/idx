@@ -76,6 +76,7 @@ const FOOT_KEY = 'border border-border bg-transparent text-caption text-subtle-f
 /** A closed palette builds no rows. */
 const NO_ITEMS: PaletteItem[] = [];
 const ALL_RESULTS = 'all-results';
+const MORE_ROWS = 'more:rows';
 /** The `chats.go` command row. */
 const ALL_CHATS_ROW = 'cmd:chats.go';
 /** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
@@ -514,6 +515,11 @@ export function CommandPalette() {
     const folded = foldHitsIntoChats(top, messageItems);
     return [...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems).slice(0, LIST_CAPS.palette['Past chats'])];
   }, [open, typed, chatScope, ranked, rankQuery, messageItems, pastItems]);
+  // A filter draws one page of its rows at a time; its last row brings the next, so the filter's number is always reachable.
+  const pageKey = `${kind}\n${query}`;
+  const [paged, setPaged] = useState({ key: '', pages: 1 });
+  const pages = paged.key === pageKey ? paged.pages : 1;
+  const inFilter = useMemo(() => (typed && kind !== 'all' ? byWhereMatched(matched.filter((r) => kindOf(r, elsewhereOn) === kind), rankQuery) : NO_ITEMS), [typed, kind, matched, elsewhereOn, rankQuery]);
   const results = useMemo(() => {
     if (!open) return lastResults.current;
     const limit = tuned('paletteResults');
@@ -533,12 +539,13 @@ export function CommandPalette() {
       if (door && recent.length > 0) start.splice(start.findLastIndex((r) => r.group === 'Chats') + 1, 0, { ...door, group: 'Chats', heading: PALETTE_VIEW.copy.recentChats });
       return start;
     }
-    const top = rankPalette(ranked.filter(inKind), rankQuery, Date.now(), limit);
-    // ticket 1327: a chat is one row. A chat already listed carries its first matching line (and the count of the rest); hits in other chats are rows of their own.
-    const folded = foldHitsIntoChats(top, messageItems.filter(inKind));
-    const rows = inDrawnOrder([...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems.filter(inKind)).slice(0, LIST_CAPS.palette['Past chats'])]);
-    return byWhereMatched(kind === 'all' ? capWithMore(rows, PALETTE_VIEW.typedCaps, elsewhereOn) : rows, (label) => titleHas(parsed.text, label));
-  }, [open, ranked, rankQuery, parsed.text, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed, chatScope]);
+    // ticket 1327: a chat is one row, with its first matching line and the count of the rest (`matched`, the same rows the filters count).
+    if (kind === 'all') return byWhereMatched(capWithMore(inDrawnOrder(matched), PALETTE_VIEW.typedCaps, elsewhereOn), rankQuery);
+    const shown = inFilter.slice(0, limit * pages);
+    const last = shown[shown.length - 1];
+    const left = inFilter.length - shown.length;
+    return last && left > 0 ? [...shown, { id: MORE_ROWS, group: last.group, heading: headingOf(last), label: PALETTE_VIEW.copy.more(left), more: kind, recency: 0, running: false, run: () => {} }] : shown;
+  }, [open, ranked, rankQuery, matched, inFilter, pages, kind, elsewhereOn, recentOnly, typed, chatScope]);
   if (open) lastResults.current = results;
   const counts = useMemo(() => paletteCounts(results, elsewhereOn), [results, elsewhereOn]);
   // ticket 2043: a typed search draws only the filters that have something behind them (and the one in use), each with its number.
@@ -597,7 +604,13 @@ export function CommandPalette() {
     // ticket 529: a dimmed command stays in the list with its reason and does nothing (the palette stays open).
     if (it?.disabled) return;
     // "Show N more" opens that kind's filter; the palette stays open with the box focused.
-    if (it?.more) { setKind(it.more); setActive(null); input.current?.focus(); return; }
+    if (it?.more) {
+      // Inside its own filter the row adds a page, and the highlight moves to the first new row.
+      if (it.more === kind) { setPaged({ key: pageKey, pages: pages + 1 }); setActive(inFilter[tuned('paletteResults') * pages]?.id ?? null); }
+      else { setKind(it.more); setActive(null); }
+      input.current?.focus();
+      return;
+    }
     close();
     if (mode === 'default') hintShortcut(it?.keys, it?.label ?? '');
     if (mode === 'newWindow' && it?.runNewWindow) it.runNewWindow();
