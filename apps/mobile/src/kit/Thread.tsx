@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, T } from './base';
@@ -77,10 +77,10 @@ export function CodeWell({ text, spoken, onCopy, copyLabel, lines, testID = 'cod
  * The card a request (or a pinned state) sits in. `stripe` is the colour of the rail down its left edge (the risk, or what stopped). `flat` (inside a
  * sheet) is fill-only with no rim or shadow of its own, so a card never sits in a card with a box around it.
  */
-export function StripeCard({ stripe, children, testID, flat }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** Kept for callers: a list card is the same lifted sheet. */ borderless?: boolean }) {
+export function StripeCard({ stripe, children, testID, flat, style }: { /** The card's own room, where it is not the shared one. */ style?: StyleProp<ViewStyle>; stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** Kept for callers: a list card is the same lifted sheet. */ borderless?: boolean }) {
   if (flat) return <View style={[st.card, st.flat]} testID={testID}>{children}</View>;
   return (
-    <Lift testID={testID} radius={RADIUS.groupCard} innerStyle={st.card}>
+    <Lift testID={testID} radius={RADIUS.groupCard} innerStyle={[st.card, style]}>
       {stripe ? <Rail color={stripe} testID="card-rail" /> : null}
       <Inset.Provider value={PHONE_GRID.edge}>{children}</Inset.Provider>
     </Lift>

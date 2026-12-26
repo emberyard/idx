@@ -20,6 +20,7 @@ import {
   type PendingAllows,
 } from '@idx/phone-core';
 import { allowSentHaptic, tapHaptic } from './haptic';
+import { addToDraft } from './drafts';
 import { keptStorage } from './phoneStore';
 import { Button, Toast } from './kit';
 import { liveConnection } from './live';
@@ -72,6 +73,15 @@ const queue = createAnswerQueue({
     for (const l of settled) l();
   },
 });
+
+/** Ticket 2039: an answer that did not go gives its typed words back to the message box they came from. */
+const giveBack = (a: Answer | undefined): void => { if (a?.words) addToDraft(a.sessionId, a.words); };
+/** The person took an answer back before the Mac had it. */
+function dropAnswer(key: string, keep?: string): void {
+  const was = queue.has(key) ? written.get(key)?.answer : undefined;
+  queue.drop(key, keep);
+  if (was && !queue.has(key)) giveBack(was);
+}
 
 /** Ticket 2010: Later and Archive are written down the same way, so a restart does not lose what the app said it would send. */
 export interface KeptTidy { chatId: string; say: 'later' | 'archive'; /** What the chat said when it was pressed. */ mark: string; at: number }
@@ -128,9 +138,9 @@ function queueAnswer(conn: Connection, a: Answer, at: number, may?: (p: Permissi
       if (out === 'refused' && a.shown !== undefined) why = words.answerChanged;
       return out;
     },
-    failed: (end, said) => fail(a.sessionId, why ?? (a.decision === 'allow' ? APPROVAL_FLOW.copy.failed
+    failed: (end, said) => { giveBack(a); fail(a.sessionId, why ?? (a.decision === 'allow' ? APPROVAL_FLOW.copy.failed
       : end === 'refused' ? PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.deny)
-        : said === undefined ? PHONE_WEB.copy.approval.answeredElsewhere : APPROVAL_FLOW.copy.tooLate)),
+        : said === undefined ? PHONE_WEB.copy.approval.answeredElsewhere : APPROVAL_FLOW.copy.tooLate)); },
   });
   emit();
 }
@@ -191,6 +201,8 @@ export function sendHeldAnswers(): void {
 export const answersLinkBack = (): void => queue.linkBack();
 /** An answer for this chat is on its way: it does not wait on the person any more, whatever the list says for a moment. */
 export const isAnswering = (chatId: string): boolean => queue.answering(chatId);
+/** The same, for a screen: every answer of the chat is off meanwhile. */
+export const useAnswering = (chatId: string): boolean => useSyncExternalStore(subscribe, () => queue.answering(chatId));
 /** This Mac is no longer the one in use: nothing meant for it is sent. */
 export function dropHeldAnswers(): void {
   written.clear(); // first: what is written stays in that Mac's own folder
@@ -208,7 +220,7 @@ function press(items: readonly AllowSend[]): void {
   for (const { requestId, sessionId } of items) {
     // A Deny still in its Undo time, or waiting for the Mac: Allow is the later word.
     if (armedNow?.key === requestId) cancelArmed();
-    queue.drop(requestId, 'allow');
+    dropAnswer(requestId, 'allow');
     const p = shownRequest(sessionId, requestId);
     if (p) pressed.set(requestId, asked(p)); else pressed.delete(requestId);
   }
@@ -231,7 +243,7 @@ export const pendingAllows = {
   },
   /** Also takes back an answer that is waiting for the Mac. */
   undo(requestId: string) {
-    queue.drop(requestId);
+    dropAnswer(requestId);
     return touch(store.undo(requestId));
   },
   undoBatch(batchId: string) {
@@ -306,7 +318,7 @@ export function PendingAllowToast({ testID = APPROVAL_TEST_IDS.undo }: { testID?
   }, [rows.length]);
   const first = rows[0];
   if (!first) {
-    if (kept > 0 && away) return <Toast note={PHONE_CHAT_V2.copy.queuedSend} onAction={() => { for (const x of queue.list()) queue.drop(x.key); }} actionLabel={PHONE_WORDS.buttons.undo} testID="answer-waits" />;
+    if (kept > 0 && away) return <Toast note={PHONE_CHAT_V2.copy.queuedSend} onAction={() => { for (const x of queue.list()) dropAnswer(x.key); }} actionLabel={PHONE_WORDS.buttons.undo} testID="answer-waits" />;
     if (failed && route.name === 'chat' && route.id === failed.sessionId) return <Toast variant="error" note={failed.text} testID="answer-failed" />;
     return null;
   }

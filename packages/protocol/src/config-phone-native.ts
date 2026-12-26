@@ -71,9 +71,7 @@ export const PHONE_NATIVE = {
     command: 'Command',
     showAll: 'Show the whole command',
     showLess: 'Show less',
-    moreOptions: 'More options',
     /** IDX-1817 N13: questions one at a time, then a review step (like the desktop card). Pick, then press the button; a tap never sends. */
-    questionStep: (n: number, of: number): string => `Question ${n} of ${of}`,
     questionNext: 'Next',
     questionBack: 'Back',
     questionReview: WORDS.question.reviewAnswers,

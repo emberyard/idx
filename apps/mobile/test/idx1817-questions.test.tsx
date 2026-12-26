@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APPROVAL_TEST_IDS, type Connection } from '@idx/phone-core';
+import { WORDS } from '@idx/protocol/config';
 import type { Permission } from '@idx/protocol/schemas';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { Approval } from '../src/chat/Approval';
@@ -31,13 +32,13 @@ describe('IDX-1817 N13: one question at a time, then review', () => {
 
   it('shows one question; picking sends nothing; Next needs an answer; review lists both; Send answers sends once', async () => {
     const calls = await mount(ask(two));
-    expect(screen.getByTestId('question-step')).toHaveTextContent(PHONE_NATIVE.approval.questionStep(1, 2));
+    expect(screen.getByTestId('question-step')).toHaveTextContent(WORDS.question.pick(1, 2, false));
     expect(screen.queryByText('Which size?')).toBeNull();
     expect(screen.getByTestId('question-next').props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByTestId('answer-1'));
     expect(calls).toEqual([]);
     await fireEvent.press(screen.getByTestId('question-next'));
-    expect(screen.getByTestId('question-step')).toHaveTextContent(PHONE_NATIVE.approval.questionStep(2, 2));
+    expect(screen.getByTestId('question-step')).toHaveTextContent(WORDS.question.pick(2, 2, false));
     await fireEvent.press(screen.getByTestId('answer-0'));
     await fireEvent.press(screen.getByTestId('question-next'));
     expect(screen.getByTestId('question-review')).toBeTruthy();
@@ -58,7 +59,7 @@ describe('IDX-1817 N13: one question at a time, then review', () => {
     await act(async () => { await fireEvent.press(screen.getByTestId('answer-1')); });
     await fireEvent.press(screen.getByTestId('question-next'));
     await fireEvent.press(screen.getByTestId('review-0'));
-    expect(screen.getByTestId('question-step')).toHaveTextContent(PHONE_NATIVE.approval.questionStep(1, 2));
+    expect(screen.getByTestId('question-step')).toHaveTextContent(WORDS.question.pick(1, 2, false));
   });
 
   it('one question keeps the single Answer step; a form says it waits on the Mac and has no answer buttons', async () => {

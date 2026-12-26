@@ -46,10 +46,6 @@ const END_SLACK = HIT + SPACE.sm;
 const PROCESS_GONE = /\bprocess (exited|stopped|terminated|was killed)( unexpectedly)?( with code \d+)?\.?$/i;
 /** Room under the last row. */
 const PAD_END = SPACE.xs;
-/** The most of the screen's height the request's words and command take above the box before they scroll; the answers stay below. */
-const ASK_SHARE = 0.36;
-const ASK_SHARE_TYPING = 0.14;
-
 /**
  * A result opens with his request just under the title row: this much of the room above it belongs to the row before (there only once the older rows have
  * joined). Not a scroll: one that crosses with the older rows joining would leave him at the start of the chat.
@@ -537,12 +533,15 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
-  const ask = first ? <AskFoot p={first} sessionId={id} conn={conn} more={more} /> : null;
+  // The room between the header and the message box: the request takes the form that fits it.
+  const [room, setRoom] = useState<number | null>(null);
+  const onRoom = useCallback((e: LayoutChangeEvent) => setRoom(e.nativeEvent.layout.height), []);
+  const ask = first ? <AskFoot p={first} sessionId={id} conn={conn} more={more} room={room} /> : null;
   if (nothing && load.state === 'failed') {
-    return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={online ? C.copy.loadFailed : C.copy.notSaved} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{ask}{bar}</View>;
+    return <View style={s.fill} onLayout={onRoom} testID="chat-room"><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={online ? C.copy.loadFailed : C.copy.notSaved} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{ask}{bar}</View>;
   }
   return (
-      <View style={s.fill}><View style={st.clip}>
+      <View style={s.fill} onLayout={onRoom} testID="chat-room"><View style={st.clip}>
         <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={marked ?? fresh}
           ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View>
             : !online && whole && (chat?.earlier === true || raw.length >= PHONE_CONNECTION.savedChats.rows) ? <View style={st.older}><T style={[TYPE.meta, { color: c['ink-3'] }]} testID="chat-older-on-mac">{C.copy.olderOnMac}</T></View> : undefined}
@@ -558,18 +557,17 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
 });
 
 /**
- * ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
- * (the card holds what is being typed, and a held Allow's Undo): while he types a message it takes one line, else it only gets shorter.
+ * ticket 1929: the request stands just above the message box, where his thumb is, whatever he has scrolled to. It is never taken down for the keyboard
+ * (it holds an Allow's Undo): while he types it is the smaller card (ticket 2039).
  * Ticket 2015: it listens to the keyboard itself, so the keyboard coming up draws the card and not the thread.
  */
-function AskFoot({ p, sessionId, conn, more }: { p: Permission; sessionId: string; conn: Connection; more: number }) {
+function AskFoot({ p, sessionId, conn, more, room }: { p: Permission; sessionId: string; conn: Connection; more: number; room: number | null }) {
   const { ref, onLayout } = useCardGap();
-  const win = useWindowDimensions();
   const keyboardUp = useKeyboardUp();
   const typing = useBoxFocus((x) => x.typing === sessionId);
   return (
     <View ref={ref} style={st.request} testID="flow-approval" onLayout={onLayout}>
-      <Approval key={p.id} folded={(keyboardUp && typing) || win.fontScale >= C.foldRequestFromScale} p={p} sessionId={sessionId} conn={conn} more={more} cap={Math.round(win.height * (keyboardUp ? ASK_SHARE_TYPING : ASK_SHARE))} />
+      <Approval key={p.id} typing={keyboardUp && typing} p={p} sessionId={sessionId} conn={conn} more={more} room={room === null ? null : Math.max(1, room - st.request.paddingTop)} />
     </View>
   );
 }
@@ -624,19 +622,19 @@ function FoldedAsk({ children }: { children: ReactNode }) {
   );
 }
 
+let cardBottom: number | null = null;
 /** IDX-1343 (pictures build only): with the thread at its end, the bottom edge of the request card on the screen. */
 function useCardGap() {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cardBottom = null; }, []);
   const onLayout = useCallback(() => {
     if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h - SPACE.md; measured(); }), 1000);
+    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h; measured(); }), 1000);
   }, []);
   return { ref, onLayout };
 }
-let cardBottom: number | null = null;
 let boxTop: number | null = null;
 const measured = (): void => { if (cardBottom !== null && boxTop !== null) reportMeasure('cardToComposer', boxTop - cardBottom); };
 /** The message box says where its top edge is (pictures build only). */
@@ -653,6 +651,6 @@ const st = StyleSheet.create({
   older: { height: HIT, alignItems: 'center', justifyContent: 'center' },
   bones: { position: 'absolute', top: SPACE.lg, left: SPACE.lg, right: SPACE.lg },
   centre: { justifyContent: 'center' },
-  /** Full width of the thread, like every other card in it. */
-  request: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: SPACE.md },
+  /** Full width of the thread, like every other card in it; the message box keeps its own 8 pt under it. */
+  request: { paddingHorizontal: PHONE_GRID.edge, paddingTop: SPACE.sm },
 });

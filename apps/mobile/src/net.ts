@@ -596,6 +596,7 @@ export interface Answer {
   sessionId: string; permissionId: string; decision: 'allow' | 'deny'; message?: string | undefined;
   /** What was picked or typed, per question. */ answers?: Record<string, string | string[]> | undefined;
   /** With `allow`: also from now on. */ always?: boolean | undefined;
+  /** Ticket 2039: the words typed in the message box that this answer carries, for the box again if it does not go. Never sent as such. */ words?: string | undefined;
   /** Ticket 1920: put back after a restart: what the request said then. It is sent only if it still says that, Allow or Deny. */ shown?: string | undefined;
 }
 

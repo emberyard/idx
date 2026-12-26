@@ -15,7 +15,10 @@ import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission } from '@idx/protocol/schemas';
 import * as Haptics from 'expo-haptics';
+import { closeAnswer } from '../src/answer';
+import { AnswerSheet } from '../src/chat/AnswerSheet';
 import { Approval } from '../src/chat/Approval';
+import { readWhole } from './requestCard';
 import { pendingAllows, resetPendingAllows } from '../src/safeAllow';
 import { useApp } from '../src/store';
 
@@ -85,7 +88,7 @@ describe('native approvals (IDX-1185)', () => {
     expect(keep.parent!.children.indexOf(keep)).toBeLessThan(approve.parent!.children.indexOf(approve));
   });
 
-  it('a question can pick several options and Other answer, and sends that list', async () => {
+  it('a question can pick several options, and sends that list', async () => {
     useApp.setState({ conn: 'online' });
     const p = perm({
       tool: 'AskUserQuestion', isQuestion: true, input: {
@@ -96,25 +99,32 @@ describe('native approvals (IDX-1185)', () => {
     await render(<SafeAreaProvider initialMetrics={frame}><Approval p={p} sessionId="s" conn={conn} /></SafeAreaProvider>);
     await fireEvent.press(screen.getByTestId('answer-0'));
     await fireEvent.press(screen.getByTestId('answer-1'));
-    await act(async () => { screen.getByTestId(APPROVAL_TEST_IDS.questionOther).props.onChangeText('Custom'); });
+    // Another answer is typed in the message box (ticket 2039); the card only picks.
+    expect(screen.queryByTestId(APPROVAL_TEST_IDS.questionOther)).toBeNull();
     await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.questionSend));
     expect(answers[0]).toEqual(['session.answerPermission', {
-      id: 's', permissionId: 'p1', decision: 'allow', answers: { 'Which sizes?': ['Small', 'Large', 'Custom'] },
+      id: 's', permissionId: 'p1', decision: 'allow', answers: { 'Which sizes?': ['Small', 'Large'] },
     }]);
   });
 
-  it('high risk: Allow in the Review sheet is one tap, no alert, for touch and VoiceOver alike (IDX-1343)', async () => {
+  it('high risk: activated by VoiceOver, which cannot hold, Hold to allow asks once more before it sends (ticket 2039)', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    const risky = perm({ risk: { level: 'serious', reason: 'Deletes.' } });
+    const risky = perm({ id: 'vo1', risk: { level: 'serious', reason: 'Deletes.' } });
     const { conn, answers } = mac(risky);
     useApp.setState({ conn: 'online' });
-    await render(<SafeAreaProvider initialMetrics={frame}><Approval p={risky} sessionId="s" conn={conn} /></SafeAreaProvider>);
-    await fireEvent.press(screen.getByTestId('allow'));
+    await render(<SafeAreaProvider initialMetrics={frame}><Approval p={risky} sessionId="s" conn={conn} /><AnswerSheet conn={conn} /></SafeAreaProvider>);
+    await act(async () => { await fireEvent.press(screen.getByTestId('allow')); });
+    await screen.findByTestId('answer-deny');
+    await readWhole();
+    await act(async () => { fireEvent(screen.getByTestId('answer-allow'), 'accessibilityTap'); });
     expect(answers).toEqual([]);
-    await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.hold)); });
-    expect(alert).not.toHaveBeenCalled();
+    const buttons = alert.mock.calls[0]![2]!;
+    expect(buttons.map((x) => x.text)).toEqual(['Cancel', 'Allow']);
+    await act(async () => { buttons[1]!.onPress!(); });
     expect(answers.map((c) => (c[1] as { decision: string }).decision)).toEqual(['allow']);
+    expect(Haptics.notificationAsync).toHaveBeenCalled();
     alert.mockRestore();
+    closeAnswer();
   });
 
   it('calls a light haptic on Deny', async () => {
@@ -123,14 +133,5 @@ describe('native approvals (IDX-1185)', () => {
     await render(<SafeAreaProvider initialMetrics={frame}><Approval p={perm()} sessionId="s" conn={conn} /></SafeAreaProvider>);
     await fireEvent.press(screen.getByTestId('deny'));
     expect(Haptics.impactAsync).toHaveBeenCalled();
-  });
-
-  it('a success haptic when the Review sheet\'s Allow is sent (no hold haptics any more)', async () => {
-    const conn = { call: jest.fn(async () => ({})) } as unknown as Connection;
-    useApp.setState({ conn: 'online' });
-    await render(<SafeAreaProvider initialMetrics={frame}><Approval p={perm({ risk: { level: 'serious', reason: 'Deletes.' } })} sessionId="s" conn={conn} /></SafeAreaProvider>);
-    await fireEvent.press(screen.getByTestId('allow'));
-    await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.hold)); });
-    expect(Haptics.notificationAsync).toHaveBeenCalled();
   });
 });

@@ -20,7 +20,7 @@ import { CARD_RAIL, PHONE_GRID } from '@idx/tokens';
 import { openAnswer, useAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { pairAgain } from '../cache';
-import { cardTitle, kindInk, kindWord, tierOf, type CardKind } from '../chat/Approval';
+import { cardTitle, kindInk, kindWord, Place, tierOf, type CardKind } from '../chat/Approval';
 import { useStillReading } from '../chat/stillReading';
 import { comesBack, keepRemoved, noRoomFor } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
@@ -41,7 +41,7 @@ import { go, useApp } from '../store';
 import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, clock, failReason, s, useLate } from '../ui';
 import { drawnCommand, hideRows, putLast, rowAge, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, CliMark, cliName, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
+import { Button, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
 import { heldOnly } from '../kit/ContextMenu';
 
 const A = PHONE_REMOTE.app;
@@ -215,18 +215,6 @@ function Gauge({ g, testID }: { g: { name: string; bar: LimitBar }; testID: stri
 function Command({ text, drawn, lines, testID }: { text: string; drawn: string; lines?: number; testID: string }) {
   const { c } = useTheme();
   return <T style={[TYPE.code, { color: c.foreground }]} numberOfLines={lines} cutOk={lines !== undefined} accessibilityLabel={text} testID={testID}>{unbrokenWords(drawn)}</T>;
-}
-
-/** The mark of the agent and "chat · project · agent": which chat asks. */
-function Place({ id, title, place }: { id: string; title: string; place: string | undefined }) {
-  const { c } = useTheme();
-  const kind = useApp((x) => x.sessions[id]?.kind) ?? 'claude';
-  return (
-    <View style={st.place}>
-      <CliMark kind={kind} />
-      <T style={[TYPE.meta, st.shrink, { color: c['ink-3'] }]} testID={`row-place-${id}`}>{WORDS.request.place([title, place, cliName(kind)])}</T>
-    </View>
-  );
 }
 
 /**
@@ -713,7 +701,6 @@ const st = StyleSheet.create({
   cardOpen: { paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, gap: SPACE.sm - SPACE.xs / 2 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: SPACE.sm, marginBottom: -SPACE.xs },
   cardTopStack: { gap: SPACE.xs / 2 },
-  place: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm - SPACE.xs / 2 },
   command: { borderRadius: RADIUS.well, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md },
   /** The next steps, 8 pt clear of the area that opens the chat: side by side, or one under the other when a word would not fit. */
   acts: { flexDirection: 'row', paddingTop: SPACE.sm, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge },

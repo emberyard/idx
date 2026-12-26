@@ -1,6 +1,9 @@
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
-import { splitSteps } from '@idx/protocol/command-steps';
+import { judgeContextOf, requestReason, shellCommandOf } from '@idx/protocol/approval-tier';
+import { alwaysLabel, splitSteps, type AlwaysScope } from '@idx/protocol/command-steps';
+import { WORDS } from '@idx/protocol/config';
+import type { Permission } from '@idx/protocol/schemas';
 import { commandTitle, titleInPlace } from '@idx/protocol/command-title';
 import type { JudgeContext } from '@idx/protocol/approvals';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -47,7 +50,37 @@ export function allowWordFor(title: string, place?: string | null): string {
   return PHONE_WORK.copy.allowWords[known] ?? PHONE_WORDS.buttons.allow;
 }
 
-/** "Always allow" says how long it lasts once: true when the button's own words ("For this chat: ...") already say the line under it. */
-export function saysScope(a: { label: string; hint: string }): boolean {
-  return a.hint === APPROVAL_CARD.copy.alwaysHintChat && a.label.startsWith(`${APPROVAL_CARD.copy.chatPatterns('', 0).split(':')[0]}:`);
+/** The one rule Always allow would save, when it is a command and everything after it; else null. */
+function ruleAndAfter(scope: AlwaysScope): string | null {
+  if (scope.kind === 'patterns') return scope.patterns.length === 1 ? scope.patterns[0]! : null;
+  return scope.kind === 'rules' && scope.patterns.length === 1 && scope.patterns[0]!.endsWith(' *') ? scope.patterns[0]!.slice(0, -2) : null;
 }
+
+/**
+ * Ticket 2039: what Always allow covers and for how long, said before it can be granted (the Mac's own step, `AlwaysStep`). `list` is every
+ * rule, mode and folder it would save, never cut; empty = the request itself.
+ */
+export function alwaysWords(scope: AlwaysScope, agent: string): { covers: string | null; list: readonly string[]; lasts: string } {
+  const A = WORDS.always;
+  const C = APPROVAL_CARD.copy;
+  const rule = ruleAndAfter(scope);
+  return {
+    covers: rule ? A.covers.startsWith(agent) : scope.kind === 'exact' ? (scope.command ? A.covers.exact(agent) : `${alwaysLabel(scope)}.`) : scope.kind === 'tool' ? A.covers.tool(agent, scope.tool) : null,
+    list: rule ? [rule] : 'patterns' in scope ? scope.patterns : [],
+    lasts: scope.hint === C.alwaysHintChat ? A.lasts.chat : scope.hint === C.alwaysHintProject ? A.lasts.project(agent) : scope.hint === C.alwaysHintUser ? A.lasts.user(agent) : `${scope.hint}.`,
+  };
+}
+
+/**
+ * Ticket 2039: a chain of commands as Review reads it: every step with what it does or loses, in the same sentences the risk line uses. Empty
+ * for one step: the request's own title and reason say it.
+ */
+export function stepWords(p: Permission): Array<{ text: string; does: string }> {
+  const command = shellCommandOf(p);
+  const steps = command ? splitSteps(command) : [];
+  if (steps.length < 2) return [];
+  return steps.map(({ text }) => ({ text, does: requestReason({ tool: 'Bash', input: { command: text }, judgeCwd: p.judgeCwd, judgeHome: p.judgeHome }) ?? commandTitle(text, judgeContextOf(p)) }));
+}
+
+/** The one line about what a request loses: the Mac's own sentence for a held one, else the shared reading. A low risk loses nothing worth a line. */
+export const losesLine = (p: Permission, tier: 'low' | 'medium' | 'high'): string | null => (p.held ? p.held.reason : tier === 'low' ? null : requestReason(p));

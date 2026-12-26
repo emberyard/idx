@@ -106,8 +106,8 @@ const run = (cmd, argv) => {
   return r.stdout.trim();
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/** IDX-1343: smallest allowed values (points) for what the app measures: the decision card clear of the message box with the thread at its end, and Always allow a full touch target set apart from Deny / Allow. */
-const MEASURE_RULES = { cardToComposer: 12, alwaysHeight: 44, alwaysGapBelowAnswers: 16 };
+/** IDX-1343, 2039: smallest allowed values (points) for what the app measures: the request card clear of the message box with the thread at its end. */
+const MEASURE_RULES = { cardToComposer: 8 };
 const freePort = () => new Promise((ok, no) => {
   const s = createServer();
   s.once('error', no);

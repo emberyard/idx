@@ -149,8 +149,8 @@ export const BIG = pt(ios.button);
  */
 export const RADIUS = {
   card: pt(radius.dialog), control: pt(radius.lg), button: pt(radius.lg), bubble: 22, pill: 999, code: pt(radius.md), well: pt(radius.md),
-  /** The floating composer pill 28, a sheet's top corners 28, a card or a group the grid's card radius (ticket 2028). */
-  composer: 28, sheet: 28, groupCard: PHONE_GRID.card,
+  /** The message box: half its height at rest, less once its text stands over its buttons. A sheet's top corners 28, a card or a group the grid's card radius (ticket 2028). */
+  composer: 29, composerOpen: 24, sheet: 28, groupCard: PHONE_GRID.card,
 } as const;
 const BLACK = toRgbaString({ r: 0, g: 0, b: 0, a: 1 });
 /**

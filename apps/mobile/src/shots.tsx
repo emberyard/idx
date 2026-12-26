@@ -26,6 +26,7 @@ import { pickers } from './chat/attach';
 import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { CHAT_SCENES } from './shots-chat';
+import { REQUEST_SCENES } from './shots-request';
 import { Under, WORK_SCENES } from './shots-work';
 import { bareOptions, chatsOptions, pushedOptions, workOptions } from './nav';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -342,7 +343,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
 /** The Inbox under its header. */
 const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
 const projectPage = (node: React.ReactNode) => <Under options={bareOptions()} pushed>{node}</Under>;
@@ -405,7 +406,6 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
   /** Ticket 2020: Always allow on an edit says that it lets every file change through, deletes too. */
   'chat-edit': { data: base, pending: { n1: [P_EDIT] }, screen: chat('n1') },
-  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
   'chat-details-sheet': { data: base, page: 'root', screen: chat('d1') },
   'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },
   'chat-mode-sheet': { data: base, page: 'mode', screen: chat('d1') },
@@ -414,7 +414,6 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-limit-old': { data: base, usageAgeMs: 2 * hour, screen: chat('d1') },
   'new-mode-sheet': { data: base, newPicker: 'mode', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'new-project-sheet': { data: base, newPicker: 'project', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
-  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
@@ -461,6 +460,7 @@ export const SCENES: Record<string, SceneDef> = {
   ...ANSWER_SCENES,
   ...WORK_SCENES,
   ...CHAT_SCENES,
+  ...REQUEST_SCENES,
 };
 
 const SHOT_MAC = { key: 'Studio Mac', name: 'Studio Mac', id: '3f9c2a7be41d8065' };
@@ -484,7 +484,7 @@ export function seed(id: string): void {
   pendingFor = sc.pending ?? {};
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
-  useShotSheet.setState({ sheet: sc.sheet ?? null });
+  useShotSheet.setState({ always: false });
   useShotMenu.setState({ page: sc.page ?? null, newPicker: sc.newPicker ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
   // IDX-1356: pictures never browse the real Wi-Fi. A find scene shows one made-up Mac; every other scene has no finder (as before).

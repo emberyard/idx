@@ -1,4 +1,4 @@
-import { mainRows, taskLabel } from './thread.ts';
+import { isCommandTask, mainRows, taskLabel } from './thread.ts';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
 import type { Message, TaskStatus } from '@idx/protocol/schemas';
 
@@ -40,7 +40,7 @@ export function tasksOf(messages: readonly Message[]): ChatTask[] {
   for (const m of messages) {
     for (const p of m.parts) {
       if (p.type !== 'task') continue;
-      out.set(p.taskId, { id: p.taskId, name: taskLabel(p), command: p.taskType === 'local_bash' || p.taskType === 'monitor' || p.taskType === BACKGROUND_JOBS.taskType, status: p.status === 'completed' && p.exitUnknown ? 'ended' : p.status, startedAt: p.startedAt, ms: p.durationMs ?? (p.endedAt !== undefined ? p.endedAt - p.startedAt : undefined) });
+      out.set(p.taskId, { id: p.taskId, name: taskLabel(p), command: isCommandTask(p.taskType), status: p.status === 'completed' && p.exitUnknown ? 'ended' : p.status, startedAt: p.startedAt, ms: p.durationMs ?? (p.endedAt !== undefined ? p.endedAt - p.startedAt : undefined) });
     }
   }
   return [...out.values()].sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt);

@@ -3,11 +3,12 @@ import { Dimensions, Keyboard, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
-import { ALL_CHATS, CHAT_ACTIONS } from '@idx/protocol/config';
+import { ALL_CHATS, CHAT_ACTIONS, PERMISSION_ANSWER } from '@idx/protocol/config';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { APPROVAL_TEST_IDS } from '@idx/phone-core';
 import { dropMac, liveMac, macBack } from './liveMac';
+import { cardIs, roomIs } from './requestCard';
 import { sendQueue } from '../src/sender';
 import { resetPendingAllows } from '../src/safeAllow';
 import { setChat, useApp } from '../src/store';
@@ -85,34 +86,40 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       return () => fake.calls.filter(([m]) => m === 'session.answerPermission');
     };
 
-    it('a waiting request stays on the box while the person types a reply', async () => {
+    it('while the person types the request is the smaller card: the whole command, Deny, and Allow only once it is measured to fit (ticket 2039)', async () => {
       const sent = await typing([tool('t1')]);
-      // One line, so the conversation stays readable: what it asks, Deny and Review.
-      expect(screen.getByTestId('request-line')).toBeTruthy();
+      expect(screen.getByTestId('command')).toBeTruthy();
+      expect(screen.queryByTestId('risk-reason')).toBeNull();
+      await roomIs(300);
+      await cardIs(400);
       expect(screen.queryByTestId('command')).toBeNull();
-      expect(sent()).toHaveLength(0);
-    });
-
-    it('with the keyboard up the folded line never allows: Review', async () => {
-      const sent = await typing([tool('t1')]);
       expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
       await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
       expect(sent()).toHaveLength(0);
     });
 
-    it('a command scrolled out of the capped card is not allowed from it: Review; one that fits is one tap', async () => {
+    it('typed words refuse the request and go with the refusal; Send after answer sends them as a message (ticket 2039)', async () => {
+      const sent = await typing([tool('t9')]);
+      expect(screen.getByTestId('composer').props.placeholder).toBe('Or say what to do instead');
+      await fireEvent.changeText(screen.getByTestId('composer'), 'keep the old names');
+      expect(screen.getByTestId('send')).toHaveTextContent('Deny and send');
+      expect(screen.getByTestId('send-after')).toHaveTextContent('Send after answer');
+      await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
+      expect(sent()).toEqual([['session.answerPermission', { id: 's', permissionId: 't9', decision: 'deny', message: `${PERMISSION_ANSWER.denyReasonPrefix}\nkeep the old names` }]]);
+      expect(screen.getByTestId('composer').props.value).toBe('');
+    });
+
+    it('a command that does not fit the room is not allowed from the card: Review; one that fits is one tap', async () => {
       open({ status: 'needs_you' }, [tool('t1')]);
       const fake = fakeConn();
       liveMac(fake.conn);
       await view(fake.conn);
-      const measure = (content: number) => act(async () => {
-        fireEvent(screen.getByTestId('permission-scroll'), 'layout', { nativeEvent: { layout: { height: 120 } } });
-        fireEvent(screen.getByTestId('permission-scroll'), 'contentSizeChange', 300, content);
-      });
-      await measure(300);
-      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
-      await measure(120);
+      await roomIs(500);
+      await cardIs(120);
       expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Allow tests');
+      await cardIs(400);
+      await cardIs(380);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
     });
 
     it('with the keyboard up a low request sends nothing by being typed under; Deny is one tap', async () => {
@@ -218,7 +225,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
 
   describe('answer buttons keep their whole labels', () => {
     it('side by side when they fit; one under the other on a narrow row or a large text size', async () => {
-      open({ status: 'needs_you' }, [question]);
+      open({ status: 'needs_you' }, [tool('t1')]);
       await view(fakeConn().conn);
       const row = () => StyleSheet.flatten(screen.getByTestId('answer-row').props.style) as { flexDirection?: string };
       await act(async () => { fireEvent(screen.getByTestId('answer-row'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 330, height: 52 } } }); });
